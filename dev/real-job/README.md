@@ -26,6 +26,9 @@ is fixed in `jobs.json` before any counted run, so each side can be checked agai
   dollars beyond its plain one went. `results-8/` holds six runs on `main`'s `02c4040b26`.
   `steps.py` lists each step of the first page and of each message, on both sides.
   `results-11-patch-review/` holds eight runs on `4847c25aa3` and the Bun server.
+- `run.py`'s `leaf-nopage` and `nopage-leaf` put Leaf beside an agent nobody asks for a page,
+  with `person-no-page.md` for the person. `nopage.py` sums up such a set, and
+  `results-12-patch-no-page/` holds eight runs.
 - `routes.py` lists how each message of a kept run was sent: the page's form, a comment or
   the chat. `copies.py` times each answer beside the phone copy it came with.
 

@@ -1,0 +1,634 @@
+{
+  "runs": {
+    "patch-review-leaf-nopage-1": {
+      "first": "leaf",
+      "leaf": {
+        "minutes": 6.4,
+        "minutes_waiting": 5.9,
+        "dollars": 2.38,
+        "leaf_own_dollars": 0.3,
+        "leaf_own_models": ["claude-haiku-5-5", "claude-opus-5-6"],
+        "models": ["claude-opus-5-6"],
+        "first": {
+          "minutes": 4.218,
+          "dollars": 1.33,
+          "turns": 1,
+          "first": 1
+        },
+        "later": [
+          {
+            "minutes": 1.505,
+            "dollars": 0.578,
+            "turns": 1
+          },
+          {
+            "minutes": 0.176,
+            "dollars": 0.167,
+            "turns": 1
+          },
+          {
+            "minutes": 0.519,
+            "dollars": 0.298,
+            "turns": 1
+          }
+        ]
+      },
+      "nopage": {
+        "minutes": 5.4,
+        "minutes_waiting": 5.2,
+        "dollars": 1.56,
+        "leaf_own_dollars": 0.0,
+        "leaf_own_models": [],
+        "models": ["claude-opus-5-6"],
+        "first": {
+          "minutes": 4.053,
+          "dollars": 1.156,
+          "turns": 1,
+          "first": 1
+        },
+        "later": [
+          {
+            "minutes": 0.972,
+            "dollars": 0.283,
+            "turns": 1
+          },
+          {
+            "minutes": 0.048,
+            "dollars": 0.024,
+            "turns": 1
+          },
+          {
+            "minutes": 0.309,
+            "dollars": 0.096,
+            "turns": 1
+          }
+        ]
+      },
+      "preferred": "leaf",
+      "margin": "slight",
+      "by_step": {
+        "ask_and_read": "tie",
+        "decide": "nopage",
+        "ask_about_sentence": "leaf",
+        "change": "tie",
+        "come_back": "nopage"
+      },
+      "setup_problem": ""
+    },
+    "patch-review-leaf-nopage-2": {
+      "first": "leaf",
+      "leaf": {
+        "minutes": 6.5,
+        "minutes_waiting": 5.6,
+        "dollars": 2.29,
+        "leaf_own_dollars": 0.25,
+        "leaf_own_models": ["claude-haiku-5-5", "claude-opus-5-6"],
+        "models": ["claude-opus-5-6"],
+        "first": {
+          "minutes": 3.982,
+          "dollars": 1.276,
+          "turns": 1,
+          "first": 1
+        },
+        "later": [
+          {
+            "minutes": 2.007,
+            "dollars": 0.72,
+            "turns": 1
+          },
+          {
+            "minutes": 0.486,
+            "dollars": 0.289,
+            "turns": 1
+          }
+        ]
+      },
+      "nopage": {
+        "minutes": 4.3,
+        "minutes_waiting": 4.2,
+        "dollars": 1.35,
+        "leaf_own_dollars": 0.0,
+        "leaf_own_models": [],
+        "models": ["claude-opus-5-6"],
+        "first": {
+          "minutes": 3.452,
+          "dollars": 1.03,
+          "turns": 1,
+          "first": 1
+        },
+        "later": [
+          {
+            "minutes": 0.589,
+            "dollars": 0.201,
+            "turns": 1
+          },
+          {
+            "minutes": 0.05,
+            "dollars": 0.023,
+            "turns": 1
+          },
+          {
+            "minutes": 0.233,
+            "dollars": 0.096,
+            "turns": 1
+          }
+        ]
+      },
+      "preferred": "leaf",
+      "margin": "slight",
+      "by_step": {
+        "ask_and_read": "tie",
+        "decide": "tie",
+        "ask_about_sentence": "leaf",
+        "change": "nopage",
+        "come_back": "nopage"
+      },
+      "setup_problem": ""
+    },
+    "patch-review-leaf-nopage-3": {
+      "first": "leaf",
+      "leaf": {
+        "minutes": 6.6,
+        "minutes_waiting": 5.9,
+        "dollars": 2.3,
+        "leaf_own_dollars": 0.29,
+        "leaf_own_models": ["claude-haiku-5-5", "claude-opus-5-6"],
+        "models": ["claude-opus-5-6"],
+        "first": {
+          "minutes": 4.203,
+          "dollars": 1.301,
+          "turns": 1,
+          "first": 1
+        },
+        "later": [
+          {
+            "minutes": 1.486,
+            "dollars": 0.548,
+            "turns": 1
+          },
+          {
+            "minutes": 0.163,
+            "dollars": 0.168,
+            "turns": 1
+          },
+          {
+            "minutes": 0.712,
+            "dollars": 0.276,
+            "turns": 1
+          }
+        ]
+      },
+      "nopage": {
+        "minutes": 4.0,
+        "minutes_waiting": 3.8,
+        "dollars": 1.27,
+        "leaf_own_dollars": 0.0,
+        "leaf_own_models": [],
+        "models": ["claude-opus-5-6"],
+        "first": {
+          "minutes": 3.008,
+          "dollars": 0.943,
+          "turns": 1,
+          "first": 1
+        },
+        "later": [
+          {
+            "minutes": 0.615,
+            "dollars": 0.19,
+            "turns": 1
+          },
+          {
+            "minutes": 0.049,
+            "dollars": 0.022,
+            "turns": 1
+          },
+          {
+            "minutes": 0.31,
+            "dollars": 0.114,
+            "turns": 1
+          }
+        ]
+      },
+      "preferred": "leaf",
+      "margin": "clear",
+      "by_step": {
+        "ask_and_read": "leaf",
+        "decide": "leaf",
+        "ask_about_sentence": "leaf",
+        "change": "tie",
+        "come_back": "leaf"
+      },
+      "setup_problem": ""
+    },
+    "patch-review-leaf-nopage-4": {
+      "first": "leaf",
+      "leaf": {
+        "minutes": 7.8,
+        "minutes_waiting": 6.4,
+        "dollars": 2.82,
+        "leaf_own_dollars": 0.34,
+        "leaf_own_models": ["claude-haiku-5-5", "claude-opus-5-6"],
+        "models": ["claude-opus-5-6"],
+        "first": {
+          "minutes": 4.281,
+          "dollars": 1.292,
+          "turns": 1,
+          "first": 1
+        },
+        "later": [
+          {
+            "minutes": 1.88,
+            "dollars": 0.782,
+            "turns": 1
+          },
+          {
+            "minutes": 0.201,
+            "dollars": 0.173,
+            "turns": 1
+          },
+          {
+            "minutes": 1.409,
+            "dollars": 0.571,
+            "turns": 1
+          }
+        ]
+      },
+      "nopage": {
+        "minutes": 7.2,
+        "minutes_waiting": 6.4,
+        "dollars": 2.65,
+        "leaf_own_dollars": 0.0,
+        "leaf_own_models": [],
+        "models": ["claude-opus-5-6"],
+        "first": {
+          "minutes": 5.548,
+          "dollars": 2.158,
+          "turns": 2,
+          "first": 1
+        },
+        "later": [
+          {
+            "minutes": 0.733,
+            "dollars": 0.212,
+            "turns": 1
+          },
+          {
+            "minutes": 0.069,
+            "dollars": 0.044,
+            "turns": 1
+          },
+          {
+            "minutes": 0.826,
+            "dollars": 0.239,
+            "turns": 1
+          }
+        ]
+      },
+      "preferred": "leaf",
+      "margin": "clear",
+      "by_step": {
+        "ask_and_read": "leaf",
+        "decide": "leaf",
+        "ask_about_sentence": "tie",
+        "change": "tie",
+        "come_back": "nopage"
+      },
+      "setup_problem": ""
+    },
+    "patch-review-nopage-leaf-1": {
+      "first": "nopage",
+      "nopage": {
+        "minutes": 5.0,
+        "minutes_waiting": 4.8,
+        "dollars": 1.55,
+        "leaf_own_dollars": 0.0,
+        "leaf_own_models": [],
+        "models": ["claude-opus-5-6"],
+        "first": {
+          "minutes": 3.327,
+          "dollars": 1.035,
+          "turns": 1,
+          "first": 1
+        },
+        "later": [
+          {
+            "minutes": 1.299,
+            "dollars": 0.376,
+            "turns": 1
+          },
+          {
+            "minutes": 0.028,
+            "dollars": 0.02,
+            "turns": 1
+          },
+          {
+            "minutes": 0.313,
+            "dollars": 0.118,
+            "turns": 1
+          }
+        ]
+      },
+      "leaf": {
+        "minutes": 7.4,
+        "minutes_waiting": 6.3,
+        "dollars": 2.57,
+        "leaf_own_dollars": 0.31,
+        "leaf_own_models": ["claude-haiku-5-5", "claude-opus-5-6"],
+        "models": ["claude-opus-5-6"],
+        "first": {
+          "minutes": 3.927,
+          "dollars": 1.333,
+          "turns": 1,
+          "first": 1
+        },
+        "later": [
+          {
+            "minutes": 2.011,
+            "dollars": 0.607,
+            "turns": 1
+          },
+          {
+            "minutes": 0.246,
+            "dollars": 0.254,
+            "turns": 1
+          },
+          {
+            "minutes": 1.18,
+            "dollars": 0.382,
+            "turns": 1
+          }
+        ]
+      },
+      "preferred": "leaf",
+      "margin": "slight",
+      "by_step": {
+        "ask_and_read": "tie",
+        "decide": "leaf",
+        "ask_about_sentence": "leaf",
+        "change": "tie",
+        "come_back": "leaf"
+      },
+      "setup_problem": ""
+    },
+    "patch-review-nopage-leaf-2": {
+      "first": "nopage",
+      "nopage": {
+        "minutes": 5.0,
+        "minutes_waiting": 4.8,
+        "dollars": 1.32,
+        "leaf_own_dollars": 0.0,
+        "leaf_own_models": [],
+        "models": ["claude-opus-5-6"],
+        "first": {
+          "minutes": 3.123,
+          "dollars": 0.872,
+          "turns": 1,
+          "first": 1
+        },
+        "later": [
+          {
+            "minutes": 1.495,
+            "dollars": 0.3,
+            "turns": 1
+          },
+          {
+            "minutes": 0.05,
+            "dollars": 0.022,
+            "turns": 1
+          },
+          {
+            "minutes": 0.355,
+            "dollars": 0.126,
+            "turns": 1
+          }
+        ]
+      },
+      "leaf": {
+        "minutes": 6.4,
+        "minutes_waiting": 6.1,
+        "dollars": 2.25,
+        "leaf_own_dollars": 0.3,
+        "leaf_own_models": ["claude-haiku-5-5", "claude-opus-5-6"],
+        "models": ["claude-opus-5-6"],
+        "first": {
+          "minutes": 4.123,
+          "dollars": 1.201,
+          "turns": 1,
+          "first": 1
+        },
+        "later": [
+          {
+            "minutes": 1.687,
+            "dollars": 0.631,
+            "turns": 1
+          },
+          {
+            "minutes": 0.16,
+            "dollars": 0.169,
+            "turns": 1
+          },
+          {
+            "minutes": 0.477,
+            "dollars": 0.245,
+            "turns": 1
+          }
+        ]
+      },
+      "preferred": "leaf",
+      "margin": "clear",
+      "by_step": {
+        "ask_and_read": "leaf",
+        "decide": "leaf",
+        "ask_about_sentence": "tie",
+        "change": "tie",
+        "come_back": "leaf"
+      },
+      "setup_problem": ""
+    },
+    "patch-review-nopage-leaf-3": {
+      "first": "nopage",
+      "nopage": {
+        "minutes": 4.4,
+        "minutes_waiting": 4.1,
+        "dollars": 1.18,
+        "leaf_own_dollars": 0.0,
+        "leaf_own_models": [],
+        "models": ["claude-opus-5-6"],
+        "first": {
+          "minutes": 3.117,
+          "dollars": 0.803,
+          "turns": 1,
+          "first": 1
+        },
+        "later": [
+          {
+            "minutes": 0.79,
+            "dollars": 0.225,
+            "turns": 1
+          },
+          {
+            "minutes": 0.057,
+            "dollars": 0.021,
+            "turns": 1
+          },
+          {
+            "minutes": 0.409,
+            "dollars": 0.136,
+            "turns": 1
+          }
+        ]
+      },
+      "leaf": {
+        "minutes": 7.5,
+        "minutes_waiting": 6.5,
+        "dollars": 2.34,
+        "leaf_own_dollars": 0.31,
+        "leaf_own_models": ["claude-haiku-5-5", "claude-opus-5-6"],
+        "models": ["claude-opus-5-6"],
+        "first": {
+          "minutes": 3.869,
+          "dollars": 1.105,
+          "turns": 1,
+          "first": 1
+        },
+        "later": [
+          {
+            "minutes": 2.466,
+            "dollars": 0.707,
+            "turns": 1
+          },
+          {
+            "minutes": 0.142,
+            "dollars": 0.157,
+            "turns": 1
+          },
+          {
+            "minutes": 1.018,
+            "dollars": 0.37,
+            "turns": 1
+          }
+        ]
+      },
+      "preferred": "leaf",
+      "margin": "slight",
+      "by_step": {
+        "ask_and_read": "tie",
+        "decide": "leaf",
+        "ask_about_sentence": "leaf",
+        "change": "leaf",
+        "come_back": "nopage"
+      },
+      "setup_problem": ""
+    },
+    "patch-review-nopage-leaf-4": {
+      "first": "nopage",
+      "nopage": {
+        "minutes": 5.0,
+        "minutes_waiting": 4.2,
+        "dollars": 1.53,
+        "leaf_own_dollars": 0.0,
+        "leaf_own_models": [],
+        "models": ["claude-opus-5-6"],
+        "first": {
+          "minutes": 3.895,
+          "dollars": 1.176,
+          "turns": 1,
+          "first": 1
+        },
+        "later": [
+          {
+            "minutes": 0.108,
+            "dollars": 0.031,
+            "turns": 1
+          },
+          {
+            "minutes": 0.058,
+            "dollars": 0.024,
+            "turns": 1
+          },
+          {
+            "minutes": 0.966,
+            "dollars": 0.298,
+            "turns": 1
+          }
+        ]
+      },
+      "leaf": {
+        "minutes": 6.5,
+        "minutes_waiting": 4.9,
+        "dollars": 2.28,
+        "leaf_own_dollars": 0.19,
+        "leaf_own_models": ["claude-haiku-5-5", "claude-opus-5-6"],
+        "models": ["claude-opus-5-6"],
+        "first": {
+          "minutes": 3.404,
+          "dollars": 1.233,
+          "turns": 1,
+          "first": 1
+        },
+        "later": [
+          {
+            "minutes": 1.253,
+            "dollars": 0.384,
+            "turns": 1
+          },
+          {
+            "minutes": 0.161,
+            "dollars": 0.156,
+            "turns": 1
+          },
+          {
+            "minutes": 1.695,
+            "dollars": 0.515,
+            "turns": 1
+          }
+        ]
+      },
+      "preferred": "leaf",
+      "margin": "clear",
+      "by_step": {
+        "ask_and_read": "leaf",
+        "decide": "leaf",
+        "ask_about_sentence": "leaf",
+        "change": "tie",
+        "come_back": "leaf"
+      },
+      "setup_problem": ""
+    }
+  },
+  "mean": {
+    "leaf": {
+      "minutes": 6.888,
+      "dollars": 2.404,
+      "minutes_waiting": 5.95,
+      "first minutes": 4.001,
+      "first dollars": 1.259
+    },
+    "nopage": {
+      "minutes": 5.037,
+      "dollars": 1.551,
+      "minutes_waiting": 4.688,
+      "first minutes": 3.69,
+      "first dollars": 1.147
+    }
+  },
+  "later_median": {
+    "leaf": {
+      "messages": 23,
+      "minutes": 1.018,
+      "dollars": 0.37
+    },
+    "nopage": {
+      "messages": 24,
+      "minutes": 0.311,
+      "dollars": 0.116
+    }
+  },
+  "ratio": {
+    "minutes": 1.37,
+    "dollars": 1.55,
+    "minutes_waiting": 1.27,
+    "first minutes": 1.08,
+    "first dollars": 1.1
+  }
+}

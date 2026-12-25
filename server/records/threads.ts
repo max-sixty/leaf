@@ -1079,7 +1079,40 @@ export const settle = (thread: FoldedThread): Settled => {
   return { settlements: settled, waiting: [...waiting.values()], places };
 };
 
-const unansweredUpdates = (thread: FoldedThread): Array<FoldedMessage | FoldedEdit> => {
+/**
+ * Waiting user turns in `thread` while open and before the agent has spoken
+ * since the oldest of them.
+ */
+export const unlinedTurns = (
+  thread: FoldedThread,
+  through?: number,
+): ReadonlyArray<EventRecord> => {
+  if (thread.resolved !== null) return [];
+  const waiting = unansweredUpdates(thread).filter(
+    (turn) => through === undefined || turn.seq <= through,
+  );
+  if (waiting.length === 0 || waiting.every((turn) => isReactionChip(turn, thread))) {
+    return [];
+  }
+  const oldestSeq = waiting[0]!.seq;
+  for (const message of spokenMessages(thread)) {
+    if (message.author !== "agent") continue;
+    const moments =
+      through === undefined ? [message.seq, message.edited?.seq ?? 0] : [message.seq];
+    if (
+      moments.some(
+        (said) => oldestSeq < said && (through === undefined || said <= through),
+      )
+    ) {
+      return [];
+    }
+  }
+  return waiting;
+};
+
+export const unansweredUpdates = (
+  thread: FoldedThread,
+): Array<FoldedMessage | FoldedEdit> => {
   const waiting = new Set(settle(thread).waiting.map((t) => t.id));
   return exchange(thread).filter(
     (message) => message.author !== "agent" && waiting.has(message.id),

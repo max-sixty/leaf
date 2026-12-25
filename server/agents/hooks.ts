@@ -37,7 +37,7 @@ import { StateHome } from "../storage/state-home";
 import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
-import { Delivery, type DeliveryInfraError } from "./delivery";
+import { Delivery, type DeliveryInfraError, type DeliveryWriteError } from "./delivery";
 import { lineLook, lineStep } from "./forks";
 import { Harnesses } from "./harnesses/index";
 import { type EnvironmentHarnessName, type HookPayload } from "./harnesses/types";
@@ -99,12 +99,12 @@ export interface HooksService {
   ) => Effect.Effect<void, ExitStatusError>;
   readonly cmdFork: (
     payload: HookPayload,
-  ) => Effect.Effect<Readonly<Record<string, unknown>> | null>;
+  ) => Effect.Effect<Readonly<Record<string, unknown>> | null, DeliveryWriteError>;
   readonly dispatchHook: (
     harnessName: EnvironmentHarnessName,
     payload: HookPayload,
     options?: DispatchHookOptions,
-  ) => Effect.Effect<void, ExitStatusError | DeliveryInfraError>;
+  ) => Effect.Effect<void, ExitStatusError | DeliveryWriteError>;
 }
 
 export class Hooks extends Context.Service<Hooks, HooksService>()(

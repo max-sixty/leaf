@@ -662,7 +662,7 @@ export const messageMarkupFindings = Effect.fn("sourceChecks.messageMarkupFindin
     extra.push(...sampleErrs);
     extra.push(...(yield* uncapturedSampleErrors(pageDir, frag)));
 
-    return markupFindings(frag, registry, () => extra);
+    return yield* addUnknownWidgetHints(markupFindings(frag, registry, () => extra));
   },
 );
 

@@ -65,6 +65,7 @@ import {
   settle,
   spokenMessages,
   turnMessage,
+  unlinedTurns,
   withdrawnIds,
 } from "../records/threads";
 import {
@@ -632,25 +633,6 @@ export const summaryHint = (
   return undefined;
 };
 
-/** Waiting turns in `thread` up to `through` whose oldest has no later agent turn (`events.unlined`). */
-const unlinedInThread = (
-  thread: FoldedThread,
-  through?: number,
-): ReadonlyArray<EventRecord> => {
-  const waiting = settle(thread).waiting.filter(
-    (t) => through === undefined || t.seq <= through,
-  );
-  if (waiting.length === 0) return [];
-  const oldestSeq = waiting[0]!.seq;
-  const agentSpoke = thread.turns.some(
-    (t) =>
-      t.author === "agent" &&
-      t.seq > oldestSeq &&
-      (through === undefined || t.seq <= through),
-  );
-  return agentSpoke ? [] : waiting;
-};
-
 const settledByMessage = (
   records: ReadonlyArray<QuestionRecord>,
 ): Map<string, Array<{ readonly id: string; readonly text: string | null }>> => {
@@ -878,7 +860,7 @@ const buildBatchThreads = (
       besideLine &&
       newestSeq !== undefined &&
       newestId !== undefined &&
-      unlinedInThread(thread, newestSeq).some((t) => t.id === newestId);
+      unlinedTurns(thread, newestSeq).some((t) => t.id === newestId);
 
     const hint = !resolveOnly && !forked ? summaryHint(thread, summaries) : undefined;
     const about = anchorContext(thread);

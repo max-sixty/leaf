@@ -1209,7 +1209,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
   );
 
   /** A page a session holds, with a user's comment waiting on it. */
-  const heldPage = Effect.fnUntraced(function* (session: string) {
+  const heldPage = Effect.fnUntraced(function* (session: string, body = "") {
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
     const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-held-" });
@@ -1237,10 +1237,16 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
             : String(JSON.parse(stdout).hookSpecificOutput.additionalContext),
         ),
       );
+    const fork = (report: Record<string, unknown>) =>
+      runMainCliWithStdin(
+        ["hook", "--harness", "claude-code", "--if-claimed", "--fork"],
+        JSON.stringify({ session_id: session, ...report }),
+        { env },
+      );
     yield* run("page", "init", page, "--no-packages");
     yield* fs.writeFileString(
       pathService.join(page, "index.html"),
-      '<!doctype html><html lang="en"><head><title>T</title></head><body><main class="layout-column"><h1 id="top">T</h1></main></body></html>',
+      `<!doctype html><html lang="en"><head><title>T</title></head><body><main class="layout-column"><h1 id="top">T</h1>${body}</main></body></html>`,
     );
     yield* run("page", "stamp", page, "--text", "First");
     yield* run("page", "claim", page);
@@ -1252,7 +1258,36 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         text: "Is the kettle on?",
       }),
     );
-    return { env, page, run, hook, comment: record.id };
+    return { env, page, run, hook, fork, comment: record.id };
+  });
+  type HeldPage = Effect.Success<ReturnType<typeof heldPage>>;
+
+  /** The turn-end check asks `message` on the page once the session's turn ends. */
+  const checkAsks = Effect.fnUntraced(function* (
+    { fork, page }: HeldPage,
+    message: string,
+    ask: { readonly passage?: string; readonly again?: string },
+  ) {
+    const ended = JSON.parse((yield* fork({ turn_end: true })).stdout);
+    const asks = [
+      {
+        page,
+        title: "Sign-off",
+        text: "Who?",
+        passage: "",
+        again: "",
+        quote: "",
+        ...ask,
+      },
+    ];
+    const basis = {
+      ...ended.do[0].basis,
+      kind: "ask",
+      answer: { asks, findings: [] },
+      run: {},
+    };
+    const { stdout } = yield* fork({ basis, text: `=== 1: Sign-off\n${message}` });
+    return JSON.parse(stdout).wrote[0].id as string;
   });
   const pageLayer = Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
     Layer.provideMerge(BunServices.layer),
@@ -1348,6 +1383,172 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           `${comment} (“Boiling it”, for 0 min)`,
       );
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live(
+    "says that a question the turn-end check asked stands on no passage where its words aren't on the page once",
+    () =>
+      Effect.gen(function* () {
+        const held = yield* heldPage(
+          "cli-ask-passage",
+          '<p id="wait">We wait for sign-off. We wait for sign-off.</p>',
+        );
+        yield* held.hook("UserPromptSubmit", { prompt: "go" });
+        for (const [passage, found] of [
+          ["We wait for sign-off.", "2 times"],
+          ["We wait for nobody.", "nowhere"],
+        ] as const) {
+          yield* checkAsks(held, "Who signs?", { passage });
+          assert.include(
+            yield* held.hook("PostToolBatch"),
+            `> Who signs?\nLeaf's reading of the page's files finds '${passage}' ${found}, ` +
+              "so unless the page as drawn shows it once, the thread stands in Threads, " +
+              "on no passage.\nIt is yours",
+          );
+        }
+      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live(
+    "names the question under which the turn-end check asks a choice again in words",
+    () =>
+      Effect.gen(function* () {
+        const held = yield* heldPage("cli-ask-again");
+        yield* held.run("page", "init", held.page, "--package", "default");
+        const choice =
+          'Which?\n\n<lf-options id="who"><lf-option id="ann" label="Ann">Ann</lf-option></lf-options>';
+        const { stdout } = yield* held.run(
+          ...["thread", "create", held.page, "--title", "Sign-off", "--text", choice],
+        );
+        yield* held.hook("UserPromptSubmit", { prompt: "go" });
+        const again = `message:${JSON.parse(stdout).id}`;
+        const id = yield* checkAsks(held, "Who signs?", { again });
+        const told = yield* held.hook("PostToolBatch");
+        const state = yield* held.run("page", "state", held.page);
+        const { questions } = JSON.parse(state.stdout) as {
+          readonly questions: ReadonlyArray<{ readonly id: string }>;
+        };
+        assert.include(
+          questions.map((question) => question.id),
+          `message:${id}`,
+        );
+        assert.include(
+          told,
+          `Questions again, as message:${id}, with your message ${id} in its thread`,
+        );
+      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live("tells the turn-end check who closed a question's thread", () =>
+    Effect.gen(function* () {
+      const { fork, page, run } = yield* heldPage("cli-closed-question");
+      const ask = ["thread", "create", page, "--question", "--title", "Tea"];
+      const { stdout } = yield* run(...ask, "--text", "Green or black?");
+      const { id } = JSON.parse(stdout);
+      yield* withPageTransaction(page, {}, (txn) =>
+        txn.appendAdmitted({ kind: "resolve", author: "user", thread: id }),
+      );
+      const ended = JSON.parse((yield* fork({ turn_end: true })).stdout);
+      assert.include(
+        ended.do[0].request.prompt,
+        `message:${id}, in "Tea", closed by the user: Green or black?`,
+      );
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live("lists a card move the agent started for the turn-end check", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { fork, page, run } = yield* heldPage("cli-started-move");
+      yield* run("page", "init", page, "--package", "default");
+      yield* fs.writeFileString(
+        `${page}/index.html`,
+        '<!doctype html><html lang="en"><head><title>T</title></head><body><main class="layout-column"><h1 id="top">T</h1>' +
+          '<lf-board id="jobs"><lf-column id="todo" label="To do"><lf-card id="tea" label="Tea">Tea</lf-card></lf-column><lf-column id="doing" label="Doing"></lf-column></lf-board>' +
+          "</main></body></html>",
+      );
+      const stamped = yield* run("page", "stamp", page, "--text", "Second");
+      const { record } = yield* withPageTransaction(page, {}, (txn) =>
+        txn.appendAdmitted({
+          kind: "action",
+          author: "user",
+          revision: JSON.parse(stamped.stdout).revision,
+          widget: "jobs",
+          verb: "move",
+          detail: { unit: "tea", value: "doing", rank: "0i" },
+        }),
+      );
+      yield* run("task", "status", page, record.id, "running", "--text", "Boiling it");
+      const ended = JSON.parse((yield* fork({ turn_end: true })).stdout);
+      assert.include(
+        ended.do[0].request.prompt,
+        `- ${record.id}, the user's answer on widget jobs: "Boiling it"`,
+      );
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live("names the package to add for a widget the page lacks in a message", () =>
+    Effect.gen(function* () {
+      const { comment, env, page } = yield* heldPage("cli-unknown-widget");
+      const refused = yield* runMainCliWithStdin(
+        ["thread", "reply", page, comment],
+        'Here:\n\n<lf-diagram id="w1"></lf-diagram>\n',
+        { env },
+      );
+      assert.notStrictEqual(refused.exitCode, 0, refused.stdout);
+      assert.include(
+        refused.stdout + refused.stderr,
+        "add `--package diagram` to `leaf page init`",
+      );
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  /** The report of a repair fork that began at `page`'s first revision. */
+  const repairReport = (page: string) => ({
+    done: "repair:1",
+    basis: {
+      kind: "repair",
+      page,
+      findings: [{ kind: "stale", page, summary: "Old", quote: "" }],
+      revision: 1,
+    },
+  });
+
+  it.live(
+    "names the file to compare the page with where a repair's report failed",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { fork, hook, page } = yield* heldPage("cli-repair-failed");
+        const authored = yield* fs.readFileString(`${page}/index.html`);
+        yield* fork({ ...repairReport(page), failed: "timed out", step_failed: true });
+        const told = yield* hook("PostToolBatch");
+        const file = /compare index\.html with (\S+) before you build on it\./.exec(
+          told,
+        );
+        assert.isNotNull(file, told);
+        assert.strictEqual(yield* fs.readFileString(file![1]!), authored);
+      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live(
+    "fails a repair's report that Leaf can't compare with the page it began from",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { fork, page } = yield* heldPage("cli-repair-unread");
+        for (const name of yield* fs.readDirectory(`${page}/revisions`)) {
+          if (name.endsWith(".html")) yield* fs.remove(`${page}/revisions/${name}`);
+        }
+        const html = yield* fs.readFileString(`${page}/index.html`);
+        yield* fs.writeFileString(
+          `${page}/index.html`,
+          html.replace("T</h1>", "U</h1>"),
+        );
+        const ran = yield* fork({ ...repairReport(page), answer: '{"undone": null}' });
+        assert.notStrictEqual(ran.exitCode, 0, ran.stdout);
+        assert.include(ran.stderr, "lacks the files of r1-");
+      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
   it.live(

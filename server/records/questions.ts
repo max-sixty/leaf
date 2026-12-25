@@ -106,7 +106,7 @@ const toQuestionRecord = (r: MutableQuestionRecord): QuestionRecord => {
   };
 };
 
-const questionIds = (message: EventRecord): ReadonlyArray<string> => {
+export const questionIds = (message: EventRecord): ReadonlyArray<string> => {
   const asked = message.question;
   if (asked === true) return [`message:${message.id}`];
   return Array.isArray(asked) ? asked : [];

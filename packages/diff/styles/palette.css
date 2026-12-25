@@ -32,5 +32,14 @@
     from color-mix(in oklch, var(--lf-danger) 30%, var(--lf-code-canvas)) l
       min(c * 3, 0.065) h
   );
-  --lf-code-at-fill: color-mix(in oklab, var(--lf-code-canvas) 75%, var(--lf-hi));
+  /* The highlight token's own lightness follows the page's paper, so this takes only its
+   * hue and chroma, at a lightness one step from the canvas toward the code's ink. */
+  --lf-code-at-fill: color-mix(
+    in oklch,
+    oklch(
+      from color-mix(in oklab, var(--lf-code-canvas) 95%, var(--lf-code-ink)) l none
+        none
+    ),
+    oklch(from var(--lf-hi-tint) none c h)
+  );
 }

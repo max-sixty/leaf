@@ -93,3 +93,36 @@ test("words typed over the agent's status stop its sheen", async ({
   await page.keyboard.press("Escape");
   await expect.poll(() => sheens(page)).toBe(1);
 });
+
+test("a thread's working line rests while it is scrolled out of view", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const comment = { id: "c0000001", kind: "comment", author: "user", revision: 1 };
+  const served = await serve(leafPage("Plan", "<h1>Plan</h1>"), {
+    events: [
+      { ...comment, author: "user", text: "Can it wait?" },
+      ...Array.from({ length: 12 }, () => ({
+        kind: "reply",
+        author: "agent" as const,
+        parent: comment.id,
+        revision: 1,
+        text: WORDS.repeat(4),
+      })),
+    ],
+  });
+  await work(served, isolatedSession.env, comment.id);
+  await openPage(page, served.url);
+  await page.keyboard.press("t");
+  const words = page.locator(".lf-thread-working-words");
+  await words.scrollIntoViewIfNeeded();
+  const running = () => sheens(page, ".lf-thread-working-words");
+  await expect.poll(running).toBe(1);
+
+  await page.locator(".lf-msg").last().hover();
+  await page.mouse.wheel(0, -20_000);
+  await expect.poll(running).toBe(0);
+  await page.mouse.wheel(0, 20_000);
+  await expect.poll(running).toBe(1);
+});

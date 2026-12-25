@@ -436,8 +436,19 @@ function holdStepRoom(face             ) {
   return () => sizes.disconnect();
 }
 
+// A step's sheen stops while its face is scrolled out of view (surfaces.css), since
+// Chromium would restyle and repaint the page at every refresh for it.
+function restOutOfView(face             ) {
+  const seen = new IntersectionObserver((entries) => {
+    if (entries.at(-1) .isIntersecting) face.style.removeProperty("--lf-motion-sheen");
+    else face.style.setProperty("--lf-motion-sheen", "0s");
+  });
+  seen.observe(face);
+  return () => seen.disconnect();
+}
+
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
-// already drawn, and holds its room (`holdStepRoom`).
+// already drawn, holds its room (`holdStepRoom`), and rests out of view.
 const FaceArrival = Mount.make(
   "ThreadMessages.face",
   { args: { tint: Schema.Boolean } },
@@ -446,11 +457,13 @@ const FaceArrival = Mount.make(
       Effect.sync(() => ({
         played: tint ? arrivalTint(face) : null,
         letGo: holdStepRoom(face),
+        unwatch: restOutOfView(face),
       })),
-      ({ played, letGo }) =>
+      ({ played, letGo, unwatch }) =>
         Effect.sync(() => {
           played?.cancel();
           letGo();
+          unwatch();
         }),
     ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );

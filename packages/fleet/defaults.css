@@ -19,6 +19,14 @@
   overscroll-behavior: none;
 }
 
+/* A keyboard drawn over the window is news to Fleet alone: the page in the frame can't
+ * read it. So the frame ends above it, and the page places its own things as in a window
+ * that much shorter. */
+:root.fleet-page lf-fleet {
+  box-sizing: border-box;
+  padding-block-end: var(--lf-keyboard, 0px);
+}
+
 lf-fleet {
   display: flex;
   flex-direction: column;

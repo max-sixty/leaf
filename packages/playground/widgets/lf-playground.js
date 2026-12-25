@@ -1337,7 +1337,9 @@ const hearing = (
         if (set) typed(target);
         // A press on a field sends its `input` once the browser has kept the change.
         if (type !== "click" || !isControl(target)) look(set ? target.name : undefined);
-        if (type !== "input" && target !== host) send(Message.Ended());
+        // A page's own button may set field after field, which is one act of the user's.
+        if (type !== "input" && target !== host && event.isTrusted)
+          send(Message.Ended());
       },
       { signal },
     );

@@ -106,7 +106,7 @@ test("on a phone, words after the button stay in view with it", async ({
       "Settings",
       `<h1>Settings</h1><lf-playground id="many" label="Which settings?" controls="rail">
 <form>${rows}<footer><button>Save</button><button type="reset">Reset</button>
-<p id="came-of-it">${"Saved to settings.json. ".repeat(40)}</p></footer></form>
+<p id="came-of-it">Saved to settings.json.</p><p>${"Still open. ".repeat(80)}</p></footer></form>
 <p>The preview.</p></lf-playground>`,
     ),
   );

@@ -39,6 +39,7 @@ from pathlib import Path
 import pytest
 from in_page import anchored_box, render_send_placement
 from interact_support import wait_for
+from leaf_support import read_events
 from model_folds import leaf_page
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect
@@ -60,20 +61,20 @@ from render_harness import (
     pane_scroll_behavior,
     panel_settled,
     regions_side_by_side,
+    rendered,
     resized,
     scroll_settled,
     select,
     selection_field,
     sending,
     told,
+    wait_until_ready,
     write,
 )
 
 from browser.margin import MARGIN_EDITOR_ROOTS, MARGIN_TEXT_LINES
 from browser.threads import append_agent_reply
 from leaf.agents import thread as thread_model
-from leaf.log import event_log
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import text_field
 
 # One source line, so a phrase's offset in the source is its offset in the text node.
@@ -604,7 +605,7 @@ def test_a_box_and_its_card_stay_slim_until_a_message_stands_taller_than_wide(
     ), (frame, sent)
     root = next(
         event
-        for event in reversed(event_log.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event["kind"] == "comment"
     )["id"]
     append_agent_reply(serve.page_dir, root, "Checking which runner the plan pins.")
@@ -667,7 +668,7 @@ def test_a_shorter_progress_step_moves_nothing_in_the_card(browser, serve, draft
     card = page.locator(".lf-margin-preview")
     root = next(
         event
-        for event in reversed(event_log.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event["kind"] == "comment"
     )["id"]
 
@@ -733,7 +734,7 @@ def test_a_long_answer_waits_to_widen_a_card_while_its_reply_is_written(browser,
     assert sent["right"] - sent["left"] == pytest.approx(minimum, abs=0.5), sent
     root = next(
         event
-        for event in reversed(event_log.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event["kind"] == "comment"
     )["id"]
     card.locator('leaf-text[name="reply"]').click()
@@ -895,7 +896,7 @@ def test_a_box_and_its_card_widen_away_from_the_edge_they_stand_by(
     ), (wider, sent)
     root = next(
         event
-        for event in reversed(event_log.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event["kind"] == "comment"
     )["id"]
     # Taller than wide at the box's width, which its first line set past the least.
@@ -1842,9 +1843,7 @@ def test_a_card_on_a_log_row_stands_beside_the_log_and_leaves_with_its_row(
     page = open_page(browser, url)
     resized(page, 1440, 900)
     root = next(
-        event
-        for event in event_log.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     )["id"]
     append_agent_reply(serve.page_dir, root, "Its first copy missed four rows. " * 14)
     told(page)

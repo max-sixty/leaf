@@ -408,6 +408,7 @@ import { holds } from "../lib/rect.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
+import { typingAtom } from "../dom/on-screen-keyboard.js";
 
 // A thread's row in Threads, which names the thread by its key.
 
@@ -564,6 +565,7 @@ function panelCore({
       // the row up (keys.js, the fold's row).
       corner: !anchored && !held && get(boxPointerAtom) === "corner",
       unfocused: !get(documentHoldsKeysAtom),
+      yields: get(typingElsewhereAtom),
       // The view's head line: the way back to the list it opened over, a ‹ alone that names
       // that list as its tooltip, and the view's name (`VIEWS`), with what the open thread
       // says and presses there (thread.js, `head`). Its Close stands there where the view
@@ -599,6 +601,7 @@ function panelCore({
     }         ;
   }
   const panelFocusedAtom = Atom.make((get) => inPanel(get));
+  const typingElsewhereAtom = Atom.make((get) => get(typingAtom) && !inPanel(get));
 
   const openCount = (get           = readAtom) =>
     listArrived("threads", get)

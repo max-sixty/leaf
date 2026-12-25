@@ -33,9 +33,9 @@ import {
   visualViewport,
 } from "./geometry.js";
 
-// What keeps the keyboard up. A page in a frame says nothing of what it has focused, so a
-// frame counts.
-const typingAtom = Atom.make((get) => {
+/** Whether focus is where it keeps a keyboard up. A page in a frame says nothing of what
+ *  it has focused, so a frame counts. */
+export const typingAtom = Atom.make((get) => {
   const at = focused(get);
   return typesText(at) || at instanceof HTMLIFrameElement;
 });

@@ -4,11 +4,10 @@ from datetime import datetime, timedelta
 
 import pytest
 from interact_support import ROOT
+from leaf_support import now_iso, set_data
 from playwright.sync_api import expect
 from render_harness import leaf_page, open_page, refuse
 
-from leaf.base import state as cleanup_model
-from leaf.records import page_data as page_data_model
 from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -26,7 +25,7 @@ def test_pr_review_observed_age_refreshes_without_a_data_change(browser, serve):
         authored,
         packages=(ROOT / "examples/pr-walkthrough.page",),
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "pr-1842",
         {
@@ -39,7 +38,7 @@ def test_pr_review_observed_age_refreshes_without_a_data_change(browser, serve):
             "revision": "8f3b2cd",
             "status": "open",
             "description": "The description stays unchanged.",
-            "observedAt": cleanup_model.now_iso(),
+            "observedAt": now_iso(),
             "diff": {"files": 1, "additions": 1, "deletions": 0, "commits": 1},
             "checks": {"Unit suite": "passed"},
         },

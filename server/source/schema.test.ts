@@ -210,6 +210,39 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
     });
   });
 
+  it("says what each form of a `oneOf`, and each `not`, refused", () => {
+    const complaint = (schema: JsonSchema, instance: unknown) =>
+      jsonValidator(schema)(instance)?.message;
+    const form = (kind: string, needs: string) => ({
+      type: "object",
+      properties: { kind: { const: kind }, [needs]: { type: "string" } },
+      required: ["kind", needs],
+      additionalProperties: false,
+    });
+    const forms = { items: { oneOf: [form("a", "x"), form("b", "y")] } };
+    assert.strictEqual(
+      complaint(forms, [{ kind: "a" }]),
+      'None of the allowed forms fits: /0 Instance does not have required property "x"; or /0/kind "a" does not match "b".',
+    );
+    assert.strictEqual(
+      complaint(forms, [{ kind: "c" }]),
+      'None of the allowed forms fits: /0/kind "c" does not match "a"; or /0/kind "c" does not match "b".',
+    );
+    const requires = [{ required: ["text"] }, { required: ["emoji"] }];
+    assert.strictEqual(
+      complaint({ oneOf: requires }, { text: "x", emoji: "y" }),
+      `Instance does not match exactly one subschema (2 matches): ${JSON.stringify(requires)}`,
+    );
+    assert.strictEqual(
+      complaint({ not: requires[0]! }, { text: "x" }),
+      'Instance matched "not" schema: {"required":["text"]}',
+    );
+    assert.strictEqual(
+      complaint({ properties: { text: false } }, { text: "x" }),
+      "This field is not allowed here.",
+    );
+  });
+
   describe("4. Full real Leaf repository corpus (0 false rejections)", () => {
     it("validates every package, browser, example, and kernel schema in the repository", async () => {
       const registryFiles: Array<string> = ["browser/registry.json"];

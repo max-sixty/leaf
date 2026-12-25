@@ -35,12 +35,12 @@ from render_harness import (
     resized,
     stamp_page,
     told,
+    wait_until_ready,
     write,
 )
 from render_harness import leaf_page as titled_page
 
 from leaf.agents import thread as thread_model
-from leaf.source.render_probes import wait_until_ready
 from leaf_dev import browser as dev_browser
 from leaf_dev.browser import panel_tab, ticked
 from leaf_dev.in_page import threads_in_panel
@@ -77,6 +77,7 @@ from interact_support import (
     record_claim,
     working,
 )
+from leaf_support import read_events
 from render_harness import (
     expect_panel_says,
     open_threads,
@@ -85,8 +86,6 @@ from render_harness import (
     show_resolved,
     undo,
 )
-
-from leaf.log import event_log as events_model
 
 
 def test_nothing_lies_over_a_view_s_foot_but_new_reply(browser, serve):
@@ -809,7 +808,7 @@ def test_a_thread_s_keys_answer_in_its_view(browser, serve):
     threads = page.locator(panel_view("threads"))
     with sending(page, "the resolve"):
         page.keyboard.press("r")
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "resolve"
+    assert read_events(serve.page_dir)[-1]["kind"] == "resolve"
     expect(threads).to_be_visible()
     undo(page)
     expect(thread).to_be_focused()
@@ -827,7 +826,7 @@ def test_a_thread_s_keys_answer_in_its_view(browser, serve):
     message.click()
     with sending(page, "the resolve from a message"):
         page.keyboard.press("r")
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "resolve"
+    assert read_events(serve.page_dir)[-1]["kind"] == "resolve"
     expect(threads).to_be_visible()
 
     # A resolved thread opened from under Threads' Resolved heading keeps its reply.
@@ -842,7 +841,7 @@ def test_a_thread_s_keys_answer_in_its_view(browser, serve):
     expect(thread).to_be_focused()
     with sending(page, "the reopen"):
         page.keyboard.press("Shift+r")
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "reopen"
+    assert read_events(serve.page_dir)[-1]["kind"] == "reopen"
     expect(settle).to_have_accessible_name("Resolve thread")
 
 

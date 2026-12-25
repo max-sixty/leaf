@@ -1037,16 +1037,17 @@ export function createMarginProjection({
     return positioned;
   }
 
-  // A press on a marker puts away the card it already shows, or opens the thread through
-  // the shared destination owner (records/thread/destination.js). Where a card can stand
-  // under the user's current choice, `reader: "card"` opens the card directly (so a
-  // page-embedded primary reader such as Feed does not hijack a press on a margin marker)
-  // while synchronously dismissing any standing primary thread view and preserving
-  // last-resort fallback; otherwise the thread opens through the panel route. A card the
-  // press opened registers its thread's landing, so a card placed off screen is brought
-  // back and later fits keep it in view (records/thread/reply-landing.js,
-  // `keepThreadLanding`). Only this press registers it: a card a passage or a pointed row
-  // opens stays with its passage as the page scrolls.
+  // A press on a marker puts away the card it already shows beside it, or opens the
+  // thread there through the shared destination owner (records/thread/destination.js).
+  // Where a card can stand under the user's current choice, `reader: "card"` opens the
+  // card directly (so a page-embedded primary reader such as Feed does not hijack a
+  // press on a margin marker) while synchronously dismissing any standing primary
+  // thread view and preserving last-resort fallback; otherwise the thread opens through
+  // the panel route. A card the press opened registers its thread's landing, so a card
+  // placed off screen is brought back and later fits keep it in view
+  // (records/thread/reply-landing.js, `keepThreadLanding`). Only this press registers
+  // it: a card a passage or a pointed row opens stays with its passage as the page
+  // scrolls.
   // A marker may stand for its thread's part rather than by it: by what a widget gives
   // in place of a part it hasn't drawn (readings/anchor-resolution.js, `standsIn`). A press
   // on it asks for the part, so the thread opens by travel, which has the widget draw
@@ -1055,7 +1056,11 @@ export function createMarginProjection({
   function togglePinned(entry: Entry, choice: ThreadChoice, button: Element) {
     const id = threadIdOf(choice);
     const selected = card.selection(readAtom);
-    if (selected?.entry.key === entry.key && card.opener(readAtom) === button) {
+    if (
+      selected?.entry.key === entry.key &&
+      card.opener(readAtom) === button &&
+      (card.standsBy() ?? entry.key) === entry.key
+    ) {
       closePreview();
       return;
     }

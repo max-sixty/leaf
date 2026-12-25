@@ -86,6 +86,55 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     expect(res.stdout).toContain("omitted?: OmittedCounts");
   });
 
+  it("reads a question asked in a message by the message's words, and counts it ended once its thread closes", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { pageDir, stateHome } = yield* makeScopedPage(
+            "<!doctype html><html><head><title>Figs</title></head><body><p>Figs.</p></body></html>",
+            { packages: ["default"] },
+          );
+          const layer = makeCmdLayer(stateHome);
+          const state = (options?: Parameters<typeof cmdPageState>[2]) =>
+            cmdPageState(pageDir, undefined, options).pipe(
+              Effect.map((read) => read as WholePageState),
+              Effect.provide(layer),
+            );
+          const post = (event: Record<string, unknown>) =>
+            withPageTransaction(pageDir, {}, (tx) => tx.appendAdmitted(event)).pipe(
+              Effect.map(({ record }) => record.id),
+              Effect.provide(layer),
+            );
+          yield* state();
+
+          const text =
+            'Which fig do you mean?\n\n<lf-options id="fig">' +
+            '<lf-option id="left" label="Left">Left</lf-option>' +
+            '<lf-option id="right" label="Right">Right</lf-option></lf-options>';
+          const thread = yield* post({
+            kind: "comment",
+            author: "agent",
+            agent: "Claude",
+            revision: 1,
+            text,
+          });
+          const asked = (yield* state()).questions;
+          expect(asked.map(({ prompt }) => prompt)).toEqual([{ text, target: "fig" }]);
+
+          // It waits on nobody, so an agent reads it only among the ended ones.
+          yield* post({ kind: "resolve", author: "user", thread });
+          const closed = yield* state();
+          expect(closed.questions).toEqual([]);
+          expect(closed.omitted).toEqual({ ended_questions: 1, resolved_threads: 1 });
+          const all = (yield* state({ includeFinished: true })).questions;
+          expect(all).toMatchObject([
+            { id: "widget:fig", state: "waiting", answer: null, next_actor: null },
+          ]);
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
   it("renders full refusal text in source.error for missing CSS, broken page/registry.json, and missing media", async () => {
     await Effect.runPromise(
       Effect.scoped(

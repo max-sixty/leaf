@@ -1,5 +1,6 @@
 /** The worker's end of its Leaf host (`tests/e2e/leaf-host/main.ts`), one Bun process
- *  that serves each test's page and runs the page commands `serve` needs. */
+ *  that serves each test's page, runs the page and data commands `serve` needs, and
+ *  drives the server-only thread, delivery, and Codex-claim operations tests use. */
 import { execFileSync, fork } from "node:child_process";
 import path from "node:path";
 import type {
@@ -16,15 +17,10 @@ export interface PostedReply {
 }
 
 export interface LeafHost {
-  /** Run a `leaf page`, `leaf data`, or `leaf task` command and return what it prints. */
+  /** Run a `leaf page` or `leaf data` command and return what it prints. */
   run(args: readonly string[], env: NodeJS.ProcessEnv): Promise<string>;
   /** The page's log, as `leaf page events` reads it, in JSON. */
   events(pageDir: string, env: NodeJS.ProcessEnv): Promise<string>;
-  /** The page's observations, as `readObservations` reads them, in JSON. */
-  observations(
-    pageDir: string,
-    env: NodeJS.ProcessEnv,
-  ): Promise<ReadonlyArray<Readonly<Record<string, unknown>>>>;
   /** Serve a page as `leaf server run --lifetime temporary` does. */
   serve(
     pageDir: string,
@@ -38,26 +34,21 @@ export interface LeafHost {
     env: NodeJS.ProcessEnv,
     options?: HostReplyOptions,
   ): Promise<PostedReply>;
-  /** Record a harness failure receipt directly through `Thread.failAnswer`. */
+  /** Record a `turn_failed` receipt directly through `Thread.failAnswer`. */
   failAnswer(
     pageDir: string,
     responds: string,
-    failure: string,
     text: string,
-    attempt: string,
     env: NodeJS.ProcessEnv,
   ): Promise<PostedReply>;
-  /** Freeze one logged event into a delivery payload JSON string. */
+  /** Freeze one logged event into a delivery batch JSON string. */
   freezeEvent(
     pageDir: string,
     eventId: string,
     env: NodeJS.ProcessEnv,
   ): Promise<string>;
-  /** Hold a live Codex claim and wait lease on `pageDir` until `release()` runs. */
-  claimCodex(
-    pageDir: string,
-    env: NodeJS.ProcessEnv,
-  ): Promise<{ release(): Promise<void> }>;
+  /** Hold a live Codex claim and wait lease on `pageDir` in the scope of `url`. */
+  claimCodex(url: string, pageDir: string, env: NodeJS.ProcessEnv): Promise<void>;
   dispose(): void;
 }
 
@@ -113,14 +104,6 @@ export function startLeafHost(env: NodeJS.ProcessEnv): LeafHost {
     run: (args, env) => ask(`leaf ${args.join(" ")}`, { op: "run", args, env }),
     events: (pageDir, env) =>
       ask(`reading the log of ${pageDir}`, { op: "events", pageDir, env }),
-    async observations(pageDir, env) {
-      const raw = await ask(`reading observations of ${pageDir}`, {
-        op: "observations",
-        pageDir,
-        env,
-      });
-      return JSON.parse(raw) as ReadonlyArray<Readonly<Record<string, unknown>>>;
-    },
     async serve(pageDir, env) {
       const url = await ask(`serving ${pageDir}`, { op: "serve", pageDir, env });
       return {
@@ -135,20 +118,17 @@ export function startLeafHost(env: NodeJS.ProcessEnv): LeafHost {
         op: "postReply",
         pageDir,
         address,
-        text,
-        ...(options !== undefined ? { options } : {}),
+        options: { ...options, text },
         env,
       });
       return JSON.parse(raw) as PostedReply;
     },
-    async failAnswer(pageDir, responds, failure, text, attempt, env) {
+    async failAnswer(pageDir, responds, text, env) {
       const raw = await ask(`recording failure receipt on ${pageDir}`, {
         op: "failAnswer",
         pageDir,
         responds,
-        failure,
         text,
-        attempt,
         env,
       });
       return JSON.parse(raw) as PostedReply;
@@ -160,20 +140,13 @@ export function startLeafHost(env: NodeJS.ProcessEnv): LeafHost {
         eventId,
         env,
       }),
-    async claimCodex(pageDir, env) {
-      const token = await ask(`claiming ${pageDir} for Codex`, {
+    async claimCodex(url, pageDir, env) {
+      await ask(`claiming ${pageDir} for Codex`, {
         op: "claimCodex",
+        url,
         pageDir,
         env,
       });
-      return {
-        async release() {
-          await ask(`releasing Codex claim on ${pageDir}`, {
-            op: "releaseClaim",
-            token,
-          });
-        },
-      };
     },
     dispose() {
       child.disconnect();

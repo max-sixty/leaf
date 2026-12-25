@@ -6,7 +6,6 @@ export type HostSessionEnv = Readonly<Record<string, string | undefined>>;
 export interface HostReplyAddress {
   readonly parent?: string;
   readonly responds?: string;
-  readonly ref?: string;
 }
 
 export interface HostReplyOptions {
@@ -26,27 +25,19 @@ export type HostOperation =
     }
   | { readonly op: "serve"; readonly pageDir: string; readonly env: HostSessionEnv }
   | { readonly op: "events"; readonly pageDir: string; readonly env: HostSessionEnv }
-  | {
-      readonly op: "observations";
-      readonly pageDir: string;
-      readonly env: HostSessionEnv;
-    }
   | { readonly op: "stop"; readonly url: string }
   | {
       readonly op: "postReply";
       readonly pageDir: string;
       readonly address: HostReplyAddress;
-      readonly text: string;
-      readonly options?: HostReplyOptions;
+      readonly options: HostReplyOptions & { readonly text: string };
       readonly env: HostSessionEnv;
     }
   | {
       readonly op: "failAnswer";
       readonly pageDir: string;
       readonly responds: string;
-      readonly failure: string;
       readonly text: string;
-      readonly attempt: string;
       readonly env: HostSessionEnv;
     }
   | {
@@ -57,10 +48,10 @@ export type HostOperation =
     }
   | {
       readonly op: "claimCodex";
+      readonly url: string;
       readonly pageDir: string;
       readonly env: HostSessionEnv;
-    }
-  | { readonly op: "releaseClaim"; readonly token: string };
+    };
 
 export type HostRequest = HostOperation & { readonly id: number };
 

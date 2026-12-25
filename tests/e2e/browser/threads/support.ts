@@ -5,7 +5,6 @@ import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import { PANEL_THREAD } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
-import type { LeafHost } from "../../harness/leaf-host.ts";
 import {
   leafPage,
   runLeaf,
@@ -318,21 +317,6 @@ export const SEAT_DIFF = seatPatch();
 /** Lazily read a cached example media file at test time (never at module load). */
 export function exampleMediaBytes(filename: string): Buffer {
   return fs.readFileSync(path.join(exampleMediaDir(), filename));
-}
-
-/** Hold a live Codex claim and wait lease on `pageDir` while `body` runs. */
-export async function withCodexClaim(
-  host: LeafHost,
-  pageDir: string,
-  env: NodeJS.ProcessEnv,
-  body: () => Promise<void>,
-): Promise<void> {
-  const held = await host.claimCodex(pageDir, env);
-  try {
-    await body();
-  } finally {
-    await held.release();
-  }
 }
 
 /** Enter Draw mode at the stroke's start, then draw it across `target`'s box. */

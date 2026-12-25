@@ -79,12 +79,7 @@ test("a new agent comment is announced without moving focus", async ({
   await expect(toggle).toBeFocused();
 });
 
-test("a failed answer is heard and counted on the leaf", async ({
-  isolatedSession,
-  leafHost,
-  page,
-  serve,
-}) => {
+test("a failed answer is heard and counted on the leaf", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
   const root = await served.postEvent({
     kind: "comment",
@@ -94,14 +89,7 @@ test("a failed answer is heard and counted on the leaf", async ({
   await openPage(page, served.url);
   await expect(panelField(page)).not.toHaveAttribute("data-lf-says", "notice");
 
-  await leafHost.failAnswer(
-    served.pageDir,
-    root.id,
-    "turn_failed",
-    "The agent turn ended before completion.",
-    "response-failed-attempt",
-    isolatedSession.env,
-  );
+  await served.failAnswer(root.id, "The agent turn ended before completion.");
   await told(page);
   await expect(page.locator(".lf-live")).toHaveText("Not answered");
   await expect(page.locator(".lf-fp-leaf .lf-fp-badge")).toHaveText("1");

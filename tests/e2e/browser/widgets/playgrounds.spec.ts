@@ -809,7 +809,6 @@ test("a playground keeps one typed working state until the user chooses", async 
 
 test("a secret typed in a playground stays in its field", async ({
   isolatedSession,
-  leafHost,
   page,
   serve,
 }) => {
@@ -881,11 +880,7 @@ test("a secret typed in a playground stays in its field", async ({
     text: "This one?",
     anchor: { element: "account" },
   });
-  const frozen = await leafHost.freezeEvent(
-    served.pageDir,
-    asked.id,
-    isolatedSession.env,
-  );
+  const frozen = await served.freezeEvent(asked.id);
   await onlyInTheirFields(frozen);
 
   for (const [name, values] of [

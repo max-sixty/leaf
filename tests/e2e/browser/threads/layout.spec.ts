@@ -14,7 +14,6 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import type { LeafHost } from "../../harness/leaf-host.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import {
   addTestWidgetPackage,
@@ -48,7 +47,6 @@ import {
   longDiffThread,
   markerFor,
   THREAD_DIFF_PAGE,
-  withCodexClaim,
 } from "./support.ts";
 
 test.use({ watchShifts: false });
@@ -66,10 +64,8 @@ interface EditorRootsWin extends Window {
 }
 
 async function namedInPlace(
-  host: LeafHost,
   page: Page,
   served: ServedPage,
-  env: NodeJS.ProcessEnv,
   root: string,
 ): Promise<void> {
   const card = page.locator(".lf-margin-preview");
@@ -91,30 +87,29 @@ async function namedInPlace(
   await cardAtRest(page);
   const before = await where();
 
-  await withCodexClaim(host, served.pageDir, env, async () => {
-    await told(page);
-    await expect(heading.locator(".lf-thread-name-pending")).toBeVisible();
-    await rendered(page);
-    const pending = await where();
-    expectClose(pending.card, before.card, 0.5);
-    expectClose(pending.words, before.words, 0.5);
+  await served.claimForCodex();
+  await told(page);
+  await expect(heading.locator(".lf-thread-name-pending")).toBeVisible();
+  await rendered(page);
+  const pending = await where();
+  expectClose(pending.card, before.card, 0.5);
+  expectClose(pending.words, before.words, 0.5);
 
-    served.appendEvent({
-      kind: "thread_title",
-      author: "agent",
-      agent: "Codex",
-      session: "codex-thread",
-      thread: root,
-      title: "Workshop access",
-    });
-    await told(page);
-    await expect(heading).toHaveText("Workshop access");
-    await expect(heading).toBeVisible();
-    await rendered(page);
-    const titled = await where();
-    expectClose(titled.card, before.card, 0.5);
-    expectClose(titled.words, before.words, 0.5);
+  served.appendEvent({
+    kind: "thread_title",
+    author: "agent",
+    agent: "Codex",
+    session: "codex-thread",
+    thread: root,
+    title: "Workshop access",
   });
+  await told(page);
+  await expect(heading).toHaveText("Workshop access");
+  await expect(heading).toBeVisible();
+  await rendered(page);
+  const titled = await where();
+  expectClose(titled.card, before.card, 0.5);
+  expectClose(titled.words, before.words, 0.5);
 }
 
 async function wordsAsDrawn(locator: Locator) {
@@ -227,8 +222,6 @@ for (const [touch, surface] of [
 }
 
 test("a sent comment's card stays put until its title comes", async ({
-  isolatedSession,
-  leafHost,
   page,
   serve,
 }) => {
@@ -247,21 +240,10 @@ test("a sent comment's card stays put until its title comes", async ({
   await roundTrip(page);
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
   expect(comments).toHaveLength(1);
-  await namedInPlace(
-    leafHost,
-    page,
-    served,
-    isolatedSession.env,
-    String(comments[0]!["id"]),
-  );
+  await namedInPlace(page, served, String(comments[0]!["id"]));
 });
 
-test("a card's head line keeps its height in large type", async ({
-  isolatedSession,
-  leafHost,
-  page,
-  serve,
-}) => {
+test("a card's head line keeps its height in large type", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
   const root = appendComment(served, "Is the workshop room accessible?", {
     anchor: { element: "h-how" },
@@ -273,7 +255,7 @@ test("a card's head line keeps its height in large type", async ({
   });
   await rendered(page);
   await markerFor(page, "h-how").click();
-  await namedInPlace(leafHost, page, served, isolatedSession.env, root);
+  await namedInPlace(page, served, root);
 });
 
 test("a later message copies its markdown from the card's edge", async ({

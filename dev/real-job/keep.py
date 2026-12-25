@@ -3,6 +3,8 @@
     uv run --frozen python dev/real-job/keep.py --to results-4 RUN_DIRECTORY...
 
 Paths lose the directory they were under, and page addresses their keys.
+`{leaf,plain}-models.txt` is the model of every turn of the agent's session, one a line in
+order, as Claude Code's transcript names it.
 """
 
 import argparse
@@ -23,6 +25,17 @@ def clean(text: str) -> str:
     text = re.sub(r"([?&#/](?:key|k|token|t)[=/])[\w-]{8,}", r"\1…", text)
     text = re.sub(r"(127\.0\.0\.1:\d+)/[0-9a-f]{16}\b", r"\1/…", text)
     return re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "…@…", text)
+
+
+def models(side: Path) -> list[str]:
+    """Each model turn's model once, in order. A turn is one message of the transcript,
+    which can span several records."""
+    turns = {}
+    for path in (side / "claude").glob("*.jsonl"):
+        for record in lines(path):
+            if record.get("type") == "assistant" and not record.get("isSidechain"):
+                turns.setdefault(record["message"]["id"], record["message"]["model"])
+    return list(turns.values())
 
 
 def keep(run: Path, results: Path) -> None:
@@ -47,6 +60,7 @@ def keep(run: Path, results: Path) -> None:
         chat = lines(side / "desk/chat.jsonl")
         if not chat:
             continue
+        (out / f"{kind}-models.txt").write_text("\n".join(models(side)) + "\n")
         start = datetime.fromisoformat(chat[0]["at"])
         said = [
             f"### {'Person' if entry['from'] == 'person' else 'Agent'}, "

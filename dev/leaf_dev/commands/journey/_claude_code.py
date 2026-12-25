@@ -279,7 +279,7 @@ class ClaudeCode(Terminal):
             "for name in $(compgen -e); do\n"
             '  [[ $keep == *" $name "* ]] || unset "$name" 2> /dev/null\n'
             "done\n"
-            f"{shlex.join(argv)} 2> {shlex.quote(str(place.evidence / 'stderr.txt'))}\n"
+            f"CLAUDE_CODE_DISABLE_ARTIFACT=1 {shlex.join(argv)} 2> {shlex.quote(str(place.evidence / 'stderr.txt'))}\n"
             f"echo $? > {shlex.quote(str(self.exited))}\n"
         )
         assignments = [arg for item in env.items() for arg in ("-e", "=".join(item))]

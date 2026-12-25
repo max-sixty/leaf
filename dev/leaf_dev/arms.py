@@ -81,6 +81,9 @@ PAYLOAD = (
     "dev/pyproject.toml",
     "worker/pyproject.toml",
     "worker/leaf_website",
+    "worker/server",
+    "worker/hosted-agent",
+    "worker/hosted-agent.md",
     "worker/codex-config.toml",
 )
 

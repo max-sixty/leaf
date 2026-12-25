@@ -28,10 +28,14 @@ leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'
 
 ## Revisions and user-owned words
 
-- **Wording the user has seen and might prefer to keep**, such as a passage they approved:
-  put the change up as an `lf-suggestion`, linked to its thread where one asked for it.
-- **A passage whose wording is theirs**: a draft they edit, such as `lf-draft`. Their saved
-  words stay in effect across revisions.
+- **Wording that is the user's own, or that they have seen and might prefer to keep**, such
+  as a letter they handed you or a passage they approved: from the first version on, keep
+  their words as they stand and put up each change of yours as an `lf-suggestion` around
+  only the words it changes. A change they asked for goes up the same way, linked to its
+  thread; only words they gave you go straight in. Where a file holds the words too, read
+  it before you revise the page or write to it, since they may have edited it.
+- **A passage they are writing**: a draft they edit, such as `lf-draft`. Their saved words
+  stay in effect across revisions.
 - **Anything else**, new content and corrections included: write it directly, and name a
   rewrite in the version note.
 

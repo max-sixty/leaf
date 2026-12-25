@@ -49,6 +49,7 @@ import { consumeBrowserErrors, takeBrowserErrors } from "../../harness/watches.t
 import {
   appendAgentReply,
   appendComment,
+  PANEL_REPLY,
   THREAD_DIFF_PAGE,
 } from "../threads/support.ts";
 import {
@@ -1616,6 +1617,33 @@ test("a back gesture takes the step escape would", async ({ browser, serve }) =>
   await backGestureWithBrowserBack(page);
   await keyScopesInPage.waitFor("browserBacks", page, { polling: PROBE_POLL_MS });
   expect(await keyScopesInPage.call("browserBacks", page)).toBe(1);
+});
+
+test("a back gesture from a reply box puts its thread away and keeps the words", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(INLINE_PAGE);
+  const thread = appendComment(served, "Does this hold?");
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  await page.addInitScript(BROWSER_BACK);
+  await openPage(page, served.url);
+  await openPanelThread(page, thread);
+  await page.locator(PANEL_REPLY).tap();
+  await expect(page.locator(PANEL_REPLY)).toBeFocused();
+  await page.keyboard.type("It held");
+
+  // The phone's own back has put its keyboard away before the page hears one.
+  await backGestureWithBrowserBack(page);
+  await panelSettled(page, false);
+  expect(await keyScopesInPage.call("browserBacks", page)).toBe(0);
+
+  await openPanelThread(page, thread);
+  await expect(page.locator(PANEL_REPLY)).toHaveJSProperty("value", "It held");
 });
 
 test("a close request takes one step at a time", async ({ page, serve }) => {

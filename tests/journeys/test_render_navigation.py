@@ -1606,7 +1606,12 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     # margin's rail, which the browser reveals. The card stands right after the rail,
     # so the next Tab goes into it.
     page.locator("h1").hover()
-    page.mouse.wheel(0, 20000)
+    page.mouse.wheel(
+        0,
+        page.evaluate(
+            "() => document.scrollingElement.scrollHeight - innerHeight - scrollY"
+        ),
+    )
     page.wait_for_function(f"() => !({shown})()")
     scroll_settled(page)
     page.keyboard.press("Tab")

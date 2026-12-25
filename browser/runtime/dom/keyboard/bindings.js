@@ -136,16 +136,22 @@ export const bindingEnabled = (binding        ) =>
 // current sentence as an identifier.
 export const COMMAND_ID = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/;
 
+// The names `KeyboardEvent.key` gives keys a command can be bound to, as UI Events lists
+// them (https://www.w3.org/TR/uievents-key/): the keys that move, edit, act and lock, then
+// the function keys and those of media, documents and applications.
+const NAMED_KEY =
+  /^(?:Enter|Tab|Arrow(?:Down|Left|Right|Up)|End|Home|Page(?:Down|Up)|Backspace|Clear|Copy|CrSel|Cut|Delete|EraseEof|ExSel|Insert|Paste|Redo|Undo|Accept|Again|Attn|Cancel|ContextMenu|Escape|Execute|Find|Help|Pause|Play|Props|Select|ZoomIn|ZoomOut|PrintScreen|(?:Caps|Num|Scroll)Lock|(?:Non)?Convert|KanaMode|F[1-9]\d?|Soft\d|New|Open|Close|Save|Print|SpellCheck|Info|Go(?:Back|Home)|(?:Media|Audio|Browser|Launch|Mail|Channel|Color)[A-Z]\w+)$/;
+
 // One canonical spelling for one press. Modifier order and the case of an alphabetic key
 // do not change what `pressesOf` matches, so allowing either to vary would let one scope
 // offer the same press twice under two spellings. A scope is required to use this form
 // (key-reading.ts, `checkedScope`).
-export const canonicalBinding = (binding        ) => {
-  const { key: declaredKey, mods } = parsed(binding);
-  // KeyboardEvent names Space with a literal blank. "Space" is ARIA's spelling and a
-  // tempting declaration, but no press can match it; turn that known alias into
-  // the real key here so the declaration edge can reject it with a useful correction.
-  const key = declaredKey === "Space" ? " " : declaredKey;
+export const canonicalBinding = (binding        , command        ) => {
+  const { key, mods } = parsed(binding);
+  if ([...key].length > 1 && !NAMED_KEY.test(key))
+    throw new Error(
+      `leaf: ${command} binds ${binding}, which Leaf knows no key by; write what KeyboardEvent.key says, such as "ArrowLeft", or " " for the space bar`,
+    );
   const letter = key.length === 1 && key.toLowerCase() !== key.toUpperCase();
   const named = key === " " || key.length > 1;
   const canonicalKey = letter ? key.toLowerCase() : key;

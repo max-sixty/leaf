@@ -3,7 +3,6 @@
 import json
 
 import pytest
-from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
     assert_revendor_serializes_writer,
@@ -14,13 +13,10 @@ from interact_support import (
     serving,
     stamp_version,
 )
+from leaf_support import activate_source, init_page, read_events, run_leaf
 from model.interact_contract import vocabulary
 
-from leaf.commands import cli as cli_model
 from leaf.commands import session as session_model
-from leaf.log import event_log as events_model
-from leaf.pages import vendoring as vendoring_model
-from leaf.records import revisioning as revisioning_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf_dev.page_fixtures import package_selection_args
 
@@ -34,28 +30,18 @@ def test_init_allows_a_log_holding_a_reaction_the_incoming_layer_dropped(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "emoji": "✂️"},
     )
-    assert (
-        CliRunner().invoke(cli_model.cli, ["page", "init", str(page_dir)]).exit_code
-        == 0
-    )
+    run_leaf("page", "init", page_dir)
     layer = page_dir.parent / ".leaf"
     layer.mkdir()
     (layer / "registry.json").write_text(
         json.dumps({"$reactions": {"emoji": ["👍", "❌", "🤔", "🔎", "🎯"]}})
     )
     monkeypatch.chdir(page_dir.parent)
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            *package_selection_args((*page_packages(), "./.leaf")),
-            str(page_dir),
-        ],
+    run_leaf(
+        "page", "init", *package_selection_args((*page_packages(), "./.leaf")), page_dir
     )
-    assert result.exit_code == 0, result.output
 
-    assert events_model.read_events(page_dir)
+    assert read_events(page_dir)
 
 
 @pytest.mark.parametrize("valid_source", [True, False])
@@ -72,7 +58,7 @@ def test_revendoring_activates_current_delivery_handling_only_for_valid_source(
     (package / "registry.json").write_text(
         json.dumps({"$events": {"handling": {"comment": [{"text": package_handling}]}}})
     )
-    vendoring_model.cmd_init(page_dir, selected=(*page_packages(), "./.leaf"))
+    init_page(page_dir, selected=(*page_packages(), "./.leaf"))
     reply = vocabulary_model.load_registry(page_dir)["$events"]["answering"]["reply"]
     older = reply[0]["text"]
     current = "Answer with the newer package's leaf thread reply command."
@@ -87,7 +73,7 @@ def test_revendoring_activates_current_delivery_handling_only_for_valid_source(
             }
         )
     )
-    captured = revisioning_model.activate_source(page_dir)
+    captured = activate_source(page_dir)
     assert captured.error is None
     source = page_dir / "index.html"
     if not valid_source:
@@ -96,19 +82,15 @@ def test_revendoring_activates_current_delivery_handling_only_for_valid_source(
         )
     unchanged_markup = source.read_bytes()
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            *package_selection_args((*page_packages(), "./.leaf", "./.revised")),
-            str(page_dir),
-        ],
+    result = run_leaf(
+        "page",
+        "init",
+        *package_selection_args((*page_packages(), "./.leaf", "./.revised")),
+        page_dir,
     )
 
-    assert result.exit_code == 0, result.output
     assert source.read_bytes() == unchanged_markup
-    assert ("unready-reinit" in result.output) is not valid_source
+    assert ("unready-reinit" in (result.stdout + result.stderr)) is not valid_source
     capsys.readouterr()
     serving(page_dir, 1)
     append_carried_log_record(

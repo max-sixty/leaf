@@ -224,20 +224,14 @@ export function createMenu() {
   });
 
   // The errors the user has met, which the Errors list draws (errors-list.ts) from the
-  // errors it opened with, each as it stands now, with what a copy adds after each: what
-  // About this page copies to say which page, Leaf and agent session the page runs as
-  // (page-about.js).
+  // errors it opened with, each as it stands now, and whether each can be copied.
   const errors = (opened                        , get          ) => ({
     rows: opened.map((error) => ({
       error,
       live: get(errorsAtom).some(({ id }) => id === error.id),
       stands: Boolean(error.press?.stands(get)),
     })),
-    details: canCopy()
-      ? get(controlsAtom)
-          .flatMap(({ copies, group }) => (copies && group === "about" ? [copies] : []))
-          .join("\n\n")
-      : null,
+    copies: canCopy(),
   });
 
   return { menu, group, errors };

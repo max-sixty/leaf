@@ -28,6 +28,7 @@ import {
   type SourceDocument,
 } from "../source/html";
 import {
+  INSTRUCTIONS_DIR,
   isShippedPackage,
   type PackageSnapshot,
   packageStamp,
@@ -35,12 +36,12 @@ import {
   readPackageFiles,
 } from "../source/layer";
 import {
+  collectImportedSheets,
   composeLayerFiles,
   expandCssSheet,
   KERNEL_ASSET_FILES,
   type LayerFileResource,
   readPackageBytes,
-  readPublicModules,
 } from "../source/layer-sheets";
 import { type ComposedRegistry, MODULES } from "../source/registry";
 import {
@@ -107,7 +108,6 @@ export type ServingResource = LayerFileResource;
 export interface ExecutingArtifact {
   readonly artifact: RevisionArtifact;
   readonly document: SourceDocument;
-  readonly layerFiles: ReadonlyMap<string, LayerFileResource>;
   readonly resources: ReadonlyMap<string, ServingResource>;
   /** Local package copies under `<pageDir>/package-copies/...` frozen for child samples. */
   readonly packageCopies: ReadonlyMap<string, ReadonlyMap<string, Uint8Array>>;
@@ -363,6 +363,14 @@ const collectLocalPackageCopies = Effect.fn("servingRuntime.collectLocalPackageC
   },
 );
 
+/** What a page's browser receives of the package at `root`: every file but its instructions. */
+const readBrowserFiles = (root: string) =>
+  Effect.map(
+    readPackageBytes(root),
+    ({ bytes }) =>
+      new Map([...bytes].filter(([rel]) => !rel.startsWith(`${INSTRUCTIONS_DIR}/`))),
+  );
+
 const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
   function* (
     packages: ReadonlyArray<PackageSnapshot>,
@@ -376,7 +384,7 @@ const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
       if (yield* isShippedPackage(pkg.root)) {
         entries.set(`${index}:${pkg.name}`, new Uint8Array(0));
       } else {
-        const { bytes } = yield* readPackageBytes(pkg.root);
+        const bytes = yield* readBrowserFiles(pkg.root);
         entries.set(`${index}:${pkg.name}`, textEncoder.encode(filesIdentity(bytes)));
       }
     }
@@ -400,7 +408,6 @@ export interface ServingRuntimeService {
   readonly identity: string;
   readonly source: ReadonlyMap<string, ServingResource>;
   readonly probes: ReadonlyMap<string, Uint8Array>;
-  readonly publicModules: ReadonlySet<string>;
   readonly executing: (
     artifact: RevisionArtifact,
     pageDir: string,
@@ -440,7 +447,6 @@ export class ServingRuntime extends Context.Service<
 
       const source = yield* readServedTree(assetsDir, [RUNTIME_ENTRY], RUNTIME_DIRS);
       const probes = yield* readProbes(rootDir);
-      const publicModules = yield* readPublicModules();
 
       const kernelBrowserFiles = new Map<string, Uint8Array>();
       const kernelWidgets = new Map<string, Uint8Array>();
@@ -451,6 +457,7 @@ export class ServingRuntime extends Context.Service<
         kernelBrowserFiles.set(rel, data);
         if (rel.startsWith("widgets/")) kernelWidgets.set(rel, data);
       }
+      yield* collectImportedSheets(assetsDir, kernelBrowserFiles);
       const { kernel, replaces } = yield* readKernelIfCurrent(
         rootDir,
         source,
@@ -477,7 +484,7 @@ export class ServingRuntime extends Context.Service<
         .filter((entry) => entry.type === "Directory")
         .map((entry) => entry.name)
         .sort()) {
-        const { bytes } = yield* readPackageBytes(
+        const bytes = yield* readBrowserFiles(
           pathService.join(bundledPackagesDir, pkgName),
         );
         for (const [rel, data] of bytes) {
@@ -638,7 +645,6 @@ export class ServingRuntime extends Context.Service<
             return {
               artifact,
               document,
-              layerFiles: layer.files,
               resources: selectResources(
                 layer.files,
                 browserRegistryBytes,
@@ -743,7 +749,6 @@ export class ServingRuntime extends Context.Service<
         identity: runtimeIdentity,
         source,
         probes,
-        publicModules,
         executing,
         executingByIdentity,
         layerMetadata,

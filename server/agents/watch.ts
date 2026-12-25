@@ -35,18 +35,25 @@ import { PageServices } from "../serving/service-record";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
+import { tellAgent } from "./agent-queue";
 import { Claims, claimantMatches } from "./claims";
 import { Delivery, presented, wakeInputs } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS, type HookPayload } from "./harnesses/types";
 import { agentFindings, recordWatch } from "./page-ops";
-import { Presence } from "./presence";
+import { Presence, turnEnding } from "./presence";
 import { type LiveTurn, type SessionLifecycle, parseAwareInstant } from "./schemas";
 import { ServerControl } from "./server-control";
-import { Sessions, inputWakes, isTurnClosed, turnIdOf } from "./sessions";
+import {
+  Sessions,
+  inputWakes,
+  isTurnClosed,
+  turnIdOf,
+  unansweredWake,
+} from "./sessions";
 import { type LeftOwed, Wake, leftLine } from "./wake";
 
-const REVIVAL_CHECK_INTERVAL: Duration.Duration = Duration.seconds(5);
+export const REVIVAL_CHECK_INTERVAL: Duration.Duration = Duration.seconds(5);
 const REVIVAL_CHECK_AT_MOST: Duration.Duration = Duration.seconds(30);
 export const SUCCESSOR_SECONDS = 5;
 const MAX_INPUT_WAKES = 2;
@@ -193,7 +200,7 @@ export const checkServerState = (
       servers.delete(pageDir);
       return { lost: service === undefined, revive: false };
     }
-    const nowMs = yield* Clock.currentTimeMillis;
+    const nowMs = Number(yield* Clock.monotonicTimeNanos) / 1e6;
     const existing = servers.get(pageDir) ?? { upMs: nowMs, dueMs: 0 };
     if (nowMs <= existing.dueMs) return { lost: false, revive: false };
     const running = yield* pageServices
@@ -268,16 +275,24 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   const leasePaths = leasePathsFor(harness, explicit, home, pathService);
   yield* flushCommandObservation("wait");
   let findings: Array<StructuredFinding> = [];
+  const say = (finding: StructuredFinding): Effect.Effect<void> => {
+    findings.push(finding);
+    return writeFdLine(2, finding.text).pipe(
+      Effect.catchTag("BrokenPipeError", () => Effect.void),
+      Effect.orDie,
+    );
+  };
   const servers = new Map<string, ServerStatus>();
   let handedOver = false;
   let passes = 0;
+  let changed = true;
 
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const maybeHeld = yield* acquireWatchLeases(leasePaths, false);
       if (Option.isNone(maybeHeld)) {
         const target = harness !== null ? "this session" : explicit.join(", ");
-        findings.push(agentFindings.waitActive(target));
+        yield* say(agentFindings.waitActive(target));
         return { exitCode: 2, findings };
       }
       const heldLeases = maybeHeld.value;
@@ -289,7 +304,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
       while (options?.maxPasses === undefined || passes < options.maxPasses) {
         passes += 1;
         if (!(yield* checkLeasesHeld(heldLeases))) {
-          findings.push(agentFindings.watchTakenOver());
+          yield* say(agentFindings.watchTakenOver());
           return { exitCode: 2, findings };
         }
 
@@ -310,7 +325,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
 
         for (const candidate of pages) {
           let refused = false;
-          const readPage = presence.readAhead(candidate).pipe(
+          const readPage = (changed ? presence.readAhead(candidate) : Effect.void).pipe(
             Effect.andThen(
               withPageTransaction(candidate, {}, (txn: PageTransactionHandle) =>
                 Effect.gen(function* () {
@@ -375,11 +390,14 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 }),
               ),
             );
-            if (finding !== undefined) {
-              findings = [
-                ...findings.filter((earlier) => earlier.values["page"] !== candidate),
-                finding,
-              ];
+            if (
+              finding !== undefined &&
+              !findings.some((earlier) => earlier.text === finding.text)
+            ) {
+              findings = findings.filter(
+                (earlier) => earlier.values["page"] !== candidate,
+              );
+              yield* say(finding);
             }
             readStep = yield* readPage;
           }
@@ -397,7 +415,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 readStep.holder !== null
                   ? `session ${readStep.holder.claim.id}`
                   : "another session";
-              findings.push(
+              yield* say(
                 harness === null
                   ? agentFindings.heldForSession(candidate, holderName)
                   : agentFindings.notOwned([candidate]),
@@ -408,12 +426,17 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
           }
           if (readStep.kind === "deliver") {
             if (!(yield* checkLeasesHeld(heldLeases))) {
-              findings.push(agentFindings.watchTakenOver());
+              yield* say(agentFindings.watchTakenOver());
               return { exitCode: 2, findings };
             }
+            const queued = yield* tellAgent(
+              "wait",
+              { id: readStep.presented.id },
+              findings,
+            ).pipe(Effect.orElseSucceed(() => false));
             const out: Readonly<Record<string, unknown>> = {
               ...readStep.presented,
-              ...(findings.length > 0
+              ...(findings.length > 0 && !queued
                 ? { findings: findings.map((f) => findingToJson(f, { text: true })) }
                 : {}),
             };
@@ -433,7 +456,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
           if (readStep.lost) {
             lostPages.push(candidate);
             if (explicit.includes(candidate)) {
-              findings.push(agentFindings.serverDown(candidate));
+              yield* say(agentFindings.serverDown(candidate));
               return { exitCode: 2, findings };
             }
           } else {
@@ -444,14 +467,14 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         if (livePages.length === 0) {
           if (lostPages.length > 0) {
             for (const p of lostPages) {
-              findings.push(agentFindings.serverDown(p));
+              yield* say(agentFindings.serverDown(p));
             }
           } else if (unreadable !== undefined) {
             return yield* unreadable;
           } else if (unownedPages.length > 0) {
-            findings.push(agentFindings.notOwned(unownedPages));
+            yield* say(agentFindings.notOwned(unownedPages));
           } else {
-            findings.push(agentFindings.nothingToWatch(explicit[0] ?? null));
+            yield* say(agentFindings.nothingToWatch(explicit[0] ?? null));
           }
           return { exitCode: 2, findings };
         }
@@ -480,7 +503,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         if (options?.maxPasses !== undefined && passes >= options.maxPasses) {
           return { exitCode: 2, findings };
         }
-        yield* feed.awaitChange(REVIVAL_CHECK_INTERVAL);
+        changed = yield* feed.awaitChange(REVIVAL_CHECK_INTERVAL);
       }
       return { exitCode: 2, findings };
     }),
@@ -550,15 +573,18 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
   let startedOn: ReadonlyArray<string> | undefined;
   let ended = "stopped";
   let passes = 0;
+  let changed = true;
 
   const woke = yield* Effect.scoped(
     Effect.gen(function* () {
       const maybeHeld = yield* acquireWatchLeases(leasePaths, true);
       if (Option.isNone(maybeHeld)) return null;
       const heldLeases = maybeHeld.value;
-      const feed = yield* openWatchFeed({
-        extraDirs: [home.claimsHome, home.sessionsDir],
-      });
+      const heard = {
+        extraDirs: [home.claimsHome],
+        files: [home.sessionFiles(harness.session)],
+      };
+      const feed = yield* openWatchFeed(heard);
 
       while (
         (options?.maxPasses === undefined || passes < options.maxPasses) &&
@@ -571,14 +597,11 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
           .pipe(Effect.orElseSucceed(() => []));
         watchedPages = held.map((r) => r.claim.page);
         startedOn ??= watchedPages;
-        yield* feed.sync({
-          pageDirs: watchedPages,
-          extraDirs: [home.claimsHome, home.sessionsDir],
-        });
+        yield* feed.sync({ ...heard, pageDirs: watchedPages });
 
         const livePages: Array<string> = [];
         for (const pageDir of watchedPages) {
-          yield* presence.readAhead(pageDir);
+          if (changed) yield* presence.readAhead(pageDir);
           const outcome = yield* withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
               const holder = yield* claims.holder(txn.pageDir);
@@ -626,7 +649,15 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
                         .map((opt) => DateTime.toEpochMillis(opt.value) / 1000)
                     : [];
                 const live = yield* harnesses.liveTurn(harness);
+                // The page's server woke the session for this ending, and that wake may
+                // not have opened its turn yet. The watch stays up: where the wake
+                // fails, its record is cleared (`wake.ts`), and this wakes in its place.
+                const woken =
+                  holder.session !== null &&
+                  state?.lastWake?.ending === turnEnding(holder.session) &&
+                  unansweredWake(holder.session, state, live) === undefined;
                 if (
+                  !woken &&
                   shouldWake(gate, holder.session, timestamps, {
                     nowMs: curMs,
                     nowEpochSeconds: curMs / 1000,
@@ -712,7 +743,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
         if (options?.maxPasses !== undefined && passes >= options.maxPasses) {
           return null;
         }
-        yield* feed.awaitChange(REVIVAL_CHECK_INTERVAL);
+        changed = yield* feed.awaitChange(REVIVAL_CHECK_INTERVAL);
       }
       ended = "harness-exited";
       return null;

@@ -116,13 +116,26 @@ const found = (issue, find) =>
     ? String(issue.n).startsWith(find.replace("#", ""))
     : `${issue.title} ${issue.alike}`.toLowerCase().includes(find));
 
-/** The issues the label, the run and the words leave, whatever their verdict. */
-export function within(pile, { label, range, find }) {
+/** The issues the label, the run, the scope and the words leave, whatever their verdict. */
+export function within(
+  pile,
+  { label, range, find, scope },
+  discussed = null,
+  settled = null,
+) {
   const words = asked(find);
   return pile.issues.filter(
     (issue) =>
       (!label || issue.labels.includes(label)) &&
       (!range || (issue.index >= range[0] && issue.index <= range[1])) &&
+      (!scope ||
+        (scope === "unsettled" && !settled?.has(issue.n)) ||
+        (scope === "low" && issue.comments <= 2) ||
+        (scope === "mid" && issue.comments >= 3 && issue.comments <= 4) ||
+        (scope === "many" && issue.comments >= 5) ||
+        (scope === "clean" && !issue.run?.warns?.length) ||
+        (scope === "warns" && Boolean(issue.run?.warns?.length)) ||
+        (scope === "discussed" && Boolean(discussed?.has(issue.n)))) &&
       found(issue, words),
   );
 }
@@ -144,9 +157,9 @@ const groupsOf = (issues, keyOf) => {
  *  happen stand in groups: first the ones an agent read as one fault, then the ones that
  *  stop at one line of the project, then the rest. What changed stands under what it is
  *  now. In each group the ones most talked about lead. */
-export function queueOf(pile, verdictOf, filters) {
+export function queueOf(pile, verdictOf, filters, discussed = null, settled = null) {
   const { show, site } = filters;
-  const passing = within(pile, filters)
+  const passing = within(pile, filters, discussed, settled)
     .filter(shows(pile, verdictOf, show))
     .filter((issue) => !site || siteOf(issue) === site);
   if (show !== "s" && show !== "new") return { issues: passing, groups: null };
@@ -328,33 +341,42 @@ export function historyOf(pile, issue) {
   return `${was} v${lastBad} ${is} v${fixed}${when}.${outside}`;
 }
 
-/** What to post on the issue, short: who ran it and on what, the verdict, the line that
- *  shows it, the release, and what is asked of the reporter. */
+/** What to post on the issue, short: maintainer voice, honest that an agent ran only the
+ *  opening post, the outcome, the release, and what is asked of the reporter. Raw
+ *  deprecation warnings stay out of closing notes. */
 export function noteOf(pile, issue) {
   const { run, verdict } = issue;
   if (!run || verdict === "s") return "";
-  const read = issue.comments ? "the first post, not the comments" : "the first post";
-  const found = {
-    g: "By that reading, what it describes no longer happens.",
-    d: "By that reading, some of what it describes has changed.",
-    u: "That doesn’t settle whether what it describes still happens.",
+  const read = issue.comments ? "first post only, not the comments" : "first post";
+  const opener = {
+    g: `I had an agent re-run the snippet from the opening post on Xarray v${pile.version} (${read}) on ${day(pile.ran)}, and this no longer reproduces.`,
+    d: `I had an agent re-run the snippet from the opening post on Xarray v${pile.version} (${read}) on ${day(pile.ran)}.`,
+    u: `I had an agent re-run the snippet from the opening post on Xarray v${pile.version} (${read}) on ${day(pile.ran)}, and it wasn’t enough to tell whether this still happens.`,
   }[verdict];
   const history = historyOf(pile, issue);
+  if (verdict === "d" && run.upgrade_note && run.by && run.floor) {
+    return [
+      opener,
+      `This passes on Xarray v${pile.version} once you upgrade to ${run.by}, but still reproduces on ${run.floor[0]} (which v${pile.version} still supports).`,
+      ...(history ? [history] : []),
+      "Leaving this open until we bump the minimum supported version.",
+    ].join("\n\n");
+  }
   return [
-    `An AI agent ran this issue’s code on Xarray v${pile.version} on ${day(pile.ran)} and compared the result with ${read}. ${found}`,
-    [run.says, ...(run.warns ?? []).map((each) => `It now gives a ${each}`)].join(" "),
+    opener,
+    run.says,
     ...(history ? [history] : []),
     {
-      d: "The issue stays open for what is left of it.",
-      u: "If you still see this, could you add a few lines that show it on a current release?",
+      d: "Leaving this open for now.",
+      u: "If you still see this on a current release, could you add a short reproducer?",
     }[verdict] ??
-      "Closing on that evidence. If you still see it, please reopen the issue and say which version you’re on. Thank you for the report.",
+      "Closing on that basis — if you still hit this, please reopen with your Xarray version. Thanks for reporting it.",
   ].join("\n\n");
 }
 
-/** What the note rests on, folded away under it on GitHub: the code as run, what was
- *  changed in it, and the output then and now. */
-export function evidenceOf(pile, { run }) {
+/** The body of the folded evidence, without GitHub’s `<details>` wrapper so on-page
+ *  previews read cleanly. */
+export function evidenceBodyOf(pile, { run }) {
   const fenced = (text, lang = "") => `\`\`\`${lang}\n${text}\n\`\`\``;
   const code = run.code
     .filter((line) => line[0] !== "-")
@@ -369,15 +391,25 @@ export function evidenceOf(pile, { run }) {
           .trim()
       : "";
   return [
-    "<details><summary>The code and its output</summary>",
     `Run with ${pile.beside.map((each) => each.join(" ")).join(", ")}, on Linux.`,
     fenced(code, "python"),
     ...(run.mend ? [`Changed or added to run it: ${run.mend.join("; ")}.`] : []),
     `Now${line ? `, from \`${line}\`` : ""}:`,
     run.now ? fenced(run.now) : "No error, and nothing printed.",
+    ...(run.floor ? [`On ${run.floor[0]}:`, fenced(run.floor[1])] : []),
+    ...(run.also ? [`${run.also[0]}:`, fenced(run.also[1])] : []),
     ...(run.then
       ? ["In the issue:", run.prose ? `> ${run.then}` : fenced(run.then)]
       : []),
+  ].join("\n\n");
+}
+
+/** What the note rests on, folded away under it on GitHub: the code as run, what was
+ *  changed in it, and the output then and now. */
+export function evidenceOf(pile, issue) {
+  return [
+    "<details><summary>The code and its output</summary>",
+    evidenceBodyOf(pile, issue),
     "</details>",
   ].join("\n\n");
 }

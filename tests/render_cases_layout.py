@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import json
 import math
 import struct
 import zlib
@@ -9,22 +10,25 @@ import zlib
 from axe_playwright_python.sync_playwright import Axe
 from in_page import restore_cases
 from interact_support import WIDGET_FIXTURES
+from leaf_support import run_leaf
 from PIL import Image
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_harness import (
     LONG_PAGE,
+    RENDER_VIEWPORT,
+    PageNotReady,
+    install_window_errors,
     leaf_page,
     panel_settled,
     picture_flagged,
+    rendered,
     rgb_pixel,
+    wait_for_probe,
+    wait_until_ready,
 )
 
 from leaf.pages.render_check import scheme as render_check_model
-from leaf.source import render_probes as render_probes_model
-from leaf.source import vocabulary as vocabulary_model
-from leaf.source.registry.contract import element_declarations
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import open_questions
 
 CUSTOM_WIDGET_PAGE = leaf_page(
@@ -38,9 +42,6 @@ CUSTOM_WIDGET_PAGE = leaf_page(
 )
 
 
-RESIZE_LOOP_EVENT = """dispatchEvent(new ErrorEvent('error', {
-  message: 'ResizeObserver loop completed with undelivered notifications.'
-}));"""
 ARRIVAL_TRANSITIONS = """window.lfArrivalTransitions = [];
 const lfSeenTransitions = new Set();
 function lfArrivalTransition(target, pseudoElement, property) {
@@ -105,9 +106,7 @@ def arrival_findings(browser, url):
     a restore moves no box a first visit doesn't.
     """
 
-    page = browser.new_page(
-        viewport=render_probes_model.RENDER_VIEWPORT, color_scheme="light"
-    )
+    page = browser.new_page(viewport=RENDER_VIEWPORT, color_scheme="light")
     # A transition is transient, so preserve its own event through presentation.
     page.add_init_script(ARRIVAL_TRANSITIONS)
     errors = []
@@ -124,7 +123,7 @@ def arrival_findings(browser, url):
 
     page.on("console", console_message)
     render_check_model.collect_page_exceptions(page, errors)
-    render_probes_model.install_window_errors(page, window_error)
+    install_window_errors(page, window_error)
     found = []
     # A first visit, from which to read the restore cases. Reported
     # rather than raised when it doesn't arrive: this is the reading that says what
@@ -138,8 +137,8 @@ def arrival_findings(browser, url):
         # above are already attached to. Network quiet can cost more than the load
         # event does over the five navigations here, and buys this nothing.
         page.goto(url, wait_until="load")
-        render_probes_model.wait_until_ready(page)
-    except (PlaywrightTimeout, render_probes_model.PageNotReady):
+        wait_until_ready(page)
+    except (PlaywrightTimeout, PageNotReady):
         return [
             "[arrivals] the page never came up unarranged, so nothing could be "
             "arranged — "
@@ -156,8 +155,8 @@ def arrival_findings(browser, url):
         notices.clear()
         try:
             page.reload(wait_until="load")
-            render_probes_model.wait_until_ready(page)
-        except (PlaywrightTimeout, render_probes_model.PageNotReady):
+            wait_until_ready(page)
+        except (PlaywrightTimeout, PageNotReady):
             found.append(
                 f"[{restored}] the page never finished coming up — "
                 + (
@@ -438,46 +437,6 @@ LOOSE_SCROLLER_PAGE = LONG_PAGE.replace(
     "<div style='width: 700px'>The same row, in a box that holds its own.</div></div>"
     "\n</main>",
 )
-# A box the page's own stylesheet makes scroll, standing in content the browser doesn't
-# draw until it is shown: a closed disclosure, and a tab not chosen (`hidden`). Each
-# record is the page and the press that shows the box.
-HIDDEN_SCROLLER_STYLE = """<style>
-#unfolded { width: 240px; overflow-x: auto; }
-.row { width: 700px; }
-</style>"""
-HIDDEN_SCROLLER_ROW = (
-    '<div id="unfolded" class="lf-scroll"><div class="row">A row wider than the box that scrolls it.'
-    "</div></div>"
-)
-HIDDEN_SCROLLERS = {
-    "disclosure": (
-        leaf_page(
-            "folded-scroller",
-            f"""
-<h1 id="t">Folded scroller</h1>
-<details id="folded"><summary>Folded</summary>
-{HIDDEN_SCROLLER_ROW}
-</details>
-""",
-            head=HIDDEN_SCROLLER_STYLE,
-        ),
-        lambda page: page.locator("#folded > summary").click(),
-    ),
-    "tab": (
-        leaf_page(
-            "tabbed-scroller",
-            f"""
-<h1 id="t">Tabbed scroller</h1>
-<lf-tabs id="views">
-  <lf-tab id="tab-first" label="First"><p id="p-first">The tab shown first.</p></lf-tab>
-  <lf-tab id="tab-wide" label="Wide">{HIDDEN_SCROLLER_ROW}</lf-tab>
-</lf-tabs>
-""",
-            head=HIDDEN_SCROLLER_STYLE,
-        ),
-        lambda page: page.get_by_role("tab", name="Wide", exact=True).click(),
-    ),
-}
 SCROLLED_CONTAINER = LONG_PAGE.replace(
     "</main>",
     "<div id='rolled' style='width: 300px; overflow-x: auto; padding-bottom: 15px'>"
@@ -504,69 +463,6 @@ def toggle_questions(page, open=True):
     panel_settled(page, open=open, view="work-list" if open else None)
 
 
-# Enough code for the colors to differ from each other and from the block: a comment, a
-# keyword, a string, a name, a number.
-CODE_BLOCK = """<pre id="snippet"><code class="language-python"># the ceiling doubles per approval
-def ceiling(limit, approvals):
-    return "over" if approvals > 12 else limit
-</code></pre>"""
-
-# A color that reads on the block and not on the tint one of its lines wears. The clean
-# line comes first on purpose: a gate that stopped at a color's first span would take that
-# line's reading, which clears the threshold, and never reach the one two lines down, and
-# a walkthrough's hi band is the surface where a code line is most often set on something
-# other than --lf-pre-bg.
-TINTED_CODE = """<lf-code id="tinted" hi="2"><pre><code class="language-python">
-first = "on the block's own colour"
-second = "on the band"
-</code></pre></lf-code>"""
-
-# The same reading, in the spans a diff draws. The fault page changes only its number
-# color, so that color's finding and the population assertion prove the probe read the
-# diff. The token is what goes back rather than a rule, which is also how a project's
-# own palette reaches the diff's spans, gate or no gate.
-CODE_DIFF_BODY = """<lf-diff id="{id}"><pre>
-diff --git a/gateway/limits.py b/gateway/limits.py
---- a/gateway/limits.py
-+++ b/gateway/limits.py
-@@ -1,2 +1,3 @@
- def ceiling(limit, approvals):
--    return limit
-+    # the ceiling doubles per approval
-+    return "over" if approvals > 12 else limit
-</pre></lf-diff>"""
-
-# Palette overrides reach native theme spans and a diff's spans. A comment using
-# the surrounding ink is a valid theme choice; faint keywords, tinted strings and a
-# dark diff's numbers still need contrast findings. The later function name has the
-# same native style and background as its earlier readable control but inherits faint
-# ink. The media query keeps fixed fault colors out of the dark control half.
-CODE_FAULT_PAGE = LONG_PAGE.replace(
-    "</head>",
-    """<style>
-#code-diff { --lf-syn-number: #1c1b18; }
-@media (prefers-color-scheme: light) {
-  #snippet { --lf-syn-comment: var(--lf-code-ink); }
-  #snippet { --lf-syn-keyword: #8b8577; }
-  #snippet-faint-name { --lf-syn-name: #8b8577; }
-  #tinted { --lf-hi-tint: #6f6a60; }
-}
-</style>
-</head>""",
-).replace(
-    "</main>",
-    CODE_BLOCK
-    + CODE_BLOCK.replace('id="snippet"', 'id="snippet-faint-name"')
-    + TINTED_CODE
-    + CODE_DIFF_BODY.format(id="code-diff")
-    + "\n</main>",
-)
-
-# The shipped dark comment ink must clear the add-line tint behind it.
-CODE_CONTROL_PAGE = LONG_PAGE.replace(
-    "</main>",
-    CODE_BLOCK + CODE_DIFF_BODY.format(id="default-diff") + "\n</main>",
-)
 # Two sets, because pointing at a control and pressing it are different questions.
 #
 # What must hold still is everything a user aims at, however the widget that built
@@ -611,7 +507,7 @@ def unfolded_button(control):
 def page_at_rest(page):
     """Render the known edge, finish finite motion, then render its ending."""
     rendered(page)
-    render_probes_model.wait_for_probe(page, "pageSettled")
+    wait_for_probe(page, "pageSettled")
     rendered(page)
 
 
@@ -658,7 +554,8 @@ def aim_targets(page_dir):
     clicking its prose. The vocabulary is read from the page's own registry rather than
     listed, so the twelfth widget is swept by existing. Prose has no handler at all, so
     one press into it proves what fifty would."""
-    tags = ", ".join(element_declarations(vocabulary_model.load_registry(page_dir)))
+    registry = json.loads(run_leaf("page", "reference", page_dir).stdout)
+    tags = ", ".join(name for name in registry if name.startswith("lf-"))
     return f":is({PRESS}, {tags}):not(.lf-chrome *)"
 
 

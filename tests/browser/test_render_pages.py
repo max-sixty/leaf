@@ -8,7 +8,6 @@ import shutil
 from types import SimpleNamespace
 
 import pytest
-from click.testing import CliRunner
 from in_page import render_pages
 from interact_support import (
     WIDGET_FIXTURES,
@@ -17,6 +16,7 @@ from interact_support import (
     element_declaration,
     record_claim,
 )
+from leaf_support import NO_KEY, read_events, run_leaf
 from model_folds import CELLS
 from PIL import Image, ImageChops, ImageStat
 from playwright.sync_api import expect
@@ -53,6 +53,7 @@ from render_harness import (
     LONG_PAGE,
     REPLY_HOST_PAGE,
     TOKEN,
+    asked_again,
     clocked,
     consume_browser_errors,
     expect_open_threads,
@@ -72,6 +73,7 @@ from render_harness import (
     panel_view,
     primed,
     refuse,
+    rendered,
     resized,
     root_overflow,
     scroll_settled,
@@ -79,16 +81,13 @@ from render_harness import (
     stamp_page,
     told,
     wait_for_revision,
+    wait_until_ready,
     wide_width,
     write,
 )
 
 from browser.threads import open_panel_thread
-from leaf.base import schema as schema_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
 from leaf.pages.render_check.scheme import console_finding
-from leaf.source.render_probes import asked_again, rendered, wait_until_ready
 from leaf.source.vocabulary import load_registry
 from leaf_dev.example_data import named_source
 from leaf_dev.rings import current_location_ring, rings_drawn
@@ -544,25 +543,21 @@ def test_a_written_anchor_keeps_its_copy_when_the_page_grows_another(browser, se
     search takes the first copy, and a comment ends up on words nobody wrote it about."""
     url = serve(TWIN_V1)
     d = serve.page_dir
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "create",
-            str(d),
-            "--title",
-            "Version stamp",
-            # Both copies stand in this section, so only the neighbours tell them apart.
-            "--element",
-            "twin",
-            "--quote",
-            "The version stamp never lands",
-            "--text",
-            "capped where?",
-        ],
+    result = run_leaf(
+        "thread",
+        "create",
+        d,
+        "--title",
+        "Version stamp",
+        # Both copies stand in this section, so only the neighbours tell them apart.
+        "--element",
+        "twin",
+        "--quote",
+        "The version stamp never lands",
+        "--text",
+        "capped where?",
     )
-    assert result.exit_code == 0, result.output
-    anchor = json.loads(result.output)["anchor"]
+    anchor = json.loads(result.stdout)["anchor"]
     assert anchor["prefix"] and anchor["suffix"], (
         f"nothing stored to tell copies apart: {anchor}"
     )
@@ -597,31 +592,23 @@ def test_a_written_comment_keeps_its_originating_agent(browser, serve, monkeypat
     d = serve.page_dir
     monkeypatch.setenv("LEAF_SESSION_ID", "codex")
     monkeypatch.setenv("LEAF_AGENT", "Codex")
-    assert (
-        CliRunner()
-        .invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "create",
-                str(d),
-                "--title",
-                "Retry cap",
-                "--quote",
-                "Retries are capped at three",
-                "--text",
-                "is three right?",
-            ],
-        )
-        .exit_code
-        == 0
+    run_leaf(
+        "thread",
+        "create",
+        d,
+        "--title",
+        "Retry cap",
+        "--quote",
+        "Retries are capped at three",
+        "--text",
+        "is three right?",
     )
     record_claim(d, id="claude")
     page = open_page(browser, url)
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
     # Counted as open, like any other thread.
     expect_open_threads(page, 1)
-    [root] = [e["id"] for e in events_model.read_events(d) if e["kind"] == "comment"]
+    [root] = [e["id"] for e in read_events(d) if e["kind"] == "comment"]
     thread = open_panel_thread(page, root)
     expect(thread.locator(".lf-msg[data-lf-author=agent]")).to_have_count(1)
     expect(
@@ -638,7 +625,7 @@ def test_a_written_comment_keeps_its_originating_agent(browser, serve, monkeypat
     with sending(page, "the resolve"):
         page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)").click()
 
-    kinds = [(e["kind"], e.get("author")) for e in events_model.read_events(d)]
+    kinds = [(e["kind"], e.get("author")) for e in read_events(d)]
     assert ("comment", "agent") in kinds
     assert ("reply", "user") in kinds and ("resolve", "user") in kinds
 
@@ -3979,7 +3966,7 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     expect(page).to_have_url("https://elsewhere.test/")
 
     page.click("#guess")
-    expect(page.locator("body")).to_contain_text(schema_model.NO_KEY)
+    expect(page.locator("body")).to_contain_text(NO_KEY)
     consume_browser_errors(page, http_error_console(401))
     page.goto(f"{serve.servers[-1].origin}/")
     wait_until_ready(page)
@@ -3992,7 +3979,7 @@ def test_a_page_refuses_a_browser_that_never_had_the_link(browser, serve):
     page = browser.new_page()
     page.goto(url.rsplit("?", 1)[0], wait_until="load")
 
-    assert schema_model.NO_KEY in page.locator("body").inner_text()
+    assert NO_KEY in page.locator("body").inner_text()
     # The refusal is the subject: a user without the key is answered 401.
     consume_browser_errors(page, http_error_console(401))
 

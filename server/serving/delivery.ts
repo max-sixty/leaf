@@ -869,11 +869,7 @@ export const composeDocument = (options: {
   const inlinedTheme = delivery.inlineStylesheet?.("/theme.css");
   let theme =
     inlinedTheme !== undefined
-      ? runtimeElement(
-          "style",
-          hasRuntime ? { "data-lf-theme": true } : {},
-          inlinedTheme,
-        )
+      ? runtimeElement("style", {}, inlinedTheme)
       : runtimeElement("link", {
           rel: "stylesheet",
           href: delivery.address("/theme.css"),

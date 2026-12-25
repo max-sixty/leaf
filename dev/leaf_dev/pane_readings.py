@@ -12,7 +12,7 @@ does a screen an author built from its own grid CSS, whose scroll boxes are no
 reading regions. `judge_pages` reads them only when every page it judges is a Leaf
 page, so a Leaf/HTML pair judge never sees measurements of one side alone.
 
-The render check's `readViewChecks` (`render-probes/view.js`) also reads a
+The render check's `overflowingRegions` (`render-probes/layout.js`) also reads a
 full-height workspace's overflowing regions, but only the panes the page wrote and
 the Layout's body. A widget's own regions, such as a queue's list and its selected
 ticket, are outside it, and they are most of what a workspace's reader scrolls.

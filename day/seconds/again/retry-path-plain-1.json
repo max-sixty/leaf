@@ -1,0 +1,479 @@
+{
+ "request": "retry-path",
+ "side": "plain",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "yes",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "You get the value back after about 4 seconds",
+   "The list you got lost in grows while it is being looped over. It starts with two functions. One of them, when it runs, appends more functions to the same list, and one of those can append more again.",
+   "Each call to your function works on a fresh copy of the Retrying object (line 395). The list lives on that copy"
+  ],
+  "left": "One message in the chat. It said the page got me through it, then asked the assistant to check and fix the claim that the two attempt counters disagree during the sleep, because the page's own code runs prepare_for_next_attempt() on line 559 before self.sleep(do) on line 560. The answer was \"Delivered to the assistant.\" I left nothing on the page itself.",
+  "wanted_to_and_could_not": [],
+  "misled": [
+   "\"Two attempt counters disagree during the sleep.\" The page's own listing has prepare_for_next_attempt() on line 559 and self.sleep(do) on line 560, so both counters should have gone up before the sleep starts. The mismatch looks to be only between next_action and line 559. I worked this out from the page's code and did not run it."
+  ],
+  "slowed": [
+   "In the step-through, longer code lines were cut off at the right edge of the code box, such as lines 453, 461 and 462, so I couldn't see the ends of them in the window."
+  ],
+  "finished": true
+ },
+ "chat": [
+  "This got me through it, the 2 to 6 to 8 stepping is what I was missing. One thing looks off: you say the two attempt counters disagree during the sleep. But in the code at the top, prepare_for_next_attempt() is line 559 and self.sleep(do) is line 560, so by the time it sleeps both should have gone up. Isn't the mismatch only between next_action and line 559, before the sleep? Please check that and fix the line if I'm right, I don't want to repeat it to the maintainer on Thursday."
+ ],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 2375,
+  "api_ms": 26193,
+  "turns": 24
+ },
+ "dollars": 0.216943,
+ "load": 2.8818359375,
+ "started": 1798242259,
+ "opened": {
+  "page": "How tenacity gets from your call to the value when the first two tries fail Your function runs three times, with a 2-second sleep after each of the two failures. You get the value back after about 4 seconds, and you never see the two exceptions. The list you got lost in grows while it is being looped over. It starts with two functions. One of them, when it runs, appends more functions to the same list, and one of those can append more again. A Python for loop over a list checks for a next item each time round, so it reaches the new ones too. After a failure, 2 becomes 8. The lists, values and times below come from running your copy of 9.2.1 with a test function, fetch() , that raises ConnectionError twice and then returns \"ok\" . Line numbers link to the commit you gave. Two loops, one inside the other The outer loop is in Retrying.__call__ . It asks iter() what to do next, does it, and asks again: 549 while True: 550 do = self.iter(retry_state=retry_state) 551 if isinstance(do, DoAttempt): 552 try: 553 result = fn(*args, **kwargs) 554 except BaseException: 555 retry_state.set_exception(sys.exc_info()) # type: ignore[arg-type] 556 else: 557 retry_state.set_result(result) 558 elif isinstance(do, DoSleep): 559 retry_state.prepare_for_next_attempt() 560 self.sleep(do)",
+  "leaf": "",
+  "page_n": 212,
+  "leaf_n": 0
+ },
+ "height": 3785,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3785,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 212,
+   "t0": 2.078,
+   "t1": 2.359
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.123,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 3785,
+   "new": {
+    "page": "561 else: 562 return do # type: ignore[no-any-return] iter() never calls your function and never sleeps. It only returns an instruction: a DoAttempt , a DoSleep , or anything else, which __call__ returns to you as the final value. The inner loop, the one you were stepping through, is how iter() works out which: 436 def iter(self, retry_state: \"RetryCallState\") -> DoAttempt | DoSleep | t.Any: 437 self._begin_iter(retry_state) 438 result = None 439 for action in self.iter_state.actions: 440 result = action(retry_state) 441 return result Every function in the list gets run, but only the last one's return value is kept. The whole call There are six calls to iter() : one before each try and one after it. Each starts a new list. Which two functions it starts with depends on retry_state.outcome , which is where __call__ stores what your function just did. If it is None , a try is due; otherwise there is a result to judge ( line 443 ). there when the loop starts appended by _post_retry_check_actions appended by _post_stop_check_actions 0 s iter() call 1: list stays at 2 before_nothing DoAttempt() Gets DoAttempt Runs fetch() , try 1. It raises; the exception is stored in outcome .",
+    "leaf": "",
+    "page_n": 200,
+    "leaf_n": 0
+   },
+   "in_window": 212,
+   "t0": 4.593,
+   "t1": 4.975
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.125,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 3785,
+   "new": {
+    "page": "0 s iter() call 2: list grows 2 → 8 _run_retry _post_retry_check_actions after_nothing _run_wait _run_stop _post_stop_check_actions next_action DoSleep(2.0) Gets DoSleep(2.0) Clears outcome , then sleeps 2 seconds. 2 s iter() call 3: list stays at 2 before_nothing DoAttempt() Gets DoAttempt Runs fetch() , try 2. It raises again. 2 s iter() call 4: list grows 2 → 8 _run_retry _post_retry_check_actions after_nothing _run_wait _run_stop _post_stop_check_actions next_action DoSleep(2.0) Gets DoSleep(2.0) Clears outcome , then sleeps 2 seconds. 4 s iter() call 5: list stays at 2 before_nothing DoAttempt() Gets DoAttempt Runs fetch() , try 3. It returns \"ok\" , which is stored in outcome . 4 s iter() call 6: list grows 2 → 3 _run_retry _post_retry_check_actions outcome.result() Gets \"ok\" Returns \"ok\" to you. before_nothing and after_nothing are the default before= and after= hooks. They do nothing, but still take a place in the list. Step through one list Pick a case and step through it. The left side is the list after each function has run; the right",
+    "leaf": "",
+    "page_n": 167,
+    "leaf_n": 0
+   },
+   "in_window": 194,
+   "t0": 6.608,
+   "t1": 6.994
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.158,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 3785,
+   "new": {
+    "page": "side is the code that just ran, with the lines that matter highlighted. After a failure: 2 → 8 Before a try: stays at 2 After the success: 2 → 3 If try 3 had failed: 2 → 7 Back Next Not started The list: 2 functions 1 _run_retry 2 _post_retry_check_actions Before the loop: _begin_iter outcome is set, so there is something to judge. _begin_iter puts two functions in the list, and the loop is about to start. 443 def _begin_iter(self, retry_state: \"RetryCallState\") -> None: 444 self.iter_state.reset() 445 446 fut = retry_state.outcome 447 if fut is None: 448 if self.before is not None: 449 self._add_action_func(self.before) 450 self._add_action_func(lambda rs: DoAttempt()) 451 return 452 453 self.iter_state.is_explicit_retry = fut.failed and isinstance( 454 fut.exception(), TryAgain 455 ) 456 if not self.iter_state.is_explicit_retry: 457 self._add_action_func(self._run_retry) 458 self._add_action_func(self._post_retry_check_actions)",
+    "leaf": "",
+    "page_n": 131,
+    "leaf_n": 0
+   },
+   "in_window": 155,
+   "t0": 7.427,
+   "t1": 7.853
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 3785,
+   "new": {
+    "page": "If the third try had failed too stop_after_attempt(3) means three tries in total, not three retries. It is only checked after a failure, so when your third try succeeds it isn't consulted at all. Had that try failed, _run_stop would have set stop_run_result to True , and the last function appended would have been exc_check . That raises RetryError , with your ConnectionError attached as its cause. Pass reraise=True to get the ConnectionError itself. Following it in your own debugger Break on line 440 and watch [a.__qualname__ for a in self.iter_state.actions] . You will see it jump from 2 to 6 to 8. Look at self , not fetch.retry . Each call to your function works on a fresh copy of the Retrying object ( line 395 ). The list lives on that copy; fetch.retry.iter_state.actions stayed empty in my run. Two attempt counters disagree during the sleep. statistics[\"attempt_number\"] goes up inside the list, in next_action ( line 493 ). retry_state.attempt_number goes up afterwards, in prepare_for_next_attempt ( line 644 ). The wait is worked out before the stop check ( line 468 , then line 469 ). So on a final failure upcoming_sleep is still 2.0, though no sleep follows. A question for the maintainer The source shows how the list grows but doesn't say why it was built this way instead of as",
+    "leaf": "",
+    "page_n": 223,
+    "leaf_n": 0
+   },
+   "in_window": 227,
+   "t0": 8.17,
+   "t1": 8.56
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "yes",
+    "no"
+   ],
+   "t0": 10.529,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2816,
+   "height": 3785,
+   "in_window": 0,
+   "t1": 10.529
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.132,
+   "settled_s": 0.0,
+   "windows": 0.21,
+   "y": 2985,
+   "height": 3785,
+   "new": {
+    "page": "plain if statements. One guess is that it lets the async version share the same decisions and await each function in turn: AsyncRetrying has its own loop over the same list. That is worth asking on Thursday.",
+    "leaf": "",
+    "page_n": 37,
+    "leaf_n": 0
+   },
+   "in_window": 253,
+   "t0": 10.817,
+   "t1": 11.238
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2281,
+   "height": 3785,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 186,
+   "t0": 11.274,
+   "t1": 11.676
+  },
+  {
+   "do": "click",
+   "args": [
+    "6"
+   ],
+   "target": {
+    "n": 6,
+    "x": 246.6328125,
+    "y": 63.1875,
+    "kind": "button",
+    "name": "Next",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.056,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2281,
+   "height": 3647,
+   "new": {
+    "page": "1 of 8 functions run just ran Just ran: _run_retry The default rule is to retry on any Exception . The try raised one, so retry_run_result becomes 426 def _run_retry(self, retry_state: \"RetryCallState\") -> None: 427 self.iter_state.retry_run_result = self.retry(retry_state) True",
+    "leaf": "",
+    "page_n": 39,
+    "leaf_n": 0
+   },
+   "in_window": 169,
+   "t0": 13.886,
+   "t1": 14.188
+  },
+  {
+   "do": "click",
+   "args": [
+    "Next"
+   ],
+   "target": {
+    "n": 6,
+    "x": 246.6328125,
+    "y": 63.1875,
+    "kind": "button",
+    "name": "Next",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.058,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2281,
+   "height": 3677,
+   "new": {
+    "page": "2 of 8 functions run The list: 6 functions done 3 after_nothing just added 4 _run_wait just added 5 just added 6 _post_stop_check_actions just added _post_retry_check_actions A retry is wanted, so it appends four functions to the list being looped over. The list goes from 2 to 6 , and the loop carries on into them. 460 def _post_retry_check_actions(self, retry_state: \"RetryCallState\") 461 if not (self.iter_state.is_explicit_retry or self.iter_state.retry_run_result): 462 self._add_action_func(lambda rs: rs.outcome.result()) 463 464 465 if self.after is not None: 466 self._add_action_func(self.after) 467 468 self._add_action_func(self._run_wait) 469 self._add_action_func(self._run_stop) 470 self._add_action_func(self._post_stop_check_actions) _run_stop",
+    "leaf": "",
+    "page_n": 89,
+    "leaf_n": 0
+   },
+   "in_window": 206,
+   "t0": 14.267,
+   "t1": 14.576
+  },
+  {
+   "do": "click",
+   "args": [
+    "Next"
+   ],
+   "target": {
+    "n": 6,
+    "x": 246.6328125,
+    "y": 63.1875,
+    "kind": "button",
+    "name": "Next",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.058,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2281,
+   "height": 3647,
+   "new": {
+    "page": "3 of 8 functions run done after_nothing The default after= hook. It does nothing.",
+    "leaf": "",
+    "page_n": 14,
+    "leaf_n": 0
+   },
+   "in_window": 164,
+   "t0": 14.783,
+   "t1": 15.105
+  },
+  {
+   "do": "click",
+   "args": [
+    "Next"
+   ],
+   "target": {
+    "n": 6,
+    "x": 246.6328125,
+    "y": 63.1875,
+    "kind": "button",
+    "name": "Next",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.05,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2281,
+   "height": 3647,
+   "new": {
+    "page": "4 of 8 functions run done _run_wait Asks wait_fixed(2) how long to wait and stores 2.0 in . Nothing sleeps here. 429 def _run_wait(self, retry_state: \"RetryCallState\") -> None: 430 retry_state.upcoming_sleep = self.wait(retry_state)",
+    "leaf": "",
+    "page_n": 32,
+    "leaf_n": 0
+   },
+   "in_window": 176,
+   "t0": 15.377,
+   "t1": 15.68
+  },
+  {
+   "do": "click",
+   "args": [
+    "Next"
+   ],
+   "target": {
+    "n": 6,
+    "x": 246.6328125,
+    "y": 63.1875,
+    "kind": "button",
+    "name": "Next",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.066,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2281,
+   "height": 3647,
+   "new": {
+    "page": "5 of 8 functions run done . This was try 1, and 1 is less than 3, so is False 432 def _run_stop(self, retry_state: \"RetryCallState\") -> None: 433 self.statistics[\"delay_since_first_attempt\"] = retry_state.seconds_since_start 434 self.iter_state.stop_run_result = self.stop(retry_state) stop_after_attempt(3) _run_stop stop_run_result",
+    "leaf": "",
+    "page_n": 38,
+    "leaf_n": 0
+   },
+   "in_window": 184,
+   "t0": 15.717,
+   "t1": 16.057
+  },
+  {
+   "do": "click",
+   "args": [
+    "Next"
+   ],
+   "target": {
+    "n": 6,
+    "x": 246.6328125,
+    "y": 63.1875,
+    "kind": "button",
+    "name": "Next",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.053,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2281,
+   "height": 4067,
+   "new": {
+    "page": "6 of 8 functions run The list: 8 functions done 7 8 lambda: DoSleep(2.0) _post_stop_check_actions Not stopping, so it appends two more: the list goes from 6 to 8 . There is no before_sleep= hook, so that one is skipped. 472 def _post_stop_check_actions(self, retry_state: \"RetryCallState\") 473 if self.iter_state.stop_run_result: 474 if self.retry_error_callback: 475 self._add_action_func(self.retry_error_callback) 476 477 478 def exc_check(rs: \"RetryCallState\") -> None: 479 fut = t.cast(\"Future\", rs.outcome) 480 retry_exc = self.retry_error_cls(fut) 481 if self.reraise: 482 retry_exc.reraise() 483 raise retry_exc from fut.exception() 484 485 self._add_action_func(exc_check) 486 return 487 488 def next_action(rs: \"RetryCallState\") -> None: 489 sleep = rs.upcoming_sleep 490 rs.next_action = RetryAction(sleep) 491 rs.idle_for += sleep 492 self.statistics[\"idle_for\"] += sleep 493 self.statistics[\"attempt_number\"] += 1 494 495 self._add_action_func(next_action) 496 497 if self.before_sleep is not None:",
+    "leaf": "",
+    "page_n": 122,
+    "leaf_n": 0
+   },
+   "in_window": 176,
+   "t0": 16.093,
+   "t1": 16.384
+  },
+  {
+   "do": "say",
+   "args": [
+    "This got me through it, the 2 to 6 to 8 stepping is what I was missing. One thing looks off: you say the two attempt counters disagree during the sleep. But in the code at the top, prepare_for_next_attempt() is line 559 and self.sleep(do) is line 560, so by the time it sleeps both should have gone up. Isn't the mismatch only between next_action and line 559, before the sleep? Please check that and fix the line if I'm right, I don't want to repeat it to the maintainer on Thursday."
+   ],
+   "t0": 23.35,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2281,
+   "height": 4067,
+   "in_window": 0,
+   "t1": 23.35
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 23.388,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2281,
+   "height": 4067,
+   "in_window": 0,
+   "t1": 23.388
+  }
+ ]
+}

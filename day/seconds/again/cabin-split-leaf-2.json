@@ -1,0 +1,414 @@
+{
+ "request": "cabin-split",
+ "side": "leaf",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "yes",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub.",
+   "Tom, 4 nights, Hot tub ticked: £302",
+   "The cabin costs the same however many come, so a dropped night puts everyone else's share up."
+  ],
+  "left": "The nights and hot tub for each person, in the page's own night buttons and Hot tub tick boxes. They were already filled in from my request and were right: Jess 4, Tom 4, Ali 4, Beth 2 and Marcus 1 with the tub, Priya 2 and Sam 3 without. I tried dropping Sam to 2 nights; the amounts changed and were still changed after a reload. Then I pressed 'Back to the first plan'. The page ended on the original nights, showing Tom £302, Priya £142, Sam £207, Ali £152, Beth £172, Marcus £107, comes to you £1,082, my share £302. There was no send or finish button. I sent nothing in the chat.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "The floating leaf button has no words. I opened it to see if it was part of the page's job and found only 'No open threads' and a menu, so I closed it. It also sat over Beth's 'Hot tub' label and the food box until I scrolled."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "trip",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "nights-sam": "2"
+    }
+   }
+  },
+  {
+   "kind": "seen",
+   "widget": null,
+   "verb": null,
+   "text": null,
+   "detail": null
+  },
+  {
+   "kind": "action",
+   "widget": "trip",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {}
+   }
+  }
+ ],
+ "player": {
+  "output_tokens": 1652,
+  "api_ms": 22974,
+  "turns": 16
+ },
+ "dollars": 0.145754,
+ "load": 3.37353515625,
+ "started": 1798242117,
+ "opened": {
+  "page": "Who owes what for the cabin 12–16 February, 4 nights Is £50 from Marcus about right? No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77. What each person pays you Tap someone's new number of nights. The cabin costs the same however many come, so a dropped night puts everyone else's share up. Tom Hot tub £302 Priya Hot tub £142 Sam Hot tub £207 Ali £150 tub taken off Hot tub £152 Beth Hot £172",
+  "leaf": "",
+  "page_n": 99,
+  "leaf_n": 0
+ },
+ "height": 2278,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2278,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 99,
+   "t0": 1.926,
+   "t1": 2.199
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "yes",
+    "yes"
+   ],
+   "t0": 4.295,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 2278,
+   "in_window": 0,
+   "t1": 4.295
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.126,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 743,
+   "height": 2278,
+   "new": {
+    "page": "tub Marcus Hot tub £107 Comes to you £1,082 You (Jess) your own share Hot tub £302 You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share. Add someone What it costs Cabin £ 1120 You paid. £56 a night each, over 20 nights in all. Cleaning £ 84 You paid. £12 each between 7. Food, a night each £ 9 You're paying. £180 in all.",
+    "leaf": "",
+    "page_n": 77,
+    "leaf_n": 0
+   },
+   "in_window": 80,
+   "t0": 4.306,
+   "t1": 4.679
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 0.82,
+   "y": 1434,
+   "height": 2278,
+   "new": {
+    "page": "Real food bill £ After the shop, put the total here to replace the guess. Hot tub £ 150 Ali paid. £30 each between 5. How each share is made up Cabin Clean Food Tub Share Jess £224 £12 £36 £30 £302 Tom £224 £12 £36 £30 £302 Priya £112 £12 £18 £0 £142 Sam £168 £12 £27 £0 £207 Ali £224 £12 £36 £30 £302 Beth £112 £12 £18 £30 £172 Marcus £56 £12 £9 £30 £107 Total £1,120 £84 £180 £150 £1,534 Someone on 0 nights isn't coming and pays nothing, cleaning included. Odd pennies go on your share.",
+    "leaf": "",
+    "page_n": 101,
+    "leaf_n": 0
+   },
+   "in_window": 121,
+   "t0": 6.149,
+   "t1": 6.558
+  },
+  {
+   "do": "click",
+   "args": [
+    "5"
+   ],
+   "target": {
+    "n": 5,
+    "x": 350,
+    "y": 806,
+    "kind": "button",
+    "name": "Threads · Away",
+    "leaf": true,
+    "mute": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.087,
+   "settled_s": 0.189,
+   "windows": 0.0,
+   "y": 1434,
+   "height": 2278,
+   "new": {
+    "page": "",
+    "leaf": "No open threads. Menu Questions 0 Tasks 0 Threads 0 Away",
+    "page_n": 0,
+    "leaf_n": 11
+   },
+   "in_window": 115,
+   "t0": 9.335,
+   "t1": 9.865
+  },
+  {
+   "do": "click",
+   "args": [
+    "10"
+   ],
+   "target": {
+    "n": 10,
+    "x": 357.953125,
+    "y": 760,
+    "kind": "button",
+    "name": "Close",
+    "leaf": true,
+    "mute": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.037,
+   "settled_s": 0.11,
+   "windows": 0.0,
+   "y": 1434,
+   "height": 2278,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 121,
+   "t0": 11.717,
+   "t1": 12.116
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.14,
+   "settled_s": 0.0,
+   "windows": 1.7,
+   "y": 0,
+   "height": 2278,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 99,
+   "t0": 12.131,
+   "t1": 13.364
+  },
+  {
+   "do": "click",
+   "args": [
+    "15"
+   ],
+   "target": {
+    "n": 15,
+    "x": 141.59375,
+    "y": 614.59375,
+    "kind": "radio",
+    "name": "2",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.082,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2301,
+   "new": {
+    "page": "No, it's £59.95 short, and you'd be covering that. One night comes to £109.95: £58.95 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £79.95. was £302 £313.79 was £142 £147.89 was £207 £147.89 was £152 £163.79 was £172 £177.89",
+    "leaf": "",
+    "page_n": 47,
+    "leaf_n": 0
+   },
+   "in_window": 109,
+   "t0": 15.419,
+   "t1": 15.775
+  },
+  {
+   "do": "reload",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.368,
+   "settled_s": 0.57,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2301,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 109,
+   "t0": 15.789,
+   "t1": 17.013
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 743,
+   "height": 2301,
+   "new": {
+    "page": "was £107 £109.95 £1,061.20 was £302 £313.80 You pay out £1,375 for the cabin, cleaning and food. Getting £1,061.20 back leaves you £313.80 down, which is your share. You paid. £58.95 a night each, over 19 nights in all. You're paying. £171 in all.",
+    "leaf": "",
+    "page_n": 44,
+    "leaf_n": 0
+   },
+   "in_window": 86,
+   "t0": 17.053,
+   "t1": 17.441
+  },
+  {
+   "do": "click",
+   "args": [
+    "20"
+   ],
+   "target": {
+    "n": 20,
+    "x": 240.9296875,
+    "y": 523.671875,
+    "kind": "button",
+    "name": "Back to the first plan",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.106,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 743,
+   "height": 2278,
+   "new": {
+    "page": "Undo",
+    "leaf": "",
+    "page_n": 1,
+    "leaf_n": 0
+   },
+   "in_window": 81,
+   "t0": 19.556,
+   "t1": 19.956
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.137,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 0,
+   "height": 2278,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 99,
+   "t0": 19.968,
+   "t1": 20.778
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 22.82,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 2278,
+   "in_window": 0,
+   "t1": 22.82
+  }
+ ]
+}

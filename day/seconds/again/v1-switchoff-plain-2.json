@@ -1,0 +1,280 @@
+{
+ "request": "v1-switchoff",
+ "side": "plain",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "The other five enterprise customers need written notice by Thursday 31 December, so those letters have to go out this week.",
+   "Their contract asks for 180 days’ notice. If they’re told today, v1 can’t end for them before 21 June.",
+   "Manifests by the end of February is now a real deadline. Five customers use it and can’t leave v1 without it."
+  ],
+  "left": "In the chat, because I saw no place on the page for a decision: 31 March stands for everyone except Osterlund & Vik, whose letter will say 30 June. I see Joost first, then Osterlund & Vik get the first call and written notice the same day. The 90-day letters follow to the other five enterprise customers plus Halvard Outdoor on business, to arrive by 31 December. I also asked for drafts of the two letters. The command answered \"Delivered to the assistant.\" I didn't look at the page again after sending, and saw no change on it.",
+  "wanted_to_and_could_not": [
+   "Record on the page itself that 31 March stands and who gets written to first. The only control I saw was the notice-date slider, so I used the chat."
+  ],
+  "misled": [],
+  "slowed": [],
+  "finished": true
+ },
+ "chat": [
+  "31 March stands for everyone except Osterlund & Vik; v1 stays up for them, and their letter will say 30 June. I'll see Joost first about that and about manifests by end of Feb. Then Osterlund & Vik get the first call and written notice, the same day. Right after that the 90-day letters go to Maison Delorge, HALVARD OUTDOOR AS, Brennholt Versand, Copperline Tools and Sablier Watches, plus Halvard Outdoor on business, to arrive by 31 December. Please draft two letters for me: the Osterlund & Vik one with 30 June, and the 90-day one with 31 March, with an extra line on manifests for Maison Delorge and HALVARD OUTDOOR AS."
+ ],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 1976,
+  "api_ms": 21184,
+  "turns": 14
+ },
+ "dollars": 0.135476,
+ "load": 1.873046875,
+ "started": 1798242598,
+ "opened": {
+  "page": "31 March still works for everyone except Osterlund & Vik Their contract asks for 180 days’ notice. If they’re told today, v1 can’t end for them before 21 June . The other five enterprise customers need written notice by Thursday 31 December , so those letters have to go out this week. Business and free customers have plenty of time. You do need to see Joost, but only to say that v1 has to stay up for one customer until June, and that manifests can’t slip. What each contract allows If written notice arrives on Wed 23 December 0 23 Dec 31 Jan Osterlund & Vik , 180 days Misses it: 21 June The last day for 31 March was 2 October Five other enterprise , 90 days In time: 23 March Last day for 31 March: Thursday 31 December",
+  "leaf": "",
+  "page_n": 140,
+  "leaf_n": 0
+ },
+ "height": 5152,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 5152,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 140,
+   "t0": 1.972,
+   "t1": 2.232
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 5152,
+   "new": {
+    "page": "19 business , 30 days In time: 22 January Last day for 31 March: Monday 1 March December 31 March June The bar runs from the day notice arrives to the first day v1 can end. The vertical line is 31 March. Free customers have no notice period. Who to talk to, in order Joost today Before anyone writes to customers, settle three things: v1 stays up for Osterlund & Vik into June. Ask whether it can be closed to everyone else on 31 March. If it can’t, it runs for all until June, and the letters can still say 31 March. Manifests by the end of February is now a real deadline. Five customers use it and can’t leave v1 without it. Shipping on 28 February leaves them 31 days to move. If it slips, move 31 March for the four who aren’t Osterlund & Vik by the same amount. Our own smoke tests are still on v1. They made 412,880 calls, more than any customer. Point them at v2, and keep a set on v1 for as long as Osterlund & Vik is there.",
+    "leaf": "",
+    "page_n": 186,
+    "leaf_n": 0
+   },
+   "in_window": 204,
+   "t0": 4.879,
+   "t1": 5.265
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "t0": 8.642,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 704,
+   "height": 5152,
+   "in_window": 0,
+   "t1": 8.642
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.126,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 5152,
+   "new": {
+    "page": "Osterlund & Vik today, straight after Joost Ring them, then send the written notice the same day. Each day’s delay pushes 21 June back a day. I’d put 30 June in the letter, which works as long as it arrives by 1 January. They made 96,311 calls and use labels, track and manifests, so they’re also waiting for manifests. You can ask if they’d go sooner, but that needs their agreement in writing. Send the notice either way. The other five enterprise customers letters out by tomorrow, 24 December They must arrive by 31 December. A letter that arrives on 5 January moves the date to 5 April. Send them all at once, plus one to Halvard Outdoor on business, then follow up in this order. Five enterprise customers Customer Uses on v1 Last call Calls in 30 days Maison Delorge Can’t leave v1 until manifests ships. Give them the expected date. labels rates manifests 20 Dec 39,777 HALVARD OUTDOOR AS Can’t leave v1 until manifests ships. There is also a Halvard Outdoor on business; send both the 90-day letter now. labels manifests 21 Dec 6,530",
+    "leaf": "",
+    "page_n": 186,
+    "leaf_n": 0
+   },
+   "in_window": 221,
+   "t0": 8.883,
+   "t1": 9.261
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.132,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 5152,
+   "new": {
+    "page": "Brennholt Versand Our biggest customer on v1, and v2 already has all they use. Ring them as well. labels rates 21 Dec 188,204 Copperline Tools Moved labels to v2 in November. Only track is left, but they still need the letter. track 21 Dec 12,604 Sablier Watches Nothing since 30 November. They may have stopped using it, but the contract still wants a letter. rates 30 Nov 3,642 Business customers Tuesday 5 January The contract would let you wait until 1 March, but 5 January gives them 12 weeks and misses the holidays. One email will do for most. Call the biggest few. 19 business customers, the two waiting for manifests first Customer Uses on v1 Last call Calls in 30 days Petrossa Wines Waiting for manifests. Write personally. labels manifests 18 Dec 11,417 Kaneko Knives Waiting for manifests. Write personally. labels manifests 9 Dec 455 Parcelwright labels rates track 21 Dec 71,950 Kestrel Yard labels 21 Dec 40,118 Fjellpost Sport labels track 21 Dec 31,006",
+    "leaf": "",
+    "page_n": 166,
+    "leaf_n": 0
+   },
+   "in_window": 194,
+   "t0": 10.759,
+   "t1": 11.146
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.133,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 5152,
+   "new": {
+    "page": "Quillon Books labels rates 21 Dec 28,412 Ludo & Fils labels 19 Dec 22,390 Aldermoor Tea labels track 21 Dec 19,874 Wiesenthaler Fahrradteile labels rates track 21 Dec 18,222 Norrgard Yarns labels 21 Dec 15,038 Halvard Outdoor Gets the enterprise letter in step 3, in case it’s the same company as Halvard Outdoor AS. labels rates 21 Dec 9,860 Bramblecombe Toys labels 21 Dec 9,122 Verhagen Pet Supply labels track 21 Dec 6,904 Teodora Shoes labels 20 Dec 5,511 Pikkarainen Coffee labels rates 21 Dec 4,876 Loom & Ladder labels 17 Dec 4,208 Grauwacke Mineralien labels 21 Dec 3,990 Corvo Skate labels 14 Dec 1,987 Zandstra Lighting labels 21 Dec 1,212 Free customers Tuesday 5 January, same day You don’t owe them notice, but sending the same email on the same day costs nothing. None of them uses manifests, so they can all move to v2 straight away.",
+    "leaf": "",
+    "page_n": 148,
+    "leaf_n": 0
+   },
+   "in_window": 161,
+   "t0": 11.492,
+   "t1": 11.878
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.132,
+   "settled_s": 0.0,
+   "windows": 1.92,
+   "y": 4352,
+   "height": 5152,
+   "new": {
+    "page": "Remind them, and the business customers, at the start of March. 20 free customers, busiest first Customer Uses on v1 Last call Calls in 30 days Studio Okkerse Over the free limit and busier than eight of the business customers. Write personally, and keep the limit for another day. labels rates 21 Dec 7,015 Dunmarrow Seeds labels 21 Dec 2,871 Ostrava Vinyl labels track 21 Dec 2,204 Hexham Model Rail labels 21 Dec 1,730 Papeterie Voisin labels rates 20 Dec 1,406 Moth & Marrow labels 19 Dec 988 Tiber Leather labels 21 Dec 871 Oskar Lind Frames labels 16 Dec 640 Bellwether Candles labels track 21 Dec 602 Rook Lane Games labels 21 Dec 391 Sundby Kayaks rates 12 Dec 377 Gwendraeth Honey labels 20 Dec 214 Albrecht Orgelbau labels 10 Dec 163 Three Rivers Fly labels 21 Dec 120\nMarchetti Violins labels 8 Dec 77 Pluimen Hats labels 15 Dec 51 Inkwell & Daughters rates 19 Dec 38 Foxhole Records labels 11 Dec 22 Tamsin Rowe Ceramics labels 2 Dec 14 Yarrow Apothecary labels 25 Nov 9 Check today, before the letters go Enterprise customers who aren’t on this list. It only shows who called between 22 November and 21 December. Someone who ships once a quarter or once a season won’t be here, and has the same 31 December deadline. Compare it with the full list of enterprise contracts now, and with a year of logs before 5 January. What “in writing” means in each contract. See if email counts, where notice has to be sent, and which day it counts from. I’ve counted from the day it arrives. If post is required, use a courier. Whether the two Halvards are one company. The list has Halvard Outdoor on business and HALVARD OUTDOOR AS on enterprise. The 90-day letter covers both cases, so this needn’t hold anything up. The list has 46 lines. One is our own smoke tests, which leaves 45 customers: 6 enterprise, 19\nbusiness and 20 free. If the Halvards are one company, it’s 44.",
+    "leaf": "",
+    "page_n": 340,
+    "leaf_n": 0
+   },
+   "in_window": 194,
+   "t0": 11.913,
+   "t1": 12.958
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 3648,
+   "height": 5152,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 148,
+   "t0": 15.198,
+   "t1": 15.562
+  },
+  {
+   "do": "say",
+   "args": [
+    "31 March stands for everyone except Osterlund & Vik; v1 stays up for them, and their letter will say 30 June. I'll see Joost first about that and about manifests by end of Feb. Then Osterlund & Vik get the first call and written notice, the same day. Right after that the 90-day letters go to Maison Delorge, HALVARD OUTDOOR AS, Brennholt Versand, Copperline Tools and Sablier Watches, plus Halvard Outdoor on business, to arrive by 31 December. Please draft two letters for me: the Osterlund & Vik one with 30 June, and the 90-day one with 31 March, with an extra line on manifests for Maison Delorge and HALVARD OUTDOOR AS."
+   ],
+   "t0": 17.155,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 3648,
+   "height": 5152,
+   "in_window": 0,
+   "t1": 17.156
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 17.4,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 3648,
+   "height": 5152,
+   "in_window": 0,
+   "t1": 17.401
+  }
+ ]
+}

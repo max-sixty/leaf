@@ -1,0 +1,280 @@
+{
+ "request": "friday-outage",
+ "side": "leaf",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "It was 31 minutes, not two hours.",
+   "Nobody was charged for a failed order, and the carts were saved.",
+   "Of the 212 people who hit the error, 131 came back and bought the same day."
+  ],
+  "left": "One comment, in the comment box that opened beside the words \\\"planned for Friday 11\\\" (the item on testing with cards that have postcodes): \\\"This is the day of the outage itself, so a reader can't tell if it's been done or was missed. If the channel says it's finished, write Done like the last item; if it doesn't, say it's not confirmed yet and tell me, and I'll check with Lena before I send this.\\\" After I pressed the arrow, the page showed it as a thread from \\\"Me, just now, Queued for Claude\\\", with the words still highlighted, and the bar at the bottom changed from \\\"Claude awaits\\\" to \\\"Away\\\". I sent nothing in the chat.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "\"Lena, planned for Friday 11 December\": that is the day of the outage, so I stopped to work out whether it was done, missed or a wrong date, and the page doesn't say.",
+   "The floating \"Claude awaits / Comment…\" bar covered part of the heading \"Were we down for two hours, and did we lose orders?\" in the first window, so I had to scroll to read it."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "comment",
+   "widget": null,
+   "verb": null,
+   "text": "This is the day of the outage itself, so a reader can't tell if it's been done or was missed. If the channel says it's finished, write Done like the last item; if it doesn't, say it's not confirmed yet and tell me, and I'll check with Lena before I send this.",
+   "detail": null
+  }
+ ],
+ "player": {
+  "output_tokens": 1655,
+  "api_ms": 20941,
+  "turns": 14
+ },
+ "dollars": 0.158078,
+ "load": 3.3193359375,
+ "started": 1798242225,
+ "opened": {
+  "page": "Checkout was failing for 31 minutes on Friday Between 14:07 and 14:38 on Friday 11 December, about 7 in 10 checkouts failed. It was our mistake. Nobody was charged for a failed order, and the carts were saved. But 212 people hit the error, and 81 of them didn’t come back to buy that day. Checkout failing 31 minutes 14:07 Problem starts 14:38 Fixed 14:58 Status page updated Friday, 14:00 to 15:00, office time. What happened People reached the last step, tried to pay by card, and saw “something went wrong”. At 14:07 we had released an update to the part of our system that takes card payments. The new version expected the customer’s postcode in a different place from where we were sending it, so any card with a postcode on file was turned down. Cards without one went through, and PayPal worked throughout. We found the cause at 14:24 and went back to the previous version, which fixed it at 14:38. We do test updates before they go out. But our test card had no postcode on file, so it was one of the cards that still worked, and the test passed. Were we It was 31 minutes, not two hours. But we said nothing on our public status page until 14:58, which was",
+  "leaf": "Claude awaits Comment… c",
+  "page_n": 216,
+  "leaf_n": 4
+ },
+ "height": 1550,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1550,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 220,
+   "t0": 1.854,
+   "t1": 2.136
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.159,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 1550,
+   "new": {
+    "page": "down for two hours, and did we lose orders? 20 minutes after the fix, because none of us had the login. Until then, customers checking it had no way to know there was a problem, or that it was over. The orders that failed weren’t charged, and they can still be completed. The payment stopped before any money was taken, and we keep carts for seven days. Of the 212 people who hit the error, 131 came back and bought the same day. The other 81 are sales we may still lose. If a customer asks You can send them this: Sorry about that. On Friday 11 December most card payments on our site failed between 14:07 and 14:38 (our time). It’s fixed now. If your payment failed, you weren’t charged, and your cart is saved until Friday 18 December, so you can finish your order from there. What we’re doing about it Emailing the 81 people with a link to their saved cart. Priyanka, Monday 14 December. Testing with cards that have postcodes , so our tests can catch this fault. Lena, planned for Friday 11 December. Making updates stop themselves if errors jump after a release. Lena, by Friday 18 December. Sharing the status page login. Done: three more people have it, so we can post while a problem is still happening.",
+    "leaf": "",
+    "page_n": 224,
+    "leaf_n": 0
+   },
+   "in_window": 250,
+   "t0": 4.271,
+   "t1": 4.717
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "no",
+    "yes"
+   ],
+   "t0": 7.724,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 704,
+   "height": 1550,
+   "in_window": 0,
+   "t1": 7.724
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.124,
+   "settled_s": 0.0,
+   "windows": 0.06,
+   "y": 750,
+   "height": 1550,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 250,
+   "t0": 7.737,
+   "t1": 8.124
+  },
+  {
+   "do": "mark",
+   "args": [
+    "planned for Friday 11"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "planned for Friday 11"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.203,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 750,
+   "height": 1550,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 250,
+   "t0": 10.067,
+   "t1": 10.682
+  },
+  {
+   "do": "click",
+   "args": [
+    "960",
+    "607"
+   ],
+   "target": {
+    "kind": "point",
+    "name": "960, 607"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.116,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 750,
+   "height": 1550,
+   "new": {
+    "page": "",
+    "leaf": "⏎",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 250,
+   "t0": 13.266,
+   "t1": 13.665
+  },
+  {
+   "do": "type",
+   "args": [
+    "This is the day of the outage itself, so a reader can't tell if it's been done or was missed. If the channel says it's finished, write Done like the last item; if it doesn't, say it's not confirmed yet and tell me, and I'll check with Lena before I send this."
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 3.773,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 750,
+   "height": 1550,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 248,
+   "t0": 13.68,
+   "t1": 17.74
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 1248,
+    "y": 691.09375,
+    "kind": "button",
+    "name": "Comment",
+    "leaf": true,
+    "mute": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.279,
+   "settled_s": 0.41,
+   "windows": 0.0,
+   "y": 750,
+   "height": 1550,
+   "new": {
+    "page": "",
+    "leaf": "Naming thread… Me just now Queued for Claude This is the day of the outage itself, so a reader can't tell if it's been done or was missed. If the channel says it's finished, write Done like the last item; if it doesn't, say it's not confirmed yet and tell me, and I'll check with Lena before I send this. Reply… Away",
+    "page_n": 0,
+    "leaf_n": 62
+   },
+   "in_window": 309,
+   "t0": 19.88,
+   "t1": 20.812
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 22.192,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 750,
+   "height": 1550,
+   "in_window": 0,
+   "t1": 22.192
+  }
+ ]
+}

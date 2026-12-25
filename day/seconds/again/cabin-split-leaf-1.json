@@ -1,0 +1,428 @@
+{
+ "request": "cabin-split",
+ "side": "leaf",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "yes",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "No, it’s £57 short. 1 night comes to £107: cabin £56, cleaning £12, food £9, hot tub £30.",
+   "Tom | 224 | 12 | 36 | 30 | 302",
+   "The cabin is £56 a night each, over 20 nights between 7. If someone drops a night, this goes up for everyone."
+  ],
+  "left": "The nights and hot tub for each person, in the page's own − / + steppers and Hot tub checkboxes. They were already filled in correctly from my request: Jess 4, Tom 4, Priya 2, Sam 3, Ali 4, Beth 2, Marcus 1, with the hot tub on for everyone but Priya and Sam. I tapped Beth down to 1 and reloaded; the change was kept (others showed 'was £302' and so on). I then tapped Beth back to 2 and the page showed the original amounts again: Tom £302, Priya £142, Sam £207, Ali £152, Beth £172, Marcus £107, £1,082 coming back to me. There is no send or finish button for these. I also pressed 'Copy for the group chat', which changed to 'Copied'. I sent nothing in the chat.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "The floating leaf button covered the end of the line 'If someone drops a night, this goes up for everyone' on the first screen, so I had to scroll to read whether it goes up.",
+   "Nothing I saw on the page says that changes are saved, so I changed Beth's nights and reloaded to find out. They are.",
+   "I opened the leaf button to see whether it was where you finish or send; it only showed 'No open threads', Menu, Questions, Tasks and Threads, so I closed it.",
+   "'Copy for the group chat' only says 'Copied'; I did not see on the page what text it had copied."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [
+  "Cabin 12–16 Feb, what to pay Jess:\nTom: £302 (4 nights)\nPriya: £142 (2 nights)\nSam: £207 (3 nights)\nAli: £152 (4 nights, £150 hot tub already taken off)\nBeth: £172 (2 nights)\nMarcus: £107 (1 night)\nFood is a guess until the shop’s done."
+ ],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "split",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "nights6": 1
+    }
+   }
+  },
+  {
+   "kind": "seen",
+   "widget": null,
+   "verb": null,
+   "text": null,
+   "detail": null
+  },
+  {
+   "kind": "action",
+   "widget": "split",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {}
+   }
+  }
+ ],
+ "player": {
+  "output_tokens": 1963,
+  "api_ms": 26741,
+  "turns": 19
+ },
+ "dollars": 0.154834,
+ "load": 2.1142578125,
+ "started": 1798242513,
+ "opened": {
+  "page": "Cabin, 12–16 Feb: who owes what Change someone’s nights and everyone’s share updates. Nights Pays you Jess (you) − 4 + £1,082 Hot tub comes back to you Tom − 4 + £302 Hot tub Priya − 2 + £142 Hot tub Sam − 3 + £207 Hot tub Ali − 4 + £152 Hot tub after £150 for the tub Beth − 2 + £172 Hot tub Marcus − 1 + £107 Hot tub £50 is £57 short The cabin is £56 a night each, over 20 nights between 7. If someone drops a night, this for everyone.",
+  "leaf": "",
+  "page_n": 99,
+  "leaf_n": 0
+ },
+ "height": 2117,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2117,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 99,
+   "t0": 1.987,
+   "t1": 2.267
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.155,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 743,
+   "height": 2117,
+   "new": {
+    "page": "goes up Copy for the group chat Add someone Is £50 right for Marcus? No, it’s £57 short. 1 night comes to £107: cabin £56, cleaning £12, food £9, hot tub £30. Even without the hot tub it would be £77. If you take £50, you cover the rest. Costs Cabin By nights: £56 a night £ 1120 Cleaning Same for all 7: £12 each £ 84 Hot tub 5 people: £30 each £ 150 Food, per night each Your guess: £180 in all £ 9 Food shop total Fill in after the shop to replace the guess £ How it adds up, in £ Cabin Cleaning Food Tub Share",
+    "leaf": "",
+    "page_n": 110,
+    "leaf_n": 0
+   },
+   "in_window": 136,
+   "t0": 4.68,
+   "t1": 5.096
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "yes",
+    "yes"
+   ],
+   "t0": 7.31,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 743,
+   "height": 2117,
+   "in_window": 0,
+   "t1": 7.31
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.0,
+   "windows": 0.63,
+   "y": 1273,
+   "height": 2117,
+   "new": {
+    "page": "Jess 224 12 36 30 302 Tom 224 12 36 30 302 Priya 112 12 18 – 142 Sam 168 12 27 – 207 Ali 224 12 36 30 302 Beth 112 12 18 30 172 Marcus 56 12 9 30 107 All 1,120 84 180 150 1,534 You’re down as paying for the cabin, cleaning and food, and Ali for the hot tub. Everyone settles with you, and Ali’s £150 comes off what Ali pays. Someone on 0 nights isn’t coming, so they pay nothing, cleaning included.",
+    "leaf": "",
+    "page_n": 88,
+    "leaf_n": 0
+   },
+   "in_window": 139,
+   "t0": 7.62,
+   "t1": 7.991
+  },
+  {
+   "do": "click",
+   "args": [
+    "5"
+   ],
+   "target": {
+    "n": 5,
+    "x": 350,
+    "y": 806,
+    "kind": "button",
+    "name": "Threads · Claude awaits",
+    "leaf": true,
+    "mute": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.114,
+   "settled_s": 0.212,
+   "windows": 0.0,
+   "y": 1273,
+   "height": 2117,
+   "new": {
+    "page": "",
+    "leaf": "No open threads. Menu Questions 0 Tasks 0 Threads 0 Claude awaits",
+    "page_n": 0,
+    "leaf_n": 12
+   },
+   "in_window": 139,
+   "t0": 10.618,
+   "t1": 11.183
+  },
+  {
+   "do": "click",
+   "args": [
+    "10"
+   ],
+   "target": {
+    "n": 10,
+    "x": 356.25,
+    "y": 760,
+    "kind": "button",
+    "name": "Close",
+    "leaf": true,
+    "mute": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.026,
+   "settled_s": 0.086,
+   "windows": 0.0,
+   "y": 1273,
+   "height": 2117,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 139,
+   "t0": 13.746,
+   "t1": 14.076
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.136,
+   "settled_s": 0.0,
+   "windows": 1.51,
+   "y": 0,
+   "height": 2117,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 99,
+   "t0": 14.088,
+   "t1": 15.207
+  },
+  {
+   "do": "click",
+   "args": [
+    "21"
+   ],
+   "target": {
+    "n": 21,
+    "x": 158.203125,
+    "y": 627.078125,
+    "kind": "button",
+    "name": "−",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.083,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2096,
+   "new": {
+    "page": "£1,061.21 comes back to you, was £1,082 £313.79 was £302 £147.89 was £142 £215.84 was £207 £163.79 after £150 for the tub, was £152 1 £109.95 was £172 £109.95 £50 is £59.95 short The cabin is £58.95 a night each, over 19 between 7. It was £56.",
+    "leaf": "",
+    "page_n": 47,
+    "leaf_n": 0
+   },
+   "in_window": 105,
+   "t0": 17.565,
+   "t1": 17.899
+  },
+  {
+   "do": "reload",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.351,
+   "settled_s": 0.436,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2096,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 105,
+   "t0": 17.938,
+   "t1": 18.946
+  },
+  {
+   "do": "click",
+   "args": [
+    "23"
+   ],
+   "target": {
+    "n": 23,
+    "x": 234.203125,
+    "y": 627.078125,
+    "kind": "button",
+    "name": "+",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.05,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2117,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 99,
+   "t0": 21.256,
+   "t1": 21.542
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.147,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 743,
+   "height": 2117,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 136,
+   "t0": 21.737,
+   "t1": 22.142
+  },
+  {
+   "do": "click",
+   "args": [
+    "Copy for the group chat"
+   ],
+   "target": {
+    "n": 3,
+    "x": 121.59375,
+    "y": 140.421875,
+    "kind": "button",
+    "name": "Copy for the group chat",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.015,
+   "settled_s": 0.1,
+   "windows": 0.0,
+   "y": 743,
+   "height": 2117,
+   "new": {
+    "page": "Copied",
+    "leaf": "",
+    "page_n": 1,
+    "leaf_n": 0
+   },
+   "in_window": 132,
+   "t0": 22.178,
+   "t1": 22.524
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 24.294,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 743,
+   "height": 2117,
+   "in_window": 0,
+   "t1": 24.294
+  }
+ ]
+}

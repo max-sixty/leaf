@@ -1,0 +1,547 @@
+{
+ "request": "pickup-board",
+ "side": "leaf",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "08.15 Lindqvist \"also at 10.00\" (and 10.00 Lindqvist \"also at 08.15\")",
+   "08.15 Lindqvist, Birthday cake “Happy 40th Mia”, \"Owes £48.00\"",
+   "\"Owes £48.00\", \"Owes £55.20\", \"Owes £22.40\", \"Owes £19.60\": four orders with a red Owes button"
+  ],
+  "left": "1) My pick, the order book, with the \\\"Go with the order book\\\" button beside the large version. It turned solid blue with a tick, and the panel under the leaf button listed it under Tasks as \\\"Which screen should sit by the till? Delivered now. Go with the order book\\\". 2) A comment in the page's comment box: \\\"On the order book: twelve orders look like they fill the screen. What happens on a Saturday with 20? Please show that too, without making the writing any smaller.\\\" The page showed it as a thread from Me, \\\"just now\\\", \\\"Queued for Claude\\\". I sent nothing in the chat.",
+  "wanted_to_and_could_not": [
+   "Open the comment box by pressing the words \"Comment…\" in the panel at the bottom: both times the panel had closed when I next looked, with no box to type in. Pressing the c key opened it and I sent the comment that way."
+  ],
+  "misled": [
+   "\"Comment…\" in the bottom panel looked like a box to click into. After I clicked it the panel was closed and there was nowhere to type. After the second try I also clicked a line of the page, thinking I had to point at something, and nothing opened."
+  ],
+  "slowed": [
+   "Finding how to leave a comment: the page says to \"leave a comment\" but not where. It sits behind an unlabelled leaf button in the corner, and took several tries to open.",
+   "After I clicked \"Comment…\" the first time, my next press of the leaf button opened nothing, and I had to press it again.",
+   "After I picked, the page itself only changed the button to blue with a tick. I opened the leaf panel and its Tasks tab to be sure the pick had been delivered."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "till-screen",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "values": {
+     "design": "list"
+    },
+    "changed": [],
+    "says": {
+     "design": "Go with the order book"
+    }
+   }
+  },
+  {
+   "kind": "comment",
+   "widget": null,
+   "verb": null,
+   "text": "On the order book: twelve orders look like they fill the screen. What happens on a Saturday with 20? Please show that too, without making the writing any smaller.",
+   "detail": null
+  }
+ ],
+ "player": {
+  "output_tokens": 2936,
+  "api_ms": 39213,
+  "turns": 26
+ },
+ "dollars": 0.336808,
+ "load": 1.54833984375,
+ "started": 1798241874,
+ "opened": {
+  "page": "Which screen should sit by the till? Here are your twelve Saturday orders on three different screens, at 08.40 in the rush. You didn’t say what gets boxed when, so I made up what’s boxed and collected by then. I’d go with the order book: people don’t turn up in time order, and there every name stays put. 08.40 10 to collect 7 to box £145.20 owed + Add order Undo Time Name Order Boxed? Money 08.00 Okafor T. Okafor at 08.45 2 sourdough, 6 croissants Handed over Bring back 08.15 25 min late Lindqvist also at 10.00 Birthday cake “Happy 40th Mia” ✓ Boxed Owes £48.00 Hand over 08.30 Shah 12 cinnamon buns Handed over Bring back 08.30 10 min late Moreau 1 rye, 1 sourdough ✓ Boxed ✓ Paid Hand over 08.45 Next T. Okafor Okafor at 08.00 24 croissants Not boxed Owes £55.20 Hand over 09.00 Brandt 3 baguettes ✓ Boxed ✓ Paid Hand over 09.15 Haddad 2 sourdough SLICED Not boxed ✓ Paid Hand over 09.30 Pereira Gluten free loaf Keep away from the rest!! Not boxed ✓ Paid Hand over 09.30 Novak 8 pain au chocolat Not boxed Owes £22.40 Hand over 10.00 Lindqvist also at 08.15 1 sourdough Not boxed ✓ Paid Hand over 10.30 Achebe Wedding cake 2 people to carry Not boxed ✓ Paid Hand over 11.00 Doyle 4 baguettes, 2 rye Not boxed Owes £19.60 Hand over The order book Your paper list, on a screen. Every order keeps its place all morning, and you tick it off where it stands. The catch: The writing is the smallest of the three. Go with the order book 08.40 10 to collect 7 to box £145.20 owed + Add order Undo 08.45 Next T. Okafor Okafor at 08.00 24 croissants Not boxed Owes £55.20 Hand over 08.15 Lindqvist 25 min late · Birthday cake “Happy ✓ Boxed Owes £48.00 08.30 Moreau 10 min late · 1 rye, 1 sourdough ✓ Boxed 09.00 Brandt 3 baguettes ✓ Boxed 09.15 Haddad 2 sourdough, SLICED Not boxed 09.30 Pereira Gluten free loaf, Keep away from the Not boxed 09.30 Novak 8 pain au chocolat Not boxed Owes £22.40 10.00 Lindqvist 1 sourdough Not boxed 10.30 Achebe Wedding cake, 2 people to carry Not boxed 11.00 Doyle 4 baguettes, 2 rye Not boxed Owes £19.60 Handed over Okafor Shah The big ticket The next order fills the screen, big enough to read from the oven. The rest queue down the side. The catch: If someone comes early or late, you find their name in the queue first. Go with the big ticket 08.40 10 to collect 7 to box £145.20 owed + Add order Undo To box 7 Tap when it’s boxed 08.45 Next owes £55.20 T. Okafor 24 croissants 09.15 Haddad 2 sourdough SLICED 09.30 Pereira Gluten free loaf Keep away from the rest!! 09.30 owes £22.40 Novak 8 pain au chocolat 10.00 Lindqvist 1 sourdough 10.30 Achebe Wedding cake 2 people to carry 11.00 owes £19.60 Doyle 4 baguettes, 2 rye Boxed, ready 3 Tap to hand over 08.15 25 min late owes £48.00 Lindqvist Birthday cake “Happy 40th Mia” 08.30 10 min late Moreau 1 rye, 1 sourdough 09.00 Brandt 3 baguettes Handed over Okafor Shah Two shelves Left is still to box, right is boxed and ready. Tap an order to move it across, tap again to hand it over. The catch: Orders move about, so you look on two shelves for a name. Go with two shelves Once you pick, I’ll draw the missing part, adding a new order, in that style and write it up for your cousin. If you like bits of two, pick the closer one and leave a comment on the bit you want from the other.",
+  "leaf": "1",
+  "page_n": 629,
+  "leaf_n": 1
+ },
+ "height": 3501,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3501,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 630,
+   "t0": 1.802,
+   "t1": 2.129
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "t0": 4.877,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 3501,
+   "in_window": 0,
+   "t1": 4.877
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.139,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 3501,
+   "new": {
+    "page": "Try them Show the shop at 07.45, nothing boxed 08.40, the rush 10.05, nearly done Clear my taps The order book Tap the box when an order is packed, tap the red when they pay, then hand it over. Go with the order book 08.40 10 to collect 7 to box £145.20 owed + Add order Undo Time Name Order Boxed? Money 08.00 Okafor T. Okafor at 08.45 2 sourdough, 6 croissants Handed over Bring back 08.15 25 min late Lindqvist also at 10.00 Birthday cake “Happy 40th Mia” ✓ Boxed Owes £48.00 Hand over 08.30 Shah 12 cinnamon buns Handed over Bring back 08.30 10 min late Moreau 1 rye, 1 sourdough ✓ Boxed ✓ Paid Hand over 08.45 Next T. Okafor Okafor at 08.00 24 croissants Not boxed Owes £55.20 Hand over 09.00 Brandt 3 baguettes ✓ Boxed ✓ Paid Hand over 09.15 Haddad 2 sourdough SLICED Not boxed ✓ Paid Hand over 09.30 Pereira Gluten free loaf Keep away from the rest!! Not boxed ✓ Paid Hand over 09.30 Novak 8 pain au chocolat Not boxed Owes £22.40 Hand over 10.00 Lindqvist also at 08.15 1 sourdough Not boxed ✓ Paid Hand over 10.30 Achebe Wedding cake 2 people to carry Not boxed ✓ Paid Hand over",
+    "leaf": "",
+    "page_n": 210,
+    "leaf_n": 0
+   },
+   "in_window": 255,
+   "t0": 4.891,
+   "t1": 5.375
+  },
+  {
+   "do": "click",
+   "args": [
+    "11"
+   ],
+   "target": {
+    "n": 11,
+    "x": 990.9665222167969,
+    "y": 419.92906188964844,
+    "kind": "button",
+    "name": "Hand over",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.178,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 3501,
+   "new": {
+    "page": "Lindqvist owes £48.00 This is the 08.15 order: Birthday cake “Happy 40th Mia”. There’s another at 10.00: 1 sourdough. Go back They’ve paid, hand over",
+    "leaf": "",
+    "page_n": 25,
+    "leaf_n": 0
+   },
+   "in_window": 114,
+   "t0": 7.472,
+   "t1": 7.994
+  },
+  {
+   "do": "click",
+   "args": [
+    "6"
+   ],
+   "target": {
+    "n": 6,
+    "x": 490.67108154296875,
+    "y": 629.4539794921875,
+    "kind": "button",
+    "name": "Go back",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.108,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 3501,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 255,
+   "t0": 10.066,
+   "t1": 10.432
+  },
+  {
+   "do": "click",
+   "args": [
+    "Go with the order book"
+   ],
+   "target": {
+    "n": 5,
+    "x": 1134.015625,
+    "y": 225.4375,
+    "kind": "button",
+    "name": "Go with the order book",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.122,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 3501,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 254,
+   "t0": 10.444,
+   "t1": 10.918
+  },
+  {
+   "do": "click",
+   "args": [
+    "31"
+   ],
+   "target": {
+    "n": 31,
+    "x": 1244,
+    "y": 764,
+    "kind": "button",
+    "name": "Threads · Claude awaits",
+    "leaf": true,
+    "mute": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.119,
+   "settled_s": 0.157,
+   "windows": 0.0,
+   "y": 704,
+   "height": 3501,
+   "new": {
+    "page": "",
+    "leaf": "No open threads. Menu Questions 0 Tasks Threads 0 Working Comment… c",
+    "page_n": 0,
+    "leaf_n": 12
+   },
+   "in_window": 241,
+   "t0": 13.163,
+   "t1": 13.724
+  },
+  {
+   "do": "click",
+   "args": [
+    "Tasks"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Tasks",
+    "leaf": true
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.104,
+   "settled_s": 0.109,
+   "windows": 0.0,
+   "y": 704,
+   "height": 3501,
+   "new": {
+    "page": "",
+    "leaf": "Up next Answer Which screen should sit by the till? Delivered now Go with the order book Tasks Threads Working",
+    "page_n": 0,
+    "leaf_n": 20
+   },
+   "in_window": 248,
+   "t0": 16.45,
+   "t1": 16.893
+  },
+  {
+   "do": "click",
+   "args": [
+    "Comment…"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Comment…",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.109,
+   "settled_s": 0.122,
+   "windows": 0.0,
+   "y": 704,
+   "height": 3501,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 254,
+   "t0": 16.924,
+   "t1": 17.409
+  },
+  {
+   "do": "click",
+   "args": [
+    "31"
+   ],
+   "target": {
+    "n": 31,
+    "x": 1211.015625,
+    "y": 764,
+    "kind": "button",
+    "name": "Threads · Working",
+    "leaf": true,
+    "mute": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.047,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 3501,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 254,
+   "t0": 19.963,
+   "t1": 20.314
+  },
+  {
+   "do": "click",
+   "args": [
+    "31"
+   ],
+   "target": {
+    "n": 31,
+    "x": 1244,
+    "y": 764,
+    "kind": "button",
+    "name": "Threads · Working",
+    "leaf": true,
+    "mute": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.117,
+   "settled_s": 0.175,
+   "windows": 0.0,
+   "y": 704,
+   "height": 3501,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 241,
+   "t0": 22.399,
+   "t1": 23.023
+  },
+  {
+   "do": "click",
+   "args": [
+    "Comment…"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Comment…",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.101,
+   "settled_s": 0.116,
+   "windows": 0.0,
+   "y": 704,
+   "height": 3501,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 254,
+   "t0": 25.139,
+   "t1": 25.627
+  },
+  {
+   "do": "click",
+   "args": [
+    "Tap the box when an order is packed"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Tap the box when an order is packed",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.073,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 3501,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 254,
+   "t0": 25.638,
+   "t1": 25.994
+  },
+  {
+   "do": "press",
+   "args": [
+    "c"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.091,
+   "settled_s": 0.13,
+   "windows": 0.0,
+   "y": 704,
+   "height": 3501,
+   "new": {
+    "page": "",
+    "leaf": "⏎",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 250,
+   "t0": 29.706,
+   "t1": 30.151
+  },
+  {
+   "do": "type",
+   "args": [
+    "On the order book: twelve orders look like they fill the screen. What happens on a Saturday with 20? Please show that too, without making the writing any smaller."
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 1.488,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 3501,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 240,
+   "t0": 32.552,
+   "t1": 34.341
+  },
+  {
+   "do": "press",
+   "args": [
+    "Enter"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.156,
+   "settled_s": 0.23,
+   "windows": 0.0,
+   "y": 704,
+   "height": 3501,
+   "new": {
+    "page": "",
+    "leaf": "Naming thread… Me just now Queued for Claude On the order book: twelve orders look like they fill the screen. What happens on a Saturday with 20? Please show that too, without making the writing any smaller. Queued for Claude Reply…",
+    "page_n": 0,
+    "leaf_n": 41
+   },
+   "in_window": 257,
+   "t0": 34.352,
+   "t1": 35.028
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 36.568,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 704,
+   "height": 3501,
+   "in_window": 0,
+   "t1": 36.568
+  }
+ ]
+}

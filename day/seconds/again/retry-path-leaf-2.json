@@ -1,0 +1,278 @@
+{
+ "request": "retry-path",
+ "side": "leaf",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "yes",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "It fails, tenacity sleeps 2 s, it fails again, 2 s more, it works, and you get the value about 4 s after you called.",
+   "The list you got lost in grows while it is being looped over. It starts with two functions, and the second one’s job is to append more.",
+   "It copies the Retrying object so each call has its own state, then calls the copy."
+  ],
+  "left": "",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "The floating bar at the bottom of the window (\"Away\" / \"Claude awaits\", \"Comment…\") covered part of the text behind it at each stop, e.g. the line starting \"The rounds\" and the one starting \"Only the last\", so I had to scroll to read those lines."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 1231,
+  "api_ms": 17860,
+  "turns": 15
+ },
+ "dollars": 0.130054,
+ "load": 2.08154296875,
+ "started": 1798242327,
+ "opened": {
+  "page": "What tenacity does between your call and the value You call fetch() . It fails, tenacity sleeps 2 s, it fails again, 2 s more, it works, and you get the value about 4 s after you called. In that time one while True loop goes round six times. Each round it calls iter() to ask “what now?” and gets one of three answers: try , sleep or done . The list you got lost in grows while it is being looped over. It starts with two functions, and the second one’s job is to append more. A Python for loop over a list checks the length again at every step, so it carries on into whatever was just added. The whole call is six rounds Round Clock Stored outcome List length iter() returns Then the loop 1 0 s nothing yet 2 try DoAttempt() Runs fetch() . It raises; the exception is caught and stored. 2 0 s failure 1 2 → 6 → 8 sleep DoSleep(2.0) Clears the stored outcome, then sleeps 2 s. 3 2 s nothing yet 2 try DoAttempt() Runs fetch() . It raises again; stored again. 4 2 s failure 2 2 → 6 → 8 sleep DoSleep(2.0) Clears the stored outcome, then sleeps 2 s. 5 4 s nothing yet 2 try DoAttempt() Runs fetch() . It returns; the value is stored. 6 4 s the value 2 → 3 done 'the value' Returns it to you. The rounds If not, the answer is to are both done by the loop, not by iter() :",
+  "leaf": "Away Comment… c",
+  "page_n": 262,
+  "leaf_n": 3
+ },
+ "height": 5716,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 5716,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 265,
+   "t0": 2.063,
+   "t1": 2.334
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.158,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 5716,
+   "new": {
+    "page": "alternate because iter() looks at one thing first: is an outcome stored? try. If there is one, it has to judge it. Storing an outcome and clearing it self .begin() retry_state = RetryCallState( retry_ object = self , fn =fn, args =args, kwargs =kwargs) while True : do = self .iter( retry_ state =retry_ state) if isinstance (do, DoAttempt): try : result = fn(*args, **kwargs) except BaseException : retry_ state .set_ exception( sys .exc_ info()) # type: ignore[arg-type] A failure doesn’t escape here. It is stored on retry_state.outcome for the next round to judge. else : retry_ state .set_ result( result) elif isinstance (do, DoSleep): retry_ state .prepare_ for_ next_ attempt() Sets outcome back to None and adds 1 to the attempt number, before the sleep. That is why the round after a sleep is always a try. self .sleep(do) else : return do # type: ignore[no-any-return] Retrying.__call__ , lines 546–562 . You arrive here through wrapped_f , which is what your decorated name points at. It copies the Retrying object so each call has its own state, then calls the copy. Round 2: how two items become eight fetch() has inside iter() , with the list as that turn leaves it.",
+    "leaf": "",
+    "page_n": 202,
+    "leaf_n": 0
+   },
+   "in_window": 223,
+   "t0": 4.316,
+   "t1": 4.795
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.125,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 5716,
+   "new": {
+    "page": "just failed for the first time. Each row below is one turn of the for loop already ran running just appended waiting Running The list Length What it does 1 _run_retry 1 2 2 Asks the retry rule about the failure. The default rule retries any Exception , so: yes. 2 _post_retry_check_actions 1 2 3 4 5 6 6 Reads that yes and appends four : slots 3 to 6. 3 after_nothing 1 2 3 4 5 6 6 Your after= hook. You set none, so a do-nothing default fills the slot. 4 _run_wait 1 2 3 4 5 6 6 Asks wait_fixed(2) , stores 2 as the upcoming sleep. No sleeping yet. 5 _run_stop 1 2 3 4 5 6 6 Asks stop_after_attempt(3) : is 1 ≥ 3? No. 6 _post_stop_check_actions 1 2 3 4 5 6 7 8 8 Reads that no and appends two : slots 7 and 8. 7 next_action 1 2 3 4 5 6 7 8 8 Bookkeeping: adds 2 to the time slept and bumps the attempt count in statistics . 8 lambda → DoSleep 1 2 3 4 5 6 7 8 8 Returns DoSleep(2.0) . It ran last, so this is what iter() returns. So the two _post_…_check_actions functions are if statements in disguise. Each comes straight after a question has been answered, and what it appends is the branch taken. Round 4 runs the same eight, with “is 2 ≥ 3?” at slot 5. Only the last so the earlier ones return None and leave their answers on self.iter_state or retry_state instead.",
+    "leaf": "",
+    "page_n": 262,
+    "leaf_n": 0
+   },
+   "in_window": 285,
+   "t0": 6.85,
+   "t1": 7.313
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "yes",
+    "no"
+   ],
+   "t0": 9.432,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1408,
+   "height": 5716,
+   "in_window": 0,
+   "t1": 9.432
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.138,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 5716,
+   "new": {
+    "page": "function’s return value counts. iter() overwrites result on every turn, The same thing in the source The highlighted lines are the loop and the two places a failed round appends to the list while it is running. _add_action_func is just self.iter_state.actions.append . def iter ( self , retry_state : \"RetryCallState\" ) -> DoAttempt | DoSleep | t.Any: self ._begin_ iter( retry_ state) result = None for action in self .iter_state.actions: result = action(retry_state) return result def _begin_iter ( self , retry_state : \"RetryCallState\" ) -> None : self .iter_state.reset() A new empty list each round. Nothing carries over from the last one. fut = retry_state.outcome if fut is None : if self .before is not None : self ._add_ action_ func( self .before) self ._add_ action_ func( lambda rs : DoAttempt()) return Rounds 1, 3 and 5 stop here with two items, before and the DoAttempt lambda. Neither appends, so two is all that run. self .iter_ state .is_ explicit_ retry = fut.failed and isinstance ( )",
+    "leaf": "",
+    "page_n": 167,
+    "leaf_n": 0
+   },
+   "in_window": 200,
+   "t0": 9.705,
+   "t1": 10.184
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.144,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 5716,
+   "new": {
+    "page": "fut.exception(), TryAgain if not self .iter_ state .is_ explicit_ retry: self ._add_ action_ func( self ._run_ retry) self ._add_ action_ func( self ._post_ retry_ check_ actions) Rounds 2, 4 and 6 start with these two. This second one is where the growth begins. def _post_ retry_ check_ actions ( self , retry_state : \"RetryCallState\" ) -> None : if not ( self .iter_ state .is_ explicit_ retry or self .iter_ state .retry_ run_ result): self ._add_ action_ func( lambda rs : rs.outcome.result()) return Round 6 leaves here. The list ends at three and the third returns your value. if self .after is not None : self ._add_ action_ func( self .after) self ._add_ action_ func( self ._run_ wait) self ._add_ action_ func( self ._run_ stop) self ._add_ action_ func( self ._post_ stop_ check_ actions) def _post_stop_check_actions ( self , retry_state : \"RetryCallState\" ) -> None : if self .iter_ state .stop_ run_ result: if self .retry_ error_ callback: self ._add_ action_ func( self .retry_ error_ callback) return def exc_check ( rs : \"RetryCallState\" ) -> None : fut = t.cast( \"Future\" , rs.outcome) retry_exc = self .retry_ error_ cls( fut) if self .reraise: retry_ exc .reraise() raise retry_exc from fut.exception()",
+    "leaf": "",
+    "page_n": 200,
+    "leaf_n": 0
+   },
+   "in_window": 215,
+   "t0": 10.212,
+   "t1": 10.651
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.142,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 3520,
+   "height": 5716,
+   "new": {
+    "page": "self ._add_ action_ func( exc_ check) return def next_action ( rs : \"RetryCallState\" ) -> None : sleep = rs.upcoming_sleep rs.next_action = RetryAction(sleep) rs.idle_for += sleep self .statistics[ \"idle_ for\" ] += sleep self .statistics[ \"attempt_ number\" ] += 1 self ._add_ action_ func( next_ action) if self .before_sleep is not None : self ._add_ action_ func( self .before_ sleep) You set no before_sleep , so this slot is never added. With one, a failed round would run nine. self ._add_ action_ func( lambda rs : DoSleep( rs .upcoming_ sleep)) BaseRetrying.iter and its helpers, lines 436–500 If the third try had failed too Round 6 would start like rounds 2 and 4, but at slot 5 “is 3 ≥ 3?” is yes. _post_stop_check_actions then appends one function instead of two, exc_check , which raises. You would get a RetryError at about 4 s, with the third ConnectionError as its cause. What iter() finds List length Last function No outcome yet 2 returns DoAttempt() Failed, attempts Worked 2 → 3 returns the value",
+    "leaf": "",
+    "page_n": 172,
+    "leaf_n": 0
+   },
+   "in_window": 179,
+   "t0": 10.684,
+   "t1": 11.062
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.147,
+   "settled_s": 0.0,
+   "windows": 1.75,
+   "y": 4916,
+   "height": 5716,
+   "new": {
+    "page": "left 2 → 6 → 8 returns DoSleep(2.0) Failed, no attempts left 2 → 6 → 7 raises RetryError Two things here are easy to get wrong out loud. stop_after_attempt(3) means three calls in total, not three retries. And “worked” really means “the retry rule said no”: a KeyboardInterrupt isn’t an Exception , so it takes that same path on the first try, and asking for the result re-raises it. Why a list and not plain ifs? The code doesn’t say, so this is my reading, and a fair thing to ask on Thursday. AsyncRetrying.iter is the same loop with one await added. With the steps held as a list of functions, the sync and async versions share the branching in _begin_iter and the two _post_… functions, and differ only in how they run each step. Step through it without getting lost Save this as follow.py next to files/ : from tenacity import retry, stop_after_attempt, wait_fixed calls = 0 @retry(stop=stop_after_attempt(3), wait=wait_fixed(2)) def fetch(): global calls if calls < 3:\ncalls += 1 raise ConnectionError(f\"failure {calls}\") return \"the value\" print(fetch()) Start with a breakpoint on line 551 , just after iter() returns. It stops six times, once per row of the first table: PYTHONPATH=files/retry-path python -m pdb follow.py (Pdb) b tenacity/__init__.py:551 (Pdb) c (Pdb) p do Then quit, start again, and put it on line 440 instead, to stop before each function in the list. That is 25 stops for the whole call: 2, 8, 2, 8, 2 and 3. (Pdb) b tenacity/__init__.py:440 (Pdb) c (Pdb) p action.__name__, len(self.iter_state.actions) I ran this script and both breakpoints against your copy, and the lengths, order and clock times on this page come from those runs. Your __init__.py is identical to the one at the commit you linked, so the line numbers match on GitHub.",
+    "leaf": "",
+    "page_n": 301,
+    "leaf_n": 0
+   },
+   "in_window": 145,
+   "t0": 11.095,
+   "t1": 12.289
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.136,
+   "settled_s": 0.202,
+   "windows": 0.88,
+   "y": 4212,
+   "height": 5716,
+   "new": {
+    "page": "",
+    "leaf": "Claude awaits",
+    "page_n": 0,
+    "leaf_n": 2
+   },
+   "in_window": 184,
+   "t0": 15.004,
+   "t1": 15.627
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 17.53,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 4212,
+   "height": 5716,
+   "in_window": 0,
+   "t1": 17.53
+  }
+ ]
+}

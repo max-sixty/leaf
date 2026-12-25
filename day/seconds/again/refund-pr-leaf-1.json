@@ -1,0 +1,766 @@
+{
+ "request": "refund-pr",
+ "side": "leaf",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "refunds £20, then £40 | £40 refused | £60 sent",
+   "Now each try has a new one, so the provider treats it as a new refund. One timeout sends £100 and two send £150, while our order records £50.",
+   "We kept £30, but the monthly report counts £0, because any refund now marks the order refunded and the report only adds up paid orders."
+  ],
+  "left": "1) In the editable \\\"What to send her\\\" draft, I added at the end: \\\"Tell me when you've pushed the fixes and I'll get all of these cases run again before I approve.\\\" The new line showed in the draft and was still there after a reload. I then pressed Copy and the bar said \\\"Draft copied\\\". 2) In the comment box beside that draft I sent: \\\"Not approving. I'm requesting changes from Kasia with the review text on this page, including the four questions. I added a line at the end asking for a push before I approve. When the new version is up I'll tell you, so you can rerun the cases.\\\" It showed as a thread marked \\\"Me, just now, Delivered\\\", and the bar said \\\"Working\\\". Nothing has gone to Kasia yet; I still have to paste the draft into the PR myself. I sent nothing in the chat.",
+  "wanted_to_and_could_not": [],
+  "misled": [
+   "After typing in the draft I pressed control 1, expecting it to be Save as it had been before I typed. The draft's buttons had gone from the window, and control 1 was now the leaf button in the bottom bar, so a panel saying \"No open threads.\" opened. The draft had saved anyway, which I confirmed by reloading."
+  ],
+  "slowed": [
+   "The draft's Edit, Save, undo and Copy buttons are small icons with no words, and Edit and Copy only appear when pointing at the draft, so I had to look at the picture to tell which was which.",
+   "Nothing in words said the draft edit had saved, only a small icon, so I reloaded the page to be sure.",
+   "The floating \"Claude awaits / Comment…\" bar covers lines of text at the bottom of the window, including the first lines of the draft."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [
+  "Thanks Kasia, support clearly need this. I can't approve it yet: tried out on a £50 order, it can send customers the wrong money, including on full refunds, which work today.\n\n**To fix before it merges**\n\n1. **A timeout can refund twice.** The key is now random and made inside the retry loop in `refund()`. If the provider does the refund but times out, the retry pays again: a £50 full refund with one timeout sends £100. Please use one key per refund, the same on every retry and if support press Refund again. It can't just go back to `refund-{order.id}`, or a second partial refund would be ignored as a repeat.\n2. **Refunds can add up to more than the order.** £20 then £40 on a £50 order sends £60, and typing 50 on a fully refunded order refunds it again. Please check against what's left, not the total.\n3. **A partial refund removes the whole order from takings.** After refunding £20 of £50, `takings()` in `shop/report.py` counts £0, not £30, because the order is marked `refunded`.\n4. **The amount box.** 19.99 refunds £19.98. 0 sends nothing but says \"Refunded £50.00\" and marks the order refunded. -5 is accepted. \"£20\" crashes.\n\nPlease add tests for a timeout, a second partial refund, takings after a partial refund, and 19.99, 0 and \"£20\" in the form.\n\n**Questions**\n\n- If we send the provider a key it has seen, but with a different amount, what does it do? Support could time out on £20, then try £30.\n- After a partial refund, should leaving the box blank refund the rest? Right now it says \"already been refunded\".\n- Does anything outside this code use the `refunded` status, like customer emails, stock or finance exports?\n- Have you tried this against the provider's test system, or only our fake one?\n\nIf this misses 3pm, full refunds carry on working as they do now. Tell me when you've pushed the fixes and I'll get all of these cases run again before I approve."
+ ],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "review-message",
+   "verb": "edit",
+   "text": null,
+   "detail": {
+    "value": "Thanks Kasia, support clearly need this. I can't approve it yet: tried out on a £50 order, it can send customers the wrong money, including on full refunds, which work today.\n\n**To fix before it merges**\n\n1. **A timeout can refund twice.** The key is now random and made inside the retry loop in `refund()`. If the provider does the refund but times out, the retry pays again: a £50 full refund with one timeout sends £100. Please use one key per refund, the same on every retry and if support press Refund again. It can't just go back to `refund-{order.id}`, or a second partial refund would be ignored as a repeat.\n2. **Refunds can add up to more than the order.** £20 then £40 on a £50 order sends £60, and typing 50 on a fully refunded order refunds it again. Please check against what's left, not the total.\n3. **A partial refund removes the whole order from takings.** After refunding £20 of £50, `takings()` in `shop/report.py` counts £0, not £30, because the order is marked `refunded`.\n4. **The amount box.** 19.99 refunds £19.98. 0 sends nothing but says \"Refunded £50.00\" and marks the order refunded. -5 is accepted. \"£20\" crashes.\n\nPlease add tests for a timeout, a second partial refund, takings after a partial refund, and 19.99, 0 and \"£20\" in the form.\n\n**Questions**\n\n- If we send the provider a key it has seen, but with a different amount, what does it do? Support could time out on £20, then try £30.\n- After a partial refund, should leaving the box blank refund the rest? Right now it says \"already been refunded\".\n- Does anything outside this code use the `refunded` status, like customer emails, stock or finance exports?\n- Have you tried this against the provider's test system, or only our fake one?\n\nIf this misses 3pm, full refunds carry on working as they do now. Tell me when you've pushed the fixes and I'll get all of these cases run again before I approve."
+   }
+  },
+  {
+   "kind": "seen",
+   "widget": null,
+   "verb": null,
+   "text": null,
+   "detail": null
+  },
+  {
+   "kind": "comment",
+   "widget": null,
+   "verb": null,
+   "text": "Not approving. I'm requesting changes from Kasia with the review text on this page, including the four questions. I added a line at the end asking for a push before I approve. When the new version is up I'll tell you, so you can rerun the cases.",
+   "detail": null
+  }
+ ],
+ "player": {
+  "output_tokens": 3173,
+  "api_ms": 40383,
+  "turns": 32
+ },
+ "dollars": 0.353368,
+ "load": 3.1845703125,
+ "started": 1798242449,
+ "opened": {
+  "page": "Don’t approve this yet: it can send customers too much money Ask Kasia for changes. The first problem below also breaks full refunds, which work today, so merging would leave refunds worse off than waiting. Her four tests do pass, but none of them covers these cases. On a £50 order, support… Should happen With this PR refunds it all, and the card provider times out once £50 sent £100 sent refunds £20, then £40 £40 refused £60 sent refunds £20, then finance run the monthly report £30 kept £0 kept types 19.99 £19.99 sent £19.98 sent types 0 Refused Nothing sent, but it says “Refunded £50.00” I got these by running her code with the fake card provider in the repo. It never times out, so for the first row I made it send the money and then time out, which its notes say can happen. I haven’t seen the real provider. What to send her Ready to paste as a “request changes” review. It includes the questions only she can answer. Edit it here if you like; Edit and Copy appear when you point at it. Thanks order, can send customers the wrong money, including on full refunds, which work today.",
+  "leaf": "Claude awaits Comment… c",
+  "page_n": 203,
+  "leaf_n": 4
+ },
+ "height": 4919,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4919,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 207,
+   "t0": 1.966,
+   "t1": 2.242
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "no"
+   ],
+   "t0": 4.695,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 4919,
+   "in_window": 0,
+   "t1": 4.696
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.157,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 4919,
+   "new": {
+    "page": "Kasia, support clearly need this. I can't approve it yet: tried out on a £50 To fix before it merges A timeout can refund twice. The key is now random and made inside the retry loop in refund() . If the provider does the refund but times out, the retry pays again: a £50 full refund with one timeout sends £100. Please use one key per refund, the same on every retry and if support press Refund again. It can't just go back to refund-{order.id} , or a second partial refund would be ignored as a repeat. Refunds can add up to more than the order. £20 then £40 on a £50 order sends £60, and typing 50 on a fully refunded order refunds it again. Please check against what's left, not the total. A partial refund removes the whole order from takings. After refunding £20 of £50, takings() in shop/report.py counts £0, not £30, because the order is marked refunded . The amount box. 19.99 refunds £19.98. 0 sends nothing but says \"Refunded £50.00\" and marks the order refunded. -5 is accepted. \"£20\" crashes. Please add tests for a timeout, a second partial refund, takings after a partial refund, and 19.99, 0 and \"£20\" in the form. Questions If we send the provider a key it has seen, but with a different amount, what does it do? Support could time out on £20, then try £30. After a partial refund, should leaving the box blank refund the rest? Right now it says \"already Does stock or finance exports?",
+    "leaf": "",
+    "page_n": 259,
+    "leaf_n": 0
+   },
+   "in_window": 309,
+   "t0": 4.709,
+   "t1": 5.207
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.153,
+   "settled_s": 0.177,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 4919,
+   "new": {
+    "page": "been refunded\". anything outside this code use the refunded status, like customer emails, Have you tried this against the provider's test system, or only our fake one? If this misses 3pm, full refunds carry on working as they do now. Can it still make 3pm? Only if she has fixed all four problems, added the tests, and the cases above have been run again on her new version. Tell me when she pushes and I’ll rerun them. The fix is small: I tried one in a separate copy, and every case above came out right. But this is code that pays out money, so don’t squeeze the re-check to hit the deploy. If it misses, support keep what they have now: full refunds work, partial ones don’t exist yet. She may suggest hiding the amount box and shipping the rest. That doesn’t help, because the timeout problem affects full refunds too. 1. A timeout can refund the customer twice Support refund a £50 order. The provider sends the money, but its reply is slow, so our code tries again. Each request carries a key, and the provider ignores a key it has already seen. That is what makes trying again safe. Before, the key was the same every time. Now each try has a new one, so the provider treats it as a new refund. One timeout sends £100 and two send £150, while our order records £50. If all three tries time out, support are told to try again later, and doing so can send £200 in total. shop/ refunds.py 1 note +6 −2 13",
+    "leaf": "",
+    "page_n": 266,
+    "leaf_n": 0
+   },
+   "in_window": 292,
+   "t0": 7.03,
+   "t1": 7.627
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.133,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 4919,
+   "new": {
+    "page": "14 unmodified lines key = f \"refund- { order.id } \" 15 if amount is None : 16 amount = order.total 17 if amount > order.total: 18 raise RefundError( \"That's more than the order cost.\" ) 14 19 for attempt in range ( 3 ): 20 key = f \"refund- { order.id } - { uuid.uuid4() } \" uuid4() is a random value, and this line is inside the retry loop, so every attempt gets a new key. 15 21 try : 16 sent = gateway.refund(order.charge_id, order.total , key) 22 sent = gateway.refund(order.charge_id, amount , key) 17 23 break She may say the provider won’t refund more than was paid. Even if so, a £20 refund with one timeout sends £40, which is under £50 and wouldn’t be stopped. The fix: one key for each refund, reused on every retry. Putting the old key back isn’t enough: a second £20 refund on the same order would look like a repeat and never be sent. 2. Several refunds can add up to more than the order Support refund £20 of a £50 order, and later £40. Each is under £50, so both go through and the customer gets £60. Typing 50 on an order that has already been fully refunded sends another £50, every time. shop/ refunds.py 1 note +5 −2 12 unmodified lines 11 if order.status == \"refunded\" : 13 12 14 13",
+    "leaf": "",
+    "page_n": 233,
+    "leaf_n": 0
+   },
+   "in_window": 244,
+   "t0": 8.05,
+   "t1": 8.501
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.134,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 4919,
+   "new": {
+    "page": "if order.status == \"refunded\" and amount is None : raise RefundError( \"This order has already been refunded.\" ) key = f \"refund- { order.id } \" 15 if amount is None : 16 amount = order.total 17 if amount > order.total: This compares one refund with the order total. It never looks at order.refunded , what has already gone back. 18 raise RefundError( \"That's more than the order cost.\" ) It also goes wrong the other way. After a £20 refund, leaving the box blank to refund the rest gives “This order has already been refunded.” The fix: check the amount against what is left to refund. 3. A partial refund wipes the whole order from finance’s report Support refund £20 of a £50 order. We kept £30, but the monthly report counts £0, because any refund now marks the order refunded and the report only adds up paid orders. shop/ refunds.py 1 note +1 −1 26 unmodified lines 21 order.refunds.append( order.total ) 27 order.refunds.append( amount ) 22 28 order.status = \"refunded\" Runs for any amount, even £1. 23 29 return sent The report isn’t in her PR, so you wouldn’t see this from the diff: def return sum (order.total for order in orders if order.status == \"paid\" )",
+    "leaf": "",
+    "page_n": 209,
+    "leaf_n": 0
+   },
+   "in_window": 223,
+   "t0": 8.532,
+   "t1": 8.953
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 3520,
+   "height": 4919,
+   "new": {
+    "page": "takings ( orders ) -> int : \"\"\"Pence kept, for the monthly report to finance.\"\"\" The fix: mark the order refunded only when all of it has gone back, and have the report subtract refunds. 4. The amount box gets some amounts wrong 19.99 refunds £19.98. Of the 5,000 amounts from £0.01 to £50.00, 287 come out a penny short. 0 looks like a full refund. Nothing is sent, but support see “Refunded £50.00” and the order is marked refunded. -5 is accepted and passed to the provider as a refund of minus £5. “£20” or “1,000” crashes the form instead of showing a message. shop/ support.py 1 note +3 −2 3 unmodified lines 4 4 def refund_form ( order , gateway , form : dict ) -> str : 5 5 \"\"\"What support sees after pressing Refund.\"\"\" 6 amount = int ( float (form[ \"amount\" ]) * 100 ) if form.get( \"amount\" ) else None int() drops the fraction instead of rounding, and this line sits outside the try , so a bad amount crashes the form. 6 7 try : 7 refund(order, gateway) 8 refund(order, gateway , amount ) 8 9 except RefundError as error: 9 10 return str (error) 10 11",
+    "leaf": "",
+    "page_n": 204,
+    "leaf_n": 0
+   },
+   "in_window": 235,
+   "t0": 8.985,
+   "t1": 9.439
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 0.75,
+   "y": 4119,
+   "height": 4919,
+   "new": {
+    "page": "return f \"Refunded £ { order.total / 100 :.2f } .\" return f \"Refunded £ { (amount or order.total ) / 100 :.2f } .\" The fix: convert pounds to pence exactly, and refuse anything that isn’t an amount above zero. What is fine With no timeout, a full refund and a single £20 refund both send and record the right amount. One refund larger than the order is refused. Her four tests pass when I run them. The code The fix I tried, on top of her change Kasia’s full change 3 files shop/ refunds.py +12 −6 shop/ support.py +3 −2 tests/ test_refunds.py +13 −0",
+    "leaf": "",
+    "page_n": 106,
+    "leaf_n": 0
+   },
+   "in_window": 142,
+   "t0": 11.237,
+   "t1": 11.607
+  },
+  {
+   "do": "click",
+   "args": [
+    "Comment…"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Comment…",
+    "leaf": true
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.146,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 4119,
+   "height": 4919,
+   "new": {
+    "page": "",
+    "leaf": "⏎",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 140,
+   "t0": 11.638,
+   "t1": 12.055
+  },
+  {
+   "do": "press",
+   "args": [
+    "Escape"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.049,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 4119,
+   "height": 4919,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 142,
+   "t0": 15.744,
+   "t1": 16.104
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.125,
+   "settled_s": 0.0,
+   "windows": 2.64,
+   "y": 2007,
+   "height": 4919,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 294,
+   "t0": 16.141,
+   "t1": 17.444
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "1"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.144,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1303,
+   "height": 4919,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 285,
+   "t0": 17.454,
+   "t1": 17.893
+  },
+  {
+   "do": "hover",
+   "args": [
+    "Thanks Kasia"
+   ],
+   "target": null,
+   "trouble": "those words don't stand in the window: Thanks Kasia",
+   "notes": [
+    "(those words don't stand in the window: Thanks Kasia)"
+   ],
+   "acted_s": 0.001,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1303,
+   "height": 4919,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 285,
+   "t0": 17.904,
+   "t1": 18.173
+  },
+  {
+   "do": "hover",
+   "args": [
+    "If this misses 3pm"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "If this misses 3pm",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.055,
+   "settled_s": 0.159,
+   "windows": 0.0,
+   "y": 1303,
+   "height": 4919,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 285,
+   "t0": 20.612,
+   "t1": 21.084
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 840,
+    "y": 23,
+    "kind": "button",
+    "name": "Edit",
+    "leaf": true,
+    "mute": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.137,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1303,
+   "height": 4919,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 192,
+   "t0": 22.723,
+   "t1": 23.208
+  },
+  {
+   "do": "type",
+   "args": [
+    " Tell me when you've pushed the fixes and I'll get all of these cases run again before I approve."
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 1.852,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1303,
+   "height": 4944,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 185,
+   "t0": 25.992,
+   "t1": 28.174
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 768,
+    "y": 764,
+    "kind": "button",
+    "name": "Threads · Claude awaits",
+    "leaf": true,
+    "mute": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.163,
+   "settled_s": 0.166,
+   "windows": 0.0,
+   "y": 1303,
+   "height": 4944,
+   "new": {
+    "page": "If this misses 3pm, full refunds carry on working as they do now. Tell me when you've pushed the fixes and I'll get all of these cases run again before I approve.",
+    "leaf": "No open threads. Menu Questions 0 Tasks 0 Threads 0",
+    "page_n": 32,
+    "leaf_n": 10
+   },
+   "in_window": 275,
+   "t0": 28.208,
+   "t1": 28.756
+  },
+  {
+   "do": "click",
+   "args": [
+    "6"
+   ],
+   "target": {
+    "n": 6,
+    "x": 770,
+    "y": 723.5,
+    "kind": "button",
+    "name": "Close",
+    "leaf": true,
+    "mute": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.068,
+   "settled_s": 0.235,
+   "windows": 0.0,
+   "y": 1303,
+   "height": 4944,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 297,
+   "t0": 31.609,
+   "t1": 32.12
+  },
+  {
+   "do": "reload",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.347,
+   "settled_s": 0.81,
+   "windows": 0.0,
+   "y": 1303,
+   "height": 4944,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 297,
+   "t0": 32.131,
+   "t1": 33.542
+  },
+  {
+   "do": "wait",
+   "args": [
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.003,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1303,
+   "height": 4944,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 297,
+   "t0": 33.554,
+   "t1": 35.914
+  },
+  {
+   "do": "hover",
+   "args": [
+    "If this misses 3pm"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "If this misses 3pm",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.069,
+   "settled_s": 0.168,
+   "windows": 0.0,
+   "y": 1303,
+   "height": 4944,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 297,
+   "t0": 35.925,
+   "t1": 36.411
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 864,
+    "y": 23,
+    "kind": "button",
+    "name": "Copy draft",
+    "leaf": true,
+    "mute": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.078,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1303,
+   "height": 4944,
+   "new": {
+    "page": "",
+    "leaf": "Draft copied",
+    "page_n": 0,
+    "leaf_n": 2
+   },
+   "in_window": 297,
+   "t0": 39.03,
+   "t1": 39.508
+  },
+  {
+   "do": "click",
+   "args": [
+    "Comment…"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Comment…",
+    "leaf": true
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.14,
+   "settled_s": 0.272,
+   "windows": 0.0,
+   "y": 1303,
+   "height": 4944,
+   "new": {
+    "page": "",
+    "leaf": "Draft copied",
+    "page_n": 0,
+    "leaf_n": 2
+   },
+   "in_window": 297,
+   "t0": 40.686,
+   "t1": 41.316
+  },
+  {
+   "do": "type",
+   "args": [
+    "Not approving. I'm requesting changes from Kasia with the review text on this page, including the four questions. I added a line at the end asking for a push before I approve. When the new version is up I'll tell you, so you can rerun the cases."
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.709,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1303,
+   "height": 4944,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 295,
+   "t0": 41.329,
+   "t1": 44.369
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 1248,
+    "y": 180,
+    "kind": "button",
+    "name": "Comment",
+    "leaf": true,
+    "mute": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.255,
+   "settled_s": 0.594,
+   "windows": 0.0,
+   "y": 1303,
+   "height": 4944,
+   "new": {
+    "page": "",
+    "leaf": "Naming thread… Me just now Delivered Not approving. I'm requesting changes from Kasia with the review text on this page, including the four questions. I added a line at the end asking for a push before I approve. When the new version is up I'll tell you, so you can rerun the cases. Reply… Working",
+    "page_n": 0,
+    "leaf_n": 55
+   },
+   "in_window": 349,
+   "t0": 46.277,
+   "t1": 47.398
+  },
+  {
+   "do": "wait",
+   "args": [
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.002,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1303,
+   "height": 4944,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 349,
+   "t0": 47.409,
+   "t1": 49.717
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 51.592,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1303,
+   "height": 4944,
+   "in_window": 0,
+   "t1": 51.592
+  }
+ ]
+}

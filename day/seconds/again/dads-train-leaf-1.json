@@ -1,0 +1,450 @@
+{
+ "request": "dads-train",
+ "side": "leaf",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "Saturday 20 February. Not Friday the 19th, which is what I told you before. Your tickets are for Saturday.",
+   "Lunch, to eat on the train. Bring it or buy it at Exeter. There isn’t time at Birmingham after all: it’s 11 minutes between trains.",
+   "If your first train is late and you miss the 13:03. That’s all right. You can go on the next one, but ask the staff first"
+  ],
+  "left": "One comment, in the \\\"Comment…\\\" box opened from the leaf button at the bottom right: \\\"In the York bit, I said I'd be by the ticket gates and you've put 'by the way out'. Please put ticket gates back, or tell me if there aren't any at York and I'll pick another spot. He needs one exact place to look for me. Good catch on the Saturday and the lunch, I'll ring him.\\\" The page then showed it as a thread from \\\"Me\\\", first \\\"Queued for Claude\\\" and then \\\"Delivered\\\". I sent nothing in the chat.",
+  "wanted_to_and_could_not": [
+   "Attach my comment to the words \"waiting by the way out\" in the York section. Holding a finger on them didn't select them, and pressing them twice brought up nothing (the first press only closed the open panel), so I left a general comment that names the section instead."
+  ],
+  "misled": [],
+  "slowed": [
+   "The leaf button has no words on it, so I had to open it to find out it was where comments go.",
+   "The panel opened on \"No open threads.\" with Menu, Questions, Tasks and Threads, and the place to write was labelled \"Claude awaits\", which didn't look like a box to type in until I pressed it and it became \"Comment…\".",
+   "The leaf button sat over the end of the help booking number 4471902 at one scroll position, so I had to scroll on to see all of it."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "comment",
+   "widget": null,
+   "verb": null,
+   "text": "In the York bit, I said I'd be by the ticket gates and you've put 'by the way out'. Please put ticket gates back, or tell me if there aren't any at York and I'll pick another spot. He needs one exact place to look for me. Good catch on the Saturday and the lunch, I'll ring him.",
+   "detail": null
+  }
+ ],
+ "player": {
+  "output_tokens": 2393,
+  "api_ms": 35474,
+  "turns": 24
+ },
+ "dollars": 0.163094,
+ "load": 3.69482421875,
+ "started": 1798242153,
+ "opened": {
+  "page": "Saturday 20 February Not Friday the 19th , which is what I told you before. Your tickets are for Saturday. Exeter to York on two trains. You change once, at Birmingham, and someone meets you there and takes you to the second train. Ring me 07700 900417 Ring Rob 07700 900862 Before you leave home Tickets Senior Railcard. The tickets are no good without it. Phone, charged Lunch, to eat on the train. Bring it or buy it at Exeter. There isn’t time at Birmingham after all: it’s 11 minutes between trains. 10:23 Exeter St Davids",
+  "leaf": "",
+  "page_n": 96,
+  "leaf_n": 0
+ },
+ "height": 2790,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2790,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 96,
+   "t0": 1.9,
+   "t1": 2.136
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 743,
+   "height": 2790,
+   "new": {
+    "page": "Coach C, seat 41 (window) Get off at Birmingham New Street, 12:52 The platform will be on the departure board. If you can’t find it, ask the staff for the 10:23 to Birmingham New Street, and for the lift if there are stairs. If you miss it, or it’s cancelled Ring me before you get on another train. Your tickets are only for these two. Changing at Birmingham New Street Get off by the coach C door and stay there . Your helper meets you at that door and takes you to the 13:03. Tell them you need the lift, not the stairs. Your booking for help is 4471902 If nobody is at the door",
+    "leaf": "",
+    "page_n": 115,
+    "leaf_n": 0
+   },
+   "in_window": 119,
+   "t0": 3.845,
+   "t1": 4.218
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.128,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1485,
+   "height": 2790,
+   "new": {
+    "page": ". Stop any member of staff and say, or show them this: “I’ve booked help to get to the 13:03 to York, the Newcastle train. The number is 4471902. I can’t manage stairs.” If your first train is late and you miss the 13:03 That’s all right. You can go on the next one, but ask the staff first: “My train from Exeter was late and I missed the 13:03. Which is the next train I can take to York?” Seat 12 won’t be yours on that train, so ask them to find you one. Then ring me. 13:03 Birmingham New Street Coach F, seat 12 (aisle) Get off at York, 15:14",
+    "leaf": "",
+    "page_n": 112,
+    "leaf_n": 0
+   },
+   "in_window": 132,
+   "t0": 5.93,
+   "t1": 6.285
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.138,
+   "settled_s": 0.0,
+   "windows": 0.55,
+   "y": 1946,
+   "height": 2790,
+   "new": {
+    "page": "The train says Newcastle on it. That’s the right one. It stops at York on the way, so listen out for York from about 3 o’clock. York I’ll be at the station, waiting by the way out. If there are stairs, ask the staff for the lift. If you can’t see me, stay where you are and ring me on 07700 900417 .",
+    "leaf": "",
+    "page_n": 63,
+    "leaf_n": 0
+   },
+   "in_window": 116,
+   "t0": 8.121,
+   "t1": 8.478
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "no",
+    "yes"
+   ],
+   "t0": 8.511,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1946,
+   "height": 2790,
+   "in_window": 0,
+   "t1": 8.511
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 350,
+    "y": 806,
+    "kind": "button",
+    "name": "Threads · Claude awaits",
+    "leaf": true,
+    "mute": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.125,
+   "settled_s": 0.105,
+   "windows": 0.0,
+   "y": 1946,
+   "height": 2790,
+   "new": {
+    "page": "",
+    "leaf": "No open threads. Menu Questions 0 Tasks 0 Threads 0 Claude awaits",
+    "page_n": 0,
+    "leaf_n": 12
+   },
+   "in_window": 117,
+   "t0": 11.447,
+   "t1": 11.902
+  },
+  {
+   "do": "mark",
+   "args": [
+    "waiting by the"
+   ],
+   "target": null,
+   "trouble": "holding a finger on words doesn't select them here; press them instead",
+   "notes": [
+    "(holding a finger on words doesn't select them here; press them instead)"
+   ],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1946,
+   "height": 2790,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 117,
+   "t0": 14.548,
+   "t1": 14.787
+  },
+  {
+   "do": "click",
+   "args": [
+    "waiting by the"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "waiting by the",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.035,
+   "settled_s": 0.081,
+   "windows": 0.0,
+   "y": 1946,
+   "height": 2790,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 116,
+   "t0": 16.594,
+   "t1": 16.942
+  },
+  {
+   "do": "click",
+   "args": [
+    "waiting by the"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "waiting by the",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.011,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1946,
+   "height": 2790,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 116,
+   "t0": 19.142,
+   "t1": 19.384
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 350,
+    "y": 806,
+    "kind": "button",
+    "name": "Threads · Claude awaits",
+    "leaf": true,
+    "mute": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.055,
+   "settled_s": 0.156,
+   "windows": 0.0,
+   "y": 1946,
+   "height": 2790,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 117,
+   "t0": 21.796,
+   "t1": 22.223
+  },
+  {
+   "do": "click",
+   "args": [
+    "Claude awaits"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Claude awaits",
+    "leaf": true
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.072,
+   "settled_s": 0.089,
+   "windows": 0.0,
+   "y": 1946,
+   "height": 2790,
+   "new": {
+    "page": "",
+    "leaf": "Comment…",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 117,
+   "t0": 22.259,
+   "t1": 22.627
+  },
+  {
+   "do": "type",
+   "args": [
+    "In the York bit, I said I'd be by the ticket gates and you've put 'by the way out'. Please put ticket gates back, or tell me if there aren't any at York and I'll pick another spot. He needs one exact place to look for me. Good catch on the Saturday and the lunch, I'll ring him."
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.665,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1946,
+   "height": 2790,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 79,
+   "t0": 26.469,
+   "t1": 29.353
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 300,
+    "y": 806,
+    "kind": "button",
+    "name": "Send",
+    "leaf": true,
+    "mute": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.17,
+   "settled_s": 0.304,
+   "windows": 0.0,
+   "y": 1946,
+   "height": 2790,
+   "new": {
+    "page": "",
+    "leaf": "Naming thread… Me just now Queued for Claude In the York bit, I said I'd be by the ticket gates and you've put 'by the way out'. Please put ticket gates back, or tell me if there aren't any at York and I'll pick another spot. He needs one exact place to look for me. Good catch on the Saturday and the lunch, I'll ring him. Queued for Claude Reply…",
+    "page_n": 0,
+    "leaf_n": 70
+   },
+   "in_window": 145,
+   "t0": 31.081,
+   "t1": 31.805
+  },
+  {
+   "do": "wait",
+   "args": [
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.002,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1946,
+   "height": 2790,
+   "new": {
+    "page": "",
+    "leaf": "Delivered Delivered",
+    "page_n": 0,
+    "leaf_n": 2
+   },
+   "in_window": 141,
+   "t0": 31.844,
+   "t1": 34.106
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 36.212,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1946,
+   "height": 2790,
+   "in_window": 0,
+   "t1": 36.213
+  }
+ ]
+}

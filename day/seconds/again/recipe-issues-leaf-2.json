@@ -1,0 +1,986 @@
+{
+ "request": "recipe-issues",
+ "side": "leaf",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "yes",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "One bug, reported twice. 1½ cups is saved as 1, so doubling gives 2 instead of 3.",
+   "Two issues, one job: search-fts already finds jalapeño from “jalapeno”, so it should find crème brûlée too.",
+   "Marked S, but it can’t be done until there are user accounts (#12), which is an L."
+  ],
+  "left": "In the \\\"Your weekend\\\" panel I ticked eight jobs, set the hours and pressed \\\"This is my weekend\\\". Saturday: photos in the backup (#84) 2 h, ask before deleting (#68) 1 h, keep the ½ (#41/#97) 4 h, 500 g not 500 G (#93) 1 h. Sunday: keep the screen on (#86) 1 h, reverse proxy docs (#29) 30 min, stop the daily password (#103) 15 min, README Python version (#101) 15 min. The panel said \\\"10 h planned, 2 h free\\\". After pressing, the button turned pale green and the corner leaf icon showed a tick. The page had not turned into the checklist when I left. Then in the chat I asked for the 2 free hours to be the last checklist item, for testing and releasing 2.6, and for a line in the 2.6 notes saying the Windows installer (#58) is still broken and asking for help. The tool answered \\\"Delivered to the assistant.\\\"",
+  "wanted_to_and_could_not": [
+   "Put a block for testing and releasing 2.6 into the \"Your weekend\" list. I saw no way there to add an item of my own, so I left 2 h free and said so in the chat.",
+   "Add the still-broken Windows installer line to \"What 2.6 would say\". I saw no control for it there, so I asked in the chat."
+  ],
+  "misled": [],
+  "slowed": [
+   "The jobs listed under \"Probably quicker than the hour you gave them\", and the password one marked \"Probably minutes\", still went in at 1 h each. The list read \"All 12 hours planned\" until I cut three of them by hand.",
+   "After pressing \"This is my weekend\" the only signs were the button going pale green and a tick on the corner icon. The text still said \"I’ll turn this page into your checklist for the two days\", so I had to look at the picture to judge that it had gone through.",
+   "With eight jobs in the panel, the \"What 2.6 would say\" part was pushed out of sight below them.",
+   "I pressed the words \"#84\" to open the issue and nothing opened. I had to press the small opener under the job instead."
+  ],
+  "finished": true
+ },
+ "chat": [
+  "That's my list. The 2 hours left on Sunday are on purpose, for testing and putting out 2.6, so please put that as the last thing on the checklist and don't fill it. Also add a line to the 2.6 notes saying the Windows installer (#58) is still broken and I'd like help from someone who has Windows."
+ ],
+ "copied": [],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "plan": "[[84,1]]"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "plan": "[[84,1],[68,1]]"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "plan": "[[84,1],[68,1],[41,4]]"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "plan": "[[84,2],[68,1],[41,4]]"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "plan": "[[84,2],[68,1],[41,4],[93,1]]"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "plan": "[[84,2],[68,1],[41,4],[93,1],[86,1]]"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "plan": "[[84,2],[68,1],[41,4],[93,1],[86,1],[29,1]]"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "plan": "[[84,2],[68,1],[41,4],[93,1],[86,1],[29,1],[103,1]]"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "plan": "[[84,2],[68,1],[41,4],[93,1],[86,1],[29,1],[103,1],[101,1]]"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "plan": "[[84,2],[68,1],[41,4],[93,1],[86,1],[29,0.5],[103,0.25],[101,0.25]]"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "values": {
+     "plan": "[[84,2],[68,1],[41,4],[93,1],[86,1],[29,0.5],[103,0.25],[101,0.25]]"
+    },
+    "changed": [
+     "plan"
+    ],
+    "says": {
+     "summary": "1. Put the photos in the backup (2 h); 2. Ask before deleting a recipe (1 h); 3. Keep the ½ when a link is imported (4 h); 4. Write 500 g, not 500 G (1 h); 5. Keep the screen on while cooking (1 h); 6. Docs: running behind a reverse proxy (30 min); 7. Stop asking for the password every day (15 min); 8. README: say which Python you need (15 min). 10 h of 12, 9 issues."
+    }
+   }
+  }
+ ],
+ "player": {
+  "output_tokens": 3506,
+  "api_ms": 38412,
+  "turns": 36
+ },
+ "dollars": 0.480758,
+ "load": 2.78369140625,
+ "started": 1798242515,
+ "opened": {
+  "page": "Start with the backup: it leaves the photos out Today someone moves to a new machine, restores their backup, and every photo is a grey box. mossy got away with it because the old disk still worked. It has 1 👍, but most people won’t know until they need the backup. You guessed an hour (#84). What goes into your 12 hours? The 36 issues come down to 25 jobs that would fit, about 61 hours by your guesses. Tick the ones you fancy and they queue up in your weekend . Nothing is ticked for you, not even the backup. The 12 hours don’t set aside any time for testing and putting out 2.6. Things people lose Put the photos in the backup 1 👍 1 h Restore has to put them back too. You said that part’s easy. #84 Ask before deleting a recipe 13 👍 1 h #68 Stop same-named recipes sharing a photo 3 👍 4 h Upgrading renames everyone’s photo files, so it’s the riskiest one to send out at Sunday lunch. Do it after the backup. A photo that’s already overwritten won’t come back. #95 Links that import wrong Keep the ½ when a link is imported 5 + 6 👍 4 h One bug, reported twice. 1½ cups is saved as 1, so doubling gives 2 instead of 3. The servings buttons are fine. Recipes already saved without the ½ will need importing again. #41 #97 Import from sites with a cookie banner 8 👍 4 h Your weekend 12 hours free Saturday Sunday Tick a job and it lands here. You can reorder it, or change the hours if your old guess looks wrong. I’ve counted Saturday as 8 hours and Sunday as 4. This is my weekend Clear I’ll turn this page into your checklist for the two days. Your issues stay as they are.",
+  "leaf": "1",
+  "page_n": 314,
+  "leaf_n": 1
+ },
+ "height": 3211,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3211,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 315,
+   "t0": 2.169,
+   "t1": 2.478
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.142,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 3211,
+   "new": {
+    "page": "Nobody knows the cause yet, so 4 hours is a shaky guess. #49 Write 500 g, not 500 G 1 👍 1 h Only happens after an import, so it’s handy to do alongside the ½. #93 Finding a recipe Finish the fast search branch 3 + 4 👍 4 h Two issues, one job: search-fts already finds jalapeño from “jalapeno”, so it should find crème brûlée too. What’s left is keeping the index in step with edits and deletes, which may be less than 4 hours. #52 #79 Sort by date added 7 👍 1 h #38 Using it in the kitchen Keep the screen on while cooking 16 👍 1 h A few lines, but browsers only allow it over https or on localhost. People on plain http won’t get it. #86 Tick things off the shopping list 12 👍 1 h #99 Stop asking for the password every day 9 👍 1 h The cookie is set to 24 hours. Probably minutes. #103",
+    "leaf": "",
+    "page_n": 166,
+    "leaf_n": 0
+   },
+   "in_window": 253,
+   "t0": 4.046,
+   "t1": 4.5
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.134,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 3211,
+   "new": {
+    "page": "Dark mode 9 👍 4 h #17 Tap a time in the method to start a timer 8 👍 4 h #72 Fit a printed recipe on one page 5 👍 1 h #60 Drag ingredients into order 4 👍 4 h #55 Probably quicker than the hour you gave them Docs: running behind a reverse proxy 6 👍 1 h A paragraph on BASE_URL and an nginx example. Goes well with keeping the screen on, since that needs https. #29 README: say which Python you need 2 👍 1 h One line. 3.10 is too old. #101 Fit the German text in its button 2 👍 1 h #47 Give tag pages a title 1 👍 1 h #63 Fix “Prefered units” 0 👍 1 h",
+    "leaf": "",
+    "page_n": 127,
+    "leaf_n": 0
+   },
+   "in_window": 209,
+   "t0": 4.671,
+   "t1": 5.132
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.124,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 3211,
+   "new": {
+    "page": "One letter. #76 New things, half a day each Share one recipe without the password 15 👍 4 h #88 Import from Paprika 10 👍 4 h #107 Shrink the Docker image 7 👍 4 h #74 Export everything as PDF 6 👍 4 h #70 Spanish translation 3 👍 4 h limonera has offered to do the words. There’s already some German, so a reply saying where that lives may be all they need, and it wouldn’t cost you half a day. #105 Or one big one, and nothing else 6 jobs, 12 h each Not this weekend Windows installer stops at “creating service” Needs Windows. Three people have hit it, on Windows 10 and 11, so 2.6’s notes could say it’s still broken and ask for help. #58",
+    "leaf": "",
+    "page_n": 130,
+    "leaf_n": 0
+   },
+   "in_window": 208,
+   "t0": 5.164,
+   "t1": 5.612
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.133,
+   "settled_s": 0.0,
+   "windows": 0.37,
+   "y": 2411,
+   "height": 3211,
+   "new": {
+    "page": "Windows photos upload sideways Needs Windows. #81 Own favourites for each person Marked S, but it can’t be done until there are user accounts (#12), which is an L. #66",
+    "leaf": "",
+    "page_n": 30,
+    "leaf_n": 0
+   },
+   "in_window": 194,
+   "t0": 7.772,
+   "t1": 8.206
+  },
+  {
+   "do": "click",
+   "args": [
+    "Or one big one"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Or one big one",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.096,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2411,
+   "height": 3667,
+   "new": {
+    "page": "You sized each of these at a whole weekend. Phone app 31 👍 12 h #23 Weekly meal planner 22 👍 12 h #44 Grams / cups switch 19 👍 12 h #91 Import from a photo of a cookbook page 17 👍 12 h #33 User accounts 14 👍 12 h It touches nearly every table. Own favourites (#66) can only come after it. #12 Nutrition info per serving 12 👍 12 h #26",
+    "leaf": "",
+    "page_n": 75,
+    "leaf_n": 0
+   },
+   "in_window": 205,
+   "t0": 8.238,
+   "t1": 8.651
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "yes",
+    "no"
+   ],
+   "t0": 11.518,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2411,
+   "height": 3667,
+   "in_window": 0,
+   "t1": 11.518
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "6"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.125,
+   "settled_s": 0.0,
+   "windows": 3.01,
+   "y": 0,
+   "height": 3667,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 315,
+   "t0": 12.197,
+   "t1": 14.162
+  },
+  {
+   "do": "click",
+   "args": [
+    "Put the photos in the backup"
+   ],
+   "target": {
+    "n": 2,
+    "x": 64.796875,
+    "y": 342.2437438964844,
+    "kind": "checkbox",
+    "name": "Put the photos in the backup",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.156,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3667,
+   "new": {
+    "page": "1 h planned, 11 h free 84 Saturday Put the photos in the backup 1 h ↑ ↓ × What 2.6 would say (closes 1 issue) Backups now include your photos, and Restore puts them back.",
+    "leaf": "",
+    "page_n": 36,
+    "leaf_n": 0
+   },
+   "in_window": 317,
+   "t0": 14.196,
+   "t1": 14.659
+  },
+  {
+   "do": "click",
+   "args": [
+    "Ask before deleting a recipe"
+   ],
+   "target": {
+    "n": 4,
+    "x": 64.796875,
+    "y": 434.0093688964844,
+    "kind": "checkbox",
+    "name": "Ask before deleting a recipe",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.105,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3667,
+   "new": {
+    "page": "2 h planned, 10 h free 68 Ask before deleting a recipe 1 h ↑ ↓ × What 2.6 would say (closes 2 issues) Larderbook asks before it deletes a recipe.",
+    "leaf": "",
+    "page_n": 31,
+    "leaf_n": 0
+   },
+   "in_window": 335,
+   "t0": 17.863,
+   "t1": 18.274
+  },
+  {
+   "do": "click",
+   "args": [
+    "Keep the ½ when a link is imported"
+   ],
+   "target": {
+    "n": 8,
+    "x": 64.796875,
+    "y": 669.7437744140625,
+    "kind": "checkbox",
+    "name": "Keep the ½ when a link is imported",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.102,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3667,
+   "new": {
+    "page": "6 h planned, 6 h free 41 Keep the ½ when a link is imported 4 h ↑ ↓ × What 2.6 would say (closes 4 issues) Imported recipes keep their fractions, so doubling them works. Import again any that lost a half.",
+    "leaf": "",
+    "page_n": 43,
+    "leaf_n": 0
+   },
+   "in_window": 365,
+   "t0": 18.308,
+   "t1": 18.712
+  },
+  {
+   "do": "click",
+   "args": [
+    "#84"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "#84",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.064,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3667,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 365,
+   "t0": 18.742,
+   "t1": 19.105
+  },
+  {
+   "do": "click",
+   "args": [
+    "3"
+   ],
+   "target": {
+    "n": 3,
+    "x": 104.90625,
+    "y": 393.6171875,
+    "kind": "opener",
+    "name": "#84 what people wrote",
+    "leaf": false,
+    "mute": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.071,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3852,
+   "new": {
+    "page": "#84 Photos not in the backup? · mossy, 2025-11-16 · 1 👍 · S Moved to a new machine using Settings > Backup and then Restore. All the recipes came over, every photo is a grey box. I opened the zip and there's just the one database file in it. I still had the old disk so I'm fine. you: Oh no. You're right, it only ever zips the database, the photos folder isn't in there. Restore will need to put them back as well but that part's easy.",
+    "leaf": "",
+    "page_n": 89,
+    "leaf_n": 0
+   },
+   "in_window": 391,
+   "t0": 21.162,
+   "t1": 21.526
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.136,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 3852,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 337,
+   "t0": 21.555,
+   "t1": 21.988
+  },
+  {
+   "do": "choose",
+   "args": [
+    "13",
+    "2 h"
+   ],
+   "target": {
+    "n": 13,
+    "x": 1078.21875,
+    "y": 220.1875,
+    "kind": "menu",
+    "name": "15 min 30 min 1 h 2 h 3 h 4 h 6 h 8 h 12 h",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "select",
+    "chose": "2 h"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.126,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 3852,
+   "new": {
+    "page": "7 h planned, 5 h free 2 h",
+    "leaf": "",
+    "page_n": 8,
+    "leaf_n": 0
+   },
+   "in_window": 337,
+   "t0": 24.38,
+   "t1": 24.834
+  },
+  {
+   "do": "click",
+   "args": [
+    "Write 500 g, not 500 G"
+   ],
+   "target": {
+    "n": 6,
+    "x": 64.796875,
+    "y": 355.2437438964844,
+    "kind": "checkbox",
+    "name": "Write 500 g, not 500 G",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 3852,
+   "new": {
+    "page": "8 h planned, 4 h free 93 Write 500 g, not 500 G 1 h ↑ ↓ × What 2.6 would say (closes 5 issues) Imported units are in the right case.",
+    "leaf": "",
+    "page_n": 32,
+    "leaf_n": 0
+   },
+   "in_window": 356,
+   "t0": 24.863,
+   "t1": 25.283
+  },
+  {
+   "do": "click",
+   "args": [
+    "Keep the screen on while cooking"
+   ],
+   "target": {
+    "n": 12,
+    "x": 64.796875,
+    "y": 760.5406494140625,
+    "kind": "checkbox",
+    "name": "Keep the screen on while cooking",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.121,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 3852,
+   "new": {
+    "page": "9 h planned, 3 h free 86 Sunday morning Keep the screen on while cooking 1 h ↑ ↓ × What 2.6 would say (closes 6 issues)",
+    "leaf": "",
+    "page_n": 27,
+    "leaf_n": 0
+   },
+   "in_window": 353,
+   "t0": 25.321,
+   "t1": 25.801
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.137,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 3852,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 293,
+   "t0": 25.836,
+   "t1": 26.294
+  },
+  {
+   "do": "click",
+   "args": [
+    "Docs: running behind a reverse proxy"
+   ],
+   "target": {
+    "n": 15,
+    "x": 64.796875,
+    "y": 627.1187744140625,
+    "kind": "checkbox",
+    "name": "Docs: running behind a reverse proxy",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.101,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 3852,
+   "new": {
+    "page": "10 h planned, 2 h free 29 Docs: running behind a reverse proxy 1 h ↑ ↓ × What 2.6 would say (closes 7 issues)",
+    "leaf": "",
+    "page_n": 25,
+    "leaf_n": 0
+   },
+   "in_window": 292,
+   "t0": 28.647,
+   "t1": 29.043
+  },
+  {
+   "do": "click",
+   "args": [
+    "Stop asking for the password every day"
+   ],
+   "target": {
+    "n": 5,
+    "x": 64.796875,
+    "y": 214.47811889648438,
+    "kind": "checkbox",
+    "name": "Stop asking for the password every day",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.142,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 3852,
+   "new": {
+    "page": "11 h planned, 1 h free 103 Stop asking for the password every day 1 h ↑ ↓ × What 2.6 would say (closes 8 issues)",
+    "leaf": "",
+    "page_n": 26,
+    "leaf_n": 0
+   },
+   "in_window": 295,
+   "t0": 29.201,
+   "t1": 29.632
+  },
+  {
+   "do": "click",
+   "args": [
+    "README: say which Python you need"
+   ],
+   "target": {
+    "n": 17,
+    "x": 64.796875,
+    "y": 740.4937744140625,
+    "kind": "checkbox",
+    "name": "README: say which Python you need",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.125,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 3852,
+   "new": {
+    "page": "All 12 hours planned 101 README: say which Python you need 1 h ↑ ↓ ×",
+    "leaf": "",
+    "page_n": 16,
+    "leaf_n": 0
+   },
+   "in_window": 298,
+   "t0": 29.665,
+   "t1": 30.098
+  },
+  {
+   "do": "choose",
+   "args": [
+    "47",
+    "15 min"
+   ],
+   "target": {
+    "n": 47,
+    "x": 1078.21875,
+    "y": 584.7578125,
+    "kind": "menu",
+    "name": "15 min 30 min 1 h 2 h 3 h 4 h 6 h 8 h 12 h",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "select",
+    "chose": "15 min"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.089,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 3852,
+   "new": {
+    "page": "11¼ h planned, 45 min free 15 min",
+    "leaf": "",
+    "page_n": 8,
+    "leaf_n": 0
+   },
+   "in_window": 299,
+   "t0": 32.305,
+   "t1": 32.737
+  },
+  {
+   "do": "choose",
+   "args": [
+    "43",
+    "15 min"
+   ],
+   "target": {
+    "n": 43,
+    "x": 1078.21875,
+    "y": 525.171875,
+    "kind": "menu",
+    "name": "15 min 30 min 1 h 2 h 3 h 4 h 6 h 8 h 12 h",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "select",
+    "chose": "15 min"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.085,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 3852,
+   "new": {
+    "page": "10½ h planned, 1½ h free 15 min",
+    "leaf": "",
+    "page_n": 8,
+    "leaf_n": 0
+   },
+   "in_window": 298,
+   "t0": 32.769,
+   "t1": 33.219
+  },
+  {
+   "do": "choose",
+   "args": [
+    "39",
+    "30 min"
+   ],
+   "target": {
+    "n": 39,
+    "x": 1078.21875,
+    "y": 476.328125,
+    "kind": "menu",
+    "name": "15 min 30 min 1 h 2 h 3 h 4 h 6 h 8 h 12 h",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "select",
+    "chose": "30 min"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.07,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 3852,
+   "new": {
+    "page": "30 min",
+    "leaf": "",
+    "page_n": 2,
+    "leaf_n": 0
+   },
+   "in_window": 297,
+   "t0": 33.263,
+   "t1": 33.643
+  },
+  {
+   "do": "click",
+   "args": [
+    "This is my weekend"
+   ],
+   "target": {
+    "n": 51,
+    "x": 998.4296875,
+    "y": 632.46875,
+    "kind": "button",
+    "name": "This is my weekend",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.077,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 3852,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 296,
+   "t0": 35.764,
+   "t1": 36.199
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.169,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 3852,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 260,
+   "t0": 36.245,
+   "t1": 36.695
+  },
+  {
+   "do": "say",
+   "args": [
+    "That's my list. The 2 hours left on Sunday are on purpose, for testing and putting out 2.6, so please put that as the last thing on the checklist and don't fill it. Also add a line to the 2.6 notes saying the Windows installer (#58) is still broken and I'd like help from someone who has Windows."
+   ],
+   "t0": 39.561,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2112,
+   "height": 3852,
+   "in_window": 0,
+   "t1": 39.561
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 39.757,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2112,
+   "height": 3852,
+   "in_window": 0,
+   "t1": 39.757
+  }
+ ]
+}

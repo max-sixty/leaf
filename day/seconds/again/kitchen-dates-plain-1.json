@@ -1,0 +1,160 @@
+{
+ "request": "kitchen-dates",
+ "side": "plain",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "yes",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "No. They go in on Friday 16 April.",
+   "Neil, fitting units: Wed 24, Thu 25, Tue 30, Wed 31 March",
+   "Without water: Mon 8 March to Fri 16 April"
+  ],
+  "left": "",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 916,
+  "api_ms": 12820,
+  "turns": 9
+ },
+ "dollars": 0.082592,
+ "load": 3.3671875,
+ "started": 1798241972,
+ "opened": {
+  "page": "Will there be a working sink and hob by Saturday 10 April? No. They go in on Friday 16 April. That’s six days after Dan’s parents arrive and the day before they’d go home. The worktop is what holds it up: it can’t be measured until the units are in, and then takes 10 working days. Even if Neil worked right through Easter, the sink and hob would only move to Wednesday 14 April. Without water Mon 8 March to Fri 16 April Nearly six weeks, with nothing to cook on either. Empty the kitchen by the night of Sunday 7 March. Out of the way Weekdays only, on these dates: Mon 8 – Tue 16 March Tue 23 – Thu 25 March Tue 30 March – Thu 1 April Thu 15 – Tue 20 April Day by day Someone’s in the house Nobody in, waiting Water off Dan’s parents Mon Tue Wed Thu Fri Sat Sun 8 Mar 9 10 11 12 13 14 Old kitchen out Marek: electrics and pipes Water off 15 Mar 16 17 18 19 20 21 Plastering Plaster drying Water off 22 Mar 23 24 25 26 27 28 Plaster drying Units arrive Neil fits units Easter, Neil’s off",
+  "leaf": "",
+  "page_n": 205,
+  "leaf_n": 0
+ },
+ "height": 1943,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1943,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 205,
+   "t0": 2.345,
+   "t1": 2.624
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.133,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 1943,
+   "new": {
+    "page": "Water off 29 Mar 30 31 1 Apr 2 3 4 Easter, Neil’s off Neil finishes units Worktop measured Worktop being made Water off 5 Apr 6 7 8 9 10 11 Worktop being made Dan’s parents here Water off 12 Apr 13 14 15 16 17 18 Worktop being made Worktop fitted Sink and hob in Dan’s parents here Water off 19 Apr 20 21 22 23 24 25 Tiles The date to give each person Old kitchen out, and skip Mon 8 – Tue 9 March Skip comes on the Monday morning Marek, electrics and pipes Wed 10 – Fri 12 March Plasterer Mon 15 – Tue 16 March Then dries until the end of Tue 23 To sort out now Dan’s parents: move the visit, or make do? Move it. Saturday 24 April is the safer date, after the tiles. Saturday 17 April only works if nothing slips. Keep 10 April. Ask Marek if he can rig up a temporary sink and hob on the new units between Fri 2 and Fri 9 April. Nobody’s due in from the 10th to the 14th, but the worktop people and Marek are there on the 15th and 16th.",
+    "leaf": "",
+    "page_n": 199,
+    "leaf_n": 0
+   },
+   "in_window": 219,
+   "t0": 5.302,
+   "t1": 5.673
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.128,
+   "settled_s": 0.0,
+   "windows": 0.55,
+   "y": 1143,
+   "height": 1943,
+   "new": {
+    "page": "Units delivered Tue 23 March Neil, fitting units Wed 24, Thu 25, Tue 30, Wed 31 March Off Good Friday to Easter Monday Worktop, measuring Thu 1 April Worktop, fitting Thu 15 April Marek, sink and hob Fri 16 April Tiles Mon 19 – Tue 20 April If the tiler works weekends, Sat 17 – Sun 18 Floor No date yet Nothing else is waiting for it Ask Marek: is it all the water, or just the kitchen’s? If it’s the whole house, that’s no toilet or shower for nearly six weeks, so find out before 8 March. There’s no spare day If the strip-out, Marek’s first visit, the plaster or Neil runs one day over, the sink and hob move to Monday 19 April.",
+    "leaf": "",
+    "page_n": 125,
+    "leaf_n": 0
+   },
+   "in_window": 264,
+   "t0": 7.609,
+   "t1": 8.014
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "yes",
+    "no"
+   ],
+   "t0": 11.356,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1143,
+   "height": 1943,
+   "in_window": 0,
+   "t1": 11.357
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 11.553,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1143,
+   "height": 1943,
+   "in_window": 0,
+   "t1": 11.553
+  }
+ ]
+}

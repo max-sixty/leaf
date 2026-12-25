@@ -1,0 +1,306 @@
+{
+ "request": "v1-switchoff",
+ "side": "plain",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "The other five enterprise accounts need written notice by Thursday 31 December. That is exactly 90 days, with none to spare",
+   "Their contract gives them 180 days. For 31 March they needed notice by 2 October. If you write to them today, 23 December, the earliest you can switch them off is 21 June, unless they agree in writing to go sooner.",
+   "Four other customers use it, two of them enterprise, and they’d have about a month to switch. (Together with the Osterlund & Vik row: \"180 days’ notice, and needs manifests\")"
+  ],
+  "left": "In the chat: 31 March stands for everyone except Osterlund & Vik, who keep v1 until their 180 days are up (21 June if notice goes out 23 December, later if it slips) unless they agree in writing to go sooner. Write to Osterlund & Vik first, then the other five enterprise accounts, all before 31 December. I also said I'd ask Joost about keeping v1 up for one customer and about the manifests date, and that no boxes were ticked because nobody has been told yet. The command answered \"Delivered to the assistant.\"; I did not look at the page again afterwards. I left nothing on the page itself.",
+  "wanted_to_and_could_not": [
+   "Record on the page the decision that 31 March stands and who to write to first: the only controls I saw were the 'told' checkboxes beside each customer, so I used the chat"
+  ],
+  "misled": [],
+  "slowed": [
+   "The page never gives the number of manifests users as five; I had to add \"Four other customers use it\" to Osterlund & Vik",
+   "The page is about seven windows long, mostly customer tables, and I had to scroll through all of it to check there was no place to leave a decision"
+  ],
+  "finished": true
+ },
+ "chat": [
+  "Decision: 31 March stands for everyone except Osterlund & Vik. They keep v1 until their 180 days are up, 21 June if the notice goes out on 23 December and later by however many days it slips, unless they agree in writing to go sooner. I'll write to Osterlund & Vik first, then send the other five enterprise notices (Maison Delorge, HALVARD OUTDOOR AS, Brennholt Versand, Copperline Tools, Sablier Watches) straight after, all before 31 December. I'll ask Joost whether v1 can stay up for one customer and how firm the end of February is for manifests. I haven't ticked anyone off because nobody has been told yet."
+ ],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 1923,
+  "api_ms": 24701,
+  "turns": 14
+ },
+ "dollars": 0.139938,
+ "load": 2.08447265625,
+ "started": 1798242567,
+ "opened": {
+  "page": "31 March still works for everyone except Osterlund & Vik Their contract gives them 180 days. For 31 March they needed notice by 2 October. If you write to them today, 23 December, the earliest you can switch them off is 21 June , unless they agree in writing to go sooner. The other five enterprise accounts need written notice by Thursday 31 December . That is exactly 90 days, with none to spare, so send it today or tomorrow. After the 31st, their date slips a day for every day you wait. For business and free customers there is plenty of time. You have until 1 March for business, though they should hear in January. 31 March Osterlund & Vik: told today, free to switch off 21 June Other enterprise: told by 31 December at the latest Business: told by 1 March at the latest Manifests users: a month to switch at best Jan Feb Mar Apr May Jun",
+  "leaf": "",
+  "page_n": 160,
+  "leaf_n": 0
+ },
+ "height": 5760,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 5760,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 160,
+   "t0": 1.976,
+   "t1": 2.222
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 5760,
+   "new": {
+    "page": "What to tell Joost So yes, talk to Joost today, but to say that one customer needs longer and that the manifests date now matters. Joost, nobody ever told customers that v1 is going. I’m sending the notices now, and we can keep 31 March for everyone except Osterlund & Vik. Their contract says 180 days, so v1 has to stay up for them until 21 June unless they agree to leave earlier. Two things I need from you. Can we close v1 to everyone else on 31 March and leave it running for one customer? And how sure are you of manifests in v2 by the end of February? Four other customers use it, two of them enterprise, and they’d have about a month to switch. If v1 can’t be kept open for a single customer, it has to stay up until June anyway. It’s then worth asking whether everyone should get the later date. Send the enterprise notices for 31 March regardless: you can always give people more time, but you can’t get the notice days back. Check manifests again on 1 March. If it isn’t live, keep v1 manifests open for those four until they’ve had a fair chance to move. Who to tell, in order Your list has 46 rows, but one is your own smoke tests, so it’s 45 customer accounts.",
+    "leaf": "",
+    "page_n": 226,
+    "leaf_n": 0
+   },
+   "in_window": 232,
+   "t0": 3.921,
+   "t1": 4.331
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.131,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 5760,
+   "new": {
+    "page": "0 of 45 told so far. Tick people off as you go. The ticks are saved in this browser only. 1. Today: call Osterlund & Vik, then write They’re your second biggest v1 user. Send the written notice even if you can’t reach anyone by phone, because that starts the 180 days. 0 of 1 told Customer Calls, 30 days Uses on v1 Osterlund & Vik 96,311 labels, track, manifests 180 days’ notice, and needs manifests We are retiring v1 of our API. Under your contract you have 180 days’ notice, so please take this as written notice that v1 will end for you on 21 June 2027. Labels and track are in v2 today. Manifests is planned for the end of February. Once it’s there, we’d like to help you move, and if you’d be happy to finish before June, let’s agree a date in writing. If this goes out later than today, move 21 June by the same number of days. 2. Today or tomorrow: written notice to the other five enterprise accounts Send all five together, then phone in this order. The first two can’t finish moving until manifests is ready, so they need a plan with you. Before you send: Read the five contracts. Check that none has its own notice period, that email counts",
+    "leaf": "",
+    "page_n": 219,
+    "leaf_n": 0
+   },
+   "in_window": 241,
+   "t0": 6.743,
+   "t1": 7.141
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.146,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 5760,
+   "new": {
+    "page": "as “in writing”, and whether the days run from sending or from receipt. Many offices will be closed next week. Look for enterprise customers who aren’t on this list. It only shows who called between 22 November and 21 December. Anyone with v1 access who was quiet that month is owed the same notice by the same day. 0 of 5 told Customer Calls, 30 days Uses on v1 Maison Delorge 39,777 labels, rates, manifests Can move labels and rates now, manifests from the end of February HALVARD OUTDOOR AS 6,530 labels, manifests Can move labels now, manifests from the end of February. Looks like the same company as Halvard Outdoor on the business plan, so cover both accounts in one conversation Brennholt Versand 188,204 labels, rates Your biggest v1 user. Everything they use is in v2 already Copperline Tools 12,604 track Moved labels to v2 in November, only track is left. They still need the written notice Sablier Watches 3,642 rates Last call was 30 November, so they may already have stopped. They still need the written notice",
+    "leaf": "",
+    "page_n": 179,
+    "leaf_n": 0
+   },
+   "in_window": 235,
+   "t0": 9.003,
+   "t1": 9.467
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.136,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 5760,
+   "new": {
+    "page": "We are retiring v1 of our API. Please take this as written notice under your contract that v1 will end on 31 March 2027. Labels, rates and track are all available in v2 now. I’ll call you in the new year to go through what you need to change. For Maison Delorge and HALVARD OUTDOOR AS, add: “Manifests is not in v2 yet. We expect it at the end of February, and the rest can move before then.” 3. Tuesday 5 January: business customers The contract would let you wait until 1 March, but January gives them nearly three months instead of 30 days. Put it in writing with the 31 March date. Petrossa Wines and Kaneko Knives need the extra line about manifests. The other 17 can move straight away. 0 of 19 told Customer Calls, 30 days Uses on v1 Petrossa Wines 11,417 labels, manifests Can move labels now, manifests from the end of February Kaneko Knives 455 labels, manifests Can move labels now, manifests from the end of February Parcelwright 71,950 labels, rates, track",
+    "leaf": "",
+    "page_n": 177,
+    "leaf_n": 0
+   },
+   "in_window": 204,
+   "t0": 9.519,
+   "t1": 9.914
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.125,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 3520,
+   "height": 5760,
+   "new": {
+    "page": "Kestrel Yard 40,118 labels Fjellpost Sport 31,006 labels, track Quillon Books 28,412 labels, rates Ludo & Fils 22,390 labels Aldermoor Tea 19,874 labels, track Wiesenthaler Fahrradteile 18,222 labels, rates, track Norrgard Yarns 15,038 labels Halvard Outdoor 9,860 labels, rates Tell them together with HALVARD OUTDOOR AS, in step 2 Bramblecombe Toys 9,122 labels Verhagen Pet Supply 6,904 labels, track Teodora Shoes 5,511 labels Pikkarainen Coffee 4,876 labels, rates Loom & Ladder 4,208 labels Grauwacke Mineralien 3,990 labels Corvo Skate 1,987 labels",
+    "leaf": "",
+    "page_n": 81,
+    "leaf_n": 0
+   },
+   "in_window": 101,
+   "t0": 9.948,
+   "t1": 10.307
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.125,
+   "settled_s": 0.0,
+   "windows": 1.76,
+   "y": 4928,
+   "height": 5760,
+   "new": {
+    "page": "Zandstra Lighting 1,212 labels 4. The same week: free customers You owe them no notice, but give them the same date and the same three months. One friendly email will do, with a link to how to move. None of them uses manifests, so nothing is holding them up. 0 of 20 told Customer Calls, 30 days Uses on v1 Studio Okkerse 7,015 labels, rates Over the free limit. Heavier use than eight of the business accounts, so write to them personally, and keep the limit for another day Dunmarrow Seeds 2,871 labels Ostrava Vinyl 2,204 labels, track Hexham Model Rail 1,730 labels Papeterie Voisin 1,406 labels, rates Moth & Marrow 988 labels Tiber Leather 871 labels Oskar Lind Frames 640 labels Bellwether Candles 602 labels, track\nRook Lane Games 391 labels Sundby Kayaks 377 rates Gwendraeth Honey 214 labels Albrecht Orgelbau 163 labels Three Rivers Fly 120 labels Marchetti Violins 77 labels Pluimen Hats 51 labels Inkwell & Daughters 38 rates Foxhole Records 22 labels Tamsin Rowe Ceramics 14 labels Yarrow Apothecary 9 labels 5. Before 31 March: your own smoke tests, and the stragglers Your smoke tests made 412,880 calls, 38% of everything on v1. Move them to v2 early, or filter them out, so you can see who is really left. Then pull this list again on 1 March and in the middle of March, and phone any paying customer still on it.",
+    "leaf": "",
+    "page_n": 236,
+    "leaf_n": 0
+   },
+   "in_window": 123,
+   "t0": 10.342,
+   "t1": 11.061
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.125,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 4224,
+   "height": 5760,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 135,
+   "t0": 13.848,
+   "t1": 14.208
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "t0": 14.241,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 4224,
+   "height": 5760,
+   "in_window": 0,
+   "t1": 14.241
+  },
+  {
+   "do": "say",
+   "args": [
+    "Decision: 31 March stands for everyone except Osterlund & Vik. They keep v1 until their 180 days are up, 21 June if the notice goes out on 23 December and later by however many days it slips, unless they agree in writing to go sooner. I'll write to Osterlund & Vik first, then send the other five enterprise notices (Maison Delorge, HALVARD OUTDOOR AS, Brennholt Versand, Copperline Tools, Sablier Watches) straight after, all before 31 December. I'll ask Joost whether v1 can stay up for one customer and how firm the end of February is for manifests. I haven't ticked anyone off because nobody has been told yet."
+   ],
+   "t0": 19.509,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 4224,
+   "height": 5760,
+   "in_window": 0,
+   "t1": 19.509
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 21.1,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 4224,
+   "height": 5760,
+   "in_window": 0,
+   "t1": 21.1
+  }
+ ]
+}

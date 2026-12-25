@@ -1,0 +1,328 @@
+{
+ "request": "pickup-board",
+ "side": "plain",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "Same surname: Lindqvist 10.00, 1 sourdough",
+   "Lindqvist Birthday cake Boxed Owes £48",
+   "Owes £48 (Lindqvist); Owes £55.20 (T. Okafor); Owes £22.40 (Novak); Owes £19.60 (Doyle)"
+  ],
+  "left": "In the chat: I picked number 3, Boxing and till, asked to see what putting in a new order would look like, and asked for a bigger \\\"Not boxed?\\\" link. The answer was \\\"Delivered to the assistant.\\\" I didn't look at the page again after sending. On the page itself I only tried design 3, marking Lindqvist as paid and Moreau as boxed, and I didn't reset those.",
+  "wanted_to_and_could_not": [
+   "Pick a design on the page: I saw no control for choosing one, only the three buttons that switch between them, so I used the chat",
+   "See how a new order gets put in: I saw no control for adding one in any of the three designs"
+  ],
+  "misled": [],
+  "slowed": [
+   "In design 1 the last order, Doyle, who still owes £19.60, was below the bottom of the side list, so I had to scroll that list to count who owes"
+  ],
+  "finished": true
+ },
+ "chat": [
+  "I'll go with number 3, Boxing and till. It's got big things to tap, and I can see what's boxed and who still owes. Two things for my cousin's version: there's no way to put a new order in, so please show what that would look like. And make the \"Not boxed?\" link bigger, it's too small for floury fingers."
+ ],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 1608,
+  "api_ms": 20501,
+  "turns": 15
+ },
+ "dollars": 0.162106,
+ "load": 2.73095703125,
+ "started": 1798242273,
+ "opened": {
+  "page": "Saturday orders, three ways 1. One at a time The next customer, very big. Everyone else down the side. Easiest to read from a step back. 2. The whole sheet Your paper list with boxes to tick. The full morning in one look, but the smallest writing. 3. Boxing and till Left side for whoever’s boxing, right side for whoever’s serving. Tap an order and it moves across. It’s pretending to be 08.20. The orders are yours. Which ones are boxed or collected is made up. Tap anything to try it. Fill the screen Start again 08.15 Next, due 5 min ago Lindqvist Birthday cake “Happy 40th Mia” Same surname: Lindqvist 10.00, 1 sourdough Boxed Ready to hand over Owes £48 Tap when they’ve paid Collected Take £48 first 11 to collect 08.20 08.15 Lindqvist Birthday cake Boxed Owes £48 08.30 Shah 12 cinnamon buns Boxed 08.30 Moreau 1 rye, 1 sourdough Not boxed 08.45 T. Okafor 24 croissants Not boxed Owes £55.20 09.00 Brandt 3 baguettes Not boxed 09.15 Haddad 2 sourdough Sliced Not boxed 09.30 Pereira Gluten free loaf Keep away from the rest!! Boxed 09.30 Novak 8 pain au chocolat Not boxed Owes £22.40 10.00 Lindqvist 1 sourdough Not boxed 10.30 Achebe Wedding cake 2 people to carry Boxed 1 collected",
+  "leaf": "",
+  "page_n": 214,
+  "leaf_n": 0
+ },
+ "height": 800,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 800,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 214,
+   "t0": 2.159,
+   "t1": 2.468
+  },
+  {
+   "do": "hover",
+   "args": [
+    "18"
+   ],
+   "target": {
+    "n": 18,
+    "x": 1074,
+    "y": 635.6159057617188,
+    "kind": "button",
+    "name": "10.30 Achebe Wedding cake 2 people to carry Boxed",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.052,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 800,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 214,
+   "t0": 4.648,
+   "t1": 4.971
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 0,
+   "height": 800,
+   "new": {
+    "page": "11.00 Doyle 4 baguettes, 2 rye Not boxed Owes £19.60",
+    "leaf": "",
+    "page_n": 10,
+    "leaf_n": 0
+   },
+   "in_window": 217,
+   "t0": 4.984,
+   "t1": 5.396
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "t0": 6.999,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 800,
+   "in_window": 0,
+   "t1": 6.999
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 154,
+    "y": 306.84375,
+    "kind": "button",
+    "name": "2. The whole sheet Your paper list with boxes to tick. The full morning in one look, but the smallest writing.",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.047,
+   "settled_s": 0.09,
+   "windows": 0.0,
+   "y": 0,
+   "height": 800,
+   "new": {
+    "page": "11 to collect 7 to box £145.20 owed Time Name Order Paid £48 Same surname at 08.00 £55.20 £22.40 Same surname at 08.15 £19.60",
+    "leaf": "",
+    "page_n": 24,
+    "leaf_n": 0
+   },
+   "in_window": 196,
+   "t0": 7.34,
+   "t1": 7.758
+  },
+  {
+   "do": "click",
+   "args": [
+    "3"
+   ],
+   "target": {
+    "n": 3,
+    "x": 154,
+    "y": 441.90625,
+    "kind": "button",
+    "name": "3. Boxing and till Left side for whoever’s boxing, right side for whoever’s serving. Tap an order and it moves across.",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.054,
+   "settled_s": 0.097,
+   "windows": 0.0,
+   "y": 0,
+   "height": 800,
+   "new": {
+    "page": "To box Tap an order when it’s boxed 1 rye 1 sourdough 24 croissants Tap when paid 3 baguettes 2 sourdough 8 pain au chocolat Tap when paid 1 sourdough 4 baguettes 2 rye Tap when paid On the shelf 4 Next Same surname at 10.00 Not boxed? Owes Tap when paid Not boxed? Not boxed? Paid Collected Not boxed? Paid Collected",
+    "leaf": "",
+    "page_n": 62,
+    "leaf_n": 0
+   },
+   "in_window": 217,
+   "t0": 9.817,
+   "t1": 10.216
+  },
+  {
+   "do": "click",
+   "args": [
+    "17"
+   ],
+   "target": {
+    "n": 17,
+    "x": 1159.918701171875,
+    "y": 210.18834686279297,
+    "kind": "button",
+    "name": "Owes £48 Tap when paid",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.067,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 800,
+   "new": {
+    "page": "Lindqvist: paid £48 Undo Paid Collected",
+    "leaf": "",
+    "page_n": 6,
+    "leaf_n": 0
+   },
+   "in_window": 218,
+   "t0": 12.778,
+   "t1": 13.126
+  },
+  {
+   "do": "click",
+   "args": [
+    "Moreau"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Moreau",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.055,
+   "settled_s": 0.259,
+   "windows": 0.0,
+   "y": 0,
+   "height": 800,
+   "new": {
+    "page": "6 Moreau: boxed 5 Not boxed?",
+    "leaf": "",
+    "page_n": 6,
+    "leaf_n": 0
+   },
+   "in_window": 212,
+   "t0": 13.168,
+   "t1": 13.75
+  },
+  {
+   "do": "say",
+   "args": [
+    "I'll go with number 3, Boxing and till. It's got big things to tap, and I can see what's boxed and who still owes. Two things for my cousin's version: there's no way to put a new order in, so please show what that would look like. And make the \"Not boxed?\" link bigger, it's too small for floury fingers."
+   ],
+   "t0": 17.726,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 800,
+   "in_window": 0,
+   "t1": 17.726
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 17.873,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 800,
+   "in_window": 0,
+   "t1": 17.873
+  }
+ ]
+}

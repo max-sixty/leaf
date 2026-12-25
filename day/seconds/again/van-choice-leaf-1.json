@@ -1,0 +1,340 @@
+{
+ "request": "van-choice",
+ "side": "leaf",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "Repairing your van is cheapest, by about £1,500 over two years",
+   "as quoted, it takes your savings below £2,000.",
+   "Going 3,000 miles a year over adds £648."
+  ],
+  "left": "I picked \\\"Repair your van\\\" in the choice under \\\"Which way do you both want to go?\\\". The card turned green with a tick, and the Tasks tab in the panel at the bottom then showed \\\"Which way do you both want to go? Delivered now. Repair your van\\\". I sent nothing in the chat.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "After I picked a card there was no send button and no words beside the choice saying it had been sent, only a tick. I had to open the leaf button in the corner and then the Tasks tab to find \"Delivered now\".",
+   "The leaf button opened on \"No open threads.\" with \"Threads 0\", so I had to try another tab to find my answer."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "van-choice",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "value": [
+     "choose-repair"
+    ]
+   }
+  }
+ ],
+ "player": {
+  "output_tokens": 1414,
+  "api_ms": 20420,
+  "turns": 16
+ },
+ "dollars": 0.146865,
+ "load": 2.8935546875,
+ "started": 1798242083,
+ "opened": {
+  "page": "Repairing your van is cheapest, by about £1,500 over two years I'd repair it, as long as the garage expects no more big jobs after the clutch. If it does, go to Harlow's, but get the deposit down first: as quoted, it takes your savings below £2,000. Which way do you both want to go? Repair yours Harlow's Lease Cost over two years £10,662 £12,192 £16,577 Your £6,000 after the upfront costs £3,660 £2,880 once the clutch is done £1,850 £150 under your £2,000 limit £3,469 counting £200 scrap for yours Monthly van payment None £179.50 for four years £346.80 £289 plus VAT, 23 times What you have in two years A van worth nothing About £2,550 £6,500 van, about £3,950 still owed Nothing the van goes back Pick one here when you've talked it over, or write your own answer. I'll then set out what to ask, sign and pay, in order. I won't contact or book anyone. Repair your van Pay £2,340 now and keep £780 back for the clutch. Start saving for the next van. Buy the van at Harlow's Pay about £1,500 more for a newer start and something to sell or keep in two years. Lease a van Pay about £5,900 more than repairing, and hand the van back at the end.",
+  "leaf": "1",
+  "page_n": 217,
+  "leaf_n": 1
+ },
+ "height": 3497,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3497,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 218,
+   "t0": 2.028,
+   "t1": 2.315
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.143,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 3497,
+   "new": {
+    "page": "What you're missing You'd still owe about £3,950 on Harlow's van The payments run four years, not two. Sell it for £6,500 and most of that clears the finance. Leave the debt out and Harlow's looks cheapest at £8,238, which is wrong. Harlow's breaks your £2,000 limit £3,500 down plus £650 to move the bath and dryer is £4,150. A £3,350 deposit would fix it and add only about £4 a month. One more big repair wipes out the saving The £1,530 gap is all you have for surprises on your van. After a failed MOT and with a clutch due, that's the main risk. Repairing puts off buying a van In two years you'd need another, and another £650 to move the kit. Count that and the lead over Harlow's drops to about £880. Your bills would be about £127 a month lower than with Harlow's, so put that aside: it makes about £3,000. The lease is dearer than £289 looks You can't claim the VAT back, so it's £346.80, paid 29 times. Going 3,000 miles a year over adds £648. You may also pay £650 to take the kit out at the end, plus charges for any holes. Get permission in writing before fitting anything. Days off the road cost you too I haven't counted lost work, because I don't know your takings or how long each option takes. If Harlow's got you working a week sooner, a week's takings could close much of the gap. What would change the answer On its own, any one of these makes Harlow's the cheapest: more than £1,530 of extra",
+    "leaf": "",
+    "page_n": 269,
+    "leaf_n": 0
+   },
+   "in_window": 284,
+   "t0": 3.916,
+   "t1": 4.362
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "t0": 6.156,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 704,
+   "height": 3497,
+   "in_window": 0,
+   "t1": 6.156
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.177,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 3497,
+   "new": {
+    "page": "repairs on your van, Harlow's van selling for more than £8,030, or driving about 22,000 miles a year. Try your own guesses. Extra repairs on your van, after the clutch: £0 0 Harlow's van sells in two years for: £6,500 6500 Miles you drive a year: 11,000 11000 Count £650 to move the kit again in two years, if you repair or lease Repair yours Harlow's Lease Cost over two years £10,662 £12,192 £16,577 Repairing yours is cheapest, by £1,530. What to ask before you pay anyone Tomorrow is Boxing Day, so they may be shut. If so, agree your choice tomorrow night and hold off paying until you have these answers. The garage Is £2,340 a fixed price for everything on the failure sheet, including the retest? Is there any serious rust? What else will it need in the next two years? What would the clutch cost if you did it at the same Harlow's Will you take £3,350 down instead of £3,500? What would I pay to settle after 24 months? Is there a final payment on top of the 48? What warranty and service history does it have? Will my bath and dryer fit, and when could I collect it?",
+    "leaf": "",
+    "page_n": 203,
+    "leaf_n": 0
+   },
+   "in_window": 225,
+   "t0": 6.453,
+   "t1": 6.863
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 1.61,
+   "y": 2697,
+   "height": 3497,
+   "new": {
+    "page": "time? When would I have it back? If they expect £900 or more on top of the clutch, I'd switch to Harlow's. That uses up the lead you have once the next kit move is counted. You can look up its past MOTs free on GOV.UK with the number plate. Before you drive yours: don't if the failure sheet lists anything as “dangerous”, or if the old MOT has run out. The exception for an expired MOT is driving to a booked repair or test. How the totals add up Over two years Repair yours Harlow's Lease Repair, deposit or first six months £2,340 £3,500 £2,081 Monthly payments – £4,308 £7,976 Finance still to clear – £3,954 – Clutch £780 – – Moving the bath and dryer – £650 £650 Road tax £690 £690 included Insurance £1,780 £2,040 £2,040\nDiesel, 22,000 miles £5,072 £3,550 £3,381 6,000 miles over the lease limit – – £648 Money back from a sale or scrap – −£6,500 −£200 Total £10,662 £12,192 £16,577 Lines are rounded to the pound, so the lease column adds up £1 short. Finance still owed is my estimate. £11,400 less £600 for your van and £3,500 down leaves £7,300 borrowed. Paying back £8,616 works out at about 8.7% APR, which leaves £3,954 after 24 payments. The £600 is already in there, so it isn't counted again. Savings cover the upfront costs only. I've assumed tax, insurance, diesel and monthly payments come out of your earnings. If you pay a year's tax and insurance from savings too, repairing drops you to £1,645 after the clutch, Harlow's to £485 and the lease to £2,449. Not counted: servicing, tyres, MOTs, breakdowns, clean air zone charges and income tax relief. If you drive into a clean air zone, check your van's number plate on GOV.UK, as daily charges could change the answer.",
+    "leaf": "",
+    "page_n": 308,
+    "leaf_n": 0
+   },
+   "in_window": 198,
+   "t0": 6.896,
+   "t1": 7.679
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "4"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.146,
+   "settled_s": 0.0,
+   "windows": 3.37,
+   "y": 0,
+   "height": 3497,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 218,
+   "t0": 10.07,
+   "t1": 11.647
+  },
+  {
+   "do": "click",
+   "args": [
+    "Repair your van"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Repair your van",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.114,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3497,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 217,
+   "t0": 11.681,
+   "t1": 12.086
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "0.4"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.215,
+   "settled_s": 0.182,
+   "windows": 0.35,
+   "y": 282,
+   "height": 3497,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 244,
+   "t0": 12.126,
+   "t1": 12.813
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 1244,
+    "y": 764,
+    "kind": "button",
+    "name": "Threads · Working",
+    "leaf": true,
+    "mute": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.137,
+   "settled_s": 0.265,
+   "windows": 0.0,
+   "y": 282,
+   "height": 3497,
+   "new": {
+    "page": "",
+    "leaf": "No open threads. Menu Questions 0 Tasks Threads 0 Working Comment… c",
+    "page_n": 0,
+    "leaf_n": 12
+   },
+   "in_window": 218,
+   "t0": 14.853,
+   "t1": 15.55
+  },
+  {
+   "do": "click",
+   "args": [
+    "6"
+   ],
+   "target": {
+    "n": 6,
+    "x": 542.6796875,
+    "y": 723.4921875,
+    "kind": "button",
+    "name": "Tasks 1",
+    "leaf": true,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.105,
+   "settled_s": 0.102,
+   "windows": 0.0,
+   "y": 282,
+   "height": 3497,
+   "new": {
+    "page": "",
+    "leaf": "Up next Answer Which way do you both want to go? Delivered now Repair your van Tasks Threads",
+    "page_n": 0,
+    "leaf_n": 18
+   },
+   "in_window": 224,
+   "t0": 17.871,
+   "t1": 18.363
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 20.052,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 282,
+   "height": 3497,
+   "in_window": 0,
+   "t1": 20.053
+  }
+ ]
+}

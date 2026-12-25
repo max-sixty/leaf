@@ -1,0 +1,1253 @@
+{
+ "request": "recipe-issues",
+ "side": "plain",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "yes",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "Also closes #97, the sponge that came out like soup. The servings buttons are fine: import had already turned 1½ cups into 1, and doubling that gave 2.",
+   "Also closes #79, creme brulee.",
+   "Marked S, but it needs user accounts (#12) first. mossy tried it and got stuck there."
+  ],
+  "left": "My weekend list, in the page's \\\"My weekend\\\" panel. Saturday: #84 (2 h), #68 (1 h), #41 (4 h, also closes #97), #93 (1 h). Sunday morning: #86 (1 h), #29 (1 h), #103 (½ h), #76 (¼ h). The panel showed \\\"10¾ h picked. 1¼ h left, enough for one one-hour job.\\\" I left that time free on purpose, for getting 2.6 out. I pressed \\\"Copy as a checklist\\\" and the page showed \\\"Copied. Paste it anywhere that takes Markdown.\\\" The list was still there after a reload. I sent nothing in the chat.",
+  "wanted_to_and_could_not": [],
+  "misled": [
+   "\"Copy as a checklist\": after pressing it I saw no change, so I thought it hadn't worked and pressed it again. The message \"Copied. Paste it anywhere that takes Markdown.\" was below the button, out of sight at the bottom of the panel, and I only found it after scrolling the panel down."
+  ],
+  "slowed": [
+   "Once I had about six jobs picked, the newest ones fell below the visible part of the My weekend panel. I had to scroll inside the panel to change their hours or order.",
+   "With the panel scrolled down to the last jobs, the total of hours picked and left was out of view, so I couldn't see it change as I adjusted hours.",
+   "New jobs always go to the end, so I had to press the up arrow twice to put #29 right after #86."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 4095,
+  "api_ms": 54006,
+  "turns": 50
+ },
+ "dollars": 0.504281,
+ "load": 1.5654296875,
+ "started": 1798242544,
+ "opened": {
+  "page": "Start with the photos that aren’t in the backup mossy moved to a new machine with Backup and Restore, and every photo came back as a grey box. The zip only has the database in it. Anyone else relying on that backup finds out the same way, and mossy was only fine because the old disk was still around. It’s #84. It has one thumbs up, so it’s easy to scroll past. You guessed an hour, and that has to cover Restore putting the photos back too. Put #84 first on Saturday The rest of the weekend is yours to pick. Your 36 issues come down to 25 jobs that could fit, sorted below by what they’re about. Open a title to read the issue. Things that lose or spoil a recipe Photos not in the backup? #84 Where I’d start. To check it, restore a backup into an empty install and look for the photos. 1 h 1 vote Add Ask before deleting a recipe #68 1 h 13 votes Add Imported recipes lose the half #41 Also closes #97, the sponge that came out like soup. The servings buttons are fine: import had already turned 1½ cups into 1, and doubling that gave 2. Recipes already imported stay wrong until 4 h 5 votes Add My weekend Saturday Sunday, to lunch Nothing picked yet. You have 12 h, enough for three half-day jobs, or any mix. Copy as a checklist Clear",
+  "leaf": "",
+  "page_n": 243,
+  "leaf_n": 0
+ },
+ "height": 4339,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4339,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 243,
+   "t0": 1.802,
+   "t1": 2.134
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.136,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 4339,
+   "new": {
+    "page": "someone fixes or re-imports them. Two recipes with the same name overwrite each other's photo #95 This renames photo files people already have, so do #84 first and they’ll have a backup with photos in it. 4 h 3 votes Add While you’re cooking or shopping Keep the screen on while cooking #86 Browsers only allow the wake lock over https. Anyone opening Larderbook on a plain http home address won’t get it, so the proxy docs (#29) go well with this. 1 h 16 votes Add Shopping list: tick things off #99 1 h 12 votes Add Log in again every day #103 1 h 9 votes Add Timer in the method #72 4 h 8 votes Add Dark mode #17 4 h 9 votes Add",
+    "leaf": "",
+    "page_n": 127,
+    "leaf_n": 0
+   },
+   "in_window": 198,
+   "t0": 3.741,
+   "t1": 4.237
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.138,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 4339,
+   "new": {
+    "page": "Ingredients in the order you use them #55 4 h 4 votes Add Getting recipes in Units in the wrong case #93 Import only, like #41. Cheaper to do while you have that code open. 1 h 1 vote Add Import fails on sites with a cookie banner #49 4 h 8 votes Add Import from Paprika #107 Ask sundaybaker for an export file before the weekend so you have something to test on. 4 h 10 votes Add Finding them again Sort by date added #38 1 h 7 votes Add Tag pages have no title #63 1 h 1 vote Add Move search to sqlite full text #52 Also closes #79, creme brulee. You already have a branch; what’s left is keeping the index in step on edit and delete. Your half-day 4 h 3 votes Add",
+    "leaf": "",
+    "page_n": 139,
+    "leaf_n": 0
+   },
+   "in_window": 173,
+   "t0": 4.525,
+   "t1": 4.928
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.132,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 4339,
+   "new": {
+    "page": "guess is from before that, so change the hours if you know better. Passing them on Print view: photo pushes the method to page 2 #60 1 h 5 votes Add Link to share one recipe without the password #88 4 h 15 votes Add Export everything as PDF #70 4 h 6 votes Add Setting it up, and the words on screen Typo on the settings page #76 One letter. Set it to a quarter of an hour once it’s on your list. 1 h 0 votes Add Say in the README which Python you need #101 1 h 2 votes Add Docs: how to put it behind a reverse proxy #29 1 h 6 votes Add Button text runs over in German #47 1 h 2 votes Add",
+    "leaf": "",
+    "page_n": 130,
+    "leaf_n": 0
+   },
+   "in_window": 192,
+   "t0": 4.96,
+   "t1": 5.371
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 1.76,
+   "y": 3520,
+   "height": 4339,
+   "new": {
+    "page": "Docker image is 1.3 GB #74 4 h 7 votes Add Spanish translation #105 limonera will do the words if you show them where they go, so your share may be less than half a day. 4 h 3 votes Add The other 11 You can leave these alone this weekend. Already covered by another job Doubling a recipe gives the wrong amounts #97 Fixed by #41. 1½ was already 1 before the servings buttons saw it. 6 votes Can't find crème brûlée #79 Fixed by #52. The new search ignores accents, so creme brulee will find crème brûlée. 4 votes Can’t be done yet Own favourites for each person #66 Marked S, but it needs user accounts (#12) first. mossy tried it and got stuck there. 10 votes\nNeeds Windows Windows: installer stops at \"creating service\" #58 11 votes Windows: photos upload sideways #81 2 votes Would take the whole weekend Phone app #23 12 h 31 votes Add Weekly meal planner #44 12 h 22 votes Add Grams / cups switch #91 12 h 19 votes Add Import from a photo of a cookbook page #33 12 h 17 votes Add User accounts #12 12 h 14 votes Add Nutrition info per serving #26 12 h 12 votes Add",
+    "leaf": "",
+    "page_n": 211,
+    "leaf_n": 0
+   },
+   "in_window": 132,
+   "t0": 5.406,
+   "t1": 6.16
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "yes",
+    "no"
+   ],
+   "t0": 8.764,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 3520,
+   "height": 4339,
+   "in_window": 0,
+   "t1": 8.765
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.126,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 4339,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 182,
+   "t0": 8.799,
+   "t1": 9.194
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "6"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.121,
+   "settled_s": 0.0,
+   "windows": 3.52,
+   "y": 0,
+   "height": 4339,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 243,
+   "t0": 9.224,
+   "t1": 11.146
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 317.203125,
+    "y": 544.078125,
+    "kind": "opener",
+    "name": "Photos not in the backup? #84",
+    "leaf": false,
+    "mute": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.054,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4571,
+   "new": {
+    "page": "Moved to a new machine using Settings > Backup and then Restore. All the recipes came over, every photo is a grey box. I opened the zip and there's just the one database file in it. I still had the old disk so I'm fine. You: Oh no. You're right, it only ever zips the database, the photos folder isn't in there. Restore will need to put them back as well but that part's easy. mossy, November 2025",
+    "leaf": "",
+    "page_n": 78,
+    "leaf_n": 0
+   },
+   "in_window": 260,
+   "t0": 14.309,
+   "t1": 14.631
+  },
+  {
+   "do": "click",
+   "args": [
+    "Put #84 first on Saturday"
+   ],
+   "target": {
+    "n": 1,
+    "x": 189.6328125,
+    "y": 339.125,
+    "kind": "button",
+    "name": "Put #84 first on Saturday",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.143,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4571,
+   "new": {
+    "page": "#84 is on your list Remove #84 1 h picked. 11 h left, enough for two half-day jobs and three one-hour jobs. Saturday Photos not in the backup? #84 − 1 h + ↑ ↓ Remove",
+    "leaf": "",
+    "page_n": 36,
+    "leaf_n": 0
+   },
+   "in_window": 275,
+   "t0": 14.664,
+   "t1": 15.097
+  },
+  {
+   "do": "click",
+   "args": [
+    "5"
+   ],
+   "target": {
+    "n": 5,
+    "x": 963.6875,
+    "y": 313.609375,
+    "kind": "button",
+    "name": "+",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.158,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4571,
+   "new": {
+    "page": "1½ h 1½ h picked. 10½ h left, enough for two half-day jobs and two one-hour jobs. 1½ h",
+    "leaf": "",
+    "page_n": 19,
+    "leaf_n": 0
+   },
+   "in_window": 275,
+   "t0": 17.517,
+   "t1": 17.966
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 317.203125,
+    "y": 544.078125,
+    "kind": "opener",
+    "name": "Photos not in the backup? #84",
+    "leaf": false,
+    "mute": false,
+    "state": "open",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.049,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4339,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 258,
+   "t0": 17.998,
+   "t1": 18.326
+  },
+  {
+   "do": "click",
+   "args": [
+    "9"
+   ],
+   "target": {
+    "n": 9,
+    "x": 963.6875,
+    "y": 313.609375,
+    "kind": "button",
+    "name": "+",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.167,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4339,
+   "new": {
+    "page": "2 h 2 h picked. 10 h left, enough for two half-day jobs and two one-hour jobs. 2 h",
+    "leaf": "",
+    "page_n": 19,
+    "leaf_n": 0
+   },
+   "in_window": 258,
+   "t0": 20.128,
+   "t1": 20.562
+  },
+  {
+   "do": "click",
+   "args": [
+    "5"
+   ],
+   "target": {
+    "n": 5,
+    "x": 720,
+    "y": 654.203125,
+    "kind": "button",
+    "name": "Add",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.169,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4339,
+   "new": {
+    "page": "#68 3 h picked. 9 h left, enough for two half-day jobs and one one-hour job. Remove Ask before deleting a recipe #68 − + ↑ ↓ Remove",
+    "leaf": "",
+    "page_n": 28,
+    "leaf_n": 0
+   },
+   "in_window": 272,
+   "t0": 20.634,
+   "t1": 21.078
+  },
+  {
+   "do": "click",
+   "args": [
+    "7"
+   ],
+   "target": {
+    "n": 7,
+    "x": 720,
+    "y": 726.890625,
+    "kind": "button",
+    "name": "Add",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.181,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4339,
+   "new": {
+    "page": "#41 7 h picked. 5 h left, enough for one half-day job and one one-hour job. Remove Imported recipes lose the half #41 Also closes #97 − 4 h + ↑ ↓ Remove",
+    "leaf": "",
+    "page_n": 33,
+    "leaf_n": 0
+   },
+   "in_window": 289,
+   "t0": 21.113,
+   "t1": 21.577
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.132,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 4339,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 244,
+   "t0": 21.609,
+   "t1": 22.068
+  },
+  {
+   "do": "click",
+   "args": [
+    "9"
+   ],
+   "target": {
+    "n": 9,
+    "x": 317.203125,
+    "y": 592.59375,
+    "kind": "opener",
+    "name": "Log in again every day #103",
+    "leaf": false,
+    "mute": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.05,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 4446,
+   "new": {
+    "page": "The kitchen tablet asks for the password every single morning. You: The cookie is set to 24 hours. No good reason for that. plumjam, August 2026",
+    "leaf": "",
+    "page_n": 26,
+    "leaf_n": 0
+   },
+   "in_window": 262,
+   "t0": 24.365,
+   "t1": 24.701
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 4446,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 193,
+   "t0": 24.731,
+   "t1": 25.114
+  },
+  {
+   "do": "click",
+   "args": [
+    "8"
+   ],
+   "target": {
+    "n": 8,
+    "x": 720,
+    "y": 361.34375,
+    "kind": "button",
+    "name": "Add",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.231,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 4446,
+   "new": {
+    "page": "#93 8 h picked. 4 h left, enough for one half-day job. Remove Units in the wrong case #93 − + ↑ ↓ Remove",
+    "leaf": "",
+    "page_n": 24,
+    "leaf_n": 0
+   },
+   "in_window": 203,
+   "t0": 28.285,
+   "t1": 28.778
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.133,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 4446,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 272,
+   "t0": 28.809,
+   "t1": 29.228
+  },
+  {
+   "do": "click",
+   "args": [
+    "6"
+   ],
+   "target": {
+    "n": 6,
+    "x": 720,
+    "y": 387.21875,
+    "kind": "button",
+    "name": "Add",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.294,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 4446,
+   "new": {
+    "page": "#86 9 h picked. 3 h left, enough for three one-hour jobs. Remove Sunday morning Keep the screen on while cooking #86 − 1 h + ↑ ↓ Remove",
+    "leaf": "",
+    "page_n": 29,
+    "leaf_n": 0
+   },
+   "in_window": 289,
+   "t0": 30.992,
+   "t1": 31.61
+  },
+  {
+   "do": "click",
+   "args": [
+    "10"
+   ],
+   "target": {
+    "n": 10,
+    "x": 720,
+    "y": 592.59375,
+    "kind": "button",
+    "name": "Add",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.377,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 4446,
+   "new": {
+    "page": "#103 10 h picked. 2 h left, enough for two one-hour jobs. Remove Log in again every day #103",
+    "leaf": "",
+    "page_n": 19,
+    "leaf_n": 0
+   },
+   "in_window": 296,
+   "t0": 31.653,
+   "t1": 32.322
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.123,
+   "settled_s": 0.0,
+   "windows": 1.76,
+   "y": 2112,
+   "height": 4446,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 266,
+   "t0": 32.372,
+   "t1": 33.144
+  },
+  {
+   "do": "click",
+   "args": [
+    "14"
+   ],
+   "target": {
+    "n": 14,
+    "x": 720,
+    "y": 648.703125,
+    "kind": "button",
+    "name": "Add",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.322,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2112,
+   "height": 4446,
+   "new": {
+    "page": "#76 11 h picked. 1 h left, enough for one one-hour job. Remove",
+    "leaf": "",
+    "page_n": 13,
+    "leaf_n": 0
+   },
+   "in_window": 267,
+   "t0": 35.33,
+   "t1": 35.945
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.133,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 4446,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 253,
+   "t0": 35.976,
+   "t1": 36.399
+  },
+  {
+   "do": "click",
+   "args": [
+    "4"
+   ],
+   "target": {
+    "n": 4,
+    "x": 720,
+    "y": 104.953125,
+    "kind": "button",
+    "name": "Add",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.064,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2816,
+   "height": 4446,
+   "new": {
+    "page": "#29 All 12 h spoken for. Remove − 1 h + ↑ ↓ Remove",
+    "leaf": "",
+    "page_n": 14,
+    "leaf_n": 0
+   },
+   "in_window": 255,
+   "t0": 38.179,
+   "t1": 38.531
+  },
+  {
+   "do": "hover",
+   "args": [
+    "Units in the wrong case"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Units in the wrong case",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.046,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2816,
+   "height": 4446,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 255,
+   "t0": 38.844,
+   "t1": 39.182
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 0.44,
+   "y": 3168,
+   "height": 4446,
+   "new": {
+    "page": "Typo on the settings page #76 − 1 h + ↑ ↓ Remove Docs: how to put it behind a reverse proxy #29 − 1 h + ↑ ↓ Remove",
+    "leaf": "",
+    "page_n": 30,
+    "leaf_n": 0
+   },
+   "in_window": 258,
+   "t0": 39.214,
+   "t1": 39.635
+  },
+  {
+   "do": "click",
+   "args": [
+    "38"
+   ],
+   "target": {
+    "n": 38,
+    "x": 873,
+    "y": 582.9375,
+    "kind": "button",
+    "name": "−",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.068,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3168,
+   "height": 4446,
+   "new": {
+    "page": "½ h",
+    "leaf": "",
+    "page_n": 2,
+    "leaf_n": 0
+   },
+   "in_window": 258,
+   "t0": 42.308,
+   "t1": 42.687
+  },
+  {
+   "do": "click",
+   "args": [
+    "38"
+   ],
+   "target": {
+    "n": 38,
+    "x": 873,
+    "y": 582.9375,
+    "kind": "button",
+    "name": "−",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.075,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3168,
+   "height": 4446,
+   "new": {
+    "page": "¼ h",
+    "leaf": "",
+    "page_n": 2,
+    "leaf_n": 0
+   },
+   "in_window": 258,
+   "t0": 42.728,
+   "t1": 43.104
+  },
+  {
+   "do": "click",
+   "args": [
+    "33"
+   ],
+   "target": {
+    "n": 33,
+    "x": 873,
+    "y": 506.421875,
+    "kind": "button",
+    "name": "−",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.057,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3168,
+   "height": 4446,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 258,
+   "t0": 43.139,
+   "t1": 43.492
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3168,
+   "height": 4446,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 258,
+   "t0": 43.527,
+   "t1": 43.85
+  },
+  {
+   "do": "click",
+   "args": [
+    "45"
+   ],
+   "target": {
+    "n": 45,
+    "x": 1045.34375,
+    "y": 679.96875,
+    "kind": "button",
+    "name": "↑",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.056,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3168,
+   "height": 4446,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 258,
+   "t0": 45.902,
+   "t1": 46.228
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3168,
+   "height": 4446,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 258,
+   "t0": 46.256,
+   "t1": 46.53
+  },
+  {
+   "do": "click",
+   "args": [
+    "40"
+   ],
+   "target": {
+    "n": 40,
+    "x": 1045.34375,
+    "y": 603.453125,
+    "kind": "button",
+    "name": "↑",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.054,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3168,
+   "height": 4446,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 258,
+   "t0": 48.264,
+   "t1": 48.595
+  },
+  {
+   "do": "click",
+   "args": [
+    "Copy as a checklist"
+   ],
+   "target": {
+    "n": 48,
+    "x": 931.859375,
+    "y": 741.96875,
+    "kind": "button",
+    "name": "Copy as a checklist",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.052,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3168,
+   "height": 4446,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 258,
+   "t0": 48.675,
+   "t1": 49.009
+  },
+  {
+   "do": "hover",
+   "args": [
+    "Units in the wrong case"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Units in the wrong case",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.042,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3168,
+   "height": 4446,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 258,
+   "t0": 51.397,
+   "t1": 51.719
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.143,
+   "settled_s": 0.0,
+   "windows": 0.44,
+   "y": 2816,
+   "height": 4446,
+   "new": {
+    "page": "10¾ h picked. 1¼ h left, enough for one one-hour job.",
+    "leaf": "",
+    "page_n": 11,
+    "leaf_n": 0
+   },
+   "in_window": 255,
+   "t0": 51.73,
+   "t1": 52.16
+  },
+  {
+   "do": "click",
+   "args": [
+    "Copy as a checklist"
+   ],
+   "target": {
+    "n": 39,
+    "x": 931.859375,
+    "y": 742,
+    "kind": "button",
+    "name": "Copy as a checklist",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.054,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2816,
+   "height": 4446,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 255,
+   "t0": 54.704,
+   "t1": 55.025
+  },
+  {
+   "do": "wait",
+   "args": [
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.003,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2816,
+   "height": 4446,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 255,
+   "t0": 55.241,
+   "t1": 57.516
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.147,
+   "settled_s": 0.0,
+   "windows": 0.44,
+   "y": 3168,
+   "height": 4446,
+   "new": {
+    "page": "Copied. Paste it anywhere that takes Markdown.",
+    "leaf": "",
+    "page_n": 7,
+    "leaf_n": 0
+   },
+   "in_window": 259,
+   "t0": 57.527,
+   "t1": 57.966
+  },
+  {
+   "do": "reload",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.047,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3061,
+   "height": 4339,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 248,
+   "t0": 60.792,
+   "t1": 61.148
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 62.767,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 3061,
+   "height": 4339,
+   "in_window": 0,
+   "t1": 62.767
+  }
+ ]
+}

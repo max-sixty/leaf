@@ -1,0 +1,240 @@
+{
+ "request": "kitchen-dates",
+ "side": "leaf",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "yes",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "No sink or hob by 10 April. They go in on Friday 16 April.",
+   "Tue 30 – Wed 31 March Neil: fits units, days 3 and 4 (also: \"The units are in by 31 March\")",
+   "Without water: Monday 8 March to Friday 16 April"
+  ],
+  "left": "",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "The leaf button in the bottom corner has no words on it, so I had to open it and then its Menu to find \"Copy link\", which I wanted for passing the page to Dan."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [
+  "http://127.0.0.1:40309/0d720614d29bb5b4/?t=(key)"
+ ],
+ "events": [],
+ "player": {
+  "output_tokens": 1229,
+  "api_ms": 16750,
+  "turns": 11
+ },
+ "dollars": 0.110136,
+ "load": 1.55810546875,
+ "started": 1798241933,
+ "opened": {
+  "page": "No sink or hob by 10 April. They go in on Friday 16 April. That’s the day before Dan’s parents go home, if they stay until Saturday 17 April. The worktop is what holds it up: it can’t be measured until the units are in, and then takes 10 working days. Without water Monday 8 March to Friday 16 April Nearly six weeks. Check with Marek that this means the kitchen only. If it’s the whole house, ask him to get the bathroom back on in between. Out of the way There’s no usable kitchen for the same six weeks. People are working in it on: 8–12, 15–16, 24–25 and 30–31 March 1, 15–16 and 19–20 April Someone also needs to take the delivery on 23 March. Nobody has said you have to move out. What happens when No water Dan’s parents here Mon 8 – Tue 9 March Old kitchen comes out Skip arrives Monday morning. Water goes off. Wed 10 – Fri 12 March Marek: electrics and pipes Mon 15 – Tue 16 March Plasterer Wed 17 – Tue 23 March Plaster dries, 7 days Tue 23 March Units delivered Wed 24 – Thu 25 March Neil: fits units, days 1 and 2 Fri 26 – Mon 29 March Easter, nobody working Tue 30 – Wed 31 March Neil: fits units, days 3 and 4 Thu 1 April Worktop people measure Fri 2 – Wed 14 April Worktop being made, nobody in Sat 10 April Dan’s parents arrive Thu 15 April Worktop people fit it Fri 16 April Marek: sink and hob go in Water back on. Sat 17 April Dan’s parents leave Mon 19 – Tue 20 April Tiler No date yet Floor What could shift these dates There’s no slack. The plaster is dry the day before Neil What you can do about the visit I’d ask Marek about a temporary sink first, and move the visit if he can’t do it.",
+  "leaf": "",
+  "page_n": 326,
+  "leaf_n": 0
+ },
+ "height": 1269,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1269,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 326,
+   "t0": 2.093,
+   "t1": 2.395
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "yes",
+    "no"
+   ],
+   "t0": 5.474,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 1269,
+   "in_window": 0,
+   "t1": 5.474
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.133,
+   "settled_s": 0.0,
+   "windows": 0.59,
+   "y": 469,
+   "height": 1269,
+   "new": {
+    "page": "starts. If anyone runs a day over before the worktop is in, the sink moves to Monday 19 April or later. How the 10 days are counted. I’ve started from the day after measuring. If the measuring day counts, the sink goes in on Thursday 15 April, still too late. The tiler. I’ve assumed two weekdays, straight after the sink. Ask for a temporary sink and hob The units are in by 31 March, so there’s time from 2 to 9 April to set a sink and hob into a cheap board on top of them. They’d come out again when the worktop is fitted on the 15th. Nobody has offered or priced this yet, so ask Marek and Neil. Move the visit Saturday 17 April works only if nothing slips. Saturday 24 April is safer: the tiles are done too, and there’s a week to spare on the sink. Ask for a faster worktop It would have to be fitted by Thursday 8 April, so made in 5 working days instead of 10. Getting Neil to work through Easter isn’t enough. The sink would still only go in on Wednesday 14 April.",
+    "leaf": "",
+    "page_n": 193,
+    "leaf_n": 0
+   },
+   "in_window": 319,
+   "t0": 5.71,
+   "t1": 6.113
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 1244,
+    "y": 764,
+    "kind": "button",
+    "name": "Threads · Claude awaits",
+    "leaf": true,
+    "mute": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.139,
+   "settled_s": 0.151,
+   "windows": 0.0,
+   "y": 469,
+   "height": 1269,
+   "new": {
+    "page": "",
+    "leaf": "No open threads. Menu Questions 0 Tasks 0 Threads 0 Claude awaits Comment… c",
+    "page_n": 0,
+    "leaf_n": 14
+   },
+   "in_window": 329,
+   "t0": 8.766,
+   "t1": 9.324
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 420.09375,
+    "y": 723.4921875,
+    "kind": "button",
+    "name": "Menu",
+    "leaf": true,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.116,
+   "settled_s": 0.235,
+   "windows": 0.0,
+   "y": 469,
+   "height": 1269,
+   "new": {
+    "page": "",
+    "leaf": "Comment on the page Versions Draft g V About this page Copy link Undo Navigate Annotations Keyboard shortcuts ? Unfold the panel . Menu Threads Search menu",
+    "page_n": 0,
+    "leaf_n": 27
+   },
+   "in_window": 256,
+   "t0": 12.605,
+   "t1": 13.22
+  },
+  {
+   "do": "click",
+   "args": [
+    "4"
+   ],
+   "target": {
+    "n": 4,
+    "x": 640,
+    "y": 522,
+    "kind": "option",
+    "name": "Copy link",
+    "leaf": true,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.068,
+   "settled_s": 0.125,
+   "windows": 0.0,
+   "y": 469,
+   "height": 1269,
+   "new": {
+    "page": "",
+    "leaf": "copied",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 320,
+   "t0": 15.218,
+   "t1": 15.637
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 15.668,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 469,
+   "height": 1269,
+   "in_window": 0,
+   "t1": 15.669
+  }
+ ]
+}

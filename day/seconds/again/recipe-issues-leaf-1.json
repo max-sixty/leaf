@@ -1,0 +1,1087 @@
+{
+ "request": "recipe-issues",
+ "side": "leaf",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "yes",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "This is also the servings bug, #97. Nothing is wrong with doubling: it doubles a number that lost its half on the way in. ... That’s from the two reports, not from your code, so double an imported recipe before you close #97. One 4-hour fix instead of two.",
+   "Your search-fts branch already does 900 ms to 6 ms, and it finds crème brûlée from “creme brulee”, so #79 closes with it.",
+   "It’s marked S and has 10 thumbs up, so it looks like a quick win. It isn’t: there’s one shared password, so the app can’t tell who clicked the star. mossy tried it and gave up. It needs accounts first, so it’s really an L."
+  ],
+  "left": "My weekend list, in the \\\"Your weekend\\\" panel, sent with the \\\"This is my weekend\\\" button. 11 of 12 hours, in this order. Saturday: photos in the backup (#84), ask before deleting (#68), keep the ½ on import (#41/#97), g not G (#93), stop asking for the password daily (#103). Sunday: keep the screen on (#86), reverse proxy docs (#29), tick things off the shopping list (#99), and one hour left free to put 2.6 out. After pressing, the button went from solid red to pale green and registered as on, with the same words on it. The list stayed in place, and the \\\"What 2.6 would say\\\" draft still matched it. No words on the page said it had been sent. I left nothing in the chat.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "After pressing \"This is my weekend\" the only signs were the button turning pale green and the corner leaf icon changing colour. Nothing said \"sent\", so I waited and looked at the picture again to decide it had gone.",
+   "The answer about #66 was inside the closed group \"Can’t be done this weekend\", whose summary says \"separate favourites\" with no issue number. I opened \"Small tidying up\" first, looking for #66.",
+   "I filled all 12 hours before the panel said \"That’s all 12, with no time left to put 2.6 out.\" I then took \"Sort by date added\" back off."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "pick": [
+      "84"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "pick": [
+      "84",
+      "68"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "pick": [
+      "84",
+      "68",
+      "41"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "pick": [
+      "84",
+      "68",
+      "41",
+      "93"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "pick": [
+      "84",
+      "68",
+      "41",
+      "93",
+      "86"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "pick": [
+      "84",
+      "68",
+      "41",
+      "93",
+      "86",
+      "99"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "pick": [
+      "84",
+      "68",
+      "41",
+      "93",
+      "86",
+      "99",
+      "103"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "pick": [
+      "84",
+      "68",
+      "41",
+      "93",
+      "86",
+      "99",
+      "103",
+      "29"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "pick": [
+      "84",
+      "68",
+      "41",
+      "93",
+      "86",
+      "99",
+      "103",
+      "38",
+      "29"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "pick": [
+      "84",
+      "68",
+      "41",
+      "93",
+      "86",
+      "99",
+      "103",
+      "29"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "weekend",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "values": {
+     "pick": [
+      "84",
+      "68",
+      "41",
+      "93",
+      "86",
+      "99",
+      "103",
+      "29"
+     ],
+     "hours-84": 1,
+     "hours-68": 1,
+     "hours-95": 4,
+     "hours-41": 4,
+     "hours-93": 1,
+     "hours-49": 4,
+     "hours-86": 1,
+     "hours-99": 1,
+     "hours-103": 1,
+     "hours-38": 1,
+     "hours-52": 4,
+     "hours-76": 1,
+     "hours-63": 1,
+     "hours-47": 1,
+     "hours-60": 1,
+     "hours-101": 1,
+     "hours-29": 1,
+     "hours-88": 4,
+     "hours-107": 4,
+     "hours-17": 4,
+     "hours-72": 4,
+     "hours-74": 4,
+     "hours-70": 4,
+     "hours-55": 4,
+     "hours-105": 4,
+     "hours-23": 12,
+     "hours-44": 12,
+     "hours-91": 12,
+     "hours-33": 12,
+     "hours-12": 12,
+     "hours-26": 12,
+     "order": "[84, 68, 95, 41, 93, 49, 103, 86, 29, 99, 38, 52, 88, 107, 72, 17, 74, 70, 55, 105, 60, 47, 63, 76, 101, 23, 44, 91, 33, 12, 26]"
+    },
+    "changed": [
+     "pick"
+    ]
+   }
+  }
+ ],
+ "player": {
+  "output_tokens": 2755,
+  "api_ms": 34929,
+  "turns": 21
+ },
+ "dollars": 0.286019,
+ "load": 2.1083984375,
+ "started": 1798241926,
+ "opened": {
+  "page": "Do the backup first. The other 11 hours are yours to pick. Someone presses Backup, moves to a new machine and presses Restore. Every recipe comes back and every photo is a grey box, because the zip only ever had the database in it. mossy still had the old disk; the next person may not. It’s #84, you guessed an hour, and with one thumbs up it’s easy to scroll past. The 36 are fewer than they look. Three can’t be done this weekend, six need a weekend each, and two get fixed by the same work as another. That leaves 25 jobs, about 61 hours by your guesses, for your 12. People lose things thumbs up hours Put the photos in the backup Restore has to put them back too, which you said is the easy part. Zips people already made still have no photos in them, so 2.6 should tell everyone to make a new one. #84, from mossy 1 1 h Ask before deleting a recipe Delete sits right beside Edit and can’t be undone. kcalcarla lost their sister’s curry. #68, from kcalcarla 13 1 h Stop same-named recipes sharing a photo The second “Apple cake” photo replaces the first. The fix also renames photos on everyone’s disk, so do the backup before it. #95, from grannys-binder 3 4 h Imported recipes come out wrong thumbs up hours Your weekend 0 of 12 hours Saturday Sunday morning This is my weekend Tick jobs on the list to put them here. Change any hours you think are wrong. I split your 12 as 8 on Saturday and 4 on Sunday. Once you send it, I’ll turn this page into your list, in your order. I won’t touch the issues or the code.",
+  "leaf": "1",
+  "page_n": 294,
+  "leaf_n": 1
+ },
+ "height": 2492,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2492,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 295,
+   "t0": 2.224,
+   "t1": 2.55
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.154,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 2492,
+   "new": {
+    "page": "Keep the ½ when a recipe is imported This is also the servings bug, #97. Nothing is wrong with doubling: it doubles a number that lost its half on the way in. 1½ on the website → 1 after import → 2 doubled, should be 3 That’s from the two reports, not from your code, so double an imported recipe before you close #97. One 4-hour fix instead of two. #41 and #97, from batterbowl and sundaybaker 5 + 6 4 h Import “g”, not “G” Only happens after an import, so it’s cheapest on the same day as the ½. #93, from kartoffelkai 1 1 h Import from sites with a cookie banner About one link in five fails. Nobody has looked into why yet, so the 4 hours is the shakiest guess in this group. #49, from fennelfan 8 4 h Things that annoy people every day thumbs up hours Keep the screen on while cooking A few lines, but browsers only allow it over https or on localhost. Anyone opening Larderbook at a plain http:// address gets nothing, so the reverse proxy docs (#29) go well with it. #86, from okra_oscar 16 1 h Tick things off the shopping list You can make a list now but not cross anything out in the shop. #99, from tinned-tom 12 1 h",
+    "leaf": "",
+    "page_n": 223,
+    "leaf_n": 0
+   },
+   "in_window": 298,
+   "t0": 4.501,
+   "t1": 5.006
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 2492,
+   "new": {
+    "page": "Stop asking for the password every day You found it already: the cookie is set to 24 hours. Probably well under an hour. #103, from plumjam 9 1 h Sort by date added It’s only A to Z now, so last week’s recipe is hard to find. #38, from okra_oscar 7 1 h Finish the faster search Your search-fts branch already does 900 ms to 6 ms, and it finds crème brûlée from “creme brulee”, so #79 closes with it. Left to do: keep the index right after an edit or a delete. One catch: full text search matches whole words, so “choc” stops finding chocolate cake unless you search for choc* . #52 and #79, from you and fennelfan 3 + 4 4 h Small tidying up 6: a typo, tag titles, German buttons, printing, two bits of docs Half a day each 8: share link, Paprika, dark mode, timers, Docker, PDF, ingredient order, Spanish A whole weekend each 6: phone app, meal planner, grams and cups, photo import, accounts, nutrition Can’t be done this weekend 3: two Windows bugs, separate favourites",
+    "leaf": "",
+    "page_n": 183,
+    "leaf_n": 0
+   },
+   "in_window": 276,
+   "t0": 6.421,
+   "t1": 6.852
+  },
+  {
+   "do": "click",
+   "args": [
+    "14"
+   ],
+   "target": {
+    "n": 14,
+    "x": 444,
+    "y": 532.4296875,
+    "kind": "opener",
+    "name": "Small tidying up 6: a typo, tag titles, German buttons, printing, two bits of docs",
+    "leaf": false,
+    "mute": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.084,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 3122,
+   "new": {
+    "page": "thumbs up hours Fix “Prefered units” One letter. #76, from kartoffelkai 0 1 h Give tag pages a title Every tag’s browser tab just says “Larderbook”. #63, from rackmount 1 1 h Fit the German button text 2 1 h",
+    "leaf": "",
+    "page_n": 40,
+    "leaf_n": 0
+   },
+   "in_window": 273,
+   "t0": 8.6,
+   "t1": 9.016
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.139,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 3122,
+   "new": {
+    "page": "“Zur Einkaufsliste hinzufügen” sticks out of its button. #47, from kartoffelkai Print a recipe on one page The photo takes the whole first sheet. #60, from grannys-binder 5 1 h Say which Python it needs It dies with a syntax error on 3.10. #101, from rackmount 2 1 h Write the reverse proxy docs A paragraph on BASE_URL and an nginx example. It also helps people get the https that #86 needs. #29, from rackmount 6 1 h What 2.6 would say A draft from what you’ve ticked. Cut anything that isn’t done by Sunday lunch.",
+    "leaf": "",
+    "page_n": 96,
+    "leaf_n": 0
+   },
+   "in_window": 229,
+   "t0": 9.027,
+   "t1": 9.459
+  },
+  {
+   "do": "click",
+   "args": [
+    "18"
+   ],
+   "target": {
+    "n": 18,
+    "x": 444,
+    "y": 672.5703125,
+    "kind": "opener",
+    "name": "Can’t be done this weekend 3: two Windows bugs, separate favourites",
+    "leaf": false,
+    "mute": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.06,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2112,
+   "height": 3405,
+   "new": {
+    "page": "Own favourites for each person. It’s marked S and has 10 thumbs up, so it looks like a quick win. It isn’t: there’s one shared password, so the app can’t tell who clicked the star. mossy tried it and gave up. It needs accounts first, so it’s really an L. #66, from plumjam",
+    "leaf": "",
+    "page_n": 53,
+    "leaf_n": 0
+   },
+   "in_window": 264,
+   "t0": 11.142,
+   "t1": 11.467
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.131,
+   "settled_s": 0.0,
+   "windows": 0.62,
+   "y": 2605,
+   "height": 3405,
+   "new": {
+    "page": "Windows installer stops at “creating service”. 11 thumbs up, and three people have hit it. Ask one of them to help find it. #58, from desk-dan Windows photos upload sideways. 2 thumbs up. #81, from desk-dan Nothing yet.",
+    "leaf": "",
+    "page_n": 38,
+    "leaf_n": 0
+   },
+   "in_window": 209,
+   "t0": 11.501,
+   "t1": 11.915
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "yes",
+    "no"
+   ],
+   "t0": 13.758,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2605,
+   "height": 3405,
+   "in_window": 0,
+   "t1": 13.758
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 444,
+    "y": 36.9765625,
+    "kind": "opener",
+    "name": "Half a day each 8: share link, Paprika, dark mode, timers, Docker, PDF, ingredient order, Spanish",
+    "leaf": false,
+    "mute": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.069,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2605,
+   "height": 4292,
+   "new": {
+    "page": "thumbs up hours Share one recipe without the password It makes a way round your only password, so leave time to check that the link opens one recipe and nothing else. #88, from kcalcarla 15 4 h Import from Paprika sundaybaker has 600 recipes waiting. You’d want a real export file from them before you start. #107, from sundaybaker 10 4 h Dark mode For cooking at night. #17, from okra_oscar 9 4 h Timers in the method Tap “20 minutes” in a step and a timer starts. #72, from tinned-tom 8 4 h Shrink the Docker image It’s 1.3 GB because the build tools are still inside. A second build stage drops most of it. #74, from rackmount 7 4 h Export everything as PDF For relatives who won’t use a website. #70, from grannys-binder 6 4 h Drag ingredients into order For tidying up after an import. #55, from batterbowl 4 4 h",
+    "leaf": "",
+    "page_n": 155,
+    "leaf_n": 0
+   },
+   "in_window": 235,
+   "t0": 13.768,
+   "t1": 14.138
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.149,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 3309,
+   "height": 4292,
+   "new": {
+    "page": "Set up a Spanish translation limonera will do the words if you show them where. There’s German already, so a reply pointing at that file may be all this needs. #105, from limonera 3 4 h",
+    "leaf": "",
+    "page_n": 36,
+    "leaf_n": 0
+   },
+   "in_window": 252,
+   "t0": 14.15,
+   "t1": 14.551
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "6"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.132,
+   "settled_s": 0.0,
+   "windows": 4.14,
+   "y": 0,
+   "height": 4292,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 295,
+   "t0": 17.113,
+   "t1": 19.468
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 73.1953125,
+    "y": 390.2734375,
+    "kind": "checkbox",
+    "name": "Put the photos in the backup",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4292,
+   "new": {
+    "page": "1 of 12 hours Put the photos in the backup ↑ ↓ ✕",
+    "leaf": "",
+    "page_n": 13,
+    "leaf_n": 0
+   },
+   "in_window": 304,
+   "t0": 19.479,
+   "t1": 19.972
+  },
+  {
+   "do": "click",
+   "args": [
+    "Ask before deleting a recipe"
+   ],
+   "target": {
+    "n": 4,
+    "x": 73.1953125,
+    "y": 529.7578125,
+    "kind": "checkbox",
+    "name": "Ask before deleting a recipe",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.124,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4292,
+   "new": {
+    "page": "2 of 12 hours Ask before deleting a recipe ↑ ↓ ✕",
+    "leaf": "",
+    "page_n": 12,
+    "leaf_n": 0
+   },
+   "in_window": 312,
+   "t0": 19.986,
+   "t1": 20.4
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 4292,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 315,
+   "t0": 20.43,
+   "t1": 20.933
+  },
+  {
+   "do": "click",
+   "args": [
+    "Keep the ½ when a recipe is imported"
+   ],
+   "target": {
+    "n": 2,
+    "x": 73.1953125,
+    "y": 126.3984375,
+    "kind": "checkbox",
+    "name": "Keep the ½ when a recipe is imported",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.116,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 4342,
+   "new": {
+    "page": "6 of 12 hours Keep the ½ when a recipe is imported ↑ ↓ ✕",
+    "leaf": "",
+    "page_n": 15,
+    "leaf_n": 0
+   },
+   "in_window": 326,
+   "t0": 23.419,
+   "t1": 23.806
+  },
+  {
+   "do": "click",
+   "args": [
+    "Import “g”, not “G”"
+   ],
+   "target": {
+    "n": 5,
+    "x": 73.1953125,
+    "y": 333.7578125,
+    "kind": "checkbox",
+    "name": "Import “g”, not “G”",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.108,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 4370,
+   "new": {
+    "page": "7 of 12 hours Import “g”, not “G” ↑ ↓ ✕",
+    "leaf": "",
+    "page_n": 11,
+    "leaf_n": 0
+   },
+   "in_window": 333,
+   "t0": 23.82,
+   "t1": 24.184
+  },
+  {
+   "do": "click",
+   "args": [
+    "Keep the screen on while cooking"
+   ],
+   "target": {
+    "n": 11,
+    "x": 73.1953125,
+    "y": 612.0859375,
+    "kind": "checkbox",
+    "name": "Keep the screen on while cooking",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.116,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 4423,
+   "new": {
+    "page": "8 of 12 hours Keep the screen on while cooking ↑ ↓ ✕ Keeping the screen on needs https. The reverse proxy docs (#29) would help people get it.",
+    "leaf": "",
+    "page_n": 29,
+    "leaf_n": 0
+   },
+   "in_window": 358,
+   "t0": 24.194,
+   "t1": 24.585
+  },
+  {
+   "do": "click",
+   "args": [
+    "Tick things off the shopping list"
+   ],
+   "target": {
+    "n": 14,
+    "x": 73.1953125,
+    "y": 751.5703125,
+    "kind": "checkbox",
+    "name": "Tick things off the shopping list",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.095,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 4452,
+   "new": {
+    "page": "9 of 12 hours Tick things off the shopping list ↑ ↓ ✕",
+    "leaf": "",
+    "page_n": 13,
+    "leaf_n": 0
+   },
+   "in_window": 367,
+   "t0": 24.618,
+   "t1": 24.996
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.142,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 4452,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 342,
+   "t0": 25.007,
+   "t1": 25.485
+  },
+  {
+   "do": "click",
+   "args": [
+    "Stop asking for the password every day"
+   ],
+   "target": {
+    "n": 5,
+    "x": 73.1953125,
+    "y": 142.4296875,
+    "kind": "checkbox",
+    "name": "Stop asking for the password every day",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.114,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 4481,
+   "new": {
+    "page": "10 of 12 hours Stop asking for the password every day ↑ ↓ ✕",
+    "leaf": "",
+    "page_n": 14,
+    "leaf_n": 0
+   },
+   "in_window": 352,
+   "t0": 29.1,
+   "t1": 29.558
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 4481,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 325,
+   "t0": 29.571,
+   "t1": 29.987
+  },
+  {
+   "do": "click",
+   "args": [
+    "Write the reverse proxy docs"
+   ],
+   "target": {
+    "n": 13,
+    "x": 73.1953125,
+    "y": 374.3203125,
+    "kind": "checkbox",
+    "name": "Write the reverse proxy docs",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.142,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2112,
+   "height": 4510,
+   "new": {
+    "page": "11 of 12 hours Write the reverse proxy docs ↑ ↓ ✕",
+    "leaf": "",
+    "page_n": 12,
+    "leaf_n": 0
+   },
+   "in_window": 317,
+   "t0": 30.002,
+   "t1": 30.459
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 4510,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 344,
+   "t0": 30.489,
+   "t1": 30.89
+  },
+  {
+   "do": "click",
+   "args": [
+    "Sort by date added"
+   ],
+   "target": {
+    "n": 8,
+    "x": 73.1953125,
+    "y": 237.2890625,
+    "kind": "checkbox",
+    "name": "Sort by date added",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.128,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 4538,
+   "new": {
+    "page": "12 of 12 hours Sort by date added ↑ ↓ ✕ That’s all 12, with no time left to put 2.6 out.",
+    "leaf": "",
+    "page_n": 22,
+    "leaf_n": 0
+   },
+   "in_window": 362,
+   "t0": 30.905,
+   "t1": 31.336
+  },
+  {
+   "do": "click",
+   "args": [
+    "49"
+   ],
+   "target": {
+    "n": 49,
+    "x": 1198.21875,
+    "y": 520.7265625,
+    "kind": "button",
+    "name": "✕",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.104,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 4510,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 344,
+   "t0": 34.22,
+   "t1": 34.597
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "6"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.124,
+   "settled_s": 0.0,
+   "windows": 2.88,
+   "y": 3710,
+   "height": 4510,
+   "new": {
+    "page": "Backups now include your photos, and Restore puts them back. Backups made before 2.6 have no photos in them, so please make a new one. (#84) Larderbook asks before it deletes a recipe. (#68) Imported recipes keep their fractions, so 1½ cups stays 1½, and changing the servings gives the right amount. Recipes you imported before need importing again. (#41, #97) Imported units are in the right case: 500 g, not 500 G. (#93) You stay logged in for longer than a day. (#103) The screen stays on while a recipe is open. Your browser needs an https address for this.\n(#86) New docs for running Larderbook behind a reverse proxy. (#29) You can tick things off the shopping list. (#99)",
+    "leaf": "",
+    "page_n": 121,
+    "leaf_n": 0
+   },
+   "in_window": 300,
+   "t0": 34.609,
+   "t1": 36.554
+  },
+  {
+   "do": "click",
+   "args": [
+    "This is my weekend"
+   ],
+   "target": {
+    "n": 13,
+    "x": 999.78125,
+    "y": 157.71875,
+    "kind": "button",
+    "name": "This is my weekend",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.098,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3710,
+   "height": 4510,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 299,
+   "t0": 39.094,
+   "t1": 39.46
+  },
+  {
+   "do": "wait",
+   "args": [
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.004,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3710,
+   "height": 4510,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 299,
+   "t0": 39.477,
+   "t1": 41.878
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 43.771,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 3710,
+   "height": 4510,
+   "in_window": 0,
+   "t1": 43.771
+  }
+ ]
+}

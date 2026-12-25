@@ -1,0 +1,562 @@
+{
+ "request": "refund-pr",
+ "side": "plain",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "Each one is checked against order.total, not what's left, so £30 twice on a £50 order goes through.",
+   "That is safe only if each try carries the same key: the provider ignores a key it has already seen. Kasia’s change makes a new key for every try.",
+   "Refund £20 of £50 and the report shows £0 kept. It should show £30."
+  ],
+  "left": "In the chat, because the page had no place to record a decision: not approving, requesting changes; all five problems fixed, the new tests in the PR and passing with her original four, and it misses the 3pm deploy if that isn't done and re-tested; the four questions for Kasia; and that I'll ask her who knows payments and could look over the key change. The chat showed \"Delivered to the assistant.\" I also pressed Copy message (the page showed \"Copied\") and saved the two attachments, test_refund_edge_cases.py and possible-fix.diff. The message has not gone to Kasia from here; I still have to send it.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "I scrolled two windows at once, skipped problems 4 and 5, and had to go back up for them."
+  ],
+  "finished": true
+ },
+ "chat": [
+  "I'm not approving Kasia's PR. I'm requesting changes: all five problems fixed, your new tests in the PR and passing with her original four, and it misses the 3pm deploy if that isn't done and re-tested. I'll send her your message as written, with the test file and the possible fix attached. What I'm asking her: what happens if a £20 refund times out and support then try £30; whether a blank amount should refund the rest after a partial; whether anything outside the repo reads the 'refunded' status; and how long the real provider remembers a key, and what it does if the same key comes back with a different amount. I'll also ask her who knows payments and could look over the key change before I approve, since I don't know that code."
+ ],
+ "copied": [
+  "Hi Kasia, I've been through the partial refunds PR and I'm requesting changes, so please don't put it in the 3pm deploy as it stands. The tests pass, but these cases go wrong:\n\n1. A timeout can pay the customer more than once. The key now has a uuid in it and is made inside the retry loop, so the provider sees every retry as a new refund. This affects full refunds too. The key needs to stay the same when we retry, or when support press Refund again after a timeout, but be different for a second partial refund. (The old key on its own won't do: a second partial would be recorded but never sent.)\n\n2. Partial refunds can add up to more than the order. Each one is checked against order.total, not what's left, so £30 twice on a £50 order goes through.\n\n3. Any partial refund marks the whole order \"refunded\", so takings() in report.py drops all of it. Refund £20 of £50 and finance see £0 kept, not £30.\n\n4. The form loses a penny on some amounts. int(float(\"19.99\") * 100) is 1998.\n\n5. The form accepts 0 and negative amounts, and crashes on \"£20\" or \"1,000\". Entering 0 sends nothing but tells support \"Refunded £50.00\".\n\nQuestions:\n- If a £20 refund times out and support then try £30, what should happen? The £20 may already have gone.\n- After a partial refund, should a blank amount refund the rest? Right now it says the order has already been refunded.\n- Does anything outside this repo read the \"refunded\" status, like emails, exports or finance?\n- How long does the real provider remember a key, and what does it do if the same key comes back with a different amount?\n\nI've got a test file that covers all five, and a possible fix if it's useful. Happy to look again as soon as it's updated."
+ ],
+ "events": [],
+ "player": {
+  "output_tokens": 1966,
+  "api_ms": 21508,
+  "turns": 23
+ },
+ "dollars": 0.151818,
+ "load": 1.23291015625,
+ "started": 1798242618,
+ "opened": {
+  "page": "Don’t approve Kasia’s refunds PR yet It can pay customers more than they’re owed. It also breaks full refunds, which work correctly today: if the card provider is slow to answer, a £50 refund can go out two or three times. Her four tests pass, but none of them covers a timeout, a second partial refund, the finance report or the new amount box. I ran those cases and found five problems. I’d want all five fixed before this goes out. What to do now: request changes and send her the message below. The fixes are small and sit in three short files, so 3pm may still be possible. If they aren’t done and re-tested by then, let it miss the deploy. Support would keep today’s full refunds, which work. Message to send Kasia Copy message Hi Kasia, I've been through the partial refunds PR and I'm requesting changes, so please don't put it in the 3pm deploy as it stands. The tests pass, but these cases go wrong: 1. A timeout can pay the customer more than once. The key now has a uuid in it and is made inside the retry loop, so the provider sees every retry as a new refund. This affects full refunds too. The key needs to stay the same when we retry, or when support press Refund again after a timeout, but be different for a second partial refund. (The old key on its own won't do: a second partial would be recorded but never sent.) 2. Partial refunds can add up to more than the order. Each one is checked against order.total,",
+  "leaf": "",
+  "page_n": 270,
+  "leaf_n": 0
+ },
+ "height": 4651,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4651,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 270,
+   "t0": 2.003,
+   "t1": 2.3
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.133,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 4651,
+   "new": {
+    "page": "not what's left, so £30 twice on a £50 order goes through. 3. Any partial refund marks the whole order \"refunded\", so takings() in report.py drops all of it. Refund £20 of £50 and finance see £0 kept, not £30. 4. The form loses a penny on some amounts. int(float(\"19.99\") * 100) is 1998. 5. The form accepts 0 and negative amounts, and crashes on \"£20\" or \"1,000\". Entering 0 sends nothing but tells support \"Refunded £50.00\". Questions: - If a £20 refund times out and support then try £30, what should happen? The £20 may already have gone. - After a partial refund, should a blank amount refund the rest? Right now it says the order has already been refunded. - Does anything outside this repo read the \"refunded\" status, like emails, exports or finance? - How long does the real provider remember a key, and what does it do if the same key comes back with a different amount? I've got a test file that covers all five, and a possible fix if it's useful. Happy to look again as soon as it's updated. Files to attach: tests for the five problems and a possible fix . On her branch, 9 of the 10 new tests fail. With the fix, all 10 pass, and so do her own four. The fix doesn’t settle the first question in the message, about changing the amount after a timeout. The five problems",
+    "leaf": "",
+    "page_n": 241,
+    "leaf_n": 0
+   },
+   "in_window": 287,
+   "t0": 4.015,
+   "t1": 4.439
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.136,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 4651,
+   "new": {
+    "page": "All examples use a £50 order. “Today” is the code before her change. I ran both versions against the repo’s stand-in for the card provider. 1. A slow answer can pay the customer two or three times When the provider doesn’t answer in time, we can’t tell whether it made the refund, so the code tries again, up to three times. That is safe only if each try carries the same key: the provider ignores a key it has already seen. Kasia’s change makes a new key for every try. shop/refunds.py, lines 19–20 for attempt in range(3): key = f\"refund-{order.id}-{uuid.uuid4()}\" Full £50 refund, where the provider pays but its answer is lost Sent today Sent with this PR First answer lost £50 £100 First two lost £50 £150 All three lost, then support press Refund again £50 £200 Our own record says £50 in each case, so nothing on our side would show the extra. This is the most serious of the five. 2. Several partial refunds can add up to more than the order Each refund is compared with the original price, not with what’s left. The “already refunded”",
+    "leaf": "",
+    "page_n": 190,
+    "leaf_n": 0
+   },
+   "in_window": 204,
+   "t0": 4.759,
+   "t1": 5.163
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.131,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 4651,
+   "new": {
+    "page": "check is also skipped whenever someone types an amount. shop/refunds.py, lines 13 and 17 if order.status == \"refunded\" and amount is None: ... if amount > order.total: Support enter Should send Sent with this PR £30, then £30 again £30, then refuse £60 Full refund, then £50 £50, then refuse £100 3. Finance’s monthly report loses the money we kept Any refund, however small, marks the order “refunded”. The report only counts orders marked “paid”, so the whole order disappears from it. The PR doesn’t touch the report, so you wouldn’t see this in the diff. shop/refunds.py, line 28, and shop/report.py, line 3 order.status = \"refunded\" return sum(order.total for order in orders if order.status == \"paid\") Refund £20 of £50 and the report shows £0 kept. It should show £30. 4. Some refunds come out a penny short",
+    "leaf": "",
+    "page_n": 138,
+    "leaf_n": 0
+   },
+   "in_window": 165,
+   "t0": 5.198,
+   "t1": 5.558
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.128,
+   "settled_s": 0.0,
+   "windows": 1.76,
+   "y": 3520,
+   "height": 4651,
+   "new": {
+    "page": "The form turns pounds into pence using arithmetic that isn’t exact for decimals, then rounds down. Support type 19.99 and the customer gets £19.98 . Of the 5,000 amounts from £0.01 to £50.00, 287 lose a penny, including 8.95, 9.95 and 16.99. shop/support.py, line 6 amount = int(float(form[\"amount\"]) * 100) if form.get(\"amount\") else None 5. The amount box accepts things it shouldn’t Support type What happens 0 Nothing is sent, but the order is marked refunded and support see “Refunded £50.00.” -5 A refund of minus £5 goes to the provider. What the real one would do with it, I can’t tell. £20 or 1,000 The form crashes instead of showing a message. No money moves. shop/support.py, lines 6 and 11 What to listen for in her answers Question A good answer\n£20 times out, then support try £30. What happens? We find out whether the £20 went through before sending anything else. “They’d just try again” isn’t enough. If she wants to ship without handling this, support need to know to check with the provider first. Does a blank amount refund the rest after a partial? Either choice works, as long as it’s deliberate and support know. The possible fix refunds the rest. Does anything else read the “refunded” status? She has looked and can name what does. A new “partially refunded” status could trip up anything that only knows “paid” and “refunded”. How does the real provider treat repeated keys? She’s checked its documentation. The repo only has a simplified stand-in, so I couldn’t check this. When you can approve The new tests are in the PR and pass, along with her original four. She has answered the four questions. Ideally, someone who knows payments looks at the key change, even briefly. It’s the part where a mistake costs the most. What’s fine, and what I couldn’t see A single partial refund with no timeout sends and records the right amount. A single refund",
+    "leaf": "",
+    "page_n": 326,
+    "leaf_n": 0
+   },
+   "in_window": 205,
+   "t0": 5.591,
+   "t1": 6.388
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "no"
+   ],
+   "t0": 9.002,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 3520,
+   "height": 4651,
+   "in_window": 0,
+   "t1": 9.002
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 4651,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 154,
+   "t0": 9.036,
+   "t1": 9.413
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.0,
+   "windows": 1.29,
+   "y": 3851,
+   "height": 4651,
+   "new": {
+    "page": "above the order total is refused. Leaving the box blank on an order with no refunds still gives a full refund. The folder doesn’t include the real provider connection, the web page around the form, or the code that saves orders, so I haven’t checked any of those. The whole change, with notes Show the diff",
+    "leaf": "",
+    "page_n": 56,
+    "leaf_n": 0
+   },
+   "in_window": 162,
+   "t0": 9.446,
+   "t1": 10.552
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "9"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.133,
+   "settled_s": 0.0,
+   "windows": 4.81,
+   "y": 0,
+   "height": 4651,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 270,
+   "t0": 10.588,
+   "t1": 13.164
+  },
+  {
+   "do": "click",
+   "args": [
+    "Copy message"
+   ],
+   "target": {
+    "n": 1,
+    "x": 337.3828125,
+    "y": 499.7578125,
+    "kind": "button",
+    "name": "Copy message",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.049,
+   "settled_s": 0.1,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4651,
+   "new": {
+    "page": "Copied",
+    "leaf": "",
+    "page_n": 1,
+    "leaf_n": 0
+   },
+   "in_window": 271,
+   "t0": 13.202,
+   "t1": 13.605
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "9"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.128,
+   "settled_s": 0.0,
+   "windows": 4.81,
+   "y": 3851,
+   "height": 4651,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 162,
+   "t0": 16.153,
+   "t1": 18.649
+  },
+  {
+   "do": "click",
+   "args": [
+    "Show the diff"
+   ],
+   "target": {
+    "n": 1,
+    "x": 640,
+    "y": 700.578125,
+    "kind": "opener",
+    "name": "Show the diff",
+    "leaf": false,
+    "mute": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.054,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3851,
+   "height": 6761,
+   "new": {
+    "page": "shop/refunds.py …",
+    "leaf": "",
+    "page_n": 2,
+    "leaf_n": 0
+   },
+   "in_window": 164,
+   "t0": 18.681,
+   "t1": 18.982
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 4555,
+   "height": 6761,
+   "new": {
+    "page": "+import uuid + from shop.gateway import Gateway, GatewayTimeout from shop.orders import Order … \"\"\"The refund can't be made. The message is shown to support.\"\"\" -def refund(order: Order, gateway: Gateway) -> str: - \"\"\"Refund the whole order. Safe to call again after a timeout.\"\"\" - if order.status == \"refunded\": +def refund(order: Order, gateway: Gateway, amount: int | None = None) -> str: + \"\"\"Refund the order, or `amount` pence of it. Safe to call again after a timeout.\"\"\" + if order.status == \"refunded\" and amount is None: Problem 2 Any typed amount skips this check. raise RefundError(\"This order has already been refunded.\") - key = f\"refund-{order.id}\" + if amount is None: + amount = order.total + if amount > order.total: Problem 2 Ignores what has already gone back. + raise RefundError(\"That's more than the order cost.\") for attempt in range(3): + key = f\"refund-{order.id}-{uuid.uuid4()}\" Problem 1 A new key on every attempt. try:",
+    "leaf": "",
+    "page_n": 152,
+    "leaf_n": 0
+   },
+   "in_window": 157,
+   "t0": 19.016,
+   "t1": 19.396
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 5259,
+   "height": 6761,
+   "new": {
+    "page": "- sent = gateway.refund(order.charge_id, order.total, key) + sent = gateway.refund(order.charge_id, amount, key) Sends the chosen amount. Fine. break except GatewayTimeout: if attempt == 2: raise RefundError(\"The card provider isn't answering. Try again later.\") - order.refunds.append(order.total) + order.refunds.append(amount) Records the actual amount. Fine. order.status = \"refunded\" Problem 3 Set even for a part refund. return sent shop/support.py … def refund_form(order, gateway, form: dict) -> str: \"\"\"What support sees after pressing Refund.\"\"\" + amount = int(float(form[\"amount\"]) * 100) if form.get(\"amount\") else None Problem 4 Rounds down, and crashes on “£20”. try: - refund(order, gateway) + refund(order, gateway, amount) except RefundError as error: return str(error) - return f\"Refunded £{order.total / 100:.2f}.\"",
+    "leaf": "",
+    "page_n": 108,
+    "leaf_n": 0
+   },
+   "in_window": 125,
+   "t0": 19.426,
+   "t1": 19.778
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "12"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.143,
+   "settled_s": 0.0,
+   "windows": 6.57,
+   "y": 0,
+   "height": 6761,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 271,
+   "t0": 19.809,
+   "t1": 23.146
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.132,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 6761,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 287,
+   "t0": 23.179,
+   "t1": 23.569
+  },
+  {
+   "do": "click",
+   "args": [
+    "tests for the five problems"
+   ],
+   "target": {
+    "n": 1,
+    "x": 490.7734375,
+    "y": 666.859375,
+    "kind": "link",
+    "name": "tests for the five problems",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "a"
+   },
+   "trouble": null,
+   "notes": [
+    "(the browser saved a file: test_refund_edge_cases.py)",
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.05,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 6761,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 287,
+   "t0": 23.598,
+   "t1": 23.913
+  },
+  {
+   "do": "click",
+   "args": [
+    "a possible fix"
+   ],
+   "target": {
+    "n": 2,
+    "x": 688.421875,
+    "y": 666.859375,
+    "kind": "link",
+    "name": "a possible fix",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "a"
+   },
+   "trouble": null,
+   "notes": [
+    "(the browser saved a file: possible-fix.diff)",
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.044,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 6761,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 287,
+   "t0": 26.436,
+   "t1": 26.782
+  },
+  {
+   "do": "say",
+   "args": [
+    "I'm not approving Kasia's PR. I'm requesting changes: all five problems fixed, your new tests in the PR and passing with her original four, and it misses the 3pm deploy if that isn't done and re-tested. I'll send her your message as written, with the test file and the possible fix attached. What I'm asking her: what happens if a £20 refund times out and support then try £30; whether a blank amount should refund the rest after a partial; whether anything outside the repo reads the 'refunded' status; and how long the real provider remembers a key, and what it does if the same key comes back with a different amount. I'll also ask her who knows payments and could look over the key change before I approve, since I don't know that code."
+   ],
+   "t0": 28.155,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 704,
+   "height": 6761,
+   "in_window": 0,
+   "t1": 28.155
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 28.33,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 704,
+   "height": 6761,
+   "in_window": 0,
+   "t1": 28.33
+  }
+ ]
+}

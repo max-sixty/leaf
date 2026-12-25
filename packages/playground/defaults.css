@@ -525,11 +525,8 @@ lf-playground[controls="rail"] {
         gap: var(--lf-sp-3);
       }
       & > form:first-of-type {
-        /* None for a keyboard, which covers Leaf's row too. */
-        --lf-playground-foot: max(
-          0px,
-          var(--lf-foot-room) - 2 * var(--lf-keyboard, 0px)
-        );
+        /* A keyboard typing elsewhere, as in a comment, covers the settings where they are. */
+        --lf-playground-foot: calc(var(--lf-foot-room) - var(--lf-keyboard, 0px));
         order: 1;
         margin-block-start: auto;
         inset-block: auto 0;
@@ -570,16 +567,15 @@ lf-playground[controls="rail"] {
         --lf-holds-height: 1;
       }
     }
-    @media (pointer: coarse) {
-      lf-playground[controls] > form:has(:read-write:focus) {
-        --lf-playground-after: none;
-      }
+    /* While a setting is typed in, they stand on the keyboard, no taller than that setting
+     * and the buttons, so the preview shows over them. */
+    @container style(--lf-keyboard) {
       lf-playground[controls] > form:first-of-type:has(:read-write:focus) {
-        inset-block-end: var(--lf-keyboard, 0px);
-        max-block-size: max(
-          (100dvh - var(--lf-keyboard, 0px)) / 2,
-          var(--lf-playground-foot-height, 0px) + 6.5rem
-        );
+        --lf-playground-after: none;
+        --lf-playground-foot: 0px;
+        inset-block-end: var(--lf-keyboard);
+        max-block-size: calc(var(--lf-playground-foot-height, 0px) + 6.5rem);
+        scroll-padding-block-end: calc(var(--lf-playground-foot-height, 0px) + 0.5rem);
       }
     }
   }

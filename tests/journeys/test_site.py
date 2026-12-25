@@ -354,18 +354,25 @@ def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
 
 
 @pytest.mark.parametrize("width", (390, 1280))
-def test_an_example_leads_back_to_its_own_card(hosted, browser, width):
-    """The front page and the gallery are long, and an app's own browser has no Back."""
+def test_an_example_leads_to_the_front_page_and_to_its_own_card(hosted, browser, width):
+    """The gallery is long, and an app's own browser has no Back."""
     page = browser.new_page(viewport={"width": width, "height": 664})
     example = "/examples/notification-playground/"
-    for name, route in (("leaf", "/"), ("Examples", "/examples/")):
+    for name, route, arrives_at in (
+        ("leaf", "/", "h1"),
+        (
+            "Examples",
+            "/examples/#example-notification-playground",
+            f'a[href="{example}"]',
+        ),
+    ):
         page.goto(f"{hosted}{example}")
         wait_until_ready(page)
         routes = page.locator("body > .example-nav")
         routes.get_by_role("link", name=name, exact=True).click()
-        page.wait_for_url(f"{hosted}{route}#example-notification-playground")
+        page.wait_for_url(f"{hosted}{route}")
         wait_until_ready(page)
-        expect(page.locator(f'a[href="{example}"]')).to_be_in_viewport()
+        expect(page.locator(arrives_at)).to_be_in_viewport()
 
 
 def test_product_pages_are_published_as_complete_page_records(site):

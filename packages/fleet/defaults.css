@@ -294,7 +294,7 @@ lf-fleet {
     background: transparent;
     border: 1.5px solid var(--lf-accent);
     border-block-start-color: transparent;
-    animation: lf-fleet-turn var(--lf-motion-sheen) steps(24) infinite;
+    animation: lf-fleet-turn calc(var(--lf-motion-fold) * 9) steps(24) infinite;
   }
 
   .lf-fleet-mark[data-lf-mark-kind="waiting_me"] {

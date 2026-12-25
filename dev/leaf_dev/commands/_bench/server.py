@@ -42,10 +42,14 @@ from leaf_dev.commands._bench.report import (
     table,
 )
 from leaf_dev.example_data import file_bindings, file_companions
+from leaf_dev.page_fixtures import (
+    DEFAULT_PACKAGES,
+    PAGE_FILES_DIR,
+    package_selection_args,
+)
 from leaf_dev.page_io import launcher, read_events
 from leaf_dev.serving import PageClient
 
-DEFAULT_PACKAGES = ROOT / "examples" / "layer.json"
 # Span 128..1600 in 3 wide steps (including REFERENCE=512) so each step clears CPU
 # and cold-startup jitter while keeping daily CI fast.
 SERVER_SIZES = (128, 512, 1600)
@@ -239,16 +243,16 @@ def measure_server(
     with ExitStack() as stack:
         for n in sorted(sizes):
             authored, page = directory / f"{n}.html", directory / str(n)
+            shutil.copytree(template, page, symlinks=True)
             companions = file_companions(authored)
             if collection.files:
                 collection.files(authored, n, ROOT)
             sources = collection.sources(n)
-            shutil.copytree(template, page, symlinks=True)
             if companions.page.is_dir():
                 shutil.copytree(companions.page, page / "page")
             (page / "index.html").write_text(sources[0], encoding="utf-8")
             if companions.editable.is_dir():
-                files = page / "files"
+                files = page / PAGE_FILES_DIR
                 shutil.copytree(companions.editable, files)
                 for binding, path in file_bindings(authored).items():
                     _cli(env, "file", "bind", str(page), binding, str(files / path))
@@ -317,8 +321,7 @@ def bench_server(pages: Sequence[str], sizes: list[int], rounds: int | None) -> 
     with tempfile.TemporaryDirectory(prefix="leaf-bench-server-") as scratch:
         root, template = Path(scratch), Path(scratch) / "_init"
         pkgs = json.loads(DEFAULT_PACKAGES.read_text(encoding="utf-8"))
-        pkg_flags = [arg for pkg in pkgs for arg in ("--package", pkg)]
-        _cli(_env(root), "page", "init", *pkg_flags, str(template))
+        _cli(_env(root), "page", "init", *package_selection_args(pkgs), str(template))
         for name in pages:
             rows = measure_server(
                 COLLECTIONS[name], sizes, root / name, template, rounds

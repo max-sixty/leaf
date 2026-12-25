@@ -484,7 +484,10 @@ function formatUnitMessage(
   unit: OutputUnit,
   path: ReadonlyArray<SchemaPathSegment>,
   instance: unknown,
+  schema: unknown,
 ): string {
+  const value = valueAtPath(instance, path);
+  const rendered = JSON.stringify(value) ?? String(value);
   if (
     unit.keyword === "enum" &&
     unit.error.startsWith(ENUM_ERROR_PREFIX) &&
@@ -500,28 +503,43 @@ function formatUnitMessage(
     } catch {
       // Keep raw list if @cfworker produced a non-JSON fragment.
     }
-    const value = valueAtPath(instance, path);
-    const rendered = JSON.stringify(value) ?? String(value);
     return `${rendered} is not one of ${allowed}`;
   }
-  return unit.error;
+  if (Predicate.isObject(value) || Array.isArray(value)) return unit.error;
+  if (unit.keyword === "type") {
+    const types = unit.error.slice(unit.error.indexOf("Expected ") + 9, -1);
+    return `${rendered} is not of type ${types}`;
+  }
+  if (unit.keyword === "pattern") {
+    const pattern = valueAtPath(
+      schema,
+      decodeInstancePath(unit.keywordLocation, schema),
+    );
+    return `${rendered} does not match ${pattern ?? "its pattern"}`;
+  }
+  return unit.error.replace(/^(?:Instance|String) /, `${rendered} `);
 }
 
-function toValidationError(unit: OutputUnit, instance: unknown): SchemaValidationError {
+function toValidationError(
+  unit: OutputUnit,
+  instance: unknown,
+  schema: unknown,
+): SchemaValidationError {
   const path = decodeInstancePath(unit.instanceLocation, instance);
   return {
     keyword: unit.keyword,
     path,
-    message: formatUnitMessage(unit, path, instance),
+    message: formatUnitMessage(unit, path, instance, schema),
   };
 }
 
 function firstValidationError(
   raw: ReadonlyArray<OutputUnit>,
   instance: unknown,
+  schema: unknown,
 ): SchemaValidationError | null {
   const chosen = selectErrorUnit(raw);
-  return chosen === null ? null : toValidationError(chosen, instance);
+  return chosen === null ? null : toValidationError(chosen, instance, schema);
 }
 
 /**
@@ -553,7 +571,7 @@ export function jsonValidationErrors(
         isFalseSentinel(next) &&
         isChildLocation(unit.instanceLocation, next.instanceLocation)
       ) {
-        const err = toValidationError(unit, instance);
+        const err = toValidationError(unit, instance, schema);
         const key = `${err.keyword}\0${err.path.join("/")}\0${err.message}`;
         if (!seen.has(key)) {
           seen.add(key);
@@ -575,7 +593,7 @@ export function jsonValidationErrors(
     if (unit.keyword === "anyOf" || unit.keyword === "oneOf") {
       const picked = selectErrorUnit(raw.slice(i));
       if (picked !== null) {
-        const err = toValidationError(picked, instance);
+        const err = toValidationError(picked, instance, schema);
         const key = `${err.keyword}\0${err.path.join("/")}\0${err.message}`;
         if (!seen.has(key)) {
           seen.add(key);
@@ -593,7 +611,7 @@ export function jsonValidationErrors(
       }
       continue;
     }
-    const err = toValidationError(unit, instance);
+    const err = toValidationError(unit, instance, schema);
     const key = `${err.keyword}\0${err.path.join("/")}\0${err.message}`;
     if (!seen.has(key)) {
       seen.add(key);
@@ -622,6 +640,7 @@ export function jsonValidator(schema: JsonSchema): JsonSchemaValidator {
     firstValidationError(
       runValidate(() => cfValidator.validate(instance)),
       instance,
+      schema,
     );
 }
 
@@ -655,6 +674,7 @@ export function dereferenceSchema(schema: JsonSchema): DereferencedSchema {
           ),
         ),
         instance,
+        subschema,
       ),
   };
 }
@@ -712,6 +732,7 @@ const META_VALIDATOR = (() => {
     firstValidationError(
       runValidate(() => cf.validate(instance)),
       instance,
+      rootMeta,
     );
 })();
 

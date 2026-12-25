@@ -668,6 +668,21 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         '"pair" is not one of ["slider", "pixels"]',
       );
 
+      const attributes: JsonSchemaObject = {
+        type: "object",
+        properties: {
+          "data-height": { type: "string", pattern: "^[1-9][0-9]*$" },
+          multiple: { type: "boolean" },
+        },
+      };
+      assert.deepStrictEqual(
+        jsonValidationErrors(attributes, {
+          "data-height": "220px",
+          multiple: "false",
+        }).map(({ message }) => message),
+        ['"220px" does not match ^[1-9][0-9]*$', '"false" is not of type "boolean"'],
+      );
+
       const multiEnumErrs = jsonValidationErrors(nestedEnumSchema, { mode: "pair" });
       assert.strictEqual(multiEnumErrs.length, 1);
       assert.strictEqual(

@@ -87,7 +87,8 @@
      so `:where([data-lf-mark])` below still paints when the target carries its own mark,
      and so a page's own focus rule keeps precedence. */
 :where(body:focus-visible),
-:where(.lf-react-palette, .lf-margin-options):where(:focus-visible),
+:where(.lf-react-palette:focus-visible),
+:where(.lf-margin-options:focus-visible),
 :where([data-lf-projected-mark]:focus-visible) {
   outline: none;
 }

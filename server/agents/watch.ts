@@ -132,7 +132,6 @@ const waitAcknowledgement = (
 export interface ServerStatus {
   readonly upMs: number;
   readonly dueMs: number;
-  readonly refused: boolean;
 }
 
 const acquireWatchLeases = Effect.fn("watch.acquireLeases")(function* (
@@ -195,8 +194,8 @@ export const checkServerState = (
       return { lost: service === undefined, revive: false };
     }
     const nowMs = yield* Clock.currentTimeMillis;
-    const existing = servers.get(pageDir) ?? { upMs: nowMs, dueMs: 0, refused: false };
-    if (nowMs <= existing.dueMs) return { lost: existing.refused, revive: false };
+    const existing = servers.get(pageDir) ?? { upMs: nowMs, dueMs: 0 };
+    if (nowMs <= existing.dueMs) return { lost: false, revive: false };
     const running = yield* pageServices
       .runningServer(pageDir)
       .pipe(Effect.orElseSucceed(() => undefined));
@@ -208,7 +207,6 @@ export const checkServerState = (
     servers.set(pageDir, {
       upMs,
       dueMs: nowMs + Duration.toMillis(untilNext),
-      refused: false,
     });
     return { lost: false, revive: running === undefined };
   });
@@ -311,6 +309,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         let unreadable: RefusedError | undefined;
 
         for (const candidate of pages) {
+          let refused = false;
           const readPage = presence.readAhead(candidate).pipe(
             Effect.andThen(
               withPageTransaction(candidate, {}, (txn: PageTransactionHandle) =>
@@ -323,11 +322,9 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                   if (!owned) {
                     return { kind: "unowned" as const, holder };
                   }
-                  const srv = yield* checkServerState(
-                    txn.pageDir,
-                    servers,
-                    pageServices,
-                  );
+                  const srv = refused
+                    ? { lost: true, revive: false }
+                    : yield* checkServerState(txn.pageDir, servers, pageServices);
                   if (srv.revive) return { kind: "revive" as const };
                   const reading = yield* presence.readWork(txn.pageDir, txn.events);
                   const batch = yield* delivery.deliverable(txn, { reading });
@@ -371,10 +368,10 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
               Effect.map((url) =>
                 url === undefined ? undefined : serverRestartedFinding(candidate, url),
               ),
-              Effect.catch((refused) =>
+              Effect.catch((refusal) =>
                 Effect.sync(() => {
-                  servers.set(candidate, { ...servers.get(candidate)!, refused: true });
-                  return agentFindings.reviveRefused(candidate, refused.reason);
+                  refused = true;
+                  return agentFindings.reviveRefused(candidate, refusal.reason);
                 }),
               ),
             );

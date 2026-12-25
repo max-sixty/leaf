@@ -743,7 +743,7 @@ def test_shim_dispatches_every_command_through_one_bun_run(tmp_path, monkeypatch
         "--no-env-file",
         "--config=/dev/null",
         f"--tsconfig-override={PLUGIN_ROOT}/server/vendor/tsconfig.json",
-        f"{PLUGIN_ROOT}/server/main.ts",
+        f"{PLUGIN_ROOT}/server/platform/start.js",
         *args,
     ]
 

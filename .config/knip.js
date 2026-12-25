@@ -48,6 +48,7 @@ export default {
     ".config/playwright.config.ts",
     "server/main.ts",
     "server/platform/{build,flock-worker,vitest-setup}.ts",
+    "server/platform/start.js",
     "server/**/*.test.ts",
     ".config/vitest.server.config.ts",
     "{build,dev,evals,.github/scripts}/**/*.{js,mjs,cjs}",

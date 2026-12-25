@@ -44,7 +44,7 @@ RUN codex plugin marketplace add /leaf-marketplace --json \
     && codex plugin add leaf@leaf --json \
     && test -f "$LEAF_INSTALL/server/main.ts" \
     && bun --no-install "$LEAF_INSTALL/server/platform/build.ts" \
-    && test -f "$LEAF_INSTALL/server/built/main.js"
+    && test -s "$LEAF_INSTALL/server/platform/start.js.jsc"
 WORKDIR $LEAF_INSTALL
 RUN ln -s "$LEAF_INSTALL/bin/leaf" /usr/local/bin/leaf \
     && test "$(leaf --root)" = "$LEAF_INSTALL" \

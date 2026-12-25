@@ -1,52 +1,58 @@
 /**
- * Builds `server/built/`: `server/main.ts` in one file, with its bytecode beside it.
+ * Puts `server/main.ts` in one file, with its bytecode beside it, in place of `start.js`.
  * Bun otherwise reads and compiles Leaf's source again for every command and hook,
  * which is over half the time a short one takes.
  *
  * Bytecode serves only the Bun that made it (another reads the JavaScript instead), so
- * each installed copy builds its own, once: `bin/leaf` starts this in the background
- * when a command finds none, and leaf.page's image runs it as it is made. A checkout's
- * files change, so it runs from source.
+ * each installed copy builds its own. `bin/leaf` starts this in the background when
+ * `start.js.jsc` is missing, and leaf.page's image runs it as it is made. A new version
+ * brings its own `start.js`, so a bundle never outlives the source it was made from. A
+ * checkout's files change, so it runs from source.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { bunMeetsFloor } from "./fast-entry";
 import { LOCK_EX, LOCK_NB, openFlock } from "./flock";
 
-const server = path.resolve(import.meta.dirname, "..");
-const built = path.join(server, "built");
-const under = `${built}.tmp`;
+// Every write goes to this folder, even once an update has put another in its place.
+process.chdir(import.meta.dirname);
+const server = path.resolve("..");
 const { flock } = openFlock(process.platform as "darwin" | "linux");
 
 // Of several builds at once, the one that takes this lock goes on, and holds it until its
 // process ends.
-const first = flock(fs.openSync(server, "r"), LOCK_EX | LOCK_NB) === 0;
+const first = flock(fs.openSync(".", "r"), LOCK_EX | LOCK_NB) === 0;
 
-if (first && bunMeetsFloor(Bun.version) && !fs.existsSync(built)) {
-  fs.rmSync(under, { recursive: true, force: true });
-  fs.mkdirSync(under);
+if (first && bunMeetsFloor(Bun.version) && !fs.existsSync("start.js.jsc")) {
   try {
+    // Fails before the work where this copy can't be written.
+    fs.writeFileSync("start.js.tmp", "");
     const { outputs } = await Bun.build({
       entrypoints: [path.join(server, "main.ts")],
       target: "bun",
       format: "cjs",
       bytecode: true,
       tsconfig: path.join(server, "vendor", "tsconfig.json"),
-      // Each module goes on finding files from where its source stands.
-      define: {
-        "import.meta.dirname": "__dirname",
-        "import.meta.filename": "__filename",
-      },
+      // Large, and only a render check loads it.
+      external: ["playwright-core"],
+      // Where the bundle stands when it runs, which finds Leaf's files as this folder does.
+      define: { "import.meta.dirname": "module.path" },
     });
-    if (!outputs.some((output) => output.kind === "bytecode")) {
-      throw new Error("Bun made no bytecode, as for a module with import.meta.url");
+    for (const [kind, file] of [
+      ["bytecode", "start.js.jsc"],
+      ["entry-point", "start.js"],
+    ]) {
+      const output = outputs.find((each) => each.kind === kind);
+      if (!output)
+        throw new Error(`Bun made no ${kind}, as for a module with import.meta`);
+      fs.writeFileSync("start.js.tmp", new Uint8Array(await output.arrayBuffer()), {
+        flush: true,
+      });
+      fs.renameSync("start.js.tmp", file!);
     }
-    for (const output of outputs) {
-      const file = path.join(under, path.basename(output.path));
-      fs.writeFileSync(file, new Uint8Array(await output.arrayBuffer()));
-    }
-    fs.renameSync(under, built);
-  } finally {
-    fs.rmSync(under, { recursive: true, force: true });
+  } catch {
+    // This copy goes on from source, and no command builds again.
+    fs.rmSync("start.js.tmp", { force: true });
+    fs.writeFileSync("start.js.jsc", "");
   }
 }

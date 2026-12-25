@@ -1395,15 +1395,17 @@ export async function serverVendorOutputs(
       minify: true,
       legalComments: "inline",
       external: ["bun", "bun:*", "node:*", ...(extra.external ?? [])],
-      // Bun makes bytecode only of a script that names no `import.meta`
-      // (`server/platform/build.ts`), and this one holds what `process.env` does.
+      // Bun makes no bytecode of a script that names `import.meta`
+      // (`server/platform/build.ts`). Effect takes the same from `process.env`.
       define: { "import.meta.env": "undefined" },
       plugins: extra.plugins ?? [],
       metafile: true,
       write: false,
       logLevel: "warning",
       banner: {
-        js: `/*! Leaf server vendor bundle (${stem}) — licenses: ${stem}.LICENSES.txt */`,
+        js:
+          extra.banner ??
+          `/*! Leaf server vendor bundle (${stem}) — licenses: ${stem}.LICENSES.txt */`,
       },
     });
     outputs.set(
@@ -1474,6 +1476,12 @@ export async function serverVendorOutputs(
             },
           ]),
         ],
+        banner:
+          "/*! Leaf server vendor bundle (playwright-core) — licenses: playwright-core.LICENSES.txt */\n" +
+          'import { createRequire as __leafCreateRequire } from "node:module";\n' +
+          "const require = __leafCreateRequire(import.meta.url);\n" +
+          "const __dirname = import.meta.dirname;\n" +
+          "const __filename = import.meta.filename;",
         extraNotices: [
           {
             header: "playwright-core: ThirdPartyNotices.txt",

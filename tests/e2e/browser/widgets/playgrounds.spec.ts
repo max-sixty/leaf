@@ -4623,6 +4623,27 @@ test("aiming at an option pictures every option, and leaves the page as it was",
   await expect(calm).toBeFocused();
 });
 
+test("an option's picture shows what a press on it would leave", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(lookPage('<p id="said"></p>', DRAWS));
+  await openPage(page, served.url);
+  const said = page.locator("#said");
+  await page.locator("#loud").click();
+  await page.getByLabel("Size").press("ArrowRight");
+  await expect(said).toHaveText("loud at 31");
+  await page.locator("#calm").hover();
+  await dwelt(page);
+  await expect(page.locator(PICTURES)).toHaveCount(3);
+  for (const [at, words] of ["calm at 10", "loud at 31", "plain at 40"].entries())
+    await expect(
+      page.locator(PICTURES).nth(at).frameLocator("iframe").locator("#said"),
+    ).toHaveText(words);
+  await page.locator("#calm").click();
+  await expect(said).toHaveText("calm at 10");
+});
+
 // A script that draws its preview over as it hears a setting would lose all of this.
 test("aiming at an option leaves alone what the reader has in the page", async ({
   page,

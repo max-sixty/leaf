@@ -476,8 +476,14 @@ const reading = (
             kind: kindOf(all),
             options: optionsIn(all),
           }));
-          const next = { ...standing, ...settingsOf(outcomes[at]!, kinds) };
-          tell([...fields].flatMap(([name, all]) => write(all, next[name] ?? null)));
+          // The page as it stands first, twice since a script may answer one setting by
+          // changing another, so that the option moves only what a press on it would.
+          for (const next of [standing, standing, settingsOf(outcomes[at]!, kinds)])
+            tell(
+              [...fields].flatMap(([name, all]) =>
+                name in next ? write(all, next[name]!) : [],
+              ),
+            );
           const { attributes, properties } = appearanceOf(
             kinds.map((field) => ({ ...field, value: read(fields.get(field.name)!) })),
           );

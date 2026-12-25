@@ -1147,6 +1147,30 @@ for (const keyboard of ["desktop", "touch", "android"] as const) {
   });
 }
 
+test("letters typed on returning to a box on Android stay in order", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(
+    browserName !== "chromium",
+    "Android's text input (EditContext) is Chromium's",
+  );
+  const served = await serve(LONG_PAGE);
+  const page = await openPage(
+    await browser.newPage({ ...devices["Pixel 7"] }),
+    served.url,
+  );
+  const editor = await pageComment(page);
+  await page.keyboard.type("Which days?");
+  await expect(editor).toHaveJSProperty("value", "Which days?");
+  await editor.evaluate((box) => (box as HTMLElement).blur());
+  await rendered(page);
+  await editor.evaluate((box) => (box as HTMLElement).focus());
+  await page.keyboard.type(" And nights?");
+  await expect(editor).toHaveJSProperty("value", "Which days? And nights?");
+});
+
 test("a placeholder keeps its label whole and off its actions", async ({
   browser,
   serve,

@@ -57,10 +57,16 @@ import {
   unsent,
 } from "../records/threads";
 import { captureAnchor } from "../source/anchor-capture";
-import { readContracts, readData } from "../source/data";
+import { drawnReadings, readContracts, readData } from "../source/data";
 import { type SourceDocument, parseSourceDocument, shownIn } from "../source/html";
 import { readPageCandidate } from "../source/layer";
-import { type Passages, collapse, drawnMarkup, pagePassages } from "../source/passages";
+import {
+  type Passages,
+  collapse,
+  drawnMarkup,
+  pagePassages,
+  valueCopies,
+} from "../source/passages";
 import { type SourceReading, asks } from "../source/reading";
 import { type ComposedRegistry, EMPTY_COMPOSED_REGISTRY } from "../source/registry";
 
@@ -939,12 +945,20 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     if (checked.success !== null) findings.push(checked.success);
   }
   if (result.success.note !== null) {
-    const note = result.success.note;
-    const foundCount =
-      typeof note.values["found"] === "number" ? note.values["found"] : 0;
-    const el =
-      typeof note.values["element"] === "string" ? note.values["element"] : null;
-    findings.push(agentFindings.unplacedQuote(target.quote ?? "", foundCount, el));
+    const { element: on, found, quote } = result.success.note.values;
+    let copies = found;
+    if (on !== null) {
+      const { document, registry } = active.reading;
+      const shown = active.reading.decidedPassages(decided, rewrites);
+      for (const [id, record] of document.byId) {
+        if (!shown.enclosing.get(id)?.includes(on) || shown.retired.has(id)) continue;
+        const drawn = yield* drawnReadings(canonical, record, registry);
+        for (const { value } of drawn.values()) copies += valueCopies(value, quote);
+      }
+    }
+    if (copies !== 1) {
+      findings.push(agentFindings.unplacedQuote(target.quote ?? "", copies, on));
+    }
   }
   return {
     anchor: { ...result.success.anchor },

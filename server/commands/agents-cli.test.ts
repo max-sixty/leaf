@@ -945,6 +945,32 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("a quote of a file the page shows is found in the file", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { leaf, pageDir } = yield* madePage(
+        '<section id="shown"><lf-text-document id="notes" label="notes.md" source="notes"></lf-text-document></section>',
+      );
+      const file = `${pageDir}-notes.md`;
+      yield* fs.writeFileString(file, "Alpha *line* here.\n\nBeta twice, Beta.\n");
+      const bound = yield* leaf("file", "bind", pageDir, "notes", file);
+      assert.strictEqual(bound.exitCode, 0, bound.error);
+      const quoted = (element: string, words: string) =>
+        leaf(
+          ...["thread", "create", pageDir, `--element=${element}`, `--quote=${words}`],
+          ...["--title=T", "--text=x"],
+        );
+      for (const element of ["notes", "shown"]) {
+        assert.deepStrictEqual(codes(yield* quoted(element, "Alpha line")), []);
+      }
+      const twice = yield* quoted("notes", "Beta");
+      assert.deepStrictEqual(
+        twice.findings?.map(({ code, values }) => [code, values["found"]]),
+        [["unplaced-quote", 2]],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("a thread on a page with no revision yet is told to write one", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage("<lf-nothing></lf-nothing>");

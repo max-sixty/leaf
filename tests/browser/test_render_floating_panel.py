@@ -7985,10 +7985,16 @@ def test_the_field_s_ring_stands_over_what_covers_its_words(browser, serve):
         raise AssertionError("the words never reached Send's corner")
     send = page.locator(".lf-fp-field .lf-compose-submit").bounding_box()
     assert send is not None
-    page.mouse.move(send["x"] + send["width"] / 2, send["y"] + send["height"] / 2)
-    expect(page.locator(".lf-fp-field .lf-compose-field")).to_have_attribute(
-        "data-lf-send-armed", ""
-    )
+    x, y = send["x"] + send["width"] / 2, send["y"] + send["height"] / 2
+    page.mouse.move(x, y)
+    armed = page.locator(".lf-fp-field .lf-compose-field[data-lf-send-armed]")
+    expect(armed).to_be_visible()
+    # Send's tooltip covers the ring above it, and Escape puts only the tooltip away.
+    page.mouse.move(x + 1, y)
+    expect(page.locator(".lf-preview")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-preview")).to_have_count(0)
+    expect(armed).to_be_visible()
     rendered(page)
     assert not (faults := ring_faults(rings_drawn(page), "with Send over the words")), (
         "\n".join(faults)

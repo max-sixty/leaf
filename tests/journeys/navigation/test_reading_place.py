@@ -1,9 +1,7 @@
 """Fast keys use the same focus and scroll position as keys separated by a paint."""
 
 import pytest
-from render_harness import LONG_PAGE, held_frames, open_page, scroll_settled
-
-from leaf.source.render_probes import rendered
+from render_harness import LONG_PAGE, held_frames, open_page, rendered, scroll_settled
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

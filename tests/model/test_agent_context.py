@@ -445,8 +445,8 @@ def test_agent_context_map_matches_code():
     documented_sections = re.findall(r"`(\w+)`", review_section)
     assert documented_sections == list(_CATALOGUE_SECTIONS)
 
-    # 3. Every backticked repository path, `module.py` and `module.name` exists,
-    #    and every `leaf <cmd>` resolves.
+    # 3. Every backticked repository path and `module.ts`, and each name cited as in
+    #    one, exists, and every `leaf <cmd>` resolves.
     path_prefixes = (
         "server/",
         "src/",
@@ -467,18 +467,22 @@ def test_agent_context_map_matches_code():
         assert (_REPO_ROOT / rel_path).exists(), (
             f"cited path {rel_path!r} in {_AGENT_CONTEXT_MAP} does not exist"
         )
-    names = set(re.findall(r"`([a-z_]+)\.(\w+)`", text))
-    assert names, "expected cited names in agent-context.md"
-    for module, name in sorted(names):
-        sources = [
+    modules = {
+        module: [
             path.read_text(encoding="utf-8")
-            for path in (_REPO_ROOT / "src/leaf").rglob(f"{module}.py")
+            for path in (_REPO_ROOT / "server").rglob(module)
         ]
-        assert sources, f"{module}.py is no module of Leaf's"
-        assert name == "py" or any(
-            re.search(rf"^(?:def {name}\(|{name}\b.* = )", source, re.MULTILINE)
-            for source in sources
-        ), f"no {module}.py defines {name}"
+        for module in re.findall(r"`([a-z-]+\.ts)`", text)
+    }
+    assert modules, "expected cited modules in agent-context.md"
+    for module, sources in modules.items():
+        assert sources, f"{module} is no module of the server's"
+    names = re.findall(r"`(\w+)`\s+in\s+`([a-z-]+\.ts)`", text)
+    assert names, "expected cited names in agent-context.md"
+    for name, module in names:
+        assert any(re.search(rf"\bconst {name}\b", s) for s in modules[module]), (
+            f"no {module} defines {name}"
+        )
     cli_invocations = {item for item in cited_code if item.startswith("leaf ")}
     assert cli_invocations, "expected cited `leaf ...` CLI commands in agent-context.md"
     for invocation in sorted(cli_invocations):

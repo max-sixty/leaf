@@ -347,7 +347,8 @@ test("ThreadsList shows empty, no-match, and offline states", () => {
   });
   // The notice over the list says "1 new".
   scene(ThreadsList, { ...empty, held: true }, (s) => {
-    s.expect(Locator.text("No open threads.")).toHaveCount(0);
+    const said = s.get(Locator.className("lf-rows-empty"));
+    assert.equal(said.attrs.style, "visibility:hidden");
   });
   scene(ThreadsList, { ...empty, searched: true }, (s) => {
     s.expect(Locator.text("Nothing matches.")).toExist();

@@ -284,9 +284,11 @@ reads: {
 Asked: ($, { id, key }) => $.evolve({ open: key, shown: () => ({ id, at: key }) }),
 ```
 
-Report `at: null` for a key that doesn't exist. A place that isn't a row of data carries
-its key as `data-lf-address`. Until a row is drawn, its threads stand on the widget, or
-on the drawn place that `standIn` in `defineWidget`'s options names for it.
+Report `at: null` for a key that doesn't exist. On Back out of `#<widget id>:<key>`, Leaf
+sends `key: ""` so the widget can return to its earlier state; answer that trip too (for
+example with `at: null`), even when there is nothing to undo. A place that isn't a row of
+data carries its key as `data-lf-address`. Until a row is drawn, its threads stand on the
+widget, or on the drawn place that `standIn` in `defineWidget`'s options names for it.
 
 ### Coordination and server commands
 

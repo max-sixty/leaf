@@ -32,10 +32,12 @@ const Revealing = Html.component({
   init: () => ({ more: [], shown: null }),
   update: {
     Asked: ($, { id, key }) =>
-      $.evolve({
-        more: (more) => (key === "a" || more.includes(key) ? more : [...more, key]),
-        shown: () => ({ id, at: key }),
-      }),
+      !key
+        ? $.evolve({ shown: () => ({ id, at: null }) })
+        : $.evolve({
+            more: (more) => (key === "a" || more.includes(key) ? more : [...more, key]),
+            shown: () => ({ id, at: key }),
+          }),
   },
   view: (h, { more }) =>
     drawRoot(h, (root) =>

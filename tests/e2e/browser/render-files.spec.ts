@@ -21,6 +21,7 @@ import {
   openPage,
   panelMenu,
   rendered,
+  scrollSettled,
   waitUntilReady,
 } from "../harness/waits.ts";
 import {
@@ -1399,3 +1400,162 @@ test("file tree and editor fill ordinary grid and flex containers without worksp
   for (const [actual, expected] of m.pairs) expectClose(actual, expected, 1);
   expect(m.scrolls).toEqual([true, true, true]);
 });
+
+const NUMBERED_LINES = (prefix: string) =>
+  `${Array.from({ length: 35 }, (_, i) => `${prefix}_${i + 1}: row ${i + 1}`).join("\n")}\n`;
+
+test(
+  "tapping a file link on a phone shows its line without opening the keyboard, and Back returns to the earlier file",
+  { tag: "@webkit" },
+  async ({ browser, browserName, isolatedSession: ses, serve }) => {
+    test.skip(
+      browserName === "firefox",
+      "isMobile touch context is not supported in Firefox",
+    );
+    const { served } = await setupBound(serve, ses, {
+      title: "Deploy config",
+      body:
+        "<h1>Deploy config</h1>" +
+        '<div style="height: 500px"></div>' +
+        '<p><a id="to-alerts" href="#config:alerts:22">alerts.yaml</a></p>' +
+        '<div style="height: 400px"></div>' +
+        '<lf-file-editor id="config" source="values alerts"></lf-file-editor>',
+      files: {
+        values: ["work/deploy/values.yaml", NUMBERED_LINES("values")],
+        alerts: ["work/deploy/alerts.yaml", NUMBERED_LINES("alerts")],
+      },
+    });
+    const page = await openPage(
+      await browser.newPage({
+        viewport: { width: 411, height: 806 },
+        hasTouch: true,
+        isMobile: true,
+      }),
+      served.baseUrl,
+    );
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(
+      true,
+    );
+
+    const widget = page.locator("#config");
+    const editor = editorBox(widget);
+    const name = widget.locator(".lf-file-editor-name");
+    await expect(name).toHaveText("values.yaml");
+
+    const link = page.locator("#to-alerts");
+    await link.scrollIntoViewIfNeeded();
+    await scrollSettled(page);
+    const linkY = await page.evaluate(() => scrollY);
+
+    await link.tap();
+    await expect(name).toHaveText("alerts.yaml");
+    await expect(editor.locator(".cm-activeLine")).toHaveText("alerts_22: row 22");
+    await rendered(page);
+
+    // Focus stays on the non-editable view so a phone does not raise its keyboard over the code.
+    expect(
+      await page.evaluate(() => ({
+        isEditable: (document.activeElement as HTMLElement | null)?.isContentEditable,
+        onView: Boolean(
+          document.activeElement?.classList.contains("lf-file-editor-view"),
+        ),
+      })),
+    ).toEqual({ isEditable: false, onView: true });
+    expect(
+      await widget.evaluate((el) => {
+        const scroller = el.querySelector(".cm-scroller")!.getBoundingClientRect();
+        const active = el.querySelector(".cm-activeLine")!.getBoundingClientRect();
+        return active.top >= scroller.top && active.bottom <= scroller.bottom;
+      }),
+    ).toBe(true);
+
+    await page.goBack();
+    await expect(name).toHaveText("values.yaml");
+    expect(await page.evaluate(() => location.hash)).toBe("");
+    await scrollSettled(page);
+    expectClose(await page.evaluate(() => scrollY), linkY, 2);
+
+    await page.goForward();
+    await expect(name).toHaveText("alerts.yaml");
+    await expect(editor).not.toBeFocused();
+
+    await editor.tap();
+    await expect(editor).toBeFocused();
+  },
+);
+
+test(
+  "following a file link on a computer edits at that line and Back restores the earlier file keeping typed words",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ isolatedSession: ses, page, serve }) => {
+    const { served } = await setupBound(serve, ses, {
+      title: "Deploy config",
+      packages: ["file-editor", "file-tree"],
+      body:
+        "<h1>Deploy config</h1>" +
+        '<p><a id="to-alerts" href="#config:alerts:22">alerts.yaml</a> ' +
+        '<a id="to-after" href="#after">After</a></p>' +
+        '<lf-file-tree id="files" for="config"></lf-file-tree>' +
+        '<lf-file-editor id="config" source="values alerts"></lf-file-editor>' +
+        '<div style="height: 600px"></div>' +
+        '<section id="after"><h2>After</h2></section>',
+      files: {
+        values: ["work/deploy/values.yaml", NUMBERED_LINES("values")],
+        alerts: ["work/deploy/alerts.yaml", NUMBERED_LINES("alerts")],
+      },
+    });
+    await openPage(page, served.baseUrl);
+    const widget = page.locator("#config");
+    const tree = page.locator("#files");
+    const editor = editorBox(widget);
+    const name = widget.locator(".lf-file-editor-name");
+    const item = (label: string) => tree.getByRole("treeitem", { name: label });
+    await expect(name).toHaveText("values.yaml");
+
+    await editor.click();
+    await page.keyboard.press("ControlOrMeta+Home");
+    await page.keyboard.insertText("# values edit ");
+    await expect(editor).toContainText("# values edit values_1: row 1");
+
+    await page.locator("#to-alerts").click();
+    await expect(name).toHaveText("alerts.yaml");
+    await expect(item("alerts.yaml")).toHaveAttribute("aria-selected", "true");
+    await expect(editor).toBeFocused();
+    await expect(editor.locator(".cm-activeLine")).toHaveText("alerts_22: row 22");
+
+    await page.keyboard.insertText("# alerts edit ");
+    await page.keyboard.press("ArrowDown");
+    await expect(editor.locator(".cm-activeLine")).toHaveText("alerts_23: row 23");
+    await expect(editor).toContainText("# alerts edit alerts_22: row 22");
+
+    await page.goBack();
+    await expect(name).toHaveText("values.yaml");
+    await expect(item("values.yaml")).toHaveAttribute("aria-selected", "true");
+    expect(await page.evaluate(() => location.hash)).toBe("");
+    await expect(editor).toContainText("# values edit values_1: row 1");
+    // Switching files over a link fetch or browser Back replaces `.cm-content`
+    // without a DOM put-away event; both files' edits stay preserved across the switch.
+    await judgeWords(page);
+    await consumeBrowserErrors(
+      page,
+      (problem) =>
+        problem.code === "words-left-screen" &&
+        (String(problem.values["words"] ?? "").includes("# values edit ") ||
+          String(problem.values["words"] ?? "").includes("# alerts edit ")),
+    );
+
+    await page.goForward();
+    await expect(name).toHaveText("alerts.yaml");
+    await expect(editor).toContainText("# alerts edit alerts_22: row 22");
+
+    // Going forward from a keyed file entry to a plain section keeps the open file.
+    await page.locator("#to-after").click();
+    await page.waitForURL(/#after$/);
+    await expect(name).toHaveText("alerts.yaml");
+    await page.goBack();
+    await page.waitForURL(/#config:alerts:22$/);
+    await page.goForward();
+    await page.waitForURL(/#after$/);
+    await expect(name).toHaveText("alerts.yaml");
+  },
+);

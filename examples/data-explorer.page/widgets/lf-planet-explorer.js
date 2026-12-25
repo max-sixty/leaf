@@ -116,6 +116,7 @@ const Msg = UiSchema.TaggedEnum({
 
 const Model = Schema.Struct({
   filters: Filters,
+  before: Schema.NullOr(Filters),
   sort: Schema.Struct({ by: Schema.String, down: Schema.Boolean }),
   rows: Schema.Number,
   bar: Schema.NullOr(Bin),
@@ -350,7 +351,7 @@ const keep = ($, name, value) =>
   Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
 
 const filtered = ($, filters) =>
-  $.evolve({ filters, rows: PAGE, picked: null }).run(
+  $.evolve({ filters, before: null, rows: PAGE, picked: null }).run(
     keep($, "filters", { over: opening($.props), set: spell(filters) }),
   );
 
@@ -375,6 +376,7 @@ const Explorer = Html.component({
           ? props.kept.filters.set
           : opening(props),
       ) ?? NONE,
+    before: null,
     sort: SORTS.includes(props.kept?.sort?.by)
       ? { by: props.kept.sort.by, down: props.kept.sort.down === true }
       : { by: "distance", down: false },
@@ -468,12 +470,20 @@ const Explorer = Html.component({
     },
     ShowedMore: ($) => $.evolve({ rows: $.model.rows + PAGE }),
     Asked: ($, { datum }) => $.run(ComposeThread.make({ datum })),
-    // The place is a set of filters, or a planet: its row comes first, and the filters
-    // that hide it go.
+    // A key names a filter set, a planet (dropping any filter that hides it), or `""` to
+    // restore the filters from before the trip.
     Travelled: ($, { id, key }) => {
+      if (!key) {
+        const prior = $.model.before ?? parse(opening($.props)) ?? NONE;
+        return filtered($, prior).evolve({
+          shown: () => ({ id, at: null }),
+        });
+      }
+      const before = $.model.before ?? $.model.filters;
       const filters = key === ALL || key.includes("=") ? parse(key) : null;
       if (filters)
         return filtered($, filters).evolve({
+          before,
           shown: () => ({ id, at: spell(filters) }),
         });
       const planet = planetsOf($.props).find(({ name }) => name === key);
@@ -486,6 +496,7 @@ const Explorer = Html.component({
         if (!read([planet], alone).shown.length) open = drop(open, filter.key);
       }
       return filtered($, open).evolve({
+        before,
         picked: key,
         shown: () => ({ id, at: key }),
       });

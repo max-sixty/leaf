@@ -1031,6 +1031,7 @@ export function mountHistory({
 
 
 
+
  ) {
   if (mounted) return;
   mounted = true;
@@ -1088,6 +1089,11 @@ export function mountHistory({
     // Any navigation but this document's own rename ends the restoration under way.
     if (!writing || event.navigationType !== "replace") restoring?.abort();
     if (event.navigationType === "traverse") {
+      const from =
+        event.destination.index >= 0 &&
+        event.destination.index < (window.navigation.currentEntry?.index ?? -1)
+          ? location.hash
+          : "";
       const applied = traversalApplied(event.signal);
       // The return reads the user's intent once the step has committed, from where
       // that leaves them: a layer that belongs to the place the step leaves closes as
@@ -1126,7 +1132,7 @@ export function mountHistory({
         if (!mayReturn()) return;
         work = undefined;
         mayReturn.handoff(() => {
-          work = returnToFragment(url, mayReturn)?.();
+          work = returnToFragment(url, mayReturn, from)?.();
         });
         if (work !== undefined) placed = (await work) !== false || placed;
         if (!mayReturn()) return;

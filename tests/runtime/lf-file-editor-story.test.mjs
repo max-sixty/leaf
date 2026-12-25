@@ -242,3 +242,55 @@ test("HtmlPlay drives pause and slow-save timing on TestClock and Retry over rea
       yield* readOnlyPlay.expect(Locator.text("Auto-saves")).toBeAbsent();
     }).pipe(Effect.provide(services));
   }).pipe(Effect.scoped, Effect.runPromise));
+
+test("an empty reveal returns to the opening file and keeps drafts in both files", () =>
+  Effect.gen(function* () {
+    const valuesBase = { ...base, label: "values.yaml" };
+    const alertsBase = { label: "alerts.yaml", revision: "a0", text: "alerts: 1\n" };
+    const props = {
+      bindings: ["values", "alerts"],
+      labels: { values: "values.yaml", alerts: "alerts.yaml" },
+      writable: true,
+    };
+    const story = yield* Story.make(FileEditor, props);
+    const closeChoices = () => {
+      const cmd = story.pending.find((p) => p.command.name === "CloseFileChoices");
+      if (cmd) story.resolve(cmd.command, Component.noop);
+    };
+
+    story.resolve(ReadFile, valuesBase);
+    story.send(Msg.Typed({ binding: "values", text: "Values draft\n" }));
+
+    story.send(Msg.Asked({ id: 1, key: "alerts:22" }));
+    assert.equal(story.model.open.binding, "alerts");
+    assert.deepEqual(story.model.jump, { id: 1, line: 22 });
+    const savedValues = { ...valuesBase, revision: "v1", text: "Values draft\n" };
+    story.expectHas(
+      SaveFile.make({
+        binding: "values",
+        revision: valuesBase.revision,
+        text: "Values draft\n",
+      }),
+    );
+    story.resolve(SaveFile, savedValues);
+    story.resolve(ReadFile, alertsBase);
+    closeChoices();
+    story.send(Msg.Typed({ binding: "alerts", text: "Alerts draft\n" }));
+
+    story.send(Msg.Asked({ id: 2, key: "" }));
+    assert.equal(story.model.open.binding, "values");
+    assert.deepEqual(story.model.jump, { id: 2, line: null });
+    assert.equal(story.model.open.text, "Values draft\n");
+    assert.equal(story.model.closed.alerts.text, "Alerts draft\n");
+    story.expectHas(
+      SaveFile.make({
+        binding: "alerts",
+        revision: alertsBase.revision,
+        text: "Alerts draft\n",
+      }),
+    );
+    story.resolve(SaveFile, { ...alertsBase, revision: "a1", text: "Alerts draft\n" });
+    story.resolve(ReadFile, savedValues);
+    closeChoices();
+    story.expectNone();
+  }).pipe(Effect.scoped, Effect.runSync));

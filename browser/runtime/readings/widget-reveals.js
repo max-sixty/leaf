@@ -38,6 +38,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
+import { holdRendering } from "../base/rendering.js";
 import { widgetKey,                     } from "../state/widget-output.js";
 
 // A trip as the widget is told of it, to a place of its own; one with no key asks for
@@ -104,17 +105,26 @@ const tripsAtom = Atom.family((_widget        ) => {
 
 const TripsFamily = UiAtom.family(tripsAtom, { name: "leaf/Trips" });
 
-/** Ask `widget` to draw the place `key` names, or with null to draw at all, and wait for
- *  what the trip comes to. */
+/** Ask `widget` to draw the place `key` names, return from a keyed place (`""`), or
+ *  finish loading (`null`), and wait for what the trip comes to. Keyed trips hold
+ *  rendering until settled so the page reads unsettled while the widget draws. */
 export const askWidget = (
   widget                 ,
   key               ,
 )                 => {
   const { promise, resolve } = Promise.withResolvers       ();
+  let settled = false;
   documentRuntime.registry.set(tripsAtom(widgetKey(widget.scope, widget.id)), {
     ask: key,
-    settle: resolve,
+    settle: (shown) => {
+      settled = true;
+      resolve(shown);
+    },
   });
+  if (key !== null && !settled) {
+    const release = holdRendering();
+    void promise.then(() => release());
+  }
   return promise;
 };
 

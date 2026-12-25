@@ -1066,6 +1066,26 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
     explorer.get_by_role("button", name="Clear all").click()
     expect(showing).to_have_text("5,840")
 
+    # Going back from a filter link to an unkeyed address restores prior filters and
+    # keeps them across a reload.
+    link = page.locator('a[href^="#planets:"]').first
+    link.click()
+    expect(showing).to_have_text("12")
+    page.go_back()
+    expect(showing).to_have_text("5,840")
+    assert page.evaluate("() => location.hash") == ""
+    page.reload()
+    wait_until_ready(page)
+    expect(showing).to_have_text("5,840")
+    explorer.get_by_role("button", name=re.compile("^Red")).click()
+    expect(showing).to_have_text("570")
+    link.click()
+    expect(showing).to_have_text("12")
+    page.go_back()
+    expect(showing).to_have_text("570")
+    page.go_forward()
+    expect(showing).to_have_text("12")
+
     # A reload keeps the filters, whatever the name typed holds.
     name = explorer.get_by_role("searchbox", name="Name")
     name.fill("b & size=c")

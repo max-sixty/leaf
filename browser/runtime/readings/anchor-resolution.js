@@ -27,7 +27,6 @@ import {
 } from "./resolved-target.js";
 import { overlaps } from "../lib/rect.js";
 import { DRAWING } from "../lib/shown-box.js";
-import { holdRendering } from "../base/rendering.js";
 import { clippedContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
 import {
@@ -271,10 +270,8 @@ export const addressedFocus = (source         , key        ) =>
 // cannot. It opens what hides the widget first (dom/widget-elements.js, `reveal`): a
 // widget in a view its holder doesn't show, or in a shut disclosure, has no box, and one
 // that draws a part only into its box, as a recording draws a capture, would never
-// answer. The widget's drawing is finite preparation the asking gesture began
-// (base/rendering.js, `holdRendering`), so the page reads unsettled until it lands and
-// the travel that follows it is that gesture's, as a recording drawing a capture only
-// once its pixels commit.
+// answer. `askWidget` holds rendering until the trip settles so the travel that follows
+// belongs to the asking gesture.
 export function revealAddressed(
   source         ,
   widget                 ,
@@ -283,10 +280,7 @@ export function revealAddressed(
 )                        {
   reveal(source, mayReveal);
   if (revealVisualPart(source, key)) return null;
-  const trip = askWidget(widget, key);
-  const release = holdRendering();
-  void trip.then(() => release());
-  return trip;
+  return askWidget(widget, key);
 }
 
 // The same for each part of a page widget an anchor names: its visual part, or each

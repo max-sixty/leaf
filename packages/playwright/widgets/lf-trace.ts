@@ -1368,6 +1368,8 @@ export const Trace = Html.component({
         return moved(reading, $.model, by, { x: 0.5, y: height / width / 2 });
       }),
     Revealed: ($, { id, trip }) => {
+      if (!id && trip !== undefined)
+        return $.evolve({ trip: null, answered: () => ({ id: trip, at: null }) });
       const reading = recordingOf($.props);
       const target = reading?.targets.get(id);
       if (!reading || !target)

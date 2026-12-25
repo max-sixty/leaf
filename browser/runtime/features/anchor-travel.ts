@@ -701,12 +701,28 @@ function createAnchorTravel({
   // key whose part the widget no longer draws, since the user has picked another of its
   // items, names such a place too. The browser's own landing on a traversal is that
   // offset, so travel lands the place by the fragment rule itself (`scrollToFragment`).
-  // It runs under the intent of the traversal's restoration (records/history.js), which a
-  // later navigation ends.
-  function returnToFragment(url: URL, intent: ReturnType<typeof retainUserIntent>) {
+  // On Back out of a widget's key (`from`) to an entry with no key for that widget,
+  // travel asks the widget with `""` directly rather than through `revealAddressed`, so
+  // leaving never reopens a tab or disclosure that hides it. It runs under the intent of
+  // the traversal's restoration (records/history.js), which a later navigation ends.
+  function returnToFragment(
+    url: URL,
+    intent: ReturnType<typeof retainUserIntent>,
+    from = "",
+  ) {
     const address = fragmentAddress(url.hash);
-    if (!address) return null;
-    return fragmentShown(address) ? null : fragmentNavigationStep(url, false, intent);
+    const left = fragmentAddress(from);
+    const leaving =
+      left?.key != null && (address?.element !== left.element || address?.key == null)
+        ? left
+        : null;
+    const reveal = address && !fragmentShown(address) ? url : null;
+    if (!leaving && !reveal) return null;
+    if (!leaving) return fragmentNavigationStep(reveal!, false, intent);
+    return () =>
+      askWidget({ id: leaving.id, scope: PAGE_OUTPUT_SCOPE }, "").then(() =>
+        reveal && intent() ? fragmentNavigationStep(reveal, false, intent)() : false,
+      );
   }
 
   // A key's part is asked for first, as `navigateToDatum` asks for it, and a key the

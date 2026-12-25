@@ -767,7 +767,7 @@ export const FileEditor = Html.component({
         : $,
     Asked: ($, { id, key }) => {
       const { model, props } = $;
-      const [binding = "", line] = key.split(":");
+      const [binding = "", line] = key ? key.split(":") : [props.bindings[0]];
       const file = fileFor(model, binding);
       if (!file) return $.evolve({ shown: () => ({ id, at: null }) });
       const jump = { id, line: Number(line) || null };
@@ -985,8 +985,12 @@ const BindEditor = Mount.makeStream(
           editor.revealCaret();
         };
 
+        // On a phone (`pointer: coarse`), focusing editable text raises the soft keyboard
+        // over the code; leave focus on `view` until the reader taps to edit.
         const stopLanding = onCurrentLocation((at) => {
-          if (at && at === view) returnToEditor();
+          if (!at || at !== view) return;
+          if (matchMedia("(pointer: coarse)").matches) editor.revealCaret();
+          else returnToEditor();
         });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {

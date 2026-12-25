@@ -99,6 +99,15 @@ const md = createMarkdownDialect({
   renderedWords,
 });
 
+const fileMd = createMarkdownDialect({
+  Parser: MarkdownIt,
+  taskLists,
+  file: true,
+  html: true,
+  baseUrl: "https://page.invalid/",
+  renderedWords,
+});
+
 const messageMd = (() => {
   const parser = createMarkdownDialect({
     Parser: MarkdownIt,
@@ -133,6 +142,12 @@ export const messageMarkup = (text: string): string => messageMd.render(text, {}
 /** Parse block tokens in Leaf's Markdown dialect. */
 export const parseMarkdownTokens = (text: string, html = false) =>
   (html ? messageMd : md).parse(text, {});
+
+export const parseInlineMarkdown = (text: string) =>
+  md.parseInline(text, {})[0]?.children ?? [];
+
+export const fileWords = (text: string): string =>
+  collapse(renderedWords(fileMd.render(text, {})));
 
 /** Render an agent message's Markdown with raw HTML kept when it holds raw HTML, else `""`. */
 export const drawnMarkup = (text: string): string => {

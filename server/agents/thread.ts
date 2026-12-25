@@ -40,6 +40,7 @@ import {
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
+import { PageServices } from "../serving/service-record";
 import { type SourceDocument } from "../source/html";
 import { collapse, pagePassages } from "../source/passages";
 import { type ComposedRegistry, kindsDeclaring } from "../source/registry";
@@ -51,6 +52,7 @@ import {
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
+import { movedThreadEntries, revisionAdvice } from "./advice";
 import { Claims } from "./claims";
 import { Delivery, DeliveryRefusedError } from "./delivery";
 import { Harnesses } from "./harnesses/index";
@@ -59,7 +61,6 @@ import {
   capturePageAnchor,
   checkMessageMarkup,
   loadActiveRevision,
-  movedThreadEntries,
   newEventId,
   newestInputPlace,
   pageSubject,
@@ -346,11 +347,12 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
     | Claims
     | Presence
     | Delivery
+    | PageServices
   > = Layer.effect(
     Thread,
     Effect.gen(function* () {
       const ctx = yield* Effect.context<
-        FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
+        FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | PageServices
       >();
       const provide = Effect.provideContext(ctx);
       const fs = yield* FileSystem.FileSystem;
@@ -900,6 +902,18 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                   last = ev.revision;
                 }
               }
+              const { record, threadId, beforeEvents, canonicalDir } = outcome;
+              const placed = Object.hasOwn(record, "anchor") || options?.resolve;
+              notes.push(
+                ...(yield* provide(
+                  revisionAdvice(canonicalDir, outcome.checked, {
+                    events: beforeEvents,
+                    activation: record,
+                    after: last,
+                    settled: placed ? threadId : undefined,
+                  }),
+                ).pipe(Effect.orElseSucceed(() => []))),
+              );
               if (rev > last && typeof outcome.record["responds"] === "string") {
                 const askedEv = outcome.beforeEvents.find(
                   (e) => e.id === outcome.record["responds"],

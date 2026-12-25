@@ -27,6 +27,7 @@ import { parseMarkdownTokens } from "../source/passages";
 import { type SourceReading, createSourceReading } from "../source/reading";
 import {
   type ComposedRegistry,
+  type RegistryObject,
   EMPTY_COMPOSED_REGISTRY,
   kernelEventKinds,
   kindsDeclaring,
@@ -80,6 +81,7 @@ import {
 import {
   authoredAllocationErrors,
   fragmentStyleErrors,
+  inertAllocationAdvice,
   invokerErrors,
   loadSelectableWidgetPackages,
   markupFindings,
@@ -115,6 +117,10 @@ export interface SourceCheck {
   readonly reading: SourceReading;
   readonly registry: ComposedRegistry | null;
   readonly errors: ReadonlyArray<CheckFinding>;
+  /** What the check advises without refusing the source. */
+  readonly notes: ReadonlyArray<CheckFinding>;
+  /** The page's own registry declarations, which `registry` composes. */
+  readonly declarations: RegistryObject;
   readonly artifact: RevisionArtifact | null;
   readonly revision: Transition;
 }
@@ -151,6 +157,7 @@ const pageErrors = (
   );
   errors.push(...invokerErrors(document, document.ids));
   errors.push(...suggestionErrors(document.lfElements, registry));
+  errors.push(...inertAllocationAdvice(document, registry));
 
   const holders = threadStructure(events).holders;
   const taken = [...document.ids].filter((id) => holders.has(id)).sort();
@@ -920,6 +927,8 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
       reading: EMPTY_READING,
       registry: null,
       errors: [sourceError!],
+      notes: [],
+      declarations: {},
       artifact: null,
       revision: FIRST_REVISION,
     };
@@ -951,6 +960,8 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
         ),
         registry: null,
         errors: typed,
+        notes: [],
+        declarations: {},
         artifact: null,
         revision: FIRST_REVISION,
       };
@@ -1005,6 +1016,8 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     reading,
     registry,
     errors,
+    notes: allFindings.filter((f) => !f.refuses),
+    declarations: pageCandidate?.declarations ?? {},
     artifact,
     revision: rev,
   };

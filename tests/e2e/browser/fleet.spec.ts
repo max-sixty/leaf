@@ -92,11 +92,9 @@ async function listPages(page: Page, pages: readonly unknown[]): Promise<void> {
     // leaves the cookies out of a request's headers.
     const held = new AbortController();
     const cookies = await page.context().cookies(request.url());
+    const cookie = cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
     const own = await fetch(request.url().replace("?pages=1", ""), {
-      headers: {
-        ...request.headers(),
-        cookie: cookies.map(({ name, value }) => `${name}=${value}`).join("; "),
-      },
+      headers: { cookie },
       signal: held.signal,
     });
     const news = await own.body!.getReader().read();

@@ -53,7 +53,8 @@
    alone, whose subject only the panel's own controls reach. There is no second surface
    for news, so nothing floats in a corner to become a stale pointer target. A failure
    is no news: it goes through errors.js, which keeps it until the user has dealt with
-   it.
+   it. One that lost nothing, whose press can be made again, is a notice, as a refused
+   copy is (transport/copy-control.js).
 
    The moments the Leaf icon answers with a gesture (`Moment`) pass through here too
    (`gesture`), each with its ordinal, so the Leaf icon plays once for each, a repeat

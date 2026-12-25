@@ -1421,12 +1421,15 @@ for (const aim of ["meal-1", "berth-2"]) {
     { tag: ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
       const served = await serve(twoQuestions());
+      await page.clock.install();
       await openPage(page, served.baseUrl);
+      await page.clock.pauseAt(Date.now() + 5_000);
       await page.locator(`#${aim}`).hover();
       await served.publish(2, twoQuestions({ settled: true }), "file the berth");
       await told(page);
       await page.mouse.down();
       await page.mouse.up();
+      await page.clock.resume();
       await roundTrip(page);
       await expectPicked(served, aim);
       await waitForRevision(page, 2);

@@ -71,13 +71,31 @@ describe("server/platform/fast-entry", () => {
             'printf "HOME_DELEGATED:%s\\n" "$*"; exit 0',
           );
 
-          // Direct unit check on findQualifyingBun: skips older stub and finds qualifying later bun.
+          // Direct unit check on findQualifyingBun: skips older stub and finds qualifying later bun,
+          // including on canonical non-symlink paths where realpath(cand) === cand (Linux /tmp, ~/.bun/bin).
+          const realDir = yield* fs.realPath(dir);
+          const realOldDir = pathService.join(realDir, "old-bin");
+          const realGoodDir = pathService.join(realDir, "good-bin");
+          const realEmptyHome = pathService.join(realDir, "empty-home");
+          const realGoodHome = pathService.join(realDir, "good-home");
           expect(
             findQualifyingBun(
               { PATH: `${oldDir}:${goodDir}`, HOME: emptyHome },
               pathService.join(oldDir, "bun"),
             ),
           ).toBe(pathService.join(goodDir, "bun"));
+          expect(
+            findQualifyingBun(
+              { PATH: `${realOldDir}:${realGoodDir}`, HOME: realEmptyHome },
+              pathService.join(realOldDir, "bun"),
+            ),
+          ).toBe(pathService.join(realGoodDir, "bun"));
+          expect(
+            findQualifyingBun(
+              { PATH: realOldDir, HOME: realGoodHome },
+              pathService.join(realOldDir, "bun"),
+            ),
+          ).toBe(pathService.join(realGoodHome, ".bun", "bin", "bun"));
           expect(
             findQualifyingBun(
               { PATH: oldDir, HOME: goodHome },

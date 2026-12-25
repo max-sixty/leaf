@@ -800,7 +800,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage("<p>Hello</p>", ["default", "diagram"]);
       const diagram = (edge: string) =>
-        `--text=<lf-diagram id="flow"><pre>\nflowchart TD\n  accTitle: t\n  accDescr: d\n  A ${edge} B\n</pre></lf-diagram>`;
+        `--text=<lf-diagram id="flow">\n<pre>\nflowchart TD\n  accTitle: t\n  accDescr: d\n  A ${edge} B\n</pre>\n</lf-diagram>`;
       const posted = yield* leaf(
         ...["thread", "create", pageDir, "--title=T", diagram("-->")],
       );

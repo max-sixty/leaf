@@ -3670,6 +3670,25 @@ test("a select a page's script disables keeps its value", async ({ page, serve }
   });
 });
 
+test("a preset puts a select back on its disabled prompt", async ({ page, serve }) => {
+  await openDoc(
+    serve,
+    page,
+    "Tile",
+    `<h1>Tile</h1><lf-playground id="tile" label="Which tile?"><form>
+<lf-playground-preset id="undecided" label="Undecided"><lf-playground-setting for="edge" value=""></lf-playground-setting></lf-playground-preset>
+<select name="edge" aria-label="Edge"><option value="" disabled selected>Choose</option><option>Round</option></select>
+<button>Build it</button></form></lf-playground>`,
+  );
+  const preset = btn(page, "Undecided");
+  await expect(preset).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("Edge").selectOption("Round");
+  await expect(preset).toHaveAttribute("aria-pressed", "false");
+  await preset.click();
+  await expect(page.getByLabel("Edge")).toHaveValue("");
+  await expect(preset).toHaveAttribute("aria-pressed", "true");
+});
+
 for (const [how, takes] of [
   ["disables the option", "edge.options[0].disabled = true"],
   ["empties the list", "edge.replaceChildren()"],

@@ -238,10 +238,11 @@ function holdsInstead({ options, input }: Field, value: Json) {
 }
 
 const enabled = (control: Element) => !control.matches(":disabled");
-/** Whether an option can be picked in its own right. Chromium matches `:disabled` on every
- *  option of a disabled select, whose value stands all the same. */
+/** Whether an option holds its value when selected: one that can be picked in its own
+ *  right, or an empty one, as a disabled “Choose…” is. Chromium matches `:disabled` on
+ *  every option of a disabled select, whose value stands all the same. */
 const offered = (option: HTMLOptionElement) =>
-  !option.disabled && !option.closest("optgroup")?.disabled;
+  !option.value || (!option.disabled && !option.closest("optgroup")?.disabled);
 
 /** What a field's controls hold, typed, as the browser would send them: a disabled one
  *  holds nothing unless all are. */
@@ -395,6 +396,14 @@ function write(field: Field, controls: readonly FieldControl[], value: Json) {
         const selected = picked.includes(option.value);
         if (option.selected !== selected) option.selected = selected;
       }
+      return;
+    }
+    case "select": {
+      const [select] = controls;
+      if (select instanceof HTMLSelectElement)
+        select.selectedIndex = optionsOf(controls).findIndex(
+          (option) => option.value === value,
+        );
       return;
     }
     case "texts":

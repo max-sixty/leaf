@@ -686,14 +686,14 @@ lf-low-water .ledge {
   display: flex;
   gap: 6px;
   align-items: baseline;
-  height: 21px;
-  margin-top: -6px;
+  height: 24px;
+  margin-top: -7.5px;
   padding-left: var(--gutter) !important;
   padding-right: 8px !important;
   pointer-events: auto;
   color: light-dark(#fff8ea, #e8ecea);
   font-size: 15px;
-  line-height: 21px;
+  line-height: 24px;
 }
 lf-low-water .ledge span {
   max-width: 104px;
@@ -1192,6 +1192,7 @@ lf-low-water .flag.talked.on {
     order: 2;
     padding: 0 var(--gutter) 14px;
     font-size: 17px;
+    --lf-ring-at: var(--lf-focus-ring-inset);
   }
   lf-low-water .arrow {
     width: 56px;
@@ -1220,6 +1221,7 @@ lf-low-water .flag.talked.on {
     margin: 0;
     padding: 11px var(--gutter) !important;
     border-radius: 0;
+    --lf-ring-at: var(--lf-focus-ring-inset);
   }
   lf-low-water .spot::before {
     display: none;

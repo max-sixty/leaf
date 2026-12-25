@@ -1,0 +1,146 @@
+/**
+ * End the agent session holding a page Fleet lists, for a row's End session request.
+ *
+ * Run as `leaf package run fleet end.ts PAGE_KEY`, with the `page_key` the request's
+ * detail names. It prints `{"ok", "harness", "session_id"}` with `ended`, saying what it
+ * did and how the conversation comes back, or with `error`, exiting 1.
+ *
+ * Each harness's end keeps the conversation. Leaf must also read it as the session's end
+ * (`owner_lives` in `src/leaf/base/harness.py`), or Fleet goes on showing the session as
+ * live:
+ *
+ * - **Claude Code**: `claude rm` for a background job, which also deletes a worktree
+ *   Claude Code made for the job. Where it refuses, as it does while that worktree holds
+ *   unpushed work, `claude stop`, which keeps the worktree and the job's record. Leaf
+ *   reads that record as a live session, so `leaf session end` then says it ended.
+ *   `claude stop` doesn't reach a session in a terminal, so that one gets SIGTERM, on
+ *   which it runs its SessionEnd hooks and exits.
+ * - **Codex**: the chat is archived through the Codex app's own App Server build. Codex
+ *   lets one process write a chat, so archiving fails while the app has the chat loaded,
+ *   which it may for a chat Fleet launched.
+ * - **Antigravity**: the conversation is archived in the Antigravity app, which also
+ *   stops a command it is running. The app doesn't know the conversations of `agy` CLI
+ *   sessions.
+ */
+import { homedir } from "node:os";
+import { FleetError, runCommand } from "./lib/command.ts";
+import {
+  antigravityCall,
+  antigravityEndpoint,
+  claudeAgents,
+  type Environment,
+  launchEnvironment,
+  leaf,
+  leafPages,
+  type ListedPage,
+  ownSessions,
+  run,
+  succeeded,
+  withCodex,
+} from "./lib/harnesses.ts";
+
+// How many seconds a terminal session has to run its SessionEnd hooks and exit before
+// the result says it is still exiting.
+const EXIT_DEADLINE = 60;
+
+/** Signal the process `pid`, or only look for it, and say whether it was there. */
+function signalled(pid: number, signal: "SIGTERM" | 0): boolean {
+  try {
+    process.kill(pid, signal);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+    throw new FleetError(`process ${pid} can't be signalled: ${error}`);
+  }
+}
+
+async function endClaudeCode(session: string, env: Environment): Promise<string> {
+  const entry = claudeAgents(env, "--all").find((item) => item.sessionId === session);
+  if (!entry) throw new FleetError(`\`claude agents\` lists no session ${session}`);
+  const resume = `\`claude --resume ${session}\` reopens its conversation`;
+  if (entry.kind === "background") {
+    const job = entry.id!;
+    if (run(["claude", "rm", job], env).status === 0)
+      return `Removed the background job ${job}; ${resume}.`;
+    succeeded("claude stop", run(["claude", "stop", job], env));
+    leaf(["session", "end", session]);
+    return (
+      `Stopped the background job ${job}. Its worktree stays, with its commits and any ` +
+      `uncommitted changes, since \`claude rm ${job}\` refused to remove it; running ` +
+      `that says why and how to remove it. \`claude attach ${job}\` reopens its ` +
+      "conversation."
+    );
+  }
+  const { pid } = entry;
+  // A pid of 0 or below would signal a whole process group.
+  if (!pid || pid < 1)
+    throw new FleetError(`\`claude agents\` names no process for session ${session}`);
+  if (!signalled(pid, "SIGTERM")) return `Its process had already exited; ${resume}.`;
+  const deadline = performance.now() + EXIT_DEADLINE * 1000;
+  while (signalled(pid, 0)) {
+    if (performance.now() > deadline)
+      return (
+        `Asked its process to exit, and ${EXIT_DEADLINE} s later it still runs its ` +
+        `exit hooks; its row leaves Fleet once it exits, and ${resume}.`
+      );
+    await Bun.sleep(200);
+  }
+  return `Ended its process; its terminal stays open, and ${resume}.`;
+}
+
+async function endCodex(session: string, env: Environment): Promise<string> {
+  await withCodex(homedir(), env, (request) =>
+    request("thread/archive", { threadId: session }),
+  );
+  return `Archived the chat; \`codex unarchive ${session}\` brings it back.`;
+}
+
+async function endAntigravity(session: string): Promise<string> {
+  await antigravityCall(await antigravityEndpoint(), "UpdateConversation", {
+    conversationId: session,
+    annotations: { archived: true },
+  });
+  return "Archived the conversation, which the Antigravity app keeps among its archived ones.";
+}
+
+async function endSession(page: ListedPage): Promise<string> {
+  const { harness, claim_session: session } = page;
+  if (!session || !page.session_alive)
+    return "Nothing to end: no live session holds the page.";
+  if (ownSessions().has(session))
+    throw new FleetError(
+      "this is the session running end.ts, which holds Fleet; ending it would leave " +
+        "Fleet with no agent",
+    );
+  const env = launchEnvironment();
+  if (harness === "claude-code") return endClaudeCode(session, env);
+  if (harness === "codex") return endCodex(session, env);
+  if (harness === "antigravity") return endAntigravity(session);
+  throw new FleetError(`Fleet can't end a session of ${harness}`);
+}
+
+/** End the session holding the page whose key is the one argument, and print how that
+ *  went. */
+export async function main(args: readonly string[]): Promise<number> {
+  let page: ListedPage | undefined;
+  let result;
+  try {
+    if (args.length !== 1)
+      throw new FleetError("pass the page's `page_key` as the one argument");
+    page = leafPages().find((listed) => listed.page_key === args[0]);
+    if (!page) throw new FleetError(`Leaf lists no page with the key ${args[0]}`);
+    result = { ok: true, ended: await endSession(page) };
+  } catch (error) {
+    if (!(error instanceof FleetError)) throw error;
+    result = { ok: false, error: error.message };
+  }
+  const { ok, ...said } = result;
+  const held = {
+    harness: page?.harness ?? null,
+    session_id: page?.claim_session ?? null,
+  };
+  console.log(JSON.stringify({ ok, ...held, ...said }));
+  return ok ? 0 : 1;
+}
+
+if (import.meta.main) await runCommand(() => main(process.argv.slice(2)));

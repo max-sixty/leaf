@@ -743,7 +743,7 @@ test(
     const film = await serve(leafPage("Cut the film", "<h1>Cut the film</h1>"), {
       lifetime: "persistent",
     });
-    // Fleet's own page fills the window (packages/fleet/scripts/start.py).
+    // Fleet's own page fills the window (packages/fleet/scripts/start.ts).
     const start = FLEET.replace("<html", '<html class="fleet-page"').replace(
       "</head>",
       "<style>main { --lf-full-height: 1; display: flex; flex-direction: column; block-size: 100dvh; padding: 0 }</style></head>",

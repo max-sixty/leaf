@@ -6,13 +6,17 @@
    page's or shares loopback (`localhost`, `127.0.0.1`, `[::1]`). Never sends with `"*"`.
 
    The bridge carries only what can't reach the host another way: Escape returning focus
-   (`return`) and focused-slice control (`focus`) for switching decisions or toggling
-   full-page view without reloading the frame. */
+   (`return`), focused-slice control (`focus`) for switching decisions or toggling
+   full-page view without reloading the frame, and whether the host shows the frame
+   (`shown`), which a frame can't tell from inside (base/frame-visibility.js). A page
+   its host keeps loaded out of sight wears `data-lf-unshown` on its root, where the
+   sheen stops (styles/components/surfaces.css). */
 import { createStateAtom,               } from "./state-atom.js";
 import { inSample } from "./sample-port.js";
 
 /** The names a machine has for itself. */
 export const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 
 
 
@@ -36,6 +40,7 @@ function isParentEmbedMessage(data         )                             {
   const record = data                           ;
   if (record.type !== "leaf-embed") return false;
   if (record.kind === "hello") return true;
+  if (record.kind === "shown") return typeof record.shown === "boolean";
   if (record.kind === "focus") {
     return (
       (record.target === null || typeof record.target === "string") &&
@@ -71,6 +76,10 @@ if (!inSample) {
       return;
     }
     if (embedParentOrigin() !== trusted) return;
+    if (event.data.kind === "shown") {
+      document.documentElement.toggleAttribute("data-lf-unshown", !event.data.shown);
+      return;
+    }
     parentFocus.set({ ...event.data });
   });
 }

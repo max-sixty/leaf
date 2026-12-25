@@ -8,8 +8,9 @@
  *   `contentWindow` matching its recorded origin, reporting `onReturn`.
  * - Reloads an existing frame when its origin changes (such as a server restart on a new
  *   port), and otherwise posts a changed `focus` to the page it holds.
- * - Marks active vs inactive frames (`data-lf-active`, `inert`, `aria-hidden`) and bounds
- *   warm frames at `MAX_WARM_FRAMES` via LRU eviction.
+ * - Marks active vs inactive frames (`data-lf-active`, `inert`, `aria-hidden`), tells each
+ *   page whether it is the one shown (`shown`), and bounds warm frames at
+ *   `MAX_WARM_FRAMES` via LRU eviction.
  * - Provides `postFocus` for `{ type: "leaf-embed", kind: "focus", ... }` directives,
  *   each frame keeping its latest (`focus`) and hearing it as it loads, and
  *   Firefox-safe `focusActive` (deferring into a macrotask when a `keydown` task blocks
@@ -34,6 +35,8 @@ export type PooledFrame = {
   url: string;
   origin: string | null;
   loaded: boolean;
+  /** Whether its loaded page was last told it is shown. */
+  shown: boolean | null;
   lastUsed: number;
   evictFirst: boolean;
   /** The latest directive for the page, `land` standing until the page has heard it. */
@@ -107,6 +110,7 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
         url: spec.url,
         origin: nextOrigin,
         loaded: false,
+        shown: null,
         lastUsed: useTick,
         evictFirst: spec.evictFirst ?? false,
         focus,
@@ -121,6 +125,8 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
               created.origin,
             );
           }
+          created.shown = null;
+          sendShown(created);
           onLoad?.(created);
           sendFocus(created);
         },
@@ -165,6 +171,7 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
       keeps(item.iframe, "data-lf-active", isActive ? "1" : null);
       keeps(item.iframe, "inert", isActive ? null : "");
       keeps(item.iframe, "aria-hidden", isActive ? null : "true");
+      sendShown(item);
     }
 
     if (entries.size > MAX_WARM_FRAMES) {
@@ -184,6 +191,16 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
         entries.delete(victim[0]);
       }
     }
+  };
+
+  const sendShown = (entry: PooledFrame) => {
+    const shown = entry.key === activeKey;
+    if (entry.shown === shown || !entry.loaded || !entry.origin) return;
+    entry.shown = shown;
+    entry.iframe.contentWindow?.postMessage(
+      { type: "leaf-embed", kind: "shown", shown },
+      entry.origin,
+    );
   };
 
   const sendFocus = (entry: PooledFrame) => {

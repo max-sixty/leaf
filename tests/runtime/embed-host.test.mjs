@@ -120,6 +120,30 @@ test("embedParentOrigin and notifyParent require a trusted hello handshake and r
   }
 });
 
+test("a page wears whether its connected host shows it", (t) => {
+  const parent = { postMessage() {} };
+  const origin = "https://leaf.test:4000";
+  mockEmbed(t, {
+    url: "https://leaf.test:4001/page",
+    parent,
+    ancestorOrigins: [origin],
+  });
+  const root = document.documentElement;
+  const say = (shown, from = origin) =>
+    sendHello({
+      origin: from,
+      source: parent,
+      data: { type: "leaf-embed", kind: "shown", shown },
+    });
+  sendHello({ origin, source: parent });
+  say(false, "https://evil.example");
+  assert.equal(root.hasAttribute("data-lf-unshown"), false);
+  say(false);
+  assert.equal(root.hasAttribute("data-lf-unshown"), true);
+  say(true);
+  assert.equal(root.hasAttribute("data-lf-unshown"), false);
+});
+
 test("PageKeys binds floor Escape to navigation.return only after parent hello", async (t) => {
   const posted = [];
   const fakeParent = {

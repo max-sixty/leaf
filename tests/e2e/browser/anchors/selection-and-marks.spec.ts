@@ -863,6 +863,50 @@ test("the comment button stands on no control", async ({ page, serve }) => {
   expect(await page.evaluate(() => getSelection()!.isCollapsed)).toBe(true);
 });
 
+test("Escape closes the comment box while its other responses are still fading", async ({
+  page,
+  serve,
+}) => {
+  await page.addInitScript(() => {
+    const native = requestAnimationFrame.bind(window);
+    let held: FrameRequestCallback[] | null = null;
+    window.requestAnimationFrame = (step) => (held ? -held.push(step) : native(step));
+    addEventListener("test:hold-frames", () => (held = []));
+    addEventListener("test:release-frames", () => {
+      const steps = held ?? [];
+      held = null;
+      for (const step of steps) native(step);
+    });
+  });
+  const frames = (act: "hold" | "release") =>
+    page.evaluate((name) => dispatchEvent(new Event(name)), `test:${act}-frames`);
+  await openPage(page, (await serve(SUGGESTION_PAGE)).url);
+  const words = (await page.locator("#replace").boundingBox())!;
+  const box = page.locator(".lf-anchored-comment-box-draft");
+  const options = page.locator(".lf-response-options");
+  for (const close of ["Escape", "press"]) {
+    await select(
+      page,
+      [words.x + 4, words.y + 6],
+      [words.x + words.width - 8, words.y + words.height - 6],
+      16,
+    );
+    await expect(box).toBeVisible();
+    await page.keyboard.press("e");
+    await expect(options).toHaveAttribute("data-open", "");
+    await rendered(page);
+    await frames("hold");
+    if (close === "Escape") await page.keyboard.press("Escape");
+    else await page.locator(".lf-response-control").click();
+    await expect(options).toHaveAttribute("data-closed", "");
+    await page.keyboard.press("Escape");
+    await frames("release");
+    await rendered(page);
+    await expect(options).toHaveCount(0);
+    await expect(box).toHaveCount(0);
+  }
+});
+
 test("floating comment box keeps one compact face, retains passage on focus, and yields to go-to decision", async ({
   page,
   serve,

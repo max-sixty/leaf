@@ -3913,10 +3913,12 @@ def write(box, text):
     composition has ended, where no watch can tie it to the input. So in Firefox the
     words the box holds go first, by Delete, and the new words go into the empty box as
     one input: two edits, each saved as a draft of its own.
+    Nobody types before the frame that shows them the box focused, so one passes first.
     Read the words back with `to_have_js_property("value", ...)`."""
     expect(box).to_be_visible()
     box.focus()
     box.evaluate("box => box.select()")
+    one_frame(box.page)
     keyed = not text or box.page.context.browser.browser_type.name == "firefox"
     if keyed and box.evaluate("box => box.value"):
         box.page.keyboard.press("Delete")

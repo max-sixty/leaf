@@ -53,7 +53,7 @@ import {
   type PageSourceError,
   makeLivePageSource,
 } from "../../server/serving/page-source";
-import { PageRoutesLayer } from "../../server/serving/routes";
+import { PageRoutesLayer, exactRouter } from "../../server/serving/routes";
 import { ServingRuntime } from "../../server/serving/runtime";
 import { type SampleRegistry, makeSampleRegistry } from "../../server/serving/samples";
 import {
@@ -250,7 +250,7 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (optio
   const agentHarness = Option.getOrNull(
     yield* Effect.serviceOption(WebsiteCodexHarness),
   );
-  const routerEffect = yield* HttpRouter.toHttpEffect(
+  const routerEffect = yield* exactRouter(
     Layer.mergeAll(PageRoutesLayer, makeAgentRoutesLayer(agentHarness)),
   );
   const shutdownSignal = yield* Deferred.make<void>();
@@ -312,7 +312,7 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (optio
       deliveryAddress(pageRoot, `${pageEntry.assets}/revisions/${name}`),
     );
     if (resource === undefined) return null;
-    return resourceResponse(resource, {
+    return yield* resourceResponse(resource, {
       "Leaf-Layer": artifact.layerIdentity,
       "Cache-Control": "public, max-age=31536000, immutable",
       "Access-Control-Allow-Origin": "*",
@@ -392,11 +392,7 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (optio
     const housekeeping =
       params.isReleasedAsset ||
       isHousekeepingRoute(params.method, params.decodedInside);
-    if (
-      params.holder !== undefined &&
-      !params.isSample &&
-      !(housekeeping && out.status < 400)
-    ) {
+    if (params.holder !== undefined && !(housekeeping && out.status < 400)) {
       yield* appendObservations(params.holder.pageDir, [
         {
           source: "server",

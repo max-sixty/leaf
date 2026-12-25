@@ -37,7 +37,7 @@ import { StateHome } from "../storage/state-home";
 import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
-import { Delivery } from "./delivery";
+import { Delivery, type DeliveryInfraError } from "./delivery";
 import { lineLook, lineStep } from "./forks";
 import { Harnesses } from "./harnesses/index";
 import { type EnvironmentHarnessName, type HookPayload } from "./harnesses/types";
@@ -85,12 +85,12 @@ export interface HooksService {
       readonly unclaimed?: boolean | undefined;
       readonly emit?: ((line: string) => Effect.Effect<void>) | undefined;
     },
-  ) => Effect.Effect<void>;
+  ) => Effect.Effect<void, DeliveryInfraError>;
   readonly cmdWatch: (
     harnessName: EnvironmentHarnessName,
     payload: HookPayload,
     options?: { readonly maxPasses?: number | undefined },
-  ) => Effect.Effect<string | null>;
+  ) => Effect.Effect<string | null, DeliveryInfraError>;
   readonly cmdPages: (
     payload: HookPayload,
     harnessName?: EnvironmentHarnessName,
@@ -106,7 +106,7 @@ export interface HooksService {
     harnessName: EnvironmentHarnessName,
     payload: HookPayload,
     options?: DispatchHookOptions,
-  ) => Effect.Effect<void, ExitStatusError>;
+  ) => Effect.Effect<void, ExitStatusError | DeliveryInfraError>;
 }
 
 export class Hooks extends Context.Service<Hooks, HooksService>()(
@@ -269,9 +269,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               const cwd = typeof payload["cwd"] === "string" ? payload["cwd"] : null;
               unserved = yield* reconnect.serveAgain(hooked, startedMs, cwd);
             }
-            expected = yield* sessions
-              .promptTurn(sid, turnId)
-              .pipe(Effect.orElseSucceed(() => null));
+            expected = yield* sessions.promptTurn(sid, turnId);
             if (expected === null || event === "TurnStart") return;
           }
 
@@ -333,13 +331,11 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               typeof payload["ended_at"] === "number"
                 ? DateTime.makeUnsafe(payload["ended_at"] * 1000)
                 : undefined;
-            yield* sessions
-              .closeTurn(sid, {
-                turnId,
-                expected: expected ?? undefined,
-                endedAt,
-              })
-              .pipe(Effect.ignore);
+            yield* sessions.closeTurn(sid, {
+              turnId,
+              expected: expected ?? undefined,
+              endedAt,
+            });
             return;
           }
 
@@ -359,9 +355,10 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const closes = event === "Stop" && !spec.stopContinues;
           if (closes || (unserved.length === 0 && held.length === 0)) {
             if (event === "Stop") {
-              yield* sessions
-                .closeTurn(sid, { turnId, expected: expected ?? undefined })
-                .pipe(Effect.ignore);
+              yield* sessions.closeTurn(sid, {
+                turnId,
+                expected: expected ?? undefined,
+              });
             }
             return;
           }
@@ -379,9 +376,10 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             { startedMs, unserved, emit },
           );
           if (ended) {
-            yield* sessions
-              .closeTurn(sid, { turnId, expected: expected ?? undefined })
-              .pipe(Effect.ignore);
+            yield* sessions.closeTurn(sid, {
+              turnId,
+              expected: expected ?? undefined,
+            });
             const watchesBetween = yield* harnesses.watchesBetweenTurns(hooked);
             const wakes = yield* harnesses.inputWakes(hooked);
             if (!watchesBetween && wakes) {

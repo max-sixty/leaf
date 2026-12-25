@@ -12,7 +12,8 @@ import {
   type Scope,
 } from "effect";
 import { actingOn } from "../platform/command-result";
-import { fsyncDirectories, homeDir } from "../platform/fs-ops";
+import { FileLockError } from "../platform/file-lock";
+import { errorCode, fsyncDirectories, homeDir } from "../platform/fs-ops";
 import { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 
@@ -174,8 +175,10 @@ export const launcher = Effect.fn("files.launcher")(function* (): Effect.fn.Retu
 });
 
 export const isAbsentError = (err: unknown): boolean =>
-  PlatformError.isPlatformError(err) &&
-  (err.reason._tag === "NotFound" || err.reason._tag === "BadResource");
+  (PlatformError.isPlatformError(err) &&
+    (err.reason._tag === "NotFound" || err.reason._tag === "BadResource")) ||
+  (err instanceof FileLockError &&
+    ["ENOENT", "ENOTDIR"].includes(errorCode(err.cause) ?? ""));
 
 export const isWithinDir = (target: string, dir: string): boolean =>
   target === dir || target.startsWith(`${dir}/`);
@@ -359,6 +362,24 @@ export const strayLink = Effect.fn("files.strayLink")(function* (
   return undefined;
 });
 
+/** Refuse a page directory holding a `strayLink`. */
+export const refuseStrayLink = Effect.fn("files.refuseStrayLink")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  void,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const link = yield* strayLink(pageDir);
+  if (link !== undefined) {
+    return yield* new RefusedError({
+      reason:
+        `${link} is a symbolic link, and Leaf keeps the page's own files there;` +
+        " put what it leads to in its place, or remove it",
+    });
+  }
+});
+
 export const expandHome = (rawPath: string, pathService: Path.Path): string => {
   if (rawPath === "~") return homeDir();
   if (rawPath.startsWith("~/")) return pathService.join(homeDir(), rawPath.slice(2));
@@ -401,9 +422,22 @@ export const startLog = Effect.fn("files.startLog")(function* (
 });
 
 /**
- * Resolve a CLI `PAGE` argument (`PAGE` directory or `PAGE/index.html`) to its
- * canonical page directory, refusing stray Leaf-owned symlinks and uninitialized
- * or missing pages.
+ * The canonical directory a CLI `PAGE` argument spells, by its own path or by its
+ * `index.html`'s, whether or not it holds a page yet.
+ */
+export const pagePath = Effect.fn("files.pagePath")(function* (dirArg: string) {
+  const pathService = yield* Path.Path;
+  const expanded = expandHome(dirArg, pathService);
+  return yield* canonicalPath(
+    pathService.basename(expanded) === "index.html"
+      ? pathService.dirname(expanded)
+      : expanded,
+  );
+});
+
+/**
+ * Resolve a CLI `PAGE` argument to its `pagePath`, refusing stray Leaf-owned
+ * symlinks and uninitialized or missing pages.
  */
 export const resolvePageDir = Effect.fn("files.resolvePageDir")(function* (
   dirArg: string,
@@ -413,21 +447,9 @@ export const resolvePageDir = Effect.fn("files.resolvePageDir")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
-  const expanded = expandHome(dirArg, pathService);
-  const candidate =
-    pathService.basename(expanded) === "index.html"
-      ? pathService.dirname(expanded)
-      : expanded;
-  const pageDir = yield* canonicalPath(candidate);
+  const pageDir = yield* pagePath(dirArg);
 
-  const link = yield* strayLink(pageDir);
-  if (link !== undefined) {
-    return yield* new RefusedError({
-      reason:
-        `${link} is a symbolic link, and Leaf keeps the page's own files there;` +
-        " put what it leads to in its place, or remove it",
-    });
-  }
+  yield* refuseStrayLink(pageDir);
 
   const logStat = yield* statIfExists(pathService.join(pageDir, EVENTS_FILE));
   if (logStat?.type !== "File") {

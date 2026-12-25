@@ -44,9 +44,9 @@ where a package answers with the browser's own call instead.
 
 | Question                                                                                                   | Owner                                                                                  |
 | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| What is focused, inside open shadow trees or through a held label press                                    | `dom/focus.js` `focused`, `focused(tree)` (_lint_)                                     |
+| What is focused, inside open shadow trees or while a press is under way                                    | `dom/focus.js` `focused`, `focused(tree)` (_lint_)                                     |
 | Whether a field of a `type` and `autocomplete` holds a secret, such as a password or a card number         | `lib/secret-field.js` `holdsSecret`                                                    |
-| Whether keyboard input currently reaches this document (focused, and not inside a child frame)             | `dom/focus-targets.js` `documentHoldsKeys`, `onDocumentKeyboardFocus`                  |
+| Whether keyboard input currently reaches this document (focused, and not inside a child frame)             | `dom/focus.js` `documentHoldsKeys`, `documentHoldsKeysAtom`                            |
 | Whether a person has the page on screen, and whether they are reading it                                   | `transport/person-reading.js` `personSeesPage`, `personIsReading`                      |
 | Whether a visible `<lf-leaf-icon>` seats the floating panel                                                | `panel/leaf-icon.js` `PanelSeat`, `panelAnchoredAtom`, `drawnPanelLeaf`                |
 | Whether the user is inside a scope, across shadow trees and slots                                          | `dom/focus.js` `currentLocationIn` (_lint_)                                            |
@@ -113,7 +113,7 @@ where a package answers with the browser's own call instead.
 | Whether a box is stuck, and the band sticky headers cover                                                  | `dom/geometry.js` `stuckBox`, `visibleBand`                                            |
 | How far a scroll of a box carries a node, which a sticky box around it rides only to its line              | `dom/geometry.js` `carried`                                                            |
 | Whether a box is a scroll container                                                                        | `dom/geometry.js` `scrollContainer`                                                    |
-| Whether the user can scroll a box, and which overflow lets them                                            | `lib/scroll-range.js` `userScrolls`, `userScrollport`                                  |
+| Whether the user can scroll a box, and which overflow lets them                                            | `lib/scroll-range.js` `userScrolls`, `userScrollsDown`, `userScrollport`               |
 | The innermost box scrolling a node vertically, past out-of-flow escapes                                    | `dom/geometry.js` `verticalScroller`                                                   |
 | The box an input scrolls, along the chain native scrolling follows                                         | `readings/scroll-containers.js` `inputScroller`, `scrollChainOf`                       |
 | Which axes a box clips                                                                                     | `lib/rect.js` `clippingAxes`                                                           |

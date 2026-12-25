@@ -441,7 +441,8 @@ the current one, with `step` raised at each landing.
 From `/runtime/threads.js`: `ThreadCards(h, { key, props: { datum } })` draws a row's
 threads beside it rather than in the margin, once per row, where `datum` is the key you
 gave `datumMarks`. `ThreadMark` draws the button that starts and opens a thread.
-`ComposeThread.make({ datum })` opens the comment box. From `effect-widget.js`,
+`ComposeThread.make({ datum })` opens the comment box on that row, or on the part with that
+id of a drawing that declares its parts in `visual`. From `effect-widget.js`,
 `.onMount(Contribute({ margin }))` puts an entry in the margin. A drawing whose parts
 take comments declares them in `visual` (`picture-parts.md`). `ThreadCards` folds
 resolved threads under one line, which you style by `.lf-resolved-threads` and

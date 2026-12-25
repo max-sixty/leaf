@@ -372,6 +372,36 @@ test("a visual surface narrows paint without narrowing interaction", async ({
   );
 });
 
+test("a widget's Comment button opens the box on a part of its drawing", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage("plan", '<h1 id="t">Plan</h1><lf-picked-part id="plan"></lf-picked-part>'),
+    {
+      files: widgetFiles(
+        "lf-picked-part",
+        {
+          description: "A drawing with a Comment button of its own.",
+          attributes: { required: ["id"] },
+          content: "empty",
+          visual: { prefixes: ["thing:"] },
+          example: '<lf-picked-part id="plan"></lf-picked-part>',
+        },
+        "picked-part.js",
+      ),
+    },
+  );
+  await openPage(page, served.url);
+  await page.getByRole("button", { name: "Comment on the sofa" }).click();
+  await openCompactComment(page, "Could it stand by the window?");
+  await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
+  expect((await lastComment(served)).anchor).toEqual({
+    element: "plan",
+    part: "thing:sofa",
+  });
+});
+
 test("a visual's HTML surface uses one box for aim and mark", async ({
   page,
   serve,

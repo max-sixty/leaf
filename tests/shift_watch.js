@@ -2994,6 +2994,10 @@ export function watchShifts({
             if (
               paintAt(control, at)?.control &&
               ancestryAt(control, at).includes(region) &&
+              !(
+                modes.includes("controls") &&
+                around.some((step) => !readIn(step, control))
+              ) &&
               !stationary(control)
             )
               return false;

@@ -899,6 +899,32 @@ test("runtime text and controls reflow regions confine passive motion to their s
   }
 });
 
+test("a text region that turns to controls lets a joining control slide its words, never a standing one", async ({
+  browser,
+}) => {
+  for (const [step, target] of [
+    ["joins", null],
+    ["leaves", null],
+    ["joins beside a standing control", "button#standing"],
+  ] as const) {
+    await stepPage(browser, step, async (page) => {
+      const pip = '<button id="pip" style="width:40px">1</button>';
+      const strip = step === "leaves" ? pip : "";
+      const standing = target ? '<button id="standing">Send</button>' : "";
+      await openDoc(
+        page,
+        `<!doctype html><body class="lf-chrome" style="margin:0;font:12px monospace"><div id="region" data-lf-reflow="${strip ? "controls" : "text"}" style="display:flex;width:360px;height:40px">${strip}<span>No agent</span>${standing}</div></body>`,
+      );
+      await page.evaluate(
+        step === "leaves"
+          ? 'pip.remove();region.dataset.lfReflow="text"'
+          : `region.insertAdjacentHTML("afterbegin", ${JSON.stringify(pip)});region.dataset.lfReflow="controls"`,
+      );
+      if (target) await expectNamedMove(page, target);
+    });
+  }
+});
+
 test("data-lf-widens and data-lf-rises permit only the measured step and transcript rise", async ({
   browser,
 }) => {

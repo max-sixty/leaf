@@ -101,39 +101,56 @@ type HintFace = {
 
 export const HINT_KEYS = [..."asdfghjklqwertyuiopzxcvbnm"];
 
-/** Associate every member with its prefix-free address. Expansion replaces the last
+/** The codes a map already shows as it is read again: the one each member has, and those
+ *  of members that have left the page or been hidden since it was armed (`spent`), which
+ *  stand for no other member, since the user may be about to press one. */
+export type HeldCodes = Readonly<{
+  code: (member: Element) => string | undefined;
+  spent: readonly string[];
+}>;
+
+/** Associate every member with its prefix-free address. One that has a `held` address
+ * keeps it, and the rest take the free ones, shortest first. Expansion replaces the last
  * shortest leaf, so earlier short addresses remain stable as the map grows. */
 export function codedHints<T extends object>(
   members: readonly T[],
+  element: (member: T) => Element,
+  held: HeldCodes,
   alphabet: string = HINT_KEYS.join(""),
 ) {
-  const radix = alphabet.length;
-  let depth = 1;
-  let shallow = radix;
-  let leaves = radix;
-  while (leaves < members.length) {
-    if (shallow === 0) {
-      depth += 1;
-      shallow = leaves;
-    }
-    shallow -= 1;
-    leaves += radix - 1;
+  const keys = [...alphabet];
+  const codes = members.map((member) => {
+    const code = held.code(element(member));
+    return code && [...code].every((key) => keys.includes(key)) ? code : null;
+  });
+  const taken = [...codes.flatMap((code) => code ?? []), ...held.spent];
+  const freeUnder = (prefix: string): string[] =>
+    keys.flatMap((key) => {
+      const code = prefix + key;
+      if (taken.includes(code)) return [];
+      return taken.some((one) => one.startsWith(code)) ? freeUnder(code) : [code];
+    });
+  const free = freeUnder("").sort((a, b) => a.length - b.length);
+  const lastShortest = (from: readonly string[]) =>
+    from.findLast(
+      ({ length }) => length === Math.min(...from.map((one) => one.length)),
+    )!;
+  const unnamed = () => codes.filter((code) => code === null).length;
+  const grown = (code: string) => keys.map((key) => code + key);
+  // With no address free, one that is taken grows, so its own keys now take nothing.
+  if (unnamed() && !free.length) {
+    const grows = lastShortest(taken);
+    if (codes.includes(grows)) codes[codes.indexOf(grows)] = null;
+    free.push(...grown(grows));
   }
-  const code = (value: number, digits: number) => {
-    let address = "";
-    for (let at = 0; at < digits; at += 1) {
-      address = alphabet.charAt(value % radix) + address;
-      value = Math.floor(value / radix);
-    }
-    return address;
-  };
+  while (free.length < unnamed()) {
+    const grows = lastShortest(free);
+    free.splice(free.indexOf(grows), 1, ...grown(grows));
+  }
+  let next = 0;
   return members.map((member, index) => ({
     ...member,
-    code:
-      index < shallow
-        ? code(index, depth)
-        : code(shallow + Math.floor((index - shallow) / radix), depth) +
-          alphabet.charAt((index - shallow) % radix),
+    code: codes[index] ?? free[next++]!,
   }));
 }
 
@@ -443,7 +460,7 @@ const noShortcutWords = (steps: readonly string[]): readonly WordPart[] => [
 ];
 
 export type HintSessionOptions<C extends { code: string }> = {
-  read: () => C[];
+  read: (held: HeldCodes) => C[];
   identity: (candidate: C) => Element;
   kept?: (candidate: C) => boolean;
   layout: (candidates: C[]) => {
@@ -934,7 +951,10 @@ export const hintWalkRows =
    redraws the two chips it moves between and a typed letter those whose codes start
    with it, however many the map holds. The map is read and seated again once a scroll
    settles, on a resize, when the chrome comes to cover other boxes, as a panel view the user
-   opens does, when a member leaves the document, and when the caller invalidates it.
+   opens does, when a member leaves the document, and when the caller invalidates it. A
+   member it still holds keeps its code, and the code of one that left the page or was
+   hidden goes to no other (`HeldCodes`), so a new version never changes what a key the
+   user has read takes.
    Between readings a chip rides its target by its anchor (chip-seats.js), so a
    page that moves under the map, as a revision or an opening disclosure does, moves
    the chips with what they name and changes no letter the user has read. Rejected:
@@ -966,6 +986,8 @@ export function createHintSession<C extends { code: string }>(
   const { id } = state.walk;
   let armed = false;
   let candidates: C[] = [];
+  // The codes of members that have gone since the map was armed (`HeldCodes`).
+  let spent: string[] = [];
   // Whether the caller has narrowed the map since it was armed (`narrow`).
   let narrowed = false;
   // The walk's commands (`hintWalkRows`).
@@ -1011,6 +1033,11 @@ export function createHintSession<C extends { code: string }>(
 
   const hinted = () =>
     mapped.peek().filter(({ code }) => code.startsWith(typed.peek()));
+  const readScene = () => {
+    const codes = new Map(candidates.map((one) => [identity(one), one.code]));
+    for (const [member, code] of codes) if (!member.checkVisibility()) spent.push(code);
+    return read({ code: (member) => codes.get(member), spent });
+  };
   // Reads a map armed but not yet read, for a key that needs it before the scene arming
   // paints has been drawn (`arm`).
   // The map is read and held as one change, so what it offers (`offered`) never reads
@@ -1019,7 +1046,7 @@ export function createHintSession<C extends { code: string }>(
     if (!unread.peek()) return;
     Atom.batch(() => {
       unread.set(false);
-      hold(read());
+      hold(readScene());
     });
   };
   const enabled = (candidate: C) => [...candidate.code].every(bindingEnabled);
@@ -1036,17 +1063,13 @@ export function createHintSession<C extends { code: string }>(
     return found;
   }
 
-  // Read the scene again, keeping the walk on the target it had heard where the target
-  // keeps its code.
+  // Read the scene again, keeping the walk on the target it had heard.
   function readAgain() {
     const heard = hinted()[walkAt.peek()];
-    hold(read());
+    hold(readScene());
     walkAt.set(
       heard
-        ? hinted().findIndex(
-            (candidate) =>
-              identity(candidate) === identity(heard) && candidate.code === heard.code,
-          )
+        ? hinted().findIndex((candidate) => identity(candidate) === identity(heard))
         : -1,
     );
   }
@@ -1074,6 +1097,7 @@ export function createHintSession<C extends { code: string }>(
     scene.set(NO_SCENE);
     armed = true;
     hold([]);
+    spent = [];
     unread.set(true);
     narrowed = false;
     const drawn: Promise<unknown> = (reading = armingDrawn(
@@ -1119,7 +1143,7 @@ export function createHintSession<C extends { code: string }>(
 
   function take(candidate: C | undefined, say: Say) {
     clearMiss();
-    const current = read();
+    const current = readScene();
     const found =
       candidate && current.find((one) => identity(one) === identity(candidate));
     if (found) {

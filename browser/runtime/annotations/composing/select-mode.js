@@ -70,6 +70,7 @@ import {
   createHintSession,
   HINT_KEYS,
   codedHints,
+
   hintChips,
   hintState,
   hintWalkRows,
@@ -680,9 +681,10 @@ const sameVisibleBox = (a     , b     ) =>
   Math.abs(a.right - b.right) < 0.5 &&
   Math.abs(a.bottom - b.bottom) < 0.5;
 
+const NO_CODES            = { code: () => undefined, spent: [] };
 /** Every target the user can see, as the mode they are in names them, with the box each
  *  shows. */
-export function visibleTargets() {
+export function visibleTargets(held            = NO_CODES) {
   const reading = room();
   const page = pageTargets().filter((target) => !inChrome(hintElement(target)));
   // Every element the test of view reads, before it, so a target out of view is heard
@@ -717,7 +719,7 @@ export function visibleTargets() {
           sameVisibleBox(outer.rect, inner.rect),
       ),
   );
-  return codedHints(unique);
+  return codedHints(unique, hintElement, held);
 }
 
 // A direct slash opens the shared mode in page search, without a target map: search

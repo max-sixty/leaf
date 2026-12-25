@@ -59,15 +59,58 @@ const KEYS = ["a", "s", "d"];
 // The frame's pass, once the work queued for it has run.
 const frame = () => new Promise((resolve) => nextRender(resolve));
 
+// The addresses of `members`, each held to the code `held` says, with those of members
+// that have left the page `spent`.
+const codes = (members, keys, held = {}, spent = []) =>
+  codedHints(
+    members.map((id) => ({ id })),
+    ({ id }) => id,
+    { code: (id) => held[id], spent },
+    keys,
+  ).map(({ id, code }) => `${id} ${code}`);
+
 test("generated addresses retain members and expand the last shortest leaf", () => {
-  const members = Array.from({ length: 5 }, (_, id) => ({ id }));
-  assert.deepEqual(codedHints(members, "ad"), [
-    { id: 0, code: "aa" },
-    { id: 1, code: "ad" },
-    { id: 2, code: "da" },
-    { id: 3, code: "dda" },
-    { id: 4, code: "ddd" },
+  assert.deepEqual(codes(["a", "b", "c", "d", "e"], "ad"), [
+    "a aa",
+    "b ad",
+    "c da",
+    "d dda",
+    "e ddd",
   ]);
+});
+
+test("a member that has an address keeps it, and the rest take what is free", () => {
+  assert.deepEqual(codes(["n", "b", "c"], "asd", { b: "s", c: "d" }), [
+    "n a",
+    "b s",
+    "c d",
+  ]);
+  // The free key grows, and no held one.
+  assert.deepEqual(codes(["n", "o", "b", "c"], "asd", { b: "s", c: "d" }), [
+    "n aa",
+    "o as",
+    "b s",
+    "c d",
+  ]);
+  assert.deepEqual(codes(["n", "b", "c"], "asd", { b: "a", c: "da" }), [
+    "n s",
+    "b a",
+    "c da",
+  ]);
+  // With every key held, the last one begins codes and takes nothing alone.
+  assert.deepEqual(codes(["n", "a", "b", "c"], "asd", { a: "a", b: "s", c: "d" }), [
+    "n da",
+    "a a",
+    "b s",
+    "c ds",
+  ]);
+  // A held code whose key the map no longer uses is dealt again.
+  assert.deepEqual(codes(["a", "b"], "asd", { a: "x", b: "a" }), ["a s", "b a"]);
+});
+
+test("the address of a member that left the page goes to no other", () => {
+  assert.deepEqual(codes(["n", "b"], "asd", { b: "s" }, ["a"]), ["n d", "b s"]);
+  assert.deepEqual(codes(["n", "b"], "asd", {}, ["a", "s", "d"]), ["n da", "b ds"]);
 });
 
 // The keyboard the document's root hosts, which says the key that takes a heard member.
@@ -170,7 +213,7 @@ function hintMap(t, names) {
   let lastRead = [];
   const taken = [];
   const hints = createHintSession(state, {
-    read: () => {
+    read: (held) => {
       reads += 1;
       lastRead = codedHints(
         inView
@@ -180,6 +223,8 @@ function hintMap(t, names) {
             member: link(name),
             rect: link(name).getBoundingClientRect(),
           })),
+        ({ member }) => member,
+        held,
         KEYS.join(""),
       );
       return lastRead;
@@ -253,6 +298,8 @@ function hintMap(t, names) {
     taken,
     links,
     show: (names) => (inView = names),
+    // Takes a link off the page, as a new version does.
+    leave: (name) => links.get(name).remove(),
     // Covers links with the chrome, as the panel growing over them does.
     cover: (names) => {
       covered = new Set(names);
@@ -511,22 +558,8 @@ test("a target that left the scene is not taken by its stale code", async (t) =>
   assert.deepEqual(map.reading(), [
     ["one", "a"],
     ["two", "s"],
-    ["four", "d"],
+    ["four", "ds"],
   ]);
-});
-
-test("a whole map is read again when a member leaves the document", async (t) => {
-  const map = hintMap(t, ["one", "two", "three"]);
-  await map.session.arm();
-  await map.paint();
-  map.links.get("two").remove();
-  map.show(["one", "three"]);
-  await map.paint();
-  assert.deepEqual(map.shown(), ["a", "s"]);
-  assert.deepEqual(
-    map.reading().map(([name]) => name),
-    ["one", "three"],
-  );
 });
 
 test("a scroll holds the map as read, and its end reads the scene again", async (t) => {
@@ -600,7 +633,7 @@ test("a map armed while the page is in flight shows nothing until the scroll set
   map.show(["two", "three"]);
   scrollEnds();
   await map.paint();
-  assert.deepEqual(map.shown(), ["a", "s"]);
+  assert.deepEqual(map.shown(), ["s", "a"]);
   assert.deepEqual(
     map.reading().map(([name]) => name),
     ["two", "three"],
@@ -803,6 +836,37 @@ test("a page that moves under the map keeps every letter and the walk", async (t
   assert.equal(map.current(), "s");
   map.tab();
   assert.equal(await map.heard(), "Hint d: Link, three. Enter go there");
+});
+
+// A new version can take a control away under an armed map, and bring another. The key
+// the user has just read takes what it was drawn beside or nothing.
+test("a member that goes leaves its key to no other, however often the map is read", async (t) => {
+  const map = hintMap(t, ["one", "two", "three"]);
+  await map.session.arm();
+  map.tab();
+  map.tab();
+  await map.paint();
+  map.show(["new", "two", "three"]);
+  map.leave("one");
+  await map.paint();
+  const letters = [
+    ["new", "aa"],
+    ["two", "s"],
+    ["three", "d"],
+  ];
+  assert.deepEqual(map.reading(), letters);
+  assert.equal(map.current(), "s");
+  window.dispatchEvent(new Event("resize"));
+  await map.paint();
+  assert.deepEqual(map.reading(), letters);
+
+  // Armed again, the letters are dealt afresh.
+  await map.session.arm();
+  await map.paint();
+  assert.deepEqual(
+    map.reading().map(([, code]) => code),
+    ["a", "s", "d"],
+  );
 });
 
 test("a walk redraws the chips it moves between and reads no target's box", async (t) => {

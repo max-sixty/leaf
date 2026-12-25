@@ -452,6 +452,7 @@ async function openPanelThreadByTap(page: Page, root: string): Promise<Locator> 
 
 test("a rewrite of a comment just sent is the reply box", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
+  await page.addInitScript(MARGIN_EDITOR_ROOTS);
   await openPage(page, served.url);
   await resized(page, 1200, 900);
   await page.locator("#p1").click({ modifiers: ["Alt"] });
@@ -653,6 +654,7 @@ for (const surface of ["panel", "seat", "card", "feed"] as const) {
       browser,
       serve,
       surface,
+      { initScript: MARGIN_EDITOR_ROOTS },
     );
     const row = await replyRow(page, thread);
     const reply = row.locator("leaf-text").first();
@@ -2056,6 +2058,7 @@ test("a card at the window's foot grows back to how it stood", async ({
     p40: appendComment(served, long, { anchor: { element: "p40" } }),
   };
 
+  await page.addInitScript(MARGIN_EDITOR_ROOTS);
   await openPage(page, served.url);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await resized(page, 1512, 860);
@@ -2477,6 +2480,11 @@ for (const keyboard of ["shortens the window", "covers the page"])
         viewport: { width: 390, height: 714 },
       });
       await openPage(page, served.url);
+      // As on a phone whose pixels aren't a whole number to a CSS pixel.
+      if (keyboard === "shortens the window")
+        await page.addStyleTag({
+          content: ".lf-floating-panel { width: 351.43px !important }",
+        });
       const thread = await openPanelThread(page, root);
       const message = thread.locator(`.lf-msg[data-lf-message="${mine}"]`);
       await message.evaluate((node) => node.scrollIntoView({ block: "start" }));

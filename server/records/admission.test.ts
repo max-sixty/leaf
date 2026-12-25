@@ -677,6 +677,77 @@ describe("Event admission refusal classes & enrichment", () => {
     );
   });
 
+  test("unread-action: only over another's later action on the same thing", () => {
+    const view = makeView();
+    const act = (widget: string, verb: string, detail: object, more: object = {}) => ({
+      kind: "action",
+      author: "user",
+      revision: 1,
+      widget,
+      verb,
+      detail,
+      ...more,
+    });
+    const logged = (result: ReturnType<typeof admit>) => {
+      if (Result.isFailure(result)) throw new Error(result.failure.message);
+      return result.success;
+    };
+    // An attempt is its browser's id and then the gesture's own.
+    const by = (browser: string, gesture: string) => ({
+      attempt: browser.repeat(32) + gesture.repeat(32),
+    });
+    const edit = (value: string, more: object) =>
+      act("draft1", "edit", { value }, more);
+    const laptop = logged(admit(view, [], edit("Laptop", by("a", "1"))));
+    const log = [laptop];
+    expectRefused(
+      admit(view, log, edit("Phone", { ...by("b", "1"), through_seq: 0 })),
+      "unread-action",
+    );
+    // Read, sent by any tab of this browser, by one that keeps no id, or from a writer
+    // that says nothing of its reading.
+    for (const more of [
+      { ...by("b", "1"), through_seq: 1 },
+      { ...by("a", "2"), through_seq: 0 },
+      { attempt: "3".repeat(32), through_seq: 0 },
+      by("b", "1"),
+    ])
+      expect(logged(admit(view, log, edit("Phone", more)))).not.toHaveProperty(
+        "through_seq",
+      );
+    // One whose browser keeps no id is still another browser's.
+    const nameless = [
+      logged(admit(view, [], edit("Laptop", { attempt: "3".repeat(32) }))),
+    ];
+    expectRefused(
+      admit(view, nameless, edit("Phone", { ...by("b", "1"), through_seq: 0 })),
+      "unread-action",
+    );
+    // An action no browser sent refuses nobody.
+    const unsigned = [logged(admit(view, [], edit("Script", {})))];
+    logged(admit(view, unsigned, edit("Phone", { ...by("b", "1"), through_seq: 0 })));
+    // Sent again, the action the log holds is the answer, whatever came after it.
+    const again = matchingAttempt(
+      log,
+      edit("Laptop", { ...by("a", "1"), through_seq: 0 }),
+    );
+    expect(Result.getOrThrow(again)?.id).toBe(laptop.id);
+
+    // Each card is a thing of its own.
+    const move = (unit: string, more: object = {}) =>
+      act("board1", "move", { unit, value: "col-b", rank: "zi" }, more);
+    const moved = [logged(admit(view, [], move("card-1", by("a", "1"))))];
+    const phone = { ...by("b", "1"), through_seq: 0 };
+    logged(admit(view, moved, move("card-2", phone)));
+    expectRefused(admit(view, moved, move("card-1", phone)), "unread-action");
+
+    // A form's unsent settings go in as they always have.
+    const tune = (value: number, more: object) =>
+      act("slider1", "tune", { value }, more);
+    const tuned = [logged(admit(view, [], tune(7, by("a", "1"))))];
+    logged(admit(view, tuned, tune(3, phone)));
+  });
+
   test("anchors: datum-unbound-source, datum-unsupplied-source, datum-undrawn-source, hold-target, part-with-passage, undeclared-part", () => {
     const view = makeView();
     expectRefused(

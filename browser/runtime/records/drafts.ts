@@ -145,7 +145,7 @@ import { executeHttp } from "../transport/http.js";
 import { getService } from "../base/document-context.js";
 import { Notifications } from "../transport/notifications.js";
 import { afterPresentation } from "../readings/presentation.js";
-import { pageEntry, unsentStore } from "../state/storage.js";
+import { newAttempt, pageEntry, unsentStore } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
 import { sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
@@ -1196,7 +1196,7 @@ const createDraftRecord = (
   const previous = rawDraftRecord(ctx);
   const heldAttempt = held === previous?.held ? previous?.heldAttempt : undefined;
   return {
-    attempt: randomId(),
+    attempt: newAttempt(),
     text,
     ...(payload === undefined ? {} : { payload }),
     ...(held ? { held, heldAttempt: heldAttempt ?? randomId() } : {}),

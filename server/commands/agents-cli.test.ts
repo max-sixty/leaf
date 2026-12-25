@@ -1054,7 +1054,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       for (const args of [["wait"], ["wait", page]]) {
         const ended = yield* runMainCli(args, { env });
         assert.strictEqual(ended.exitCode, 1, ended.stdout);
-        assert.include(ended.stderr, deliveries);
+        assert.include(JSON.parse(ended.stdout).error, deliveries);
       }
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

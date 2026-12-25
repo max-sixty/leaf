@@ -24,6 +24,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { readExample } from "../anchors/helpers.ts";
 import { panelSays } from "../drafts/helpers.ts";
 import { expectNear } from "../margin/helpers.ts";
 import { boxOf } from "./helpers.ts";
@@ -2487,6 +2488,45 @@ test(
     for (const [name, axis] of Object.entries(axes)) {
       expect(axis.shared, name).toBeGreaterThanOrEqual(1);
       expect(axis.minGap!, name).toBeGreaterThan(0);
+    }
+  },
+);
+
+test(
+  "alert-review charts keep hour ticks clear of each other under zoom",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const example = readExample("alert-review");
+    const served = await serve(example.html, {
+      packages: example.packages,
+      reading: example.packages.includes("reading"),
+    });
+
+    await page.setViewportSize({ width: 274, height: 538 });
+    await openPage(page, served.url);
+    await expect(page.locator("#ar-canary-hours svg[role=img]")).toBeVisible();
+    const ticks = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          '#ar-canary-hours svg[role=img] [data-lf-plot="x-axis tick label"] text',
+        ),
+      ]
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            text: (el.textContent ?? "").trim(),
+            left: r.left,
+            right: r.right,
+          };
+        })
+        .sort((a, b) => a.left - b.left),
+    );
+    expect(ticks.length).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i + 1 < ticks.length; i += 1) {
+      expect(
+        ticks[i]!.right,
+        `${ticks[i]!.text} overlaps ${ticks[i + 1]!.text}`,
+      ).toBeLessThan(ticks[i + 1]!.left);
     }
   },
 );

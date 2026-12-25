@@ -12,8 +12,10 @@ import {
 } from "playwright/test";
 import {
   openPanelThread,
+  PANEL_THREAD,
   storedDrafts,
   textField,
+  threadRow,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -62,6 +64,7 @@ import {
   exampleMediaBytes,
   expectClose,
   LANDING_WORDS,
+  marginCard,
   markerFor,
   PANEL_NEWS,
   PANEL_REPLY,
@@ -1190,6 +1193,126 @@ test("a rewrite under a finger keeps its message head", async ({ browser, serve 
     expect(mid).toBeLessThanOrEqual(now.y + now.height + 1);
   }
 });
+
+for (const opened of ["", " begun as its thread opened"])
+  test(
+    `a press on Save finds a rewrite${opened} where it was as an answer waits below`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(PANEL_PAGE);
+      const mine = appendComment(served, "Fit the north bracket.");
+      await openPage(page, served.url);
+      const thread = page.locator(`${PANEL_THREAD}[data-lf-thread="${mine}"]`);
+      const message = thread.locator(`.lf-msg[data-lf-event="${mine}"]`);
+      const edit = message.locator(".lf-msg-edit");
+      const card = page.locator(".lf-fp-card");
+      if (opened) {
+        const row = await threadRow(page, mine);
+        await panelSettled(page, true, "threads");
+        await page.evaluate(() =>
+          document.documentElement.style.setProperty("--lf-motion-box-resize", "2s"),
+        );
+        const begun = card.evaluate(
+          (box, selector) =>
+            new Promise<void>((begin) => {
+              const watch = () => {
+                const button = box.querySelector<HTMLElement>(selector);
+                if (!button || !box.getAnimations().length)
+                  return requestAnimationFrame(watch);
+                button.click();
+                begin();
+              };
+              watch();
+            }),
+          `.lf-msg[data-lf-event="${mine}"] .lf-msg-edit`,
+        );
+        await row.click();
+        await begun;
+      } else {
+        await openPanelThread(page, mine);
+        await edit.click();
+      }
+      await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+      await panelSettled(page, true, "thread");
+      await page.keyboard.type(" And the south one.");
+      await rendered(page);
+      const height = async () => (await thread.boundingBox())!.height;
+      const held = await height();
+      served.appendEvent({
+        kind: "reply",
+        author: "agent",
+        agent: "Indexer",
+        session: "worker-1",
+        parent: mine,
+        responds: mine,
+        revision: 1,
+        text: "Both brackets are fitted.\n\nThe bolts are in too.",
+      });
+      await expect(thread.getByText("The bolts are in too.")).toBeAttached();
+      await rendered(page);
+      expectClose(await height(), held, 0.5);
+      const words = message.locator(".lf-msg-editor leaf-text");
+      const covered = await words.evaluate((field) => {
+        const { left, right, bottom } = field.getBoundingClientRect();
+        const over = document.elementFromPoint((left + right) / 2, bottom - 2);
+        return !field.contains(over);
+      });
+      expect(covered, "New reply stands over the words").toBe(false);
+
+      const save = message.getByRole("button", { name: "Save", exact: true });
+      const box = (await save.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await rendered(page);
+      expectClose((await save.boundingBox())!.y, box.y, 0.5);
+      await sending(page, "the rewrite", () => page.mouse.up());
+      await expect(message.locator(".lf-msg-text")).toHaveText(
+        "Fit the north bracket. And the south one.",
+      );
+      await expect.poll(height).toBeGreaterThan(held + 20);
+    },
+  );
+
+test(
+  "a press on Resolve finds it where it was as an answer waits in a margin card",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(THREAD_DIFF_PAGE);
+    const mine = appendComment(served, "Short comment.", {
+      anchor: { element: "cd-lede", quote: "south pair" },
+    });
+    await openPage(page, served.url);
+    await markerFor(page, "cd-lede").click();
+    const thread = marginCard(page, mine);
+    await thread.locator(".lf-thread-reply leaf-text").click();
+    await page.keyboard.type("Is the south pair next?");
+    served.appendEvent({
+      kind: "reply",
+      author: "agent",
+      agent: "Indexer",
+      session: "worker-1",
+      parent: mine,
+      responds: mine,
+      revision: 1,
+      text: Array.from(
+        { length: 12 },
+        (_, i) => `Paragraph ${i + 1} goes on about the bracket and its bolts.`,
+      ).join("\n\n"),
+    });
+    await expect(thread.getByText("Paragraph 12")).toBeAttached();
+    await rendered(page);
+
+    const resolve = thread.locator(".lf-resolve");
+    const box = (await resolve.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await rendered(page);
+    const pressed = (await resolve.boundingBox())!;
+    expectClose(pressed.x, box.x, 0.5);
+    expectClose(pressed.y, box.y, 0.5);
+    await sending(page, "the resolution", () => page.mouse.up());
+  },
+);
 
 test("a card's message controls cover its head", async ({ browser, serve }) => {
   const context = await browser.newContext({ hasTouch: true, isMobile: true });

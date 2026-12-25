@@ -417,29 +417,6 @@ CONTROL_LABEL_PAGE = leaf_page(
 </lf-tabs>
 """,
 )
-CODE_PAGE = leaf_page(
-    "code",
-    """
-<h1 id="t">Code</h1>
-<section id="walk">
-<p id="lede">The key changes shape:</p>
-<lf-code id="walk-code" hi="2"><pre><code class="language-python">
-def bucket_key(request):
-    if request.token:
-        return f"tok:{request.token.id}"
-    return "anon"
-</code></pre>
-<lf-note at="2">A token id shaped like an address would collide.</lf-note>
-</lf-code>
-<pre><code class="language-bash"># apply the migration, then run the marked suite
-cd gateway &amp;&amp; alembic upgrade head</code></pre>
-<lf-code id="plain-code"><pre>
-$ leaf page check ./page --render
-v1.html: renders clean
-</pre></lf-code>
-</section>
-""",
-)
 # A diff of three files, one per thing the colouring has to get right: a Python file
 # whose second hunk moves a docstring across lines and whose two sides disagree about
 # what is open, a yaml file (the grammar that reads a leading `-` as a sequence bullet

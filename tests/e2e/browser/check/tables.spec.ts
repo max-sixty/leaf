@@ -2,12 +2,7 @@
 import type { Locator } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
-import {
-  openPage,
-  resized,
-  rootOverflow,
-  scrollSettled,
-} from "../../harness/waits.ts";
+import { openPage, resized, rootOverflow, scrollSettled } from "../../harness/waits.ts";
 import { expectNear } from "../margin/helpers.ts";
 import { WIDE_TABLE_PAGE } from "./helpers.ts";
 
@@ -277,9 +272,7 @@ test("a page wider than the window scrolls sideways to its far side", async ({
   await resized(page, 390, 844);
   const owner = () =>
     page.evaluate(() => {
-      const { left, right } = document
-        .querySelector("#owner")!
-        .getBoundingClientRect();
+      const { left, right } = document.querySelector("#owner")!.getBoundingClientRect();
       return { left, past: right - document.scrollingElement!.clientWidth };
     });
   expect((await owner()).past, "the table must outrun the window").toBeGreaterThan(0);

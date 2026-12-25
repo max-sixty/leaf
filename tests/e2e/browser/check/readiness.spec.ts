@@ -10,7 +10,15 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { HELD_WIDGET, HELD_WIDGET_MODULE } from "../../harness/pages.ts";
 import { addTestWidgetPackage, leafPage, LONG_PAGE } from "../../harness/serve.ts";
-import { evaluateProbe, holdRoutes, openPage, panelControl, readTraffic, rendered, waitUntilReady } from "../../harness/waits.ts";
+import {
+  evaluateProbe,
+  holdRoutes,
+  openPage,
+  panelControl,
+  readTraffic,
+  rendered,
+  waitUntilReady,
+} from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { readiness, takeWaitLease } from "../startup/helpers.ts";
 import { REPLAY_THROWS_PAGE, replayThrowsPackages } from "./helpers.ts";
@@ -186,7 +194,8 @@ test("a widget that throws on the replay fails in its seat and keeps its throw s
 test(
   "a transition on a hidden control leaves the page settled",
   { tag: "@firefox" },
-  async ({ page, serve }) => {
+  async ({ browserName, page, serve }) => {
+    test.skip(browserName !== "firefox", "other browsers run the transition out");
     const served = await serve(
       leafPage(
         "a transition in a closed disclosure",
@@ -313,7 +322,10 @@ for (const [where, holder] of [
     "a shut tab",
     `<lf-tabs id="tabs"><lf-tab id="first" label="First"><p>First</p></lf-tab><lf-tab id="second" label="Second">${sample}</lf-tab></lf-tabs>`,
   ],
-  ["a box clipped to nothing", `<div style="max-height: 0; overflow: hidden">${sample}</div>`],
+  [
+    "a box clipped to nothing",
+    `<div style="max-height: 0; overflow: hidden">${sample}</div>`,
+  ],
 ] as const) {
   test(`a check waits for the page of a sample in ${where}`, async ({
     page,

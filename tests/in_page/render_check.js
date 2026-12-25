@@ -1,5 +1,5 @@
-/* Compiled from render_check.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_render_check.py and its journeys namesake do inside the
-   page. */
+/* Compiled from render_check.ts by build/typescript.mjs; edit that file. */ /* What the render-check tests, in tests/e2e/browser/check/ and
+   tests/journeys/test_render_check.py, do inside the page. */
 import { readViewChecks } from "/probes/view.js";
 import {
   attachApplicationPresentation,

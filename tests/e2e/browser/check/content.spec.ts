@@ -8,10 +8,7 @@ import { reviseSource } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
-import {
-  REPO_ROOT,
-  VENV_PYTHON,
-} from "../../harness/session.ts";
+import { REPO_ROOT, VENV_PYTHON } from "../../harness/session.ts";
 import {
   compareWith,
   openPage,
@@ -75,9 +72,7 @@ test("recursive rows share the window and keep a pane's footer in view", async (
   expect(bounded.lower.top).toBeGreaterThanOrEqual(bounded.upper.bottom - 1);
   expect(bounded.footer.bottom).toBeLessThanOrEqual(bounded.upper.bottom + 1);
   expect(bounded.workspace.bottom).toBeLessThanOrEqual(700);
-  expect(
-    Math.abs(bounded.upper.height - bounded.lower.height),
-  ).toBeLessThanOrEqual(1);
+  expect(Math.abs(bounded.upper.height - bounded.lower.height)).toBeLessThanOrEqual(1);
 
   await resized(page, 1200, 420);
   await paneScrollBehavior(upper, "flow");
@@ -165,8 +160,7 @@ flowchart TD
           const text = luminance(getComputedStyle(e).fill);
           return {
             text: e.textContent!,
-            contrast:
-              (Math.max(paper, text) + 0.05) / (Math.min(paper, text) + 0.05),
+            contrast: (Math.max(paper, text) + 0.05) / (Math.min(paper, text) + 0.05),
           };
         });
     });

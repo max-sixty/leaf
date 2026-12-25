@@ -292,9 +292,7 @@ customElements.define('stage-row', class extends HTMLElement {
   const clipped = (await misplacedBoxes(page)).filter(
     (f) => f.code === "clipped-content",
   );
-  expect(
-    Object.fromEntries(clipped.map((f) => [f.at, f["built"] ?? false])),
-  ).toEqual({
+  expect(Object.fromEntries(clipped.map((f) => [f.at, f["built"] ?? false]))).toEqual({
     "<div id=own>": false,
     "<div> in <stage-row id=stages>": true,
   });
@@ -371,10 +369,7 @@ test("a clipped control in a closed disclosure's summary is reported", async ({
       return button;
     };
     for (const id of ["in-summary", "in-body"])
-      document
-        .getElementById(id)!
-        .attachShadow({ mode: "open" })
-        .append(control(id));
+      document.getElementById(id)!.attachShadow({ mode: "open" }).append(control(id));
     const host = document.getElementById("slotted")!;
     host.attachShadow({ mode: "open" }).innerHTML =
       '<div hidden="until-found" style="content-visibility: visible;' +
@@ -391,7 +386,9 @@ test("a question spanning its block is a breakout, and a box past the page is no
   page,
   serve,
 }) => {
-  const question = (id: string) => `<lf-group id="${id}" label="Which one?"><h2 id="${id}-h">Which one?</h2>
+  const question = (
+    id: string,
+  ) => `<lf-group id="${id}" label="Which one?"><h2 id="${id}-h">Which one?</h2>
   <figure data-width="wide"><p>Evidence the room holds.</p></figure>
   <lf-options id="${id}-o"><lf-option id="${id}-a">This one</lf-option></lf-options>
 </lf-group>`;
@@ -678,9 +675,7 @@ body { width: 40vw; }
   ] as const) {
     await resized(page, width, height);
     expect(
-      await page.evaluate(
-        () => document.body.scrollWidth - document.body.clientWidth,
-      ),
+      await page.evaluate(() => document.body.scrollWidth - document.body.clientWidth),
       "the body must be narrower than what it holds",
     ).toBeGreaterThan(0);
     expect(await rootOverflow(page), `${width}px`).toBe(0);

@@ -102,9 +102,7 @@ test("the user's view asks nothing inside what the browser skips", async ({
   serve,
 }) => {
   const rows = Array.from({ length: 20 }, (_, n) => n);
-  const held = rows
-    .map((n) => `<div><p>Row ${n}</p><p>More ${n}</p></div>`)
-    .join("");
+  const held = rows.map((n) => `<div><p>Row ${n}</p><p>More ${n}</p></div>`).join("");
   const served = await serve(
     leafPage(
       "Skipped content",

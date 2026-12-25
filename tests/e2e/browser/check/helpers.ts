@@ -10,7 +10,12 @@ import {
   leafPage,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import { type IsolatedSession, REPO_ROOT, SERVED_TIMEOUT_MS, VENV_PYTHON } from "../../harness/session.ts";
+import {
+  type IsolatedSession,
+  REPO_ROOT,
+  SERVED_TIMEOUT_MS,
+  VENV_PYTHON,
+} from "../../harness/session.ts";
 import { evaluateProbe, openPage } from "../../harness/waits.ts";
 
 const execFileAsync = promisify(execFile);
@@ -87,7 +92,8 @@ async function askGate(request: object, env: NodeJS.ProcessEnv): Promise<GateRes
   const line = await Promise.race([answered, exited.then(() => answered)]);
   child.stdin.end();
   await exited;
-  if (line === undefined) throw new Error(`the render check gave no answer:\n${stderr}`);
+  if (line === undefined)
+    throw new Error(`the render check gave no answer:\n${stderr}`);
   const result = JSON.parse(line) as GateResult;
   if (result.no_browser !== undefined) throw new Error(result.no_browser);
   return result;
@@ -177,7 +183,10 @@ export function replayThrowsPackages(session: IsolatedSession): string[] {
 
 /** The boxes whose sideways scrollbar would cover the content above it. */
 export const scrollbarClearance = (page: Page) =>
-  evaluateProbe<{ at: string; clear: number; required: number }[]>(page, "scrollbarClearance");
+  evaluateProbe<{ at: string; clear: number; required: number }[]>(
+    page,
+    "scrollbarClearance",
+  );
 
 /** Expect a diagram too wide for its box to scroll with its drawing clear of a scrollbar
  *  `track` px tall (0 for an overlay one). The drawing's own blank bottom padding holds

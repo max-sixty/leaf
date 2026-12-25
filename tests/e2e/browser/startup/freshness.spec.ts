@@ -8,10 +8,7 @@ import { openThreads, panelField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
-import {
-  HANDOVER_DEADLINE_MS,
-  PROBE_POLL_MS,
-} from "../../harness/session.ts";
+import { HANDOVER_DEADLINE_MS, PROBE_POLL_MS } from "../../harness/session.ts";
 import { openPage, readTraffic, refuse, sending, told } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import {

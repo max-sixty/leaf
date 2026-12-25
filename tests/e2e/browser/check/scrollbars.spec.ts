@@ -19,7 +19,7 @@ const lastLine = (page: Page, selector: string) =>
   page.locator(selector).evaluate((box) => {
     const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
     let last = -Infinity;
-    for (let node; (node = walk.nextNode() as Text | null); ) {
+    for (let node; (node = walk.nextNode() as Text | null);) {
       if (!node.data.trim()) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
@@ -202,9 +202,7 @@ test.describe("the clearance reading", () => {
     );
     await openPage(page, served.url);
     expect(
-      await page
-        .locator("main")
-        .evaluate((box) => box.scrollWidth > box.clientWidth),
+      await page.locator("main").evaluate((box) => box.scrollWidth > box.clientWidth),
     ).toBe(true);
     expect(await scrollbarClearance(page)).toEqual([
       expect.objectContaining({ at: expect.stringMatching(/^<main/), clear: 0 }),
@@ -307,9 +305,7 @@ test("the reading takes in controls, wrapped text and words in an open shadow tr
     const raw = document.getElementById("raw-words")!;
     raw.attachShadow({ mode: "open" }).append(raw.textContent!);
     raw.textContent = "";
-    document
-      .getElementById("slot-host")!
-      .attachShadow({ mode: "open" }).innerHTML =
+    document.getElementById("slot-host")!.attachShadow({ mode: "open" }).innerHTML =
       '<div style="height: 40px; overflow: hidden; line-height: 20px"><slot></slot></div>';
   });
   const short = ["strip", "flow", "shadow", "raw-words", "slotted"];

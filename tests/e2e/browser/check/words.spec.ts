@@ -108,17 +108,15 @@ test("bare text slotted into a closed shadow disclosure covers nothing", async (
       "<details><summary>Worker</summary><slot></slot></details>";
   });
   const overlaps = async (options?: object) =>
-    between(
-      await coveredWords(page, options),
-      "<div id=worker>",
-      "<p id=following>",
-    );
+    between(await coveredWords(page, options), "<div id=worker>", "<p id=following>");
   // Chromium can supply rectangles for the bare text even while its slot is hidden.
   expect(await overlaps({ holdHidden: false })).not.toHaveLength(0);
   expect(await overlaps()).toEqual([]);
 });
 
-const codeBlock = (id: string) => `<pre id="${id}"><code class="language-python"># the ceiling doubles per approval
+const codeBlock = (
+  id: string,
+) => `<pre id="${id}"><code class="language-python"># the ceiling doubles per approval
 def ceiling(limit, approvals):
     return "over" if approvals > 12 else limit
 </code></pre>`;

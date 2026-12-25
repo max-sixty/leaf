@@ -7,7 +7,7 @@ import { addTestWidgetPackage, leafPage, LONG_PAGE } from "../../harness/serve.t
 import {
   EXPECTED_STALL_MS,
   REPLAY_THROWS_PAGE,
-    replayThrowsPackages,
+  replayThrowsPackages,
   renderRevision,
   runPageCode,
   WINDOW,
@@ -614,7 +614,13 @@ test("an unanswered entry fails the render check", async ({
       return;
     }
     const passed = http.request(
-      { host: target.hostname, port: target.port, path: request.url, method: request.method, headers: request.headers },
+      {
+        host: target.hostname,
+        port: target.port,
+        path: request.url,
+        method: request.method,
+        headers: request.headers,
+      },
       (answer) => {
         response.writeHead(answer.statusCode!, answer.headers);
         answer.pipe(response);
@@ -696,8 +702,7 @@ for (const [name, turns] of [
 
     const { findings } = await renderRevision(url, isolatedSession.env);
     if (turns === "1") expect(findings).toEqual([]);
-    else
-      expect(findings.filter((f) => f.code === "still-drawing")).toHaveLength(1);
+    else expect(findings.filter((f) => f.code === "still-drawing")).toHaveLength(1);
   });
 }
 
@@ -710,7 +715,10 @@ test("a widget that throws on the replay fails the check", async ({
   });
   const { findings } = await renderRevision(served.url, isolatedSession.env);
   expect(
-    findings.filter((f) => f.severity === "error").map((f) => f.text).join("\n"),
+    findings
+      .filter((f) => f.severity === "error")
+      .map((f) => f.text)
+      .join("\n"),
   ).toContain("replay rejected");
 });
 
@@ -735,7 +743,9 @@ for (const draws of [false, true]) {
     );
     expect(complete).toBe(true);
     expect(
-      findings.filter((f) => f.code === "still-drawing").map((f) => f.values["changed"]),
+      findings
+        .filter((f) => f.code === "still-drawing")
+        .map((f) => f.values["changed"]),
     ).toEqual(draws ? [["<h1 id=t>"]] : []);
   });
 }

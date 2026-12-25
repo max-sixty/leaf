@@ -1,7 +1,7 @@
 /** Block margins at a frame's edge, and what the check's margin readings say of them. */
 import type { Page } from "playwright/test";
-import { expect, test } from "../../harness/fixtures.ts";
 import { openPanelThread } from "../../harness/actions.ts";
+import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import { evaluateProbe, openPage } from "../../harness/waits.ts";
 import { CODE_PAGE } from "../anchors/helpers.ts";
@@ -256,7 +256,9 @@ test("a row at a frame's edge stops the trim that splits it by holding the edge"
     ["1", "trim", "propagated"].map((frame) => [display, frame] as const),
   );
   const deliberate = displays.map(
-    (display) => `<div id="deliberate-${display}" style="display:${display};grid-template-columns:1fr 1fr">
+    (
+      display,
+    ) => `<div id="deliberate-${display}" style="display:${display};grid-template-columns:1fr 1fr">
   <p style="margin-block-start:0">One deliberately higher item.</p>
   <p style="margin-block-start:13px">One lower item.</p>
 </div>`,

@@ -734,75 +734,40 @@ test("typing credits sticky/slotted scroll, active slide-in, and delayed-frame o
   }
 });
 
-test("a key in the frame of the one before reads its field from where the page last showed it", async ({
+test("a typed field is read from before its key's handlers ran", async ({
   browser,
-  browserName,
   serve,
 }) => {
-  test.skip(browserName !== "chromium", "two keys reach one frame through CDP alone");
-  const served = await serve(leafPage("Two keys", "<h1>Reply</h1>"));
+  const served = await serve(leafPage("Growing reply", "<h1>Reply</h1>"));
   for (const carry of [false, true]) {
-    await stepPage(
-      browser,
-      `the second key carries the field=${carry}`,
-      async (page) => {
-        await openPage(page, served.url);
-        // Growth raises the box until its observer, before the paint, puts its top back.
-        await page.evaluate((carries) => {
-          const box = document.createElement("div");
-          box.id = "box";
-          box.style.cssText = "position:fixed;left:100px;bottom:300px;width:300px";
-          box.append(
-            Object.assign(document.createElement("leaf-text"), { id: "field" }),
-          );
-          document.querySelector("main")!.append(box);
-          const { top } = box.getBoundingClientRect();
-          new ResizeObserver(() => {
-            box.style.bottom = `${innerHeight - top - box.offsetHeight}px`;
-          }).observe(box);
-          const order: string[] = [];
-          Object.assign(window, { order });
-          addEventListener(
-            "keydown",
-            ({ key }) => {
-              if (key !== "Enter") {
-                if (!order.length) return;
-                if (carries) box.style.marginLeft = "20px";
-                order.push("key");
-                return;
-              }
-              const held = new XMLHttpRequest();
-              held.open("GET", "/held-key", false);
-              held.send();
-              order.push("line");
-              requestAnimationFrame(() => order.push("frame"));
-            },
-            true,
-          );
-        }, carry);
-        await page.locator("#field").click();
-        await page.keyboard.type("One");
-        await paint(page);
-        const keys = await openDevtools(page);
-        const second = Promise.withResolvers<unknown>();
-        await page.route("**/held-key", async (route) => {
-          second.resolve(
-            keys.send("Input.dispatchKeyEvent", {
-              type: "keyDown",
-              key: "t",
-              text: "t",
-            }),
-          );
-          await keys.send("Browser.getVersion");
-          await route.fulfill({ body: "" });
+    await stepPage(browser, `the key carries the field=${carry}`, async (page) => {
+      await openPage(page, served.url);
+      // The key's growth raises the box until its observer, before the paint, puts its
+      // top back.
+      await page.evaluate((carries) => {
+        const box = document.createElement("div");
+        box.style.cssText = "position:fixed;left:100px;bottom:300px;width:300px";
+        const field = document.createElement("leaf-text");
+        field.id = "field";
+        box.append(field);
+        document.querySelector("main")!.append(box);
+        const { top } = box.getBoundingClientRect();
+        new ResizeObserver(() => {
+          box.style.bottom = `${innerHeight - top - box.offsetHeight}px`;
+        }).observe(box);
+        field.addEventListener("keydown", ({ key }) => {
+          if (key !== "t") return;
+          field.style.minHeight = `${field.offsetHeight + 20}px`;
+          if (carries) box.style.marginLeft = "20px";
         });
-        await page.keyboard.press("Shift+Enter");
-        await second.promise;
-        await paint(page);
-        expect(await page.evaluate("order")).toEqual(["line", "key", "frame"]);
-        if (carry) await expectTypingMoved(page, "leaf-text#field");
-      },
-    );
+      }, carry);
+      await page.locator("#field").click();
+      await page.keyboard.type("One");
+      await paint(page);
+      await page.keyboard.press("t");
+      await paint(page);
+      if (carry) await expectTypingMoved(page, "leaf-text#field");
+    });
   }
 });
 

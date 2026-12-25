@@ -62,8 +62,6 @@ BENCH_DIAL = "#bench-dial"
 FILM_PLAY = "lf-sort-film .sort-play, lf-merge-film .film-play"
 # A row of the margin, which a page whose Page Map lists anything holds.
 MARGIN_ROW = "[data-lf-margin-for]"
-# The margin entry of section 1, where `crowd` puts every thread and `passages` one.
-ENTRY = '[data-lf-margin-for="s1"] > .lf-margin-marker'
 
 # Leave nothing focused, put the scroller under the window's centre halfway down, less
 # half of `band`: the page, then any scroller inside it there, as a text document's

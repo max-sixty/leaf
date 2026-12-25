@@ -1,7 +1,8 @@
 /* The papers, each as it would be on paper: what is on the sheet is what is sent, and
  * what is only for the two of them stands beside it. */
 import { datumMarks } from "/runtime/effect-widget.js";
-import { capital, count, list, longDay, shortDay, tableName } from "./plan.js";
+import { ThreadCards } from "/runtime/threads.js";
+import { PLATES, capital, count, list, longDay, shortDay, tableName } from "./plan.js";
 import {
   askLetter,
   changedLines,
@@ -33,7 +34,7 @@ export function paper(h, Msg, context) {
 }
 
 // What was handed over, and what has changed in it since.
-function handed(h, Msg, { id, text, reading, did, sendWords, copied }) {
+function handed(h, Msg, { id, text, reading, did, sendWords, copied, datum = null }) {
   const sent = reading.sent[id];
   const changed = sent ? changedLines(sent.text, text) : [];
   return h.div
@@ -82,6 +83,12 @@ function handed(h, Msg, { id, text, reading, did, sendWords, copied }) {
             .on("click", Msg.Copied({ paper: id, text }))
             .children(copied === id ? "Copied" : "Copy"),
           print(h, Msg),
+          datum
+            ? press(h, "link")
+                .key("comment")
+                .on("click", Msg.Commented({ datum }))
+                .children("Comment")
+            : null,
           sent
             ? press(h, "link")
                 .key("undo")
@@ -126,6 +133,19 @@ function kitchenSheet(h, Msg, { scene, model }) {
         h.h2.children(`For ${wedding.kitchen}, in the kitchen`),
         h.p.children(
           `${longDay(wedding.on)}, ${wedding.at}. ${list_.plates} plates for ${reading.guests.length} guests${list_.total.baby ? `; ${list(reading.guests.filter(({ plate }) => plate === "baby").map(({ name }) => name))} brings her own food` : ""}. The squash is vegan and has to stay vegan, no butter.`,
+          wedding.kitchenNote ? ` ${wedding.kitchenNote}` : null,
+          wedding.highChairs && list_.high > wedding.highChairs
+            ? [
+                " ",
+                h.b
+                  .class("grave")
+                  .children(
+                    `${capital(count(list_.high, "high chair"))} needed (${wedding.at} has ${wedding.highChairs}).`,
+                  ),
+              ]
+            : wedding.highChairs && list_.high
+              ? ` ${capital(count(list_.high, "barn high chair"))} (of ${wedding.highChairs})${list_.boosterWho?.length ? `, ${count(list_.boosterWho.length, "own booster")}` : ""}.`
+              : null,
         ),
         list_.grave.length
           ? h.section
@@ -167,42 +187,68 @@ function kitchenSheet(h, Msg, { scene, model }) {
             ),
           ),
           h.tbody.children(
-            list_.rows.map(({ table, name, own, plates, guessed, high, wheel }) =>
-              h.tr
-                .key(table?.id ?? "none")
-                .class(table ? "" : "loose")
-                .children(
-                  h.th
-                    .attr("scope", "row")
-                    .children(
-                      table ? (table.long ? "Long table" : String(table.number)) : name,
-                    ),
-                  kinds.map((kind) => cell(plates[kind], guessed[kind], kind)),
-                  h.td.class("n sum").children(String(own.length - plates.baby)),
-                  h.td.class("cant").children(
-                    own
-                      .filter((guest) => guest.note || guessing(guest))
-                      .map((guest) =>
-                        h.p
-                          .key(guest.id)
-                          .class(guest.care?.grave ? "grave" : "")
-                          .children(h.b.children(guest.name), ` ${needs(guest)}`),
+            list_.rows.map(
+              ({
+                table,
+                name,
+                own,
+                plates,
+                guessed,
+                high,
+                highWho,
+                boosterWho,
+                wheel,
+              }) =>
+                h.tr
+                  .key(table?.id ?? "none")
+                  .class(table ? "" : "loose")
+                  .children(
+                    h.th
+                      .attr("scope", "row")
+                      .children(
+                        table
+                          ? table.long
+                            ? "Long table"
+                            : String(table.number)
+                          : name,
                       ),
-                    high
-                      ? h.p.key("high").children(capital(count(high, "high chair")))
-                      : null,
-                    wheel
-                      ? h.p.key("wheel").children(capital(count(wheel, "wheelchair")))
-                      : null,
-                    plates.baby
-                      ? h.p
-                          .key("baby")
-                          .children(
-                            `${list(own.filter(({ plate }) => plate === "baby").map(({ name: who }) => who))} brings her own food`,
-                          )
-                      : null,
+                    kinds.map((kind) => cell(plates[kind], guessed[kind], kind)),
+                    h.td.class("n sum").children(String(own.length - plates.baby)),
+                    h.td.class("cant").children(
+                      own
+                        .filter((guest) => guest.note || guessing(guest))
+                        .map((guest) =>
+                          h.p
+                            .key(guest.id)
+                            .class(guest.care?.grave ? "grave" : "")
+                            .children(h.b.children(guest.name), ` ${needs(guest)}`),
+                        ),
+                      high
+                        ? h.p
+                            .key("high")
+                            .children(
+                              `${capital(count(high, "high chair"))}: ${list(highWho.map(({ name: who, age }) => `${who} (${age === 0 ? "8 mo" : age})`))}`,
+                            )
+                        : null,
+                      boosterWho?.length
+                        ? h.p
+                            .key("booster")
+                            .children(
+                              `Own booster: ${list(boosterWho.map(({ name: who, age }) => `${who} (${age})`))}`,
+                            )
+                        : null,
+                      wheel
+                        ? h.p.key("wheel").children(capital(count(wheel, "wheelchair")))
+                        : null,
+                      plates.baby
+                        ? h.p
+                            .key("baby")
+                            .children(
+                              `${list(own.filter(({ plate }) => plate === "baby").map(({ name: who }) => who))} brings her own food`,
+                            )
+                        : null,
+                    ),
                   ),
-                ),
             ),
           ),
           h.tfoot.children(
@@ -211,7 +257,9 @@ function kitchenSheet(h, Msg, { scene, model }) {
               kinds.map((kind) => cell(list_.total[kind], list_.guessed[kind], kind)),
               h.td.class("n sum").children(String(list_.plates)),
               h.td.children(
-                `${capital(count(list_.high, "high chair"))}, ${count(list_.wheel, "wheelchair")}`,
+                wedding.highChairs && list_.high > wedding.highChairs
+                  ? `${capital(count(list_.high, "high chair"))} (${wedding.at} has ${wedding.highChairs}), ${count(list_.wheel, "wheelchair")}`
+                  : `${capital(count(list_.high, "high chair"))}, ${count(list_.wheel, "wheelchair")}`,
               ),
             ),
           ),
@@ -239,6 +287,43 @@ function kitchenSheet(h, Msg, { scene, model }) {
                 ),
               )
           : null,
+        list_.guesses.filter(({ silent }) => !silent).length
+          ? h.div
+              .key("still-guessing")
+              .class("held")
+              .children(
+                h.h3.children("Answered, plate still guessed"),
+                h.ul.children(
+                  list_.guesses
+                    .filter(({ silent }) => !silent)
+                    .map((guest) =>
+                      h.li
+                        .key(guest.id)
+                        .class("guess-row")
+                        .children(
+                          press(h, "link")
+                            .key("who")
+                            .on("click", Msg.Picked({ guest: guest.id }))
+                            .children(guest.name),
+                          PLATES[guest.plate]
+                            ? press(h, "link")
+                                .key("confirm")
+                                .class("link quiet")
+                                .on(
+                                  "click",
+                                  Msg.Corrected({
+                                    guest: guest.id,
+                                    change: { plate: guest.plate },
+                                    did: `${guest.name} eats ${PLATES[guest.plate]}`,
+                                  }),
+                                )
+                                .children(`${PLATES[guest.plate]} is right`)
+                            : null,
+                        ),
+                    ),
+                ),
+              )
+          : null,
         h.p
           .key("by")
           .children(
@@ -255,7 +340,14 @@ function kitchenSheet(h, Msg, { scene, model }) {
             done: "Sent",
             undo: "Not sent after all",
           },
+          datum: "table:kitchen",
         }),
+        h.div
+          .key("cards:table:kitchen")
+          .class("thread-cards")
+          .children(
+            ThreadCards(h, { key: "cards:kitchen", props: { datum: "table:kitchen" } }),
+          ),
       ),
   ];
 }
@@ -388,22 +480,54 @@ function lettersSheet(h, Msg, { scene, model }) {
   const open = waiting.filter(
     ({ id }) => reading.byId.get(id).silent && !reading.byId.get(id).gone,
   );
+  const drafts = reading.value.drafts ?? [];
   return [
     ...open.map((guest) => {
       const id = `letter-${guest.id}`;
+      const live = reading.byId.get(guest.id);
       const text = model.letters[guest.id] ?? askLetter(guest, reading.value);
       const sent = reading.sent[id];
+      const datum = `guest:${guest.id}`;
       return h.article
         .key(guest.id)
         .class("sheet letter")
         .attrs(
-          datumMarks(`guest:${guest.id}`, null, {
-            identity: `guest:${guest.id}`,
+          datumMarks(datum, null, {
+            identity: datum,
             label: `The letter to ${guest.name}`,
           }),
         )
         .children(
-          h.h2.children(guest.name),
+          h.div.class("letter-head").children(
+            h.h2.children(guest.name),
+            h.label.class("letter-plate").children(
+              h.span.children("Plate"),
+              h.select
+                .attrs({
+                  name: `plate-${guest.id}`,
+                  "aria-label": `Plate for ${guest.name}`,
+                })
+                .value(live.plate ?? "lamb")
+                .on("change", ({ value }) =>
+                  Msg.Corrected({
+                    guest: guest.id,
+                    change: { plate: value },
+                    did: `${guest.name} eats ${PLATES[value]}`,
+                  }),
+                )
+                .children(
+                  ["lamb", "trout", "squash"].map((kind) =>
+                    h.option
+                      .key(kind)
+                      .attrs({
+                        value: kind,
+                        ...(live.plate === kind && { selected: "" }),
+                      })
+                      .children(PLATES[kind]),
+                  ),
+                ),
+            ),
+          ),
           sent
             ? h.pre.key("sent").children(sent.text)
             : h.textarea
@@ -456,11 +580,11 @@ function lettersSheet(h, Msg, { scene, model }) {
                   "click",
                   Msg.Corrected({
                     guest: guest.id,
-                    change: { coming: true },
-                    did: `${guest.name} is coming`,
+                    change: { coming: true, plate: live.plate },
+                    did: `${guest.name} is coming, eats ${PLATES[live.plate]}`,
                   }),
                 )
-                .children("Is coming"),
+                .children(`Coming (${PLATES[live.plate]})`),
               press(h, "link")
                 .key("no")
                 .on(
@@ -472,10 +596,98 @@ function lettersSheet(h, Msg, { scene, model }) {
                   }),
                 )
                 .children("Isn’t coming"),
+              press(h, "link")
+                .key("comment")
+                .on("click", Msg.Commented({ datum }))
+                .children("Comment"),
+            ),
+          h.div
+            .key(`cards:${datum}`)
+            .class("thread-cards")
+            .children(
+              ThreadCards(h, { key: `cards:letter:${guest.id}`, props: { datum } }),
             ),
         );
     }),
-    open.length
+    ...drafts.map((draft) => {
+      const id = `draft-${draft.id}`;
+      const text = model.letters[id] ?? draft.text;
+      const sent = reading.sent[id];
+      const datum = `draft:${draft.id}`;
+      return h.article
+        .key(id)
+        .class("sheet letter")
+        .attrs(
+          datumMarks(datum, null, {
+            identity: datum,
+            label: draft.to,
+          }),
+        )
+        .children(
+          h.div
+            .class("letter-head")
+            .children(
+              h.h2.children(draft.to),
+              draft.why ? h.span.class("draft-why").children(draft.why) : null,
+            ),
+          sent
+            ? h.pre.key("sent").children(sent.text)
+            : h.textarea
+                .key("text")
+                .attrs({
+                  name: id,
+                  "aria-label": `Note to ${draft.to}`,
+                  rows: "8",
+                })
+                .value(text)
+                .on("input", ({ value }) => Msg.Lettered({ letter: id, text: value })),
+          h.div
+            .key("does")
+            .class("does")
+            .children(
+              sent
+                ? [
+                    h.span
+                      .key("done")
+                      .class("done")
+                      .children(`Sent ${shortDay(sent.on ?? reading.value.read)}`),
+                    press(h, "link")
+                      .key("undo")
+                      .on("click", Msg.TookBack({ verb: "send", unit: id }))
+                      .children("Not sent after all"),
+                  ]
+                : [
+                    press(h, "do")
+                      .key("send")
+                      .on(
+                        "click",
+                        Msg.Sent({
+                          paper: id,
+                          text,
+                          did: `Sent the note to ${draft.to}`,
+                        }),
+                      )
+                      .children("I’ve sent this"),
+                    press(h, "do")
+                      .key("copy")
+                      .class("do copy")
+                      .on("click", Msg.Copied({ paper: id, text }))
+                      .children(model.copied === id ? "Copied" : "Copy"),
+                  ],
+              press(h, "link")
+                .key("comment")
+                .on("click", Msg.Commented({ datum }))
+                .children("Comment"),
+            ),
+          h.div
+            .key(`cards:${id}`)
+            .class("thread-cards")
+            .children(
+              ThreadCards(h, { key: `cards:draft:${draft.id}`, props: { datum } }),
+            ),
+        );
+    }),
+    open.length || drafts.length
       ? null
       : h.p.key("none").class("all").children("Everybody has answered."),
   ];

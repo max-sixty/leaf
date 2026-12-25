@@ -175,7 +175,7 @@ lf-planet-explorer .plot text {
   paint-order: stroke;
   dominant-baseline: central;
 }
-lf-planet-explorer :is(.grid-x, .grid-y, .neighbour) {
+lf-planet-explorer :is(.grid-x, .grid-y) {
   -webkit-text-stroke: 4px var(--sky);
   paint-order: stroke;
   stroke-linejoin: round;
@@ -231,6 +231,9 @@ lf-planet-explorer .neighbour {
   left: calc(100% * var(--x));
   top: calc(100% * var(--y));
   translate: 9px -50%;
+  text-shadow:
+    0 0 3px var(--sky),
+    0 0 3px var(--sky);
   pointer-events: none;
 }
 lf-planet-explorer .neighbour.left {
@@ -248,10 +251,6 @@ lf-planet-explorer .neighbour::before {
 }
 lf-planet-explorer .neighbour.left::before {
   left: calc(100% + 9px);
-}
-/* Jupiter's name stands a little over its ring, clear of Saturn's. */
-lf-planet-explorer .neighbour.jupiter {
-  padding-block-end: 10px;
 }
 /* Earth's name stands under it, clear of Venus and of the planets most like it. */
 lf-planet-explorer .neighbour.earth {
@@ -919,9 +918,12 @@ lf-planet-explorer .change b {
   lf-planet-explorer .showing {
     column-gap: 8px;
   }
+  lf-planet-explorer .chips {
+    gap: 4px;
+  }
   lf-planet-explorer .chip {
-    gap: 5px;
-    padding: 0 6px 0 9px;
+    gap: 4px;
+    padding: 0 5px 0 8px;
     font-size: 13px;
   }
   lf-planet-explorer .chip .unit {

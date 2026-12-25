@@ -76,6 +76,9 @@ export function createPendingLedger({
         return handle ? [{ attempt, answer: handle.answer }] : [];
       });
     },
+    miss(entry                ) {
+      applicationState.miss(entry.event.attempt);
+    },
     accept(entry                , event       ) {
       applicationState.accept(entry.event.attempt, event);
     },

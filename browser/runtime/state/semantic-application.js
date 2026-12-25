@@ -132,6 +132,8 @@ const DRAWN_LOCALLY                    = new Set(["sending", "accepted"]);
 
 
 
+
+
 // The log's id for a gesture this tab sent: its ledger entry's while it stands, its
 // receipt's, the logged event carrying its attempt, once it has left.
 function admittedId(
@@ -940,6 +942,8 @@ export function createSemanticApplication({
       return thread ? [thread] : [];
     };
     const unheld = isUnheld(state);
+    // Sends go in order, so while the first can't get through, none behind it can.
+    const missed = unresolved.find((entry) => SENDING.has(entry.state))?.missed;
     // A send this tab has not delivered, in the served workflow's shape, naming the
     // record it serves once `localUpdates` publishes it.
     const localWorkflow = (entry             )                  => {
@@ -971,7 +975,9 @@ export function createSemanticApplication({
         started_by: [],
         launching: entry.launching,
         unheld,
-        unsent: reach.reach === "unreachable" && SENDING.has(entry.state),
+        unsent:
+          SENDING.has(entry.state) &&
+          (reach.reach === "unreachable" || (missed === true && !entry.launching)),
         subject: { kind: "thread", id: thread },
         revision: entry.event.revision ?? document.revision,
       };
@@ -1399,6 +1405,11 @@ export function createSemanticApplication({
         unresolved,
         ...(left.length && { settled: [...publisher.peek().settled, ...left] }),
       });
+    },
+    // A POST of `attempt` came back with it neither logged nor refused.
+    miss(attempt        ) {
+      if (!entry(attempt)?.missed)
+        update(attempt, (item) => ({ ...item, missed: true }));
     },
     // The POST refused `attempt`, or it can no longer be sent. It and every gesture
     // naming it by its pending id (`namesEvent`) — and so on down, since a rewrite over

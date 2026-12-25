@@ -127,6 +127,8 @@ type LedgerEntry = {
   /** Whether the server had to launch the page's agent before it could take the
    * gesture, as the tab read the server when it sent it. */
   launching: boolean;
+  /** Whether a try at sending it came back with the gesture neither logged nor refused. */
+  missed?: boolean;
   /** The widget whose question the gesture's word speaks for (`awaits`): an action's
    * own, or that of the action an undo takes back. */
   widget: string | null;
@@ -940,6 +942,8 @@ export function createSemanticApplication({
       return thread ? [thread] : [];
     };
     const unheld = isUnheld(state);
+    // Sends go in order, so while the first can't get through, none behind it can.
+    const missed = unresolved.find((entry) => SENDING.has(entry.state))?.missed;
     // A send this tab has not delivered, in the served workflow's shape, naming the
     // record it serves once `localUpdates` publishes it.
     const localWorkflow = (entry: LedgerEntry): Workflow | null => {
@@ -971,7 +975,9 @@ export function createSemanticApplication({
         started_by: [],
         launching: entry.launching,
         unheld,
-        unsent: reach.reach === "unreachable" && SENDING.has(entry.state),
+        unsent:
+          SENDING.has(entry.state) &&
+          (reach.reach === "unreachable" || (missed === true && !entry.launching)),
         subject: { kind: "thread", id: thread },
         revision: entry.event.revision ?? document.revision,
       };
@@ -1399,6 +1405,11 @@ export function createSemanticApplication({
         unresolved,
         ...(left.length && { settled: [...publisher.peek().settled, ...left] }),
       });
+    },
+    // A POST of `attempt` came back with it neither logged nor refused.
+    miss(attempt: string) {
+      if (!entry(attempt)?.missed)
+        update(attempt, (item) => ({ ...item, missed: true }));
     },
     // The POST refused `attempt`, or it can no longer be sent. It and every gesture
     // naming it by its pending id (`namesEvent`) — and so on down, since a rewrite over

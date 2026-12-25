@@ -395,14 +395,16 @@ export const leave = (key: string) => {
  *  the agent resolved with words they haven't read, stay open where the reading puts
  *  them. Any other open one closes, and a resolved or withdrawn one steps on to `next`, the thread
  *  now at its place, as Resolve does, for the reader the user asked for, or closes where
- *  there is none. */
+ *  there is none. From the card, the user's own Resolve travels to a next thread on another
+ *  part or datum, as on another minute of a replay, so that its widget draws it. */
 export const leaveMargin = (
   get: AtomRead,
   key: string,
   inCard: boolean,
   next: string | null,
-): "stays" | "steps" | "closes" => {
-  const thread = threadNamed(key, get(threadStateAtom));
+): "stays" | "steps" | "travels" | "closes" => {
+  const threads = get(threadStateAtom);
+  const thread = threadNamed(key, threads);
   const editing = replyIsEditing(get, key);
   const open = thread && (!thread.resolved || editing);
   if (thread && get(seatedThreadsAtom).has(thread.id)) return "stays";
@@ -411,7 +413,14 @@ export const leaveMargin = (
   const to = open ? null : next;
   const asked = opening.peek();
   if (asked?.key === key) opening.set(to ? { key: to, reader: asked.reader } : null);
-  return to ? "steps" : "closes";
+  if (!to) return "closes";
+  const at = threadNamed(to, threads)?.anchor;
+  const elsewhere =
+    (at?.part && at.part !== thread?.anchor?.part) ||
+    (at?.datum && at.datum !== thread?.anchor?.datum);
+  return inCard && thread?.resolved?.author === "user" && elsewhere
+    ? "travels"
+    : "steps";
 };
 /** A navigation to a place that is no thread's has landed (features/anchor-travel.js,
  *  `travelTo`): the card's thread whose passage it hid closes rather than moving to the

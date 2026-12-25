@@ -72,6 +72,59 @@ mornings last winter.</p></section>
 `,
 );
 
+export const SETTLED_QUESTION_PAGE = QUESTION_PAGE.replace(
+  '<lf-options id="jobs" multiple>',
+  '<lf-options id="jobs" multiple settled>',
+);
+
+export const QUESTION_SHAPES_PAGE = leafPage(
+  "asked",
+  `
+<h1 id="t">Asked</h1>
+<lf-group id="cards-decision" label="Where should a session live?"><h2 id="cards-decision-h">Where should a session live?</h2>
+<lf-options id="cards">
+  <lf-option id="c-redis" label="Redis">  <strong>Redis</strong> <p>A store we already run, keyed by an opaque id.</p></lf-option>
+  <lf-option id="c-pg" label="Postgres">  <strong>Postgres</strong> <p>One fewer moving part, at the cost of write load.</p></lf-option>
+</lf-options></lf-group>
+<lf-group id="rows-decision" label="Which jobs are worth starting?"><h2 id="rows-decision-h">Which jobs are worth starting?</h2>
+<lf-options id="rows" multiple>
+  <lf-option id="r-drill">A revocation drill</lf-option>
+  <lf-option id="r-rotate">Key rotation for the fallback cookie</lf-option>
+</lf-options></lf-group>
+<section id="done-decision"><h2>How do parallel sessions merge?</h2>
+<lf-options id="done" settled>
+  <lf-option id="d-serial" label="A branch each" selected>  <strong>A branch each</strong> <p>Merged one at a time against current main.</p></lf-option>
+  <lf-option id="d-shared" label="One shared branch">  <strong>One shared branch</strong> <p>Cheapest to set up, and conflicts are the norm.</p></lf-option>
+</lf-options></section>
+`,
+);
+
+export const SETTLED_PAGE = leafPage(
+  "settled",
+  `
+<h1 id="h">Session transport</h1>
+<p id="lede">Decided last week; open the row for the alternatives.</p>
+<section id="transport-decision"><h2>How should sessions travel?</h2>
+<lf-options id="transport" settled>
+  <lf-option id="opt-lax" label="Lax cookie" selected><strong>Lax cookie</strong> Host-only, set by the auth
+  origin, nothing for a script to read.</lf-option>
+  <lf-option id="opt-strict" label="Strict cookie"><strong>Strict cookie</strong> Tighter, but a session
+  started from an emailed link arrives logged out.</lf-option>
+  <lf-option id="opt-bearer" label="Bearer header"><strong>Bearer header</strong> Suits the mobile client;
+  puts the id where every script can read it.</lf-option>
+</lf-options></section>
+`,
+);
+
+export const CHIP_PAGE = leafPage(
+  "chips",
+  `<h1 id="h">Short facts</h1>
+<p id="intro">The store is <span class="lf-tag">experimental</span> for now.</p>
+<lf-group id="picks-decision" label="Should we keep the store?"><h2 id="picks-decision-h">Should we keep the store?</h2>
+<lf-options id="picks"><lf-option id="p-keep" label="Keep the store"><small class="lf-tag">reversible</small> <strong>Keep the store</strong></lf-option></lf-options></lf-group>
+<dl class="lf-facts"><dt>Owner</dt><dd id="owner-fact"><span class="lf-tag">finch</span></dd></dl>`,
+);
+
 export const SUGGESTION_PAGE = leafPage(
   "suggestions",
   `
@@ -250,3 +303,22 @@ export async function serveQuestions(
   });
   return served;
 }
+
+/** An agent's reply holding a live question beside a quoted one. */
+export const SAMPLE_TEXT =
+  "Two shapes for the same question — first the one I'd ship, then, for the " +
+  "record, the framing it replaces:";
+
+export const SAMPLE_MARKUP = `<lf-group id="rp-live-decision" label="How should the schema migrate?">
+<h3 id="rp-live-decision-h">How should the schema migrate?</h3>
+<lf-options id="rp-live">
+  <lf-option id="rp-shim" label="Shim the old schema"><strong>Shim the old schema</strong> Fastest to ship.</lf-option>
+  <lf-option id="rp-stage" label="Migrate in stages" ><strong>Migrate in stages</strong> Table by table.</lf-option>
+</lf-options></lf-group>
+<lf-sample id="rp-spec" label="the April thread">
+  <lf-options id="rp-quoted">
+    <lf-option id="rp-memory" label="App memory"><strong>App memory</strong> Nothing to build.</lf-option>
+    <lf-option id="rp-sticky" label="Sticky sessions"><strong>Sticky sessions</strong> Until an instance recycles.</lf-option>
+  </lf-options>
+</lf-sample>
+`;

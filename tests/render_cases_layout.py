@@ -1,15 +1,12 @@
 """Shared layout browser-integration cases and readings."""
 
 import hashlib
-import io
-import math
 import struct
 import zlib
 
 from axe_playwright_python.sync_playwright import Axe
 from in_page import restore_cases
 from interact_support import WIDGET_FIXTURES
-from PIL import Image
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_harness import (
@@ -17,7 +14,6 @@ from render_harness import (
     leaf_page,
     panel_settled,
     picture_flagged,
-    rgb_pixel,
 )
 
 from leaf.pages.render_check import scheme as render_check_model
@@ -837,8 +833,6 @@ AIM_SEAM = """([above, below]) => {
   const y = (hi + Math.floor(hi) + 0.5) / 2;
   return { x, y, at: at(y), rounded: at(Math.round(y)) };
 }"""
-MARK_PAD = 6  # CSS px of ground kept around the element in the clip
-MARK_NEAR = 12  # per channel, wide enough for the stroke's antialiased shoulder only
 
 
 def token_colour(page, name):
@@ -874,127 +868,6 @@ def button_radius(page):
         return seen;
     }"""
     )
-
-
-def mark_edges(page, ident, ink, outset=None):
-    """How wide the mark is painted on each side of an element, in device pixels.
-
-    `outset` names, in CSS px, how far out from the element's edge the mark's outer
-    edge stands on each side it doesn't start at the edge, as a region's ring does at
-    its room (base.css); each scan then starts there and counts in.
-
-    Geometry can't answer this and neither can the computed style: the mark is an
-    outline, so every rect is identical whether the stroke survived or something
-    painted over it, and `outlineWidth` is what was asked for rather than what
-    landed. Pixels are the only reading — the same recourse the draft's focus ring
-    needed, one screenshot up from a byte comparison because the four sides have to
-    be compared with each other rather than with an earlier frame.
-
-    Each scan starts at the element's own edge and stops at the first pixel that
-    isn't the mark's colour, because counting the first ink-coloured run *anywhere*
-    along the scanline reads an accent status dot sitting in the clip's own padding as
-    "mark" on a side the mark never reached, and a marked code block would count its
-    identifiers. What follows from that is the tolerance too — ±12 per channel admits
-    the stroke's antialiased shoulder and nothing else, where ±40 reaches both
-    --lf-accent and --lf-syn-name.
-
-    Three samples a side, returned as a set rather than a majority. A majority is a
-    vote for the mark being intact when part of the edge has been painted over, which
-    is the failure this exists to catch; a disagreement is the finding, so the caller
-    sees {1, 0} rather than 1.
-
-    The clip is squared off to whole CSS pixels first, and each side is then asked for
-    its own ground, because a leaf page's boxes do not land on whole pixels — 17px of
-    body serif at a line-height of 1.6 is 27.2px a line, so a widget's height is a stack
-    of fractions. A clip is asked for in CSS pixels and answered in device ones, and
-    Chrome truncates the rect to whole CSS pixels before it scales, taking the fraction
-    off the bottom, which can put the element's own edge two device pixels from where
-    MARK_PAD says it is — outside the window below — so a stroke painted whole on all
-    four sides would read as half of one along the bottom. Squaring the clip is what
-    makes that loss nothing to model rather than something to allow for.
-
-    The edge is then snapped in CSS space and scaled, in that order, because that is the
-    order Blink paints in: the painted edge lands at `floor(ground + 0.5) * scale`, and
-    multiplying first makes `round(gap * scale)` disagree with it — by a pixel the window
-    below covers, until a scale of 4 makes it two. The window is kept for a device
-    pixel of engine drift either side."""
-    outset = outset or {}
-    pad = MARK_PAD + max(outset.values(), default=0)
-    box = page.locator(f"#{ident}").bounding_box()
-    clip = {"x": math.floor(box["x"] - pad), "y": math.floor(box["y"] - pad)}
-    clip["width"] = math.ceil(box["x"] + box["width"] + pad) - clip["x"]
-    clip["height"] = math.ceil(box["y"] + box["height"] + pad) - clip["y"]
-    fits = page.evaluate(
-        """([x, y, w, h]) => x >= 0 && y >= 0
-             && x + w <= innerWidth && y + h <= innerHeight""",
-        [clip["x"], clip["y"], clip["width"], clip["height"]],
-    )
-    assert fits, (
-        f"#{ident} is not wholly on screen with the {pad}px around it this squares "
-        f"off, and a screenshot clip is the viewport's: scroll it in and size the "
-        f"viewport to it first, or the scans measure a truncated image"
-    )
-    image = Image.open(io.BytesIO(page.screenshot(clip=clip))).convert("RGB")
-    width, height = image.size
-    scale = page.evaluate("() => devicePixelRatio")
-    # The image is the squared clip and nothing else — asserted rather than assumed,
-    # because the trailing scans count in from the far edge, so a single row of slack
-    # there reads as a stroke a pixel thin and names the element rather than the shot.
-    assert (width, height) == (clip["width"] * scale, clip["height"] * scale), (
-        f"the clip asked for {clip['width']}x{clip['height']} CSS px at dpr {scale} and "
-        f"came back {width}x{height} device px: every scan below counts from an edge "
-        f"this arithmetic no longer locates"
-    )
-    # Each side's own ground, since squaring the clip is not symmetric: MARK_PAD plus
-    # whatever that side's rounding added. Snapped in CSS space and then scaled, per the
-    # docstring — and a trailing side counts in from the far end of a clip whose width is
-    # a whole number, which flips the half, so the two directions round opposite ways.
-    lead = {
-        "top": box["y"] - clip["y"] - outset.get("top", 0),
-        "left": box["x"] - clip["x"] - outset.get("left", 0),
-    }
-    trail = {
-        "bottom": clip["y"]
-        + clip["height"]
-        - box["y"]
-        - box["height"]
-        - outset.get("bottom", 0),
-        "right": clip["x"]
-        + clip["width"]
-        - box["x"]
-        - box["width"]
-        - outset.get("right", 0),
-    }
-    edge = {s: round(math.floor(g + 0.5) * scale) for s, g in lead.items()}
-    edge |= {s: round(math.ceil(g - 0.5) * scale) for s, g in trail.items()}
-
-    def stroke(scan, at):
-        """Mark-coloured pixels contiguous with the element's edge, and no others."""
-        inked = [
-            all(abs(a - b) <= MARK_NEAR for a, b in zip(pixel, ink, strict=True))
-            for pixel in scan
-        ]
-        start = next((i for i in range(at - 1, at + 2) if inked[i]), None)
-        if start is None:
-            return 0
-        seen = 0
-        while start + seen < len(inked) and inked[start + seen]:
-            seen += 1
-        return seen
-
-    def quarters(size):
-        return (size // 4, size // 2, 3 * size // 4)
-
-    columns = [
-        [rgb_pixel(image, (x, y)) for y in range(height)] for x in quarters(width)
-    ]
-    rows = [[rgb_pixel(image, (x, y)) for x in range(width)] for y in quarters(height)]
-    return {
-        "top": {stroke(c, edge["top"]) for c in columns},
-        "bottom": {stroke(c[::-1], edge["bottom"]) for c in columns},
-        "left": {stroke(r, edge["left"]) for r in rows},
-        "right": {stroke(r[::-1], edge["right"]) for r in rows},
-    }
 
 
 # One line past any phone column, so the box a diff renders in has to scroll and the

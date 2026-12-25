@@ -2301,17 +2301,6 @@ def end_work_on(page_dir, subject):
             assert ended.exit_code == 0, ended.output
 
 
-def newest_move(page_dir, widget):
-    """The id of the user's newest move on `widget`, the item a start on it names."""
-    return next(
-        event["id"]
-        for event in reversed(events_model.read_events(page_dir))
-        if event["kind"] == "action"
-        and event["author"] == "user"
-        and event["widget"] == widget
-    )
-
-
 def _start(page_dir, item, line):
     """`leaf task status ... running`: take a move or task in hand with the status's line."""
     return leaf("task", "status", page_dir, item, "running", "--text", line)

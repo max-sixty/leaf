@@ -13,6 +13,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { SAMPLE_MARKUP, SAMPLE_TEXT } from "../../harness/pages.ts";
 import { runLeaf } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
@@ -55,24 +56,6 @@ def resolve(a, b):
 </aside>
 
 Unsafe destinations stay words: [script](javascript:alert(1)), [inline data](data:text/html,boom), [local file](file:///tmp/secret), and [custom handler](editor://open/project).
-`;
-
-const SAMPLE_TEXT =
-  "Two shapes for the same question — first the one I'd ship, then, for the " +
-  "record, the framing it replaces:";
-
-const SAMPLE_MARKUP = `<lf-group id="rp-live-decision" label="How should the schema migrate?">
-<h3 id="rp-live-decision-h">How should the schema migrate?</h3>
-<lf-options id="rp-live">
-  <lf-option id="rp-shim" label="Shim the old schema"><strong>Shim the old schema</strong> Fastest to ship.</lf-option>
-  <lf-option id="rp-stage" label="Migrate in stages" ><strong>Migrate in stages</strong> Table by table.</lf-option>
-</lf-options></lf-group>
-<lf-sample id="rp-spec" label="the April thread">
-  <lf-options id="rp-quoted">
-    <lf-option id="rp-memory" label="App memory"><strong>App memory</strong> Nothing to build.</lf-option>
-    <lf-option id="rp-sticky" label="Sticky sessions"><strong>Sticky sessions</strong> Until an instance recycles.</lf-option>
-  </lf-options>
-</lf-sample>
 `;
 
 const THREAD_QUESTION_SINGLE =

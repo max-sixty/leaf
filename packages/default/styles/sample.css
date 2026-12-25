@@ -38,7 +38,7 @@
  * table sizes to its content besides, so a wide board in it comes out wider than its
  * column, with the document scrolling sideways to reach what the board's own overflow
  * holds — which is what `table-layout: fixed` settles, and
- * what test_a_sample_holds_a_wide_exhibit_inside_the_column holds it to.
+ * what tests/e2e/browser/options/samples-and-replies.spec.ts holds it to.
  *
  * The note stands 4px off the frame and the theme's own 18px under the paragraph above,
  * because proximity is what says which block a line belongs to, and this line belongs

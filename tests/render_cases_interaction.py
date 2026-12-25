@@ -10,7 +10,6 @@ from interact_support import (
     append_carried_log_record,
     append_command,
 )
-from model_folds import CELLS
 from playwright.sync_api import expect
 from render_harness import (
     ROOT,
@@ -89,74 +88,6 @@ def answered_comment(d, text, anchor):
     return root
 
 
-STACKED_OPTIONS_PAGE = leaf_page(
-    "stacked options",
-    """
-<h1 id="h">Clip storage</h1>
-<lf-group id="stacked-decision" label="Where should clips live?"><h2 id="stacked-decision-h">Where should clips live?</h2>
-<lf-options id="stacked">
-  <lf-option id="st-sd" label="SD card only"><small class="lf-tag">effort: low</small><small class="lf-tag danger">risk: high</small> <strong>SD card only</strong>
-    <dl class="lf-facts"><dt>Keeps</dt><dd>nine days</dd><dt>Retrieval</dt><dd>a ladder</dd></dl>
-    <p>Clips stay on the camera's card and overwrite oldest-first.</p>
-  </lf-option>
-  <lf-option id="st-pi" label="Pi in the shed" ><small class="lf-tag">effort: med</small><small class="lf-tag">risk: low</small> <strong>Pi in the shed</strong>
-    <dl class="lf-facts"><dt>Keeps</dt><dd>a season</dd><dt>Retrieval</dt><dd>the couch</dd></dl>
-    <p>A nightly pull over the garden wifi; the link is the weak span.</p>
-  </lf-option>
-</lf-options></lf-group>
-<lf-group id="terse-q" label="Which one?"><lf-options id="terse">
-  <lf-option id="t-paper" label="Paper maps"><small class="lf-tag">effort: low</small><small class="lf-tag">risk: high</small> <strong>Paper maps</strong>Nothing
-  to charge.</lf-option>
-  <lf-option id="t-gps" label="GPS"><small class="lf-tag">£240</small><small class="lf-tag">a week of battery</small><small class="lf-tag">resellable if the season ends early</small> <strong>GPS</strong>A week of
-  battery.</lf-option>
-</lf-options></lf-group>
-<div id="pair" class="cells">
-  <section id="cv-cedar"><strong>Cedar</strong>
-    <dl class="lf-facts"><dt>Seal</dt><dd>never</dd></dl>
-    <p>Weathers silver; no sealant, no schedule.</p></section>
-  <section id="cv-pine"><strong>Pine</strong>
-    <dl class="lf-facts"><dt>Seal</dt><dd>yearly</dd></dl>
-    <p>Cheaper up front; seal it every autumn.</p></section>
-</div>
-<div id="terse-pair" class="cells">
-  <section id="cv-oiled"><strong>Oiled</strong> Darker, and a spring job.</section>
-  <section id="cv-bare"><strong>Bare</strong> Silver by June.</section>
-</div>
-<div id="spread" class="cells">
-  <section id="cv-oak"><strong>Oak</strong> Heavy.</section>
-  <section id="cv-ash"><strong>Ash</strong> Pale, and it moves in damp, so a board
-    laid in March stands proud of the one beside it by June and the fixings work
-    loose over the winter after that.</section>
-  <section id="cv-elm"><strong>Elm</strong> Scarce.</section>
-  <section id="cv-yew"><strong>Yew</strong> Slow.</section>
-  <section id="cv-fir"><strong>Fir</strong> Cheap, and it rots at the ground.</section>
-</div>
-""",
-    head=CELLS,
-)
-# A heading-first question in every shape its choice group takes: cards, rows, and a settled
-# collapse. The question belongs to the document region; the group only owns answers.
-QUESTION_SHAPES_PAGE = leaf_page(
-    "asked",
-    """
-<h1 id="t">Asked</h1>
-<lf-group id="cards-decision" label="Where should a session live?"><h2 id="cards-decision-h">Where should a session live?</h2>
-<lf-options id="cards">
-  <lf-option id="c-redis" label="Redis">  <strong>Redis</strong> <p>A store we already run, keyed by an opaque id.</p></lf-option>
-  <lf-option id="c-pg" label="Postgres">  <strong>Postgres</strong> <p>One fewer moving part, at the cost of write load.</p></lf-option>
-</lf-options></lf-group>
-<lf-group id="rows-decision" label="Which jobs are worth starting?"><h2 id="rows-decision-h">Which jobs are worth starting?</h2>
-<lf-options id="rows" multiple>
-  <lf-option id="r-drill">A revocation drill</lf-option>
-  <lf-option id="r-rotate">Key rotation for the fallback cookie</lf-option>
-</lf-options></lf-group>
-<section id="done-decision"><h2>How do parallel sessions merge?</h2>
-<lf-options id="done" settled>
-  <lf-option id="d-serial" label="A branch each" selected>  <strong>A branch each</strong> <p>Merged one at a time against current main.</p></lf-option>
-  <lf-option id="d-shared" label="One shared branch">  <strong>One shared branch</strong> <p>Cheapest to set up, and conflicts are the norm.</p></lf-option>
-</lf-options></section>
-""",
-)
 # The other form of a question, on one page beside the first: options that are bare
 # labels, naming the blocks of the page they are about, and a group taking more than one.
 # One label runs into inline markup and one row carries a chip, because both are things a
@@ -224,69 +155,6 @@ def open_seat_box(page, host):
     return seat, box
 
 
-NESTED_QUESTION_PAGE = leaf_page(
-    "nested",
-    """
-<h1 id="h">Two jobs</h1>
-<lf-group id="outer-decision" label="Which jobs should we start?"><h2 id="outer-decision-h">Which jobs should we start?</h2>
-<lf-options id="outer" multiple>
-  <lf-option id="out-drill" label="The revocation drill">    <strong>The revocation drill</strong> <p id="drill-p">Support wants it run at their own volume.</p>
-    <lf-group id="inner-decision" label="When should the drill run?">
-    <h3 id="inner-decision-h">When should the drill run?</h3>
-    <lf-options id="inner">
-      <lf-option id="in-now">This sprint</lf-option>
-      <lf-option id="in-next">Next sprint</lf-option>
-    </lf-options></lf-group>
-  </lf-option>
-  <lf-option id="out-keys" label="Key rotation">    <strong>Key rotation</strong> <p id="keys-p">Cheap, and overdue since the split.</p>
-  </lf-option>
-</lf-options></lf-group>
-""",
-)
-# An option arguing its case with the evidence inside it, which is the whole reason the
-# card is more than a label. Three things to work stand in one option, one per vocabulary
-# the guard reads: a widget's own controls (the shot's transparent input over the frame
-# and its state labels, so this is most of the card's area rather than a corner of it), a
-# widget's own words (the draft's body, which is deliberately not chrome and so is reached
-# only by being inside a widget the option contains), and an element HTML calls
-# interactive that no widget put there (the disclosure). A page holding one of the three
-# would leave the other two to a guard that had never been asked about them.
-INLINE_CASE_PAGE = leaf_page(
-    "inline case",
-    """
-<h1 id="h">The status column</h1>
-<lf-group id="rollout-decision" label="Should we ship the column?"><h2 id="rollout-decision-h">Should we ship the column?</h2>
-<lf-options id="rollout">
-  <lf-option id="ro-column" label="Ship the column">    <strong>Ship the column</strong> <lf-shot id="ro-shot" alt="the run list, before and after the status column"
-      before="/media/051bee487bfb5d13.png" after="/media/a99a1b63048502d0.png"></lf-shot>
-    <details id="ro-numbers"><summary>What it costs</summary>
-      <p id="ro-cost">One join, 40ms at the list's own volume.</p></details>
-    <lf-draft id="ro-note"><pre>
-Run status now shows on the run list itself.
-</pre></lf-draft>
-    <p id="ro-column-p">A failure reads off the list instead of costing a click.</p>
-  </lf-option>
-  <lf-option id="ro-leave" label="Leave it">    <strong>Leave it</strong> <p id="ro-leave-p">A failure stays one click away.</p>
-  </lf-option>
-</lf-options></lf-group>
-""",
-)
-CHIP_PAGE = leaf_page(
-    "chips",
-    """
-<h1 id="h">Short facts</h1>
-<p id="intro">The store is <span class="lf-tag">experimental</span> for now.</p>
-<lf-group id="picks-decision" label="Should we keep the store?"><h2 id="picks-decision-h">Should we keep the store?</h2>
-<lf-options id="picks">
-  <lf-option id="p-keep" label="Keep the store"><small class="lf-tag">reversible</small> <strong>Keep the store</strong></lf-option>
-</lf-options></lf-group>
-<dl class="lf-facts"><dt>Owner</dt><dd id="owner-fact"><span class="lf-tag">finch</span></dd></dl>
-""",
-)
-SETTLED_QUESTION_PAGE = QUESTION_PAGE.replace(
-    '<lf-options id="jobs" multiple>',
-    '<lf-options id="jobs" multiple settled>',
-)
 # Where an exhibit's own boxes begin and end, which is what the marking beside them has
 # to meet. A widget that generates no box hands its boxes to the flow — any wrapper a
 # style leaves `display: contents` — so a child with no rect is walked through rather

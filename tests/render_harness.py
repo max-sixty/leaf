@@ -367,14 +367,6 @@ CARRIED_DECISION = """<lf-sample id="carried-record" label="the decision on reco
   puts the id where every script can read it.</lf-option>
 </lf-options>
 </lf-sample>"""
-CARRIED_PAGE = leaf_page(
-    "carried",
-    f"""
-<h1 id="h">Session transport</h1>
-<p id="lede">Where the decision stands, for the record.</p>
-{CARRIED_DECISION}
-""",
-)
 
 
 # Short card titles, so the whole board fits in an expected ARIA snapshot and the

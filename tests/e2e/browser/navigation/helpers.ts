@@ -6,8 +6,8 @@ import type * as WalkWords from "../../../in_page/walk_words.ts";
 import { openPanelThread } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { regionsSideBySide } from "../../harness/pages.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { mediaPath, regionsSideBySide, solidSvg } from "../../harness/pages.ts";
+import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
 import { evaluateProbe, rendered, scrollSettled } from "../../harness/waits.ts";
 
@@ -35,6 +35,65 @@ export const WT_MERGE_OPTIONS = {
   reading: false,
   pageFilesDir: path.join(REPO_ROOT, "examples", "wt-merge.page"),
 } as const;
+
+const VENDOR_BUILD_SVG = solidSvg(120, 80, "#d2dceb");
+const VENDOR_BUILD_PATH = mediaPath(VENDOR_BUILD_SVG);
+const SHIP_REVIEW_HTML = fs.readFileSync(
+  path.join(REPO_ROOT, "examples", "ship-review.html"),
+  "utf8",
+);
+const SHIP_REVIEW_LOG = fs
+  .readFileSync(path.join(REPO_ROOT, "examples", "ship-review.jsonl"), "utf8")
+  .replaceAll("/media/051bee487bfb5d13.png", VENDOR_BUILD_PATH)
+  .trim()
+  .split("\n")
+  .map(
+    (line) =>
+      JSON.parse(line) as {
+        kind: string;
+        author: "user" | "agent" | "page";
+        id?: string;
+        [key: string]: unknown;
+      },
+  );
+const SHIP_REVIEW_FILES: Readonly<Record<string, string>> = {
+  [VENDOR_BUILD_PATH.slice(1)]: VENDOR_BUILD_SVG,
+};
+
+/** Serve the ship-review example with its log. */
+export async function serveShipReview(serve: ServeFixture): Promise<ServedPage> {
+  const served = await serve(SHIP_REVIEW_HTML, { files: SHIP_REVIEW_FILES });
+  const admittedIds = new Map<string, string>();
+  for (const record of SHIP_REVIEW_LOG) {
+    if (record.kind === "action") {
+      const { id: origId, author: _author, ts: _ts, ...payload } = record;
+      const admitted = await served.postEvent(payload);
+      if (origId) admittedIds.set(origId, admitted.id);
+      continue;
+    }
+    const next: Record<string, unknown> = { ...record };
+    if (record.kind === "resolve") next["attention"] = false;
+    if (typeof record["responds"] === "string") {
+      next["responds"] = admittedIds.get(record["responds"]) ?? record["responds"];
+    }
+    if (typeof record["item"] === "string") {
+      next["item"] = admittedIds.get(record["item"]) ?? record["item"];
+    }
+    if (Array.isArray(record["events"])) {
+      next["events"] = record["events"].map((id: unknown) =>
+        typeof id === "string" ? (admittedIds.get(id) ?? id) : id,
+      );
+    }
+    served.appendEvent(
+      next as {
+        kind: string;
+        author: "user" | "agent" | "page";
+        [key: string]: unknown;
+      },
+    );
+  }
+  return served;
+}
 
 export const READING_REGIONS_PAGE = leafPage(
   "reading region navigation",

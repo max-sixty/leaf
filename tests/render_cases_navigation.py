@@ -484,33 +484,6 @@ diff --git a/deploy/Dockerfile b/deploy/Dockerfile
 </pre></lf-diff>
 """,
 )
-# A page that says the same thing twice *within one section*, which is the only case a
-# quote alone cannot place — scoping to a section already separates copies that live under
-# different ids. A unified diff is the case that matters and the reason the section can't
-# help: it holds the changed line on both sides, under one id, so the two occurrences are a
-# bug and its fix, and landing on the wrong one inverts what the comment means.
-TWICE_PAGE = leaf_page(
-    "twice",
-    """
-<h1 id="t">Twice</h1>
-<section id="repeat">
-<p>Ahead of the repeat, so the copies have different neighbours before them.</p>
-<p>A first copy follows. The version stamp never lands. And a first tail after it.</p>
-<p>Something else entirely, so the two copies do not touch each other.</p>
-<p>A second copy follows. The version stamp never lands. And a second tail after it.</p>
-</section>
-<lf-diff id="patch"><pre>
-diff --git a/gateway/cache.py b/gateway/cache.py
---- a/gateway/cache.py
-+++ b/gateway/cache.py
-@@ -18,3 +18,3 @@ class Bucket:
- def key(self, request):
--    return request.path
-+    return request.path, request.headers.get("Accept")
- def store(self, request):
-</pre></lf-diff>
-""",
-)
 # The journey's page: a passage to comment on, a board to drag, and a draft to
 # edit. In v2 the commented paragraph moves below the notes heading — same text,
 # new position — so the anchor has to re-find its passage rather than replay a

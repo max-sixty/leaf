@@ -100,6 +100,36 @@ export async function claimPage(
   await runLeaf(["page", "claim", "--alongside", pageDir], env);
 }
 
+/** Record that the claiming session's turn took `eventIds` in, or that its harness gave
+ *  up on them with `failure`. */
+export async function recordPickup(
+  page: Page,
+  served: Awaited<ReturnType<ServeFixture>>,
+  eventIds: readonly string[],
+  failure?: string,
+): Promise<void> {
+  const response = await page.request.get(
+    `${new URL(served.baseUrl).origin}/api/state`,
+  );
+  try {
+    const state = (await response.json()) as {
+      claim_session: string | null;
+      turn: string | null;
+    };
+    served.appendEvent({
+      kind: "pickup",
+      author: "page",
+      events: [...eventIds],
+      session: state.claim_session,
+      ...(failure
+        ? { phase: "failed", turn: null, failure }
+        : { phase: "opened", turn: state.turn }),
+    });
+  } finally {
+    await response.dispose();
+  }
+}
+
 /** Open a watched page in a fresh context kept alive until test teardown drains watches. */
 export async function openNewPage(
   browser: Browser,

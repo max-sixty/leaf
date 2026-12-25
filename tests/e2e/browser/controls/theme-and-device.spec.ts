@@ -23,6 +23,7 @@ import {
   scrollSettled,
   tabOnto,
 } from "../../harness/waits.ts";
+import { SHADOW_VISUAL_REGISTRY } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -38,17 +39,6 @@ const SHADOW_VISUAL_WIDGET = fs.readFileSync(
   path.join(REPO_ROOT, "tests", "fixtures", "widgets", "shadow-visual.js"),
   "utf8",
 );
-const SHADOW_VISUAL_REGISTRY = {
-  "lf-test-shadow-visual": {
-    description:
-      "A clipped shadow-root visual used to exercise Leaf's package contract.",
-    attributes: { required: ["id"] },
-    content: "empty",
-    shadow: true,
-    visual: { prefixes: ["wid"] },
-    example: '<lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>',
-  },
-};
 
 function faceOf(locator: Locator) {
   return locator.evaluate((el) => {

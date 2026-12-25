@@ -1,0 +1,1 @@
+ps -eo pid,args | grep "${1:-/srv/day/home/}" | grep -E '_serve|--pages|start.js _serve|server _' | grep -v grep | sed -E "s#/srv/day/home[a-z0-9]*/##g; s#.claude/plugins/cache/leaf/leaf/##g; s#--no-install --no-env-file --config=/dev/null##; s#.local/state/leaf/pages/##; s#/[^ ]*tsconfig[^ ]*##" | cut -c1-150

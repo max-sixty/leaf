@@ -1,0 +1,9 @@
+#!/bin/sh
+# j <window> <name> [crop]: jpeg of a kept picture
+python3 -c "
+import sys
+from PIL import Image
+i=Image.open('/srv/day/pics/$1-$2.png').convert('RGB')
+c='$3'
+if c: i=i.crop(tuple(map(int,c.split(','))))
+i.save('/tmp/$2.jpg',quality=60)"

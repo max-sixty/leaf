@@ -1,0 +1,3 @@
+#!/bin/sh
+# bgw <window> <file>: run it in the background; output grows in mar/<window>.out
+: > /srv/day/mar/$1.out; (setsid nohup sh -c "/srv/day/bin/w $1 < $2; echo END >> /srv/day/mar/$1.out" >/dev/null 2>&1 &)

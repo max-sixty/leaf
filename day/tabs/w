@@ -1,0 +1,4 @@
+#!/usr/bin/env python3
+import socket,sys
+s=socket.socket(socket.AF_UNIX); s.connect(f'/srv/day/mar/{sys.argv[1]}.sock'); s.settimeout(900); s.sendall(sys.stdin.buffer.read()); s.shutdown(1)
+while (d:=s.recv(65536)): sys.stdout.buffer.write(d); sys.stdout.flush()

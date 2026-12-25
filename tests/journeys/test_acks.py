@@ -18,13 +18,13 @@ from interact_support import (
     spawn_probe,
     wait_for,
 )
+from leaf_support import lock_is_held, read_events
 
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.commands import delivery_ack as delivery_ack_model
-from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 
 
@@ -97,11 +97,7 @@ delivery_ack.receive_delivery(delivery.read_delivery(os.environ["DELIVERY"]))
         assert claim_record_2["turn_closed"] is None
     for page in pages[:2]:
         assert acknowledged_through(page) == 1
-        [pickup] = [
-            event
-            for event in events_model.read_events(page)
-            if event["kind"] == "pickup"
-        ]
+        [pickup] = [event for event in read_events(page) if event["kind"] == "pickup"]
         assert pickup["phase"] == "opened"
         assert (owed_answers(page)[0]["state"], owed_answers(page)[0]["taken_in"]) == (
             "waiting",
@@ -148,7 +144,7 @@ def test_ack_rearm_keeps_the_other_pages_when_its_batch_page_transfers(
     lease_path = leases_model.waiter_lease_path(page_dir, identity.session)
     assert acknowledged_through(page_dir) == first["seq"]
     assert lease_path is not None
-    assert leases_model.lock_is_held(lease_path)
+    assert lock_is_held(lease_path)
     assert waiting.poll() is None
 
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "successor")

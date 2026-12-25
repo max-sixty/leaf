@@ -509,7 +509,7 @@ def test_code_comparison_shows_touch_guide_on_coarse_pointers(request, serve, en
     url = serve(named_source("code-comparison"))
     desktop = open_page(eng, url)
     desktop.get_by_role("tab", name="Comment on the code").click()
-    expect(desktop.locator("#code-reader-feedback-guide .by-pointer")).to_be_visible()
+    expect(desktop.locator("#code-reader-feedback-guide .by-mouse")).to_be_visible()
     expect(desktop.locator("#code-reader-feedback-guide .by-touch")).to_be_hidden()
 
     touch = open_page(
@@ -519,7 +519,7 @@ def test_code_comparison_shows_touch_guide_on_coarse_pointers(request, serve, en
     )
     touch.get_by_role("tab", name="Comment on the code").click()
     expect(touch.locator("#code-reader-feedback-guide .by-touch")).to_be_visible()
-    expect(touch.locator("#code-reader-feedback-guide .by-pointer")).to_be_hidden()
+    expect(touch.locator("#code-reader-feedback-guide .by-mouse")).to_be_hidden()
 
 
 def test_a_decision_travels_between_tabs_and_the_log_has_the_last_word(browser, serve):
@@ -1391,7 +1391,8 @@ def test_planet_explorer_phone_pins_column_names_and_fades_overflowing_chips(
 
     page.evaluate("() => window.scrollTo(0, 0)")
     page.locator("#explorer-lede a", has_text="Twelve").click()
-    rendered(page)
+    # Narrower than its two chips together.
+    resized(page, 320, 714)
     chips = page.locator("#planets .chips")
     expect(chips).to_have_attribute("data-lf-more-after", "")
     assert chips.evaluate("el => el.scrollWidth > el.clientWidth + 1")

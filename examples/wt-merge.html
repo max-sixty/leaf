@@ -199,8 +199,8 @@
       .by-touch {
         display: none;
       }
-      @media (pointer: coarse) {
-        .by-pointer {
+      @media (hover: none) {
+        .by-mouse {
           display: none;
         }
         .by-touch {
@@ -444,7 +444,7 @@
               <code>wt merge</code>, from the Git tool Worktrunk, lands a finished
               branch on main in one command. Press Play to watch a run. Tick a flag, or
               make a test fail, to see what changes.
-              <span class="by-pointer"
+              <span class="by-mouse"
                 >Point at a commit, branch or worktree for its details, and Alt-click it
                 to comment.</span
               ><span class="by-touch"

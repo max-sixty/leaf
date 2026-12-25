@@ -13,7 +13,7 @@ test("merge film keyboard routes hold steps and respect the scrubber", async ({
   const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
   await openPage(page, served.url);
   await resized(page, 1440, 900);
-  await expect(page.locator("#lede .by-pointer")).toBeVisible();
+  await expect(page.locator("#lede .by-mouse")).toBeVisible();
   await expect(page.locator("#lede .by-touch")).toBeHidden();
   // Freeze `time` before pausing so a slow IPC gap between install and pauseAt
   // cannot advance the fake clock past the pause target.
@@ -221,7 +221,7 @@ test(
     });
     const page = await openPage(await context.newPage(), served.url);
     await expect(page.locator("#lede .by-touch")).toBeVisible();
-    await expect(page.locator("#lede .by-pointer")).toBeHidden();
+    await expect(page.locator("#lede .by-mouse")).toBeHidden();
 
     for (const step of ["merge", "setup"] as const) {
       const button = page.locator(`#step-${step} button`);

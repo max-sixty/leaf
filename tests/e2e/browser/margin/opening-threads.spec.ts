@@ -1931,6 +1931,32 @@ test("resolving a cell's thread rings the whole cell", async ({ page, serve }) =
   expect(ring!.cuts).toEqual([]);
 });
 
+test("Open in panel moves the card's thread and its reply to the panel", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_THREAD_PAGE, { events: LONG_THREAD });
+  await openPage(page, served.url);
+  await resized(page, 1440, 900);
+  await markerFor(page, "open").click();
+  const preview = page.locator(".lf-margin-preview");
+  await expect(preview).toBeVisible();
+  const reply = preview.locator(".lf-thread-reply leaf-text");
+  await reply.click();
+  await page.keyboard.type("Halfway through a reply");
+
+  await preview.getByRole("button", { name: "Open in panel" }).click();
+  await expect(preview).toBeHidden();
+  await panelSettled(page, true, "thread");
+  await expect(page.locator(PANEL_THREAD)).toContainText("Start with the first two.");
+  await expect(panelField(page)).toHaveJSProperty("value", "Halfway through a reply");
+
+  await page.locator(PANEL).getByRole("button", { name: "Show on page" }).click();
+  await expect(preview).toBeVisible();
+  await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
+  await expect(reply).toHaveJSProperty("value", "Halfway through a reply");
+});
+
 test("opening a margin marker by keyboard closes a standing panel thread", async ({
   page,
   serve,

@@ -315,14 +315,52 @@ export interface ServedPage {
   stop(): Promise<void>;
 }
 
-/** One carried log record: an agent's never asks for attention, a user's does. */
+interface KernelEventContract {
+  readonly bookkeeping?: boolean;
+  readonly message?: boolean;
+  readonly verb_writer?: string;
+  readonly record?: { readonly required?: readonly string[] };
+}
+
+const KERNEL_EVENT_KINDS: Readonly<Record<string, KernelEventContract>> = (
+  JSON.parse(
+    fs.readFileSync(
+      path.join(REPO_ROOT, "browser", "runtime", "kernel-registry.json"),
+      "utf8",
+    ),
+  ) as { readonly $events: { readonly kinds: Record<string, KernelEventContract> } }
+).$events.kinds;
+
+function settledAttention(
+  event: SeedEvent,
+  contract: KernelEventContract | undefined,
+): boolean | null {
+  if (event.kind === "report" || event.kind === "error") return true;
+  if (event.kind === "render") {
+    const findings = event["findings"];
+    return (
+      Array.isArray(findings) &&
+      findings.some(
+        (finding) => (finding as { severity?: unknown } | null)?.severity === "error",
+      )
+    );
+  }
+  if (event.author !== "user" || contract?.bookkeeping) return false;
+  if (contract?.message) return true;
+  return null;
+}
+
+/** One carried log record matching `tests/interact_support.py:append_carried_log_record`. */
 function carriedRecord(
   event: SeedEvent,
 ): Record<string, unknown> & { readonly id: string } {
+  const contract = KERNEL_EVENT_KINDS[event.kind];
   return {
     id: crypto.randomBytes(4).toString("hex"),
     ts: new Date().toISOString(),
-    attention: event.author === "user",
+    attention: settledAttention(event, contract) !== false,
+    ...(contract?.record?.required?.includes("revision") ? { revision: 1 } : {}),
+    ...(contract?.verb_writer ? { facts: { says: {}, names: {} } } : {}),
     ...event,
   };
 }

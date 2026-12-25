@@ -1806,9 +1806,10 @@ test("a card at its end stays at its end when the window shortens and when a pic
     await expect
       .poll(() =>
         picture.evaluate(
-          (img) =>
+          (img, prev) =>
             (img as HTMLImageElement).complete &&
-            img.getBoundingClientRect().height > before + 40,
+            img.getBoundingClientRect().height > prev + 40,
+          before,
         ),
       )
       .toBe(true);

@@ -1,0 +1,383 @@
+/** Where a thread in the panel stands on a phone: at the end of the window its words
+ *  aren't in, with the keyboard up and without it. */
+import type { Browser, Locator, Page } from "playwright/test";
+import { writeField } from "../../harness/actions.ts";
+import { expect, test } from "../../harness/fixtures.ts";
+import {
+  leafPage,
+  LONG_PAGE,
+  type ServedPage,
+  type ServeFixture,
+} from "../../harness/serve.ts";
+import {
+  openPage,
+  panelControl,
+  panelSettled,
+  rendered,
+  scrollSettled,
+  sending,
+  told,
+} from "../../harness/waits.ts";
+import { drainBrowserErrors } from "../../harness/watches.ts";
+import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
+  byEvent,
+  panelThread,
+} from "./support.ts";
+
+const HEIGHT = 844;
+const PHONE = {
+  viewport: { width: 390, height: HEIGHT },
+  hasTouch: true,
+  isMobile: true,
+};
+const KEYBOARD = 340;
+const PANEL = ".lf-floating-panel";
+const REPLY = `${PANEL} .lf-thread-reply leaf-text`;
+const CLOSE = ".lf-fp-head .lf-fp-close";
+
+async function openPhone(browser: Browser, url: string): Promise<Page> {
+  const page = await browser.newPage(PHONE);
+  await page.addInitScript(OVERLAID_KEYBOARD);
+  return openPage(page, url);
+}
+
+/** Serve a long page with a thread on the first words of each paragraph named, its
+ *  answer longer than a phone shows. */
+async function serveThreads(
+  serve: ServeFixture,
+  ids: readonly string[],
+): Promise<{ served: ServedPage; roots: Readonly<Record<string, string>> }> {
+  const served = await serve(LONG_PAGE);
+  const roots: Record<string, string> = {};
+  for (const id of ids) {
+    roots[id] = appendComment(served, `About ${id}`, {
+      anchor: { element: id, quote: `Paragraph ${id.slice(1)}.` },
+    });
+    appendAgentReply(served, roots[id]!, "The reports read it. ".repeat(80));
+  }
+  return { served, roots };
+}
+
+const cover = async (page: Page, height: number, pan = 0) => {
+  await page.evaluate(
+    ([by, panned]) =>
+      (window as Window & { __cover?: (by: number, pan: number) => void }).__cover!(
+        by,
+        panned,
+      ),
+    [height, pan] as const,
+  );
+  await rendered(page);
+};
+
+type Edges = { readonly top: number; readonly bottom: number };
+
+/** Where the panel, its head line's Close, its field and `about`, or its first words,
+ *  stand, and how far the page has scrolled. */
+const standing = (about: Locator) =>
+  about.evaluate((subject) => {
+    const edges = (node: Element | Range | null) => {
+      const { top, bottom } = node!.getBoundingClientRect();
+      return { top, bottom };
+    };
+    const text = subject.firstChild;
+    const words = document.createRange();
+    if (text instanceof Text) {
+      words.setStart(text, 0);
+      words.setEnd(text, text.data.indexOf(".") + 1);
+    }
+    return {
+      card: edges(document.querySelector(".lf-fp-card")),
+      close: edges(document.querySelector(".lf-fp-head .lf-fp-close")),
+      field: edges(document.querySelector(".lf-fp-field leaf-text")),
+      words: edges(text ? words : subject),
+      scrolled: Math.round(scrollY),
+    };
+  });
+type Standing = Awaited<ReturnType<typeof standing>>;
+
+/** The thread stands at `end` of what shows of the window, its head line and field in
+ *  view, and covers none of its words. */
+function expectStands(
+  at: Standing,
+  end: "top" | "foot",
+  shown: Edges = { top: 0, bottom: HEIGHT },
+) {
+  const said = JSON.stringify(at);
+  expect(end === "top" ? at.card.top - shown.top : shown.bottom - at.card.bottom, said)
+    .toBe(14);
+  expect(at.close.top, said).toBeGreaterThanOrEqual(shown.top);
+  expect(at.field.bottom, said).toBeLessThanOrEqual(shown.bottom);
+  if (end === "top")
+    expect(at.words.top, said).toBeGreaterThanOrEqual(at.card.bottom);
+  else expect(at.words.bottom, said).toBeLessThanOrEqual(at.card.top);
+}
+
+const expectInView = ({ words }: Standing) => {
+  expect(words.top).toBeGreaterThanOrEqual(0);
+  expect(words.bottom).toBeLessThanOrEqual(HEIGHT + 0.5);
+};
+
+const threadOpens = async (page: Page, root: string) => {
+  await expect(panelThread(page, root)).toBeVisible();
+  await panelSettled(page, true, "thread");
+  await scrollSettled(page);
+};
+
+// Each thread's paragraph, where its words stand in the window, and the end its thread
+// takes there and in the half of the window a keyboard leaves.
+const SPOTS = [
+  ["p5", 170, "foot", "foot"],
+  ["p10", 340, "foot", "top"],
+  ["p20", 480, "top", "top"],
+  ["p25", 620, "top", "top"],
+] as const;
+
+test(
+  "a phone's thread opens at the end its words aren't in, and answers from there",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const { served, roots } = await serveThreads(
+      serve,
+      SPOTS.map(([id]) => id),
+    );
+    const page = await openPhone(browser, served.url);
+    for (const [id, y, opens, types] of SPOTS)
+      await test.step(`${id} at ${y}`, async () => {
+        const about = page.locator(`#${id}`);
+        await about.evaluate(
+          (node, aim) => scrollBy(0, node.getBoundingClientRect().top - aim),
+          y,
+        );
+        await rendered(page);
+        const scrolled = await page.evaluate(() => Math.round(scrollY));
+        const { x, y: top } = (await about.boundingBox())!;
+        await page.touchscreen.tap(x + 30, top + 12);
+        await threadOpens(page, roots[id]!);
+        expectStands(await standing(about), opens);
+
+        await page.locator(REPLY).tap();
+        await cover(page, KEYBOARD);
+        const left = { top: 0, bottom: HEIGHT - KEYBOARD };
+        for (const reply of ["Yes. ", "A reply long enough to wrap. ".repeat(14)]) {
+          await page.keyboard.insertText(reply);
+          await rendered(page);
+          const typing = await standing(about);
+          expectStands(typing, types, left);
+          // The thread has all the room there is once the keyboard hides its words.
+          if (typing.words.top >= left.bottom)
+            expect(typing.card.bottom).toBe(left.bottom - 14);
+        }
+        // Safari pans the window up behind the keyboard, which goes on Android with the
+        // caret still in the reply, as Back puts it away.
+        await cover(page, KEYBOARD, 100);
+        expectStands(await standing(about), types, {
+          top: 100,
+          bottom: left.bottom + 100,
+        });
+        await cover(page, 0);
+        const after = await standing(about);
+        expectStands(after, types);
+        expect(after.scrolled).toBe(scrolled);
+        await page.locator(CLOSE).tap();
+        await panelSettled(page, false);
+      });
+    // The panel goes with the window a keyboard pans, and moves nothing itself.
+    drainBrowserErrors(page, { code: "moved-without-input" });
+  },
+);
+
+test(
+  "a phone's thread opened from afar brings its words in clear of it",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const { served, roots } = await serveThreads(serve, ["p4", "p30", "p59"]);
+    // The page's last words come no higher, so their thread stands over the top.
+    const linkTo = (root: string) =>
+      `${served.baseUrl}${served.baseUrl.includes("?") ? "&" : "?"}thread=${root}`;
+    const page = await openPhone(browser, linkTo(roots["p59"]!));
+    for (const [id, end] of [
+      ["p59", "top"],
+      ["p30", "foot"],
+    ] as const)
+      await test.step(`${id} from a link`, async () => {
+        await openPage(page, linkTo(roots[id]!));
+        await threadOpens(page, roots[id]!);
+        const at = await standing(page.locator(`#${id}`));
+        expectStands(at, end);
+        expectInView(at);
+      });
+
+    for (const [id, end] of [
+      ["p59", "top"],
+      ["p4", "foot"],
+      ["p59", "top"],
+    ] as const)
+      await test.step(`${id} from the list`, async () => {
+        await page.getByRole("button", { name: "Back to Threads" }).tap();
+        await panelSettled(page, true, "threads");
+        await page.locator(`.lf-fp-thread[data-lf-key="${roots[id]!}"]`).tap();
+        await threadOpens(page, roots[id]!);
+        const at = await standing(page.locator(`#${id}`));
+        expectStands(at, end);
+        expectInView(at);
+      });
+
+    // Words in view already move the page nowhere.
+    await page.locator(CLOSE).tap();
+    await panelSettled(page, false);
+    const p4 = page.locator("#p4");
+    await p4.evaluate((node) =>
+      scrollBy(0, node.getBoundingClientRect().top - innerHeight + 200),
+    );
+    await rendered(page);
+    const scrolled = await page.evaluate(() => Math.round(scrollY));
+    await page.locator(".lf-fp-leaf").tap();
+    await panelSettled(page, true, "threads");
+    await page.locator(`.lf-fp-thread[data-lf-key="${roots["p4"]!}"]`).tap();
+    await threadOpens(page, roots["p4"]!);
+    const at = await standing(p4);
+    expectStands(at, "top");
+    expect(at.scrolled).toBe(scrolled);
+  },
+);
+
+const CHART_PAGE = leafPage(
+  "The walk",
+  `<h1>The walk</h1>${"<p>Before the chart.</p>".repeat(12)}<lf-chart id="climb" data-height="200"><pre>{
+  ariaLabel: "Climb by day",
+  marks: [Plot.dot([{day: 1, climb: 120}, {day: 2, climb: 60}, {day: 3, climb: 210}], {x: "day", y: "climb", r: 8})],
+}</pre></lf-chart>${"<p>After the chart.</p>".repeat(20)}`,
+);
+
+test(
+  "a comment sent on part of a phone's chart is answered clear of the part",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(CHART_PAGE);
+    const page = await openPhone(browser, served.url);
+    const dot = page.locator("#climb [data-lf-plot=dot] circle").nth(1);
+    await (await panelControl(page, "command:select.mode.open", "annotate")).tap();
+    await panelSettled(page, false);
+    await dot.evaluate((node) =>
+      scrollBy(0, node.getBoundingClientRect().top - innerHeight + 260),
+    );
+    await rendered(page);
+    const { x, y, width, height } = (await dot.boundingBox())!;
+    await page.touchscreen.tap(x + width / 2, y + height / 2);
+    const box = page.locator(".lf-anchored-comment-box");
+    await writeField(box.locator("leaf-text"), "Was it flat?");
+    await rendered(page);
+    const scrolled = await page.evaluate(() => Math.round(scrollY));
+    await sending(page, "the comment", () =>
+      box.getByRole("button", { name: "Comment", exact: true }).tap(),
+    );
+    const { id: root } = (await served.readEvents()).find(
+      ({ kind }) => kind === "comment",
+    )!;
+    await threadOpens(page, root as string);
+
+    // The answer grows the thread down as far as the part, and the reply stays under it.
+    appendAgentReply(served, root as string, "It was, past the lake. ".repeat(60));
+    await told(page);
+    await panelSettled(page, true, "thread");
+    const at = await standing(dot);
+    expectStands(at, "top");
+    expectInView(at);
+    expect(at.scrolled).toBe(scrolled);
+    // The empty reply box moves down by the answer's height.
+    drainBrowserErrors(page, { code: "moved-without-input" });
+  },
+);
+
+test(
+  "a phone's thread keeps its end through an edit, a reply and an answer",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const { served, roots } = await serveThreads(serve, ["p20"]);
+    const root = roots["p20"]!;
+    const { id: mine } = appendUserReply(served, root, "And the south one?");
+    const page = await openPhone(browser, served.url);
+    const about = page.locator("#p20");
+    await about.evaluate((node) =>
+      scrollBy(0, node.getBoundingClientRect().top - 480),
+    );
+    await rendered(page);
+    await page.touchscreen.tap(60, 492);
+    await threadOpens(page, root);
+    const { scrolled } = await standing(about);
+    const left = { top: 0, bottom: HEIGHT - KEYBOARD };
+    const holds = async (shown?: Edges) => {
+      await rendered(page);
+      const at = await standing(about);
+      expectStands(at, "top", shown);
+      expect(at.scrolled).toBe(scrolled);
+    };
+
+    const message = byEvent(panelThread(page, root), mine);
+    await message.getByRole("button", { name: "Edit message", exact: true }).tap();
+    const editor = message.locator(".lf-msg-editor leaf-text");
+    await expect(editor).toBeFocused();
+    await cover(page, KEYBOARD);
+    await page.keyboard.insertText("Or the one beside it? ".repeat(3));
+    await holds(left);
+    await expect(message.getByRole("button", { name: "Save" })).toBeInViewport();
+    await sending(page, "the edit", () =>
+      message.getByRole("button", { name: "Save" }).tap(),
+    );
+    await cover(page, 0);
+    await holds();
+
+    await page.locator(REPLY).tap();
+    await cover(page, KEYBOARD);
+    for (let line = 0; line < 3; line += 1) {
+      await page.keyboard.insertText("Another line of the reply, which wraps. ");
+      await holds(left);
+    }
+    await sending(page, "the reply", () =>
+      page.locator(`${PANEL} .lf-fp-field .lf-compose-submit`).tap(),
+    );
+    await cover(page, 0);
+    appendAgentReply(served, root, "And the answer. ".repeat(20));
+    await told(page);
+    await panelSettled(page, true, "thread");
+    await holds();
+  },
+);
+
+test(
+  "a reply on a phone stays put for an answer once the keyboard has moved its thread",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(LONG_PAGE);
+    const root = appendComment(served, "Is seven right?", {
+      anchor: { element: "p10", quote: "Paragraph 10." },
+    });
+    const page = await openPhone(browser, served.url);
+    const about = page.locator("#p10");
+    await about.evaluate((node) =>
+      scrollBy(0, node.getBoundingClientRect().top - 340),
+    );
+    await rendered(page);
+    await page.touchscreen.tap(60, 352);
+    await threadOpens(page, root);
+    expectStands(await standing(about), "foot");
+    await page.locator(REPLY).tap();
+    await cover(page, KEYBOARD);
+    await page.keyboard.insertText("Or eight?");
+    await rendered(page);
+    const left = { top: 0, bottom: HEIGHT - KEYBOARD };
+    const typing = await standing(about);
+    expectStands(typing, "top", left);
+    appendAgentReply(served, root, "Seven, by the trustees' form. ".repeat(6));
+    await told(page);
+    await rendered(page);
+    const answered = await standing(about);
+    expectStands(answered, "top", left);
+    expect(answered.field).toEqual(typing.field);
+  },
+);

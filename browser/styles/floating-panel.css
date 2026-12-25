@@ -59,6 +59,8 @@
     /* What a keyboard leaves in view of the window, wherever Safari pans it. A field's
        share of it changes in the same style pass as the card's cap. */
     --lf-fp-shown: calc(100dvh - var(--lf-keyboard-height, 0px));
+    /* How much of the window's top Safari has panned out of view. */
+    --lf-fp-panned: calc(var(--lf-keyboard-height, 0px) - var(--lf-keyboard, 0px));
     /* A view is as tall as what it holds, up to this: the window less the row's band
        and a band of the page above the box, so a long thread or list reads in most of
        the window while the page still shows over it. */
@@ -92,9 +94,11 @@
   .lf-floating-panel {
     z-index: var(--lf-z-panel);
     pointer-events: auto;
-    --lf-fp-room: calc(100dvh - var(--lf-head-room) - var(--lf-safe-bottom));
+    --lf-fp-top: calc(var(--lf-head-room) + var(--lf-fp-panned));
+    --lf-fp-room: calc(100dvh - var(--lf-fp-top) - var(--lf-safe-bottom));
     --lf-fp-gap: var(--lf-floating-gap);
-    bottom: calc(var(--lf-fp-gap) + var(--lf-safe-bottom));
+    --lf-fp-sunk: 0px;
+    bottom: calc(var(--lf-fp-gap) + var(--lf-safe-bottom) - var(--lf-fp-sunk));
     --lf-fp-left: clamp(
       calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-left)),
       anchor(--lf-column center, 50%) - var(--lf-fp-width) / 2,
@@ -126,9 +130,28 @@
   body:focus-within:not(:focus) & .lf-floating-panel:not(:focus-within) {
     --lf-safe-bottom: env(safe-area-inset-bottom, 0px);
     --lf-fp-shown: 100dvh;
-    bottom: calc(
-      var(--lf-floating-gap) + var(--lf-safe-bottom) - var(--lf-keyboard-height, 0px)
+    --lf-fp-panned: 0px;
+    --lf-fp-sunk: var(--lf-keyboard-height, 0px);
+  }
+  /* A phone's thread reaches no further than its subject (panel/thread-place.ts), less
+     the room a landing keeps between them (base.css, `--lf-landing-foot`), but always
+     holds its head line, its reply box and a line or two. */
+  .lf-floating-panel:not([data-lf-expanded]) {
+    --lf-fp-clear: calc(
+      var(--lf-fp-gap) + var(--lf-floating-gap) + var(--lf-landing-room)
     );
+    --lf-thread-room: max(
+      100dvh - var(--lf-thread-reach) - var(--lf-fp-clear) - var(--lf-safe-bottom),
+      10rem
+    );
+  }
+  .lf-floating-panel[data-lf-flipped]:not([data-lf-anchored]) {
+    --lf-thread-room: max(
+      var(--lf-thread-reach) - var(--lf-fp-clear) - var(--lf-fp-top),
+      10rem
+    );
+    top: calc(var(--lf-fp-gap) + var(--lf-fp-top));
+    bottom: auto;
   }
   /* Keyboard navigation reads the resting footprint while the visible panel travels.
      Both fixed boxes resolve against the same viewport, including under root zoom. */
@@ -177,7 +200,8 @@
         ),
         80dvh,
         var(--lf-floating-row)
-      )
+      ),
+      var(--lf-thread-room, 100dvh)
     );
   }
   /* Keep the inner column at its natural resting height (`flex: none`) capped by the
@@ -193,6 +217,11 @@
   }
   .lf-fp-inner > :not(.lf-fp-opened) {
     flex-shrink: 0;
+  }
+  /* A panel that grows down keeps its top edge fixed as its height changes, so controls
+     and row stay stationary while switching views. */
+  .lf-floating-panel[data-lf-flipped] :is(.lf-fp-card, .lf-fp-inner) {
+    justify-content: flex-start;
   }
   /* The panel's presses wear their roles' faces (controls.css), as every surface's
      do, and the panel sets only their density: a word stands a press tall
@@ -709,8 +738,9 @@
     padding: calc((var(--lf-line) - 1lh) / 2) 6px;
     padding-inline-start: var(--lf-thread-text-inset);
     min-height: var(--lf-line);
-    /* Half the window that shows: a long comment reads whole before the field scrolls. */
-    max-height: calc(var(--lf-fp-shown) / 2);
+    /* Half the window that shows, or of the room a phone's thread has: a long comment
+       reads whole before the field scrolls. */
+    max-height: calc(min(var(--lf-fp-shown), var(--lf-thread-room, 100dvh)) / 2);
     box-sizing: border-box;
     /* At rest no press stands in the field, so the status takes its whole width. */
     --lf-field-end-room: 0px;
@@ -2544,20 +2574,12 @@
       > .lf-fp-field:has(leaf-text:focus) {
       border-start-end-radius: 0;
     }
-    /* When `flip-block` places the panel below a seat at the top, keep the top edge fixed
-       during height changes so controls and row stay stationary while switching views. */
-    &[data-lf-flipped] {
-      .lf-fp-card,
-      .lf-fp-inner {
-        justify-content: flex-start;
+    &[data-lf-flipped]:not([data-lf-open="thread"]) {
+      .lf-fp-row {
+        background-position: bottom center;
       }
-      &:not([data-lf-open="thread"]) {
-        .lf-fp-row {
-          background-position: bottom center;
-        }
-        .lf-fp-controls {
-          padding: var(--lf-reach-room) var(--lf-thread-pad) 3px var(--lf-fp-text-edge);
-        }
+      .lf-fp-controls {
+        padding: var(--lf-reach-room) var(--lf-thread-pad) 3px var(--lf-fp-text-edge);
       }
     }
   }

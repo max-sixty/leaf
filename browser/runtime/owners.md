@@ -49,6 +49,7 @@ where a package answers with the browser's own call instead.
 | Whether keyboard input currently reaches this document (focused, and not inside a child frame)             | `dom/focus.js` `documentHoldsKeys`, `documentHoldsKeysAtom`                            |
 | Whether a person has the page on screen, and whether they are reading it                                   | `transport/person-reading.js` `personSeesPage`, `personIsReading`                      |
 | Whether a visible `<lf-leaf-icon>` seats the floating panel                                                | `panel/leaf-icon.js` `PanelSeat`, `panelAnchoredAtom`, `drawnPanelLeaf`                |
+| Which end of a phone's window a thread in the panel stands at, and how far it reaches                      | `panel/thread-place.js` `threadPlaceAtom`                                              |
 | Whether the user is inside a scope, across shadow trees and slots                                          | `dom/focus.js` `currentLocationIn` (_lint_)                                            |
 | The user's working place, read before something borrows it and handed back after                           | `records/history.js` `readPlace`, `returnPlace`                                        |
 | How the document arrived and which continuity, fragment or thread route owns arrival                       | `records/document-arrival.js` `readNavigationKind`, `resolveDocumentArrival`           |

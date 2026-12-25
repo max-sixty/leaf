@@ -17,6 +17,7 @@
  * viewport with no keyboard up, so while it is zoomed nothing is stated. */
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
 import { coarsePointer } from "../base/pointer.js";
 import { cancelAnimation, nextAnimation, nextRender } from "../lib/frame-pass.js";
@@ -39,6 +40,10 @@ const typingAtom = Atom.make((get) => {
   return typesText(at) || at instanceof HTMLIFrameElement;
 });
 const clickOwedAtom = Atom.make(clickOwed);
+
+const above = createStateAtom               (null);
+/** The height the keyboard leaves above it, and null with none standing. */
+export const aboveKeyboardAtom = above.atom;
 
 export const onScreenKeyboardLayer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -83,6 +88,7 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
         stands ? Math.round(least + visualViewport.offsetTop) : null,
       );
       state("--lf-keyboard-height", stands ? Math.round(least) : null);
+      above.set(stands ? least : null);
     };
     yield* registered(() => {
       visualViewport.addEventListener("resize", follow);

@@ -2249,6 +2249,7 @@ export const FloatingPanelView = (
           "data-lf-unfocused": props.unfocused ? "" : undefined,
           [KEY_SCOPE]: "panel",
           "aria-keyshortcuts": ariaKeys(Object.values(h.reads.panelKeys).flat()),
+          style: props.reach && `--lf-thread-reach: ${props.reach}`,
         })
         .onMount(PanelFocus({}))
         .children(

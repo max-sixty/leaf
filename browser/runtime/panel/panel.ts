@@ -121,7 +121,8 @@
  *   widened alike, which the user chose over Close in the row, which takes room from the
  *   field at rest; only a search's or a mode's ✕ stands there then (**The row**). The
  *   panel stands on the window's foot, so a view grows and shrinks from its top edge, and
- *   its head line moves with it: news, such as an answer growing a thread, carries the
+ *   its head line moves with it (a phone's thread can stand at the window's top instead,
+ *   and grows down; thread-place.ts): news, such as an answer growing a thread, carries the
  *   thread's presses up with its name. A press on the head line that grows the view holds
  *   its height as it acts, so the presses there stay under the pointer for the next
  *   press, as a press in the view holds it (`judgePress`); Resolve, which takes the
@@ -338,6 +339,7 @@ import {
   longDraftAtom,
 } from "./box-motion.js";
 import { clearedAtom, followGestures } from "./leaf-gestures.js";
+import { threadPlaceAtom } from "./thread-place.js";
 import { createMenu } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
@@ -545,6 +547,7 @@ function panelCore({
     return {
       rest: folded ? "mark" : "row",
       flipped: get(boxFlippedAtom),
+      reach: get(threadPlaceAtom)?.reach,
       // The box offers More room while the draft runs long or stands wide, with no view
       // open: search takes no draft, and a thread's view carries Expand in its head.
       long: (get(longDraftAtom) || expanded) && !search && !top,

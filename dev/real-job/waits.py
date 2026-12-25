@@ -289,7 +289,7 @@ def waits(run: Path, label: str, pages: Path | None) -> dict:
             return round(t - sent, 1) if t else None
 
         rows.append({
-            "step": step, "where": where, "words": words[:160].rsplit(" ", 1)[0], "picked_up": since(picked),
+            "step": step, "where": where, "sent": sent, "words": words[:160].rsplit(" ", 1)[0], "picked_up": since(picked),
             "heard": since(heard), "right": since(right), "on_screen": since(screen), "done": since(done),
             "sat": round(sat(sent, done), 1), "went": went(side, sent, done),
         })  # fmt: skip

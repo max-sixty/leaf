@@ -71,6 +71,7 @@ PAYLOAD = (
     "sidecars",
     "skills",
     "src",
+    "server",
     "browser",
     "packages",
     "package.json",
@@ -432,6 +433,9 @@ def build_arm(ref: str | None, dest: Path, *, paths: Iterable[str] = PAYLOAD) ->
     with tempfile.TemporaryDirectory() as state:
         run_leaf(dest, Path(state), "--root", check=True)
     installed = [dest / name for name in (".venv", *PAYLOAD) if (dest / name).exists()]
+    # A Leaf whose launcher runs Bun has no Python environment.
+    if not (dest / ".venv").exists():
+        return commit
     # Serial: `-j` needs a forkserver socket, which a sandboxed CI runner refuses.
     subprocess.run(
         [*arm_python(dest), "-m", "compileall", "-q", *installed], check=True

@@ -379,7 +379,7 @@ def test_an_example_leads_to_the_front_page_and_to_its_own_card(hosted, browser,
         wait_until_ready(page)
         routes = page.locator("body > .example-nav")
         foot = routes.evaluate("(node) => node.getBoundingClientRect().bottom")
-        comment = page.locator("#notification-ask").get_by_role("button").first
+        comment = page.locator("#notification-ask .lf-group-comment")
         assert comment.bounding_box()["y"] >= foot
         routes.get_by_role("link", name=name, exact=True).click()
         page.wait_for_url(f"{hosted}{route}")

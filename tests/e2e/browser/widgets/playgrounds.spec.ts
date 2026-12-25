@@ -4559,7 +4559,7 @@ test("a preset gives back what it replaced, and is undone as soon as it is press
     leafPage(
       "Reminder",
       `<h1>Reminder</h1><lf-playground id="remind" label="When?" controls="top"><form>
-<fieldset><legend>Presets</legend>
+<fieldset>
 <button id="late" commandfor="remind" command="--set" value="days=1">Late</button>
 <button id="early" commandfor="remind" command="--set" value="days=7">Early</button>
 </fieldset><label>Days before <input type="number" name="days" value="2"></label>

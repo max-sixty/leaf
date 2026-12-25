@@ -81,6 +81,22 @@ ${FOOTER}</form>`,
   }
 });
 
+test("a playground that sends nothing is headed Scene once", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    playground(
+      "top",
+      `<form id="look"><fieldset>${SIZE}</fieldset></form>
+<form id="unsent"><fieldset>${WINDOW}</fieldset></form>`,
+    ),
+  );
+  await openPage(page, served.url);
+  expect(await headings(page)).toEqual(["look: Scene"]);
+  await expect(page.getByRole("group", { name: "Scene", exact: true })).toHaveCount(1);
+});
+
 // The headings stand in a gutter of their own, so the first setting starts level with its
 // heading, however the author groups the settings.
 test("in a wide bar the settings stand beside their heading", async ({

@@ -37,7 +37,6 @@ import {
   editedTexts,
   pagePassagesText,
   passagesLines,
-  runningWorkItems,
 } from "./page-ops";
 import {
   REPAIRED_SCHEMA,
@@ -249,19 +248,20 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     }
   }
 
-  const answerByInput = new Map(work.answers.map((a) => [a.input, a]));
-  const started = runningWorkItems(work).map((item) => {
-    const task = durable.log.openOwnTasks.find((t) => t.id === item.item);
-    const ans = answerByInput.get(item.item);
+  const updates = new Map(work.workflows.map((workflow) => [workflow.id, workflow]));
+  const started = [...durable.log.starts.values()].flatMap(({ item, text }) => {
+    const task = durable.log.openOwnTasks.find((t) => t.id === item);
+    if (task !== undefined) {
+      const about = `the agent's task "${task.prompt.text ?? task.id}"`;
+      return [{ item, about, line: text }];
+    }
+    const subject = updates.get(item)?.subject;
+    if (subject === undefined) return [];
     const about =
-      task !== undefined
-        ? `the agent's task "${task.prompt.text ?? task.id}"`
-        : ans !== undefined
-          ? ans.subject.kind === "thread"
-            ? `the user's message in ${threadNamed(ans.subject.id ?? null).replace('"', 'thread "')}`
-            : `the user's answer on ${ans.subject.kind} ${ans.subject.id ?? ""}`
-          : item.item;
-    return { item: item.item, about, line: item.text };
+      subject.kind === "thread"
+        ? `the user's message in ${threadNamed(subject.id).replace('"', 'thread "')}`
+        : `the user's answer on ${subject.kind} ${"id" in subject ? subject.id : ""}`;
+    return [{ item, about, line: text }];
   });
 
   const owed: Array<string> = [];

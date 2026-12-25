@@ -775,8 +775,6 @@ const exportDocument = (options: {
     delivery: {
       address: readable.address,
       inlineStylesheet: readable.stylesheet,
-      includeModuleEntry: false,
-      runtime: "",
       htmlAttributes: { "data-lf-export-pending": "" },
       head:
         "<style>[data-lf-export-pending] body {visibility:hidden}</style>" +
@@ -786,19 +784,7 @@ const exportDocument = (options: {
   });
 
   const parsedFallback = parseSourceDocument(fallback);
-  let bodyInsertAt = -1;
-  const findBody = (nodes: ReadonlyArray<HtmlNode>): void => {
-    for (const node of nodes) {
-      if (!isHtmlElement(node)) continue;
-      if (node.tagName === "body" && node.sourceCodeLocation?.startTag !== undefined) {
-        bodyInsertAt = node.sourceCodeLocation.startTag.endOffset;
-        return;
-      }
-      findBody(node.childNodes);
-      if (bodyInsertAt >= 0) return;
-    }
-  };
-  findBody(parsedFallback.tree.childNodes);
+  const bodyInsertAt = parsedFallback.authoring.wrapperTags.body?.[1] ?? -1;
 
   const note =
     '<noscript><p role="note">This file needs JavaScript to display embedded ' +

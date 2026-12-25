@@ -1033,6 +1033,17 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         assert.strictEqual(JSON.parse(longRes.stdout).file, outLong);
         assert.isTrue(yield* fs.exists(outLong));
 
+        // `--runtime` outer fallback leaves body visible with JS off (no
+        // `<template id="lf-source">`) and omits outer prepaint / chrome sheets / `data-eui`.
+        const exportedHtml = yield* fs.readFileString(outLong);
+        assert.include(exportedHtml, '<main><p id="p1">Hello export</p></main>');
+        assert.notInclude(exportedHtml, '<template id="lf-source">');
+        assert.notInclude(exportedHtml, "data-lf-sheets");
+        assert.notInclude(exportedHtml, "data-eui=");
+        assert.notInclude(exportedHtml, "data-lf-annotation-theme");
+        assert.include(exportedHtml, '<noscript><p role="note">');
+        assert.include(exportedHtml, '<script type="application/gzip" data-lf-export>');
+
         const shortRes = yield* runMainCli(
           ["page", "export", pageDir, "--draft", "--runtime", "-o", outShort],
           { env },
@@ -1046,6 +1057,20 @@ describe("commands/page {stamp, report, picture, _read}", () => {
           { env },
         );
         assert.strictEqual(positionalRes.exitCode, 2);
+
+        // `leaf server run` and `leaf wait` emit refusal JSON on stdout (not stderr).
+        const badServerRun = yield* runMainCli(
+          ["server", "run", pathService.join(dir, "nowhere")],
+          { env },
+        );
+        assert.strictEqual(badServerRun.exitCode, 1);
+        assert.include(JSON.parse(badServerRun.stdout).error, "no page at");
+
+        const badWait = yield* runMainCli(["wait", pathService.join(dir, "nowhere")], {
+          env,
+        });
+        assert.strictEqual(badWait.exitCode, 1);
+        assert.include(JSON.parse(badWait.stdout).error, "no page at");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     30_000,
   );

@@ -88,6 +88,8 @@ class ClaudeCode:
                 self.spawns.put(record["spawned"])
             elif "LEAF_DELIVERS" in record.get("environ", {}):
                 self.delivers.put(record["environ"]["LEAF_DELIVERS"])
+            elif "LEAF_RAN" in record.get("environ", {}):
+                continue
             elif "environ" in record:
                 self.environ.put(record["environ"])
             elif "command" in record:
@@ -619,6 +621,10 @@ def launches(root: Path, *, follower: bool = False) -> list[tuple[str, dict]]:
 HOOK = "hook --harness claude-code --if-claimed"
 
 
+# What `leaf` does as it ends in a session of Claude Code's (`server/main.ts`).
+LEAF_ENDED = 'printf . >> "$LEAF_RAN"'
+
+
 HANDED = json.dumps(
     {"hookSpecificOutput": {"hookEventName": "E", "additionalContext": "from Leaf"}}
 )
@@ -666,7 +672,7 @@ def test_the_module_runs_leaf_hook_at_each_event_its_delivery_reads(
 
     driven.emit("tool.call", call("ls"))
     assert len(launches(tmp_path)) == 1
-    command = call("leaf page state x")
+    command = call(f"leaf() {{ {LEAF_ENDED}; }}\nleaf page state x", runs=True)
     ran = driven.emit("tool.call", command)["result"]
     assert ran == {**command, "context": ["from Leaf"]}
     assert launches(tmp_path)[1:] == [
@@ -732,10 +738,12 @@ def test_what_waits_goes_with_the_last_of_the_calls_running_together(
     before = len(launches(tmp_path))
     picked.unlink()
     first, last = call("ls", "u1"), call("pwd", "u2")
-    assert driven.emit("tool.call", [first, last])["result"] == [
-        first,
-        {**last, "context": ["from Leaf"]},
-    ]
+    # Either can be the last to end.
+    brought = driven.emit("tool.call", [first, last])["result"]
+    assert brought in (
+        [first, {**last, "context": ["from Leaf"]}],
+        [{**first, "context": ["from Leaf"]}, last],
+    )
     assert len(launches(tmp_path)) == before + 1
     for unmoved in (call("ls", deny="refused"), call("ls", agentId="a1")):
         assert driven.emit("tool.call", unmoved)["result"] == unmoved
@@ -749,6 +757,47 @@ def test_what_waits_goes_with_the_last_of_the_calls_running_together(
         {**first, "context": ["from Leaf"]},
         last,
     ]
+    driven.quit()
+
+
+LAUNCHER = DRIVER.parents[1] / "bin/leaf"
+
+
+@pytest.mark.parametrize(
+    ("command", "ran"),
+    [
+        ("{leaf} page state {page}", True),
+        ("cd / && {leaf} page state {page}", True),
+        ("L={leaf}; $L page state {page}", True),
+        ('lf() {{ {leaf} "$@"; }}; lf page state {page}', True),
+        ("sh -c '{leaf} page state {page}'", True),
+        ("echo {leaf} page state {page}", False),
+    ],
+)
+def test_a_command_that_ran_leaf_is_noticed_however_it_is_spelled(
+    page_dir, spawn, sessionless, tmp_path, command, ran
+):
+    """After a call in which `leaf` ran, the module starts the follower and runs Leaf's
+    hook, which hands over what waits. It learns that from `leaf` itself, since a
+    variable, a function or a script leaves no `leaf` in the shell line to find. A call
+    that only mentions Leaf starts nothing."""
+    recording_launcher(tmp_path)
+    driven = ClaudeCode(spawn, "cc-spelled", {"pluginRoot": str(tmp_path)})
+    driven.emit("turn.start")
+    followers = wait_for(
+        lambda: launches(tmp_path, follower=True), bool, failure="no turn's follower"
+    )
+    line = command.format(leaf=LAUNCHER, page=page_dir)
+    driven.emit("tool.call", call(line, runs=True))
+    driven.emit("tool.call", call("ls"))
+    delivered = [args for args, _ in launches(tmp_path) if args == HOOK]
+    assert delivered == ([HOOK] if ran else [])
+    if ran:
+        wait_for(
+            lambda: launches(tmp_path, follower=True),
+            lambda started: len(started) > len(followers),
+            failure="the command started no follower",
+        )
     driven.quit()
 
 
@@ -777,6 +826,29 @@ def test_only_a_command_that_runs_leaf_gets_leaves_hook_before_it(
         )
     before = [args for args, _ in launches(tmp_path) if "--if-claimed" not in args]
     assert len(before) == len(runs)
+    driven.quit()
+
+
+def test_a_subagents_call_leaves_the_main_threads_leaf_command_noticed(
+    spawn, sessionless, tmp_path
+):
+    """A subagent's call can end after the main thread's `leaf` command did and before
+    the shell call that ran it. The main thread's call still brings what waits."""
+    recording_launcher(tmp_path)
+    driven = ClaudeCode(spawn, "cc-beside", {"pluginRoot": str(tmp_path)})
+    driven.emit("prompt.submit", {"text": "hi"})
+    before = [args for args, _ in launches(tmp_path)]
+    wrote, seen = tmp_path / "wrote", tmp_path / "seen"
+    line = f"{LEAF_ENDED}; touch '{wrote}'; until [ -e '{seen}' ]; do sleep 0.01; done"
+    # The subagent's call starts once `leaf` has ended, and holds the shell call open
+    # until a second one of its calls shows that the first was looked at.
+    first = call("true", "s1", agentId="a1", after=str(wrote))
+    second = call(f"sleep 0.3; touch '{seen}'", "s2", agentId="a1", after=str(wrote))
+    driven.emit(
+        "tool.call",
+        [call(line, "m1", runs=True), first, {**second, "runs": True}],
+    )
+    assert [args for args, _ in launches(tmp_path)] == [*before, HOOK]
     driven.quit()
 
 
@@ -1394,14 +1466,13 @@ def test_a_session_holding_a_page_has_its_long_commands_moved_to_the_background(
     """While the session holds a page, the module sets Claude Code's own limit on how
     long a main-agent foreground command holds the turn to 90 s, after which Claude
     Code moves it to the background and the page's input reaches the session. A
-    `leaf` command may take a page on, however its launcher is spelled, so the limit
+    `leaf` command may take a page on, so the limit
     is set before that command's result returns, ahead of the session's next call,
     and taken back once the follower finds the session holds no page. A limit the
     user set stays as it was, Leaf's own value included."""
-    quoted = '"/opt/leaf/bin/leaf" server start p'
-
     pageless = ClaudeCode(spawn, "cc-pageless", {})
-    pageless.emit("tool.call", {"tool": "Bash", "command": quoted, "tool_use_id": "u1"})
+    pageless.emit("prompt.submit", {"text": "hi"})
+    pageless.emit("tool.call", call(LEAF_ENDED, runs=True))
     assert pageless.environ.get_nowait() == {LIMIT: "90000"}
     assert pageless.environ.get(timeout=STATED_TIMEOUT) == {LIMIT: None}
     pageless.quit()
@@ -1415,10 +1486,8 @@ def test_a_session_holding_a_page_has_its_long_commands_moved_to_the_background(
     driven.quit()
 
     own = ClaudeCode(spawn, "cc-own-limit", {"env": {LIMIT: "90000"}})
-    own.emit(
-        "tool.call",
-        {"tool": "Bash", "command": "leaf page state p", "tool_use_id": "u2"},
-    )
+    own.emit("prompt.submit", {"text": "hi"})
+    own.emit("tool.call", call(LEAF_ENDED, runs=True))
     # The follower finds no page and ends, and the band is drawn empty.
     own.bands.get(timeout=STATED_TIMEOUT)
     own.settle()
@@ -1473,10 +1542,7 @@ def test_leaf_hears_nothing_from_a_subagent_and_hands_it_nothing(
         page_dir, {"kind": "comment", "author": "user", "text": "Which Python?"}
     )
     subagent = {"agentId": "a1"}
-    driven.emit(
-        "tool.call",
-        {"tool": "Bash", "command": "leaf page state", "tool_use_id": "u1", **subagent},
-    )
+    driven.emit("tool.call", call(LEAF_ENDED, runs=True, **subagent))
     ended = {"answer": "Done.", "durationMs": 1, "isAborted": False, "turnId": "t1"}
     driven.emit("turn.complete", {**ended, "reason": "answer", **subagent})
     driven.emit("turn.complete", {**ended, "reason": "answer"})

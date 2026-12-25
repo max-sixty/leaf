@@ -54,6 +54,7 @@ import {
   setCaret,
   storedDraftText,
 } from "../drafts/helpers.ts";
+import { claimPage } from "../margin/helpers.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -1683,16 +1684,18 @@ test("an agent resolving the thread the user is on waits behind its notice", asy
 });
 
 test("a comment on a line of a narrow diff says what became of it, clear of any notice", async ({
+  isolatedSession,
   page,
   serve,
 }) => {
   const { served, root } = await seatedThread(serve, "diff", 1);
+  await claimPage(served.pageDir, isolatedSession.env);
   await openPage(page, served.url);
   await resized(page, 390, 844);
   const thread = page.locator(`.lf-page-thread[data-lf-thread="${root}"]`);
   await thread.scrollIntoViewIfNeeded();
   const receipt = thread.locator(".lf-msg-sending");
-  await expect(receipt).toHaveText("No agent");
+  await expect(receipt).toHaveText(/^Queued for /);
   expect(await receipt.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 
   await thread.focus();

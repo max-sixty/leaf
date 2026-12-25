@@ -388,6 +388,36 @@ test("versions controls changes navigation, Escape unwind, and latest target", a
   expect(page.url()).toBe(live);
 });
 
+test("c comments on words selected while the page was busy", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PAGE);
+  await openPage(page, served.baseUrl);
+  await served.publish(2, revised(PAGE, BETA), "rewrote Beta");
+  await waitForRevision(page, 2);
+  // In Changes, `c` comments on selected words and on nothing else.
+  await pressKeys(page, "g", "Shift+V", "v");
+  await expect(page.locator(".lf-fp-mode")).toHaveText("Changes");
+
+  // A busy page gets the key before the selection's `selectionchange`, as one task does
+  // here.
+  await page.locator("#a").evaluate((el) => {
+    getSelection()!.selectAllChildren(el);
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "c",
+        code: "KeyC",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(page.locator(".lf-anchored-comment-box-draft blockquote")).toContainText(
+    "Alpha stays as it was.",
+  );
+});
+
 test("change pips and mode transitions behave cleanly with threads and Draw mode", async ({
   page,
   serve,

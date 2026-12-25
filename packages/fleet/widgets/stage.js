@@ -13,9 +13,11 @@
  * A shown page that leaves the list, as while its server restarts, comes with no title
  * or URL, and its frame stands as it is.
  *
- * The address names the page the stage shows (`?page=`, model.ts's `PAGE_PARAM`),
- * renaming the entry the user is on through Leaf's history (`replaceEntry`), which
- * keeps where the user was on it. */
+ * The address names the page the stage shows (`?page=`, model.ts's `PAGE_PARAM`). The
+ * first page names the entry the user arrived on (`replaceEntry`), and each page they
+ * move to adds one, which Back and Forward return to (`onAddress`). The browser keeps
+ * one history for Fleet and all its frames, so without an entry between two pages,
+ * Back on the second would change the first, out of the user's sight. */
 import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
 import { createEmbedStagePool, stripToken } from "/runtime/lib/embed-stage.js";
 import {
@@ -39,13 +41,25 @@ const StageArgs = {
 
 
 
-function nameShownPage(key        ) {
+export const addressedId = () => new URL(location.href).searchParams.get(PAGE_PARAM);
+
+function nameShownPage(key        , arriving         ) {
+  const id = pageId(key);
   const url = new URL(location.href);
-  url.searchParams.set(PAGE_PARAM, pageId(key));
-  replaceEntry(url);
+  url.searchParams.set(PAGE_PARAM, id);
+  if (arriving) replaceEntry(url);
+  else if (addressedId() !== id)
+    try {
+      history.pushState(null, "", url);
+    } catch (error) {
+      // Safari refuses entries past 100 in 30 seconds, as while a stepping key is held.
+      if (!(error instanceof DOMException && error.name === "SecurityError"))
+        throw error;
+    }
 }
 
 export function makeStageMount     (callbacks
+
 
 
  ) {
@@ -58,6 +72,8 @@ export function makeStageMount     (callbacks
           const controller = new AbortController();
           const { signal } = controller;
           let lastFocusSeq = initial.focusSeq;
+          let shownKey                = null;
+          let steppedFromPage = false;
 
           const send = (message     ) => {
             Queue.offerUnsafe(queue, message);
@@ -83,7 +99,8 @@ export function makeStageMount     (callbacks
               return;
             }
 
-            nameShownPage(key);
+            if (key !== shownKey) nameShownPage(key, shownKey === null);
+            shownKey = key;
 
             const initialUrl = buildPageTargetUrl(url, location, {
               target: args.target,
@@ -126,6 +143,28 @@ export function makeStageMount     (callbacks
             if (node === null && cause !== "drop") send(callbacks.onReturn());
             else send(callbacks.onFocus(container.contains(node) ? "page" : "hub"));
           });
+
+          // Back and Forward keep a user who is on a page on the page they show, once
+          // Leaf's own return has put them on the row or button they left it by.
+          window.navigation?.addEventListener(
+            "navigate",
+            () => {
+              steppedFromPage = container.contains(document.activeElement);
+            },
+            { signal },
+          );
+          const enter = () => {
+            const entry = shownKey === null ? undefined : pool.get(shownKey);
+            if (entry) pool.focusActive(entry);
+          };
+          const stepped = () => {
+            const id = addressedId();
+            if (id === null || shownKey === null || id === pageId(shownKey)) return;
+            send(callbacks.onAddress(id));
+            if (steppedFromPage)
+              window.navigation?.transition?.finished.then(enter, () => {});
+          };
+          addEventListener("popstate", stepped, { signal });
 
           sync(initial);
 

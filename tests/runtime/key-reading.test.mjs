@@ -281,6 +281,17 @@ test("a declaration that can't be read is refused, with what to change", () => {
   );
 });
 
+test("a keyOnly Escape step stays bound for the key and leaves close requests to the browser", () => {
+  const listThread = around(
+    "panel",
+    [row("panel.view.close", ["Escape"], { keyOnly: true })],
+    { stands: "open" },
+  );
+  const reading = read(at(["panel"]), [shared, listThread]);
+  assert.equal(reading.closes, null);
+  assert.equal(runs(reading).Escape, "panel.view.close");
+});
+
 test("Escape takes the places beside the user in one order, the page's last", () => {
   /** @param {string} scope @param {string} stands */
   const step = (scope, stands) => ({

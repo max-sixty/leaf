@@ -28,6 +28,7 @@ import {
   closeThreadSearch,
   focusLeaf,
   goBack,
+  listBehind,
   openDoor,
   setPanelRest,
   viewTitle,
@@ -84,10 +85,12 @@ export function createPanelKeys(
   // reads the open thread's page place. A user on the page stays on what they hold, which
   // the page's own Escape lets go of next (page-keys/page.ts).
   function escape(get          )             {
-    const step = (command        , title        , run               )      => [
-      { command, title, keys: ["Escape"], does: "runs" },
-      run,
-    ];
+    const step = (
+      command        ,
+      title        ,
+      run               ,
+      keyOnly = false,
+    )      => [{ command, title, keys: ["Escape"], does: "runs", keyOnly }, run];
     const leaving = (run               ) => () => {
       if (inPanel()) letGo();
       run();
@@ -118,8 +121,9 @@ export function createPanelKeys(
       });
     if (search === "threads")
       return step("panel.search.close", "close search", closeThreadSearch);
+    const backToList = listBehind(get) !== null;
     if (panelTrail(get).at(-2)?.view === "menu")
-      return step("panel.menu.back", "back to menu", () => goBack());
+      return step("panel.menu.back", "back to menu", () => goBack(), backToList);
     // A work-list item standing open folds back to its line before the view goes, where
     // the user is in the panel; from the page, where `q` took them, Escape puts the view
     // away as it always has.
@@ -133,6 +137,7 @@ export function createPanelKeys(
       "panel.view.close",
       `close ${viewTitle(top, get)}`,
       leaving(closePanel),
+      backToList,
     );
   }
 

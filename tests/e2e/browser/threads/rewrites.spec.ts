@@ -190,7 +190,12 @@ async function ringGaps(page: Page, target: Locator): Promise<string[]> {
 }
 
 function feedPage(serve: ServeFixture) {
-  const companion = path.join(REPO_ROOT, "examples", "feature-gallery.page");
+  const companion = path.join(
+    REPO_ROOT,
+    "examples",
+    "developer",
+    "feature-gallery.page",
+  );
   const registry = JSON.parse(
     fs.readFileSync(path.join(companion, "registry.json"), "utf8"),
   ) as Record<string, unknown>;

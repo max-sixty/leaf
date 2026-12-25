@@ -2048,9 +2048,10 @@ test("an image still uploading as its comment box moves joins the words typed si
   await told(page);
   await expect(seated).toHaveCount(0);
   await expect(box).toBeFocused();
+  // The box drawn afresh holds the upload, busy, as the box the image was pasted in did.
   await expect(box).toHaveAttribute("aria-busy", "true");
-  await page.keyboard.type(" and more");
-  await expect(box).toHaveJSProperty("value", "Keep my draft");
+  await page.keyboard.type(" and");
+  await expect(box).toHaveJSProperty("value", "Keep my draft and");
 
   const finished = page.waitForResponse((res) => res.url().endsWith("/api/media"));
   await uploads[0]!.continue();
@@ -2058,7 +2059,7 @@ test("an image still uploading as its comment box moves joins the words typed si
   await expect(box).not.toHaveAttribute("aria-busy", "true");
   await expect(page.locator(".lf-compose-media-item")).toHaveCount(1);
   await expect(box).toBeFocused();
-  await page.keyboard.type(" and more");
+  await page.keyboard.type(" more");
   await expect(box).toHaveJSProperty("value", "Keep my draft and more");
   const kept = Object.values(await storedDrafts(page)).map((d) => d?.text ?? "");
   expect(kept).toHaveLength(1);

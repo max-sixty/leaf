@@ -467,6 +467,7 @@ button.lf-inline-action,
 :where(.lf-btn),
 :where(button.lf-icon-action),
 :where(button.lf-inline-action),
+:where(.lf-compose-press),
 :where(button.lf-mark-action),
 :where(button.lf-answer) {
   --lf-face-floor: auto;
@@ -475,6 +476,7 @@ button.lf-inline-action,
 :where(.lf-btn)::after,
 :where(button.lf-icon-action)::after,
 :where(button.lf-inline-action)::after,
+:where(.lf-compose-press)::after,
 :where(button.lf-mark-action)::after,
 :where(button.lf-answer)::after,
 :where(.lf-margin-entry)::after {

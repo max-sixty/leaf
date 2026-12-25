@@ -278,6 +278,29 @@ test("a ruling stays on its row through a revision", async ({ page, serve }) => 
   });
 });
 
+test(
+  "a version keeps the answer cell under a resting pointer",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const long = (source: string) =>
+      source.replace("</head>", "<style>main { min-height: 200vh }</style></head>");
+    const served = await serve(long(branches(...FOUR)), { packages: ["table"] });
+    await openPage(page, served.baseUrl);
+    await answer(page, "nav", "Keep").hover({ position: { x: 5, y: 5 } });
+    await served.publish(
+      2,
+      long(branches(["new", "Delete"], ...FOUR)),
+      "one more branch",
+    );
+    await waitForRevision(page, 2);
+    await sending(page, "a press without moving the mouse", async () => {
+      await page.mouse.down();
+      await page.mouse.up();
+    });
+    await stands(page, { csv: ["left", "Delete"], nav: ["changed", "Keep"] });
+  },
+);
+
 test("rows marked restated ask again with the rest kept, and re-answering as before still waits for Done", async ({
   page,
   serve,

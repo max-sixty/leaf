@@ -26,7 +26,11 @@
    on this page.
    An exact control's older entry carries no such reading, so its undo names only the
    widget. The age is the gesture's own `ts`, worded by the page's one clock (`ago`).
-   While the annotations are hidden (`g H`), all three say only "Undo" or "Undone": the
+   Where the agent hears of an undo though it was never told of the gesture, as once the
+   data the widget draws was written since and may hold the gesture already
+   (`writtenSince` in `server/records/admission.ts`), the page may not change until the
+   agent acts, so the notice says "Undone, and told Claude" before what was taken.
+   While the annotations are hidden (`g H`), all of these leave out what was taken: the
    user may be showing the page to other people, and what ⌘Z takes can quote a comment.
 
    ⌘Z takes the gesture back in the press, as an editor's undo does, and then leaves the
@@ -298,7 +302,10 @@ type UndoEvent = CompleteUnion<
     | UndoCandidate
     | Immutable<Event | Message>
   >
-> & { readonly meaning?: { readonly state?: unknown } };
+> & {
+  readonly meaning?: { readonly state?: unknown };
+  readonly attention?: boolean;
+};
 type Discard = Omit<Discarded, "at"> & {
   kind: "discard";
   attempt: string;
@@ -660,11 +667,17 @@ const takes = (get: AtomRead, event: UndoEvent | Discard): Inline =>
 // "Undo" or "Undone" with what it takes, or alone (the header).
 const undoSays = (
   get: AtomRead,
-  word: "Undo" | "Undone",
+  word: string,
   event: UndoEvent | Discard,
   words = takes,
 ): Inline =>
   get(annotationsHiddenAtom) ? word : joinInline([`${word}: `, words(get, event)], "");
+
+// The two notices a withdrawal may leave, worded while the page still holds what it takes.
+const undoneSays = (get: AtomRead, event: UndoEvent) => ({
+  plain: undoSays(get, "Undone", event),
+  told: undoSays(get, `Undone, and told ${agentName(get)}`, event),
+});
 
 // The gesture ⌘Z would take on the list the page holds now.
 const head = (get: AtomRead) => {
@@ -1053,13 +1066,20 @@ export function createUndo({
       getService(Notifications).notice(WAIT);
       return null;
     }
-    const undone = undoSays(readAtom, "Undone", event);
+    const undone = undoneSays(readAtom, event);
     const written = writtenIn(event);
     const answer = post({ kind: "undo", undoes: event.id });
     const standing = standingFor(event);
     return answer.then((accepted) => {
       if (accepted) {
-        getService(Notifications).notice(inlineWords(undone), { holds: true, about });
+        const tells = accepted.attention && event.attention === false;
+        getService(Notifications).notice(
+          inlineWords(tells ? undone.told : undone.plain),
+          {
+            holds: true,
+            about,
+          },
+        );
         // The answer brings the reading that holds the withdrawal, in which a
         // comment's thread is gone unless something stands on the comment.
         if (event.kind === "action") settleActionWords(event, standing);

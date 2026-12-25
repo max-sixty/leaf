@@ -3540,10 +3540,10 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="stages-terminal">
-                    <th scope="row"><em>Waiting for you in the terminal</em></th>
+                    <th scope="row"><em>Waiting for you in Claude</em></th>
                     <td>
-                      Claude Code has paused the turn on an approval or question in the
-                      terminal.
+                      Claude Code or Codex has paused the turn on an approval or
+                      question in its own window.
                     </td>
                   </tr>
                   <tr id="stages-failed">
@@ -3606,8 +3606,8 @@ flowchart TD
                     <strong>The turn.</strong> An open turn counts as running until 15
                     minutes pass without a prompt, a start or a handover of the page.
                     Claude Code and Antigravity also report whether the session is busy
-                    and when an interruption ended its turn, and Claude Code reports a
-                    dialog open in the terminal.
+                    and when an interruption ended its turn, and Claude Code and Codex
+                    report a dialog open in their window.
                   </li>
                   <li id="updates-fact-watcher">
                     <strong>The watcher.</strong> The watch that Leaf’s hooks run
@@ -3658,7 +3658,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-steps">
-                    <th scope="row">Waiting for you in the terminal</th>
+                    <th scope="row">Waiting for you in Claude</th>
                     <td>
                       The harness is paused on an approval or input dialog in its own
                       window.
@@ -3690,16 +3690,14 @@ flowchart TD
                       stalled; comments stay saved for the next turn
                       <lf-gloss class="note-cue"
                         >Claude Code<span popover
-                          >The message Leaf sends when a comment arrives may wait in the
-                          terminal behind a prompt to accept it.</span
+                          >The message Leaf sends when a comment arrives may wait in its
+                          window behind a prompt to accept it.</span
                         ></lf-gloss
                       >
                     </td>
                   </tr>
                   <tr id="updates-reading-nudge">
-                    <th scope="row">
-                      Not answering — comment again or ask in the terminal
-                    </th>
+                    <th scope="row">Not answering — comment again or ask in Claude</th>
                     <td>
                       An update has stalled, and nothing takes input now. The next one
                       may wake the agent.

@@ -90,6 +90,7 @@ import {
   pageReading,
   replacedBindings,
   stateProjection,
+  threadMarkupReading,
   translatedRanks,
 } from "./projection";
 import {
@@ -111,6 +112,7 @@ import {
   goalSteps,
   ownTaskIds,
   pageWork,
+  unreadContent,
   waitsOnStep,
 } from "./tasks-workflows";
 import {
@@ -123,6 +125,7 @@ import {
   settle,
   threadNames,
   threadOutlet,
+  threadStructure,
 } from "./threads";
 
 const NOW = "2026-12-24T12:00:00.000+00:00";
@@ -353,6 +356,31 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     const threads = buildThreads(events, new Map());
     const sums = activeSummaries(events, threads).get("m1")!;
     expect(sums.map((s) => s.id)).toEqual(["s2", "s3"]);
+  });
+
+  test("the user's reply reads what came before it, and their edit reads nothing", () => {
+    const thread = [
+      { id: "c1", kind: "comment", author: "user", text: "Which first?" },
+      { id: "a1", kind: "reply", author: "agent", parent: "c1", text: "The mounts." },
+      { id: "r1", kind: "reply", author: "user", parent: "a1", text: "Thanks." },
+      { id: "a2", kind: "reply", author: "agent", parent: "r1", text: "Done." },
+    ];
+    const unread = (log: ReadonlyArray<Record<string, unknown>>) => {
+      const events = log.map((record, at) =>
+        ev({ seq: at + 1, revision: 1, ...record }),
+      );
+      const structure = threadStructure(events);
+      const threads = buildThreads(events, new Map(), structure);
+      const reading = threadMarkupReading(events, EMPTY_COMPOSED_REGISTRY, structure);
+      return Object.fromEntries(unreadContent(events, threads, reading).get("c1")!);
+    };
+    expect(unread(thread)).toEqual({ a2: "a2" });
+    const edit = { kind: "edit", author: "user", base: "r1", text: "Thank you." };
+    expect(unread([...thread, { ...edit, id: "e1", message: "r1" }])).toEqual({
+      a2: "a2",
+    });
+    const resolve = { id: "s1", kind: "resolve", author: "user", thread: "c1" };
+    expect(unread([...thread, resolve])).toEqual({});
   });
 
   test("preserves exact log insertion order for all-digit 8-hex thread IDs", () => {

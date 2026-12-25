@@ -217,7 +217,9 @@ later replies and revisions don't change it, and every consumer reads the stamp 
   changes a question, an owed answer, work the agent has in hand or that work's inputs
   (`workflows.attention_reading`).
 - An `undo` has it whenever the event it withdraws did, since the agent was told of that
-  event.
+  event. It also has it when it withdraws an action the user sent on a widget whose data
+  was written after the action (`admission.writtenSince`). That data may hold what the
+  action said, and then only the agent can take it back.
 - The agent's messages, the user's `read` and `seen`, and a render reading with no
   failure never have it.
 
@@ -419,9 +421,10 @@ the page draws it as a chip on the agent's message it replies to.
 
 Reading is separate from whose turn it is, and settles nothing. Each wording of an
 agent's message, the original and each `edit`, is unread until a `read` event names it
-or the user acts in the thread after it (`read_state.py`). `seen` does the same for the
-page: it names the newest live revision a visible, focused tab showed the user, posted
-as they leave. A browser that a script drives posts neither
+or the user acts in the thread after it (`unreadContent`). Correcting a message of their
+own isn't such an act, since the answer can arrive out of sight below it. `seen` does
+the same for the page: it names the newest live revision a visible, focused tab showed
+the user, posted as they leave. A browser that a script drives posts neither
 (`browser/runtime/transport/person-reading.ts`). Neither reaches the agent. A page has
 one user, so neither names an account. A hosted copy is viewed by someone else, so it
 leaves `seen` out of what it serves.

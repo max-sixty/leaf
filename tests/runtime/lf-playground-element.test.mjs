@@ -459,7 +459,7 @@ test("a script hears what Reset put back, a group left with none picked included
     const form = /** @type {HTMLFormElement} */ (pg.host.querySelector("form"));
     let heard = {};
     form.addEventListener("input", () => {
-      const data = new FormData(form);
+      const data = new window.FormData(form);
       heard = {
         title: data.get("title"),
         fit: data.get("fit"),

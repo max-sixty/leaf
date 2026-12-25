@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from leaf.source.registry.storage import write_layer
+from leaf_dev.page_io import LAYER_FILE
 from leaf_dev.widget_form import get_assert
 
 PAGE = '<lf-rating id="r"></lf-rating><lf-margin-note id="n">Caveat.</lf-margin-note>'
@@ -25,7 +25,10 @@ def grade(
     package = tmp_path / "page" / home
     (package / "widgets").mkdir(parents=True)
     (tmp_path / "page" / "index.html").write_text(page)
-    write_layer(tmp_path / "page", {"packages": list(selects)})
+    (tmp_path / "page" / LAYER_FILE).write_text(
+        json.dumps({"format": "leaf-layer/1", "packages": list(selects)}) + "\n",
+        encoding="utf-8",
+    )
     (package / "registry.json").write_text(json.dumps({tag: {} for tag in declared}))
     for name, text in modules.items():
         (package / "widgets" / name).write_text(text)
@@ -76,19 +79,9 @@ customElements.define ("lf-rating", class extends HTMLElement {});
 """
         },
         {
-            "lf-rating.js": """import { html } from "/vendor/lit.js";
-customElements.define("lf-rating", class extends HTMLElement {});
-"""
-        },
-        {
             "lf-rating.js": """import { defineWidget } from "/runtime/effect-widget.js";
 if (false) defineWidget("lf-rating", Rating);
 window.customElements.define("lf-rating", class extends HTMLElement {});
-"""
-        },
-        {
-            "lf-rating.js": COMPONENT
-            + """const { html } = await import("/vendor/lit.js");
 """
         },
         # The widget that draws nothing has a module.

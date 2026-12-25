@@ -118,12 +118,16 @@ describe("deployment configuration", () => {
     expect(dockerfile).toContain("codex plugin add leaf@leaf --json");
     expect(dockerfile).toContain("codex-resources /codex-bin/codex-resources");
     expect(dockerfile).toContain("test -x /codex-bin/codex-resources/bwrap");
-    // Leaf runs from the copy Codex installed, so the agent's `leaf` acts for its session.
+    // Leaf runs from the copy Codex installed, routed through `bin/leaf`, so the
+    // agent's `leaf` acts for its session and dispatches Stage 1 commands to Bun.
     expect(dockerfile).toContain(
       "ENV LEAF_INSTALL=/codex-home/plugins/cache/leaf/leaf/local",
     );
+    expect(dockerfile).toContain(
+      "PATH=/codex-bin:$LEAF_INSTALL/bin:$LEAF_INSTALL/.venv/bin:$PATH",
+    );
     expect(dockerfile).toContain("WORKDIR $LEAF_INSTALL");
-    expect(dockerfile).toContain(".venv/bin/leaf --version");
+    expect(dockerfile).toContain('ln -s "$LEAF_INSTALL/bin/leaf" /usr/local/bin/leaf');
     expect(codexConfig).toMatchObject({
       model_provider: "leaf-http",
       model_providers: {

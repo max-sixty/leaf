@@ -1,4 +1,4 @@
-/* What tests/browser/drafts/test_comment_targets.py and its journeys namesake do inside
+/* What tests/e2e/browser/drafts/comment-targets.spec.ts and its journeys namesake do inside
    the page. */
 import { observeQueuedWork } from "/runtime/lib/queued-work.js";
 import { askCommand } from "./keyboard.js";

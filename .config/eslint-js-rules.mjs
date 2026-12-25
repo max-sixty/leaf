@@ -2,7 +2,7 @@
  *
  * Shared JS convention rules (placements, scroll writes, focus listeners, rendering
  * globals, top-level await, children arrays, `randomUUID`, and widget conventions)
- * live once in `src/leaf/source/js_lint.py` so bundled and author packages pass the exact
+ * live once in `server/source/js-lint.ts` so bundled and author packages pass the exact
  * same gate (`leaf package check`, `leaf-dev lint`).
  *
  * - `architecture/press-role`: every button or `role="button"` built by a bundled module
@@ -228,11 +228,8 @@ function joinedWords(parts, visitorKeys, seen) {
 // --- 1. architecture/press-role ---
 
 const ROLE_BUILDERS = new Set([
-  "offerAction",
   "offerActionElement",
   "offerContentElement",
-  "roleElement",
-  "roleAttributes",
   "pressAttributes",
   "actionClass",
 ]);
@@ -254,7 +251,7 @@ const EFFECT_UI_METHODS = new Set([
 const SELECTABLE_FACE = new Map([["selectableAttributes", 2]]);
 
 const PRESS_MESSAGE =
-  "Build every press by role with offerAction, offerActionElement, pressAttributes, actionPress, or a selectable offer's face (control-faces.js, `ACTION_FACES`).";
+  "Build every press by role with pressAttributes, actionPress, offerActionElement, or a selectable offer's face (control-faces.js, `ACTION_FACES`).";
 
 export const pressRoleRule = {
   meta: { type: "problem", schema: [] },

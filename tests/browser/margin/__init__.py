@@ -2,7 +2,7 @@
 modules share."""
 
 import pytest
-from in_page import margin_card
+from in_page import margin_card, margin_refresh
 from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE
 from render_harness import (
@@ -13,7 +13,6 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
-    suggestion_control,
     write,
 )
 
@@ -115,45 +114,20 @@ ACTION_PAGE = SUGGESTION_PAGE.replace(
 )
 
 
-MARGIN_ENTRY_KEYBOARD_PAGE = SUGGESTION_PAGE.replace(
-    '<p id="replace">',
-    '<a id="before-margin-entries" href="#replace">Before margin entries</a><p id="replace">',
-    1,
-).replace(
-    '<p id="insert">',
-    '<a id="after-margin-entries" href="#insert">After margin entries</a><p id="insert">',
-    1,
+FOLDING_PAGE = leaf_page(
+    "a folded pin",
+    '<h1 id="t">Notes</h1>'
+    # Justified to 300px, every line but the last ends 324px into a 390px window, which
+    # leaves room right of the column for one 44px control but not for a pair.
+    '<p id="p" style="width: 300px; text-align: justify">The survey covered the north '
+    "field, the south field and the orchard, and found the same two dead zones in "
+    "each of them over the three weeks it ran. The status column is the "
+    '<lf-suggestion id="s"><lf-old>release\'s only visual change</lf-old>'
+    "<lf-new>only change anyone will notice in the run list</lf-new></lf-suggestion>"
+    ", and the rest of the release is internal work that nobody should see at all, "
+    "so the notes say nothing about it beyond the one line in the changelog that "
+    "links the pull request for anyone who wants to read the diff.</p>",
 )
-
-
-DENSE_SUGGESTIONS_PAGE = leaf_page(
-    "Dense suggestions",
-    """<p id="bg-neighbors">Pack
-  <lf-suggestion id="bg-neighbor-a"><lf-old>two</lf-old><lf-new>three</lf-new></lf-suggestion>
-  pencils,
-  <lf-suggestion id="bg-neighbor-b"><lf-old>red</lf-old><lf-new>blue</lf-new></lf-suggestion>
-  paper, and a
-  <lf-suggestion id="bg-neighbor-c"><lf-old>large</lf-old><lf-new>small</lf-new></lf-suggestion>
-  map.</p>""",
-)
-
-
-def _unfold(item):
-    """Open a pin folded for want of room, as a user does to reach its actions, unless
-    its actions already stand open, as they do again where the row comes back to the
-    options a gesture left open on it."""
-    if (
-        item.get_attribute("data-lf-folded") is not None
-        and item.get_attribute("data-lf-options-open") is None
-    ):
-        item.locator(".lf-margin-more").click()
-
-
-def _unfold_suggestion_undo(page, target):
-    """Find Undo where a settled suggestion now perches, even if its slot vanished."""
-    control = suggestion_control(page, target, "undo", visible=False)
-    _unfold(control.locator("xpath=ancestor::*[@data-lf-margin-for][1]"))
-    return control
 
 
 # Margin action rows on a page of their own: three suggestions sharing one paragraph, so
@@ -506,3 +480,13 @@ def _focused_editor_caret(page):
         )["result"]["value"]
     finally:
         session.detach()
+
+
+def _refreshes_restate_no_margin_name(page, population):
+    """A viewport refresh must not rewrite a name, state, word, or place it is not changing."""
+    for selector, least in population.items():
+        assert page.locator(selector).count() >= least, selector
+    refresh = margin_refresh.refreshes_restate_nothing(page, 5)
+    assert refresh["unchanged"] == [], refresh["unchanged"]
+    assert refresh["outside"] == 0, refresh
+    assert refresh["pageBoxes"] > 0, refresh

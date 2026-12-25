@@ -16,9 +16,18 @@ import {
   Schema,
 } from "effect";
 
-export type EventRecord = Readonly<Record<string, unknown>> & {
-  readonly seq: number;
-};
+/** The fields every event holds. The rest are its kind's. */
+export const EventRecord = Schema.StructWithRest(
+  Schema.Struct({
+    seq: Schema.Int,
+    ts: Schema.String,
+    id: Schema.String,
+    author: Schema.String,
+    kind: Schema.String,
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+);
+export type EventRecord = typeof EventRecord.Type;
 
 export class LogGoneError extends Schema.TaggedError<
   LogGoneError,
@@ -29,25 +38,7 @@ export class LogGoneError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-const LINE_BREAK_ESCAPE_RE = /[\u2028\u2029\u0085]/g;
-const LINE_BREAK_ESCAPES: Readonly<Record<string, string>> = {
-  "\u2028": "\\u2028",
-  "\u2029": "\\u2029",
-  "\u0085": "\\u0085",
-};
-
 const utf8FatalDecoder = new TextDecoder("utf-8", { fatal: true });
-
-/**
- * Serialize one event as one physical JSONL line (`event_log.jsonl_line`).
- * Escapes raw U+2028, U+2029, and U+0085 so `splitlines()`-shaped consumers
- * cannot split a comment or text field across lines.
- */
-export const jsonlLine = (event: Readonly<Record<string, unknown>>): string =>
-  JSON.stringify(event).replaceAll(
-    LINE_BREAK_ESCAPE_RE,
-    (ch) => LINE_BREAK_ESCAPES[ch] ?? ch,
-  );
 
 const isAsciiWhitespace = (byte: number): boolean =>
   byte === 0x20 ||
@@ -146,14 +137,12 @@ export const parseJsonlObjects = (
  * Parse events from raw log bytes as application readings consume them:
  * strips private session `context`, numbers each event by its 1-based line
  * (`before + i + 1`), and preserves unrecognized event kinds and extra fields.
+ * Admission checked each event before it was logged, so none is checked again here.
  */
 export const parseEvents = (data: Uint8Array, before = 0): ReadonlyArray<EventRecord> =>
   parseJsonlObjects(data, { before }).map(({ line, record }) => {
-    if ("context" in record) {
-      const { context: _context, ...rest } = record;
-      return { ...rest, seq: line };
-    }
-    return { ...record, seq: line };
+    const { context: _context, ...rest } = record;
+    return { ...rest, seq: line } as EventRecord;
   });
 
 export interface TailState {

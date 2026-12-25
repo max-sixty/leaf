@@ -38,6 +38,16 @@ function browserLaunchEnv(): Record<string, string> | undefined {
 const cpuThrottle = parseCpuThrottle(process.env["LEAF_CPU_THROTTLE"]);
 const launchEnv = browserLaunchEnv();
 const chromiumLaunchOptions = launchEnv ? { env: launchEnv } : undefined;
+const firefoxUse = {
+  browserName: "firefox" as const,
+  // The DOM snapshots a trace takes read layout as a page loads, which Firefox reports
+  // as the page's own forced layout.
+  trace: { mode: "retain-on-failure" as const, snapshots: false },
+  launchOptions: {
+    firefoxUserPrefs: { ...FIREFOX_PREFS },
+    ...(launchEnv ? { env: launchEnv } : {}),
+  },
+};
 
 export default defineConfig<LeafTestOptions>({
   testDir: "../tests/e2e",
@@ -84,15 +94,26 @@ export default defineConfig<LeafTestOptions>({
       },
     },
     {
+      name: "firefox-main",
+      testMatch: /browser\/.*\.spec\.ts/,
+      grep: /@firefox/,
+      use: firefoxUse,
+    },
+    {
+      name: "webkit-main",
+      testMatch: /browser\/.*\.spec\.ts/,
+      grep: /@webkit/,
+      use: { browserName: "webkit" },
+    },
+    {
       name: "browser-firefox",
       testMatch: /browser\/.*\.spec\.ts/,
-      use: {
-        browserName: "firefox",
-        launchOptions: {
-          firefoxUserPrefs: { ...FIREFOX_PREFS },
-          ...(launchEnv ? { env: launchEnv } : {}),
-        },
-      },
+      use: firefoxUse,
+    },
+    {
+      name: "journeys-firefox",
+      testMatch: /journeys\/.*\.spec\.ts/,
+      use: firefoxUse,
     },
   ],
 });

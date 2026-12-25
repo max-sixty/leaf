@@ -8,17 +8,18 @@ import path from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 import { isDeepStrictEqual } from "node:util";
 import { buildSync } from "esbuild";
-import type {
-  Browser,
-  BrowserContext,
-  BrowserContextOptions,
-  ConsoleMessage,
-  Frame,
-  Page,
-  Request,
-  Response,
+import {
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type ConsoleMessage,
+  type Frame,
+  type Page,
+  type Request,
+  type Response,
+  test,
 } from "playwright/test";
-import { clearInPageRoutes } from "./in-page.ts";
+import { armInterception, clearInPageRoutes, registerRawPageRoute } from "./in-page.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 
 const WATCH_PLATFORM_PATH = path.join(REPO_ROOT, "tests", "watch_platform.js");
@@ -62,6 +63,16 @@ interface ChromiumOnlyText {
 }
 
 type ExpectedProblem = ProblemMatcher | ChromiumOnlyText;
+
+/** Chromium's console diagnostic prefix for an arranged HTTP error. Firefox writes no
+ *  console error for failed HTTP statuses, so `consumeBrowserErrors` skips this matcher
+ *  on Firefox. */
+export function httpErrorConsole(status: number): ExpectedProblem {
+  return {
+    chromiumOnly: true,
+    text: `Failed to load resource: the server responded with a status of ${status}`,
+  };
+}
 
 interface WatchState {
   readonly errors: BrowserProblem[];
@@ -283,22 +294,42 @@ export async function consumeBrowserErrors(
   if (!expected.length) {
     throw new Error("expected browser problems cannot be empty");
   }
-  const matchers = matchersForEngine(page, expected);
-  if (!matchers.length) return [];
+  if (!matchersForEngine(page, expected).length) return [];
 
-  const state = stateOf(page);
-  await waitForFirstError(page, state);
-  const errors = state.errors.splice(0);
-  const ok =
-    errors.length > 0 &&
-    errors.every((error) => matchers.some((matcher) => isProblem(error, matcher)));
-  if (!ok) {
-    const shown = errors.length
-      ? errors.map(formatProblem).join("\n")
-      : "<no browser problems recorded>";
-    throw new Error(`unexpected browser errors:\n${shown}`);
+  await waitForFirstError(page, stateOf(page));
+  const errors = drainBrowserErrors(page, ...expected);
+  if (errors.length === 0) {
+    throw new Error("unexpected browser errors:\n<no browser problems recorded>");
   }
   return errors;
+}
+
+/** Consume zero or more already-recorded problems on `page` matching `expected` without
+ *  waiting. Rejects any unexpected problem just like `consumeBrowserErrors`. */
+export function drainBrowserErrors(
+  page: Page,
+  ...expected: readonly ExpectedProblem[]
+): BrowserProblem[] {
+  if (!expected.length) {
+    throw new Error("expected browser problems cannot be empty");
+  }
+  const matchers = matchersForEngine(page, expected);
+  const state = stateOf(page);
+  const errors = state.errors.splice(0);
+  const ok = errors.every((error) =>
+    matchers.some((matcher) => isProblem(error, matcher)),
+  );
+  if (!ok) {
+    throw new Error(
+      `unexpected browser errors:\n${errors.map(formatProblem).join("\n")}`,
+    );
+  }
+  return errors;
+}
+
+/** Return and clear any browser problems recorded on `page` so far without waiting. */
+export function takeBrowserErrors(page: Page): BrowserProblem[] {
+  return stateOf(page).errors.splice(0);
 }
 
 /** Run `attempt`, classifying single-load vs recurring ResizeObserver loop notices. */
@@ -505,6 +536,9 @@ export function createWatchedBrowser(
     options: BrowserContextOptions | undefined,
     nativeFrames: boolean,
   ): Promise<BrowserContext> {
+    if (options?.isMobile) {
+      test.skip(engineName === "firefox", "Playwright's Firefox emulates no phone");
+    }
     const context = await browser.newContext(options);
     ownedContexts.add(context);
     const javaScriptEnabled = options?.javaScriptEnabled ?? true;
@@ -527,11 +561,26 @@ export function createWatchedBrowser(
     });
     context.setDefaultTimeout(SERVED_TIMEOUT_MS);
 
+    const originalContextRoute = context.route.bind(context);
+    context.route = async (url, handler, routeOptions) => {
+      for (const existing of context.pages()) {
+        await armInterception(existing);
+      }
+      return originalContextRoute(url, handler, routeOptions);
+    };
+
     function attachPageListeners(page: Page): void {
       if (attachedPages.has(page)) return;
       attachedPages.add(page);
       const state = ensurePageState(page, javaScriptEnabled);
       if (javaScriptEnabled) driverInstalled.add(page);
+
+      const originalRoute = page.route.bind(page);
+      registerRawPageRoute(page, originalRoute);
+      page.route = async (url, handler, routeOptions) => {
+        await armInterception(page);
+        return originalRoute(url, handler, routeOptions);
+      };
 
       const originalUnrouteAll = page.unrouteAll.bind(page);
       page.unrouteAll = async (unrouteOptions) => {
@@ -605,6 +654,7 @@ export function createWatchedBrowser(
     };
 
     if (javaScriptEnabled) {
+      if (nativeFrames) await context.clock.install();
       // Stand in for a user's browser so Leaf counts reads as a person's.
       await context.addInitScript(
         "Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });",
@@ -706,4 +756,28 @@ export function createWatchedBrowser(
       }
     },
   };
+}
+
+/** Launch a standalone browser under `createWatchedBrowser`, draining watches on success
+ *  and closing the browser unconditionally. */
+export async function withLaunchedWatchedBrowser<T>(
+  launch: () => Promise<Browser>,
+  options: WatchedBrowserOptions,
+  run: (watched: WatchedBrowser) => Promise<T>,
+): Promise<T> {
+  const raw = await launch();
+  const watched = createWatchedBrowser(raw, options);
+  let failed = false;
+  try {
+    return await run(watched);
+  } catch (err) {
+    failed = true;
+    throw err;
+  } finally {
+    try {
+      await watched.finish({ drainWatches: !failed });
+    } finally {
+      await raw.close();
+    }
+  }
 }

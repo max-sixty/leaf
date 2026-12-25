@@ -1075,7 +1075,7 @@ def test_a_task_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
     ]
 
     written(leaf("task", "status", page_dir, held["id"], "done"))
-    written(leaf("task", "status", page_dir, created["id"], "dropped"))
+    written(leaf("task", "status", page_dir, created["id"], "dropped", "--text", "No"))
     assert "on_hold" not in comment_batch(page_dir)
     state = state_json(page_dir, "--all")
     assert {
@@ -1396,6 +1396,32 @@ def asking(page_dir):
         PAGE.replace(PAGE_GROUP, '<lf-options id="choice">', 1)
     )
     stamp_version(page_dir)
+
+
+def test_work_is_not_done_while_the_page_that_shows_it_is_refused(page_dir):
+    """`done` tells the user the work is finished, so it is refused, with the fault,
+    while Leaf keeps an earlier version live in place of the agent's last save, and
+    goes through once the save is good. The other ends promise no change to see."""
+    claim_page(page_dir)
+    (page_dir / "index.html").write_text(WORK_PAGE)
+    stamp_version(page_dir)
+    ids = [
+        written(leaf("task", "create", page_dir, "page", "--title", title))["id"]
+        for title in ("Say what they chose", "Try another layout")
+    ]
+    (page_dir / "index.html").write_text("<main>unfinished")
+
+    [refused] = command_findings("task", "status", page_dir, ids[0], "done")
+    assert (refused.code, refused.values["operation"]) == (
+        "invalid-source",
+        "mark this done",
+    )
+    written(leaf("task", "status", page_dir, ids[1], "dropped", "--text", "No need"))
+    assert [item["id"] for item in open_own_tasks(state_json(page_dir))] == ids[:1]
+
+    (page_dir / "index.html").write_text(WORK_PAGE)
+    written(leaf("task", "status", page_dir, ids[0], "done"))
+    assert open_own_tasks(state_json(page_dir)) == []
 
 
 def done(page_dir, own_task: str) -> tuple[int, dict]:
@@ -2340,8 +2366,10 @@ def test_task_state_machine_transitions_and_task_status(page_dir):
     assert (served["state"], served["waiting_on"]) == ("waiting", None)
 
     # CLI flag validation on `leaf task status` and `leaf task create`
-    assert leaf("task", "status", page_dir, tid, "running").exit_code != 0
-    assert leaf("task", "status", page_dir, tid, "on_hold").exit_code != 0
+    for worded in ("running", "on_hold", "failed", "dropped"):
+        silent = leaf("task", "status", page_dir, tid, worded)
+        assert silent.exit_code != 0, worded
+        assert f"{worded} requires --text" in silent.output
     assert (
         leaf("task", "status", page_dir, tid, "later", "--text", "nope").exit_code != 0
     )
@@ -2484,9 +2512,14 @@ def test_task_state_machine_transitions_and_task_status(page_dir):
         "task", "status", page_dir, first_pick["id"], "done"
     )
     assert superseded.code == "unowed-update"
-    for bad_status in ("later", "waiting", "failed", "dropped"):
+    for bad_status in (
+        ("later",),
+        ("waiting",),
+        ("failed", "--text", "No"),
+        ("dropped", "--text", "No"),
+    ):
         [finding] = command_findings(
-            "task", "status", page_dir, second_pick["id"], bad_status
+            "task", "status", page_dir, second_pick["id"], *bad_status
         )
         assert finding.code == "update-status"
         assert f"leaf task status <page> {second_pick['id']} done" in str(finding)

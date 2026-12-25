@@ -69,7 +69,8 @@
    (application.js), since print removes the injected controls and cannot supply their
    geometry. */
 
-import { supplyMargin } from "../overlay.js";
+import type { MarginService } from "../overlay.js";
+import { box, commentSeatAtom } from "../composing/box.js";
 import { marksFor } from "../comment-marks.js";
 import { placeComment } from "./composing/floating-response.js";
 import { CARD_SCOPE, createMarginCard, type MarginCardChrome } from "./margin-card.js";
@@ -152,7 +153,12 @@ import {
 } from "../../lib/shadow-tree.js";
 import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";
-import { standsIn, visualAt } from "../../readings/anchor-resolution.js";
+import type { FocusDestination } from "../../dom/focus-targets.js";
+import {
+  addressedFocus,
+  standsIn,
+  visualAt,
+} from "../../readings/anchor-resolution.js";
 import { paintTrace } from "../../readings/target-paint.js";
 import { outlineChange } from "../../features/margin-bars.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
@@ -180,7 +186,11 @@ import {
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
-import { MARGIN_REACTIONS, standingReactions } from "../margin-reactions.js";
+import {
+  MARGIN_REACTIONS,
+  marginReactions,
+  standingReactions,
+} from "../margin-reactions.js";
 import { pointerModeStands } from "../composing/aim.js";
 import { designStands } from "../design-mode.js";
 import { putAwayReactions } from "../reactions.js";
@@ -1083,11 +1093,11 @@ export function createMarginProjection({
     {
       always = false,
       from = focused(readAtom),
-      onto = null,
+      onto = [],
     }: {
       always?: boolean;
       from?: Element | null | undefined;
-      onto?: Element | null | undefined;
+      onto?: readonly (FocusDestination | null)[];
     } = {},
   ) {
     const held = always || currentLocationIn(readAtom, preview());
@@ -1096,10 +1106,14 @@ export function createMarginProjection({
     // own button outside the rail, so a Close hands focus straight back to it.
     const opener = openerNow(readAtom);
     const back = to === "entry" && opener?.id && rowNamed(opener.entry) ? opener : null;
-    const place =
-      to === "entry" && opener?.outlet ? markControl(null, opener.outlet) : onto;
+    const places =
+      to === "entry" && opener?.outlet ? [markControl(null, opener.outlet)] : onto;
     Atom.batch(() => {
-      card.close(held && !back ? { places: place ? [place] : [], from, intent } : null);
+      card.close(
+        held && !back
+          ? { places: places.filter((place) => place !== null), from, intent }
+          : null,
+      );
       if (held && back?.id)
         postLanding(back.entry, "control", { intent, control: back.id });
     });
@@ -1120,16 +1134,6 @@ export function createMarginProjection({
     syncOpener();
   }
 
-  // The thread view, for the owners that open and close it from outside. What
-  // takes it off again is the Page Map's own Escape step, read off the card that is open
-  // rather than off whatever put it up. The view's own close control, pressed by
-  // pointer, hands focus to the margin entry the view hangs from, since that is where
-  // the pointer is.
-  const inlineThreadView = {
-    showing: () => previewOpen(),
-    dismiss: () => closePreview(),
-  };
-
   // The card, which the user is either inside or standing at the entry of. It is
   // hoisted into the chrome while anchored to a target, so it counts as chrome for which
   // surface holds focus and as page-anchored for where the user lands.
@@ -1139,7 +1143,8 @@ export function createMarginProjection({
   // goes on from there, so into a target's own controls, such as an ask's options,
   // with the card coming back beside them, and a walk resumes from that thread. A target
   // that takes focus and carries its widget's keys, as a table's row and a chart do, takes
-  // the user back while it is in view, so those keys go on.
+  // the user back while it is in view, so those keys go on, a chart from the point the
+  // thread is about.
   // One press is on trial, while the user tries it in use. Rejected:
   // a middle step out onto the target with the card still up, which only the focus
   // ring tells apart from the card: after a click its first press leaves the card up and
@@ -1219,11 +1224,14 @@ export function createMarginProjection({
       out: () => {
         const from = besideTarget();
         const keyed =
-          from?.matches(`[tabindex][${KEY_SCOPE}]`) && seenRect(from, new Map());
+          from?.matches(`[tabindex][${KEY_SCOPE}]`) && seenRect(from, new Map())
+            ? from
+            : null;
+        const part = selected.item.thread.anchor?.part;
         closePreview(unfoldedUnder() ? "entry" : "page", {
           always: true,
           from,
-          onto: keyed ? from : null,
+          onto: keyed ? [part ? addressedFocus(keyed, part) : null, keyed] : [],
         });
       },
     };
@@ -1914,34 +1922,35 @@ export function createMarginProjection({
   );
   const chrome: MarginCardChrome = card.chrome(drawnRail.MarginRail, follows);
 
-  // The margin's thread card, as the opening reads it (records/thread/destination.js,
-  // `MarginCard`) and the page's widgets press it.
-  const marginCard = {
-    open: openInlineThread,
-    pressMark(widgetId: string) {
-      const outlet = markOf(readAtom, widgetId)?.outlet;
-      if (!outlet) return false;
-      const entries = pageInventory();
-      const threadOwner = entries.find(
-        (candidate) => entryMarkOutlet(candidate) === outlet,
+  // A widget's press of its `ThreadMark`, for the thread or draft the margin leaves to it.
+  function pressMark(widgetId: string) {
+    const outlet = markOf(readAtom, widgetId)?.outlet;
+    if (!outlet) return false;
+    const entries = pageInventory();
+    const threadOwner = entries.find(
+      (candidate) => entryMarkOutlet(candidate) === outlet,
+    );
+    if (threadOwner) {
+      const button = markControl(null, outlet);
+      if (!button) return false;
+      openThreadChoice(threadOwner, button);
+      return true;
+    }
+    for (const candidate of entries) {
+      const draft = candidate.items.find(
+        (item) => item.kind === "draft" && item.markOutlet === outlet,
       );
-      if (threadOwner) {
-        const button = markControl(null, outlet);
-        if (!button) return false;
-        openThreadChoice(threadOwner, button);
+      if (draft) {
+        activate(draft, candidate);
         return true;
       }
-      for (const candidate of entries) {
-        const draft = candidate.items.find(
-          (item) => item.kind === "draft" && item.markOutlet === outlet,
-        );
-        if (draft) {
-          activate(draft, candidate);
-          return true;
-        }
-      }
-      return false;
-    },
+    }
+    return false;
+  }
+  // The margin's thread card, as the opening reads it (records/thread/destination.js,
+  // `MarginCard`).
+  const marginCard = {
+    open: openInlineThread,
     focusTarget: card.focusTarget,
     accompanied: accompaniedThreadHere,
     stands: standsCard,
@@ -1956,35 +1965,19 @@ export function createMarginProjection({
     },
   };
   // The margin's keys and where the user is in it, for as long as the document's root
-  // stands (margin-roving.js), the margin as the annotations act through it
-  // (annotations/overlay.js, `supplyMargin`), what its card reports to the thread
-  // opening it can draw (records/thread/destination.js, `supplyCard`), and its focus on
-  // one of its controls, which travel lands by (features/anchor-travel.js,
-  // `supplyFocus`).
+  // stands (margin-roving.js), what its card reports to the thread opening it can draw
+  // (records/thread/destination.js, `supplyCard`), and its focus on one of its controls,
+  // which travel lands by (features/anchor-travel.js, `supplyFocus`).
   const layer = Layer.mergeAll(
     roving.layer,
     Layer.effectDiscard(registered(declareCardKeys)),
-    Layer.effectDiscard(
-      registered(() =>
-        supplyMargin({
-          closeCard,
-          marginEntryChoices,
-          marginEntryContextContains,
-          marginTargetAt,
-          marginThread,
-          reactionsShown,
-          returnToCovered,
-          scheduleMarginCardPosition: card.schedulePosition,
-          placeComment,
-        }),
-      ),
-    ),
     Layer.effectDiscard(registered(() => opening.supplyCard(marginCard))),
     Layer.effectDiscard(registered(() => supplyFocus(roving.focusForNavigation))),
   );
   // What the margin follows on a live page, for as long as its root stands: the margin's
-  // layout, where the user is, presses away from the card and its options, the room, and
-  // whether the user is in an editor a floating box holds (floating.js).
+  // layout, where the user is, presses away from the card and its options, the room, the
+  // comment box and the reactions, and whether the user is in an editor a floating box
+  // holds (floating.js).
   const unfolded = () => {
     const key = optionsOpen.peek();
     return key === null ? null : (rowNamed(key)?.element ?? null);
@@ -1992,6 +1985,23 @@ export function createMarginProjection({
   const following = Layer.mergeAll(
     Layer.effectDiscard(
       Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        // The thread card may cover a box floating on a new passage, and the user has
+        // moved on from its thread to a comment.
+        const floating = Atom.make((get) =>
+          get(commentSeatAtom) ? null : (get(box.atom).on?.draft ?? null),
+        );
+        yield* registered(() =>
+          registry.subscribe(floating, (draft) => {
+            if (draft !== null) closeCard();
+          }),
+        );
+        yield* registered(() =>
+          registry.subscribe(marginReactions.atom, (raised) => {
+            if (raised?.closing?.covered && raised.from)
+              returnToCovered(raised.target, raised.from);
+          }),
+        );
         const signal = yield* Effect.abortSignal;
         document.addEventListener(
           MARGIN_LAYOUT,
@@ -2030,30 +2040,30 @@ export function createMarginProjection({
     roving.watching,
     floatingEditorFollows,
   );
-  return {
-    releaseForMap: (entry: Entry) => {
-      closeOtherOptions(entry);
-      closePreview();
-    },
-    mapFocusTarget: (entry: Entry) => rowNamed(entry.key)?.marker ?? null,
-    targetFor,
-    // The margin's chrome, its thread card and rail, which the document's root draws
-    // (annotations/margin-chrome.js).
-    chrome,
-    flushLayout: () => marginLayoutNow()?.flush(),
-    scheduleMarginCardPosition: card.schedulePosition,
-    marginTargetAt,
-    marginEntryContextContains,
+  const margin: MarginService = {
     closeCard,
-    reactionsShown,
-    returnToCovered,
+    pressMark,
+    marginEntryChoices,
+    marginEntryContextContains,
+    marginTargetAt,
+    marginThread,
     visibleMarginEntries,
     marginEntryKind,
     activateMarginEntry,
-    marginThread,
-    inlineThreadView,
-    marginCard,
-    marginEntryChoices,
+    reactionsShown,
+    releaseForMap: (entry) => {
+      closeOtherOptions(entry);
+      closePreview();
+    },
+    mapFocusTarget: (entry) => rowNamed(entry.key)?.marker ?? null,
+    flushLayout: () => marginLayoutNow()?.flush(),
+    placeComment,
+  };
+  return {
+    // The margin's chrome, its thread card and rail, which the document's root draws
+    // (annotations/margin-chrome.js).
+    chrome,
+    margin,
     layer,
     following,
   };

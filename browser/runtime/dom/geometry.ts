@@ -36,7 +36,12 @@ import {
 } from "./element-axes.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
-import { scrollRange, userScrollsDown, windowHeight } from "../lib/scroll-range.js";
+import {
+  overflowStyle,
+  scrollRange,
+  userScrollsDown,
+  windowHeight,
+} from "../lib/scroll-range.js";
 import type { Box } from "../base/box.js";
 
 type ClipEntry = {
@@ -62,6 +67,13 @@ export type Holders = Record<keyof Box, Element | null>;
 const nativeViewport = window.visualViewport;
 if (!nativeViewport) throw new Error("Leaf requires an active visual viewport");
 export const visualViewport = nativeViewport;
+
+// The height above an on-screen keyboard, infinite with none up, which Safari can give too
+// large (dom/on-screen-keyboard.ts).
+const keyboard = { above: Infinity };
+export const setAboveKeyboard = (height: number) => {
+  keyboard.above = height;
+};
 
 /* Shared readings of the boxes the page actually shows.
 
@@ -137,13 +149,13 @@ const visibleWindow = () => {
     offsetLeft: Math.round(pageLeft - scrollX),
     offsetTop: Math.round(pageTop - scrollY),
     width,
-    height,
+    height: Math.min(height, keyboard.above),
   };
 };
 // The layout viewport, less an on-screen keyboard drawn over its foot.
 const layoutRoom = () => {
   const { right: width, bottom } = layoutWindow();
-  const height = windowHeight();
+  const height = Math.min(windowHeight(), keyboard.above);
   const offsetTop = height < bottom ? visibleWindow().offsetTop : 0;
   return { offsetLeft: 0, offsetTop, width, height };
 };
@@ -256,7 +268,7 @@ export function shownBand(el: Element, matrix?: DOMMatrixReadOnly): Box | null {
   // pinned to the viewport. Every other scroller's visible band can be derived from its
   // own box; the root is the platform-defined exception.
   if (el === doc.scrollingElement) return layoutWindow(doc);
-  const s = getComputedStyle(el);
+  const s = overflowStyle(el);
   const axes = clippingAxes(s);
   if (!axes.x && !axes.y) return null;
   if (isSVG(el) && el.ownerSVGElement) return drawnViewport(el);
@@ -384,7 +396,7 @@ export const scrollsBy = ({
   overflowY,
 }: Pick<CSSStyleDeclaration, "overflowX" | "overflowY">) =>
   scrollport(overflowX) || scrollport(overflowY);
-const scrolls = (el: Element) => scrollsBy(getComputedStyle(el));
+const scrolls = (el: Element) => scrollsBy(overflowStyle(el));
 // A scroll container: the document's own scroller, or a box whose overflow scrolls.
 export const scrollContainer = (box: Element) =>
   box === box.ownerDocument.scrollingElement || scrolls(box);
@@ -394,7 +406,7 @@ export const scrollContainer = (box: Element) =>
 export function scrollsContent(box: Node | null) {
   if (!isElement(box) || box.namespaceURI === "http://www.w3.org/2000/svg")
     return false;
-  const style = getComputedStyle(box);
+  const style = overflowStyle(box);
   return (
     (scrollport(style.overflowX) && box.scrollWidth > box.clientWidth) ||
     (scrollport(style.overflowY) && box.scrollHeight > box.clientHeight)
@@ -674,7 +686,7 @@ function footCover(
   const clear = Number.parseFloat(rootStyle.getPropertyValue("--lf-landing-foot"));
   if (Number.isNaN(clear)) return null;
   const { bottom } = layoutWindow();
-  const shown = windowHeight();
+  const shown = Math.min(windowHeight(), keyboard.above);
   let top = shown;
   for (const box of boxes)
     if (box.top + box.bottom > shown && (!across || overlapsAcross(box, across)))

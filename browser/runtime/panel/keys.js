@@ -19,6 +19,7 @@ import {
   panelThread,
   panelTop,
   panelTrail,
+  showPageDraft,
 } from "./panel-state.js";
 import { inPanel, panelNodes, underPanel } from "./panel-nodes.js";
 import {
@@ -50,7 +51,7 @@ import {
 import { overlaps } from "../lib/rect.js";
 import { under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
-import { focusPlace } from "../readings/user-place.js";
+import { focusInSight } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";
 import { offlineInteractive } from "../state/context.js";
 import { Notifications } from "../transport/notifications.js";
@@ -94,14 +95,16 @@ export function createPanelKeys(
     };
     const top = panelTop(get);
     const { anchored, folded, canClose } = panelRow(get);
-    if (!top)
-      return anchored && !folded && canClose
+    if (!top) {
+      const draftShown = get(panelAtom).draftShown;
+      return (anchored && !folded && canClose) || draftShown
         ? step(
             "panel.popover.close",
             "close comment field",
-            leaving(() => setPanelRest("mark")),
+            leaving(() => (draftShown ? showPageDraft(false) : setPanelRest("mark"))),
           )
         : null;
+    }
     // The field's search, the menu's or Threads', clears its words first; then, empty,
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns
     // to its panel (dom/keyboard/AGENTS.md, "Escape").
@@ -342,7 +345,7 @@ export function createPanelKeys(
   // place, which would need a second way of resting beside the one `.` keeps, and would
   // carry the row back over the page between two Tabs.
   function giveWay(node         ) {
-    if (questionsHold(node) || focusPlace()) return;
+    if (questionsHold(node) || focusInSight()) return;
     if (panelTop() && hiddenByCovers(node, landedBox(node))) closePanel();
     if (panelRow().folded) return;
     if (!hiddenByCovers(node, landedBox(node))) return;

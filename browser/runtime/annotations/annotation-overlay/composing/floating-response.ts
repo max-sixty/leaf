@@ -62,7 +62,6 @@ import {
 import { blockAt, quoteFrom, segmentsIn } from "../../../readings/passages.js";
 import { pageSelection, selectionAnchor } from "../../composing/capture.js";
 import { drawn } from "../../../dom/focus-targets.js";
-import { coarsePointer } from "../../../base/pointer.js";
 import { createStateAtom, readAtom } from "../../../base/state-atom.js";
 import { LAYOUT } from "../../../lib/widget-events.js";
 import { under } from "../../../lib/shadow-tree.js";
@@ -98,7 +97,6 @@ import type { Anchor } from "../../../../types/domain.js";
 import type { Box } from "../../../base/box.js";
 import {
   box as commentBox,
-  type BoxPlacement,
   placedBy,
   commentSeatAtom,
   restingOn,
@@ -589,7 +587,6 @@ export function placeComment(boxElement: HTMLElement) {
       scroller: boundary.scroller,
       element: place.element,
       context: place.contextNode,
-      coarse: coarsePointer.matches,
     });
     if (
       rests() &&
@@ -601,7 +598,7 @@ export function placeComment(boxElement: HTMLElement) {
 
     const epoch = boxPosition.begin();
     const stillCurrent = () => boxPosition.current(epoch) && floats();
-    const pending: Promise<boolean> = floatingUi()
+    const pending: Promise<boolean> = Promise.resolve(floatingUi)
       .then((ui) => {
         if (!stillCurrent()) return null;
         watchBoxPosition(owner ?? document.documentElement, ui);
@@ -704,17 +701,16 @@ export function placeComment(boxElement: HTMLElement) {
     },
   });
   // What the box's acts ask of its placement.
-  const acts: BoxPlacement = {
+  const gone = placedBy({
     place: placeBox,
     frame: boxFrameAt,
     ready: () => boxElement.hasAttribute("data-lf-placement"),
     placed,
-  };
-  const gone = placedBy(acts);
+  });
   // A box standing on a target places itself there.
   refreshBox();
   return {
-    ...acts,
+    place: placeBox,
     restart,
     clear,
     letGo: () => {

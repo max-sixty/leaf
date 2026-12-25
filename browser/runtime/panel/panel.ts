@@ -326,6 +326,7 @@ import {
   panelTrail,
   restSeated,
   selectWorkListTab,
+  showPageDraft,
   type SearchMode,
 } from "./panel-state.js";
 import {
@@ -428,8 +429,8 @@ export type PanelOptions = {
   supplyClearance: typeof supplyClearance;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   // What a thread's messages the panel draws act by, its resolution among them
-  // (records/thread/thread-card.js).
-  messageCommands: ThreadCommands;
+  // (records/thread/thread-card.js), but for showing a task, which is the panel's own.
+  messageCommands: Omit<ThreadCommands, "showTask">;
 };
 
 const LeafIconMessage = UiSchema.TaggedEnum({ PressedLeaf: {} });
@@ -507,7 +508,10 @@ function panelCore({
     showThread: thread.showThread,
   });
   const panelCallbacks: PanelCallbacks = {
-    partCommands: partCommands(messageCommands),
+    partCommands: partCommands({
+      ...messageCommands,
+      showTask: workLists.showTask,
+    }),
   };
   // The panel's props, which the document's root draws from its first draw
   // (`features`), the shell among them whose nodes the panel works
@@ -705,15 +709,21 @@ function panelCore({
   }
   // Where the user goes, while the box stands (`bind`), and where they stood on the Leaf
   // icon (`focusedLeaf`).
-  const followLocation = (focusedLeaf: { at: HTMLElement | null }) =>
+  const followLocation = (focusedLeaf: { at: HTMLElement | null }, read: AtomRead) =>
     onCurrentLocation((node) => {
-      // Entering the editable page comment field while a non-thread view stands open
-      // closes that view so bare `Comment…` stands alone over the page (matching `g C`).
+      // Entering the editable page comment field while a non-thread view or folded-draft
+      // peek stands open commits the open row so bare `Comment…` stands alone over the
+      // page (matching `g C`).
       const pageBox = fieldEditor(".lf-fp-box");
-      if (node && node === pageBox && !pageBox.readOnly && panelTrail().length > 0) {
+      if (
+        node &&
+        node === pageBox &&
+        !pageBox.readOnly &&
+        (panelTrail(read).length > 0 || read(panelAtom).draftShown)
+      ) {
         clearPanelRow();
       }
-      if (panelTop()?.thread && under(node, stood.peek()?.element)) closePanel();
+      if (panelTop(read)?.thread && under(node, stood.peek()?.element)) closePanel();
       const inside = underPanel(node);
       const leaf = drawnPanelLeaf();
       const on = focusedLeaf.at;
@@ -723,24 +733,36 @@ function panelCore({
       // back to a seat) keeps it open on re-anchor; leaving an empty unanchored row clears
       // any carried open state so it does not pop back open when the seat returns, while
       // leaving visible typed words untouched so scrolling never hides them.
-      if (hasAuthoredLeafIcon() && !isPanelAnchored() && !panelTrail().length) {
+      if (
+        hasAuthoredLeafIcon() &&
+        !isPanelAnchored() &&
+        !panelTrail(read).length &&
+        !read(panelAtom).draftShown
+      ) {
         if (inside && node !== drawnPanelLeaf()) {
-          const row = panelRow();
+          const row = panelRow(read);
           if (!row.folded && row.canClose) restSeated("row");
-        } else if (!inside && !hasFieldDraft()) {
+        } else if (!inside && !hasFieldDraft(read)) {
           restSeated("mark");
         }
       }
     });
   // A press away from the panel puts away what stands open above the row (dom/press.js,
   // `onPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
-  const putAwayFrom = (host: HTMLElement) =>
+  const putAwayFrom = (host: HTMLElement, read: AtomRead) =>
     onPressAway(
       (path) =>
-        (panelTrail().length > 0 || panelRow().bareAnchored) &&
+        (panelTrail(read).length > 0 ||
+          panelRow(read).bareAnchored ||
+          read(panelAtom).draftShown) &&
         !path.includes(host) &&
         nativeModalAdmits(host),
-      () => (panelTrail().length > 0 ? closePanel() : setPanelRest("mark")),
+      () =>
+        panelTrail(read).length > 0
+          ? closePanel()
+          : read(panelAtom).draftShown
+            ? showPageDraft(false)
+            : setPanelRest("mark"),
     );
   // ---------- keyboard, doors, and cover give-way ----------
   const leaf = createLeaf(field);
@@ -751,6 +773,7 @@ function panelCore({
   function yieldToMode() {
     if (isPanelAnchored()) restSeated("mark");
     if (panelTrail().length) putPanelAway();
+    showPageDraft(false);
   }
   // The panel's work on its box, while the box stands: the box's Mount binds it as the
   // document's root draws the box, and releases it as the box goes (`features`,
@@ -817,8 +840,8 @@ function panelCore({
     };
     host.addEventListener("mousedown", keepFocus, { signal: listening.signal });
     // Keep keyboard focus on the Leaf icon when it remounts into another seat or the
-    // corner tile (including after `display: none` blurs the outgoing seat before
-    // `whenChanges` runs).
+    // corner tile (including after `display: none` blurs the outgoing seat before the
+    // icon leaves it).
     const focusedLeaf: { at: HTMLElement | null } = { at: null };
     setLeafHandlers({
       onPointerDown: keepPlaceFrom,
@@ -836,10 +859,11 @@ function panelCore({
       field.bind(at),
       box.release,
       thread.bind(at),
+      threads.bind(read),
       workLists.bind(),
-      followLocation(focusedLeaf),
+      followLocation(focusedLeaf, read),
       followPagePlace(host),
-      putAwayFrom(host),
+      putAwayFrom(host, read),
       keys.giveWayAt(),
       supplyClearance(keys.clearFor),
       followGestures(host),
@@ -1127,8 +1151,8 @@ export function createPanel(options: PanelOptions) {
   // view goes (panel-view.js, `fieldBox`), so the panel keeps the page draft's editing
   // session for the root's life: the box drawn again takes up the caret and history the
   // last held (records/editor-sessions.js), as the comment surface keeps its last box's.
-  // The entry module builds it on Effect UI's sync Scheduler, with the root's other
-  // views (leaf.js, `views`).
+  // The application builds it on Effect UI's sync Scheduler, with the root's other
+  // views (application.js, `applicationLayer`).
   const features = {
     panel: Layer.merge(
       FloatingPanel.toLayer(Panel),

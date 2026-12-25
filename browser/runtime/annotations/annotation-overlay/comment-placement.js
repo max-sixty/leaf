@@ -69,8 +69,9 @@
    `commentSide` chooses the side (`side-order`, `side-under-or-over`) for the thread's
    footprint rather than the box's, so the box stands where its card can. It counts
    what the reading region can still scroll toward a side's room only where neither
-   under nor over shows the least height. A touch screen
-   prefers under because Leaf cannot read where the platform's selection menu stands.
+   under nor over shows the least height. A thread card on a touch screen prefers under
+   (`coarse`): opening there brings its words to the window's top with it, so both stay in
+   view as a keyboard takes the window's foot.
    `commentPlacement` holds the side (`side-held`) until the boundary's `key`, the
    chrome over the columns the surface landed across, or `extent`'s width changes.
 
@@ -486,8 +487,8 @@ export const COMMENT_GAP = 8;
 // The room no mark takes, round a subject with none (`windowCorner`).
 const NO_ROOM           = { left: 0, top: 0, right: 0, bottom: 0 };
 // The least room a surface stands in: a floor chosen to hold the comment box's words
-// and its controls over a few lines, which the room under the words must reach for a
-// touch screen to prefer it, and a reading region must show for a surface to stand in it.
+// and its controls over a few lines, which a reading region must show for a surface to
+// stand in it.
 export const LEAST_HEIGHT = 96;
 // The least clear height under or over a subject that a thread card caps to rather than
 // taking the room's full height (and aligning a whole-element surface to the room's
@@ -759,7 +760,7 @@ export function commentSide({
   width,
   scroller,
   element,
-  coarse,
+  coarse = false,
 }
 
 
@@ -827,6 +828,10 @@ export const standsTall = (texts                   ) => {
 // have that gap between them too. It holds whether or not a mark shows, since one
 // comes and goes under the pointer and the surface stays where it stands.
 export const subjectGap = (room          , side      ) => room[side] + COMMENT_GAP;
+
+// The height the boundary leaves a surface under or over its subject.
+const clearHeight = (boundary          , extent        , room          , side      ) =>
+  vertical(side) ? boundary.height - extent.height - subjectGap(room, side) : Infinity;
 
 // The block edge a surface on `side` is attached by, which it keeps still as it grows
 // unless asked to keep another line (`keeps`): its foot above what it is about, its top
@@ -933,6 +938,10 @@ export function commentPlacement() {
   // Whether that landing has reopened the surface, and no placement has stood it
   // since.
   let reopened = false;
+  // Whether the opening has asked for its room. It asks once: with a keyboard up, an
+  // iPhone reports where its window stands only in the next frame, so until then the room
+  // reads as short as before the scroll, and asking again would scroll on to the page's end.
+  let asked = false;
   // The inline edge the placement holds the surface by, chosen with its side and held
   // with it, so words carried across their place's middle by a sideways scroll never
   // swap it.
@@ -947,6 +956,7 @@ export function commentPlacement() {
     input = null;
     opened = null;
     reopened = false;
+    asked = false;
     pending = null;
     carriedInline = null;
     initialHold = null;
@@ -1004,10 +1014,8 @@ export function commentPlacement() {
     // measure, or the boundary's width where that is narrower.
     const span = (scale               ) =>
       Math.min(cardMeasure() * scale.x, boundary.width);
-    const clearHeight = across
-      ? boundary.height - (extent ?? clear).height - gap
-      : Infinity;
-    const cramped = clearHeight < LEAST_CAPPED_HEIGHT;
+    const most = clearHeight(boundary, extent ?? clear, room, side);
+    const cramped = most < LEAST_CAPPED_HEIGHT;
     const rightEdge = column === null && cramped;
     const start = column ?? (rightEdge ? boundary.right : box.left);
     const inlineStart = (scale               ) =>
@@ -1218,7 +1226,7 @@ export function commentPlacement() {
             ? shown.height / scale.y
             : cramped
               ? state.availableHeight
-              : Math.min(state.availableHeight, clearHeight / scale.y),
+              : Math.min(state.availableHeight, most / scale.y),
           room: shown,
           stationary,
           stood,
@@ -1426,6 +1434,7 @@ export function commentPlacement() {
     forget,
     scrolled() {
       input = null;
+      asked = true;
     },
     choose({
       clear,
@@ -1437,7 +1446,7 @@ export function commentPlacement() {
       scroller,
       element,
       context = element,
-      coarse,
+      coarse = false,
     }
 
 
@@ -1492,10 +1501,9 @@ export function commentPlacement() {
       input = key;
       // A choice is fresh where it picks the side. The surface is opening until it
       // first lands: a placement a newer one supersedes before it fits never opened it,
-      // and a card opened while Floating UI first loads is placed again before that, so
-      // only `opening` says it has yet to make room clear of its target. A choice after
-      // the first keeps what that one began, such as the transcript's reading, until
-      // the landing of the input that opened it, as a walk's, takes its subject
+      // so only `opening` says it has yet to make room clear of its target. A choice
+      // after the first keeps what that one began, such as the transcript's reading,
+      // until the landing of the input that opened it, as a walk's, takes its subject
       // somewhere else, and it opens there once more (`size-page-still`).
       const fresh = side === null;
       if (
@@ -1505,10 +1513,11 @@ export function commentPlacement() {
       ) {
         opened = null;
         reopened = true;
+        asked = false;
         held = null;
         pin = null;
       }
-      const opening = (held === null && initialHold === null) || reopened;
+      const opening = !asked && ((held === null && initialHold === null) || reopened);
       side ??= commentSide({
         clear,
         extent,
@@ -1542,6 +1551,7 @@ export function commentPlacement() {
         fresh,
         opening,
         adopted: initialHold !== null,
+        cramped: clearHeight(boundary, extent, room, side) < LEAST_CAPPED_HEIGHT,
         options: options.bind(null, side),
       };
     },

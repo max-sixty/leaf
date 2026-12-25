@@ -2,7 +2,7 @@
    and on what words, which the Model owns while it does, what the toolbar draws from
    what the editor reports, and what a save asks of Leaf, with no page, element or Leaf
    behind it. The editor and the draft store are the browser suite's
-   (tests/browser/drafts). */
+   (tests/e2e/browser/drafts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";

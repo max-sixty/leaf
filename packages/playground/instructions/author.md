@@ -72,10 +72,9 @@ reload.
 
 Show each alternative with the same real content at the same scale, and keep the
 controls and previews in place as values change: a preview that changes height moves what
-is below it. Show a change to an existing design
-beside that design. Call the design as it stands “Existing”, or by its branch, such as
-`main`, everywhere the page names it, a preset included. Call the one that follows the
-choices “Proposed”.
+is below it. Show a change to an existing design beside that design. Call the design as
+it stands “Existing”, or by its branch, such as `main`, everywhere the page names it, a
+preset included. Call the one that follows the choices “Proposed”.
 
 Where the page has no layout, `controls="rail"` stands the choices beside the preview and
 `controls="top"` above it. A rail needs a Layout on `main` or a size container of your

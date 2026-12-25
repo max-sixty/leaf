@@ -138,6 +138,7 @@ force-exclude = true
 extend-exclude = [
   "browser/vendor",
   "packages/**/vendor",
+  "server/vendor",
   # The callers build/typescript.mjs writes beside each in-page module.
   "tests/in_page/*.py",
   "dev/leaf_dev/in_page/[!_]*.py",
@@ -193,7 +194,7 @@ extra-paths = ["tests", "packages/fleet/scripts"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
-addopts = "-n 2 --dist loadgroup --max-worker-restart=0 --regtest-consider-line-endings -p leaf_dev.commands.suite.profile"
+addopts = "-n 2 --dist loadgroup --regtest-consider-line-endings -p leaf_dev.commands.suite.profile -p leaf_dev.commands.suite._whole_run"
 markers = [
   "network: requires external network access after development setup",
   "shifts_unsurveyed: its browser tests await a shift survey, so they do not reject unsolicited layout shifts",
@@ -205,12 +206,10 @@ markers = [
 # thread's stack and exits. A minute earlier `tests/conftest.py` prints every
 # greenlet's stack, since Playwright's sync API waits in its event loop's thread while
 # the test's own stack, which names the call that blocked, sits in a greenlet. xdist
-# reports the test as crashed, and `--max-worker-restart=0` (addopts) then ends the
-# run once the other workers finish the tests already sent to them. Replacing the
-# crashed worker instead leaves a `--dist loadgroup` run with every worker idle,
-# waiting for a test that never comes, until something kills it (xdist 3.8.0). Without the timeout, a call with no
-# deadline of its own (`page.evaluate`, a new page, a lock) holds the run until the CI
-# job's six-hour limit. Pytest cancels this timer when a test reports a failure,
+# reports the test as crashed and starts another worker for the rest
+# (`leaf_dev.commands.suite._whole_run`). Without the timeout, a call with no
+# deadline of its own (`page.evaluate`, a new page, a lock) holds its worker until the
+# CI job's six-hour limit. Pytest cancels this timer when a test reports a failure,
 # so it does not bound that test's cleanup. CI also bounds the whole Python/profile
 # command, including failed-test cleanup, before the job deadline.
 faulthandler_timeout = 1800
@@ -261,15 +260,11 @@ ignore_names = [
   "handle_starttag",
   # urllib.request calls this HTTPRedirectHandler override by name.
   "redirect_request",
-  # shlex.shlex reads these lexer settings by name.
-  "whitespace",
-  "whitespace_split",
   # a reference held only so its page stays in the recent pages (samples.py)
   "parent_memory",
   # click, uvicorn, markdown-it
   "get_command",
   "format_commands",
-  "command_class",
   "group_class",
   "main_loop",
   "validateLink",
@@ -281,6 +276,7 @@ ignore_names = [
 extend-exclude = [
   "browser/vendor/**",
   "packages/**/vendor/**",
+  "server/vendor/**",
   "examples/data-explorer.data.json",
 ]
 
@@ -292,9 +288,6 @@ extend-ignore-re = ["\\b[0-9a-f]{7,40}\\b", "\\(#leafs-[a-z0-9-]+\\)"]
 [tool.typos.default.extend-words]
 # The captured Worktrunk patch names this Rust UI crate.
 ratatui = "ratatui"
-# A render check quotes the passage print drops at 40 characters, so it can cut a
-# word in half; tests/*/test_render_commands.py expects one of those cuts.
-recor = "recor"
 # tests/*/test_interact_anchors.py aims a section anchor at `backfil-first`, one letter off an
 # id the fixture holds, because a near-miss is the typo the gate exists to refuse —
 # "corrected", the id exists and the refusal under test never fires.

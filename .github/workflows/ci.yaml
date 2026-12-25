@@ -64,6 +64,11 @@ jobs:
       PY_SPY_RATE: 2
 
     steps:
+      # Every step's time counts toward the six-hour job limit, which cancels a run and
+      # never summons tend, so the Python suite is interrupted at this time instead.
+      - name: Set when the Python suite must end
+        run: echo "SUITE_ENDS=$(($(date +%s) + 345 * 60))" >> "$GITHUB_ENV"
+
       # A pull request's checkout is its merge commit, whose first parent is the base:
       # the second commit is what `--changed-since` below diffs against.
       - name: 📂 Checkout code
@@ -94,16 +99,18 @@ jobs:
       - name: Check bundles, browser, runtime and Worker
         run: pnpm run check
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.3.5"
-
+      # On a pull request a failed step ends the job before the slower ones. A run on
+      # main goes on to them, since nobody would start it again for the rest.
       - name: Run Effect/Bun server tests
+        if: &goes-on success() || (failure() && github.event_name != 'pull_request')
         run: pnpm run test:server
 
       - name: Run Playwright E2E tests
-        run: pnpm run test:e2e --project=browser ${{ github.event_name == 'pull_request' && '--only-changed=HEAD^1 --pass-with-no-tests' || '' }}
+        if: *goes-on
+        run: >-
+          pnpm run test:e2e --project=browser --project=firefox-main --project=webkit-main
+          ${{ github.event_name != 'push' && '--project=journeys' || '' }}
+          ${{ github.event_name == 'pull_request' && '--only-changed=HEAD^1' || '' }}
 
       - uses: actions/cache@v6
         with:
@@ -116,6 +123,7 @@ jobs:
       # the merge commit's first parent, which the checkout's depth of 2 fetched.
       - name: 🔍 Pre-commit hooks
         id: lint
+        if: *goes-on
         background: true
         env:
           EFFECT_CENSUS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'HEAD' }}
@@ -125,12 +133,12 @@ jobs:
           ln -s "$GITHUB_WORKSPACE/node_modules" node_modules
           uv run --project "$GITHUB_WORKSPACE" pre-commit run --all-files --hook-stage manual --show-diff-on-failure --color=always
 
-      # The synchronous gates fail before Python spends its runner time.
       # Two workers can leave much of the runner's four vCPUs idle, and four can slow
       # each test, so three take the idle share without saturating the deadlines
       # browser tests wait under.
       - name: 🧪 Python tests
         id: python-tests
+        if: *goes-on
         background: true
         # The profilers write beside the junit report: `cpu-by-command.txt` is `sa`'s
         # table of every process that ran meanwhile, and `stacks.txt` holds one line
@@ -143,12 +151,9 @@ jobs:
         # meanwhile: a pull request builds the website beside it.
         run: |
           mkdir -p .tmp/test-results
-          # Fail normally before the six-hour job deadline, which cancels the run
-          # and never reaches tend-ci-failures. Leave time for termination, profiles,
-          # uploads and the website gates.
           # Keep the shell alive through INT while pytest and py-spy finalize. Shell
           # background jobs inherit INT ignored, so reset it at both child entries.
-          timeout --verbose --signal=INT --kill-after=1m 5h bash -euo pipefail <<'SUITE' > >(tee .tmp/test-results/output.log) 2>&1
+          timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))" bash -euo pipefail <<'SUITE' > >(tee .tmp/test-results/output.log) 2>&1
           trap '' INT
           export PYTHONUNBUFFERED=1
           # Each worker charges its tests' CPU to a cgroup of its own under this one
@@ -396,6 +401,11 @@ jobs:
     env:
       PYTEST_ADDOPTS: --durations=25 --durations-min=1
     steps:
+      # Every step's time counts toward the six-hour job limit, which cancels a run and
+      # never summons tend, so the Python suite is interrupted at this time instead.
+      - name: Set when the Python suite must end
+        run: echo "SUITE_ENDS=$(($(date +%s) + 345 * 60))" >> "$GITHUB_ENV"
+
       # The runner's DHCP server answers a new client but not a renewal, so the runner
       # drops its address when each one-hour lease ends and takes the same one back a
       # few seconds later. Chromium answers the change by failing every loopback load
@@ -424,37 +434,29 @@ jobs:
       - name: Install GNU timeout
         run: brew install coreutils
 
-      - name: Set up Bun
-        if: ${{ !inputs.flake }}
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.3.5"
-
       - name: Run Effect/Bun server tests
         if: ${{ !inputs.flake }}
         run: pnpm run test:server
 
       - name: Run Playwright E2E tests
-        if: ${{ !inputs.flake }}
-        run: pnpm run test:e2e --project=browser
+        if: ${{ !cancelled() && !inputs.flake }}
+        run: pnpm run test:e2e --workers=3 --project=browser --project=firefox-main --project=webkit-main --project=journeys
 
-      # A suite that overruns is interrupted before the six-hour job deadline, which
-      # would cancel the run and never summon tend. pytest stops at one interrupt and
-      # still writes results.xml for every test that ran, but a second one, arriving
-      # while it stops its workers, ends it before the report. GNU timeout signals its
-      # own process group: pytest and its workers. It runs inside `uv run` because uv
-      # passes on every interrupt it receives, so a uv inside that group would send
-      # pytest a second one. An explicit `bash` adds `pipefail`, so the step fails
-      # with timeout's status. Four workers on the runner's three cores starve every
-      # test of CPU, which makes this the run that checks the suite's results don't
-      # depend on speed (tests/AGENTS.md, "Waits"); the suite can take as long at four
-      # workers as at two.
+      # At `SUITE_ENDS`, pytest stops at one interrupt and still writes results.xml for
+      # every test that ran, but a second one, arriving while it stops its workers, ends
+      # it before the report. GNU timeout signals its own process group: pytest and its
+      # workers. It runs inside `uv run` because uv passes on every interrupt it receives,
+      # so a uv inside that group would send pytest a second one. An explicit `bash` adds
+      # `pipefail`, so the step fails with timeout's status. Four workers on the runner's
+      # three cores starve every test of CPU, which makes this the run that checks the
+      # suite's results don't depend on speed (tests/AGENTS.md, "Waits"); the suite can
+      # take as long at four workers as at two.
       - name: 🧪 Python tests
-        if: ${{ !inputs.flake }}
+        if: ${{ !cancelled() && !inputs.flake }}
         shell: bash
         run: |
           mkdir -p .tmp/test-results
-          uv run gtimeout --verbose --signal=INT --kill-after=1m 345m \
+          uv run gtimeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))" \
             pytest tests -n 4 -v --run-nightly --junitxml=.tmp/test-results/results.xml \
             2>&1 | tee .tmp/test-results/output.log
 
@@ -493,6 +495,11 @@ jobs:
     env:
       PYTEST_ADDOPTS: --durations=25 --durations-min=1
     steps:
+      # Every step's time counts toward the six-hour job limit, which cancels a run and
+      # never summons tend, so the Python suite is interrupted at this time instead.
+      - name: Set when the Python suite must end
+        run: echo "SUITE_ENDS=$(($(date +%s) + 345 * 60))" >> "$GITHUB_ENV"
+
       - name: 📂 Checkout code
         uses: actions/checkout@v7
 
@@ -507,17 +514,18 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
 
       - name: Run Playwright E2E tests in Firefox
-        run: pnpm run test:e2e --project=browser-firefox
+        run: pnpm run test:e2e --project=browser-firefox --project=journeys-firefox
 
       # The run writes to a file rather than a pipe: Playwright's driver shares the
       # stream and can leave it non-blocking, and a long failure report then fails
       # pytest's own write partway through the run (BlockingIOError). The log's end,
       # which names every failure, follows in the step's output.
       - name: 🧪 Python tests in Firefox
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           mkdir -p .tmp/test-results
-          uv run timeout --verbose --signal=INT --kill-after=1m 5h \
+          uv run timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))" \
             pytest tests -n 3 -v --run-nightly --browser firefox --junitxml=.tmp/test-results/results.xml \
             > .tmp/test-results/output.log 2>&1 || status=$?
           grep -E '^(FAILED|ERROR) |^=+ .* in [0-9.]+s' .tmp/test-results/output.log || true

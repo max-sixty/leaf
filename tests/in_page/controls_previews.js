@@ -1,4 +1,4 @@
-/* Compiled from controls_previews.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/controls/test_previews.py and its journeys namesake read inside
+/* Compiled from controls_previews.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/controls/previews.spec.ts and its journeys namesake read inside
    the page. */
 import {
   chosenGrouping,

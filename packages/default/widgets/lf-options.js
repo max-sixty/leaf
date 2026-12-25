@@ -111,9 +111,10 @@ const ownWords = (state                         )                    =>
 const ownName = (words        )         =>
   inlineFromHtml(renderInlineMarkdown(words, pageLinks));
 
-function isAnswered(state                         )          {
-  const answer = state?.answer;
-  return Boolean(answer && "action" in answer && answer.action);
+/** Whether an act of the user's stands at `verb`. */
+function acted(state                         , verb                     )          {
+  const held = state?.[verb];
+  return Boolean(held && "action" in held && held.action);
 }
 
 const available = (
@@ -122,12 +123,13 @@ const available = (
 )          => Boolean(state?.[verb]?.available);
 
 /** Whether Done sent what the user's picks still say. Once they change one, the question
- * is open again until Done sends the new picks, as in `lf-table`. */
+ * is open again until Done sends the new picks, as in `lf-table`. A refused pick changes
+ * nothing they sent, so with no pick standing Done stands. */
 const doneStands = (state                         )          => {
-  if (!isAnswered(state)) return false;
+  if (!acted(state, "answer")) return false;
   const sent = state?.answer?.detail;
-  const now = state?.choose?.detail;
-  if (!sent?.value || !now?.value) return true;
+  const now = acted(state, "choose") && state?.choose?.detail;
+  if (!sent?.value || !now) return true;
   const picks = (detail                                   ) =>
     JSON.stringify([
       [...choiceIds(detail.value)].sort(),
@@ -283,7 +285,6 @@ const OptionsMessage = UiSchema.TaggedEnum({
   ReachedField: {},
   Wrote: { text: Schema.String },
   Sent: UnsentWords,
-  PressedCircle: UnsentWords,
   PressedOwn: { index: Schema.Number },
   Numbered: { ids: Schema.Array(Schema.String) },
   PressedDone: {},
@@ -463,6 +464,17 @@ export const ReachField = Command.make("ReachOptionsField", {}, () =>
     if (!field) return;
     focusDestination(field, "move");
     scrollIntoView(field, { block: "nearest" });
+  }),
+);
+
+/** Words that answer the question leave the user on it, where the next key walks or
+ *  picks, as Send leaves a thread's box for its thread (records/thread/landing.js). A
+ *  question taking several stays open until Done, so its field keeps the user. */
+export const StandOnQuestion = Command.make("StandOnQuestion", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const group = Option.getOrNull(yield* refs.lookup(OptionsRoot));
+    if (group) focusDestination(group, "return");
   }),
 );
 
@@ -672,16 +684,14 @@ export const Options = Html.component({
         : $.model,
     Wrote: ($, { text }) =>
       $.run(KeepWords.make({ group: groupConfig($.props).id, text })),
-    Sent: ($, sent) =>
-      available($.props.state, "choose")
-        ? $.run(answerInWords($.props, $.reads.facts, sent))
-        : $.model,
-    PressedCircle: ($, beside) => {
+    Sent: ($, sent) => {
       if (!available($.props.state, "choose")) return $.model;
-      const reached = $.run(ReachField.make().pipe(Command.asNoop));
-      return beside.text
-        ? reached.run(answerInWords($.props, $.reads.facts, beside))
-        : reached;
+      const answers = sent.text !== "";
+      const land =
+        answers && !groupConfig($.props).multiple ? StandOnQuestion : ReachField;
+      return (answers ? $.run(answerInWords($.props, $.reads.facts, sent)) : $).run(
+        land.make().pipe(Command.asNoop),
+      );
     },
     PressedOwn: ($, { index }) => {
       const { props } = $;
@@ -909,9 +919,7 @@ export const Options = Html.component({
                         .key("circle")
                         .attr("part", "circle")
                         .attr("aria-hidden", "true")
-                        .on("click", () =>
-                          OptionsMessage.PressedCircle(unsent(groupId)),
-                        ),
+                        .on("click", () => OptionsMessage.Sent(unsent(groupId))),
                     )
                 : null,
               choosable && multiple

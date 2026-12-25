@@ -1,4 +1,4 @@
-/* Compiled from startup_keys.ts by build/typescript.mjs; edit that file. */ /* The keys tests/browser/startup/test_keys.py declares in the page (keyboard.ts,
+/* Compiled from startup_keys.ts by build/typescript.mjs; edit that file. */ /* The keys tests/e2e/browser/startup/keys.spec.ts declares in the page (keyboard.ts,
    `giveKeys`). */
 import { giveKeys } from "./keyboard.js";
 

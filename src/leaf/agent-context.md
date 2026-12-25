@@ -14,7 +14,7 @@ one. Each line says when, what the text is, and which function or file holds the
   `$events.answering` in the kernel registry that fit each event. Also what the agent
   owes or has running, and what is wrong with a page (`hook_transport.remedies`).
 - **A tool boundary** (`PostToolBatch`, `PostToolUse`, `PreInvocation`): new input the
-  same way, and a reminder to renew a status line (`hook_transport.status_reminders`).
+  same way.
 - **Either of those**: the lines queued since the last one. A command queues what it
   noted (`agent_queue.tell`), and Leaf what its forks wrote, changed or found
   (`turn_end_check.py`, `page_repair.py`, `summary_fork.py`). A prompt also queues a line
@@ -61,15 +61,15 @@ and adds nothing to the conversation.
 
 - **A delivery**: `leaf wait` and `leaf delivery read` (`delivery.presented`).
 - **Any other command's result**, the largest being `leaf page state`
-  (`agent_state.py`), `leaf page check` with its screens (`screens.py`),
+  (`agent_state.py`), `leaf page check` with its screens (`server/render/screens.ts`),
   `leaf page events` and `leaf page observations`.
 - **The packages' vocabulary and instructions**: `leaf page reference`
-  (`vocabulary.cmd_reference`).
+  (`server/commands/page-reference.ts`).
 - **The user's `instructions`** again: `leaf page init`, `leaf page claim` and a
   session's `leaf server start` (`machine.user_instructions`).
 - **Refusals and advice**, from any command: `findings.py`.
 - **On Codex**, the description of the tool that runs `leaf` outside the sandbox
-  (`mcp_tool.TOOL_SCHEMA`). It returns what the command printed.
+  (`server/agents/mcp.ts`, `RUN_TOOL`). It returns what the command printed.
 - **The Leaf skill** and its references: `skills/leaf/SKILL.md`.
 - **On Claude Code**, a note that the session was renamed, if the user has Leaf count
   what waits on them in its name (`claude_code.questions_title`).

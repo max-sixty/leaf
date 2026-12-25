@@ -1,6 +1,6 @@
-/* Widget command construction and the checked submission boundary. Presentation
-   belongs to the composition root; its callbacks run after the ledger publishes
-   the command synchronously.
+/* The gestures a tab sends: their ledger, posting one, and a widget's commands, checked
+   before they are submitted. Presentation belongs to the composition root; its
+   callbacks run after the ledger publishes the command synchronously.
 
    A widget's action, and an undo of one, carries what the widget says of its
    question as the gesture leaves its state (`awaits`): the ledger asks the widget
@@ -11,6 +11,7 @@ import { createPendingLedger } from "./state.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import { randomId } from "../../base/ids.js";
+import { unitOf } from "../../state/registry-contract.js";
 import { getService } from "../../base/document-context.js";
 import { ServerClock } from "../../state/clock.js";
 import { ServerClient } from "../../transport/server-client.js";
@@ -48,14 +49,15 @@ export type WidgetCommand =
       says?: string;
     };
 
-/** The user's newest act of `widget`'s `verb`, of those the page draws (`shown`) and
- *  those in the active revision's view: a page showing an older version draws no act made
- *  since. One on its way to the log is newer than any it holds. */
+/** The user's newest act of `widget`'s `verb` that `beside` admits, of those the page
+ *  draws (`shown`) and those in the active revision's view: a page showing an older
+ *  version draws no act made since. One on its way to the log is newer than any it holds. */
 function newestAct(
   state: ReturnType<typeof readApplication>["authoritative"],
   widget: string,
   verb: string,
   shown: readonly UndoCandidate[],
+  beside: (act: { detail?: unknown }) => boolean,
 ) {
   const view = state?.browser.views[String(state.active.revision)];
   const logged = [view?.document.projection, view?.thread.projection].flatMap(
@@ -70,20 +72,19 @@ function newestAct(
         ) ?? [],
   );
   const order = ({ seq }: { seq?: number }) => seq ?? Infinity;
-  return [...logged, ...shown].sort((a, b) => order(a) - order(b)).at(-1);
+  return [...logged, ...shown]
+    .filter(beside)
+    .sort((a, b) => order(a) - order(b))
+    .at(-1);
 }
 
 const wordsIn = (act: { detail?: unknown } | undefined) =>
   (act?.detail as { words?: readonly string[] } | undefined)?.words ?? [];
 
-type DispatchDependencies = {
-  afterEnqueue: (entry: DeliveryHandle) => void;
-  named: (entry: DeliveryHandle, says: string) => void;
-  withdraw: (event: UndoCandidate) => Promise<Event | null> | null;
-};
-export function createCommandDispatch() {
+/** The gestures this tab has sent that the log hasn't answered. */
+export function createCommandLedger() {
   const submitted = new Set();
-  const ledger = createPendingLedger({
+  return createPendingLedger({
     newAttempt: randomId,
     enqueue: (event) => {
       // Capture local Send before publication or a prior transport can delay it.
@@ -105,13 +106,16 @@ export function createCommandDispatch() {
       });
     },
   });
-  let dependencies: DispatchDependencies | null = null;
-  const current = () => {
-    if (!dependencies) throw new Error("Leaf application has not been mounted");
-    return dependencies;
-  };
-  const startPost = (event: PendingCommand) => {
-    const { afterEnqueue } = current();
+}
+
+export function createSender({
+  ledger,
+  afterEnqueue,
+}: {
+  ledger: ReturnType<typeof createCommandLedger>;
+  afterEnqueue: (entry: DeliveryHandle) => void;
+}) {
+  const send = (event: PendingCommand) => {
     const entry = ledger.enqueue(event);
     if (!entry) {
       getService(Errors).raiseError(
@@ -122,10 +126,20 @@ export function createCommandDispatch() {
     afterEnqueue(entry);
     return entry;
   };
-  const post = (event: PendingCommand) =>
-    startPost(event)?.answer ?? Promise.resolve(null);
+  const post = (event: PendingCommand) => send(event)?.answer ?? Promise.resolve(null);
+  return { send, post };
+}
+
+export function createCommandDispatch({
+  send,
+  named,
+  withdraw,
+}: {
+  send: ReturnType<typeof createSender>["send"];
+  named: (entry: DeliveryHandle, says: string) => void;
+  withdraw: (event: UndoCandidate) => Promise<Event | null> | null;
+}) {
   const dispatchWidget = (descriptor: WidgetDescriptor, command: WidgetCommand) => {
-    const { withdraw } = current();
     const reading = readAtom(applicationState.selectWidget(descriptor).atom);
     if (command.kind === "undo") {
       const candidate = Object.values(reading.actions)
@@ -151,25 +165,28 @@ export function createCommandDispatch() {
     // Words an act takes out of the user's answer go back to the field they were written
     // in, ahead of any there, as an undo of them does (records/undo.js). Newer words sent
     // from that field (`attempt`) are the answer the user wrote in their place.
+    const verb = descriptor.declaration.verbs?.[command.verb];
+    const unit = unitOf(verb, command.detail);
     const returned =
-      descriptor.declaration.verbs?.[command.verb]?.words && !command.attempt
+      verb?.words && !command.attempt
         ? wordsIn(
             newestAct(
               authoritative,
               descriptor.id,
               command.verb,
               action.inForce.map(({ event }) => event),
+              ({ detail }) => unitOf(verb, detail) === unit,
             ),
           ).filter((words) => !wordsIn(command).includes(words))
         : [];
-    const entry = startPost(actionForWidget(descriptor, command, revision));
+    const entry = send(actionForWidget(descriptor, command, revision));
     if (!entry) return null;
     if (returned.length) {
-      const field = widgetDraft(descriptor.id, command.verb);
+      const field = widgetDraft(descriptor.id, command.verb, unit);
       const begun = loadDraft(field)?.text;
       saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
     }
-    if (command.says) current().named(entry, command.says);
+    if (command.says) named(entry, command.says);
     return entry.answer;
   };
   const resolveActionDescriptor = (
@@ -211,14 +228,9 @@ export function createCommandDispatch() {
         ? units.get(args.unit ?? "")
         : units.values().next().value;
     if (!candidate) return null;
-    return current().withdraw(candidate);
+    return withdraw(candidate);
   };
   return Object.freeze({
-    ledger,
-    mount(installed: DispatchDependencies) {
-      dependencies = installed;
-    },
-    post,
     dispatchWidget,
     recordWidgetAction,
     takeBackWidgetAction,

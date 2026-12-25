@@ -54,10 +54,11 @@ live page at the same URL. A package or runtime edit restarts the server, which
 composes the layer afresh, and a changed selection goes through `page init`, whose
 new revision the browser follows into a fresh document. A refused
 update is printed and retried after the next edit.
-Fixture history, literal data seeds and earlier versions initialize a fresh slot.
-Live updates follow current markup, page-owned files, captured data files, media
-and the browser runtime. Restarting a user preview preserves its history and current
-seed data, while captures continue following their authored companion declarations.
+Fixture history, literal data seeds and earlier versions initialize a fresh slot, and an
+edit to `.data.json` sets its seeds again. Live updates follow current markup, page-owned
+files, captured data files, media and the browser runtime. Restarting a user preview
+preserves its history and current seed data, while captures continue following their
+authored companion declarations.
 
     uv run leaf-dev preview [EXAMPLE] [--source FILE] [--runtime CHECKOUT]
         [--slot NAME] [--user] [--export] [--authored] [--base [REF]]
@@ -88,7 +89,6 @@ import click
 from leaf.base.harness import scrubbed_environment
 from leaf.base.locations import canonical_path
 from leaf.base.refusals import Refused
-from leaf.base.schema import ASSETS, LAYER_FILE, PACKAGES_DIR
 from leaf.log.file_changes import FileChanges
 from leaf.records.stamping import (
     authored_digest,
@@ -114,18 +114,20 @@ from leaf_dev.page_fixtures import (
     authored_markup,
     composition_inputs,
     import_referenced_media,
+    literal_seeds,
     media_manifest,
     media_source,
     package_selection_args,
     prepare_page,
     read_fixture,
     record_run_context,
-    refresh_captures,
     refresh_composition,
+    refresh_data,
     source_manifest,
     source_manifest_candidates,
     source_packages,
 )
+from leaf_dev.page_io import ASSETS, LAYER_FILE, PACKAGES_DIR
 from leaf_dev.serving import STOP_SIGNALS, terminated
 
 TMP = ROOT / ".tmp"
@@ -528,6 +530,8 @@ def refresh_preview(
         compile_typescript(runtime)
         refresh_composition(source)
         fixture = read_fixture(source, runtime=runtime, base=runtime)
+        seeds = literal_seeds(fixture)
+        seeded = state.setdefault("seeds", seeds)
         incoming = incoming_files(source)
         incoming_digest = authored_digest(incoming)
         source_changed = incoming_digest != state["authored"]
@@ -583,7 +587,7 @@ def refresh_preview(
                 write_authored_files(candidate, incoming, {})
                 # Check capture bindings and values against the complete candidate
                 # before replacing the source that the reader currently has.
-                refresh_captures(fixture, candidate, partial(leaf, launcher, runtime))
+                refresh_data(fixture, candidate, partial(leaf, launcher, runtime))
                 refresh_media(source, candidate, partial(leaf, launcher, runtime))
                 copy_media(candidate / "media", page)
                 leaf(
@@ -600,11 +604,10 @@ def refresh_preview(
                 )
         else:
             refresh_media(source, page, partial(leaf, launcher, runtime))
-        refresh_captures(
-            fixture,
-            page,
-            partial(leaf, launcher, runtime),
+        refresh_data(
+            fixture, page, partial(leaf, launcher, runtime), literals=seeds != seeded
         )
+        state["seeds"] = seeds
         state["authored"] = incoming_digest
         mark_preview(source, page, runtime, service.user, state["authored"])
     except (
@@ -893,11 +896,11 @@ def serve_preview(
                 prefix=".leaf-preview-", dir=page.parent
             ) as raw:
                 staged = Path(raw) / "page"
+                fixture = read_fixture(source, runtime=runtime, base=runtime)
                 prepared_page = prepare_page(
-                    staged,
-                    read_fixture(source, runtime=runtime, base=runtime),
-                    partial(leaf, launcher, runtime),
+                    staged, fixture, partial(leaf, launcher, runtime)
                 )
+                state["seeds"] = literal_seeds(fixture)
                 mark_preview(source, staged, runtime, user, state["authored"])
                 staged.rename(page)
             service = PreviewService(page, user, launcher, runtime, page_options)

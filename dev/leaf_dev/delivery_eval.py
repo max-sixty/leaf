@@ -14,13 +14,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from leaf.agents.thread import successful_replies
-from leaf.base.event_reader import read_events
-from leaf.base.harnesses.claude_code import ClaudeCodeHarness
-from leaf.records.page_timings import distribution, page_timings
 from leaf_dev import ROOT
 from leaf_dev.arms import run_leaf
 from leaf_dev.eval_cases import definition
 from leaf_dev.page_fixtures import copy_page_logs
+from leaf_dev.page_io import CLAUDE_CODE, read_events
+from leaf_dev.page_timings import distribution, page_timings
 from leaf_dev.review_scenario import prepare
 from leaf_dev.sandbox import child_state, scratch
 from leaf_dev.serving import PageClient
@@ -94,7 +93,7 @@ def execute_scenario(
     payload: Path,
     work: Path,
     *,
-    harness: str = ClaudeCodeHarness.name,
+    harness: str = CLAUDE_CODE,
     condition: str = "leaf",
 ) -> dict:
     moves = comments(case)

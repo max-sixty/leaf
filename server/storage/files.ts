@@ -2,13 +2,15 @@
  * Plugin root discovery, canonical page path resolution, and Leaf-owned
  * symlink refusal (`src/leaf/base/state.py`, `src/leaf/commands/cli.py`).
  */
-import { Effect, FileSystem, Path, PlatformError } from "effect";
-import { homeDir } from "../platform/fs-ops";
+import { Effect, FileSystem, Path, PlatformError, type Scope } from "effect";
+import { fsyncDirectories, homeDir } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 
 export const EVENTS_FILE = "events.jsonl";
 export const OBSERVATIONS_FILE = "observations.jsonl";
 export const OBSERVATIONS_ARCHIVE_DIR = "observations";
+export const REVISIONS_DIR = "revisions";
+export const REVISION_NAME_RE = /^r([1-9][0-9]*)-[a-f0-9]{16}$/;
 
 const SHAPED_RE = /^([^@/]+)@([0-9]+)((?:\.[^.@/]*)?)$/;
 
@@ -68,7 +70,7 @@ export const pluginRoot = Effect.fn("files.pluginRoot")(function* (): Effect.fn.
   let dir = pathService.resolve(startDir);
   while (true) {
     if (yield* fs.exists(pathService.join(dir, "bin", "leaf"))) {
-      return dir;
+      return yield* fs.realPath(dir);
     }
     const parent = pathService.dirname(dir);
     if (parent === dir) {
@@ -98,7 +100,10 @@ export const launcher = Effect.fn("files.launcher")(function* (): Effect.fn.Retu
 export const isAbsentError = (err: PlatformError.PlatformError): boolean =>
   err.reason._tag === "NotFound" || err.reason._tag === "BadResource";
 
-const statIfExists = Effect.fnUntraced(function* (
+export const isWithinDir = (target: string, dir: string): boolean =>
+  target === dir || target.startsWith(`${dir}/`);
+
+export const statIfExists = Effect.fnUntraced(function* (
   targetPath: string,
 ): Effect.fn.Return<
   FileSystem.File.Info | undefined,
@@ -111,10 +116,90 @@ const statIfExists = Effect.fnUntraced(function* (
     .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
 });
 
+export const lstatIfExists = Effect.fnUntraced(function* (
+  targetPath: string,
+): Effect.fn.Return<
+  FileSystem.File.Info | undefined,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem
+> {
+  const fs = yield* FileSystem.FileSystem;
+  return yield* fs
+    .lstat(targetPath)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+});
+
+export interface FileWrite {
+  readonly path: string;
+  readonly data: Uint8Array;
+}
+
 /**
- * Canonicalize `targetPath` via `FileSystem.realPath`, walking upward past
- * missing leaf segments so non-existent paths under symlinked parents (e.g.
- * `/var` -> `/private/var`) still resolve consistently.
+ * Write `data` to `filePath`, applying `options.mode` when given, and `fsync(2)`
+ * the descriptor before closing.
+ */
+export const writeFileDurable = Effect.fnUntraced(function* (
+  filePath: string,
+  data: Uint8Array,
+  options?: { readonly mode?: number | undefined },
+): Effect.fn.Return<void, PlatformError.PlatformError, FileSystem.FileSystem> {
+  const fs = yield* FileSystem.FileSystem;
+  yield* Effect.scoped(
+    Effect.gen(function* () {
+      const file = yield* fs.open(filePath, {
+        flag: "w",
+        ...(options?.mode !== undefined ? { mode: options.mode } : {}),
+      });
+      yield* file.writeAll(data);
+      if (options?.mode !== undefined) yield* fs.chmod(filePath, options.mode);
+      yield* file.sync;
+    }),
+  );
+});
+
+/**
+ * Stage every write beside its target and `fsync(2)` it, then rename each into
+ * place in order and `fsync(2)` the target directories, so a reader sees a whole
+ * file and a failed write changes none. A symlink's target is replaced, and an
+ * existing file keeps its mode.
+ */
+export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function* (
+  writes: ReadonlyArray<FileWrite>,
+): Effect.fn.Return<
+  void,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | Scope.Scope
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const staged = yield* Effect.forEach(
+    writes,
+    Effect.fnUntraced(function* ({ data, path }) {
+      const target = yield* canonicalPath(path);
+      const tmp = yield* fs.makeTempFileScoped({
+        directory: pathService.dirname(target),
+        prefix: ".leaf-",
+      });
+      const existing = yield* statIfExists(target);
+      yield* writeFileDurable(
+        tmp,
+        data,
+        existing !== undefined ? { mode: existing.mode & 0o7777 } : undefined,
+      );
+      return { tmp, target };
+    }),
+  );
+  yield* Effect.forEach(staged, ({ target, tmp }) => fs.rename(tmp, target), {
+    discard: true,
+  });
+  yield* fsyncDirectories(staged.map(({ target }) => pathService.dirname(target)));
+}, Effect.scoped);
+
+/**
+ * Canonicalize `targetPath` via `FileSystem.realPath`, following dangling
+ * symlinks and walking upward past missing leaf segments so non-existent paths
+ * under symlinked parents (e.g. `/var` -> `/private/var`) resolve consistently
+ * with Python's `Path.resolve()`.
  */
 export const canonicalPath = Effect.fn("files.canonicalPath")(function* (
   targetPath: string,
@@ -127,6 +212,7 @@ export const canonicalPath = Effect.fn("files.canonicalPath")(function* (
   const pathService = yield* Path.Path;
   const tail: Array<string> = [];
   let ancestor = pathService.resolve(targetPath);
+  let hops = 0;
 
   while (true) {
     const resolved = yield* fs
@@ -136,6 +222,16 @@ export const canonicalPath = Effect.fn("files.canonicalPath")(function* (
       return tail.length === 0
         ? resolved
         : pathService.join(resolved, ...tail.toReversed());
+    }
+    if (hops < 40) {
+      const linkTarget = yield* fs
+        .readLink(ancestor)
+        .pipe(Effect.catch(() => Effect.undefined));
+      if (linkTarget !== undefined) {
+        hops++;
+        ancestor = pathService.resolve(pathService.dirname(ancestor), linkTarget);
+        continue;
+      }
     }
     const parent = pathService.dirname(ancestor);
     if (parent === ancestor) {
@@ -172,7 +268,7 @@ export const strayLink = Effect.fn("files.strayLink")(function* (
   return undefined;
 });
 
-const expandHome = (rawPath: string, pathService: Path.Path): string => {
+export const expandHome = (rawPath: string, pathService: Path.Path): string => {
   if (rawPath === "~") return homeDir();
   if (rawPath.startsWith("~/")) return pathService.join(homeDir(), rawPath.slice(2));
   return rawPath;

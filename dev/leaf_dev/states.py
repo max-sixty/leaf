@@ -3830,13 +3830,6 @@ def playground_option_tip(page: Page) -> None:
     rest_past_dwell(page)
 
 
-def playground_instruction(page: Page) -> None:
-    """The playground's instruction opened under its preview."""
-    page.get_by_text("Instruction to agent", exact=True).click()
-    expect(page.locator("output[name=summary]")).to_be_visible()
-    page.mouse.move(0, 0)
-
-
 def playground_sent(page: Page) -> None:
     """A playground's form sent, its button and instruction in the look of a choice.
 
@@ -4177,10 +4170,11 @@ def fleet_row_popover(page: Page) -> None:
 
 
 def fleet_row_tooltip(page: Page) -> None:
-    """The tooltip of the middle of three Fleet rows, as the pointer rests on it, with
-    the rows above and below it."""
-    fleet_row_marks(page)
-    page.locator(".lf-fleet-row", has_text="Cut the importer over").hover()
+    """The tooltip of a page's row beneath its session's, as the pointer rests on it,
+    with the rows above and below it. The row's `···` stands in place of its count,
+    beside its unread dot."""
+    fleet_agent_order(page)
+    page.locator(".lf-fleet-row", has_text="Ship the importer release").hover()
     rest_past_dwell(page)
 
 
@@ -4215,7 +4209,7 @@ def fleet_agent_order(page: Page) -> None:
     pages = [
         camera,
         fleet_row(
-            origin, "release", "Ship the importer release", "Claude", 1, 0, **importer
+            origin, "release", "Ship the importer release", "Claude", 1, 1, **importer
         ),
         fleet_row(
             origin, "schema", "Schema review", "Claude", 1, 0, **importer, **working
@@ -4803,7 +4797,6 @@ STATES = (
         region="#rotation-contents",
     ),
     State("playground-controls", "notification-playground", playground_controls),
-    State("playground-instruction", "notification-playground", playground_instruction),
     State("playground-explanation", "notification-playground", playground_explanation),
     State("playground-option-tip", "playground", playground_option_tip),
     State("playground-inline-end", "motion-playground", page_end),

@@ -62,14 +62,14 @@ from render_harness import (
     write,
 )
 
-from browser.margin.test_pins import FOLDING_PAGE
-from browser.startup.test_changes_in_place import revise
+from browser.margin import FOLDING_PAGE
 from browser.test_render_outbox import undo_offered
 from browser.threads import open_panel_thread
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 from leaf.log import events as event_folds_model
 from leaf.records import page_data as page_data_model
+from leaf.records import revisioning as revisioning_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.in_page import layout_passes
@@ -334,7 +334,9 @@ def test_a_reaction_stays_pressed_on_its_words_after_an_edit_beside_them(
     sent = events_model.read_events(serve.page_dir)[-1]
     assert sent["kind"] == "comment" and "works" in sent["anchor"]["prefix"], sent
 
-    revise(serve.page_dir, ("How it works", "How it runs"))
+    source = serve.page_dir / "index.html"
+    source.write_text(source.read_text().replace("How it works", "How it runs"))
+    assert revisioning_model.activate_source(serve.page_dir).error is None
     wait_for_revision(page, 2)
     painted(page, ["how-store"])
     select_paragraph(page, "#how-store")

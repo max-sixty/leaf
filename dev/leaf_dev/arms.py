@@ -43,15 +43,17 @@ from typing import NamedTuple
 
 import click
 
-from leaf.base.harness import IDENTITY_VARIABLES
-from leaf.base.harnesses.antigravity import AntigravityHarness
-from leaf.base.harnesses.claude_code import ClaudeCodeHarness
-from leaf.base.harnesses.codex import CodexHarness
-from leaf.pages.render_check import browser as browser_model
-from leaf.pages.render_check import command as render_command_model
 from leaf_dev import LEAF_COMMAND, ROOT, ensure_typescript
 from leaf_dev.browser import shell_executable
 from leaf_dev.page_fixtures import refresh_composition
+from leaf_dev.page_io import (
+    ANTIGRAVITY,
+    BROWSER_EXECUTABLE_VAR,
+    CLAUDE_CODE,
+    CODEX,
+    IDENTITY_VARIABLES,
+    RENDER_VIEWPORT_VAR,
+)
 
 # The uv project names this package's `pyproject.toml` as a workspace member, so uv
 # needs that file to read the lock. The package itself stays out: the launcher never
@@ -71,6 +73,7 @@ PAYLOAD = (
     "sidecars",
     "skills",
     "src",
+    "server",
     "browser",
     "packages",
     "package.json",
@@ -84,23 +87,23 @@ PAYLOAD = (
 )
 
 # The harnesses an arm's child runs, named as the shipped harness names itself.
-HARNESSES = (ClaudeCodeHarness.name, CodexHarness.name, AntigravityHarness.name)
+HARNESSES = (CLAUDE_CODE, CODEX, ANTIGRAVITY)
 
 # Pin authors and the simulated user separately from quality judges, so changing
 # the author under evaluation never changes who assesses its output.
 MODELS = {
-    ClaudeCodeHarness.name: "claude-opus-5-6",
-    CodexHarness.name: "gpt-6.2-sol",
-    AntigravityHarness.name: "gemini-4-neon-medium",
+    CLAUDE_CODE: "claude-opus-5-6",
+    CODEX: "gpt-6.2-sol",
+    ANTIGRAVITY: "gemini-4-neon-medium",
     "user": "gpt-6.2-sol",
     "user-antigravity": "gemini-4-neon-medium",
     # It answers only setup and the developer's turns, so a fast one does.
     "journey-session": "claude-sonnet-5-6",
 }
 JUDGE_MODELS = {
-    ClaudeCodeHarness.name: "claude-opus-5-6",
-    CodexHarness.name: "gpt-6.3-astra",
-    AntigravityHarness.name: "gemini-4-neon-high",
+    CLAUDE_CODE: "claude-opus-5-6",
+    CODEX: "gpt-6.3-astra",
+    ANTIGRAVITY: "gemini-4-neon-high",
 }
 
 # Official list rates ($/1M tokens) for API-equivalent eval cost accounting.
@@ -273,9 +276,9 @@ def environment(*, payload: Path | str | None = None, **extra: str) -> dict[str,
         )
         and (key == "PATH" or str(ROOT) not in value)
     }
-    if browser_model.VARIABLE not in env:
-        env[browser_model.VARIABLE] = shell_executable()
-    env.setdefault(render_command_model.PIN_VARIABLE, "fixed")
+    if BROWSER_EXECUTABLE_VAR not in env:
+        env[BROWSER_EXECUTABLE_VAR] = shell_executable()
+    env.setdefault(RENDER_VIEWPORT_VAR, "fixed")
     env.setdefault("UV_CACHE_DIR", str(Path.home() / ".cache/uv"))
     env.setdefault("UV_PYTHON", os.path.realpath(sys.executable))
     venv = os.environ.get("VIRTUAL_ENV")

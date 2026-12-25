@@ -68,6 +68,11 @@
  * pressed for it (`lf-fleet.ts`), so its row joins once they leave the sidebar rather
  * than push down the list they are working through. */
 import { counted } from "/runtime/lib/words.js";
+import {
+  buildPageTargetUrl,
+  rewriteSameHostUrl,
+  type HostBase,
+} from "/runtime/lib/same-host-url.js";
 import type {
   DataFleetAnswers,
   DataFleetOrder,
@@ -76,10 +81,7 @@ import type {
 } from "../../../browser/types/contract.js";
 import type { WidgetState } from "../../../browser/types/domain.js";
 
-export type HostBase = Readonly<{
-  protocol: string;
-  hostname: string;
-}>;
+export { buildPageTargetUrl, type HostBase };
 
 export type RailGroup = "attention" | "repo";
 
@@ -271,42 +273,6 @@ function repoLocation(cwd: string | null): string | null {
   if (!cwd) return null;
   const { repo, worktree } = parseRepoWorktree(cwd);
   return worktree ? `${repo} · ${worktree}` : repo;
-}
-
-/** Rewrites a neighbor URL onto the browser's current scheme and host while keeping its
- *  port and path, so forwarded or Tailscale hosts match the Fleet tab's origin host. */
-function rewriteSameHostUrl(rawUrl: string, base: HostBase): string {
-  const parsed = URL.parse(rawUrl);
-  if (!parsed) return rawUrl;
-  parsed.protocol = base.protocol;
-  parsed.hostname = base.hostname;
-  return parsed.href;
-}
-
-/** Deep-link URL for a framed Leaf page. After the iframe's first load (once bootstrap
- *  has stripped `?t=` into the shared host cookie), pass `stripQuery: true` so switching
- *  to `#thread=<id>` or `#<target>` navigates in place without reloading the frame. */
-export function buildPageTargetUrl(
-  rawUrl: string,
-  base: HostBase,
-  options: {
-    readonly target?: string | null;
-    readonly thread?: string | null;
-    readonly stripQuery?: boolean;
-  } = {},
-): string {
-  const parsed = URL.parse(rewriteSameHostUrl(rawUrl, base));
-  if (!parsed) return rawUrl;
-  if (options.stripQuery) parsed.searchParams.delete("t");
-  parsed.searchParams.delete("thread");
-  if (options.thread) {
-    parsed.hash = `#thread=${encodeURIComponent(options.thread)}`;
-  } else if (options.target) {
-    parsed.hash = `#${encodeURIComponent(options.target)}`;
-  } else {
-    parsed.hash = "";
-  }
-  return parsed.href;
 }
 
 export function isTerminalBlocked(page: Pick<ServedLivePage, "activity">): boolean {
@@ -692,6 +658,27 @@ export function syncRailOrder(
   return { order: next, seq: nextSeq };
 }
 
+/** The keys `j` and `k` step through. Answering the shown page's last question moves its
+ *  row away, so from there they go on from where it stood as the reader went into the
+ *  page (`entered`): after the nearest page above it then that is still listed. */
+export function steppingOrder(
+  visible: readonly FleetPage[],
+  shown: string | null,
+  entered: readonly string[] | null,
+): readonly string[] {
+  const keys = visible.map((page) => page.page_key);
+  const needed = visible.some(
+    (page) => page.page_key === shown && needsAttention(page),
+  );
+  if (shown === null || entered === null || needed) return keys;
+  const others = keys.filter((key) => key !== shown);
+  const above = entered
+    .slice(0, entered.indexOf(shown))
+    .findLast((key) => others.includes(key));
+  const at = above === undefined ? 0 : others.indexOf(above) + 1;
+  return others.toSpliced(at, 0, shown);
+}
+
 const compareEntries = (a: RailEntry, b: RailEntry) => {
   const byTitle = a.title.localeCompare(b.title);
   return byTitle !== 0 ? byTitle : a.key.localeCompare(b.key);
@@ -1064,14 +1051,14 @@ export function pageMetaParts(page: FleetPage): readonly string[] {
   return parts;
 }
 
-/** The lines a row's tooltip adds to its title: where the page is and what waits on
- *  the user there. The view ends the first line with the page's live age. */
-export function rowTooltipDetail(page: FleetPage): readonly string[] {
+/** The line a row's tooltip adds to its title: where the page is and what waits on the
+ *  user there. The view ends it with the page's live age. */
+export function rowTooltipDetail(page: FleetPage): string {
   const meta = [...pageMetaParts(page)];
   if (isTerminalBlocked(page)) meta.push("Question waiting in the terminal");
   if (page.questions.length > 0) meta.push(counted(page.questions.length, "question"));
   if (page.threads.unread > 0) meta.push(`${page.threads.unread} unread`);
-  return [meta.join(" · ")];
+  return meta.join(" · ");
 }
 
 /** What waits on the user across the rail's pages but those `parked`

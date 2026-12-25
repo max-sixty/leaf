@@ -5,12 +5,15 @@ import {
   FileSystem,
   Layer,
   Path,
+  Schema,
   Stdio,
+  Stream,
   Terminal,
 } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { ChildProcessSpawner } from "effect/process";
 import { printsItself, runLeafCommand } from "./cli-presenter";
+import { jsonlLine, linesCommand, resultCommand } from "./command-result";
 import { detectStderrApart, RefusedError, STDERR_APART_ENV } from "./refusals";
 
 const CliEnvLayer = Layer.mergeAll(
@@ -281,4 +284,107 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
         assert.isBoolean(fstatFallback);
       }),
   );
+
+  it.effect("ends --help with the fields of what a command declares it prints", () =>
+    Effect.gen(function* () {
+      const Reply = Schema.Struct({ ref: Schema.String }).annotate({
+        identifier: "Reply",
+      });
+      const Status = Schema.Struct({
+        action: Schema.Literals(["done", "failed"]),
+      }).annotate({ identifier: "Status" });
+      const show = resultCommand(
+        "show",
+        {},
+        Schema.Struct({
+          rows: Schema.Array(
+            Schema.Struct({
+              answer: Schema.NullOr(Schema.Union([Reply, Status])).annotateKey({
+                description: "null once it ends",
+              }),
+              ids: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.String))),
+              counts: Schema.Record(Schema.String, Schema.Int),
+            }),
+          ),
+        }),
+        () => Effect.succeed({ rows: [] }),
+      );
+      const either = resultCommand("either", {}, Schema.Union([Reply, Status]), () =>
+        Effect.succeed({ ref: "a" }),
+      );
+      const tail = linesCommand(
+        "tail",
+        {},
+        Schema.StructWithRest(Schema.Struct({ seq: Schema.Int }), [
+          Schema.Record(Schema.String, Schema.Unknown),
+        ]),
+        () => Stream.empty,
+      );
+      const leaf = Command.make("leaf").pipe(
+        Command.withSubcommands([show, either, tail]),
+      );
+      const helpOf = Effect.fnUntraced(function* (name: string) {
+        const lines: Array<string> = [];
+        yield* runLeafCommand(leaf, [name, "--help"], {
+          version: "test",
+          writeStdout: (line) => Effect.sync(() => void lines.push(line)),
+        });
+        return lines.join("\n").replace(/^.*?\n(?=RESULT|EACH LINE)/s, "");
+      });
+      const types = `
+
+TYPES
+  Reply: object
+    ref: string
+  Status: object
+    action: "done" | "failed"`;
+      assert.strictEqual(
+        yield* helpOf("show"),
+        `RESULT
+  rows: object[]
+    answer: Reply | Status | null — null once it ends
+    ids?: (string | null)[]
+    counts: {[key]: integer}${types}`,
+      );
+      assert.strictEqual(yield* helpOf("either"), `RESULT\n  Reply | Status${types}`);
+      assert.strictEqual(
+        yield* helpOf("tail"),
+        "EACH LINE\n  seq: integer\n  [key]: any",
+      );
+
+      // resultCommand routes output through writeStdout and indents only when prettyJson is true.
+      const compact: Array<string> = [];
+      yield* runLeafCommand(leaf, ["either"], {
+        version: "test",
+        writeStdout: (line) => Effect.sync(() => void compact.push(line)),
+      });
+      assert.deepStrictEqual(compact, ['{"ref":"a"}']);
+
+      const pretty: Array<string> = [];
+      yield* runLeafCommand(leaf, ["either"], {
+        version: "test",
+        prettyJson: true,
+        writeStdout: (line) => Effect.sync(() => void pretty.push(line)),
+      });
+      assert.deepStrictEqual(pretty, ['{\n  "ref": "a"\n}']);
+    }).pipe(Effect.provide(CliEnvLayer)),
+  );
+
+  it("escapes U+2028, U+2029, and U+0085 in jsonlLine so every object is one physical line", () => {
+    const raw = {
+      id: "e1",
+      kind: "comment",
+      text: "line1\u2028line2\u2029line3\u0085line4\nline5",
+    };
+    const line = jsonlLine(raw);
+    assert.notInclude(line, "\n");
+    assert.notInclude(line, "\r");
+    assert.notInclude(line, "\u2028");
+    assert.notInclude(line, "\u2029");
+    assert.notInclude(line, "\u0085");
+    assert.include(line, "\\u2028");
+    assert.include(line, "\\u2029");
+    assert.include(line, "\\u0085");
+    assert.deepStrictEqual(JSON.parse(line), raw);
+  });
 });

@@ -1,31 +1,22 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import re
+from contextlib import suppress
 
 import pytest
-from browser.startup.test_readiness import (
-    EARLY_THROW,
-    EVERY_EDITABLE,
-    NAME_AND_TOWN,
-    TYPED_KEPT,
-    answer_as_another_runtime,
-    check_interrupted_script,
-    reload_before_leaf_starts,
-    reload_with_its_answers_held,
-    restart_under_another_runtime,
-    scroll_away,
-    type_everywhere,
-    writing_a_reply,
-)
 from browser.threads import PANEL_REPLY, open_panel_thread
+from in_page import startup_readiness
 from interact_support import append_carried_log_record
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     hold_routes,
     holding,
+    is_problem,
     leaf_page,
     open_page,
+    page_path,
     panel_field,
     take_browser_errors,
     write,
@@ -34,6 +25,209 @@ from render_harness import (
 from leaf.source.render_probes import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+NAME_AND_TOWN = (
+    '<h1>Form</h1><p><label>Name <input id="who" autocomplete="off"></label></p>'
+    '<p><label>Town <input id="town" autocomplete="off"></label></p>'
+    '<p id="later">Later.</p>'
+)
+EVERY_EDITABLE = (
+    '<h1>Form</h1><form autocomplete="off">'
+    '<p><label>Town <input id="town"></label></p>'
+    '<p><label>Name <input name="who"></label></p><button id="go">Go</button></form>'
+    '<div id="notes" contenteditable="true"><p>Notes</p><p>Two</p></div>'
+    "<details><summary>More</summary><p>Inside.</p></details>"
+)
+TYPED_KEPT = "Name: Grace\n\nNotes for Monday\nTwo"
+EARLY_THROW = """document.addEventListener("readystatechange", () => {
+  throw new Error("thrown early");
+}, {once: true});"""
+
+
+def type_everywhere(page):
+    page.locator("#town").fill("Paris")
+    page.locator('[name="who"]').fill("Grace")
+    page.locator("#notes p").first.click()
+    page.keyboard.press("End")
+    page.keyboard.type(" for Monday")
+    page.evaluate("document.activeElement.blur()")
+
+
+def answer_as_another_runtime(page):
+    restarted = {"answers": True}
+
+    def another_runtime(route):
+        if not restarted["answers"]:
+            route.continue_()
+            return
+        response = route.fetch()
+        route.fulfill(
+            response=response,
+            headers={**response.headers, "Leaf-Runtime": "0123456789abcdef"},
+        )
+        if route.request.url.endswith("/registry.json"):
+            restarted["answers"] = False
+
+    page.route("**/api/**", another_runtime)
+    page.route("**/registry.json", another_runtime)
+
+
+def restart_under_another_runtime(page, serve):
+    answer_as_another_runtime(page)
+    with page.expect_navigation():
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
+        )
+    wait_until_ready(page)
+    page.unroute("**/api/**")
+    page.unroute("**/registry.json")
+
+
+def check_interrupted_script(page, url):
+    for problem in take_browser_errors(page):
+        assert is_problem(
+            problem, f"Loading failed for the <script> with source “{url}”"
+        ), problem
+
+
+def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
+    documents = {"count": 0}
+    held = []
+
+    def navigated(request):
+        if request.is_navigation_request() and request.frame == page.main_frame:
+            documents["count"] += 1
+
+    def another(route):
+        response = route.fetch()
+        route.fulfill(
+            response=response,
+            headers={**response.headers, "Leaf-Runtime": "0123456789abcdef"},
+        )
+
+    def answer(route):
+        path = page_path(route.request.url)
+        if documents["count"] < 2 and (
+            path == "/registry.json" or documents["count"] == 0
+        ):
+            another(route)
+        elif documents["count"] == 1 and path.endswith("/registry.json"):
+            held.append(route)
+        else:
+            route.continue_()
+
+    born = page.evaluate("performance.timeOrigin")
+    page.on("request", navigated)
+    page.route("**/api/**", answer)
+    page.route("**/registry.json", answer)
+    with page.expect_navigation(wait_until="commit"):
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
+        )
+    holding(page, held, 1, "the arriving document's layer registry")
+    page.wait_for_function(
+        "(born) => performance.timeOrigin !== born && document.readyState !== 'loading'",
+        arg=born,
+    )
+    meanwhile()
+    route = held.pop()
+    if by_leaf:
+        response = route.fetch()
+        registry = response.json()
+        registry["$layer"]["identity"] = "another"
+        with page.expect_navigation(wait_until="commit"):
+            route.fulfill(response=response, json=registry)
+    else:
+        page.reload(wait_until="commit")
+        with suppress(Exception):
+            route.continue_()
+    wait_until_ready(page)
+    page.unroute("**/api/**")
+    page.unroute("**/registry.json")
+    page.remove_listener("request", navigated)
+
+
+def scroll_away(page):
+    page.evaluate(
+        "addEventListener('wheel', () => { window.__lfWheeled = true; },"
+        " {capture: true, once: true, passive: true})"
+    )
+    page.mouse.move(400, 300)
+    page.mouse.wheel(0, 200)
+    page.wait_for_function("window.__lfWheeled === true")
+
+
+def reload_with_its_answers_held(page, serve, *, hold_script=False):
+    documents = {"count": 0, "again": False, "released": False}
+    held = []
+    scripts = []
+
+    def navigated(request):
+        if request.is_navigation_request() and request.frame == page.main_frame:
+            documents["count"] += 1
+
+    def another(route):
+        response = route.fetch()
+        with suppress(PlaywrightError):
+            route.fulfill(
+                response=response,
+                headers={**response.headers, "Leaf-Runtime": "0123456789abcdef"},
+            )
+
+    def answer(route):
+        url = route.request.url
+        asked = "/api/" in url or page_path(url) == "/registry.json"
+        if documents["count"] == 0 or (
+            documents["count"] == 1 and documents["again"] and asked
+        ):
+            another(route)
+        elif documents["count"] == 1 and "/api/" in url and not documents["released"]:
+            held.append(route)
+        else:
+            route.continue_()
+
+    page.on("request", navigated)
+    page.route("**/api/**", answer)
+    page.route("**/registry.json", answer)
+    if hold_script:
+        page.route("**/held.js", scripts.append, times=1)
+    with page.expect_navigation(wait_until="commit"):
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
+        )
+    holding(page, held, 1, "the arriving document's first answer")
+    if hold_script:
+        holding(page, scripts, 1, "the arriving document's page script")
+        assert not startup_readiness.anchoring_is_ready(page)
+    else:
+        startup_readiness.anchoring_is_ready.wait(page)
+
+    def answer_held(again):
+        for route in held:
+            with suppress(Exception):
+                another(route) if again else route.continue_()
+
+    def release(again, then=lambda: None):
+        documents["again"] = again
+        documents["released"] = True
+        then()
+        if again:
+            with page.expect_navigation(wait_until="commit"):
+                answer_held(True)
+        else:
+            answer_held(False)
+        wait_until_ready(page)
+        if scripts:
+            scripts[0].continue_()
+            check_interrupted_script(page, scripts[0].request.url)
+        page.unroute("**/api/**")
+        page.unroute("**/registry.json")
+        page.remove_listener("request", navigated)
+
+    return release
 
 
 def test_a_reload_the_user_asks_for_after_moving_on_returns_where_they_went(
@@ -47,14 +241,34 @@ def test_a_reload_the_user_asks_for_after_moving_on_returns_where_they_went(
     arrival owes it. Focus back in a field of the page's own puts the card away, as any
     step to one does, and the reply's words come back when the user opens the thread's
     card again."""
-    page, reply = writing_a_reply(
-        browser,
-        serve,
-        '<p><input id="who" aria-label="Name"></p>',
-        filled={"#who": "Ada"},
+    url = serve(
+        leaf_page(
+            "Restarted",
+            '<h1>Rehearsal</h1><p><input id="who" aria-label="Name"></p>'
+            '<p id="result">The backfill copied 310 million rows.</p>',
+        )
     )
-    page.keyboard.press("Escape")
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "id": "rows",
+            "text": "Which rows?",
+            "anchor": {"element": "result"},
+        },
+    )
+    page = open_page(browser, live_url(url))
     who = page.locator("#who")
+    who.fill("Ada")
+    page.locator('[data-lf-margin-for="result"] .lf-margin-marker').click()
+    reply = page.locator(
+        '.lf-margin-preview .lf-page-thread[data-lf-thread="rows"] '
+        ".lf-thread-reply leaf-text"
+    )
+    write(reply, "Hold")
+    page.keyboard.press("Escape")
     release = reload_with_its_answers_held(page, serve)
     scroll_away(page)
     who.fill("Grace")

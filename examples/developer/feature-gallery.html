@@ -2652,7 +2652,7 @@ gallery/
                 Open “Preview a reply”, then choose Merged and Leaf. Only the comment
                 fix remains. Press Reset to see the draft still open.
               </p>
-              <lf-filter id="bg-filter" by="status repository">
+              <lf-filter id="bg-filter" by="Status, Repository">
                 <section data-repository="Leaf">
                   <h4>Leaf reviews</h4>
                   <details data-status="Merged">
@@ -2683,6 +2683,105 @@ gallery/
                     <p>List the branches that would be removed.</p>
                   </details>
                 </section>
+              </lf-filter>
+            </section>
+
+            <section id="bg-filtered-runs">
+              <hgroup>
+                <p class="bg-feature-elements">lf-filter</p>
+                <h3><strong>Filter a table by its numbers</strong></h3>
+              </hgroup>
+              <p id="bg-runs-guide">
+                Drag across the left half of Cost’s bars. The failed runs go, and so
+                does the one still running, which has no cost yet. Duration’s dark bars
+                show how long the cheap runs took. Drag the range to move it, or type
+                over either number.
+              </p>
+              <lf-filter id="bg-runs" by="Status" numbers="Duration:min, Cost:$">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Run</th>
+                      <th>Status</th>
+                      <th>Duration</th>
+                      <th>Cost</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Fix the login redirect</td>
+                      <td>Merged</td>
+                      <td>6 min</td>
+                      <td>$0.81</td>
+                    </tr>
+                    <tr>
+                      <td>Cache the search index</td>
+                      <td>Merged</td>
+                      <td>14 min</td>
+                      <td>$1.73</td>
+                    </tr>
+                    <tr>
+                      <td>Retry failed webhooks</td>
+                      <td>Failed</td>
+                      <td>38 min</td>
+                      <td>$4.10</td>
+                    </tr>
+                    <tr>
+                      <td>Add CSV import</td>
+                      <td>Merged</td>
+                      <td>21 min</td>
+                      <td>$2.65</td>
+                    </tr>
+                    <tr>
+                      <td>Speed up image uploads</td>
+                      <td>Merged</td>
+                      <td>9 min</td>
+                      <td>$1.20</td>
+                    </tr>
+                    <tr>
+                      <td>Remove the old signup form</td>
+                      <td>Merged</td>
+                      <td>4 min</td>
+                      <td>$0.38</td>
+                    </tr>
+                    <tr>
+                      <td>Test session expiry</td>
+                      <td>Failed</td>
+                      <td>55 min</td>
+                      <td>$6.92</td>
+                    </tr>
+                    <tr>
+                      <td>Explain the audit log</td>
+                      <td>Merged</td>
+                      <td>3 min</td>
+                      <td>$0.29</td>
+                    </tr>
+                    <tr>
+                      <td>Move refunds to the worker</td>
+                      <td>Merged</td>
+                      <td>27 min</td>
+                      <td>$3.05</td>
+                    </tr>
+                    <tr>
+                      <td>Rename the billing job</td>
+                      <td>Merged</td>
+                      <td>5 min</td>
+                      <td>$0.44</td>
+                    </tr>
+                    <tr>
+                      <td>Limit password resets</td>
+                      <td>Merged</td>
+                      <td>11 min</td>
+                      <td>$1.31</td>
+                    </tr>
+                    <tr>
+                      <td>Split the metrics page</td>
+                      <td>Running</td>
+                      <td></td>
+                      <td></td>
+                    </tr>
+                  </tbody>
+                </table>
               </lf-filter>
             </section>
 
@@ -3844,6 +3943,31 @@ flag or command it touches, such as `--config`.
             if (event.target.closest("#bg-remove-sample")) void remove();
           });
         </script>
+      </section>
+
+      <section id="focus-slice">
+        <h2>Focused slice (<code>?focus=</code>)</h2>
+        <p>
+          Append <code>?focus=focus-slice-ask</code> to this page’s URL to isolate the
+          single decision below without reloading or detaching page scripts, keeping the
+          enclosing <code>&lt;section&gt;</code> because it holds one asking group. An
+          embedding host (such as <code>&lt;lf-inbox&gt;</code>) can also toggle
+          <code>expanded</code> or switch targets over <code>leaf-embed</code>’s
+          <code>focus</code> message.
+        </p>
+        <p>
+          <a href="?focus=focus-slice-ask">Open this decision in focus mode</a>
+        </p>
+        <lf-group id="focus-slice-ask" label="Focus slice sample">
+          <lf-options id="focus-slice-choice">
+            <lf-option id="focus-slice-keep" label="Keep focus slice"
+              >Keep focus slice</lf-option
+            >
+            <lf-option id="focus-slice-full" label="Show full page"
+              >Show full page</lf-option
+            >
+          </lf-options>
+        </lf-group>
       </section>
     </main>
   </body>

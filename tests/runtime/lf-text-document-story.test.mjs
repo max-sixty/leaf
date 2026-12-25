@@ -3,7 +3,7 @@
    double-click in the preview of an editor's file asks of Leaf, with no page behind
    it; and, as a scene, what its view names and the rows it draws while a new value is
    still drawing. The browser's work on the drawing, its colour and measures, is the
-   browser suite's (tests/browser/widgets/test_code_and_documents.py). */
+   browser suite's (tests/e2e/browser/widgets/code-and-documents.spec.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";

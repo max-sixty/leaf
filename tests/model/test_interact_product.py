@@ -1056,9 +1056,15 @@ def test_an_agent_edits_predecessor_messages_without_rewriting_history(
         [revision] = json.loads(result.output)["records"]
         revisions.append(revision)
 
-    history_result = leaf("page", "events", page_dir)
-    assert history_result.exit_code == 0, history_result.output
-    events = [json.loads(line) for line in history_result.output.splitlines()]
+    history_result = subprocess.run(
+        [str(ROOT / "bin" / "leaf"), "page", "events", str(page_dir)],
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert history_result.returncode == 0, history_result.stderr
+    events = [json.loads(line) for line in history_result.stdout.splitlines()]
     originals = {
         event["id"]: event for event in events if event["kind"] in {"comment", "reply"}
     }

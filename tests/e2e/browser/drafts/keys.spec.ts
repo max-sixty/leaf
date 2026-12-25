@@ -1,19 +1,18 @@
 /** The page's keys: control keys activating once, global shortcuts leaving browser
  *  keys alone, keys typed into Leaf's fields staying out of the page's listeners,
- *  the reading keys' steps, and the comparison's one door.
- *
- *  Migrated from `tests/browser/drafts/test_keys.py`. */
+ *  the reading keys' steps, and the comparison's one door. */
 import type { Page } from "playwright/test";
 import type * as Landing from "../../../in_page/landing.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
   availableCommands,
   closePanelMenu,
   compareWith,
   compose,
   draftControl,
+  holdMatching,
   openPage,
   panelView,
   roundTrip,
@@ -21,7 +20,7 @@ import {
   sending,
 } from "../../harness/waits.ts";
 
-// Mirrors `pytestmark = pytest.mark.shifts_unsurveyed` in `test_keys.py`.
+// Shift layout is not surveyed here; these tests cover key routing, focus, and scroll steps.
 test.use({ watchShifts: false });
 
 const landing = inPage<typeof Landing>("tests/in_page/landing.js");
@@ -36,17 +35,6 @@ const KEYS_PAGE = leafPage(
   <lf-option id="opt-token" label="Signed tokens"><strong>Signed tokens</strong> No store at all.</lf-option>
 </lf-options></lf-group>
 <lf-draft id="draft-ops"><pre>Run the migration before deploying.</pre></lf-draft>
-`,
-);
-
-const LONG_PAGE = leafPage(
-  "long",
-  `
-<h1 id="t">Long</h1>
-${Array.from(
-  { length: 60 },
-  (_, i) => `<p id='p${i}'>Paragraph ${i}. ${"Filler. ".repeat(20)}</p>`,
-).join("\n")}
 `,
 );
 
@@ -388,3 +376,53 @@ test("the page has one door to a comparison", async ({ page, serve }) => {
   await compareWith(page);
   await expect(page.locator("#p3")).toHaveAttribute("data-lf-ins-block", "");
 });
+
+// The browser's own undo reaches the last field typed in from anywhere on the page.
+test(
+  "Undo pressed again while the last is being sent leaves typed words alone",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Policy",
+        '<h1>Policy</h1><lf-playground id="retry" label="Which policy?"><form>' +
+          '<label id="f-name">Name<input name="name"></label>' +
+          '<label id="f-tries">Tries<input type="range" name="tries" min="1" max="9" value="5"></label>' +
+          '<label id="f-waits">Waits<input type="range" name="waits" min="1" max="9" value="5"></label>' +
+          "<footer><button>Send</button></footer></form></lf-playground>",
+      ),
+    );
+    await openPage(page, served.url);
+    const field = (name: string) => page.locator(`[name=${name}]`);
+    const undo = () => page.keyboard.press("ControlOrMeta+z");
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    await field("name").focus();
+    await page.keyboard.type("night");
+    for (const name of ["tries", "waits"])
+      await sending(page, name, async () => {
+        await field(name).focus();
+        await page.keyboard.press("ArrowRight");
+      });
+    await send.focus();
+    for (const [name, other] of [
+      ["waits", "6"],
+      ["tries", "5"],
+    ] as const) {
+      const undos = await holdMatching(page, (request) =>
+        Boolean(request.postData()?.includes('"undo"')),
+      );
+      await undo();
+      const first = await undos.next();
+      await expect(field(name)).toHaveValue("5");
+      await undo();
+      await undo();
+      await expect(send).toBeFocused();
+      await expect(field("name")).toHaveValue("night");
+      await expect(field("tries")).toHaveValue(other);
+      expect(undos.pending).toBe(0);
+      await undos.release();
+      await first.continue();
+      await roundTrip(page);
+    }
+  },
+);

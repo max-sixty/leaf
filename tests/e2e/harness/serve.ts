@@ -1,11 +1,11 @@
 /** Leaf page initialization (worker-cached), stamping, canonical event reading,
  *  and temporary HTTP server lifecycle backed by `bin/leaf`. */
 import { type ChildProcess, execFile, spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { clearTimeout, setTimeout } from "node:timers";
-import { promisify } from "node:util";
 import {
   createIsolatedSession,
   LEAF_COMMAND,
@@ -15,11 +15,50 @@ import {
 
 const [LEAF_EXEC, ...LEAF_PREFIX] = LEAF_COMMAND;
 
-const execFileAsync = promisify(execFile);
-
 const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
 ) as string[];
+
+const WIDGET_FIXTURES_DIR = path.join(REPO_ROOT, "tests", "fixtures", "widgets");
+
+export interface TestWidgetPackageOptions {
+  readonly moduleFixture: string;
+  readonly declaration?: Readonly<Record<string, unknown>>;
+  readonly registryExtra?: Readonly<Record<string, unknown>>;
+}
+
+/** Write a temporary widget package under `packageDir` declaring `tag` with `moduleFixture`. */
+export function addTestWidgetPackage(
+  packageDir: string,
+  tag: string,
+  options: TestWidgetPackageOptions,
+): void {
+  const name = tag.replace(/^lf-/, "");
+  const declaration: Record<string, unknown> = {
+    description: `A dedicated block for ${name.replaceAll("-", " ")} content.`,
+    attributes: {
+      type: "object",
+      properties: {},
+      required: ["id"],
+      additionalProperties: false,
+    },
+    ...(options.declaration?.["shadow"] ? {} : { verbatim: true }),
+    example: `<${tag} id="${name}"><p>The retry budget is three attempts before manual review.</p></${tag}>`,
+    content: "markup",
+    ...options.declaration,
+  };
+  const widgetsDir = path.join(packageDir, "widgets");
+  fs.mkdirSync(widgetsDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(packageDir, "registry.json"),
+    JSON.stringify({ [tag]: declaration, ...options.registryExtra }, null, 2),
+    "utf8",
+  );
+  fs.copyFileSync(
+    path.join(WIDGET_FIXTURES_DIR, options.moduleFixture),
+    path.join(widgetsDir, `${tag}.js`),
+  );
+}
 
 const DEFAULT_SERVE_PACKAGES: readonly string[] = [
   ...EXAMPLE_PACKAGES,
@@ -42,33 +81,58 @@ function killProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   }
 }
 
-async function runLeaf(
+export interface LeafExecResult {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+export function execLeaf(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
-  cwd: string = REPO_ROOT,
+  options?: { readonly cwd?: string; readonly input?: string },
+): Promise<LeafExecResult> {
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      LEAF_EXEC,
+      [...LEAF_PREFIX, ...args],
+      {
+        cwd: options?.cwd ?? REPO_ROOT,
+        env,
+        timeout: SERVED_TIMEOUT_MS,
+        maxBuffer: 16 * 1024 * 1024,
+      },
+      (err, stdout, stderr) => {
+        if (!err) {
+          resolve({ exitCode: 0, stdout, stderr });
+          return;
+        }
+        if (typeof err.code === "number") {
+          resolve({ exitCode: err.code, stdout, stderr });
+          return;
+        }
+        reject(err);
+      },
+    );
+    child.stdin?.end(options?.input);
+  });
+}
+
+export async function runLeaf(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  options?: { readonly cwd?: string; readonly input?: string },
 ): Promise<string> {
-  try {
-    const { stdout } = await execFileAsync(LEAF_EXEC, [...LEAF_PREFIX, ...args], {
-      cwd,
-      env,
-      timeout: SERVED_TIMEOUT_MS,
-      maxBuffer: 16 * 1024 * 1024,
-    });
-    return stdout;
-  } catch (err) {
-    const error = err as Error & {
-      code?: number | string;
-      stdout?: string;
-      stderr?: string;
-    };
-    const details = [error.stderr?.trim(), error.stdout?.trim()]
+  const result = await execLeaf(args, env, options);
+  if (result.exitCode !== 0) {
+    const details = [result.stderr.trim(), result.stdout.trim()]
       .filter(Boolean)
       .join("\n");
     throw new Error(
-      `leaf ${args.join(" ")} failed (code=${String(error.code ?? "unknown")}):\n${details || error.message}`,
-      { cause: err },
+      `leaf ${args.join(" ")} failed (code=${result.exitCode}):\n${details}`,
     );
   }
+  return result.stdout;
 }
 
 function normalizePackages(
@@ -135,9 +199,27 @@ async function stampVersion(
   pageDir: string,
   note: string,
   env: NodeJS.ProcessEnv,
+  replace?: { readonly candidateDir: string; readonly digest: string },
 ): Promise<StampResult> {
-  const stdout = await runLeaf(["page", "stamp", pageDir, "--text", note], env);
+  const args = ["page", "stamp", pageDir, "--text", note];
+  if (replace) {
+    args.push("--replace", replace.candidateDir, replace.digest);
+  }
+  const stdout = await runLeaf(args, env);
   return JSON.parse(stdout) as StampResult;
+}
+
+async function readSourceDigest(
+  pageDir: string,
+  env: NodeJS.ProcessEnv,
+): Promise<string> {
+  const stdout = await runLeaf(["page", "state", pageDir], env);
+  const parsed = JSON.parse(stdout) as { source?: { digest?: unknown } };
+  const digest = parsed.source?.digest;
+  if (typeof digest !== "string" || !digest) {
+    throw new Error(`missing source.digest in leaf page state output: ${stdout}`);
+  }
+  return digest;
 }
 
 interface LeafEvent {
@@ -182,12 +264,39 @@ export function leafPage(
   ].join("\n");
 }
 
+interface SeedEvent {
+  readonly id?: string;
+  readonly kind: string;
+  readonly author: "user" | "agent" | "page";
+  readonly [key: string]: unknown;
+}
+
+/** A long scrolling page for tests where the document scrolls under chrome or keys. */
+export const LONG_PAGE = leafPage(
+  "long",
+  `
+<h1 id="t">Long</h1>
+${Array.from(
+  { length: 60 },
+  (_, i) => `<p id='p${i}'>Paragraph ${i}. ${"Filler. ".repeat(20)}</p>`,
+).join("\n")}
+`,
+);
+
 interface ServeOptions {
   readonly packages?: readonly string[];
   readonly reading?: boolean;
+  /** Files written under `<pageDir>` before initial stamping, by path: a `page/`
+   *  module, package registry or widget, or a `media/` capture. */
+  readonly files?: Readonly<Record<string, string | Uint8Array>>;
+  /** Carried log records appended to `events.jsonl` after initial stamping. */
+  readonly events?: readonly SeedEvent[];
+  readonly pageFilesDir?: string;
+  readonly comments?: number;
+  readonly lifetime?: "temporary" | "persistent";
 }
 
-interface ServedPage {
+export interface ServedPage {
   /** Handover URL for version 1 (`versions/v1.html?t=...`). */
   readonly url: string;
   /** Root handover URL printed by `leaf server run --lifetime temporary`. */
@@ -195,25 +304,51 @@ interface ServedPage {
   readonly pageDir: string;
   versionUrl(version: number): string;
   publish(version: number, html: string, note: string): Promise<StampResult>;
+  postEvent(
+    event: Readonly<Record<string, unknown>>,
+  ): Promise<LeafEvent & { readonly id: string }>;
+  appendEvent(event: SeedEvent): Record<string, unknown> & { readonly id: string };
+  nudge(): void;
   readEvents(): Promise<LeafEvent[]>;
+  /** Store a data source's value, raw where it is text, and return its revision. */
+  setData(source: string, value: unknown): Promise<string>;
   stop(): Promise<void>;
 }
 
-function buildVersionUrl(baseUrl: string, version: number): string {
-  const parsed = new URL(baseUrl);
-  const token = parsed.searchParams.get("t");
-  const versioned = new URL(`versions/v${version}.html`, parsed);
-  if (token !== null) versioned.searchParams.set("t", token);
-  return versioned.href;
+/** One carried log record: an agent's never asks for attention, a user's does. */
+function carriedRecord(
+  event: SeedEvent,
+): Record<string, unknown> & { readonly id: string } {
+  return {
+    id: crypto.randomBytes(4).toString("hex"),
+    ts: new Date().toISOString(),
+    attention: event.author === "user",
+    ...event,
+  };
 }
 
-async function startTemporaryServer(
+function carriedLine(event: SeedEvent): string {
+  return `${JSON.stringify(carriedRecord(event))}\n`;
+}
+
+function authenticatedUrl(baseUrl: string, relativePath: string): string {
+  const parsed = new URL(baseUrl);
+  const token = parsed.searchParams.get("t");
+  const target = new URL(relativePath, parsed);
+  if (token !== null) target.searchParams.set("t", token);
+  return target.href;
+}
+
+export async function startServer(
   pageDir: string,
   env: NodeJS.ProcessEnv,
+  lifetime: "temporary" | "persistent",
+  port?: number,
 ): Promise<{ readonly baseUrl: string; stop(): Promise<void> }> {
+  const portArgs = port === undefined ? [] : ["--port", String(port)];
   const child = spawn(
     LEAF_EXEC,
-    [...LEAF_PREFIX, "server", "run", "--lifetime", "temporary", pageDir],
+    [...LEAF_PREFIX, "server", "run", "--lifetime", lifetime, ...portArgs, pageDir],
     {
       cwd: REPO_ROOT,
       env,
@@ -275,7 +410,7 @@ async function startTemporaryServer(
         startupTimer = setTimeout(() => {
           reject(
             new Error(
-              `leaf server run --lifetime temporary ${pageDir} did not print its URL within ${SERVED_TIMEOUT_MS}ms\n${stderrChunks.join("")}`,
+              `leaf server run --lifetime ${lifetime} ${pageDir} did not print its URL within ${SERVED_TIMEOUT_MS}ms\n${stderrChunks.join("")}`,
             ),
           );
         }, SERVED_TIMEOUT_MS);
@@ -314,38 +449,128 @@ export function createServeFixture(
     // Allocate synchronously before the first await so concurrent `serve()` calls
     // never collide on one page directory.
     const pageDir = path.join(sessionDir, `page${nextPageIndex++}`);
-    await templates.copyTo(pageDir, options);
+    const hasSessionPackage = (options?.packages ?? []).some((pkg) =>
+      path.isAbsolute(pkg),
+    );
+    if (hasSessionPackage) {
+      const selected = normalizePackages(
+        options?.packages?.map((pkg) =>
+          path.isAbsolute(pkg) ? `./${path.relative(sessionDir, pkg)}` : pkg,
+        ),
+        options?.reading ?? true,
+      );
+      await runLeaf(["page", "init", ...packageSelectionArgs(selected), pageDir], env, {
+        cwd: sessionDir,
+      });
+    } else {
+      await templates.copyTo(pageDir, options);
+    }
+    if (options?.pageFilesDir) {
+      fs.cpSync(options.pageFilesDir, path.join(pageDir, "page"), {
+        recursive: true,
+      });
+    }
     fs.writeFileSync(path.join(pageDir, "index.html"), html, "utf8");
+    for (const [name, content] of Object.entries(options?.files ?? {})) {
+      const target = path.join(pageDir, name);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, content);
+    }
     const stamped = await stampVersion(pageDir, "t", env);
     if (stamped.revision !== 1) {
       throw new Error(`expected initial revision 1, got ${stamped.revision}`);
     }
-    const running = await startTemporaryServer(pageDir, env);
+    fs.appendFileSync(
+      path.join(pageDir, "events.jsonl"),
+      (options?.events ?? []).map(carriedLine).join(""),
+    );
+    const running = await startServer(pageDir, env, options?.lifetime ?? "temporary");
     const served: ServedPage = {
-      url: buildVersionUrl(running.baseUrl, 1),
+      url: authenticatedUrl(running.baseUrl, "versions/v1.html"),
       baseUrl: running.baseUrl,
       pageDir,
       versionUrl(version: number) {
-        return buildVersionUrl(running.baseUrl, version);
+        return authenticatedUrl(running.baseUrl, `versions/v${version}.html`);
       },
       async publish(version: number, nextHtml: string, note: string) {
         const source = nextHtml.replace(
           "</body>",
           `<!-- test revision ${version} -->\n</body>`,
         );
-        fs.writeFileSync(path.join(pageDir, "index.html"), source, "utf8");
-        const next = await stampVersion(pageDir, note, env);
-        if (next.version !== version) {
-          throw new Error(`expected stamped version ${version}, got ${next.version}`);
+        const digest = await readSourceDigest(pageDir, env);
+        const candidateDir = `${pageDir}.candidate-${version}`;
+        fs.mkdirSync(candidateDir);
+        try {
+          const existingPageAssets = path.join(pageDir, "page");
+          if (fs.existsSync(existingPageAssets)) {
+            fs.cpSync(existingPageAssets, path.join(candidateDir, "page"), {
+              recursive: true,
+            });
+          }
+          fs.writeFileSync(path.join(candidateDir, "index.html"), source, "utf8");
+          const next = await stampVersion(pageDir, note, env, {
+            candidateDir,
+            digest,
+          });
+          if (next.version !== version) {
+            throw new Error(`expected stamped version ${version}, got ${next.version}`);
+          }
+          return next;
+        } finally {
+          fs.rmSync(candidateDir, { recursive: true, force: true });
         }
-        return next;
+      },
+      async postEvent(event: Readonly<Record<string, unknown>>) {
+        const response = await fetch(authenticatedUrl(running.baseUrl, "api/event"), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(event),
+        });
+        const body = (await response.json()) as {
+          ok?: boolean;
+          event?: LeafEvent & { readonly id: string };
+        };
+        if (!response.ok || !body.ok || !body.event) {
+          throw new Error(
+            `POST /api/event failed (${response.status}): ${JSON.stringify(body)}`,
+          );
+        }
+        return body.event;
+      },
+      appendEvent(event: SeedEvent) {
+        const record = carriedRecord(event);
+        fs.appendFileSync(
+          path.join(pageDir, "events.jsonl"),
+          `${JSON.stringify(record)}\n`,
+        );
+        return record;
+      },
+      nudge() {
+        const now = new Date();
+        fs.utimesSync(path.join(pageDir, "events.jsonl"), now, now);
       },
       readEvents() {
         return readEvents(pageDir, env);
       },
+      async setData(source, value) {
+        const raw = typeof value === "string";
+        const stdout = await runLeaf(
+          ["data", "set", pageDir, source, "--file", "-", ...(raw ? ["--raw"] : [])],
+          env,
+          { input: raw ? value : JSON.stringify(value) },
+        );
+        return (JSON.parse(stdout) as { revision: string }).revision;
+      },
       stop: running.stop,
     };
     servers.push(served);
+    for (let i = 0; i < (options?.comments ?? 0); i += 1) {
+      await served.postEvent({
+        kind: "comment",
+        revision: 1,
+        text: `Comment ${i}. ${"Long enough to wrap. ".repeat(4)}`,
+      });
+    }
     return served;
   };
 

@@ -186,6 +186,7 @@ import { keeps } from "../../lib/keeps.js";
 import { contentsRects } from "../../lib/shown-box.js";
 import { keepFieldKeys } from "../../base/field-keys.js";
 import { fieldMoved } from "../../dom/focus-targets.js";
+import { holdPage } from "../../dom/on-screen-keyboard.js";
 import { marksSheet } from "../../base/stylesheets.js";
 import { overlapsAcross } from "../../lib/rect.js";
 import type { Box } from "../../base/box.js";
@@ -243,8 +244,10 @@ sheet.replaceSync(`
      height whether it shows the plain words or a keyed hint. */
   .lf-field-placeholder { pointer-events: none; display: flex; align-items: baseline;
     block-size: 1lh; contain: inline-size; color: var(--lf-quiet); }
-  .lf-field-placeholder-words { flex: 1 1 auto; min-width: 0; white-space: nowrap;
-    overflow-x: clip; text-overflow: ellipsis; }
+  .lf-field-placeholder-words { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
+  .lf-field-placeholder-words, .lf-field-placeholder-plain { overflow-x: clip;
+    text-overflow: ellipsis; }
+  .lf-field-placeholder-plain { display: block; }
   :host(:not(:state(placeholder-shown))) .lf-field-placeholder,
   .lf-field:has(> .lf-field-rest[placeholder]:not(:placeholder-shown))
     > .lf-field-placeholder { visibility: hidden; }
@@ -257,6 +260,7 @@ sheet.replaceSync(`
   .lf-field-start::slotted(*),
   .lf-field-end::slotted(*) { flex: none; pointer-events: auto; }
   :host(:state(slot-held)) .lf-field-placeholder { z-index: 1; }
+  :host(:state(slot-held)) .lf-field { overflow: visible; }
   /* The trailing action's room, on every line. */
   .lf-field { padding-inline-end: var(--lf-field-end-room); }
   /* A draft wears the sent message's faces, or where it stands in place, the reading
@@ -320,7 +324,7 @@ sheet.replaceSync(`
   .lf-md-circle { list-style-type: circle; }
   .lf-md-square { list-style-type: square; }
   .lf-md-number { list-style-type: decimal; }
-  .lf-md-code-block { color-scheme: var(--lf-code-scheme, inherit); font-family: var(--lf-mono);
+  .lf-md-code-block { direction: ltr; color-scheme: var(--lf-code-scheme, inherit); font-family: var(--lf-mono);
     font-size: var(--lf-code-size);
     line-height: var(--lf-code-line); color: var(--lf-code-ink); background: var(--lf-pre-bg);
     font-variant-ligatures: none; border-inline: 1px solid var(--lf-code-border);
@@ -329,8 +333,8 @@ sheet.replaceSync(`
     border-start-start-radius: var(--lf-r); border-start-end-radius: var(--lf-r); }
   .cm-line.lf-md-code-last { border-block-end: 1px solid var(--lf-code-border);
     border-end-start-radius: var(--lf-r); border-end-end-radius: var(--lf-r); }
-  /* A picture fits the field as media fits its container on the page, centred on its
-     line (base.css), and the mark after a link that leaves the page is Leaf's
+  /* A picture fits the field as media fits its container in a message, centred on its
+     line (prose-face.css), and the mark after a link that leaves the page is Leaf's
      own (surfaces.css). A display formula matches the body's typeset \`<pre>\`
      (readings/formulas.js, code-face.css) so opening a draft holding a math fence
      moves nothing. */
@@ -682,7 +686,12 @@ class LeafText extends HTMLElement {
     words.setAttribute("aria-hidden", "true");
     const hint = document.createElement("slot");
     hint.name = "placeholder";
-    hint.append(this.#placeholderText);
+    // `dir="auto"` reads no words through a slot, so the plain words have a box in it.
+    const plain = document.createElement("span");
+    plain.className = "lf-field-placeholder-plain";
+    plain.dir = "auto";
+    plain.append(this.#placeholderText);
+    hint.append(plain);
     words.append(hint);
     this.#start.name = "start";
     this.#start.className = "lf-field-start";
@@ -707,6 +716,11 @@ class LeafText extends HTMLElement {
       this.#rest.addEventListener(type, (event) => this.#typeAtRest(event));
     this.#rest.addEventListener("keydown", (event) => {
       if (event.key === "Enter") this.#shiftedReturn = event.shiftKey;
+    });
+    // However the focus came: a call, a press, or Safari's own as a finger lands.
+    this.#frame.addEventListener("focusin", (event) => {
+      if (!this.#frame.contains(event.relatedTarget as Node | null))
+        holdPage(this, this.#view?.contentDOM ?? this.#rest);
     });
     this.#frame.append(this.#placeholderLayer, this.#rest);
     this.#root.append(this.#frame);
@@ -1089,6 +1103,7 @@ class LeafText extends HTMLElement {
 
   #contentAttributes() {
     const attributes: Record<string, string> = {
+      dir: "auto",
       spellcheck: "true",
       autocorrect: "on",
       autocapitalize: "sentences",
@@ -1300,6 +1315,14 @@ class LeafText extends HTMLElement {
     this.#measureOverflow();
   }
 
+  /** The caret, as a node a reveal can land, or null while the field shows no editor. */
+  get caret(): Range | Element | null {
+    const content = this.#content;
+    if (content.kind !== "view") return null;
+    const { module, view } = content;
+    return module.LeafEditorView.caretAt(view, view.state.selection.main.head)
+      .destination;
+  }
   /** Where the caret stands, in client pixels. */
   get caretBox(): Box {
     const at = this.#view?.coordsAtPos(this.#range.head);

@@ -1,6 +1,5 @@
 /**
- * `leaf page events PAGE [--after SEQ] [--follow]` CLI command
- * (`src/leaf/log/event_log.py:cmd_events`, `src/leaf/commands/cli.py:events`).
+ * `leaf page events PAGE [--after SEQ] [--follow]` CLI command.
  *
  * Prints each event after `after` as one JSON line, flushed immediately per
  * line, preserving unrecognized event kinds and extra fields. With `--follow`,
@@ -10,25 +9,20 @@
  * removal, replacement, or truncation exits `1` with
  * `{ "error": "<log> is gone", "findings": [] }` on stderr (`printsItself`).
  */
-import {
-  Deferred,
-  Effect,
-  Exit,
-  FileSystem,
-  Path,
-  type PlatformError,
-  Schema,
-  Stream,
-} from "effect";
+import { Deferred, Effect, Exit, FileSystem, Path, Schema, Stream } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import { cmdLintPagePackages, PageLintPackagesResultSchema } from "../pages/packages";
 import { printsItself } from "../platform/cli-presenter";
-import { writeFdLine } from "../platform/fs-ops";
+import { linesCommand, resultCommand } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
-import { initialTailState, jsonlLine, readTail } from "../records/events";
+import { EventRecord, initialTailState, readTail } from "../records/events";
 import { EVENTS_FILE, resolvePageDir } from "../storage/files";
+import { pageInspectCommand } from "./page-inspect";
 import { pageListCommand } from "./page-list";
 import { pageObservationsCommand } from "./page-observations";
+import { pageReferenceCommand } from "./page-reference";
+import { pageRenderCheckCommand } from "./render-check";
 
 const logGoneRefusal = (logPath: string): RefusedError =>
   new RefusedError({
@@ -40,17 +34,8 @@ const logGoneRefusal = (logPath: string): RefusedError =>
  * Stream events after `after` and follow live appends until stopped (`SIGINT`,
  * `SIGTERM`, or closed stdout `EPIPE`) or the log is removed/replaced/truncated.
  */
-const followEvents = Effect.fn("pageEvents.followEvents")(function* (
-  pageDir: string,
-  after: number,
-): Effect.fn.Return<
-  void,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
+const followEvents = Effect.fnUntraced(function* (logPath: string, after: number) {
   const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const logPath = pathService.join(pageDir, EVENTS_FILE);
 
   const triggers = Stream.unwrap(
     Effect.gen(function* () {
@@ -76,7 +61,7 @@ const followEvents = Effect.fn("pageEvents.followEvents")(function* (
     }),
   );
 
-  yield* triggers.pipe(
+  return triggers.pipe(
     Stream.mapAccumEffect(
       () => initialTailState(),
       (state) =>
@@ -85,40 +70,12 @@ const followEvents = Effect.fn("pageEvents.followEvents")(function* (
           Effect.catchTag("LogGoneError", () => Effect.fail(logGoneRefusal(logPath))),
         ),
     ),
-    Stream.runForEach((event) => writeFdLine(1, jsonlLine(event))),
-    Effect.catchTag("BrokenPipeError", () => Effect.void),
   );
-});
-
-const cmdPageEvents = Effect.fn("pageEvents.cmdPageEvents")(function* (
-  pageDir: string,
-  options: { readonly after: number; readonly follow: boolean },
-): Effect.fn.Return<
-  void,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | SignalExit
-> {
-  const signalExit = yield* SignalExit;
-  yield* signalExit.setExitCode(["SIGINT", "SIGTERM"], 0);
-
-  if (options.follow) {
-    yield* followEvents(pageDir, options.after);
-    return;
-  }
-
-  const pathService = yield* Path.Path;
-  const logPath = pathService.join(pageDir, EVENTS_FILE);
-  const { events } = yield* readTail(logPath, initialTailState(), options.after).pipe(
-    Effect.catchTag("LogGoneError", () => Effect.fail(logGoneRefusal(logPath))),
-  );
-  yield* Effect.forEach(events, (event) => writeFdLine(1, jsonlLine(event)), {
-    discard: true,
-  }).pipe(Effect.catchTag("BrokenPipeError", () => Effect.void));
 });
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
-const pageEventsCommand = Command.make(
+const pageEventsCommand = linesCommand(
   "events",
   {
     page: Argument.String("page").pipe(
@@ -137,15 +94,41 @@ const pageEventsCommand = Command.make(
       ),
     ),
   },
+  EventRecord,
   ({ after, follow, page }) =>
-    Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
-      yield* cmdPageEvents(pageDir, { after, follow });
-    }),
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const pageDir = yield* resolvePageDir(page);
+        const signalExit = yield* SignalExit;
+        yield* signalExit.setExitCode(["SIGINT", "SIGTERM"], 0);
+        const logPath = (yield* Path.Path).join(pageDir, EVENTS_FILE);
+        if (follow) return yield* followEvents(logPath, after);
+        const { events } = yield* readTail(logPath, initialTailState(), after).pipe(
+          Effect.catchTag("LogGoneError", () => Effect.fail(logGoneRefusal(logPath))),
+        );
+        return Stream.fromIterable(events);
+      }),
+    ),
 ).pipe(
   printsItself,
   Command.withDescription(
-    "Print the page's event log, one JSON record a line, in order of `seq`.",
+    "Print the page's event log, one JSON record a line, in order of `seq`. This only reads: it acknowledges no update.",
+  ),
+);
+
+const pageLintPackagesCommand = resultCommand(
+  "_lint-packages",
+  {
+    page: Argument.String("page").pipe(
+      Argument.withDescription("Page directory to lint local packages for."),
+    ),
+  },
+  PageLintPackagesResultSchema,
+  ({ page }) => cmdLintPagePackages(page),
+).pipe(
+  Command.unlisted,
+  Command.withDescription(
+    "Lint a page's local package copies and page/widgets/*.js modules.",
   ),
 );
 
@@ -153,7 +136,11 @@ export const pageCommand = Command.make("page").pipe(
   Command.withDescription("Create, check, and read pages."),
   Command.withSubcommands([
     pageEventsCommand,
+    pageInspectCommand,
+    pageLintPackagesCommand,
     pageListCommand,
     pageObservationsCommand,
+    pageReferenceCommand,
+    pageRenderCheckCommand,
   ]),
 );

@@ -16,8 +16,6 @@
   },
   "include": [
     "**/*.mjs",
-    "../*.mjs",
-    "../.*.mjs",
     "../.github/scripts/*.mjs",
     "../dev/**/*.mjs",
     "../dev/**/*.cjs",

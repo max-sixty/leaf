@@ -65,17 +65,6 @@ def _first_unread(page):
     page.keyboard.press("u")
 
 
-# What the panel's chrome says now: the Leaf icon's peek.
-def _said(page):
-    return " ".join(page.locator(".lf-fp-peek").all_text_contents())
-
-
-def _thread_row(page, thread):
-    return page.locator(
-        f'{panel_view("threads")} .lf-fp-thread[data-lf-key="{thread}"]'
-    )
-
-
 def _select_new_route(page):
     """Drag across "new route" on the diff's routes.py line 201, as a user selects it."""
     row = page.locator("lf-diff [data-lf-datum-label='app/routes.py · new line 201']")
@@ -313,36 +302,6 @@ def _box_height(locator):
     return locator.evaluate("node => node.getBoundingClientRect().height")
 
 
-# A task whose seat stands past a screen of prose, with more prose after it for a
-# thread's growth to move.
-def _seat_filler(name):
-    return "".join(
-        f"<p id='{name}-{n}'>Filler paragraph {n}, long enough to take a line.</p>"
-        for n in range(30)
-    )
-
-
-TASK_SEAT_PAGE = leaf_page(
-    "seat",
-    f"<h1 id='h'>Three jobs</h1>{_seat_filler('lead')}<lf-test-plan id='hub' "
-    "label='Before the frost'><lf-test-task id='jobs' status='active' talk>"
-    f"<strong>Which jobs are worth starting?</strong></lf-test-task></lf-test-plan>"
-    f"{_seat_filler('tail')}",
-)
-
-
-# Every element box in a card, keyed by the element itself, so a later reading
-# compares exactly the nodes that survived.
-_CARD_BOXES = """card => {
-  const boxes = new Map();
-  for (const element of [card, ...card.querySelectorAll("*")]) {
-    const box = element.getBoundingClientRect();
-    boxes.set(element, [box.x, box.y, box.width, box.height].map(Math.round));
-  }
-  return boxes;
-}"""
-
-
 @pytest.mark.parametrize("origin", ["page", "reference"])
 def test_keyboard_first_unread_exposes_authored_reply(browser, serve, origin):
     url = serve(PANEL_PAGE)
@@ -386,13 +345,13 @@ def test_keyboard_first_unread_exposes_authored_reply(browser, serve, origin):
 def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
     browser, serve, opening
 ):
-    """A reply landing in the diff thread the user had just written draws at once, as
-    in a chat: the user stands on the thread their send left them on, and its reply box
-    stays where it stood while the reply takes room above it. Once they leave the
-    thread for the file's header before it, the next reply would grow the thread at its
-    foot, on screen, and move everything after the diff down the page. It waits behind
-    a notice in the thread's control row, which appears without changing the thread's
-    height, and stays unread while none of it has shown. A press on the notice
+    """A reply landing in the diff thread the user had just written draws at once: the
+    user stands on the thread their send left them on, and their question stays where it
+    stood while the reply joins below it. Once they leave the thread for the file's
+    header before it, the next reply would grow the thread at its foot, on screen, and
+    move everything after the diff down the page. It waits behind a notice in the
+    thread's control row, which appears without changing the thread's height, and stays
+    unread while none of it has shown. A press on the notice
     ("notice") or walking back with t ("return") shows it, and the reply's body is read
     once shown."""
     url = serve(LONG_LINE_DIFF_PAGE)
@@ -419,14 +378,15 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
     )
     expect(thread).to_be_visible()
     rendered(page)
-    stood = box.bounding_box()["y"]
+    question = thread.locator(".lf-msg").first
+    stood = question.bounding_box()["y"]
     thread_model.post_reply(
         serve.page_dir, {"responds": root}, "The route-line answer is ready."
     )
     told(page)
     expect(thread.locator(".lf-msg")).to_have_count(2)
     rendered(page)
-    assert box.bounding_box()["y"] == pytest.approx(stood, abs=1)
+    assert question.bounding_box()["y"] == pytest.approx(stood, abs=1)
 
     box.click()
     page.keyboard.press("Escape")

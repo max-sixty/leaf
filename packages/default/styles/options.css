@@ -408,19 +408,22 @@ lf-option[selected] > [part~="key"] {
     color: Canvas;
   }
 }
-/* Paper has no mark, and the pick is part of the document. Its check takes the end the
- * recommendation leaves free: after a case, and before a name alone. */
+/* Paper has no mark, and the pick is part of the document, so a check leads the name. A
+ * case with no `strong` to name it takes the check after its words, since its first line
+ * can hold the recommendation. */
 @media print {
   lf-option > [part~="mark"] {
     display: none;
   }
   lf-option[selected]:not([label])::before,
-  lf-option[label][selected]::after {
+  lf-option[label][selected] > strong:first-of-type::before,
+  lf-option[label][selected]:not(:has(> strong))::after {
     content: "✓";
     color: var(--lf-ink);
     font-weight: 600;
   }
-  lf-option[selected]:not([label])::before {
+  lf-option[selected]:not([label])::before,
+  lf-option[label][selected] > strong:first-of-type::before {
     float: inline-start;
     margin-inline-end: 0.4em;
   }
@@ -484,10 +487,19 @@ lf-option[selected] > [part~="key"] {
       --lf-option-picture: calc(60dvh + max(0px, var(--lf-options-row) - 100cqi) * 999);
     }
   }
-  /* A picture laid across leaves room in the window for each card's name and case, where
-   * the cards share a row, and stands at its size where they stack. Stopping at a widget's own
+  /* An option's picture fits its card on a page with a theme or without. One laid across
+   * leaves room in the window for each card's name and case, where the cards share a row,
+   * and stands at its size where they stack. Stopping at a widget's own
    * drawing leaves a chart at its size, and stopping at a question inside an option
    * leaves that one its own arrangement. */
+  @scope (lf-options) to (:scope [data-lf-gen], :scope lf-options) {
+    img:where(:not(.lf-scroll > *)),
+    svg:where(:not([data-lf-icon], .lf-scroll > *)),
+    video:where(:not(.lf-scroll > *)) {
+      max-inline-size: 100%;
+      object-fit: contain;
+    }
+  }
   @scope (lf-options[across]) to (:scope [data-lf-gen], :scope lf-options) {
     img,
     svg:where(:not([data-lf-icon])),

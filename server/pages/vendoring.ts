@@ -171,20 +171,22 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
   const pathService = yield* Path.Path;
   yield* refuseStrayLink(pageDir);
 
+  const named = selectedInput !== undefined;
   let previousPackages: ReadonlyArray<string> | null = null;
   if (!fresh) {
     const layerRec = yield* readLayerRecord(pageDir).pipe(
       Effect.catchTag("RefusedError", (err) => {
-        if ((err.findings ?? []).some((f) => f.code === "newer-layer")) {
-          return Effect.fail(err);
-        }
-        return Effect.succeed(null);
+        const codes = (err.findings ?? []).map((f) => f.code);
+        // Naming the packages afresh replaces a record that can't be read.
+        const replaces = named || codes.includes("foreign-layer");
+        return codes.includes("newer-layer") || !replaces
+          ? Effect.fail(err)
+          : Effect.succeed(null);
       }),
     );
     previousPackages = layerRec?.packages ?? null;
   }
   const held = fresh ? [] : ((yield* readLayerPackagesRaw(pageDir)) ?? []);
-  const named = selectedInput !== undefined;
   const selected = named ? selectedInput : held;
 
   const baseDir = named ? process.cwd() : pageDir;

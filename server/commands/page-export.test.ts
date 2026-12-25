@@ -116,4 +116,27 @@ describe("commands/page-export (page init, media and export)", () => {
       assert.strictEqual((yield* leaf("page", "state", at("p"))).exitCode, 0);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live(
+    "`page init` keeps a layer record it can't read until packages are named",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, leaf } = yield* workspace;
+        yield* leaf("page", "init", at("p"), "--package", "reading");
+        const record = at("p/layer.json");
+        const listless = (yield* fs.readFileString(record)).replace(
+          /\[[^]*\]/,
+          '"reading"',
+        );
+        for (const broken of ["{", listless]) {
+          yield* fs.writeFileString(record, broken);
+          const refused = yield* leaf("page", "init", at("p"));
+          assert.strictEqual(refused.exitCode, 1);
+          assert.include(refused.answer.error, record);
+          assert.strictEqual(yield* fs.readFileString(record), broken);
+          const named = yield* leaf("page", "init", at("p"), "--package", "reading");
+          assert.deepStrictEqual(named.answer.packages, ["reading"]);
+        }
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

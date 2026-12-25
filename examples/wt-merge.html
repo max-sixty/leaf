@@ -196,7 +196,16 @@
         color: var(--lf-ink);
         cursor: pointer;
       }
+      .by-touch {
+        display: none;
+      }
       @media (pointer: coarse) {
+        .by-pointer {
+          display: none;
+        }
+        .by-touch {
+          display: revert;
+        }
         lf-merge-film .film-bar {
           grid-template-columns: repeat(3, minmax(0, 1fr));
         }
@@ -434,8 +443,16 @@
             <p id="lede">
               <code>wt merge</code>, from the Git tool Worktrunk, lands a finished
               branch on main in one command. Press Play to watch a run. Tick a flag, or
-              make a test fail, to see what changes. Point at a commit, branch or
-              worktree for its details, and Alt-click it to comment.
+              make a test fail, to see what changes.
+              <span class="by-pointer"
+                >Point at a commit, branch or worktree for its details, and Alt-click it
+                to comment.</span
+              ><span class="by-touch"
+                >Press a commit, branch or worktree for its details; to comment on one,
+                open the Leaf icon, choose <strong>Menu</strong>,
+                <strong>Annotations</strong> and <strong>Select mode</strong>, then
+                press it.</span
+              >
             </p>
             <lf-merge-steps id="merge-steps" for="merge-film">
               <ol>

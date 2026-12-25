@@ -13,6 +13,8 @@ test("merge film keyboard routes hold steps and respect the scrubber", async ({
   const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
   await openPage(page, served.url);
   await resized(page, 1440, 900);
+  await expect(page.locator("#lede .by-pointer")).toBeVisible();
+  await expect(page.locator("#lede .by-touch")).toBeHidden();
   // Freeze `time` before pausing so a slow IPC gap between install and pauseAt
   // cannot advance the fake clock past the pause target.
   await page.clock.setFixedTime(0);
@@ -206,35 +208,37 @@ test("merge film refuses unknown seek chapters", async ({ page, serve }) => {
   await expect(page.locator("#step-setup")).toHaveAttribute("data-now", "");
 });
 
-test("a step pressed on a phone brings the film into view", async ({
-  browser,
-  browserName,
-  serve,
-}) => {
-  test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
-  const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    hasTouch: true,
-    isMobile: true,
-  });
-  const page = await openPage(await context.newPage(), served.url);
+test(
+  "a step pressed on a phone brings the film into view",
+  { tag: "@webkit" },
+  async ({ browser, browserName, serve }) => {
+    test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+    const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await openPage(await context.newPage(), served.url);
+    await expect(page.locator("#lede .by-touch")).toBeVisible();
+    await expect(page.locator("#lede .by-pointer")).toBeHidden();
 
-  for (const step of ["merge", "setup"] as const) {
-    const button = page.locator(`#step-${step} button`);
-    await button.scrollIntoViewIfNeeded();
-    await scrollSettled(page);
-    await button.tap();
-    await scrollSettled(page);
-    await expect(page.locator(`#step-${step}`)).toHaveAttribute("data-now", "");
-    const box = await page.locator("#merge-film").boundingBox();
-    expect(box, step).not.toBeNull();
-    if (box) {
-      expect(box.y, step).toBeGreaterThanOrEqual(0);
-      expect(box.y, step).toBeLessThan(200);
+    for (const step of ["merge", "setup"] as const) {
+      const button = page.locator(`#step-${step} button`);
+      await button.scrollIntoViewIfNeeded();
+      await scrollSettled(page);
+      await button.tap();
+      await scrollSettled(page);
+      await expect(page.locator(`#step-${step}`)).toHaveAttribute("data-now", "");
+      const box = await page.locator("#merge-film").boundingBox();
+      expect(box, step).not.toBeNull();
+      if (box) {
+        expect(box.y, step).toBeGreaterThanOrEqual(0);
+        expect(box.y, step).toBeLessThan(200);
+      }
     }
-  }
-});
+  },
+);
 
 test("merge film shows its whole phone stage in a laptop-height pane", async ({
   page,

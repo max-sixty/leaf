@@ -4561,6 +4561,7 @@ const TONE = `<fieldset><legend>Tone</legend><label><input type="radio" name="to
 for (const [settings, markup] of [
   ["a section of sliders", `<fieldset>${GAP}</fieldset>`],
   ["a section of questions", `<fieldset>${TONE}</fieldset>`],
+  ["a section with markup of its own", `<fieldset><div>${GAP}</div></fieldset>`],
   ["one question", TONE],
 ])
   test(`a bar's buttons stand at the end of its settings, in no row of their own (${settings})`, async ({
@@ -4581,6 +4582,24 @@ for (const [settings, markup] of [
     expect(send.y).toBeLessThan(field.y + field.height);
   });
 
+test("a bar of buttons alone holds them in one row", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage(
+      "Bar",
+      `<h1>Bar</h1><lf-playground id="bar" label="Which?" controls="top"><form><footer>
+<button>Approve the plan</button><button>Request changes</button><button>Hold for later</button>
+</footer></form><p>The preview.</p></lf-playground>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const boxes = await Promise.all(
+    (await page.locator("#bar footer > button").all()).map((each) =>
+      each.boundingBox(),
+    ),
+  );
+  expect(new Set(boxes.map((box) => box!.y)).size).toBe(1);
+});
+
 test("a narrow pane of a workspace keeps the preview over its choices", async ({
   page,
   serve,
@@ -4588,19 +4607,21 @@ test("a narrow pane of a workspace keeps the preview over its choices", async ({
   const served = await serve(
     leafPage(
       "Bench",
-      `<header><h1>Bench</h1></header><div style="--lf-full-height: 1; container-type: size; inline-size: 30rem; flex: 1">
-<lf-playground id="pane" label="Which?" controls="top"><form><fieldset>${GAP}</fieldset><footer><button>Use it</button></footer></form>
+      `<header><h1>Bench</h1></header><div style="--lf-full-height: 1; display: grid; container-type: size; inline-size: 30rem; flex: 1">
+<lf-playground id="pane" label="Which?" controls="top"><form><fieldset>${GAP.repeat(24)}</fieldset><footer><button>Use it</button></footer></form>
 <div id="seen">${"<p>The preview.</p>".repeat(60)}</div></lf-playground></div>`,
       { layout: "workspace" },
     ),
   );
   await openPage(page, served.url);
-  const [seen, form] = [
+  const [pane, seen, form] = [
+    (await page.locator("#pane").boundingBox())!,
     (await page.locator("#seen").boundingBox())!,
     (await page.locator("#pane > form").boundingBox())!,
   ];
   expect(seen.height).toBeGreaterThan(300);
   expect(form.y).toBeGreaterThanOrEqual(seen.y + seen.height);
+  expect(form.y + form.height).toBeLessThanOrEqual(pane.y + pane.height);
 });
 
 // With no reset button, a second press is a touch screen's only way back.

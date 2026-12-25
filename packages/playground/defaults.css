@@ -415,7 +415,12 @@ lf-playground[controls="rail"] {
 /* Wide enough for headings beside the settings, in one column down the playground, and for
  * the buttons beside the sections, whose last row takes what the buttons add. */
 @container (width >= 44rem) {
-  lf-playground[controls] > form:where(:not([controls="rail"] > :first-of-type)) {
+  lf-playground[controls]
+    > form:where(
+      :not([controls="rail"] > :first-of-type):has(
+        > :not(footer, button, [type="hidden"])
+      )
+    ) {
     --lf-playground-gutter: 5.75rem;
 
     /* Settings in no section share the last row's end with the buttons. */
@@ -425,10 +430,7 @@ lf-playground[controls="rail"] {
       max-inline-size: 17rem;
       margin-inline-start: auto;
     }
-    &:has(
-      > fieldset > fieldset,
-      > fieldset > label > :is(input:not([type="radio"]), select, textarea)
-    ) {
+    &:has(> fieldset :is(fieldset, input:not([type="radio"]), select, textarea)) {
       display: grid;
       grid-template: repeat(9, auto) 1fr / minmax(0, 1fr) auto;
       gap: 0 var(--lf-sp-4);
@@ -676,6 +678,10 @@ lf-playground[controls="rail"] {
 
         &:has(> form ~ form) {
           grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr) auto;
+        }
+        /* An auto margin would keep it from shrinking into its row to scroll there. */
+        & > form:first-of-type {
+          margin-block-start: 0;
         }
       }
     }

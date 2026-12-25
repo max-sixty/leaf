@@ -26,7 +26,6 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { waitUntilPresented } from "../navigation/helpers.ts";
 import {
   LIVE_READING,
@@ -1372,7 +1371,7 @@ for (const aim of ["meal-1", "berth-2"]) {
   test(
     `a version waits for an answer under way (${aim})`,
     { tag: ["@firefox", "@webkit"] },
-    async ({ browserName, page, serve }) => {
+    async ({ page, serve }) => {
       const served = await serve(twoQuestions());
       await openPage(page, served.baseUrl);
       await page.locator(`#${aim}`).hover();
@@ -1383,10 +1382,6 @@ for (const aim of ["meal-1", "berth-2"]) {
       await roundTrip(page);
       await expectPicked(served, aim);
       await waitForRevision(page, 2);
-      // The fold hides the option the user is on. In Chromium that takes focus from it,
-      // and the version gives it back (records/carry.ts), which writes its tab stop again.
-      if (aim === "berth-2" && browserName === "chromium")
-        await consumeBrowserErrors(page, { code: "unchanged-write" });
     },
   );
 }

@@ -626,8 +626,8 @@ describe("Event admission refusal classes & enrichment", () => {
     );
     const multiView = createMemoryPageView({
       revisions: new Map([
-        [1, { document: doc1, registry: TEST_REGISTRY }],
-        [2, { document: doc2, registry: TEST_REGISTRY }],
+        [1, createSourceReading(doc1, TEST_REGISTRY)],
+        [2, createSourceReading(doc2, TEST_REGISTRY)],
       ]),
     });
     const rev2Log: Array<EventRecord> = [

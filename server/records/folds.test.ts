@@ -1270,8 +1270,8 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     );
     const view = createMemoryPageView({
       revisions: new Map([
-        [1, { document: doc, registry: r1Reg }],
-        [2, { document: doc, registry: r2Reg }],
+        [1, createSourceReading(doc, r1Reg)],
+        [2, createSourceReading(doc, r2Reg)],
       ]),
     });
     const admitted = admitEvents(
@@ -1341,8 +1341,8 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     );
     const view = createMemoryPageView({
       revisions: new Map([
-        [1, { document: doc, registry: reg }],
-        [2, { document: doc, registry: reg }],
+        [1, createSourceReading(doc, reg)],
+        [2, createSourceReading(doc, reg)],
       ]),
     });
     const admitted = admitEvents(

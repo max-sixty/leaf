@@ -70,6 +70,7 @@ import { floatingPlacement, floatingUi } from "../floating.js";
 import { surfaceGrip } from "../surface-grip.js";
 import {
   cardMeasure,
+  COMMENT_GAP,
   commentAttachment,
   commentReference,
   commentBoundary,
@@ -686,6 +687,15 @@ export function placeComment(boxElement: HTMLElement) {
       const anchor = subject();
       const found = resolveSubject(anchor);
       return targetRange(found) ?? pointIn(targetAt(anchor)) ?? targetElement(found);
+    },
+    // The height the box takes at the window's top, where it stands over its subject.
+    room: () => {
+      const field = boxPlacement.capture().side === "top" && boxField();
+      return field
+        ? field.getBoundingClientRect().bottom -
+            boxElement.getBoundingClientRect().top +
+            2 * COMMENT_GAP
+        : 0;
     },
     bringBack: () => {
       const anchor = subject();

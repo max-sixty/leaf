@@ -724,7 +724,7 @@ export const AnchoredCommentBox = Html.component({
                     .attr("aria-label", "Other responses"),
                 )
                 .children(
-                  optionKeys(h, reactions),
+                  offer.open ? optionKeys(h, reactions) : null,
                   responsePress(
                     h,
                     "lf-anchored-comment-box-suggest",

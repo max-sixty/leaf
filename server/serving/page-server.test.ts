@@ -8,6 +8,7 @@
  */
 import { BunHttpPlatform, BunServices } from "@effect/platform-bun";
 import {
+  DateTime,
   Deferred,
   Duration,
   Effect,
@@ -20,8 +21,11 @@ import {
   Ref,
 } from "effect";
 import { HttpEffect, HttpServerRequest, HttpServerResponse } from "effect/http";
+import * as os from "node:os";
 import { describe, expect, it, vi } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
+import { PAGE_CLAIM } from "../agents/schemas";
+import { Sessions } from "../agents/sessions";
 import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
 import * as fsOps from "../platform/fs-ops";
@@ -32,10 +36,15 @@ import { readObservations } from "../records/observations";
 import { readReader } from "../records/reader";
 import { Inference, InferenceError } from "../agents/inference/index";
 import { withPageTransaction } from "../records/transaction";
-import { FILE_BINDINGS_RECORD, hostBindingsPath } from "../source/file-bindings";
+import {
+  FILE_BINDINGS_RECORD,
+  grantedFiles,
+  hostBindingsPath,
+} from "../source/file-bindings";
 import { parseSourceDocument } from "../source/html";
 import { RevisionCache, loadRevision } from "../source/revisions";
 import { FILE_BINDINGS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
+import { StateHome } from "../storage/state-home";
 import { writeDraft } from "./drafts";
 import { unleasedPageReadingMeta } from "./page-inputs";
 import { startPageServer } from "./page-server";
@@ -1586,6 +1595,59 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
     );
   });
 
+  it("tells an open tab of its claim and its session's turns, and not of the session's other records", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const home = yield* StateHome;
+          const sessions = yield* Sessions;
+          const { pageDir, tempRoot } = yield* setupLivePage;
+          const server = yield* startPageServer({ mode: "live", pageDir });
+          const tab = yield* openSseReader(
+            `${server.origin}${server.pageRoot}/api/news`,
+            { Cookie: `${server.cookieName}=${server.token}` },
+          );
+          const reading = unleasedPageReadingMeta(pageDir).pipe(
+            Effect.map((meta) => meta.reading),
+          );
+          const hears = Effect.gen(function* () {
+            const expected = yield* reading;
+            let told = "";
+            while (!told.startsWith(expected)) {
+              const frame = yield* tab.nextEvent("news", 60_000);
+              told = (JSON.parse(frame.data) as { reading: string }).reading;
+            }
+          });
+
+          const session = `tab-${server.serverId}`;
+          yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
+            page: pageDir,
+            ts: yield* DateTime.now,
+            id: session,
+            generation: "g1",
+            acquisition: "a1",
+            harness: "claude-code",
+            agent: "Claude",
+            cwd: tempRoot,
+          });
+          yield* hears;
+          yield* sessions.ensure(session, { kind: "pid", pid: process.pid });
+          yield* hears;
+          for (const turn of ["t1", "t2", "t3"]) {
+            yield* sessions.promptTurn(session, turn);
+            yield* hears;
+          }
+
+          const before = yield* reading;
+          yield* sessions.queueLines(session, ["Leaf: a line for the next prompt."]);
+          expect(yield* reading).toBe(before);
+          yield* tab.close;
+          yield* sessions.endSession(session);
+        }),
+      ).pipe(Effect.provide(makeTestLayer())),
+    );
+  });
+
   it("tells an open tab of every save after the page's folders are replaced", async () => {
     const layer = makeTestLayer({
       wakeCalls: await Effect.runPromise(Ref.make<Array<string>>([])),
@@ -1964,6 +2026,43 @@ describe("what a live page's server answers", () => {
       bindNote,
     ));
 
+  it("keeps the files a page binds in its own folder to that folder, links followed", () =>
+    onLivePage(
+      ({ ask, pageDir }) =>
+        Effect.gen(function* () {
+          const status = (path: string) =>
+            ask(`/api/files/${path}`).pipe(Effect.map((response) => response.status));
+          expect(yield* status("own")).toBe(200);
+          expect(yield* status("own/beside?path=beside.md")).toBe(200);
+          expect(yield* status("own/beside?path=../tool.py")).toBe(404);
+          expect(yield* status("later/beside?path=beside.md")).toBe(200);
+          expect(yield* json(yield* ask("/api/files/linked"))).toBeNull();
+          expect(yield* status("linked/beside?path=tool.py")).toBe(404);
+          const { linked } = yield* grantedFiles(pageDir);
+          expect(linked?.error).toContain("leaf file bind");
+        }),
+      (pageDir, tempRoot) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const inPage = (name: string) => pathService.join(pageDir, name);
+          yield* fs.writeFileString(pathService.join(tempRoot, "notes.md"), "# Note\n");
+          yield* fs.writeFileString(
+            pathService.join(tempRoot, "tool.py"),
+            "print(1)\n",
+          );
+          yield* fs.symlink(
+            pathService.join(tempRoot, "notes.md"),
+            inPage("linked.md"),
+          );
+          yield* fs.writeFileString(inPage("own.md"), "# Own\n");
+          yield* fs.writeFileString(inPage("beside.md"), "# Beside\n");
+          yield* FILE_BINDINGS_RECORD.write(inPage(FILE_BINDINGS_FILE), {
+            bindings: { own: "own.md", later: "later.md", linked: "linked.md" },
+          });
+        }),
+    ));
+
   it("serves a page's own folder whose name differs from Leaf's only in case", () =>
     onLivePage(
       ({ ask, post }) =>
@@ -2090,15 +2189,17 @@ describe("what a live page's server answers", () => {
           text: "Hi",
           attempt: "full_disk_000001",
         };
-        const full = new Error("ENOSPC: no space left on device, write");
+        const full = "No space left on device";
         const writes = vi.spyOn(fsOps, "appendFdAtomic").mockImplementationOnce((fd) =>
           Effect.fail(
             PlatformError.systemError({
               _tag: "Unknown",
               module: "FileSystem",
               method: "append",
-              pathOrDescriptor: `fd:${fd}`,
-              cause: full,
+              pathOrDescriptor: fd,
+              cause: Object.assign(new Error("ENOSPC"), {
+                errno: -os.constants.errno.ENOSPC,
+              }),
             }),
           ),
         );
@@ -2108,11 +2209,11 @@ describe("what a live page's server answers", () => {
         expect(failed.status).toBe(500);
         expect(yield* json(failed)).toEqual({
           ok: false,
-          error: expect.stringContaining(full.message),
+          error: full,
           attempt: comment.attempt,
         });
         const [fault] = yield* readObservations(pageDir, { types: ["server_fault"] });
-        expect(fault?.["detail"]).toContain(full.message);
+        expect(fault?.["detail"]).toContain(full);
         expect(fault?.["path"]).toBe("/api/event");
 
         expect((yield* post("/api/event", comment)).status).toBe(200);

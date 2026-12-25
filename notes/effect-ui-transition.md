@@ -29,9 +29,8 @@ rebuilt whole.
 
 In order.
 
-1. **The panel's walks and dialogs**: `navigation.ts`, `question-walk.ts`,
-   `go-to-sequence.ts`, `change-walk.ts`, `page-map-dialog.ts`, and the state other panel
-   modules keep outside Effect (`walkedCard`, `pendingSeats`, `iconUrls`,
+1. **The panel's dialogs**: `go-to-sequence.ts`, `page-map-dialog.ts`, and the state other
+   panel modules keep outside Effect (`walkedCard`, `pendingSeats`, `iconUrls`,
    `loadingReading`). With them goes the frame that a press in the page map waits before
    it lands.
 2. **Focus, presses and keys** (`dom/focus.ts`, `dom/press.ts`, `dom/keyboard/`), whose

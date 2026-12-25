@@ -4,6 +4,7 @@ import type { Locator, Page } from "playwright/test";
 import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as NavigationThreads from "../../../in_page/navigation_threads.ts";
+import type * as Revealing from "../../../in_page/revealing.ts";
 import {
   openPanelThread,
   openThreads,
@@ -80,6 +81,7 @@ import {
 
 test.use({ watchShifts: false });
 
+const revealing = inPage<typeof Revealing>("tests/in_page/revealing.js");
 const landing = inPage<typeof Landing>("tests/in_page/landing.js");
 const navigationThreads = inPage<typeof NavigationThreads>(
   "tests/in_page/navigation_threads.js",
@@ -210,6 +212,73 @@ function serveThreadPage(serve: ServeFixture, held = false): Promise<ServedPage>
       ],
     },
   );
+}
+
+for (const [reader, width, box] of [
+  ["panel", 390, panelView("thread")],
+  ["margin card", 1280, ".lf-margin-preview .lf-thread-transcript"],
+] as const) {
+  test(`a link to a message taller than its ${reader} opens it at its start`, async ({
+    page,
+    serve,
+  }) => {
+    const reply = (id: string, author: "agent" | "user", text: string) => ({
+      kind: "reply" as const,
+      id,
+      parent: "asked001",
+      author,
+      revision: 1,
+      text,
+    });
+    const served = await serve(
+      leafPage(
+        "Message links",
+        '<h1>Message links</h1><p id="asked">What it is about.</p><a href="?thread=long0001">The long answer</a>',
+      ),
+      {
+        events: [
+          {
+            kind: "comment",
+            id: "asked001",
+            author: "user",
+            revision: 1,
+            text: "Why?",
+            anchor: { element: "asked" },
+          },
+          reply("long0001", "agent", "The long answer.\n\n".repeat(60)),
+          reply("thanks01", "user", "Thank you."),
+          reply("later001", "agent", "A later answer."),
+        ],
+      },
+    );
+    await resized(page, width, 844);
+    await openPage(page, served.url);
+    await page.getByRole("link", { name: "The long answer" }).click();
+    const view = page.locator(box);
+    const message = view.locator('.lf-msg[data-lf-message="long0001"]');
+    await expect(message).toBeFocused();
+    await scrollSettled(page, box);
+    const from = async () => {
+      const [shown, at] = await Promise.all([
+        view.boundingBox(),
+        message.boundingBox(),
+      ]);
+      expect(at!.height).toBeGreaterThan(shown!.height);
+      return at!.y - shown!.y;
+    };
+    expect(await from()).toBeGreaterThanOrEqual(0);
+    expect(await from()).toBeLessThan(40);
+
+    // Gone to again from partway down it, the message leaves the user there.
+    await view.evaluate((scroller) => scroller.scrollBy(0, 300));
+    await scrollSettled(page, box);
+    const reading = await from();
+    expect(reading).toBeLessThan(-200);
+    await page.evaluate(() => (location.hash = "#thread=long0001"));
+    await rendered(page);
+    await scrollSettled(page, box);
+    expect(await from()).toBe(reading);
+  });
 }
 
 for (const returnRoute of ["walk", "passage"] as const) {
@@ -901,6 +970,36 @@ test("the thread walk reaches drafts without a page box", async ({ page, serve }
   await expect(threadsView).toBeHidden();
   await expect(firstCard).toBeFocused();
   await expectWalkPosition(page, "1 of 4 threads and drafts");
+});
+
+test("a step off a draft that the user gives up closes nothing later", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage("A step given up", '<h1>A step given up</h1><p id="first">First.</p>'),
+  );
+  const thread = appendComment(served, "About it.", { anchor: { element: "first" } });
+  await openPage(page, served.url);
+  await writeDraftElsewhere(page, "reply:gone-thread", "Orphaned reply words.");
+  await heardDraft(page, "reply:gone-thread", "Orphaned reply words.");
+  const threadsView = page.locator(panelView("threads"));
+  await page.keyboard.press("Shift+t");
+  await expect(page.locator(".lf-fp-draft")).toBeFocused();
+  await revealing.call("holdRevealOf", page.locator("#first"));
+  await page.keyboard.press("t");
+  await revealing.waitFor("revealStarted", page);
+  await page.keyboard.press("Escape");
+  await expect(threadsView).toBeHidden();
+  await revealing.call("releaseReveal", page);
+  await revealing.waitFor("revealSettled", page);
+
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+t");
+  await expect(threadsView).toBeVisible();
+  await page.keyboard.press("t");
+  await expect(marginCard(page, thread)).toBeFocused();
+  await expect(threadsView).toBeVisible();
 });
 
 test("the thread walk reaches a page draft hidden by a folded panel", async ({

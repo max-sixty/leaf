@@ -82,12 +82,11 @@ import {
   type FieldPress,
   type NotificationsService,
 } from "../../transport/notifications.js";
+import { CLICKABLE_PIPS_AT_MOST, type StopMark } from "../../records/walk-pips.js";
 import {
   beginWalk,
-  CLICKABLE_PIPS_AT_MOST,
   walkPosition,
   walkPositionLabel,
-  type StopMark,
 } from "../../records/walk-position.js";
 import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
@@ -904,10 +903,16 @@ function jumpToMatch(query: string, index: number) {
   if (searchedFor.peek() !== query || wholePage() !== matchesIn) return;
   const selected = matches.peek()[index];
   if (!selected || !matchIsRangeable(selected)) return;
-  activeMatch.set(index);
   if (repeatedSearch) repeatedSearch.index = index;
+  goToMatch(index, query, true);
+}
+
+// Stands the search on the match at `index`, with the user on it where it `lands`.
+function goToMatch(index: number, query: string, lands: boolean) {
+  const selected = matches.peek()[index]!;
+  activeMatch.set(index);
   showMatch();
-  const said = landOnMatch(selected, query);
+  const said = lands ? landOnMatch(selected, query) : beginMatchWalk(query);
   getService(Notifications).announce(
     `${said}: ${sentence(matchDescription(selected))}`,
   );
@@ -1102,13 +1107,10 @@ function moveMatch(direction: Step) {
   if (stillFinding(from, direction)) {
     return getService(Notifications).notice("Searching");
   }
-  const active = ListNavigation.step(from, found.length - 1, direction);
-  activeMatch.set(active);
-  const selected = found[active]!;
-  showMatch();
-  const said = beginMatchWalk(searchedFor.peek());
-  getService(Notifications).announce(
-    `${said}: ${sentence(matchDescription(selected))}`,
+  goToMatch(
+    ListNavigation.step(from, found.length - 1, direction),
+    searchedFor.peek(),
+    false,
   );
 }
 
@@ -1195,15 +1197,8 @@ function repeatSearch(direction: Step) {
   const from = Math.min(index, found.length - 1);
   if (stillFinding(from, direction))
     return getService(Notifications).notice("Searching");
-  const active = ListNavigation.step(from, found.length - 1, direction);
-  activeMatch.set(active);
-  const selected = found[active]!;
-  repetition.index = active;
-  showMatch();
-  const said = landOnMatch(selected, repetition.query);
-  getService(Notifications).announce(
-    `${said}: ${sentence(matchDescription(selected))}`,
-  );
+  repetition.index = ListNavigation.step(from, found.length - 1, direction);
+  goToMatch(repetition.index, repetition.query, true);
 }
 
 function back() {

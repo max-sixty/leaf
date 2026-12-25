@@ -1051,7 +1051,8 @@ test("change cards read redlines in order, scroll long diffs, and reset scroll o
     await expect(page.locator(".lf-change-bar")).not.toHaveCount(0);
     await entry.click();
     await expect(card).toBeVisible();
-    await page.locator("#t").click();
+    // The card stands whole in the window, as tall as it can be, so a press beside it.
+    await page.mouse.click(2, 2);
     await expect(card).toHaveCount(0);
     await expect(page.locator(".lf-change-bar")).not.toHaveCount(0);
     await page.keyboard.press("Escape");

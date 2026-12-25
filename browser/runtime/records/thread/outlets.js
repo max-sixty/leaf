@@ -245,7 +245,7 @@ const datumOf = (
   anchor        ,
   placement                                            ,
 )                =>
-  placement?.datumElement?.getAttribute("data-lf-datum") ?? anchor.datum ?? null;
+  anchor.datum ?? placement?.datumElement?.getAttribute("data-lf-datum") ?? null;
 
 /** The outlet that draws `thread`, read through `get`: the offer for its target, where
  *  placement finds that target exactly. */

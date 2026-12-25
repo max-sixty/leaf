@@ -14,6 +14,7 @@ the saved source alone."""
 
 import json
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -589,10 +590,11 @@ def _place(
         )
         event["anchor"], found = capture(element, part)
         # Words the files don't hold once, as a patch's lines, are looked for where the
-        # thread stood.
+        # thread stood, while the page still holds that.
         stood = (before["anchor"] or {}).get("element")
-        if event["anchor"]["element"] is None and stood in checked.document.by_id:
-            event["anchor"], found = capture(stood, part)
+        if stood and event["anchor"]["element"] is None:
+            with suppress(Rejected):
+                event["anchor"], found = capture(stood, part)
         return True, found
     if detach:
         # A thread a revision detached already keeps the anchor it left.

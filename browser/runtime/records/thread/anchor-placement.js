@@ -99,7 +99,6 @@ import {
 
 } from "../../readings/passages.js";
 import { rangeOf, segmentBounds } from "../../readings/passage-geometry.js";
-import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { afterScript } from "../../base/rendering.js";
 import { getService } from "../../base/document-context.js";
 import { placePoints } from "../../readings/pointed-place.js";
@@ -278,23 +277,6 @@ function createAnchorPlacement(
     });
   }
 
-  // A thread moved to words the page doesn't show, as while the user keeps the version
-  // before the one that brought them, stands where it opened if the page still shows that.
-  const openedAt = ({ anchor, root }        ) =>
-    anchor && root.anchor && !sameAnchor(anchor, root.anchor) ? root.anchor : null;
-  function placeThread(
-    thread        ,
-    was                       ,
-    keepsPoint         ,
-    pass             ,
-  ) {
-    const placement = thread.anchor && place(thread.anchor, was, keepsPoint, pass);
-    const opened = openedAt(thread);
-    if (!opened || placement?.exact) return placement ?? undefined;
-    const before = place(opened, was, keepsPoint, pass);
-    return before?.exact ? before : (placement ?? undefined);
-  }
-
   // The draft's anchor as it resolves now, a passage over the ranges `was` had where
   // they still stand, as a thread's is (`place`), so the comment marks mark the draft's
   // words from ranges a reading that moves nothing keeps, as it marks a thread's.
@@ -329,7 +311,6 @@ function createAnchorPlacement(
     pendingAnchor = pending;
     for (const [id, anchor] of [
       ...all.map((thread) => [thread.id, thread.anchor]         ),
-      ...all.map((thread) => [thread.id, openedAt(thread)]         ),
       [DRAFT, pendingAnchor]         ,
       ...savedAnchors,
     ]) {
@@ -339,11 +320,12 @@ function createAnchorPlacement(
     walk.quotes.trackQuotes(byQuote.keys());
     const pointable = [];
     for (const thread of all) {
-      const placement = placeThread(thread, before.get(thread.id), false, pass);
+      if (!thread.anchor) continue;
+      const placement = place(thread.anchor, before.get(thread.id), false, pass);
       if (!placement) continue;
       const target = targetElement(placement) ?? placement.place;
       placed.set(thread.id, placement);
-      if (!thread.resolved && !thread.anchor?.part && target)
+      if (!thread.resolved && !thread.anchor.part && target)
         pointable.push({ id: thread.id, key: threadKey(thread), target, placement });
     }
     const pointed = placePoints(pointable, new Set(all.map(threadKey)), pass);
@@ -413,13 +395,10 @@ function createAnchorPlacement(
           unheard.add(DRAFT);
         continue;
       }
-      const thread = names.get(id);
-      const anchor = thread?.anchor ?? savedAnchors.get(id);
+      const anchor = names.get(id)?.anchor ?? savedAnchors.get(id);
       if (!anchor) continue;
       const was = placed.get(id);
-      const placement = thread
-        ? placeThread(thread, was, !anchor.quote, pass)
-        : place(anchor, was, !anchor.quote, pass);
+      const placement = place(anchor, was, !anchor.quote, pass);
       if (placement) placed.set(id, placement);
       else placed.delete(id);
       if (sectioned.has(id) || !samePlacement(was, placement)) unheard.add(id);

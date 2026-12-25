@@ -1444,14 +1444,14 @@ test("a section and a board answer one decision", async ({ page, serve }) => {
     "Ask again",
   );
   await told(page);
-  await stands("col-open", null);
+  await stands("col-later", "rail-later");
 
   await page.route("**/api/event", fulfillRefused);
   await Promise.all([
     page.waitForResponse((response) => response.url().includes("/api/event")),
-    drop("ArrowRight"),
+    drop("ArrowLeft"),
   ]);
-  await stands("col-open", null);
+  await stands("col-later", "rail-later");
   await page.unroute("**/api/event", fulfillRefused);
   await consumeBrowserErrors(page, httpErrorConsole(400));
   expect(await actionPicks(served)).toHaveLength(2);

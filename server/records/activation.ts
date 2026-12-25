@@ -69,11 +69,6 @@ export interface ActivatedPageOptions extends PageTransactionOptions {
    * `withActivatedPage` skips re-running `checkSource`.
    */
   readonly held?: HeldActivation | undefined;
-  /**
-   * When `false` (used by long-lived `PageSource` backed by `ServingRuntime`),
-   * `sourceStamp` skips walking shipped `browser/` and bundled `packages/`.
-   */
-  readonly includeShippedPackages?: boolean | undefined;
 }
 
 export interface ActivatedPageContext {
@@ -372,12 +367,11 @@ export const activateCheckedEvent = Effect.fn("activation.activateCheckedEvent")
 /**
  * Metadata-only fingerprint of every authored input (`index.html`,
  * `layer.json`, every file under `page/`, `media/`, and `data/`, and every
- * selected package's files). Sound invalidation key for both pre-lock checks
+ * selected package's own files, `packageStamp`). Sound invalidation key for both pre-lock checks
  * and held activations in long-lived servers.
  */
 export const sourceStamp = Effect.fn("activation.sourceStamp")(function* (
   pageDir: string,
-  options?: { readonly includeShippedPackages?: boolean | undefined },
 ): Effect.fn.Return<
   string,
   PlatformError.PlatformError,
@@ -413,9 +407,7 @@ export const sourceStamp = Effect.fn("activation.sourceStamp")(function* (
     return `${pageStamp}|layer-err:${layer}`;
   }
   if (layer !== null) {
-    return `${pageStamp}|pkgs:${yield* packageStamp(layer.packages, pageDir, {
-      includeShipped: options?.includeShippedPackages,
-    })}`;
+    return `${pageStamp}|pkgs:${yield* packageStamp(layer.packages, pageDir)}`;
   }
   return `${pageStamp}|pkgs:-`;
 });
@@ -437,9 +429,8 @@ const heldMatches = (
 const preCheckSource = Effect.fnUntraced(function* (
   pageDir: string,
   held?: HeldActivation,
-  includeShippedPackages?: boolean,
 ) {
-  const stamp = yield* sourceStamp(pageDir, { includeShippedPackages });
+  const stamp = yield* sourceStamp(pageDir);
   if (held !== undefined && held.stamp === stamp) {
     return { stamp, events: null, checked: null } as const;
   }
@@ -524,12 +515,12 @@ export const withActivatedPage = <A, E, R>(
   Effect.gen(function* () {
     const resolvedPageDir = yield* canonicalPath(pageDir);
     yield* actingOn(resolvedPageDir);
-    const { held, includeShippedPackages } = options;
-    const pre = yield* preCheckSource(resolvedPageDir, held, includeShippedPackages);
+    const { held } = options;
+    const pre = yield* preCheckSource(resolvedPageDir, held);
 
     return yield* withPageTransaction(resolvedPageDir, options, (tx) =>
       Effect.gen(function* () {
-        const postStamp = yield* sourceStamp(tx.pageDir, { includeShippedPackages });
+        const postStamp = yield* sourceStamp(tx.pageDir);
         if (heldMatches(held, postStamp, tx.events)) {
           const activation: Activation = { ...held.activation, created: false };
           return yield* use({

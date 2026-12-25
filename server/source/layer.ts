@@ -924,30 +924,24 @@ const PACKAGE_STAMP_FILES = [
 const PACKAGE_STAMP_DIRS = ["widgets", "instructions", "vendor"] as const;
 
 /**
- * Metadata-only fingerprint of the kernel, default, and selected packages'
+ * Metadata-only fingerprint of the selected packages Leaf doesn't ship: their
  * vocabulary and served asset files (`registry.json`, stylesheets, `icon.svg`,
- * `widgets/`, `instructions/`, `vendor/`). When `includeShipped` is `false`,
- * skips shipped `browser/` and bundled `packages/` (already snapshotted by
- * `ServingRuntime` at startup).
+ * `widgets/`, `instructions/`, `vendor/`). A process keeps the shipped `browser/`
+ * and bundled `packages/` it started with, so it never checks those again.
  */
 export const packageStamp = Effect.fn("layer.packageStamp")(function* (
   selected: ReadonlyArray<string>,
   pageDir: string,
-  options?: { readonly includeShipped?: boolean | undefined },
 ): Effect.fn.Return<
   string,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const includeShipped = options?.includeShipped ?? true;
-  if (!includeShipped && selected.length === 0) {
-    return "sel:";
-  }
+  if (selected.length === 0) return "sel:";
   const pathService = yield* Path.Path;
   const root = yield* pluginRoot();
   const assetsDir = pathService.join(root, "browser");
   const bundledPackagesDir = pathService.join(root, "packages");
-  const defaultPackageDir = pathService.join(bundledPackagesDir, "default");
   const extraResult = yield* Effect.result(resolvePackages(selected, pageDir));
   if (Result.isFailure(extraResult)) {
     if (extraResult.failure._tag === "RefusedError") {
@@ -956,14 +950,10 @@ export const packageStamp = Effect.fn("layer.packageStamp")(function* (
     return yield* extraResult.failure;
   }
 
-  const roots = includeShipped
-    ? [assetsDir, defaultPackageDir, ...extraResult.success]
-    : extraResult.success.filter(
-        (pkgRoot) =>
-          pkgRoot !== assetsDir &&
-          pkgRoot !== defaultPackageDir &&
-          pathService.dirname(pkgRoot) !== bundledPackagesDir,
-      );
+  const roots = extraResult.success.filter(
+    (pkgRoot) =>
+      pkgRoot !== assetsDir && pathService.dirname(pkgRoot) !== bundledPackagesDir,
+  );
   if (roots.length === 0) {
     return `sel:${selected.join(",")}`;
   }

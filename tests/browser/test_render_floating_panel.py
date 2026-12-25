@@ -7279,7 +7279,11 @@ def test_a_pasted_image_s_thumbnail_arrives_at_its_picture_s_size(browser, serve
     the picture decodes."""
     page = floating(browser, serve(LONG_PAGE))
     held = []
-    page.route(re.compile(r"/media/[^/]+\.png$"), lambda route: held.append(route))
+    # Held over DevTools, since a page route turns the browser's cache off, and Chromium
+    # 161 then fetches a picture again that it has already decoded.
+    session = devtools(page)
+    session.on("Fetch.requestPaused", lambda paused: held.append(paused["requestId"]))
+    session.send("Fetch.enable", {"patterns": [{"urlPattern": "*/media/*.png"}]})
     page.evaluate(
         """() => {
           // Each frame's size of the thumbnail, from the frame it is first drawn.
@@ -7314,8 +7318,8 @@ def test_a_pasted_image_s_thumbnail_arrives_at_its_picture_s_size(browser, serve
     page.evaluate(
         "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
     )
-    for route in held:
-        route.continue_()
+    for request in held:
+        session.send("Fetch.continueRequest", {"requestId": request})
     expect(field(page)).not_to_have_attribute("aria-busy", "true")
     shelf = page.locator(".lf-fp-box .lf-compose-media-item")
     expect(shelf).to_have_count(1)

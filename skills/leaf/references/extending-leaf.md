@@ -258,6 +258,9 @@ then, or its rows aren't data. Then:
   `user-select: all`, with `-webkit-user-select` for Safari, makes a selection take the
   whole part, but then the user can't copy less.
 - Put the marks before your own `aria-description`, which their `label` would replace.
+- Give a row that isn't a control `tabindex: "-1"`. `c` comments on what has focus, so
+  after a press on a row that can't take it, `c` comments on whatever holds the row, or
+  on the whole page.
 
 An input's reading is `{ value, origin }`, where `value` is `null` until there is data.
 Declare its prop as `Schema.optional(InputReading())`, since it is `undefined` where the

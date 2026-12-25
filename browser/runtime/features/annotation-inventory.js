@@ -936,7 +936,7 @@ export function createAnnotationInventory({
       // The start on it, standing or stopped.
       const line = task.start ?? null;
       const title = task.prompt.text ?? "";
-      const word = ownTaskWord(task);
+      const word = ownTaskWord(task, reading.agent);
       const account = [task.agent, line?.text ?? title].filter(Boolean).join(" · ");
       add(collecting, target, {
         kind: "activity",

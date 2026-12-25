@@ -10,7 +10,7 @@ import { LOOPBACK } from "../base/embed-host.js";
 import { eventInvalidation, type AtomRead } from "../base/state-atom.js";
 import { itemNoun } from "./work-lists.js";
 import { inSample } from "../base/sample-port.js";
-import { agentSays, leafSays, wordsText } from "../base/voice.js";
+import { agentSays, leafSays, waitsInAgent, wordsText } from "../base/voice.js";
 import type {
   ServedActivity,
   ServedReading,
@@ -67,9 +67,9 @@ const toneOf = ({
 // Every step the server may report (`ServedWorkKind`) has its words here, in Leaf's
 // voice, since the harness observed the step and the agent said none of them
 // (glossary.md, "Reader-facing words").
-const WORK_WORDS: Record<ServedWorkKind, string> = {
-  working: "Working",
-  terminal: "Waiting for you in the terminal",
+const WORK_WORDS: Record<ServedWorkKind, (agent: string) => Said> = {
+  working: () => leafSays("Working"),
+  terminal: waitsInAgent,
 };
 // What the status reads off one page's server-owned `activity` before wording it:
 //
@@ -79,7 +79,7 @@ const WORK_WORDS: Record<ServedWorkKind, string> = {
 //   `silentSince` dates the silence by the reading's own `ts`, which the server
 //   already sets to that ending.
 // - `work` names the step, which for a dialog in the agent's own window says the user
-//   answers it in the terminal, since nothing on the page does.
+//   answers it there, since nothing on the page does.
 // - `waiting` phrases updates no turn has taken in yet (`activity.py`), or `""` when none.
 //   It gives no number, since the server counts the answers owed, and one answer can
 //   serve several updates.
@@ -93,7 +93,7 @@ function activityFacts(
     tone: toneOf(activity),
     working: activity.state === "running",
     waits,
-    work: leafSays(WORK_WORDS[activity.observed_kind ?? "working"]),
+    work: WORK_WORDS[activity.observed_kind ?? "working"](agent),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
     waiting: counts.undelivered ? `Answers and comments are queued for ${agent}` : "",
@@ -151,6 +151,7 @@ const appendParts = (parts: Said[], more: readonly Said[]) => {
 // words ask the user to act (`pageStatus`, `asks`), which only a wording that asks
 // sets. Only the agent's `detail` is in its voice; the rest is Leaf's.
 function statusWords({
+  agent,
   dated,
   detail,
   detailSource,
@@ -163,6 +164,7 @@ function statusWords({
   waits,
   work,
 }: {
+  agent: string;
   dated: string;
   detail: string;
   detailSource: Activity["detail_source"];
@@ -197,7 +199,7 @@ function statusWords({
   // comment", "Working on it"), which puts Leaf's words in the agent's mouth.
   if (working) {
     const sentence = detail ? [agentLine(detail, detailSource)] : [];
-    // A wait the user answers in the terminal leads, ahead of the sentence it
+    // A wait the user answers in the agent's window leads, ahead of the sentence it
     // interrupts, since it is the one thing on the line the user must act on.
     if (waits) {
       const said = [work, ...(detail ? [" — ", ...sentence] : [])];
@@ -227,8 +229,8 @@ function statusWords({
   // turn end.
   return nudge
     ? [
-        "Not answering — comment again or ask in the terminal",
-        `${dated}. ${saved} Comment again or ask in the terminal.`,
+        `Not answering — comment again or ask in ${agent}`,
+        `${dated}. ${saved} Comment again or ask in ${agent}.`,
         `${dated}. ${saved}`,
         true,
       ]
@@ -349,6 +351,7 @@ export function pageStatus(
   const ended = `Stopped${facts.silentSince ? " " + facts.silentSince : ""}`;
   const age = facts.working && activity.ts ? ago(get, activity.ts) : "";
   const [summaryWords, explanationWords, beyond, asked = false] = statusWords({
+    agent,
     dated: facts.left ? ended : checkedIn,
     detail,
     detailSource: activity.detail_source,

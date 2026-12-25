@@ -129,7 +129,7 @@ const planFace = ({ outcome, lead }: PlanStep) =>
 // A stalled, on-hold, deferred, or reason-bearing step (terminal dialog, handed back)
 // says so in the word its record says on every other surface, and one waiting on the
 // user says that.
-const planWord = (step: PlanStep) => {
+const planWord = (step: PlanStep, agent: string) => {
   const face = planFace(step);
   if (
     step.outcome === null &&
@@ -138,7 +138,7 @@ const planWord = (step: PlanStep) => {
       face === "later" ||
       step.lead.reason !== null)
   )
-    return ownTaskWord(step.lead).text;
+    return ownTaskWord(step.lead, agent).text;
   return face === "waiting" && step.lead.next_actor === "user"
     ? "Waiting on me"
     : PLAN_STATES[face as keyof typeof PLAN_STATES];
@@ -164,7 +164,7 @@ function planStepProps(step: PlanStep, get: AtomRead): PlanStepProps {
   return {
     key: record.id,
     face,
-    word: planWord(step),
+    word: planWord(step, get(agentAtom)),
     mark: PLAN_MARKS[face],
     title: workListTitleWith(get, record),
     onUser,
@@ -176,7 +176,7 @@ function planStepProps(step: PlanStep, get: AtomRead): PlanStepProps {
       : record.end?.detail
         ? [agentSays(record.end.detail)]
         : record.state === "on_hold"
-          ? runOf(ownTaskWord(record))
+          ? runOf(ownTaskWord(record, get(agentAtom)))
           : null,
     steps: steps.map((child) => planStepProps(child, get)),
   };

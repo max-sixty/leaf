@@ -321,7 +321,7 @@ function workingMessage(
                 words: stoppedOwnTask.start.text,
                 position: stoppedOwnTask.start.seq,
                 live: false,
-                condition: ownTaskWord(stoppedOwnTask),
+                condition: ownTaskWord(stoppedOwnTask, agent),
                 agent: null,
               }
             : progressStep;
@@ -403,7 +403,7 @@ export function threadReading(thread              , agent        )              
     const task = message.task ? openOwnTasks.get(message.id) : undefined;
     if (!task) return null;
     const listed = task.state !== "waiting" || !task.leading;
-    return { word: ownTaskWord(task), task: listed ? task.id : null };
+    return { word: ownTaskWord(task, agent), task: listed ? task.id : null };
   };
   // What ended a step comes from the server (`completed_by`). A held reading keeps a
   // step until the message that ended it is among the messages shown; one its turn

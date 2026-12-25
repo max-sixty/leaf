@@ -1245,6 +1245,55 @@ test("a sent form with one setting asked again keeps the rest", async ({
   await expect(page.locator(".lf-fp-badge")).toHaveText("");
 });
 
+test("a new version ticks a box that a script had disabled", async ({
+  page,
+  serve,
+}) => {
+  const source = (ticked: string[], restated = "") =>
+    leafPage(
+      "Outings",
+      `<h1>Outings</h1><lf-playground id="outings" label="Which two?"${restated}><form>${[
+        "walk",
+        "kayak",
+        "canyon",
+      ]
+        .map(
+          (outing) =>
+            `<label><input type="checkbox" name="outing" value="${outing}"${ticked.includes(outing) ? " checked" : ""}> ${outing}</label>`,
+        )
+        .join("")}<button>Send</button></form><p id="count"></p></lf-playground>
+<script type="module">
+  const form = document.querySelector("#outings form");
+  const draw = () => {
+    const boxes = [...form.querySelectorAll("input")];
+    const ticked = boxes.filter((box) => box.checked);
+    for (const box of boxes) box.disabled = ticked.length > 1 && !box.checked;
+    const count = document.getElementById("count");
+    const says = ticked.map((box) => box.value).join() || "none";
+    if (count.textContent !== says) count.textContent = says;
+  };
+  form.addEventListener("input", draw);
+  draw();
+</script>`,
+    );
+  const served = await openLive(serve, page, source([]));
+  const box = (name: string) => page.getByRole("checkbox", { name });
+  await box("kayak").check();
+  await box("canyon").check();
+  await expect(box("walk")).toBeDisabled();
+  await sending(page, "the outings", () => btn(page, "Send").click());
+
+  const next = source(["walk", "kayak"], " restated");
+  await publish(served, page, 2, next, "the canyon is shut");
+  for (let pass = 0; pass < 2; pass += 1) {
+    await expect(box("walk")).toBeChecked();
+    await expect(box("kayak")).toBeChecked();
+    await expect(box("canyon")).toBeDisabled();
+    await expect(page.locator("#count")).toHaveText("walk,kayak");
+    await reloadReady(page);
+  }
+});
+
 test("words sent while the next version waits do not come back", async ({
   page,
   serve,

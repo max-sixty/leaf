@@ -22,8 +22,8 @@ for dropped uploads”, rather than “Merging #431”.
 
 Say above the options what you will do once the user answers, so they can tell before
 pressing whether a pick starts work, and how far that work goes: “Once you pick, I'll make
-the change with its tests and leave it uncommitted”, or “Your pick settles the design; the
-code stays as it is until you ask for the change”.
+the change with its tests and leave it uncommitted”, or “Your picks settle the plan;
+then I'll ask here whether to build it”.
 
 Each option is a result the user can pick, so its title says what choosing it does to
 the subject, including keeping today's behavior: “Generate shared types” and “Keep

@@ -1339,7 +1339,7 @@ def test_a_session_holding_a_page_loads_only_the_dependencies_each_step_uses(
     source checks, the server or the file watcher. None of them asks Codex anything
     or draws anything in a browser: the reply's HTML runs the message check, which
     loads the browser run only for markup a browser must judge
-    (`render_check/messages.py`)."""
+    (`render_check.command.message_check`)."""
     stamped(claimed)
     hook = ["hook", "--harness", "claude-code"]
     payload = {"hook_event_name": process, "session_id": "s1", "prompt_id": "p1"}

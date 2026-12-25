@@ -2,11 +2,11 @@
  * Kernel `flock(2)` serialization and process-backed leases.
  *
  * Each acquisition attempt opens its descriptor inside a child `Scope` via
- * `Effect.acquireRelease`, waits interruptibly on non-blocking `LOCK_EX |
- * LOCK_NB` contention using `Schedule.spaced`, verifies `stillNamed`, and
- * transfers the winning child scope to the caller's `Scope`. A failed or
- * replaced attempt closes its child scope immediately, so retries run outside
- * any uninterruptible mask and cancel cleanly.
+ * `Effect.acquireRelease`, waits interruptibly while another holds the lock (in
+ * the kernel's queue, or by asking again where it has a deadline), verifies
+ * `stillNamed`, and transfers the winning child scope to the caller's `Scope`. A
+ * failed or replaced attempt closes its child scope immediately, so retries run
+ * outside any uninterruptible mask and cancel cleanly.
  *
  * Two lock types enforce release semantics:
  * - `HeldLock` (`acquire`, `withLock`, `takeLease`, `supersede`): calls
@@ -37,7 +37,8 @@ import {
   fsyncFd,
   writeAllSync,
 } from "./fs-ops";
-import { LOCK_EX, LOCK_NB, LOCK_SH, LOCK_UN, Posix } from "./posix";
+import { LOCK_EX, LOCK_NB, LOCK_SH, LOCK_UN } from "./flock";
+import { Posix } from "./posix";
 import { randomHex } from "./util";
 
 export class LockTimeoutError extends Schema.TaggedError<
@@ -80,19 +81,14 @@ export interface AcquireOptions {
   readonly directory?: boolean | undefined;
   /** Maximum duration to wait on contention before failing with `LockTimeoutError`. */
   readonly deadline?: Duration.Input | undefined;
-  /** Interval between non-blocking `LOCK_EX | LOCK_NB` retries (default `1 millis`). */
-  readonly pollInterval?: Duration.Input | undefined;
 }
 
 export interface TakeLeaseOptions {
   /** Runs under a momentary shared lock before promotion to `LOCK_EX`. */
   readonly prepare?: ((fd: number) => Effect.Effect<void, FileLockError>) | undefined;
-  readonly pollInterval?: Duration.Input | undefined;
 }
 
-// A person's send waits here while Claude's hooks hold the page's log, and whoever asks first once
-// it is free takes it, so a longer interval lets others pass the send again and again.
-const DEFAULT_POLL_INTERVAL: Duration.Input = "1 millis";
+const RETRY_INTERVAL: Duration.Input = "10 millis";
 const CONTENDED_ERRNOS = new Set([
   os.constants.errno.EWOULDBLOCK,
   os.constants.errno.EAGAIN,
@@ -107,6 +103,14 @@ const errorErrno = (cause: unknown): number | undefined => {
   }
   return undefined;
 };
+
+const flockFailed = (filePath: string, errno: number) =>
+  new FileLockError({
+    path: filePath,
+    operation: "flock",
+    errno,
+    message: `flock(${filePath}) failed with errno ${errno}`,
+  });
 
 class Contended extends Schema.TaggedError<
   Contended,
@@ -181,7 +185,7 @@ export class FileLock extends Context.Service<
         filePath: string,
         flags: number,
         unlockOnRelease: boolean,
-        mode = 0o666,
+        mode = 0o600,
       ) =>
         Effect.acquireRelease(
           Effect.try({
@@ -209,30 +213,46 @@ export class FileLock extends Context.Service<
           const err = posix.flock(fd, operation);
           if (err === 0) return Effect.void;
           if (CONTENDED_ERRNOS.has(err)) return Effect.fail(new Contended());
-          return Effect.fail(
-            new FileLockError({
-              path: filePath,
-              operation: "flock",
-              errno: err,
-              message: `flock(${filePath}) failed with errno ${err}`,
-            }),
-          );
+          return Effect.fail(flockFailed(filePath, err));
         });
 
-      const waitExclusive = (
+      const retryExclusive = (
         fd: number,
         filePath: string,
-        poll: Duration.Input,
       ): Effect.Effect<void, FileLockError> =>
         tryLock(fd, filePath, LOCK_EX | LOCK_NB).pipe(
           Effect.retry({
             while: (error) => error._tag === "Contended",
-            schedule: Schedule.spaced(poll),
+            schedule: Schedule.spaced(RETRY_INTERVAL),
           }),
           Effect.catchTag("Contended", () =>
             Effect.die("unreachable contended error after unbounded retry"),
           ),
         );
+
+      // A person's send waits here while Claude's commands and hooks take the page's log in
+      // turn. The kernel hands a freed lock to a caller that blocks for it, so one that only
+      // asks again and again rarely finds it free. A thread therefore blocks here, on a second
+      // descriptor for the same lock.
+      const queueExclusive = (fd: number, filePath: string) =>
+        Effect.callback<void, FileLockError>((resume) => {
+          const waiting = posix.dup(fd);
+          const worker = new Worker(new URL("./flock-worker.ts", import.meta.url).href);
+          let interrupted = false;
+          worker.onmessage = ({ data: errno }: MessageEvent<number>) => {
+            if (interrupted) posix.flock(waiting, LOCK_UN);
+            closeFdQuiet(waiting);
+            worker.terminate();
+            resume(
+              errno === 0 ? Effect.void : Effect.fail(flockFailed(filePath, errno)),
+            );
+          };
+          worker.postMessage(waiting);
+          return Effect.sync(() => {
+            interrupted = true;
+            worker.unref();
+          });
+        });
 
       const acquireLoop = <Tag extends "HeldLock" | "StartLock">(
         filePath: string,
@@ -246,7 +266,6 @@ export class FileLock extends Context.Service<
       > =>
         Effect.gen(function* () {
           const callerScope = yield* Scope.Scope;
-          const poll = options?.pollInterval ?? DEFAULT_POLL_INTERVAL;
           const unlockOnRelease = tag === "HeldLock";
 
           const singleAttempt = Effect.gen(function* () {
@@ -255,7 +274,13 @@ export class FileLock extends Context.Service<
               const fd = yield* openScoped(filePath, flags, unlockOnRelease).pipe(
                 Scope.provide(attemptScope),
               );
-              yield* waitExclusive(fd, filePath, poll);
+              // Nothing can call back a thread that blocks for a lock, so a wait with a
+              // deadline, which may give up, asks again and again instead.
+              yield* options?.deadline === undefined
+                ? tryLock(fd, filePath, LOCK_EX | LOCK_NB).pipe(
+                    Effect.catchTag("Contended", () => queueExclusive(fd, filePath)),
+                  )
+                : retryExclusive(fd, filePath);
               const named = yield* checkStillNamed(fd, filePath);
               if (!named) {
                 yield* Scope.close(attemptScope, Exit.void);
@@ -340,7 +365,6 @@ export class FileLock extends Context.Service<
           const callerScope = yield* Scope.Scope;
           const flags =
             fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_APPEND;
-          const poll = options?.pollInterval ?? DEFAULT_POLL_INTERVAL;
 
           while (true) {
             const attemptScope = yield* Scope.make();
@@ -356,7 +380,7 @@ export class FileLock extends Context.Service<
                 if (!gotShared) return "busy" as const;
                 if (!(yield* checkStillNamed(fd, filePath))) return "retry" as const;
                 yield* options.prepare(fd);
-                yield* waitExclusive(fd, filePath, poll);
+                yield* retryExclusive(fd, filePath);
                 if (!(yield* checkStillNamed(fd, filePath))) return "retry" as const;
                 return fd;
               }
@@ -464,7 +488,7 @@ export class FileLock extends Context.Service<
             fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_EXCL,
             true,
           ).pipe(Scope.provide(attemptScope));
-          yield* waitExclusive(opened, stagedPath, DEFAULT_POLL_INTERVAL);
+          yield* retryExclusive(opened, stagedPath);
           yield* Effect.try({
             try: () => {
               if (bytes.byteLength > 0) {

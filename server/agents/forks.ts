@@ -4,7 +4,7 @@
  */
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import { FileLock } from "../platform/file-lock";
-import { type EventRecord } from "../records/events";
+import { type EventRecord, type PageLog, readPageLog } from "../records/events";
 import { noteObservation } from "../records/observations";
 import {
   type FoldedThread,
@@ -13,10 +13,6 @@ import {
   settle,
   spokenMessages,
 } from "../records/threads";
-import {
-  type PageTransactionHandle,
-  withPageTransaction,
-} from "../records/transaction";
 import { canonicalPath } from "../storage/files";
 import { pageKeyOfCanonical } from "../storage/state-home";
 import { Claims } from "./claims";
@@ -123,42 +119,42 @@ export const lineLook = Effect.fn("forks.look")(function* (
     Effect.orElseSucceed(() => pageDir),
   );
 
-  return yield* withPageTransaction(canonical, {}, (txn) =>
-    Effect.gen(function* () {
-      if (after === null) {
-        const lastSeq = txn.events[txn.events.length - 1]?.seq ?? 0;
-        return [[], lastSeq] as const;
+  return yield* Effect.gen(function* () {
+    const log = yield* readPageLog(canonical);
+    if (log === undefined) return [[], after ?? 0] as const;
+    if (after === null) {
+      const lastSeq = log.events[log.events.length - 1]?.seq ?? 0;
+      return [[], lastSeq] as const;
+    }
+    const holder = yield* claims.holder(log.pageDir);
+    if (holder === null || holder.claim.id !== sessionId) {
+      return [[], after] as const;
+    }
+    const { work } = yield* presence.readWork(log.pageDir, log.events);
+    const reports: Array<ForkInstruction> = [];
+    for (const [tid, thread] of work.durable.threads) {
+      if (thread.resolved !== null) continue;
+      const owed = unansweredUpdates(thread);
+      if (owed.length === 0) continue;
+      const newestSeq = owed[owed.length - 1]!.seq;
+      if (newestSeq <= after) continue;
+      const waiting = unlinedTurns(thread, newestSeq);
+      if (waiting.length > 0) {
+        reports.push(lineListed(canonical, tid, waiting));
       }
-      const holder = yield* claims.holder(txn.pageDir);
-      if (holder === null || holder.claim.id !== sessionId) {
-        return [[], after] as const;
-      }
-      const { work } = yield* presence.readWork(txn.pageDir, txn.events);
-      const reports: Array<ForkInstruction> = [];
-      for (const [tid, thread] of work.durable.threads) {
-        if (thread.resolved !== null) continue;
-        const owed = unansweredUpdates(thread);
-        if (owed.length === 0) continue;
-        const newestSeq = owed[owed.length - 1]!.seq;
-        if (newestSeq <= after) continue;
-        const waiting = unlinedTurns(thread, newestSeq);
-        if (waiting.length > 0) {
-          reports.push(lineListed(canonical, tid, waiting));
-        }
-      }
-      return [reports, after] as const;
-    }),
-  ).pipe(Effect.orElseSucceed(() => [[], after ?? 0] as const));
+    }
+    return [reports, after] as const;
+  }).pipe(Effect.orElseSucceed(() => [[], after ?? 0] as const));
 });
 
 const awaitsLine = (
-  txn: PageTransactionHandle,
+  log: PageLog,
   basis: LineRoundBasis,
 ): Effect.Effect<boolean, never, Presence> =>
   Effect.gen(function* () {
     const presence = yield* Presence;
     const reading = yield* presence
-      .readWork(txn.pageDir, txn.events)
+      .readWork(log.pageDir, log.events)
       .pipe(Effect.orElseSucceed(() => undefined));
     const thread = reading?.work.durable.threads.get(basis.thread);
     if (thread === undefined) return false;
@@ -234,26 +230,26 @@ export const lineAsk = Effect.fn("forks.ask")(function* (
   const presence = yield* Presence;
   const delivery = yield* Delivery;
 
-  const snapshot = yield* withPageTransaction(basis.page, {}, (txn) =>
-    Effect.gen(function* () {
-      const holder = yield* claims.holder(txn.pageDir);
-      if (holder === null || holder.claim.id !== sessionId) return undefined;
-      const awaits = yield* awaitsLine(txn, basis);
-      const reading = yield* presence.readWork(txn.pageDir, txn.events);
-      if (reading.work.replyOwed(basis.thread) === null) return undefined;
-      const byId = new Map(txn.events.map((e) => [e.id, e]));
-      const events = basis.inputs
-        .map((id) => byId.get(id))
-        .filter((e): e is EventRecord => e !== undefined);
-      if (events.length === 0) return undefined;
-      const data = yield* delivery.batchData(txn.pageDir, txn, events, {
-        reading,
-        whole: true,
-      });
-      const summary = yield* summaryDue(txn, basis);
-      return { awaits, data, summary };
-    }),
-  ).pipe(Effect.orElseSucceed(() => undefined));
+  const snapshot = yield* Effect.gen(function* () {
+    const log = yield* readPageLog(basis.page);
+    if (log === undefined) return undefined;
+    const holder = yield* claims.holder(log.pageDir);
+    if (holder === null || holder.claim.id !== sessionId) return undefined;
+    const awaits = yield* awaitsLine(log, basis);
+    const reading = yield* presence.readWork(log.pageDir, log.events);
+    if (reading.work.replyOwed(basis.thread) === null) return undefined;
+    const byId = new Map(log.events.map((e) => [e.id, e]));
+    const events = basis.inputs
+      .map((id) => byId.get(id))
+      .filter((e): e is EventRecord => e !== undefined);
+    if (events.length === 0) return undefined;
+    const data = yield* delivery.batchData(log.pageDir, log, events, {
+      reading,
+      whole: true,
+    });
+    const summary = yield* summaryDue(log, basis);
+    return { awaits, data, summary };
+  }).pipe(Effect.orElseSucceed(() => undefined));
 
   if (snapshot === undefined || (!snapshot.awaits && snapshot.summary === null)) {
     return [];

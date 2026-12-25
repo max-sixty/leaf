@@ -38,6 +38,7 @@ import {
   UNNAMED_AGENT,
   acknowledged,
   readEvents,
+  readPageLog,
   unacknowledged,
 } from "../records/events";
 import type { LoadedRevision, RevisionCache } from "../source/revisions";
@@ -408,6 +409,11 @@ export interface PresenceService {
     readonly [PagePresence, Turn],
     RecordCorruptError | PlatformError.PlatformError
   >;
+  /**
+   * Works a page out before a transaction that reads its work, which then finds it
+   * done unless the log moved meanwhile, so a person's send doesn't wait for it.
+   */
+  readonly readAhead: (pageDir: string) => Effect.Effect<void>;
   readonly readWork: (
     pageDir: string,
     events: ReadonlyArray<EventRecord>,
@@ -623,6 +629,14 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         return yield* withFsPath(readPageWork(pageDir, events, present, options));
       });
 
+      const readAhead = Effect.fn("Presence.readAhead")(
+        function* (pageDir: string) {
+          const log = yield* withFsPath(readPageLog(pageDir));
+          if (log !== undefined) yield* readWork(log.pageDir, log.events);
+        },
+        (reading) => Effect.ignore(reading),
+      );
+
       const sessionTurnRunning = Effect.fn("Presence.sessionTurnRunning")(function* (
         sessionId: string,
       ): Effect.fn.Return<
@@ -809,6 +823,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         liveFacts,
         presence,
         claimantReading,
+        readAhead,
         readWork,
         sessionTurnRunning,
         presenceReading,

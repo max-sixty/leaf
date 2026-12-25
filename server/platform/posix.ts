@@ -1,16 +1,11 @@
 /**
  * Thin `bun:ffi` bindings for POSIX operations Bun does not expose natively:
- * `flock(2)` on macOS/Linux (capturing thread-local `errno` immediately at the
- * FFI boundary) and Darwin `libproc`/`sysctl` for process inspection.
+ * `flock(2)` on macOS/Linux (`flock.ts`) and Darwin `libproc`/`sysctl` for
+ * process inspection.
  */
 import { dlopen, FFIType, type Pointer, ptr, read } from "bun:ffi";
 import { Context, Effect, Layer, Schema } from "effect";
-import * as os from "node:os";
-
-export const LOCK_SH = 1;
-export const LOCK_EX = 2;
-export const LOCK_NB = 4;
-export const LOCK_UN = 8;
+import { type FlockCalls, openFlock } from "./flock";
 
 export const PROC_PIDTBSDINFO = 3;
 export const PROC_BSDINFO_SIZE = 136;
@@ -50,27 +45,10 @@ interface DarwinProcessPrimitives {
   ) => { readonly rc: number; readonly errno: number };
 }
 
-export interface PosixService {
+export interface PosixService extends FlockCalls {
   readonly platform: "darwin" | "linux";
-  /** Returns 0 on success or positive errno captured immediately after `flock(2)`. */
-  readonly flock: (fd: number, operation: number) => number;
   readonly darwin?: DarwinProcessPrimitives | undefined;
 }
-
-const makeFlock = (
-  rawFlock: (fd: number, operation: number) => number,
-  readErrno: () => number,
-) => {
-  const eintr = os.constants.errno.EINTR;
-  return (fd: number, operation: number): number => {
-    while (true) {
-      if (rawFlock(fd, operation) === 0) return 0;
-      const err = readErrno();
-      if (err === eintr) continue;
-      return err;
-    }
-  };
-};
 
 export class Posix extends Context.Service<Posix, PosixService>()(
   "leaf/server/platform/Posix",
@@ -91,7 +69,6 @@ export class Posix extends Context.Service<Posix, PosixService>()(
 
       if (platform === "darwin") {
         const lib = dlopen("libSystem.B.dylib", {
-          flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
           __error: { args: [], returns: FFIType.ptr },
           proc_pidinfo: {
             args: [FFIType.i32, FFIType.i32, FFIType.u64, FFIType.ptr, FFIType.i32],
@@ -120,7 +97,7 @@ export class Posix extends Context.Service<Posix, PosixService>()(
         return Effect.succeed(
           Posix.of({
             platform: "darwin",
-            flock: makeFlock(lib.symbols.flock, readErrno),
+            ...openFlock(platform),
             darwin: {
               procPidInfo: (pid, flavor, arg, buffer) =>
                 lib.symbols.proc_pidinfo(
@@ -148,20 +125,7 @@ export class Posix extends Context.Service<Posix, PosixService>()(
         );
       }
 
-      const lib = dlopen("libc.so.6", {
-        flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
-        __errno_location: { args: [], returns: FFIType.ptr },
-      });
-      const readErrno = (): number => {
-        const location = lib.symbols.__errno_location() as Pointer | null;
-        return location === null ? 0 : read.i32(location, 0);
-      };
-      return Effect.succeed(
-        Posix.of({
-          platform: "linux",
-          flock: makeFlock(lib.symbols.flock, readErrno),
-        }),
-      );
+      return Effect.succeed(Posix.of({ platform, ...openFlock(platform) }));
     }),
   ).pipe(Layer.orDie);
 }

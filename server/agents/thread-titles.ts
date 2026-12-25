@@ -233,6 +233,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
       const titleRequest: ThreadTitlesService["titleRequest"] = Effect.fn(
         "ThreadTitles.titleRequest",
       )(function* (pageDir, messageId) {
+        yield* presence.readAhead(pageDir);
         return yield* withFsPathLock(
           withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
@@ -262,6 +263,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
       const writeTitle: ThreadTitlesService["writeTitle"] = Effect.fn(
         "ThreadTitles.writeTitle",
       )(function* (pageDir, threadId, title, sessionId) {
+        yield* presence.readAhead(pageDir);
         return yield* withFsPathLock(
           withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {

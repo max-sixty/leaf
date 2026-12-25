@@ -593,6 +593,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         "Wake.wakePendingPage",
       )(function* (pageDir, options) {
         const onlyInterrupted = options?.onlyInterrupted ?? false;
+        yield* presence.readAhead(pageDir);
         return yield* withFsPathLock(
           withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {

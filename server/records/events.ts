@@ -23,7 +23,7 @@ import {
   preadFdRange,
   readFdAll,
 } from "../platform/fs-ops";
-import { EVENTS_FILE } from "../storage/files";
+import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import type {
   Event as ContractEvent,
   EventMap,
@@ -540,6 +540,30 @@ export const readEvents = Effect.fn("events.readEvents")(function* (
 > {
   const cached = yield* readCachedLog(pageDir);
   return cached !== undefined ? [...cached.events] : [];
+});
+
+export interface PageLog {
+  readonly pageDir: string;
+  readonly events: ReadonlyArray<EventRecord>;
+  readonly cursor: number;
+}
+
+/**
+ * A page's log for a reading that writes nothing, or `undefined` once the page is
+ * gone. It takes no lock, so a person's send never waits for it.
+ */
+export const readPageLog = Effect.fn("events.readPageLog")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  PageLog | undefined,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const resolved = yield* canonicalPath(pageDir);
+  const cached = yield* readCachedLog(resolved);
+  if (cached === undefined) return undefined;
+  const { events } = cached;
+  return { pageDir: resolved, events, cursor: acknowledged(events) };
 });
 
 /**

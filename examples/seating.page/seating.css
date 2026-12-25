@@ -755,7 +755,7 @@ lf-seating .side {
   --lf-holds-height: 1;
   scrollbar-width: thin;
   padding: 0 6px 60px 2px;
-  mask-image: linear-gradient(#000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 14px), transparent);
 }
 lf-seating h2 {
   font: 400 19px/1.2 var(--lf-serif);
@@ -766,7 +766,7 @@ lf-seating h3 {
   margin: 0 0 4px;
 }
 lf-seating .side section {
-  margin: 0 0 24px;
+  margin: 0 0 12px;
 }
 lf-seating .side ul {
   list-style: none;
@@ -775,7 +775,7 @@ lf-seating .side ul {
 }
 lf-seating .wrong li button {
   width: 100%;
-  padding: 7px 0;
+  padding: 4px 0;
   display: grid;
   justify-items: start;
   justify-content: start;
@@ -795,7 +795,7 @@ lf-seating .wrong details {
 }
 lf-seating summary {
   cursor: pointer;
-  padding: 6px 0;
+  padding: 4px 0;
   color: var(--soft);
 }
 lf-seating .wrong details b {
@@ -1234,6 +1234,7 @@ lf-seating .place-card {
 lf-seating .place-card .who {
   display: block;
   font: 400 20px/1.15 var(--lf-serif);
+  font-variant-ligatures: none;
 }
 lf-seating .place-card .at {
   color: var(--soft);
@@ -1268,6 +1269,7 @@ lf-seating .columns li {
 lf-seating .paper.letters {
   grid-template-columns: repeat(auto-fit, minmax(330px, 440px));
   gap: 24px;
+  align-items: start;
 }
 lf-seating .letter {
   padding: 24px;
@@ -1393,6 +1395,7 @@ lf-seating.narrow {
   }
   lf-seating .paper {
     display: block;
+    padding-bottom: 96px;
   }
   lf-seating .beside {
     padding-top: 20px;
@@ -1567,8 +1570,8 @@ lf-seating .waits {
 }
 .room .talked {
   fill: var(--sheet);
-  stroke: var(--lf-ink);
-  stroke-width: 1.2;
+  stroke: var(--lf-accent);
+  stroke-width: 1.4;
   stroke-linejoin: round;
 }
 .room .swatch {
@@ -1823,22 +1826,160 @@ lf-seating .side h2 {
     order: 2;
     margin: 16px 0 14px;
   }
-  lf-seating:not(.looking) .near-box {
+  lf-seating:not(.looking) .side .exchanges {
     order: 3;
+    margin: 10px 0 14px;
   }
-  lf-seating:not(.looking) .did {
+  lf-seating:not(.looking) .near-box {
     order: 4;
   }
-  lf-seating:not(.looking) .side section:not(.wrong) {
+  lf-seating:not(.looking) .did {
     order: 5;
+  }
+  lf-seating:not(.looking) .side section:not(.wrong):not(.exchanges) {
+    order: 6;
     margin-top: 18px;
   }
   lf-seating:not(.looking) .side .talk {
-    order: 6;
+    order: 7;
     margin-bottom: 90px;
   }
 }
 
 lf-seating .side:focus {
   outline: none;
+}
+
+/* ---- Agent moves and open exchanges ---- */
+.room .moved-arc path {
+  fill: none;
+  stroke: var(--lf-accent);
+  stroke-width: 1.6;
+  stroke-dasharray: 4 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.72;
+}
+.room .moved-arc .moved-label {
+  font: 700 11.5px/1 var(--lf-sans);
+  fill: var(--lf-accent);
+  stroke: var(--wood);
+  stroke-width: 3.5px;
+  paint-order: stroke;
+  opacity: 0.9;
+}
+.room .moved-arc.on path {
+  stroke: var(--lf-ink);
+  stroke-width: 2.6;
+  stroke-dasharray: none;
+  opacity: 1;
+}
+.room .moved-arc.on .moved-label {
+  fill: var(--lf-ink);
+  opacity: 1;
+}
+.room .guest.moving .ring {
+  stroke: var(--lf-accent);
+  stroke-width: 2;
+}
+.room .guest.moving .name {
+  font-weight: 700;
+}
+lf-seating .exchanges li {
+  border-top: 1px solid var(--faint);
+}
+lf-seating .exchange-row {
+  width: 100%;
+  padding: 6px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  justify-items: start;
+  justify-content: start;
+  text-align: start;
+  border-radius: 0;
+}
+lf-seating .exchange-top,
+lf-seating .exchange-head {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+lf-seating .exchange-head {
+  padding: 6px 0 4px;
+}
+lf-seating .exchange-top .route,
+lf-seating .exchange-head .route {
+  color: var(--soft);
+  font-size: 14px;
+  white-space: nowrap;
+}
+lf-seating .exchange-row .asked {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--lf-ink);
+  font-size: 14px;
+  line-height: 1.3;
+}
+lf-seating .exchange-row .answered {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--soft);
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+lf-seating .exchange-row .answered .who-agent {
+  color: var(--lf-accent);
+  font-weight: 700;
+}
+lf-seating .exchange.open-card .thread-cards {
+  margin: 0 0 6px;
+}
+lf-seating .card > .thread-cards:empty,
+lf-seating .letter > .thread-cards:empty,
+lf-seating .beside > .thread-cards:empty {
+  display: none;
+}
+lf-seating .kitchen p .grave {
+  color: var(--wrong);
+}
+lf-seating .guess-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+lf-seating .guess-row .quiet {
+  color: var(--soft);
+  font-size: 14.5px;
+}
+lf-seating .letter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+lf-seating .letter-plate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  color: var(--soft);
+}
+lf-seating .draft-why {
+  color: var(--soft);
+  font-size: 14px;
+}
+@media (hover: hover) {
+  lf-seating .exchange-row:hover b,
+  lf-seating .exchange-head:hover b {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
 }

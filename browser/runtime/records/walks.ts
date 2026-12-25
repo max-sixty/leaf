@@ -53,6 +53,7 @@ import { answers, type Step } from "../dom/keyboard/bindings.js";
 import { selectionAtom, userCaret } from "../dom/native-selection.js";
 import { scrollChoices } from "../dom/scrolling.js";
 import { onUserInput } from "../dom/user-inputs.js";
+import { selectedPanel } from "../lib/controls.js";
 import { registered } from "../lib/effect-helpers.js";
 import { inlineText, type Inline } from "../lib/inline.js";
 import {
@@ -150,8 +151,7 @@ function* locations(get: AtomRead): Generator<
 function currentLocationOrigin(get: AtomRead = readAtom): WalkOrigin | null {
   for (const { node, place, thread } of locations(get)) {
     if (!place?.isConnected && !closestAcross(node, PLACELESS)) continue;
-    const tab = place?.closest('[role="tab"][aria-selected="true"]');
-    const panel = tab?.ariaControlsElements?.[0];
+    const panel = selectedPanel(place);
     return panel
       ? { node, place: panel, kind: "enter" }
       : { node, place, kind: "current-location", thread };

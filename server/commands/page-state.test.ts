@@ -568,4 +568,68 @@ describe("commands/page-state — behavioral contract & CLI", () => {
       ).pipe(Effect.provide(BunServices.layer)),
     );
   });
+
+  it("reads a reaction as a message in whole-page and thread state", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { pageDir, stateHome } = yield* makeScopedPage(
+            '<!doctype html><html><head><title>React</title></head><body><section id="plan"><p>Ship dark.</p></section></body></html>',
+            { packages: ["default"] },
+          );
+          const layer = makeCmdLayer(stateHome);
+          yield* cmdPageState(pageDir).pipe(Effect.provide(layer));
+
+          const { bare, answered, reply } = yield* withPageTransaction(
+            pageDir,
+            {},
+            (tx) =>
+              Effect.gen(function* () {
+                const { record: bare } = yield* tx.appendAdmitted({
+                  kind: "comment",
+                  author: "user",
+                  revision: 1,
+                  emoji: "✂️",
+                  anchor: { element: "plan", quote: "Ship dark" },
+                });
+                const { record: answered } = yield* tx.appendAdmitted({
+                  kind: "comment",
+                  author: "user",
+                  revision: 1,
+                  emoji: "❌",
+                });
+                const { record: reply } = yield* tx.appendAdmitted({
+                  kind: "reply",
+                  author: "agent",
+                  agent: "Claude",
+                  parent: answered.id,
+                  revision: 1,
+                  text: "Which part?",
+                });
+                return { bare, answered, reply };
+              }),
+          ).pipe(Effect.provide(layer));
+
+          const whole = (yield* cmdPageState(pageDir).pipe(
+            Effect.provide(layer),
+          )) as WholePageState;
+          expect(whole.threads.map((t) => t.id)).toEqual([bare.id, answered.id]);
+
+          const threadState = (yield* cmdPageState(pageDir, answered.id).pipe(
+            Effect.provide(layer),
+          )) as ThreadPageState;
+          expect(
+            threadState.content.map((m) => [
+              m["message"],
+              m["emoji"] ?? null,
+              m["text"] ?? null,
+            ]),
+          ).toEqual([
+            [answered.id, "❌", null],
+            [reply.id, null, "Which part?"],
+          ]);
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
 });

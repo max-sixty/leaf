@@ -19,7 +19,6 @@ from interact_support import (
     stamp_version,
 )
 from leaf_support import read_events, run_leaf
-from model.test_interact_product import PAGE_FIXTURES
 
 import leaf.pages.validation.command as checking_command
 from leaf.log.events import logged_fragment
@@ -63,6 +62,12 @@ def test_a_settled_group_keeps_an_id_but_an_unreferenced_group_may_leave(page_di
 
     (page_dir / "index.html").write_text(PAGE)
     assert checking_command.cmd_check(page_dir)["status"] == 0
+
+
+PAGE_FIXTURES = (
+    *authored_sources(),
+    *sorted((ROOT / "notes").glob("**/*.html")),
+)
 
 
 # One case per fixture, named by its path since notes each keep a `playground.html`, so

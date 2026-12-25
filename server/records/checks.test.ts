@@ -2,12 +2,22 @@ import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import { describe, expect, it } from "vitest";
 import { parseSourceDocument } from "../source/html";
-import { readPageCandidate } from "../source/layer";
-import { createSourceReading } from "../source/reading";
+import {
+  composePageFromSnapshots,
+  readLayerPackages,
+  readPageCandidate,
+} from "../source/layer";
+import { createSourceReading, questionSources } from "../source/reading";
 import { type ComposedRegistry, KERNEL_PROTOCOL } from "../source/registry";
 import { RevisionCache } from "../source/revisions";
+import { pluginRoot } from "../storage/files";
 import type { EventRecord } from "./events";
-import { messageScriptBodies, splitPreformatted } from "./markup-checks";
+import {
+  markupFindings,
+  messageScriptBodies,
+  questionErrors,
+  splitPreformatted,
+} from "./markup-checks";
 import {
   authoredDocumentChecks,
   checkSource,
@@ -305,6 +315,222 @@ describe("records/markup-checks & records/source-checks", () => {
           new Set(),
         ).filter((f) => f.refuses);
         expect(cleanErrs).toEqual([]);
+      }),
+    );
+  });
+
+  it("requires an id on lf-options and admits interactive widgets inside lf-sample", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const pageDir = yield* makeTempPage(
+          "<!doctype html><html><head><title>T</title></head><body><p>Hi</p></body></html>",
+        );
+        const registry = (yield* readPageCandidate(pageDir))!.registry;
+
+        const missingId = markupFindings(
+          parseSourceDocument(
+            '<lf-options><lf-option id="o1" label="A"><strong>A</strong></lf-option></lf-options>',
+          ),
+          registry,
+        );
+        expect(
+          missingId.some(
+            (f) =>
+              f.code === "attribute-schema" &&
+              f.at === "<lf-options>" &&
+              f.values["keyword"] === "required",
+          ),
+        ).toBe(true);
+
+        const quotedInteractive = markupFindings(
+          parseSourceDocument(
+            '<lf-sample id="sp" label="a decision">' +
+              '<lf-options id="g"><lf-option id="o1" label="A"><strong>A</strong></lf-option></lf-options>' +
+              '<lf-board id="b"><lf-column id="c" label="To do">' +
+              '<lf-card id="k" label="Card"><strong>Card</strong></lf-card></lf-column></lf-board>' +
+              "</lf-sample>",
+          ),
+          registry,
+        );
+        expect(quotedInteractive).toEqual([]);
+      }),
+    );
+  });
+
+  it("requires every asking widget on a page to stand in a named lf-group, except settled/sample/suggestion/message widgets", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const pageDir = yield* makeTempPage(
+          "<!doctype html><html><head><title>Q</title></head><body><p>Hi</p></body></html>",
+        );
+        const registry = (yield* readPageCandidate(pageDir))!.registry;
+
+        const first =
+          '<lf-options id="g-one">' +
+          '<lf-option id="o-one" label="One"><strong>One</strong></lf-option>' +
+          "</lf-options>";
+        const second = first.replaceAll("one", "two").replaceAll("One", "Two");
+
+        const refused = (body: string) =>
+          questionErrors(parseSourceDocument(`<main>${body}</main>`), registry).map(
+            (f) => [f.code, f.at] as const,
+          );
+        const prompts = (body: string) =>
+          questionSources(parseSourceDocument(`<main>${body}</main>`), registry)
+            .prompts;
+
+        const group = (inner: string) =>
+          `<lf-group id="d" label="Choose">${inner}</lf-group>`;
+
+        for (const named of [
+          group(`<p>Context.</p>${first}`),
+          group(`<div><p>Context.</p>${first}</div>`),
+          `<lf-group id="d"><h2>Choose</h2><p>Context.</p>${first}</lf-group>`,
+          `<lf-group id="d"><hgroup><p>Step 1</p><h2>Choose</h2></hgroup>${first}</lf-group>`,
+          `<lf-group id="d" label="Choose"><h2>Longer heading</h2>${first}</lf-group>`,
+        ]) {
+          expect(refused(named), named).toEqual([]);
+          expect(prompts(named).get("g-one"), named).toEqual({
+            text: "Choose",
+            target: "d",
+          });
+        }
+
+        const shared = group(`${first}${second}`);
+        expect(prompts(shared).get("g-two")).toEqual(prompts(shared).get("g-one"));
+
+        const nested = group(
+          `<lf-group id="part" label="First part">${first}</lf-group>`,
+        );
+        expect(prompts(nested).get("g-one")).toEqual({
+          text: "First part",
+          target: "part",
+        });
+
+        for (const ungrouped of [
+          first,
+          `<section id="d"><h2>Choose</h2>${first}</section>`,
+          `<section id="d" role="group" aria-label="Choose">${first}</section>`,
+          `<fieldset id="d"><legend>Choose</legend>${first}</fieldset>`,
+        ]) {
+          expect(refused(ungrouped), ungrouped).toEqual([
+            ["unnamed-question", "<lf-options id=g-one>"],
+          ]);
+        }
+        expect(prompts(first).get("g-one")).toEqual({ text: "", target: "g-one" });
+
+        const [directFinding] = questionErrors(
+          parseSourceDocument(`<main>${first}</main>`),
+          registry,
+        );
+        expect(directFinding).toBeDefined();
+        expect(directFinding!.refuses).toBe(true);
+        expect(directFinding!.text).toContain('<lf-group id="…">');
+
+        for (const unnamed of [
+          `<lf-group id="d" label=" ">${first}</lf-group>`,
+          `<lf-group id="d"><p>Context.</p><h2>Later</h2>${first}</lf-group>`,
+        ]) {
+          const [finding] = questionErrors(
+            parseSourceDocument(`<main>${unnamed}</main>`),
+            registry,
+          );
+          expect(finding).toBeDefined();
+          expect([finding!.code, finding!.values["group"]]).toEqual([
+            "unnamed-question",
+            "<lf-group id=d>",
+          ]);
+          expect(prompts(unnamed).get("g-one")).toEqual({ text: "", target: "d" });
+        }
+
+        // A widget declaring its own label passes `questionErrors`.
+        const optionsDecl = registry["lf-options"] as Record<string, unknown>;
+        const optionsAttrs = optionsDecl["attributes"] as Record<string, unknown>;
+        const labelled: ComposedRegistry = {
+          ...registry,
+          "lf-options": {
+            ...optionsDecl,
+            attributes: {
+              ...optionsAttrs,
+              properties: {
+                ...(optionsAttrs["properties"] as Record<string, unknown>),
+                label: { type: "string" },
+              },
+            },
+          },
+        };
+        const selfNamed = first.replace('id="g-one"', 'id="g-one" label="Which one?"');
+        expect(
+          questionErrors(parseSourceDocument(`<main>${selfNamed}</main>`), labelled),
+        ).toEqual([]);
+
+        // Settled widgets, samples (normal or interactive), inline suggestions, and message markup need no group.
+        expect(refused(first.replace('id="g-one"', 'id="g-one" settled'))).toEqual([]);
+        for (const mode of ["", " interactive"]) {
+          expect(
+            refused(`<lf-sample id="s" label="a question"${mode}>${first}</lf-sample>`),
+          ).toEqual([]);
+        }
+        const suggestion =
+          '<lf-suggestion id="s"><lf-old>daily</lf-old><lf-new>weekly</lf-new></lf-suggestion>';
+        expect(refused(`<p>Refill ${suggestion}.</p>`)).toEqual([]);
+        expect(markupFindings(parseSourceDocument(first), registry)).toEqual([]);
+      }),
+    );
+  });
+
+  it("allows standard global HTML attributes on widgets while refusing data-lf-, hidden, inert, and non-global attributes", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const root = yield* pluginRoot();
+        const packageNames = JSON.parse(
+          yield* fs.readFileString(pathService.join(root, "examples", "layer.json")),
+        ) as ReadonlyArray<string>;
+        const snapshots = yield* readLayerPackages({ packages: packageNames }, root);
+        const { registry } = yield* composePageFromSnapshots({
+          packages: snapshots,
+          packageNames,
+          pageRegistryPath: pathService.join(root, "examples", "page", "registry.json"),
+          pageWidgets: [],
+          layerPath: pathService.join(root, "examples", "layer.json"),
+        });
+
+        const refused = (attributes: string) =>
+          markupFindings(
+            parseSourceDocument(
+              '<lf-group id="kind-ask" label="Choose a route"><h2 id="kind-ask-h">Choose a route</h2>' +
+                '<lf-options id="kind-options">' +
+                `<lf-option id="route" ${attributes}>Page</lf-option>` +
+                '<lf-option id="other">Ticket</lf-option>' +
+                "</lf-options></lf-group>",
+            ),
+            registry,
+          )
+            .filter((e) => e.code === "attribute-schema")
+            .map((e) => [e.code, e.values["keyword"], e.values["path"]] as const);
+
+        expect(refused('value="5xx-pages"')).toEqual([]);
+        expect(refused('class="route"')).toEqual([]);
+        expect(refused('style="grid-column: 2"')).toEqual([]);
+        expect(
+          refused(
+            'title="Route" lang="en" dir="ltr" aria-describedby="route-note"' +
+              ' data-group="routing" data-test_id="r.1"',
+          ),
+        ).toEqual([]);
+        expect(
+          refused(
+            'role="radio" tabindex="0" translate="no" spellcheck="false" accesskey="r"' +
+              ' itemprop="route" slot="pick" onclick="pick()"',
+          ),
+        ).toEqual([]);
+        for (const bad of ['data-lf-said="x"', "hidden", "inert", 'colspan="2"']) {
+          expect(refused(bad), bad).toEqual([
+            ["attribute-schema", "additionalProperties", []],
+          ]);
+        }
       }),
     );
   });

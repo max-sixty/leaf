@@ -219,7 +219,7 @@ export const checkedText = Effect.fn("sourceChecks.checkedText")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const allowEmpty = options.allowEmpty === true;
-  if (text === undefined || (!allowEmpty && text.trim() === "")) {
+  if (text === undefined || (!allowEmpty && text.length === 0)) {
     const hint = allowEmpty ? "; pass --text '' to fold without summary prose" : "";
     return yield* new RefusedError({ reason: `empty text (${NO_BODY}${hint})` });
   }

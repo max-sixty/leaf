@@ -1625,4 +1625,46 @@ describe("an undo of an action the agent wasn't told of", () => {
         Effect.runPromise,
       ),
   );
+
+  test("thread_title requires an existing thread and single-line non-blank agent prose", () => {
+    const view = makeView();
+    const rootRes = admit(view, [], {
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "Where should we meet?",
+    });
+    expect(Result.isSuccess(rootRes)).toBe(true);
+    if (Result.isFailure(rootRes)) return;
+    const log: ReadonlyArray<EventRecord> = [rootRes.success];
+
+    const validCommand = {
+      kind: "thread_title",
+      author: "agent",
+      agent: "Codex",
+      session: "title-test",
+      thread: rootRes.success.id,
+      title: "Meeting venue",
+    };
+    for (const invalid of [
+      { title: "" },
+      { title: "   " },
+      { title: "Two\nlines" },
+      { title: "Trailing newline\n" },
+      { title: "Two\rlines" },
+      { thread: "missing-thread" },
+      { author: "user" },
+    ]) {
+      expect(Result.isFailure(admit(view, log, { ...validCommand, ...invalid }))).toBe(
+        true,
+      );
+    }
+
+    const ok = admit(view, log, validCommand);
+    expect(Result.isSuccess(ok)).toBe(true);
+    if (Result.isSuccess(ok)) {
+      expect(ok.success.kind).toBe("thread_title");
+      expect(ok.success.title).toBe("Meeting venue");
+    }
+  });
 });

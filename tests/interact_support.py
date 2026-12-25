@@ -755,10 +755,6 @@ PAGE = f"""<!doctype html>
 </body>
 </html>
 """
-# PAGE's Plan section stands in a named group, so a widget a test writes there asks a
-# question (`question_sources.widget_groups`); a test opening the section matches
-# this.
-PLAN_OPENING = '<section id="plan">'
 # A test about a data widget's body, its visual parts, or the section one supplies
 # starts from FLOW_PAGE, which closes the Plan section with a diagram.
 FLOW_PAGE = PAGE.replace(

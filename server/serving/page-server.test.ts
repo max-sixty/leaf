@@ -34,6 +34,7 @@ import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { readReader } from "../records/reader";
+import { loggedFragment } from "../records/threads";
 import { Inference, InferenceError } from "../agents/inference/index";
 import { withPageTransaction } from "../records/transaction";
 import { writeData } from "../source/data";
@@ -2409,6 +2410,22 @@ describe("what a live page's server answers", () => {
 
         yield* fs.writeFileString(eventsPath, validEvents);
         expect((yield* ask("/api/state")).status).toBe(200);
+      }),
+    ));
+
+  it("keeps HTML typed by the user via /api/event as plain words with no logged fragment", () =>
+    onLivePage(({ pageDir, post }) =>
+      Effect.gen(function* () {
+        const res = yield* post("/api/event", {
+          kind: "comment",
+          revision: 1,
+          text: 'hi\n\n<lf-diagram id="q">\n<pre>graph LR\n  A --> B</pre></lf-diagram>',
+        });
+        expect(res.status).toBe(200);
+        const events = yield* readEvents(pageDir);
+        const message = events.at(-1)!;
+        expect(message.author).toBe("user");
+        expect(loggedFragment(message)).toBeNull();
       }),
     ));
 });

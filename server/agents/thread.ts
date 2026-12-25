@@ -26,7 +26,7 @@ import {
 } from "../records/activation";
 import type { WorkState } from "../records/activity";
 import type { EventRecord } from "../records/events";
-import type { EventRefusedError } from "../records/findings";
+import { type EventRefusedError, elementAt } from "../records/findings";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkedText } from "../records/source-checks";
 import { answerRef } from "../records/tasks-workflows";
@@ -303,7 +303,7 @@ const answeredWidgetsAdvice = (
   const out: Array<StructuredFinding> = [];
   for (const [widget, ids] of rests) {
     const rec = drawn.byId.get(widget);
-    const at = rec !== undefined ? `<${rec.tag} id="${widget}">` : `#${widget}`;
+    const at = rec !== undefined ? elementAt(rec.tag, widget) : `#${widget}`;
     const allKept = [...ids].every((id) => rewritten.ids.has(id));
     out.push(agentFindings.editAnsweredWidget(at, message, allKept));
   }

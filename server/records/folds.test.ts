@@ -64,7 +64,7 @@ import {
   workLists,
   workState,
 } from "./activity";
-import { admitEvents, createMemoryPageView } from "./admission";
+import { admitEvent, admitEvents, createMemoryPageView } from "./admission";
 import {
   type EventMap,
   type EventRecord,
@@ -72,6 +72,7 @@ import {
   agentName,
   toEventRecord,
 } from "./events";
+import { personWords } from "./findings";
 import {
   actionSummary,
   anchorContext,
@@ -128,6 +129,7 @@ import {
   threadNames,
   threadOutlet,
   threadStructure,
+  unansweredUpdates,
 } from "./threads";
 
 const NOW = "2026-12-24T12:00:00.000+00:00";
@@ -1516,5 +1518,96 @@ describe("questions a thread holds", () => {
   ])("a thread on $at holds the question: $holds", ({ at: _, holds, ...anchor }) => {
     expect(heldBy([choice], within)(anchor)).toEqual(holds ? [choice] : []);
     expect(discussedBy([choice], within)(anchor)).toEqual([choice]);
+  });
+});
+
+describe("user rewrites and base concurrency", () => {
+  test("a rewrite lands only on the words it was written over, and undoing restores prior words and base", () => {
+    const view = createMemoryPageView({
+      document: parseSourceDocument("<main><p>Plan</p></main>"),
+      registry: BOARD_AND_DRAFT_REG,
+    });
+    const log: Array<EventRecord> = [];
+    const append = (event: Record<string, unknown>): EventRecord => {
+      const res = admitEvent(view, log, event, { now: NOW });
+      if (Result.isFailure(res)) {
+        throw new Error(`Unexpected refusal: ${res.failure.message}`);
+      }
+      log.push(res.success);
+      return res.success;
+    };
+    const expectFail = (event: Record<string, unknown>) => {
+      const res = admitEvent(view, log, event, { now: NOW });
+      expect(Result.isFailure(res)).toBe(true);
+      if (Result.isSuccess(res)) throw new Error("Expected failure");
+      return res.failure;
+    };
+
+    const said = append({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "North.",
+    });
+    const rewriteCmd = (text: string, base: string) => ({
+      kind: "edit",
+      author: "user",
+      message: said.id,
+      text,
+      base,
+    });
+
+    const south = append(rewriteCmd("South.", said.id));
+    const stale = expectFail(rewriteCmd("East.", said.id));
+    expect(stale.finding.code).toBe("stale-edit");
+    expect(personWords(stale.finding)).toBe(
+      "The message changed while I edited it; edit it again",
+    );
+
+    const west = append(rewriteCmd("West.", south.id));
+    const unchanged = expectFail(rewriteCmd("West.", west.id));
+    expect(unchanged.finding.code).toBe("unchanged-edit");
+
+    let thread = buildThreads(log, new Map()).get(said.id)!;
+    expect(thread.msgs.map((m) => m.text)).toEqual(["West."]);
+    expect(thread.msgs[0]?.edited?.was).toBe("South.");
+
+    append({ kind: "undo", author: "user", undoes: west.id });
+    thread = buildThreads(log, new Map()).get(said.id)!;
+    expect(thread.msgs.map((m) => m.text)).toEqual(["South."]);
+    expect(thread.msgs[0]?.edited).toEqual({
+      id: south.id,
+      seq: south.seq,
+      ts: south.ts,
+      was: "North.",
+    });
+
+    const staleAfterUndo = expectFail(rewriteCmd("East.", west.id));
+    expect(staleAfterUndo.finding.code).toBe("stale-edit");
+
+    const answer = (turn: EventRecord, text: string) =>
+      append({
+        kind: "reply",
+        author: "agent",
+        agent: "Codex",
+        parent: said.id,
+        responds: turn.id,
+        text,
+      });
+
+    // Answered either way, undoing an answered rewrite leaves nothing owed and still alerts the agent.
+    answer(south, "Heading south.");
+    const east = append(rewriteCmd("East.", south.id));
+    answer(east, "Heading east.");
+    const tookBack = append({ kind: "undo", author: "user", undoes: east.id });
+    expect(tookBack.attention).toBe(true);
+
+    thread = buildThreads(log, new Map()).get(said.id)!;
+    expect(thread.msgs.map((m) => m.text)).toEqual([
+      "South.",
+      "Heading south.",
+      "Heading east.",
+    ]);
+    expect(unansweredUpdates(thread)).toEqual([]);
   });
 });

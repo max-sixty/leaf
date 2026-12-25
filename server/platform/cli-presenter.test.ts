@@ -1,6 +1,8 @@
+import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
   ConfigProvider,
+  Deferred,
   Effect,
   FileSystem,
   Layer,
@@ -12,9 +14,14 @@ import {
 } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { ChildProcessSpawner } from "effect/process";
+import * as childProcess from "node:child_process";
+import * as nodeFs from "node:fs";
+import * as net from "node:net";
 import { printsItself, runLeafCommand } from "./cli-presenter";
 import { jsonlLine, linesCommand, resultCommand } from "./command-result";
+import { KERNEL_PROTOCOL } from "./leases";
 import { detectStderrApart, RefusedError, STDERR_APART_ENV } from "./refusals";
+import { STDIN_PIPED_ENV } from "./util";
 
 const CliEnvLayer = Layer.mergeAll(
   FileSystem.layerNoop({}),
@@ -387,4 +394,165 @@ TYPES
     assert.include(line, "\\u0085");
     assert.deepStrictEqual(JSON.parse(line), raw);
   });
+
+  it.live(
+    "reads piped stdin from a FIFO pipe and ignores an open Unix domain socket immediately",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-stdin-fd-" });
+        const pageDir = pathService.join(dir, "page");
+        yield* fs.makeDirectory(pageDir);
+        yield* fs.writeFileString(pathService.join(pageDir, "events.jsonl"), "");
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "layer.json"),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL}`,
+            packages: ["default"],
+          }),
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          "<!doctype html><html><head><title>Stdin</title></head><body><p>Hi</p></body></html>",
+        );
+
+        const mainTs = pathService.resolve(import.meta.dirname, "../main.ts");
+        const cleanEnv: NodeJS.ProcessEnv = {
+          ...Object.fromEntries(
+            Object.entries(Bun.env).filter(
+              ([k]) => k !== STDIN_PIPED_ENV && k !== STDERR_APART_ENV,
+            ),
+          ),
+          XDG_STATE_HOME: pathService.join(dir, "state"),
+        };
+
+        // 1. An open Unix socketpair held by the caller returns no body immediately instead of blocking.
+        const sockPath = pathService.join(dir, "held.sock");
+        const accepted = yield* Deferred.make<net.Socket>();
+        const server = yield* Effect.acquireRelease(
+          Effect.callback<net.Server>((resume) => {
+            const srv = net.createServer((peer) => {
+              Deferred.doneUnsafe(accepted, Effect.succeed(peer));
+            });
+            srv.listen(sockPath, () => resume(Effect.succeed(srv)));
+          }),
+          (srv) =>
+            Effect.sync(() => {
+              srv.close();
+            }),
+        );
+        void server;
+
+        const client = yield* Effect.acquireRelease(
+          Effect.callback<net.Socket>((resume) => {
+            const sock = net.createConnection(sockPath, () =>
+              resume(Effect.succeed(sock)),
+            );
+          }),
+          (sock) => Effect.sync(() => sock.destroy()),
+        );
+        const peer = yield* Deferred.await(accepted);
+        yield* Effect.addFinalizer(() => Effect.sync(() => peer.destroy()));
+
+        const sockFd = (client as unknown as { _handle?: { fd: number } })._handle?.fd;
+        assert.isNumber(sockFd);
+        assert.isTrue(nodeFs.fstatSync(sockFd!).isSocket());
+
+        const fromSocket = childProcess.spawnSync(
+          process.execPath,
+          ["--no-install", mainTs, "page", "stamp", pageDir],
+          {
+            stdio: [sockFd!, "pipe", "pipe"],
+            env: cleanEnv,
+            encoding: "utf8",
+            timeout: 15_000,
+          },
+        );
+        assert.isUndefined(fromSocket.error);
+        assert.strictEqual(
+          fromSocket.status,
+          1,
+          fromSocket.stderr || fromSocket.stdout,
+        );
+        assert.include(JSON.parse(fromSocket.stdout).error, "empty text");
+
+        // 2. A real FIFO pipe supplies the body without LEAF_STDIN_PIPED.
+        const fromPipe = childProcess.spawnSync(
+          "/bin/sh",
+          [
+            "-c",
+            'printf "Checked the label row." | "$1" --no-install "$2" page stamp "$3"',
+            "_",
+            process.execPath,
+            mainTs,
+            pageDir,
+          ],
+          {
+            env: cleanEnv,
+            encoding: "utf8",
+            timeout: 15_000,
+          },
+        );
+        assert.isUndefined(fromPipe.error);
+        assert.strictEqual(fromPipe.status, 0, fromPipe.stderr || fromPipe.stdout);
+        assert.strictEqual(JSON.parse(fromPipe.stdout).text, "Checked the label row.");
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  for (const [redirect, refusal] of [
+    ["", "json"],
+    ["2>&1 | cat", "json"],
+    [">/dev/null", "words"],
+    ["| cut -c1-9", "words"],
+    [">/dev/null 2>&1", "nothing"],
+    ["2>&-", "json"],
+  ] as const) {
+    it.live(
+      `preserves refusal (${refusal}) across shell redirection '${redirect || "(none)"}'`,
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* fs.realPath(
+            yield* fs.makeTempDirectoryScoped({ prefix: "leaf-redir-" }),
+          );
+          const missing = pathService.join(dir, "missing");
+          const mainTs = pathService.resolve(import.meta.dirname, "../main.ts");
+          const cleanEnv: NodeJS.ProcessEnv = {
+            ...Object.fromEntries(
+              Object.entries(Bun.env).filter(([k]) => k !== STDERR_APART_ENV),
+            ),
+            XDG_STATE_HOME: pathService.join(dir, "state"),
+          };
+
+          // `exec 2>&1` merges shell stdout+stderr into one fd before applying the
+          // user's redirection, matching how a harness captures combined output.
+          const script = `exec 2>&1; "$1" --no-install "$2" page state "$3" ${redirect}`;
+          const done = childProcess.spawnSync(
+            "/bin/sh",
+            ["-c", script, "_", process.execPath, mainTs, missing],
+            {
+              env: cleanEnv,
+              encoding: "utf8",
+              timeout: 15_000,
+            },
+          );
+          assert.isUndefined(done.error);
+          assert.strictEqual(
+            done.status,
+            redirect.includes("|") ? 0 : 1,
+            done.stdout + done.stderr,
+          );
+          const shown = done.stdout;
+          if (refusal === "json") {
+            assert.include(JSON.parse(shown).error, "no page at");
+          } else if (refusal === "words") {
+            assert.include(shown, `leaf: no page at ${missing}`);
+          } else {
+            assert.strictEqual(shown, "");
+          }
+        }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    );
+  }
 });

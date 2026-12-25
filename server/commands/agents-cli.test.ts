@@ -14,6 +14,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { answerRef } from "../records/tasks-workflows";
+import { buildThreads, updatesToAnswer } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { FileLock } from "../platform/file-lock";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
@@ -1418,8 +1419,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-dead-" });
       const page = yield* canonicalPath(pathService.join(dir, "page"));
       const env = {
-        XDG_STATE_HOME: pathService.join(dir, "state"),
-        CLAUDE_CODE_SESSION_ID: "cli-dead",
+        ...sessionEnv(pathService.join(dir, "state"), "cli-dead"),
         CLAUDE_PID: "999999999",
       };
       const made = yield* runMainCli(["page", "init", page], { env });
@@ -2066,6 +2066,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         '--text=<b id="gone">x</b>',
       );
       assert.deepStrictEqual([refused.exitCode, codes(refused)], [1, ["ids-taken"]]);
+      const fresh = yield* leaf(
+        ...["thread", "create", pageDir, "--title=T"],
+        '--text=<b id="new">x</b>',
+      );
+      assert.strictEqual(fresh.exitCode, 0, fresh.error);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -2320,6 +2325,153 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           assert.strictEqual(refused.exitCode, 1, refused.stdout);
           assert.include(refused.stderr, "Leaf can't read the page");
         }
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("preserves a single space in agent messages while refusing empty text", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const empty = yield* leaf(
+        "thread",
+        "create",
+        pageDir,
+        "--text",
+        "",
+        "--title",
+        "Agent thread",
+      );
+      assert.notStrictEqual(empty.exitCode, 0);
+      assert.strictEqual(
+        empty.error,
+        "empty text (pass --text, --file PATH or a pipe on stdin; --file - reads any stdin)",
+      );
+
+      const opened = yield* leaf(
+        "thread",
+        "create",
+        pageDir,
+        "--text",
+        " ",
+        "--title",
+        "Agent thread",
+      );
+      assert.strictEqual(opened.exitCode, 0, opened.error);
+      const replied = yield* leaf("thread", "reply", pageDir, opened.id, "--text", " ");
+      assert.strictEqual(replied.exitCode, 0, replied.error);
+
+      const messages = (yield* readEvents(pageDir)).filter(
+        (e) => e.kind === "comment" || e.kind === "reply",
+      );
+      assert.deepStrictEqual(
+        messages.map((m) => m["text"]),
+        [" ", " "],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "accepts a reply body from --file, --file -, or piped stdin, refuses --text with --file, and ignores stdin on title-only edit",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>");
+        const replyFile = pathService.join(pathService.dirname(pageDir), "reply.md");
+        yield* fs.writeFileString(replyFile, "Checked the **label** row.\n");
+
+        const opened = yield* leaf(
+          "thread",
+          "create",
+          pageDir,
+          "--title=Open",
+          "--text=Opening.",
+        );
+        assert.strictEqual(opened.exitCode, 0, opened.error);
+
+        const fromFile = yield* runMainCli(
+          ["thread", "reply", pageDir, opened.id, "--file", replyFile],
+          { env },
+        );
+        assert.strictEqual(fromFile.exitCode, 0, fromFile.stderr || fromFile.stdout);
+        assert.strictEqual(
+          JSON.parse(fromFile.stdout).text,
+          "Checked the **label** row.\n",
+        );
+
+        const fromDash = yield* runMainCliWithStdin(
+          ["thread", "reply", pageDir, opened.id, "--file", "-"],
+          "From stdin.",
+          { env },
+        );
+        assert.strictEqual(fromDash.exitCode, 0, fromDash.stderr || fromDash.stdout);
+        assert.strictEqual(JSON.parse(fromDash.stdout).text, "From stdin.");
+
+        const fromPipe = yield* runMainCliWithStdin(
+          ["thread", "reply", pageDir, opened.id],
+          "Piped.",
+          { env },
+        );
+        assert.strictEqual(fromPipe.exitCode, 0, fromPipe.stderr || fromPipe.stdout);
+        assert.strictEqual(JSON.parse(fromPipe.stdout).text, "Piped.");
+
+        const both = yield* runMainCli(
+          ["thread", "reply", pageDir, opened.id, "--text", "a", "--file", replyFile],
+          { env },
+        );
+        assert.strictEqual(both.exitCode, 2);
+        assert.include(JSON.parse(both.stdout).error, "not both");
+
+        const renamed = yield* runMainCliWithStdin(
+          ["thread", "edit", pageDir, opened.id, "--title", "Label row"],
+          "Not the text.",
+          { env },
+        );
+        assert.strictEqual(renamed.exitCode, 0, renamed.stderr || renamed.stdout);
+        assert.deepStrictEqual(
+          (JSON.parse(renamed.stdout).records as ReadonlyArray<{ kind: string }>).map(
+            (r) => r.kind,
+          ),
+          ["thread_title"],
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "answers a user update with a single --emoji and refuses text+emoji or non-emoji",
+    () =>
+      Effect.gen(function* () {
+        const { leaf, pageDir } = yield* madePage("<p>Hello</p>");
+        yield* leaf("page", "stamp", pageDir, "--text=v1");
+        const thanks = yield* comment(pageDir, "Thanks!");
+        const ref = answerRef(pageDir, thanks.id, null);
+
+        const both = yield* leaf(
+          "thread",
+          "reply",
+          ref,
+          "--done",
+          "--emoji",
+          "👍",
+          "--text",
+          "Glad it helps.",
+        );
+        assert.notStrictEqual(both.exitCode, 0);
+        assert.include(both.error, "--emoji");
+
+        const badEmoji = yield* leaf("thread", "reply", ref, "--done", "--emoji", "ok");
+        assert.notStrictEqual(badEmoji.exitCode, 0);
+
+        const nod = yield* leaf("thread", "reply", ref, "--done", "--emoji", "👍");
+        assert.strictEqual(nod.exitCode, 0, nod.error);
+        const record = nod as unknown as Record<string, unknown>;
+        assert.strictEqual(record["emoji"], "👍");
+        assert.isFalse("text" in record);
+        assert.strictEqual(record["responds"], thanks.id);
+
+        const [thread] = [
+          ...buildThreads(yield* readEvents(pageDir), new Map()).values(),
+        ];
+        assert.deepStrictEqual(updatesToAnswer(thread!), []);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

@@ -25,7 +25,7 @@ import { readObservations } from "../records/observations";
 import { readRenderReading } from "../records/render-reading";
 import { withPageTransaction } from "../records/transaction";
 import { HandoverRunner } from "../serving/services";
-import { listRevisions } from "../source/revisions";
+import { listRevisions, loadRevision } from "../source/revisions";
 import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
 import {
   collectStreamText,
@@ -115,6 +115,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         assert.include(pageHelp.stdout, "stamp");
         assert.include(pageHelp.stdout, "report");
         assert.include(pageHelp.stdout, "picture");
+        assert.notInclude(pageHelp.stdout, "publish");
         assert.notInclude(pageHelp.stdout, "_read");
 
         for (const sub of ["stamp", "report", "picture"]) {
@@ -1072,5 +1073,80 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         assert.strictEqual(badWait.exitCode, 1);
         assert.include(JSON.parse(badWait.stdout).error, "no page at");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "assigns versions to exact immutable revision HTML with no versions/ dir and refuses broken saves",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-stamp-immut-" });
+        const env = { XDG_STATE_HOME: pathService.join(dir, "state") };
+        const initialHtml =
+          '<!doctype html><html lang="en"><head><title>t</title></head><body><main><section id="plan"><h2>Plan</h2></section></main></body></html>\n';
+        const pageDir = yield* makePage(dir, "page", { html: initialHtml });
+
+        const first = yield* runMainCli(
+          ["page", "stamp", pageDir, "--text", "first cut"],
+          { env },
+        );
+        assert.strictEqual(first.exitCode, 0, first.stderr || first.stdout);
+        const firstNote = (yield* readEvents(pageDir)).at(-1)!;
+        assert.deepStrictEqual([firstNote["version"], firstNote["revision"]], [1, 1]);
+        const loaded1 = yield* loadRevision(pageDir, 1, yield* readEvents(pageDir));
+        assert.strictEqual(
+          yield* fs.readFileString(pathService.join(pageDir, loaded1.htmlRelPath)),
+          initialHtml,
+        );
+        assert.isFalse(yield* fs.exists(pathService.join(pageDir, "versions")));
+
+        const repeated = yield* runMainCli(
+          ["page", "stamp", pageDir, "--text", "again"],
+          { env },
+        );
+        assert.notStrictEqual(repeated.exitCode, 0);
+        assert.include(repeated.stdout, "already stamped as v1");
+
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          initialHtml.replace("</section>", ""),
+        );
+        const refused = yield* runMainCli(
+          ["page", "stamp", pageDir, "--text", "broken"],
+          { env },
+        );
+        assert.notStrictEqual(refused.exitCode, 0);
+        assert.deepStrictEqual(listRevisions(yield* readEvents(pageDir)), [1]);
+        assert.strictEqual((yield* readEvents(pageDir)).length, 1);
+
+        const changed = initialHtml.replace(
+          "<title>t</title>",
+          "<title>second</title>",
+        );
+        yield* fs.writeFileString(pathService.join(pageDir, "index.html"), changed);
+        const second = yield* runMainCli(
+          ["page", "stamp", pageDir, "--text", "second cut"],
+          { env },
+        );
+        assert.strictEqual(second.exitCode, 0, second.stderr || second.stdout);
+        const events = yield* readEvents(pageDir);
+        const versions = events
+          .filter((e) => e.kind === "version")
+          .map((e) => [e["version"], e["revision"]] as const);
+        assert.deepStrictEqual(versions, [
+          [1, 1],
+          [2, 2],
+        ]);
+        const loaded2 = yield* loadRevision(pageDir, 2, events);
+        assert.strictEqual(
+          yield* fs.readFileString(pathService.join(pageDir, loaded2.htmlRelPath)),
+          changed,
+        );
+        assert.isFalse(yield* fs.exists(pathService.join(pageDir, "versions")));
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(LiveServingLayer.pipe(Layer.provideMerge(BunServices.layer))),
+      ),
   );
 });

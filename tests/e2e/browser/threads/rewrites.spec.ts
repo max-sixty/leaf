@@ -2321,3 +2321,47 @@ test(
     await expect(page.getByRole("button", { name: "Resolve thread" })).toBeVisible();
   },
 );
+
+test(
+  "a message being edited stays whole beside its Save as the keyboard takes the window's foot",
+  { tag: ["@webkit"] },
+  async ({ browser, serve }) => {
+    const served = await serve(PANEL_PAGE);
+    const root = appendComment(served, "Fit the north bracket.");
+    const answer = (parent: string) =>
+      served.appendEvent({
+        kind: "reply",
+        author: "agent",
+        parent,
+        text: LANDING_WORDS.repeat(2),
+      });
+    answer(root);
+    const { id: mine } = served.appendEvent({
+      kind: "reply",
+      author: "user",
+      parent: root,
+      text: "And the south one?",
+    });
+    answer(root);
+    // Safari on iOS 27.3 shortens the window for its keyboard.
+    const page = await browser.newPage({
+      hasTouch: true,
+      viewport: { width: 390, height: 714 },
+    });
+    await openPage(page, served.url);
+    const thread = await openPanelThread(page, root);
+    const message = thread.locator(`.lf-msg[data-lf-message="${mine}"]`);
+    await message.getByRole("button", { name: "Edit message", exact: true }).tap();
+    await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+    for (const height of [600, 384]) {
+      await page.setViewportSize({ width: 390, height });
+      await rendered(page);
+      const view = (await page
+        .locator(".lf-floating-panel .lf-fp-view")
+        .boundingBox())!;
+      const box = (await message.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(view.y);
+      expect(box.y + box.height).toBeLessThanOrEqual(view.y + view.height);
+    }
+  },
+);

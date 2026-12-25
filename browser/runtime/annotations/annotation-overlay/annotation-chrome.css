@@ -684,9 +684,9 @@
   /* The card's head line, a message head's line tall, so Reopen taking Resolve's place
      is as tall as Resolve was: the thread's name, in the face the floating panel's
      view names it in (chrome.css), then the card's presses (margin-card.js).
-     The title starts where the messages' names start and gives way first, cut with an
+     The name starts where the messages' names start and gives way first, cut with an
      ellipsis. A notice of held news stands first among the presses; the card keeps its
-     width while it holds news, so the notice takes its room from the title, and the
+     width while it holds news, so the notice takes its room from the name, and the
      presses after it keep their places. It says one count of all that waits
      (held-news.js, `NewsNotice`), whole. Rejected: the notice cut to the room the words
      before it left, which at a card's least width beside Previous and Next read "2 …"

@@ -6,6 +6,7 @@ from collections import OrderedDict
 from collections.abc import Iterator
 from functools import lru_cache
 from heapq import heappop, heappush
+from itertools import islice
 from math import inf
 from operator import itemgetter
 from typing import NamedTuple
@@ -291,22 +292,18 @@ def thread_name(thread: dict) -> str | None:
     it, and a long one fills the name alone. None where nothing says anything. The
     browser names a thread its server hasn't read yet by its opening words alone
     (`records/thread/messages.js`, `threadName`)."""
-    said = [
-        words
+    spoken = (
+        message_words(message.get("text", ""), message["author"] == "agent")
+        or message.get("emoji")
+        or ("Drawing" if "drawing" in message else "")
         for message in conversation_turns(thread)
-        if (
-            words := message_words(
-                message.get("text", ""), message["author"] == "agent"
-            )
-            or message.get("emoji")
-            or ("Drawing" if "drawing" in message else "")
-        )
-    ]
+    )
+    said = list(islice(filter(None, spoken), 2))
     element = thread["root"].get("facts", {}).get("element", {})
     quote = (thread["root"].get("anchor") or {}).get("quote")
     about = f"“{quote}”" if quote else element.get("name") or element.get("says")
     opening = [re.sub(r"^/[\w:-]+ ", "", words) for words in said[:1]]
-    parts = [*opening, *([about] if about else said[1:2])]
+    parts = [*opening, *([about] if about else said[1:])]
     return fitted(" · ".join(parts), NAME_CHARS) or None
 
 

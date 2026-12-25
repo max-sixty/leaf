@@ -290,9 +290,9 @@ def event_clauses(entry: dict, registry: dict | None) -> list[dict]:
     (`delivery.batch_data`), and `command`, true on an action whose verb declares
     `attention` (`delivery.handled`). A `when` can therefore read any
     of them as well as the record, so a clause states the case a delivery is in
-    rather than naming a condition the delivery already settles. An event owing nothing is told nothing about
-    answering: a pick before Done, or a message a newer one in its thread answers
-    through. A project layer restates a kind's clauses merge-patch style, so the
+    rather than naming a condition the delivery already settles. An event owing
+    nothing is told nothing about answering: a pick before Done, or a message a newer
+    one in its thread answers through. A project layer restates a kind's clauses merge-patch style, so the
     event carries the rule of the layer the page selects. A missing registry
     leaves the event unexplained; it never substitutes instructions from a different
     layer. What each case of each kind receives from the shipped layer,

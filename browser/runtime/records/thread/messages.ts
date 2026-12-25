@@ -461,7 +461,8 @@ const isThreadLine = (line: Inline | ThreadLine): line is ThreadLine =>
 // a name and lines. One thread is named as every surface names it (`threadName`), and
 // its lines say who wrote its last message and when, that message's opening line, and
 // where the thread stands: "Your turn · 1 unread · 5 messages". A thread is named by its
-// opening words, so one whose last message is its first says them once. Several are named by their count and listed, each its name and where it stands.
+// opening words, so one whose last message is its first says them once. Several are
+// named by their count and listed, each its name and where it stands.
 function threadsSaid(
   get: AtomRead,
   names: readonly string[],

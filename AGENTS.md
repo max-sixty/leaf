@@ -141,13 +141,13 @@ compares designs by a timing, investigates one, or holds a merge on one.
 
 ## Pages across Leaf updates
 
-A page records only its authored content, its log and its package selection; the
-serving Leaf supplies the runtime, state, composed layer and rendering. `$events.protocol`
+A page records only its authored content, its log and its package selection; the serving
+Leaf supplies the runtime, state, composed layer and rendering. `$events.protocol`
 decides which Leaf can read a page: the build refuses any change to a logged event's
 schema until it moves, and bump it also when a logged value takes a new meaning
-(`server/source/layer-registry.md`, "Page protocol", which also says how each record Leaf
-keeps beside a page numbers its own shape). Changes to what the serving Leaf supplies—and, while Leaf is in alpha,
-public package APIs—keep the number.
+(`server/source/layer-registry.md`, "Page protocol", which also says how each record
+Leaf keeps beside a page numbers its own shape). Changes to what the serving Leaf
+supplies—and, while Leaf is in alpha, public package APIs—keep the number.
 
 ## Fix the underlying issue
 
@@ -270,11 +270,11 @@ restates its heading.
 ### The document starts state; the log changes it
 
 Authored markup is initial state and the append-only event log records each change
-(`server/records/events.md`, `server/storage/page-storage.md`). Every reading of current state
-starts from live markup and applies standing events, so never add another source of
-truth, such as a database, a replay list or a DOM attribute that code reads back. Where
-current state needs a fact from a replaced version, Leaf records the fact on the log
-when it learns it, so no reading of current state parses an earlier version. User
+(`server/records/events.md`, `server/storage/page-storage.md`). Every reading of current
+state starts from live markup and applies standing events, so never add another source
+of truth, such as a database, a replay list or a DOM attribute that code reads back.
+Where current state needs a fact from a replaced version, Leaf records the fact on the
+log when it learns it, so no reading of current state parses an earlier version. User
 decisions survive revisions unless the changed element is marked `restated`; `undo`
 names the withdrawn update and deletes nothing.
 

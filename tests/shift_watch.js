@@ -288,7 +288,7 @@
 // transition counts as the user's only when an open gesture or landing owns it, by the
 // rule `tick` uses, so a script that closes a `<details>` on its own fails while a fold
 // the user made is credited (`nativeClosures`). A new credit branch comes with two tests
-// in `tests/browser/test_render_shift_watch.py`: one where nothing travels, and one
+// in `tests/e2e/browser/render-shift-watch.spec.ts`: one where nothing travels, and one
 // where drift spans several frames.
 //
 // Movement findings retain the exact comparison and credits that decided them,
@@ -2423,6 +2423,13 @@ export function watchShifts({
     nativeFrame(tick);
   };
   window.lfInputWork.subscribeEdits(({ node: field, event }) => {
+    // Edits that share a frame are read from where the page last showed the field: what
+    // answers the first, as a placement in a ResizeObserver does, may still be to come.
+    const shared = open?.first && open.typing?.field === field ? open.typing : null;
+    if (shared) {
+      begin(nativePerformance.now(), { ...shared, until: Infinity }, new Set(), event);
+      return;
+    }
     const holding = [];
     for (let at = field; at instanceof Element; at = up(at)) holding.push(at);
     const start = nativePerformance.now();

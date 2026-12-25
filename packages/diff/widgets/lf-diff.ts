@@ -2050,11 +2050,14 @@ const answering = ({ type, target }: Event) => {
   if (stuck !== outlet || (type === "pointerdown" && !stuck?.matches(":focus-within")))
     stuck?.classList.remove("lf-diff-answering");
   const writing = target.closest("[data-lf-anchored-comment-box-row]");
-  // A finger's keyboard covers the window's lower half.
+  if (type !== "focusin" || !outlet || !writing) return;
+  const { top } = outlet.getBoundingClientRect();
+  const name = outlet.parentElement?.querySelector(".lf-diff-head");
+  const lines = top - (name?.getBoundingClientRect().bottom ?? top);
+  // A finger's keyboard covers the window's lower half. The box lies over the file's
+  // lines, so a file with few of them in view keeps it after the last.
   const foot = matchMedia("(pointer: coarse)").matches ? innerHeight / 2 : innerHeight;
-  if (type === "focusin" && outlet && writing)
-    if (outlet.getBoundingClientRect().top > foot)
-      outlet.classList.add("lf-diff-answering");
+  if (top > foot && lines > innerHeight / 4) outlet.classList.add("lf-diff-answering");
 };
 
 // What the files' box hears for as long as it stands: find-in-page reveals, presses on a

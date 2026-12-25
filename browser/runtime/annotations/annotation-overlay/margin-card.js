@@ -68,7 +68,8 @@
    to the words. The user chose this over letting the card drop, which moves both its
    edges and slides it out from under the pointer. A message's rewrite, whose field stands
    in the transcript, holds the top
-   as well, so the rewrite grows down. Below a subject it has room to stand clear of, the
+   as well, so the rewrite grows down, and news waits behind the thread's notice until the
+   rewrite ends, since the card rises and widens for an answer. Below a subject it has room to stand clear of, the
    card keeps its top even while the user writes, so it never grows up over it. Over its subject it
    keeps its foot while the user writes too. What they type grows the card up, and once the
    card fills the room above those words, the draft takes its room from the transcript. A
@@ -650,9 +651,12 @@ export function createMarginCard({
     const inReply = Boolean(
       on && (on.matches(THREAD) || closestAcross(on, ".lf-thread-reply")),
     );
+    // Held by its top the card still rises for an answer that outgrows the room under it,
+    // and widens for a long one, so either moves the words of a message being rewritten.
+    const rewriting = Boolean(on && closestAcross(on, ".lf-msg-editor"));
     return line !== "top"
       ? !inReply
-      : inReply && replyIsEditing(readAtom, standing.key);
+      : rewriting || (inReply && replyIsEditing(readAtom, standing.key));
   }
 
   function threadCardCluster(entry       , control         ) {

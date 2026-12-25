@@ -1311,6 +1311,49 @@ test(
 );
 
 test(
+  "an answer waits in a margin card while the user rewrites a message in it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(THREAD_DIFF_PAGE);
+    const mine = appendComment(served, "Short comment.", {
+      anchor: { element: "cd-lede", quote: "south pair" },
+    });
+    await openPage(page, served.url);
+    await markerFor(page, "cd-lede").click();
+    const thread = marginCard(page, mine);
+    const message = byEvent(thread, mine);
+    await message.locator(".lf-msg-edit").click();
+    const words = message.locator(".lf-msg-editor leaf-text");
+    await expect(words).toBeFocused();
+    await page.keyboard.type(" Is it up");
+    await rendered(page);
+    const save = message.getByRole("button", { name: "Save", exact: true });
+    const stood = async () => [await words.boundingBox(), await save.boundingBox()];
+    const before = await stood();
+
+    const answer = appendAgentReply(
+      served,
+      mine,
+      Array.from(
+        { length: 14 },
+        (_, i) => `Paragraph ${i + 1} goes on about the bracket and its bolts.`,
+      ).join("\n\n"),
+    ).id;
+    await told(page);
+    await rendered(page);
+    expect(await stood()).toEqual(before);
+    await expect(thread.getByRole("button", { name: "1 new" })).toBeVisible();
+
+    await page.keyboard.type("?");
+    await sending(page, "the rewrite", () => save.click());
+    await expect(byEvent(thread, answer)).toBeVisible();
+    await expect(message.locator(".lf-msg-text")).toHaveText(
+      "Short comment. Is it up?",
+    );
+  },
+);
+
+test(
   "a press on Resolve finds it where it was as an answer waits in a margin card",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {

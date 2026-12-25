@@ -56,3 +56,26 @@ No comment ever went to the wrong one of the two lines.
 Chromium, dark, 1440x900, pages of their own with a real 17 file diff.
 Picture: day/review/off-its-line.jpg (line 1456 stands; its comment is the card at the left).
 
+## fault: after an update and claude --resume, Claude puts the page back on the Leaf from before the update (23:56 UTC)
+
+Steps: a Claude makes a page on 8a8312a. Quit it, update Leaf to 09729e9, `claude --resume`, go on
+working on the page. The page came back on 09729e9 within about 11 seconds.
+
+Seen: twelve minutes later the page is served by 8a8312a again, though the new one is installed and
+running (its hooks are). The page reloads itself once and says nothing. Nothing typed was lost.
+Expected: once updated, a page stays on the newer Leaf.
+
+What led there: this Claude writes the whole path of Leaf in each command (37 commands, all with the
+path of the old copy, before and after the resume). After each one Leaf's own note told it that the
+server runs the Leaf at (path of 09729e9), "not this one, so the user's tab may not draw what this
+Leaf checked; restart it with `leaf server start`". It did, and so put the old one back. The note
+doesn't see that "this one" is the older of the two.
+
+In the day: 1 of 1 for this Claude. The other one, updated with /reload-plugins, was not hit: after
+/clear it took the new path. Tried by hand on a page of its own, starting the server from the older
+copy takes the page from the newer: 2 of 2 on 09729e9. Last night's 1469adb and one a few commits older
+do the same, 2 of 2, and it carries the same note. So it is older.
+
+Firefox, light, 1440x900. No picture, since the page shows nothing of it.
+Also mended in these notes: the asked again count is 4 of 4, not 5 of 5 as its commit says.
+

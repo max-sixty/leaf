@@ -1,11 +1,16 @@
 /** iPhone WebKit touch selection and held-release response picker tests. */
 import { devices, type Page } from "playwright/test";
 import type * as RenderFloatingPanel from "../../in_page/render_floating_panel.ts";
-import { panelField, selectionField } from "../harness/actions.ts";
+import {
+  openPanelThread,
+  PANEL_THREAD,
+  panelField,
+  selectionField,
+} from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { leafPage } from "../harness/serve.ts";
-import { openPage, rendered } from "../harness/waits.ts";
+import { leafPage, runLeaf } from "../harness/serve.ts";
+import { openPage, rendered, told } from "../harness/waits.ts";
 
 test.use({ ...devices["iPhone 15"], browserName: "webkit" });
 test.skip(
@@ -92,6 +97,38 @@ test("words a finger selects are offered before it lifts", async ({ page, serve 
   );
 });
 
+// Playwright's WebKit holds no finger. Safari's long press selects a word unless its used
+// `user-select` is `none`, and WebKit leaves such words out of a selection's text.
+test("a page's button gives its words to a selection and still takes a tap", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Flats",
+      `<h1 id="t">Flats</h1><p><button id="flat">Hampshire St, two rooms</button></p>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const flat = page.locator("#flat");
+  await flat.evaluate((button) => {
+    button.addEventListener("click", () => button.toggleAttribute("data-pressed"));
+  });
+  await flat.tap();
+  await expect(flat).toHaveAttribute("data-pressed", "");
+  const words = await flat.evaluate((button) => {
+    getSelection()!.setBaseAndExtent(button.firstChild!, 0, button.firstChild!, 9);
+    return String(getSelection());
+  });
+  expect(words).toBe("Hampshire");
+  await expect(selectionField(page)).toHaveAttribute(
+    "placeholder",
+    "Comment on “Hampshire”",
+  );
+  await flat.tap({ position: { x: 40, y: 10 } });
+  await expect(flat).not.toHaveAttribute("data-pressed");
+});
+
 test("words a finger selects are offered over a standing error", async ({
   page,
   serve,
@@ -160,6 +197,72 @@ test("a tap whose release comes late keeps the box it opened", async ({
   await rendered(page);
   await expect(field).toBeFocused();
   await expect(field).toHaveJSProperty("value", "Which pier?");
+});
+
+test("an answer to a reply sent over the keyboard comes into sight", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const said = (id: string, author: "user" | "agent", text: string) => ({
+    kind: id === "opening" ? "comment" : "reply",
+    id,
+    author,
+    ...(id === "opening" ? {} : { parent: "opening" }),
+    revision: 1,
+    text,
+  });
+  const long = "The new route has to carry a full week of traffic first. ".repeat(4);
+  const served = await serve(HARBOUR, {
+    events: [
+      said("opening", "user", "When does the old route close?"),
+      said("first", "agent", long),
+      said("again", "user", "Who decides that?"),
+      said("second", "agent", long),
+    ],
+  });
+  await openPage(page, served.url);
+  await page.evaluate(() => {
+    const whole = visualViewport!.height;
+    const keyboard = (up: boolean) => {
+      Object.defineProperty(visualViewport!, "height", {
+        configurable: true,
+        get: () => (up ? whole - 330 : whole),
+      });
+      visualViewport!.dispatchEvent(new Event("resize"));
+    };
+    Object.assign(window, { keyboard });
+  });
+  const keyboard = async (up: boolean) => {
+    await page.evaluate(
+      (shown) =>
+        (window as unknown as { keyboard: (up: boolean) => void }).keyboard(shown),
+      up,
+    );
+    await rendered(page);
+  };
+  const thread = await openPanelThread(page, "opening");
+  await page.locator('.lf-fp-field leaf-text[name="reply"]').tap();
+  await keyboard(true);
+  await page.keyboard.type("And after that week?");
+  await page.locator(".lf-floating-panel").getByRole("button", { name: "Send" }).tap();
+  await expect(thread.getByText("And after that week?")).toBeVisible();
+  await keyboard(false);
+
+  const answers = async (...how: string[]) => {
+    await runLeaf(
+      ["thread", "reply", served.pageDir, "opening", ...how],
+      isolatedSession.env,
+    );
+    await told(page);
+    await rendered(page);
+  };
+  await answers("--ephemeral", "--text", "Reading the plan");
+  await answers("--text", `It closes on Sunday. ${long}`);
+  await expect(
+    page.locator(PANEL_THREAD).getByText("It closes on Sunday."),
+  ).toBeInViewport();
+  await expect(page.locator(".lf-awaited")).toBeHidden();
 });
 
 test("a comment box keeps its place by its words as the keyboard pans the window", async ({

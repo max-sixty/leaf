@@ -22,11 +22,6 @@ from pathlib import Path
 
 from leaf.agents.delivery import opened_input_ids
 from leaf.agents.thread import successful_replies
-from leaf.base.event_reader import read_events
-from leaf.base.harnesses.claude_code import ClaudeCodeHarness
-from leaf.base.harnesses.codex import CodexHarness
-from leaf.pages.render_check import browser as browser_model
-from leaf.pages.render_check import command as render_command_model
 from leaf.records.transaction import requires_agent_attention
 from leaf.serving.reader import read_reader
 from leaf.source.render_probes import SERVED_TIMEOUT_MS
@@ -41,6 +36,13 @@ from leaf_dev.eval_cases import (
 )
 from leaf_dev.eval_pages import Run, capture_phase, snapshot_phase
 from leaf_dev.eval_user import comment_on_passage, decide
+from leaf_dev.page_io import (
+    BROWSER_EXECUTABLE_VAR,
+    CLAUDE_CODE,
+    CODEX,
+    RENDER_VIEWPORT_VAR,
+    read_events,
+)
 from leaf_dev.sandbox import child_home, sandboxed_browser, scratch
 from leaf_dev.serving import pages
 from leaf_dev.sessions import TURN_LIMIT, LiveChild, LiveSession
@@ -220,12 +222,12 @@ def author(run: Run, cwd: Path) -> None:
         timed_out=run.directory / "timed-out",
         dirs=[run.payload] if leaf else [],
         env={
-            browser_model.VARIABLE: browser,
+            BROWSER_EXECUTABLE_VAR: browser,
             **(
                 {
                     "PATH": environment(payload=run.payload)["PATH"],
                     "XDG_STATE_HOME": str(run.state),
-                    render_command_model.PIN_VARIABLE: "",
+                    RENDER_VIEWPORT_VAR: "",
                 }
                 if leaf
                 else {}
@@ -489,10 +491,10 @@ def execute_scenario(
     work: Path,
     *,
     shots: Path,
-    harness=ClaudeCodeHarness.name,
+    harness=CLAUDE_CODE,
     condition="leaf",
     viewports: tuple[str, ...] = DEFAULT_VIEWPORTS,
-    user_harness: str = CodexHarness.name,
+    user_harness: str = CODEX,
 ) -> dict:
     """Execute only the selected condition; Promptfoo owns the condition matrix."""
     work.mkdir(parents=True, exist_ok=True)

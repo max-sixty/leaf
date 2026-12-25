@@ -10,7 +10,9 @@ it here from that owner as it reads the source (`page_fixtures.authored_markup`)
 - an `<img>` inside a link to `/examples/<name>/`: that example's
   catalog preview, at the address `leaf page media` gives the bytes of the asset tree
   the build reads, the one the document's checkout pins unless a draft's is handed in;
-- `.example-description` inside a catalog link (`a.example-link`): the example's
+- a catalog link's (`a.example-link`) `id`, `example-<name>`, where a published
+  example's own link back lands;
+- `.example-description` inside a catalog link: the example's
   `<meta name="description">`;
 - `.example-packages` inside a catalog link: each bundled package whose element the
   example's markup uses, in package order;
@@ -33,20 +35,25 @@ import json
 import re
 from pathlib import Path
 
-from leaf.base.schema import ASSETS, BUNDLED_PACKAGES, MEDIA_DIR
-from leaf.base.state import KERNEL_REGISTRY
-from leaf.serving.media import media_name
-from leaf.source.registry.contract import complete_declarations, is_element_name
+from leaf.source.registry.contract import complete_declarations
 from leaf.source.structure import SourceDocument, splice
 from leaf_dev import ROOT, declared_records, prompts
 from leaf_dev.example_data import PRODUCT_DOCS, WORKED_EXAMPLES, document_metadata
 from leaf_dev.leaf_assets import assets_checkout, pinned_assets
+from leaf_dev.page_io import (
+    ASSETS,
+    BUNDLED_PACKAGES,
+    KERNEL_REGISTRY,
+    MEDIA_DIR,
+    is_element_name,
+    media_name,
+)
 
 DOCS = ROOT / PRODUCT_DOCS
 EXAMPLES = ROOT / WORKED_EXAMPLES
 SCRIPTS = ROOT / "src" / "leaf"
 SERVED_SCHEMA = SCRIPTS / "serving" / "served_state" / "state.schema.json"
-INTERACTION_SCHEMA = SCRIPTS / "log" / "interaction-batch.schema.json"
+INTERACTION_SCHEMA = ROOT / "server" / "records" / "interaction-batch.schema.json"
 # Where each event kind's meaning is written: its entry under "Event kinds", at the
 # anchor `kind-<kind>`.
 EVENTS_REFERENCE = "https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md"
@@ -656,6 +663,9 @@ def compose(source: Path, markup: str, *, assets: Path | None = None) -> str:
             address = media_url(catalog_preview(previews, name))
             edits.append((at, at, f' src="{address}"'))
         if link.has_class("example-link"):
+            assert link.source_location is not None
+            at = document.offsets(link.source_location.start_tag)[0] + len("<a")
+            edits.append((at, at, f' id="example-{name}"'))
             _, description = document_metadata(EXAMPLES / f"{name}.html")
             for caption in link.select(".example-description"):
                 fill(caption, html.escape(description, quote=False))

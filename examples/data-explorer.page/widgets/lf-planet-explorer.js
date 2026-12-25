@@ -7,8 +7,8 @@
  * The bars of a range are a listbox: the pointer presses or drags across them, and the
  * keyboard moves along them and picks, as in any list that takes several choices. Each
  * stands over its column, on whose scale the rows draw their values. The chart draws each
- * planet by the light it gets and its size, on the scales of those two ranges, so a box
- * dragged on it sets both.
+ * planet by two of the ranges, which the page can choose (`x`, `y`), on their scales, so a
+ * box dragged on it sets both.
  *
  * Each row is a datum, and so is the line that counts the planets showing, keyed by the
  * spelling of the filters: Ask opens Leaf's comment box on either, and a link or a thread
@@ -58,18 +58,16 @@ import {
 } from "../planets.js";
 
 const PAGE = 40;
-// The chart's two scales, by their places among the ranges.
-const SIZE = 0;
-const LIGHT = 1;
 
-// Planets of our own system, for scale: their light and size against Earth's.
+// Planets of our own system, for scale. One stands on the chart where it has a value for
+// both axes: none has a distance or a year it was found.
 const NEIGHBOURS = [
-  ["Mercury", 6.67, 0.38],
-  ["Venus", 1.91, 0.95],
-  ["Earth", 1, 1],
-  ["Mars", 0.43, 0.53],
-  ["Jupiter", 0.037, 11.2],
-  ["Saturn", 0.011, 9.45],
+  { name: "Mercury", size: 0.38, light: 6.67, orbit: 88 },
+  { name: "Venus", size: 0.95, light: 1.91, orbit: 225 },
+  { name: "Earth", size: 1, light: 1, orbit: 365 },
+  { name: "Mars", size: 0.53, light: 0.43, orbit: 687 },
+  { name: "Jupiter", size: 11.2, light: 0.037, orbit: 4333 },
+  { name: "Saturn", size: 9.45, light: 0.011, orbit: 10756 },
 ];
 
 const SORTS = ["name", ...FIELDS.map(({ key }) => key)];
@@ -154,19 +152,38 @@ const readingOf = (planets, filters) => {
 // The facet the chart's dots take their colors from.
 const coloring = ({ attrs }) => (attrs?.color === "how" ? 1 : 0);
 
-// Where a light and a size stand on the chart, from its top left corner.
-const xAt = (light) => along(RANGES[LIGHT], light);
-const yAt = (size) => 1 - along(RANGES[SIZE], size);
-const xOf = ({ row }) => xAt(row[RANGES[LIGHT].column]);
-const yOf = ({ row }) => yAt(row[RANGES[SIZE].column]);
+// The chart's two axes, as places among the ranges. An axis left unset is whichever of
+// sunlight and size the other isn't, so setting one never draws a value against itself.
+const axesOf = ({ attrs }) => {
+  const place = (key) => RANGES.findIndex((range) => range.key === key);
+  const x = attrs?.x ?? (attrs?.y === "light" ? "size" : "light");
+  return { x: place(x), y: place(attrs?.y ?? (x === "size" ? "light" : "size")) };
+};
+// Where a value stands along a range of the chart. A year stands in the middle of its bin.
+const onAxis = (range, value) =>
+  along(RANGES[range], RANGES[range].whole ? value + 0.5 : value);
+// Where a planet stands on the chart, from its top left corner.
+const spotOf = (axes, { row }) => ({
+  x: onAxis(axes.x, row[RANGES[axes.x].column]),
+  y: 1 - onAxis(axes.y, row[RANGES[axes.y].column]),
+});
+const neighboursOn = (axes) => {
+  const [x, y] = [RANGES[axes.x].key, RANGES[axes.y].key];
+  return NEIGHBOURS.filter((planet) => planet[x] && planet[y]).map((planet) => ({
+    name: planet.name,
+    x: onAxis(axes.x, planet[x]),
+    y: 1 - onAxis(axes.y, planet[y]),
+  }));
+};
 
 // The planet drawn nearest a spot on the chart, within reach of a pointer.
-function planetAt(planets, { x, y }, ratio) {
+function planetAt(axes, planets, { x, y }, ratio) {
   let best = null;
   let least = 0.0009;
   for (const planet of planets) {
-    const dx = xOf(planet) - x;
-    const dy = (yOf(planet) - y) * ratio;
+    const spot = spotOf(axes, planet);
+    const dx = spot.x - x;
+    const dy = (spot.y - y) * ratio;
     const off = dx * dx + dy * dy;
     if (off < least) {
       least = off;
@@ -216,9 +233,14 @@ const Bars = Mount.makeStream(
         );
       const runNow = () => host.dataset.run?.split(" ").map(Number) ?? null;
       let drag = null;
+      const cancel = () => {
+        if (drag?.moved) send(Msg.Ran({ range, run: drag.run }));
+        drag = null;
+      };
       const on = (type, act) => host.addEventListener(type, act, { signal });
       on("selectstart", noSelection);
       on("pointerdown", (event) => {
+        if (!event.isPrimary) return cancel();
         if (event.button !== 0) return;
         const bin = binAt(event);
         const run = runNow();
@@ -265,20 +287,21 @@ const Bars = Mount.makeStream(
         }
         drag = null;
       });
-      on("pointercancel", () => {
-        if (drag?.moved) send(Msg.Ran({ range, run: drag.run }));
-        drag = null;
-      });
+      on("pointercancel", cancel);
       on("pointerleave", () => send(Msg.PointedBar({ at: null })));
     }),
 );
 
-/* A drag draws a box, which filters by light and size; a press picks the planet nearest.
- * A finger that moves up or down scrolls the page instead: the browser cancels the
- * drag, here and on the bars, and the filters go back to what they were. */
+/* A drag draws a box, which filters by the chart's two ranges; a press picks the planet
+ * nearest. A finger that moves up or down scrolls the page instead: the browser cancels
+ * the drag, here and on the bars, and the filters go back to what they were. */
 const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
   listenEvents((send, signal) => {
     let drag = null;
+    const cancel = () => {
+      if (drag?.moved) send(Msg.Changed({ filters: parse(drag.filters) }));
+      drag = null;
+    };
     const on = (type, act) => host.addEventListener(type, act, { signal });
     on("selectstart", noSelection);
     const sizes = sizeObserver(([{ contentRect }]) =>
@@ -290,6 +313,7 @@ const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
       return { at: fraction(event, box), ratio: box.height / box.width };
     };
     on("pointerdown", (event) => {
+      if (!event.isPrimary) return cancel();
       if (event.button === 0)
         drag = {
           x: event.clientX,
@@ -316,10 +340,7 @@ const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
       if (drag && !drag.moved) send(Msg.PressedPlot(spot(event)));
       drag = null;
     });
-    on("pointercancel", () => {
-      if (drag?.moved) send(Msg.Changed({ filters: parse(drag.filters) }));
-      drag = null;
-    });
+    on("pointercancel", cancel);
     on("pointerleave", () => send(Msg.PointedPlot({ at: null, ratio: 1 })));
     return () => sizes.disconnect();
   }),
@@ -397,9 +418,10 @@ const Explorer = Html.component({
         const bin = (at) => Math.min(last, Math.floor(at * (last + 1)));
         return [bin(Math.min(a, b)), bin(Math.max(a, b))];
       };
-      const light = withRun($.model.filters, LIGHT, run(LIGHT, from.x, to.x));
-      const size = run(SIZE, 1 - from.y, 1 - to.y);
-      return filtered($, withRun(light, SIZE, size)).evolve({ aimed: null });
+      const { x, y } = axesOf($.props);
+      const across = withRun($.model.filters, x, run(x, from.x, to.x));
+      const both = withRun(across, y, run(y, 1 - from.y, 1 - to.y));
+      return filtered($, both).evolve({ aimed: null });
     },
     PointedBar: ($, { at }) =>
       $.model.bar?.range === at?.range && $.model.bar?.bin === at?.bin
@@ -409,12 +431,14 @@ const Explorer = Html.component({
       $.model.aimed === name ? $ : $.evolve({ aimed: name }),
     PointedPlot: ($, { at, ratio }) => {
       const { shown } = readingOf(planetsOf($.props), $.model.filters);
-      const aimed = at ? (planetAt(shown, at, ratio)?.name ?? null) : null;
+      const axes = axesOf($.props);
+      const aimed = at ? (planetAt(axes, shown, at, ratio)?.name ?? null) : null;
       return aimed === $.model.aimed ? $ : $.evolve({ aimed });
     },
     PressedPlot: ($, { at, ratio }) => {
       const { shown } = readingOf(planetsOf($.props), $.model.filters);
-      return $.evolve({ picked: planetAt(shown, at, ratio)?.name ?? null });
+      const nearby = planetAt(axesOf($.props), shown, at, ratio);
+      return $.evolve({ picked: nearby?.name ?? null });
     },
     Stepped: ($, { range, to, widen }) => {
       const { filters, cursor } = $.model;
@@ -822,18 +846,16 @@ function bars(h, range, model, counts) {
 
 // ---- Chart ---------------------------------------------------------------------------
 
-const PLOT_TICKS = {
-  light: [0.01, 0.1, 1, 10, 100, 1000],
-  size: [0.5, 1, 2, 5, 10, 20],
-};
+const ticksOf = (range) => RANGES[range].chartTicks ?? RANGES[range].ticks;
+const tickWords = (range, tick) => (RANGES[range].whole ? String(tick) : number(tick));
 
 // Every planet as a dot in one path of its colour: a line of no length with round ends.
-const dots = (planets) =>
+const dots = (axes, planets) =>
   planets
-    .map(
-      (planet) =>
-        `M${(xOf(planet) * 1000).toFixed(1)} ${(yOf(planet) * 1000).toFixed(1)}h0`,
-    )
+    .map((planet) => {
+      const { x, y } = spotOf(axes, planet);
+      return `M${(x * 1000).toFixed(1)} ${(y * 1000).toFixed(1)}h0`;
+    })
     .join("");
 
 const NAMED = 40;
@@ -841,17 +863,17 @@ const LINE = 14;
 // The first `NAMED` planets, each with the nearest place where its name covers no other
 // name, named dot, planet of ours or scale, and doesn't seem to be another dot's. One
 // with no such place is left out.
-function placed(planets, { width, height }, radius) {
+function placed(axes, planets, { width, height }, radius) {
   const box = (x, y, wide) => [x, y - LINE / 2, x + wide, y + LINE / 2];
-  const named = planets.slice(0, NAMED).map((planet) => ({
-    name: planet.name,
-    x: xOf(planet) * width,
-    y: yOf(planet) * height,
-  }));
+  const named = planets.slice(0, NAMED).map((planet) => {
+    const { x, y } = spotOf(axes, planet);
+    return { name: planet.name, x: x * width, y: y * height };
+  });
   const taken = [
     ...named.map(({ x, y }) => [x - radius, y - radius, x + radius, y + radius]),
-    ...NEIGHBOURS.map(([name, light, size]) => {
-      const [x, y] = [xAt(light) * width, yAt(size) * height];
+    ...neighboursOn(axes).map((planet) => {
+      const { name } = planet;
+      const [x, y] = [planet.x * width, planet.y * height];
       return name === "Earth" ? [x - 20, y - 11, x + 20, y + 28] : box(x - 6, y, 56);
     }),
   ];
@@ -899,12 +921,14 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
       ? []
       : planets.filter((planet) => !passing.has(planet));
   const named = shown.find(({ name }) => name === (aimed ?? picked)) ?? null;
-  const size = filters.ranges[SIZE];
-  const light = filters.ranges[LIGHT];
+  const axes = axesOf(h.props);
+  const across = filters.ranges[axes.x];
+  const up = filters.ranges[axes.y];
   const usual =
     shown.length > 2000 ? 3 : shown.length > 300 ? 5 : shown.length > 40 ? 7 : 10;
   const dot = usual * Number(times);
-  const names = placed(labelled, plot, dot / 2 + 2);
+  const names = placed(axes, labelled, plot, dot / 2 + 2);
+  const pointed = named && spotOf(axes, named);
   return h.div
     .key("chart")
     .class("chart")
@@ -914,35 +938,35 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
         .attr("role", "img")
         .attr(
           "aria-label",
-          `${counted(shown.length)} by size and by the light each gets, with Earth marked. The table below lists them.`,
+          `${counted(shown.length)} by ${RANGES[axes.y].name.toLowerCase()} and by ${RANGES[axes.x].name.toLowerCase()}. The table below lists them.`,
         )
         .attr("data-filters", spell(filters))
         .style({ "--dot": `${dot}px` })
         .onMount(Plot())
         .children(
-          PLOT_TICKS.size.map((tick) =>
+          ticksOf(axes.y).map((tick) =>
             h.span
               .key(`y${tick}`)
               .class("grid-y")
-              .style({ "--y": String(yAt(tick)) })
-              .children(String(tick)),
+              .style({ "--y": String(1 - onAxis(axes.y, tick)) })
+              .children(tickWords(axes.y, tick)),
           ),
-          PLOT_TICKS.light.map((tick) =>
+          ticksOf(axes.x).map((tick) =>
             h.span
               .key(`x${tick}`)
               .class("grid-x")
-              .style({ "--x": String(xAt(tick)) })
-              .children(number(tick)),
+              .style({ "--x": String(onAxis(axes.x, tick)) })
+              .children(tickWords(axes.x, tick)),
           ),
-          size || light
+          across || up
             ? h.i
                 .key("box")
                 .class("box")
                 .style({
-                  "--l": String((light?.[0] ?? 0) / bins(LIGHT)),
-                  "--r": String(light ? (light[1] + 1) / bins(LIGHT) : 1),
-                  "--b": String((size?.[0] ?? 0) / bins(SIZE)),
-                  "--t": String(size ? (size[1] + 1) / bins(SIZE) : 1),
+                  "--l": String((across?.[0] ?? 0) / bins(axes.x)),
+                  "--r": String(across ? (across[1] + 1) / bins(axes.x) : 1),
+                  "--b": String((up?.[0] ?? 0) / bins(axes.y)),
+                  "--t": String(up ? (up[1] + 1) / bins(axes.y) : 1),
                 })
             : null,
           h.svg
@@ -954,17 +978,20 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
               "aria-hidden": "true",
             })
             .children(
-              h.path.key("rest").class("rest").attr("d", dots(rest)),
-              h.path.key("ring").class("ring").attr("d", dots(labelled)),
+              h.path.key("rest").class("rest").attr("d", dots(axes, rest)),
+              h.path.key("ring").class("ring").attr("d", dots(axes, labelled)),
               byColor.map((some, color) =>
-                h.path.key(`star${color}`).class(`star-${color}`).attr("d", dots(some)),
+                h.path
+                  .key(`star${color}`)
+                  .class(`star-${color}`)
+                  .attr("d", dots(axes, some)),
               ),
             ),
-          NEIGHBOURS.map(([name, light, size]) =>
+          neighboursOn(axes).map(({ name, x, y }) =>
             h.span
               .key(name)
               .class(`neighbour ${name.toLowerCase()}`)
-              .style({ "--x": String(xAt(light)), "--y": String(yAt(size)) })
+              .style({ "--x": String(x), "--y": String(y) })
               .children(name),
           ),
           h.svg
@@ -991,18 +1018,15 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
                   .children(name),
               ),
             ),
-          h.span.key("axis-y").class("axis axis-y").children("Size, × Earth"),
-          h.span
-            .key("axis-x")
-            .class("axis axis-x")
-            .children("Sunlight it gets, × Earth’s"),
+          h.span.key("axis-y").class("axis axis-y").children(RANGES[axes.y].axis),
+          h.span.key("axis-x").class("axis axis-x").children(RANGES[axes.x].axis),
           named
             ? h.div
                 .key("callout")
                 .class(
-                  `callout${xOf(named) > 0.6 ? " left" : ""}${yOf(named) > 0.5 ? " above" : ""}`,
+                  `callout${pointed.x > 0.6 ? " left" : ""}${pointed.y > 0.5 ? " above" : ""}`,
                 )
-                .style({ "--x": String(xOf(named)), "--y": String(yOf(named)) })
+                .style({ "--x": String(pointed.x), "--y": String(pointed.y) })
                 .children(
                   h.div
                     .class("card")

@@ -1,0 +1,1293 @@
+/* A writing desk: blue laid paper, on which the reader writes in violet ink,
+   hers alone, and the ivory sheets that other people send. After dark the paper is carbon paper. Vermilion is for the
+   one point of the morning to answer with most care. Letters, names and quotations are in
+   Goudy, as a stationer would engrave them, and what the page says itself is in Jost. */
+
+@font-face {
+  font-family: "Sorts Mill Goudy";
+  src: url("fonts/goudy.woff2") format("woff2");
+  font-display: block;
+}
+@font-face {
+  font-family: "Sorts Mill Goudy";
+  src: url("fonts/goudy-italic.woff2") format("woff2");
+  font-style: italic;
+  font-display: block;
+}
+@font-face {
+  font-family: "Jost";
+  src: url("fonts/jost.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#d5e1e8, #10131c);
+  --lf-ink: light-dark(#1b1e26, #e7e6ea);
+  --lf-accent: light-dark(#1b1e26, #e7e6ea);
+  --lf-ok: light-dark(#1b1e26, #e7e6ea);
+}
+#letters {
+  --ink: var(--lf-ink);
+  --soft: light-dark(#4b5661, #a6abba);
+  --rule: light-dark(#adbfca, #373d4f);
+  --violet: light-dark(#55267f, #ccaef8);
+  --red: light-dark(#b02a08, #ff8d66);
+  --ivory: light-dark(#fdfcf8, #1d212d);
+  --blue-sheet: light-dark(#e6eef3, #1b182b);
+  --hover: light-dark(rgb(30 50 70 / 0.07), rgb(255 255 255 / 0.07));
+  --lit: light-dark(#d8dfe6, #38404f);
+  --letters:
+    "Sorts Mill Goudy", "Goudy Old Style", "Iowan Old Style", "Palatino Linotype",
+    Palatino, Georgia, serif;
+  --says:
+    Jost, "Futura PT", Futura, "Century Gothic", "Avenir Next", "Segoe UI", sans-serif;
+  font: 400 15px/1.4 var(--says);
+  font-variant-numeric: lining-nums;
+  font-synthesis: none;
+  color: var(--ink);
+}
+:where(#letters) :is(h1, h2, h3, h4, p, ul, figure, figcaption, blockquote) {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  letter-spacing: normal;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+#letters .numeral {
+  font-variant-numeric: lining-nums !important;
+}
+#letters ul {
+  list-style: none;
+}
+
+lf-correspondence {
+  display: block;
+  container-type: inline-size;
+}
+@media screen {
+  lf-correspondence[inert][aria-busy] {
+    min-height: 100dvh;
+  }
+}
+lf-correspondence :is(button, input, textarea, label) {
+  font: inherit;
+  font-variant-numeric: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+lf-correspondence button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+lf-correspondence button:disabled {
+  cursor: default;
+}
+lf-correspondence .desk {
+  display: grid;
+  grid-template-columns: 306px minmax(0, 1fr);
+  max-width: 1720px;
+  margin-inline: auto;
+  outline: none;
+}
+/* Focus rests here when the control that held it goes, and the letters' keys still work. */
+lf-correspondence .desk:focus-visible {
+  outline: 1px solid var(--soft);
+  outline-offset: -1px;
+}
+
+/* ---- The list ------------------------------------------------------------------------ */
+
+lf-correspondence .list {
+  position: sticky;
+  top: var(--lf-top, 0px);
+  align-self: start;
+  box-sizing: border-box;
+  height: calc(100dvh - var(--lf-top, 0px));
+  overflow: auto;
+  --lf-holds-height: 1;
+  padding: 20px 8px 20px 14px;
+}
+lf-correspondence .day {
+  padding-inline: 10px;
+  font: 400 24px/1.15 var(--letters);
+}
+lf-correspondence .lede {
+  padding: 1px 10px 12px;
+  color: var(--soft);
+}
+lf-correspondence .row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 6px;
+  width: 100%;
+  padding: 7px 8px 8px 10px;
+  border-radius: 5px;
+}
+lf-correspondence :is(.row, .plain):hover {
+  background: var(--hover);
+}
+lf-correspondence :is(.row, .plain)[aria-current] {
+  background: var(--ivory);
+}
+lf-correspondence .row .who {
+  font: 400 17.5px/1.2 var(--letters);
+  overflow-wrap: anywhere;
+}
+lf-correspondence .row .spoke {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-inline-start: 6px;
+  border-radius: 50%;
+  vertical-align: 0.16em;
+  background: var(--violet);
+}
+lf-correspondence .row .spoke.asking {
+  width: 6px;
+  height: 6px;
+  box-shadow:
+    0 0 0 2px var(--lf-paper),
+    0 0 0 3px var(--violet);
+}
+lf-correspondence .row .why {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  line-height: 1.25;
+  color: var(--soft);
+}
+lf-correspondence .row .why.careful {
+  color: var(--red);
+}
+lf-correspondence .row.handed .who {
+  font-weight: 400;
+  color: var(--soft);
+}
+lf-correspondence .tick {
+  width: 13px;
+  height: 13px;
+  margin-inline-end: 3px;
+  vertical-align: -1.5px;
+}
+lf-correspondence .strand {
+  align-self: center;
+  overflow: visible;
+}
+lf-correspondence .strand path {
+  fill: none;
+  stroke-width: 1;
+}
+lf-correspondence .strand .base {
+  stroke: var(--rule);
+}
+lf-correspondence .strand .you {
+  stroke: var(--violet);
+}
+lf-correspondence .strand .them {
+  stroke: var(--ink);
+}
+lf-correspondence .handed .strand {
+  opacity: 0.45;
+}
+lf-correspondence .rest {
+  margin-top: 10px;
+}
+lf-correspondence .plain {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 10px;
+  border-radius: 5px;
+}
+lf-correspondence :is(.n, .plain .why) {
+  color: var(--soft);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+lf-correspondence .yesterday {
+  margin-top: 12px;
+}
+lf-correspondence .yesterday h2 {
+  padding: 0 10px 2px;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+lf-correspondence .list-seat {
+  float: right;
+  width: 44px;
+  height: 44px;
+  margin: -62px 4px 18px 0;
+}
+lf-correspondence .bar-seat {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+/* ---- The writer ---------------------------------------------------------------------- */
+
+lf-correspondence .sheet {
+  min-width: 0;
+  padding: 14px 32px 90px 18px;
+}
+lf-correspondence .bar {
+  display: none;
+}
+lf-correspondence .head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 330px);
+  gap: 0 32px;
+  align-items: end;
+}
+lf-correspondence .head h2 {
+  overflow-wrap: anywhere;
+  font: 400 44px/1.05 var(--letters);
+  letter-spacing: -0.012em;
+}
+lf-correspondence .now {
+  grid-column: 1;
+  padding-top: 2px;
+  font: 400 18.5px/1.3 var(--letters);
+}
+lf-correspondence .ways {
+  grid-area: 1 / 2 / 3;
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--soft);
+}
+lf-correspondence .fact {
+  border-bottom: 1px solid var(--rule);
+  font: inherit;
+}
+lf-correspondence .fact:not(:disabled):hover {
+  border-bottom-color: currentColor;
+}
+lf-correspondence .fact:disabled {
+  border-bottom-color: transparent;
+  color: inherit;
+  opacity: 1;
+}
+lf-correspondence .fact b {
+  font-weight: 500;
+}
+lf-correspondence .fact.corrected {
+  color: var(--violet);
+}
+/* The hidden words set the width, and the field lies over them. */
+lf-correspondence .fact-edit {
+  position: relative;
+  display: inline-block;
+  min-width: 3em;
+  max-width: 100%;
+  margin-inline: 5px;
+  border-radius: 2px;
+  background: var(--ivory);
+  box-shadow:
+    0 0 0 3px var(--ivory),
+    0 0 0 4px var(--violet);
+}
+lf-correspondence .settled-on .fact-edit {
+  min-width: 7em;
+}
+lf-correspondence .fact-edit > span {
+  visibility: hidden;
+  white-space: pre;
+}
+lf-correspondence .fact-edit > input {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--violet);
+  line-height: inherit;
+  outline: none;
+}
+lf-correspondence .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  cursor: pointer;
+}
+lf-correspondence .check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+lf-correspondence .check input:checked {
+  color: var(--lf-paper);
+}
+lf-correspondence .check.none {
+  visibility: hidden;
+}
+
+/* ---- The line ------------------------------------------------------------------------ */
+
+lf-correspondence .past {
+  margin-top: 8px;
+}
+lf-correspondence .over {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 4px;
+}
+lf-correspondence .find {
+  box-sizing: border-box;
+  flex: none;
+  width: 190px;
+  padding: 2px 8px 3px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--ivory);
+  font-size: 15px;
+}
+lf-correspondence .find::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+lf-correspondence .line .missed {
+  opacity: 0.16;
+}
+lf-correspondence .body mark.found {
+  background: light-dark(#f7e7a6, #57501f);
+  text-decoration: none;
+}
+lf-correspondence .caption {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--soft);
+  font-variant-numeric: lining-nums;
+}
+lf-correspondence .caption b {
+  font-weight: 500;
+  color: var(--ink);
+}
+lf-correspondence .caption i {
+  font: italic 400 17px/1.2 var(--letters);
+  color: var(--ink);
+}
+lf-correspondence .line {
+  position: relative;
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  border-radius: 4px;
+}
+lf-correspondence .line svg {
+  display: block;
+  overflow: visible;
+}
+lf-correspondence .line path {
+  fill: none;
+}
+lf-correspondence .line .year {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+lf-correspondence .line .base {
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+lf-correspondence .line :is(.you, .them) {
+  stroke-width: 1.6;
+}
+lf-correspondence .line path.you {
+  stroke: var(--violet);
+}
+lf-correspondence .line path.them {
+  stroke: var(--ink);
+}
+lf-correspondence .line path.pointed {
+  stroke-width: 4;
+}
+lf-correspondence .line path.pressed {
+  stroke-width: 5;
+}
+lf-correspondence .line circle {
+  fill: var(--lf-paper);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+lf-correspondence .line circle.met {
+  fill: var(--ink);
+}
+lf-correspondence .line circle:is(.pointed, .pressed) {
+  stroke-width: 5;
+}
+lf-correspondence .line .news {
+  fill: var(--lf-paper);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+lf-correspondence .line .thread {
+  stroke: var(--soft);
+  stroke-width: 1;
+}
+lf-correspondence .line .thread.careful {
+  stroke: var(--red);
+}
+lf-correspondence .line .thread.faint {
+  stroke: var(--rule);
+}
+lf-correspondence .line .thread.lit {
+  stroke-width: 2.25;
+}
+lf-correspondence .line .news.careful {
+  stroke: var(--red);
+}
+lf-correspondence .line text {
+  fill: var(--soft);
+  font: 400 13px/1 var(--says);
+  font-variant-numeric: lining-nums;
+}
+lf-correspondence .line text.side {
+  fill: var(--ink);
+  font: 400 16px/1 var(--letters);
+}
+lf-correspondence .line text.side.you {
+  fill: var(--violet);
+}
+lf-correspondence .line text.quiet {
+  font: italic 400 16px/1 var(--letters);
+  fill: var(--ink);
+  /* Breaks a rule that runs behind the words. */
+  paint-order: stroke;
+  stroke: var(--lf-paper);
+  stroke-width: 4px;
+}
+lf-correspondence .line text.quiet.you {
+  fill: var(--violet);
+}
+lf-correspondence .line text.numeral {
+  font: 600 13.5px/1 var(--says);
+  fill: var(--soft);
+  paint-order: stroke;
+  stroke: var(--lf-paper);
+  stroke-width: 4px;
+}
+lf-correspondence .line text.numeral.careful {
+  fill: var(--red);
+}
+
+/* ---- The letter, what bears on it, the reply ------------------------------------------ */
+
+lf-correspondence .side-by-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--mid) minmax(0, 1fr);
+  align-items: start;
+}
+lf-correspondence .cols-2 {
+  grid-template-columns: minmax(0, 1fr) var(--mid);
+  column-gap: 22px;
+}
+lf-correspondence .cols-2 > .yours {
+  grid-column: 1 / -1;
+  margin-top: 22px;
+}
+lf-correspondence .cols-1 {
+  display: block;
+}
+/* Where nothing in the past bears on the letter, the reply stands next to it. */
+lf-correspondence .side-by-side:not(.cols-1).unmarked {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 22px;
+}
+lf-correspondence .unmarked .points {
+  display: none;
+}
+lf-correspondence .cols-2.unmarked > .yours {
+  grid-column: auto;
+  margin-top: 0;
+}
+
+/* The threads from the line run down the margin of the points, and each turns in at its
+   sentence. A lane reaches up past the top of the points, which cut it off there. */
+lf-correspondence .points {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+  padding: 0 20px 4px 40px;
+  overflow: clip;
+}
+lf-correspondence .cols-2 .points {
+  padding-inline-end: 0;
+}
+lf-correspondence .point {
+  display: grid;
+  gap: 5px;
+}
+lf-correspondence .line-said {
+  position: relative;
+}
+lf-correspondence .lane {
+  position: absolute;
+  bottom: calc(100% - 11px);
+  left: calc(-1 * var(--lane));
+  box-sizing: border-box;
+  width: calc(var(--lane) - 5px);
+  height: 3000px;
+  border: solid var(--soft);
+  border-width: 0 0 1px 1px;
+  border-end-start-radius: 5px;
+  pointer-events: none;
+}
+lf-correspondence .settled .lane {
+  border-color: var(--rule);
+}
+lf-correspondence .careful .lane {
+  border-color: var(--red);
+}
+lf-correspondence .lit .lane {
+  border-width: 0 0 2px 2px;
+}
+lf-correspondence .when {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--soft);
+}
+lf-correspondence button.when {
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+}
+lf-correspondence button.when:hover {
+  text-decoration-color: currentColor;
+}
+lf-correspondence .line-said blockquote {
+  font: italic 400 18.5px/1.25 var(--letters);
+  text-wrap: pretty;
+}
+lf-correspondence .line-said.you blockquote {
+  color: var(--violet);
+}
+lf-correspondence .line-said.notice blockquote {
+  font-style: normal;
+  font-size: 17px;
+}
+lf-correspondence .crossed blockquote,
+lf-correspondence .body mark.crossed {
+  color: var(--soft);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+lf-correspondence .title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 2px;
+  cursor: pointer;
+}
+lf-correspondence .title.still {
+  cursor: default;
+}
+lf-correspondence .title h3 {
+  font: 500 15.5px/1.35 var(--says);
+}
+lf-correspondence .title-words {
+  min-width: 0;
+}
+lf-correspondence del.was {
+  display: block;
+  font: 400 13.5px/1.3 var(--says);
+  color: var(--soft);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+lf-correspondence :is(.order, .aside) del.was {
+  display: inline;
+  font: inherit;
+}
+lf-correspondence .exchanges {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+lf-correspondence .after > .exchanges {
+  margin-top: 0;
+  padding-top: 10px;
+  border-top: 0;
+}
+lf-correspondence .letter > .exchanges {
+  margin-top: 18px;
+  padding-top: 10px;
+}
+lf-correspondence .exchange {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 2px 0;
+  border-radius: 3px;
+}
+lf-correspondence .exchange:hover {
+  background: var(--hover);
+}
+lf-correspondence .exchange .who-said {
+  font: 400 13px/1.25 var(--says);
+  color: var(--soft);
+}
+lf-correspondence .exchange .you-said {
+  font: italic 400 16.5px/1.3 var(--letters);
+  color: var(--violet);
+  text-wrap: pretty;
+}
+lf-correspondence .exchange .agent-did {
+  margin-top: 2px;
+  font: 400 13.5px/1.35 var(--says);
+  color: var(--soft);
+  text-wrap: pretty;
+}
+lf-correspondence .exchange .agent-did b {
+  font-weight: 500;
+  color: var(--ink);
+}
+lf-correspondence .exchange .more {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+lf-correspondence .exchange:hover .more {
+  text-decoration-color: currentColor;
+}
+lf-correspondence .exchange.asking .more {
+  font-weight: 500;
+  color: var(--violet);
+}
+/* Filled while the reply raises the point, and a ring while it doesn't. */
+lf-correspondence button.numeral {
+  flex: none;
+  box-sizing: border-box;
+  width: 21px;
+  height: 21px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font: 600 13px/18px var(--says);
+  text-align: center;
+  color: var(--soft);
+}
+lf-correspondence button.numeral.raised {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--lf-paper);
+}
+lf-correspondence .careful button.numeral.raised {
+  border-color: var(--red);
+  background: var(--red);
+}
+lf-correspondence .careful .title h3 {
+  color: var(--red);
+}
+lf-correspondence .aside {
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--soft);
+}
+/* What a promise says while it is owed keeps its room once it isn't, so the answers under
+   the pointer stay where they are. */
+lf-correspondence .aside.gone {
+  visibility: hidden;
+}
+lf-correspondence .settled-on {
+  display: grid;
+  gap: 6px;
+  padding-top: 3px;
+}
+lf-correspondence .aside:empty {
+  display: none;
+}
+lf-correspondence .answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 4px;
+  margin-inline-start: -7px;
+}
+/* Ringed where the page suggests it, and filled once the reader has said so. */
+lf-correspondence .answer {
+  padding: 2px 7px 3px;
+  border-radius: 4px;
+  color: var(--soft);
+  white-space: nowrap;
+}
+lf-correspondence .answer:not(:disabled):hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+lf-correspondence .answer.leans {
+  box-shadow: inset 0 0 0 1px var(--soft);
+  color: var(--ink);
+}
+lf-correspondence .answer.on,
+lf-correspondence .answer.on:not(:disabled):hover {
+  background: var(--ink);
+  color: var(--lf-paper);
+}
+lf-correspondence .letter {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 12px 22px 26px;
+  border-radius: 2px;
+  background: var(--ivory);
+  --lf-ground: var(--ivory);
+}
+lf-correspondence .letter.yours {
+  background: var(--blue-sheet);
+  --lf-ground: var(--blue-sheet);
+}
+lf-correspondence .letter header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+}
+lf-correspondence .post {
+  color: var(--soft);
+  font-size: 15px;
+  font-variant-numeric: lining-nums;
+  overflow-wrap: anywhere;
+}
+lf-correspondence .turns {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+lf-correspondence .turn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+}
+lf-correspondence .turn:not(:disabled):hover {
+  background: var(--hover);
+}
+lf-correspondence .turn:disabled {
+  opacity: 0.3;
+}
+lf-correspondence .icon {
+  width: 16px;
+  height: 16px;
+}
+lf-correspondence .letter > h3 {
+  padding: 4px 0 8px;
+  font: 400 21px/1.2 var(--letters);
+}
+lf-correspondence .body {
+  max-width: 62ch;
+  font: 400 18px/1.38 var(--letters);
+  font-variant-numeric: oldstyle-nums;
+}
+lf-correspondence .body p {
+  white-space: pre-line;
+}
+lf-correspondence .body p + p {
+  margin-top: 0.8em;
+}
+lf-correspondence .letter.yours :is(.body, .field) {
+  color: var(--violet);
+}
+lf-correspondence .letter.note .body {
+  font-style: italic;
+}
+lf-correspondence .body mark {
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--soft);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+lf-correspondence .body mark.careful {
+  text-decoration-color: var(--red);
+}
+lf-correspondence .body mark.lit {
+  background: var(--lit);
+}
+lf-correspondence .body mark .numeral {
+  display: inline-block;
+  margin-inline-start: 2px;
+  font: 600 12px/1 var(--says);
+  vertical-align: 0.42em;
+  color: var(--soft);
+}
+lf-correspondence .body mark.careful .numeral {
+  color: var(--red);
+}
+lf-correspondence .acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 4px 0 10px;
+}
+lf-correspondence .press {
+  padding: 4px 12px 5px;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  font-weight: 500;
+  color: var(--ink);
+}
+lf-correspondence .press.main {
+  background: var(--ink);
+  color: var(--lf-paper);
+}
+lf-correspondence .press:disabled {
+  opacity: 0.45;
+}
+lf-correspondence .quiet-press {
+  padding: 5px 6px 6px;
+  color: var(--soft);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+}
+lf-correspondence .quiet-press:hover {
+  color: var(--ink);
+}
+lf-correspondence .field {
+  position: relative;
+  display: grid;
+  max-width: 62ch;
+  font: 400 18px/1.38 var(--letters);
+  font-variant-numeric: oldstyle-nums;
+}
+lf-correspondence .field > * {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+lf-correspondence .copy {
+  color: transparent;
+}
+lf-correspondence .copy .numeral {
+  position: absolute;
+  left: -15px;
+  font: 600 13px/25px var(--says);
+  color: var(--soft);
+}
+lf-correspondence .copy .numeral.careful {
+  color: var(--red);
+}
+lf-correspondence .copy .part.lit > span {
+  background: var(--lit);
+}
+lf-correspondence .field textarea {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  resize: none;
+  background: none;
+  color: var(--violet);
+  outline-offset: 4px;
+}
+lf-correspondence .body.sent {
+  white-space: pre-wrap;
+}
+lf-correspondence .stands {
+  font-weight: 600;
+  color: var(--ink);
+}
+lf-correspondence .order {
+  padding-top: 18px;
+}
+lf-correspondence .order h4 {
+  color: var(--soft);
+  font-size: 15px;
+}
+lf-correspondence .order li {
+  padding: 3px 0;
+}
+
+lf-correspondence .after {
+  margin-top: 18px;
+  border-top: 1px solid var(--rule);
+}
+lf-correspondence .after:empty {
+  display: none;
+}
+lf-correspondence .after .order {
+  padding-top: 10px;
+}
+
+/* Send stays put while the reply scrolls under it, beside the letter it answers. */
+lf-correspondence .cols-3 > .reply {
+  position: sticky;
+  top: calc(var(--lf-top, 0px) + 12px);
+}
+lf-correspondence .cols-3 > .reply {
+  display: flex;
+  flex-direction: column;
+  max-height: max(500px, calc(100dvh - 285px));
+  padding-bottom: 0;
+}
+lf-correspondence .cols-3 > .reply > * {
+  flex: none;
+}
+lf-correspondence .cols-3 > .reply > .pane {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  --lf-holds-height: 1;
+  margin: 0 -22px;
+  padding: 4px 22px 22px;
+}
+lf-correspondence .cols-3 .look .order {
+  padding: 8px 0 14px;
+  border-top: 1px solid var(--rule);
+}
+lf-correspondence .order li.careful {
+  color: var(--red);
+}
+lf-correspondence .also {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+lf-correspondence .also :is(.field, .body) {
+  padding-top: 8px;
+}
+lf-correspondence .said {
+  font: 400 17px/1.35 var(--letters);
+  color: var(--violet);
+}
+lf-correspondence .after .quiet-press {
+  padding-inline: 0;
+}
+lf-correspondence .days dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 7px 18px;
+  margin: 3px 0 0;
+}
+lf-correspondence .days :is(dt, dd) {
+  margin: 0;
+}
+lf-correspondence .days dt {
+  font: inherit;
+}
+lf-correspondence .days .was {
+  color: var(--soft);
+}
+
+/* ---- The other pages ----------------------------------------------------------------- */
+
+lf-correspondence .page {
+  max-width: 980px;
+}
+lf-correspondence .page > h2 {
+  font: 400 40px/1.1 var(--letters);
+  letter-spacing: -0.01em;
+}
+lf-correspondence .page .letter {
+  max-width: 640px;
+  margin-top: 20px;
+}
+lf-correspondence .result {
+  padding-top: 6px;
+  font: 400 19px/1.35 var(--letters);
+}
+lf-correspondence .orders {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 0 48px;
+  padding: 6px 0 24px;
+  font-size: 17px;
+}
+lf-correspondence .orders .order {
+  break-inside: avoid;
+}
+lf-correspondence .boxes {
+  columns: 2;
+  column-gap: 44px;
+}
+lf-correspondence .boxes section {
+  break-inside: avoid;
+  padding-top: 20px;
+}
+lf-correspondence .boxes h3 {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--rule);
+  font-weight: 600;
+}
+lf-correspondence .boxes li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  align-items: center;
+  padding: 6px 0;
+}
+lf-correspondence .boxes .from {
+  font: 400 17px/1.25 var(--letters);
+}
+lf-correspondence .body .last {
+  white-space: nowrap;
+}
+lf-correspondence .boxes .subject summary {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  list-style: none;
+}
+lf-correspondence .boxes .subject summary::-webkit-details-marker {
+  display: none;
+}
+lf-correspondence .boxes .subject summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-inline-end: 6px;
+  color: var(--soft);
+  transition: transform 0.12s ease;
+}
+lf-correspondence .boxes .subject[open] summary::before {
+  transform: rotate(90deg);
+}
+lf-correspondence .boxes .subject summary:hover {
+  text-decoration: underline;
+}
+lf-correspondence .boxes .subject p {
+  padding-top: 3px;
+  font: 400 17px/1.3 var(--letters);
+  color: var(--ink);
+}
+lf-correspondence .boxes .subject {
+  grid-area: 2 / 1 / 3 / 3;
+  color: var(--soft);
+  line-height: 1.25;
+}
+lf-correspondence .bring {
+  grid-area: 1 / 2;
+  padding: 3px 0 4px;
+  color: var(--soft);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+}
+lf-correspondence .bring:hover {
+  color: var(--ink);
+}
+lf-correspondence .bring.on {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+#foot {
+  padding: 0 28px 24px;
+  text-align: end;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+/* ---- Narrow -------------------------------------------------------------------------- */
+
+@container (width < 72.5rem) {
+  lf-correspondence .desk {
+    grid-template-columns: 256px minmax(0, 1fr);
+  }
+  lf-correspondence .sheet {
+    padding-inline: 12px 22px;
+  }
+  lf-correspondence .strand {
+    display: none;
+  }
+}
+@container (width < 53.75rem) {
+  lf-correspondence .desk {
+    display: block;
+  }
+  lf-correspondence .list {
+    display: none;
+    position: static;
+    align-self: stretch;
+    height: auto;
+    padding: 4px 6px 90px;
+  }
+  lf-correspondence .strand {
+    display: block;
+  }
+  lf-correspondence .row {
+    padding-block: 9px 10px;
+  }
+  lf-correspondence .plain {
+    padding-block: 9px;
+  }
+  lf-correspondence .listed {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  lf-correspondence .listed .list {
+    display: block;
+  }
+  lf-correspondence .listed .sheet {
+    padding-bottom: 0;
+  }
+  lf-correspondence .listed .sheet > :not(.bar) {
+    display: none;
+  }
+  lf-correspondence .sheet {
+    padding: 0 16px 84px;
+    --top-outer: var(--lf-top, 0px);
+  }
+  lf-correspondence .bar {
+    position: sticky;
+    top: var(--top-outer);
+    --lf-head-inset: 0px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    height: 48px;
+    margin-inline: -16px;
+    padding-inline: 16px 8px;
+    background: var(--lf-paper);
+  }
+  lf-correspondence .sheet > :not(.bar) {
+    --lf-top: calc(var(--top-outer) + 48px);
+    isolation: isolate;
+  }
+  lf-correspondence .bar .all {
+    padding: 8px 0;
+    font-weight: 500;
+    color: var(--ink);
+  }
+  lf-correspondence .bar .place {
+    margin-inline: auto 6px;
+    color: var(--soft);
+  }
+  lf-correspondence .turn {
+    width: 44px;
+    height: 44px;
+  }
+  lf-correspondence .letter .turn {
+    margin-block: -8px;
+  }
+  lf-correspondence .head {
+    display: block;
+  }
+  lf-correspondence .head h2,
+  lf-correspondence .page > h2 {
+    font-size: 36px;
+  }
+  lf-correspondence .now {
+    font-size: 18px;
+  }
+  lf-correspondence .ways {
+    padding-top: 8px;
+  }
+  lf-correspondence .over {
+    display: grid;
+    gap: 6px;
+  }
+  lf-correspondence .caption {
+    order: 1;
+    min-height: 2.8em;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  lf-correspondence .find {
+    width: 100%;
+    padding-block: 7px 8px;
+    font-size: 16px;
+  }
+  lf-correspondence .bring {
+    padding: 7px 12px 8px;
+  }
+  lf-correspondence .press,
+  lf-correspondence .quiet-press {
+    padding: 9px 9px 10px;
+    white-space: nowrap;
+  }
+  lf-correspondence .answers {
+    margin-inline-start: -11px;
+  }
+  lf-correspondence .answer {
+    padding: 9px 11px 10px;
+    font-size: 16px;
+  }
+  lf-correspondence button.numeral {
+    width: 28px;
+    height: 28px;
+    margin-block: -3px;
+    font-size: 15px;
+    line-height: 25px;
+  }
+  lf-correspondence .cols-1 {
+    margin-inline: -8px;
+  }
+  lf-correspondence .cols-1 .points {
+    gap: 26px;
+    padding: 24px 24px 26px;
+  }
+  /* The presses that hand a letter over stay in reach while it is read. */
+  lf-correspondence .reply {
+    display: flex;
+    flex-direction: column;
+  }
+  lf-correspondence .reply .look {
+    position: sticky;
+    bottom: 68px;
+    z-index: 1;
+    margin-inline: -24px;
+    padding-inline: 24px;
+    background: var(--blue-sheet);
+  }
+  lf-correspondence .reply .look .order {
+    padding-top: 10px;
+  }
+  lf-correspondence .reply .acts {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    order: 1;
+    margin: 10px -24px -24px;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 12px 66px 14px 24px;
+    background: var(--blue-sheet);
+  }
+  lf-correspondence .orders {
+    display: block;
+  }
+  lf-correspondence .boxes {
+    columns: 1;
+  }
+}

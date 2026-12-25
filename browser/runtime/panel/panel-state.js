@@ -38,6 +38,7 @@ import { pageSearchOpen } from "../annotations/composing/select-mode.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { pageModesStand } from "../dom/page-modes.js";
 import { holdsDraft } from "../records/comment-field.js";
+import { lineError } from "../transport/errors.js";
 import { PAGE_DRAFT, replyContext } from "../records/drafts.js";
 import {
   drawn,
@@ -684,7 +685,7 @@ export const panelRow = (get           = readAtom) => {
   // Not with a draft in the field, whose lines can make the row tall enough to cover them.
   const offersWords = get(unfoldsToOffer) && !hasFieldDraft(get);
   const restsFolded = get(restAtom) === "mark" && !held && !offersWords;
-  const folded = restsFolded && bare && !get(panelAtom).draftShown;
+  const folded = restsFolded && bare && !get(panelAtom).draftShown && !lineError(get);
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
   return {

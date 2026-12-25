@@ -871,6 +871,13 @@ def command_notes(*args) -> list[Finding]:
     return [Finding.loads(f) for f in json.loads(result.stdout).get("findings", [])]
 
 
+def session_state(session: str) -> dict:
+    """What the server's hooks keep of `session` (`SessionState` in
+    server/agents/schemas.ts)."""
+    path = cleanup_model.session_file(session, "state@1.json")
+    return json.loads(path.read_text()) if path.is_file() else {}
+
+
 def heard_next() -> list[str]:
     """What Leaf queued for the next step of the agent the test runs as, such as a
     note on a command it ran (`agent_queue.tell`), taken off the queue as the hook
@@ -1903,7 +1910,10 @@ def fixture_service(
         "port": port,
         "enabled": True,
         "lifetime": lifetime,
-        "runtime": {"path": str(cleanup_model.PLUGIN_ROOT)}
+        "runtime": {
+            "path": str(cleanup_model.PLUGIN_ROOT),
+            "protocol": cleanup_model.kernel_protocol(),
+        }
         | layer_model.running_leaf(),
         "server_id": server_id,
     }
@@ -2065,8 +2075,15 @@ def retire_bridge(lock):
     """End the bridge holding `lock` once it has published its address."""
     from leaf.base.bridge import ADDRESS
 
+    candidates = (
+        ADDRESS.file(lock.with_suffix(".json")),
+        lock.with_name(f"{lock.stem}@1.json"),
+    )
     record = wait_for(
-        lambda: files_model.read_json(ADDRESS.file(lock.with_suffix(".json"))),
+        lambda: next(
+            (r for path in candidates if (r := files_model.read_json(path))),
+            None,
+        ),
         bool,
         failure="a started bridge never published its address",
     )
@@ -2680,6 +2697,16 @@ def managed_server(spawn):
         return process
 
     return start
+
+
+def server_processes(page_dir) -> list[psutil.Process]:
+    """The processes `hosting` started to serve the page, whether or not they serve yet.
+    None is a child of the process that started it (`detached.start_detached`)."""
+    return [
+        process
+        for process in psutil.process_iter(["cmdline"])
+        if {"_serve", str(page_dir.resolve())} <= set(process.info["cmdline"] or ())
+    ]
 
 
 def start_server_command(page_dir, *flags, session_id="starter"):

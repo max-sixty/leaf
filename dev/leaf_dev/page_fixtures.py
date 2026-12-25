@@ -22,19 +22,7 @@ from typing import Literal, Protocol
 import click
 from click.testing import CliRunner
 
-from leaf.base.event_reader import read_events
-from leaf.base.schema import (
-    HTML_NAME,
-    MEDIA_DIR,
-    MEDIA_TYPES,
-    OBSERVATIONS_ARCHIVE_DIR,
-    OBSERVATIONS_FILE,
-)
-from leaf.base.state import EVENTS_FILE
 from leaf.commands.cli import cli
-from leaf.log.observation_log import append_observations
-from leaf.serving.media import media_name
-from leaf.source.registry.storage import layer_packages
 from leaf.source.revision_artifact import (
     Resource,
     capture_artifact,
@@ -45,13 +33,26 @@ from leaf_dev import ROOT, docs
 from leaf_dev.example_data import (
     DEVELOPER_GALLERIES,
     PRODUCT_DOCS,
+    bound_files,
     data_operations,
     example_versions,
     file_bindings,
-    file_companions,
+    page_file_trees,
     seed_log,
 )
 from leaf_dev.leaf_assets import assets_checkout, pinned_assets, pinned_copy
+from leaf_dev.page_io import (
+    EVENTS_FILE,
+    HTML_NAME,
+    MEDIA_DIR,
+    MEDIA_TYPES,
+    OBSERVATIONS_ARCHIVE_DIR,
+    OBSERVATIONS_FILE,
+    append_observations,
+    layer_packages,
+    media_name,
+    read_events,
+)
 
 DEFAULT_PACKAGES = ROOT / "examples" / "layer.json"
 # Where a page directory built from an example holds the files its editors edit.
@@ -61,7 +62,6 @@ PAGE_FILES_DIR = "files"
 @dataclass(frozen=True, slots=True)
 class PageFixture:
     source: Path
-    page_files: Path | None
     # The `.files/` companion and the binding naming each file in it.
     bound_files: Path | None
     bindings: dict[str, str]
@@ -248,10 +248,9 @@ def read_fixture(
     arm's launcher from this checkout's root.
     """
     seed = seed_log(source)
-    files, bound, _ = file_companions(source)
+    bound = bound_files(source)
     return PageFixture(
         source=source,
-        page_files=files if files.is_dir() else None,
         bound_files=bound if bound.is_dir() else None,
         bindings=file_bindings(source),
         packages=tuple(source_packages(source, base)),
@@ -509,6 +508,7 @@ def prepare_page(
     current_note: str = "Draft as authored",
     earlier_note: str = "Earlier draft",
     each_version: Callable[[Path], None] | None = None,
+    dressed: Callable[[str], str] | None = None,
     assets: Path | None = None,
 ) -> PreparedPage:
     """Build one page directory from an authored fixture.
@@ -529,18 +529,20 @@ def prepare_page(
 
     `each_version` is called with each version's source once it is stamped and the
     seed events it holds are in the log, so it reads the page as a builder leaves it
-    at that version.
+    at that version. `dressed` gives each version's markup what its host adds to it.
     """
     selection = package_selection_args(fixture.packages)
     if initialize:
         run_leaf("page", "init", *selection, str(page))
-    if fixture.page_files is not None:
-        shutil.copytree(fixture.page_files, page / "page", dirs_exist_ok=True)
+    for tree in page_file_trees(fixture.source, assets):
+        shutil.copytree(tree, page / "page", dirs_exist_ok=True)
     if fixture.bound_files is not None:
         shutil.copytree(fixture.bound_files, page / PAGE_FILES_DIR, dirs_exist_ok=True)
     for binding, path in fixture.bindings.items():
         run_leaf("file", "bind", str(page), binding, str(page / PAGE_FILES_DIR / path))
     markup = {version: authored_markup(version, assets) for version in fixture.versions}
+    if dressed is not None:
+        markup = {version: dressed(written) for version, written in markup.items()}
     (page / "index.html").write_text(markup[fixture.source], encoding="utf-8")
     if fixture.media.is_dir():
         shutil.copytree(fixture.media, page / "media", dirs_exist_ok=True)

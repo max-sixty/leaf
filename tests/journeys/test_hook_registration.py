@@ -13,12 +13,12 @@ from interact_support import (
     append_carried_log_record,
     inlined,
     record_claim,
+    session_state,
 )
 
 from leaf.base import claims as claims_model
 from leaf.base import files as files_model
 from leaf.base import service as service_model
-from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 
 # The launcher Claude Code's hooks module runs (`hooks/claude-code.ts`).
@@ -80,7 +80,10 @@ def test_the_registered_session_end_releases_shared_claims(page_dir, tmp_path):
     releasing this session's claims and markers while leaving malformed claims,
     missing pages, and foreign claims untouched."""
     record_claim(page_dir, id="ended-session")
-    sessions_model.record_hook_seen("ended-session")
+    state = cleanup_model.session_file("ended-session", "state@1.json")
+    cleanup_model.write_json(
+        state, {"format": "leaf-session-state/1", "hooksRan": True}
+    )
     claims = claims_model.claim_path(page_dir).parent
     claims_model.CLAIM.file(claims / "malformed.json").write_text("{")
     claims_model.CLAIM.file(claims / "wrong-shape.json").write_text("[]")
@@ -108,7 +111,7 @@ def test_the_registered_session_end_releases_shared_claims(page_dir, tmp_path):
     )
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
     assert not service_model.claim_is_active(service_model.page_claim(page_dir))
-    assert not sessions_model.hooks_ran("ended-session")
+    assert "hooksRan" not in session_state("ended-session")
     assert service_model.page_claim(foreign) == foreign_claim
     assert files_model.read_json(missing_path) == missing_claim
     assert not missing_page.exists()

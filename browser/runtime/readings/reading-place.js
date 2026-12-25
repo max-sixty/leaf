@@ -12,12 +12,14 @@
  * - The start or, for a bounded block following its newest entry (`bounds.js`,
  *   `followingItsEnd`), the end, whatever has arrived since. A page read from its top keeps
  *   its title in view, which the user chose over keeping the first line at the edge.
- * - The control the user is on and can see (user-place.js, `focusPlace`), ahead of the
+ * - The control the user is on and can see (user-place.js, `focusInSight`), ahead of the
  *   box's start or end, by its top. They are on it while focus named their place last,
  *   while it is a text field, wherever the pointer has gone since, until they scroll, and
- *   while the pointer rests on it. So a field they type in or an option they press stays
- *   put, and the words above it move. What follows stands in once the control is gone,
- *   hidden or without focus, and where the control can't mark a place: where it rides a
+ *   while the pointer rests on it. A pointer that named their place last and rests on
+ *   another control, or on a question (user-place.js, `underPointer`), makes that the
+ *   place while it stays there. So a field they type in or an option they are about to press
+ *   stays put, and the words above it move. What follows stands in once the control is
+ *   gone, hidden or left, and where the control can't mark a place: where it rides a
  *   stuck box (dom/geometry.js, `stuckBox`) or one Leaf anchors to words, as a margin card
  *   (scroll-containers.js, `scrollersOf`), or holds the passage being read, as a section a
  *   fragment landed on does.
@@ -101,11 +103,13 @@ import {
 } from "../dom/scrolling.js";
 import { runtime } from "../state/context.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { recentPlaceInput, focused } from "../dom/focus.js";
+import { focused } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { readAtom } from "../base/state-atom.js";
 import {
-  focusPlace,
+  focusInSight,
+  recentPlaceInput,
+  underPointer,
   pointsAt,
   readingAt,
   readingLine,
@@ -114,6 +118,7 @@ import {
 import { scrollIntoView } from "./landing-scroll.js";
 import { scrollersOf } from "./scroll-containers.js";
 import { pointerAt } from "../base/pointer.js";
+
 
 
 
@@ -149,17 +154,19 @@ import { pointerAt } from "../base/pointer.js";
 // and its reading surface are held weakly: a place outlives the revision that removes
 // them until the reader next records one.
 const FOCUSED_PLACE = Symbol("live focused place");
+const rests = ({ x, y }                              ) =>
+  pointerAt().x === x && pointerAt().y === y;
 const focusedPlace = (reading                                 ) => {
   const place = reading?.[FOCUSED_PLACE];
   const node = place?.node.deref();
   return place &&
     node?.checkVisibility() &&
     !stuckBox(node) &&
-    node === focused(readAtom) &&
+    (place.pointer ? rests(place.pointer) : node === focused(readAtom)) &&
     under(node, place.body.deref()) &&
     containingReadingRegionFor(node)?.id === place.region &&
     place.intent()
-    ? { node, was: place.top, top: () => shownBox(node).top }
+    ? { node, pointer: place.pointer, was: place.top, top: () => shownBox(node).top }
     : null;
 };
 // The box that read a raw offset, as local to this DOM as a focused place: a reading
@@ -411,7 +418,7 @@ export const pageReadingBlock = () => pageReading({ bodies: false });
 // Whether the reader sees a node where they read `block` (`readingBlock`): in its reading
 // region, on screen, outside a stuck box unless the block stands in one, and across the
 // reader's column wherever the block stands across it. A walk asks it of its stops, which
-// need hold no words (records/current-target.js, `stepFrom`), so the block's own readings
+// need hold no words (records/walks.js, `stepFrom`), so the block's own readings
 // are taken once, for every node asked.
 export function seenWhereRead(block         )                             {
   const region = readingRegionFor(block) ?? null;
@@ -480,7 +487,7 @@ function readerColumn(bounds     , body         ) {
     const { x, y } = pointerAt();
     return holds(bounds, x, y) ? x : null;
   }
-  const at = focusPlace();
+  const at = focusInSight();
   if (!at || !under(at, body)) return null;
   const rect = shownBox(at);
   return (rect.left + rect.right) / 2;
@@ -654,15 +661,18 @@ export function capturePlace(region                       = null)               
   if (region) view[REGION_BAND] = band.top;
   if (box.scrollTop === 0) view.start = true;
   // Focus names a place in what it stands over only where it rides with it.
-  const at = focusPlace();
+  const held = focusInSight();
+  const onHeld =
+    held &&
+    (recentPlaceInput() === "focus" ||
+      (typesText(held) && !scrolledSinceFocus(box)) ||
+      pointsAt(held));
+  const at = onHeld ? held : recentPlaceInput() === "pointer" ? underPointer() : null;
   const currentLocation = at && !stuckBox(at) ? at : null;
   const body = region?.body ?? pageDocument();
   const currentLocationBody = readingRegionFor(currentLocation)?.body ?? body;
   const focusedRecord =
     currentLocation &&
-    (recentPlaceInput() === "focus" ||
-      (typesText(currentLocation) && !scrolledSinceFocus(box)) ||
-      pointsAt(currentLocation)) &&
     [...scrollersOf(currentLocation)].includes(box) &&
     under(currentLocation, body) &&
     !under(currentLocationBody, currentLocation)
@@ -670,7 +680,8 @@ export function capturePlace(region                       = null)               
           node: new WeakRef(currentLocation),
           body: new WeakRef(body),
           region: containingReadingRegionFor(currentLocation)?.id,
-          intent: retainUserIntent({ source: currentLocation }),
+          intent: retainUserIntent(onHeld ? { source: currentLocation } : {}),
+          pointer: onHeld ? null : pointerAt(),
           top: shownBox(currentLocation).top - boxTop,
         }
       : null;
@@ -840,7 +851,7 @@ export function restorePlace(
     return (from + was < bottom ? from : top) + was;
   };
   const reveal = () => {
-    if (control && focusPlace() !== control.node)
+    if (control && !control.pointer && focusInSight() !== control.node)
       scrollIntoView(control.node, { block: "nearest", kept: true });
   };
   if (control) {

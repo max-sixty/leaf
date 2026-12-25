@@ -1,4 +1,4 @@
-/* What tests/browser/threads/test_layout.py does inside the page. */
+/* What tests/e2e/browser/threads/layout.spec.ts does inside the page. */
 import {
   floatingPlacement,
   floatingUi,
@@ -97,7 +97,7 @@ export async function zoomedPlacements(): Promise<
   }[]
 > {
   document.documentElement.style.zoom = "1.25";
-  const { computePosition, shift } = await floatingUi();
+  const { computePosition, shift } = floatingUi;
   const readings = [];
   for (const [transform, border] of [
     ["none", 0],

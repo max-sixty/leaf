@@ -462,14 +462,15 @@
   --lf-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
   --lf-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* The ink every raised surface casts its shadow in. One per scheme, because the two
-     grounds want opposite amounts of it and a shadow written once as rgba(0,0,0,α) can
-     only be right about one of them: at .12 over the light paper a menu lifts 10 L*, and
-     the same declaration over the dark paper lifts 1.4 — which is a drop shadow that is
-     in the stylesheet and not on the screen. The dark value is as far as the medium
-     goes: the paper is already at L* 8.3, so
-     black takes it to 3.0 and no further, and the WCAG ratio is the wrong instrument down
-     there (1.11:1 for an edge the eye reads perfectly well).
+  /* The ink every raised surface casts its shadow in, and the veil laid over the page
+     behind a dialog or a drawer. --lf-ink is light on a dark page, so a veil mixed from
+     it washes the page grey. One per scheme, because the two grounds want opposite
+     amounts of it and a shadow written once as rgba(0,0,0,α) can only be right about one
+     of them: at .12 over the light paper a menu lifts 10 L*, and the same declaration
+     over the dark paper lifts 1.4 — which is a drop shadow that is in the stylesheet and
+     not on the screen. The dark value is as far as the medium goes: the paper is already
+     at L* 8.3, so black takes it to 3.0 and no further, and the WCAG ratio is the wrong
+     instrument down there (1.11:1 for an edge the eye reads perfectly well).
 
      Depth is geometry here and nowhere else. Rejected: an alpha for each site, because
      a shadow's spread and offset already say how high a thing is and a second dial
@@ -522,8 +523,11 @@
      rest or lit, as they are while the user points at the comment or is in its thread,
      without changing meaning between page and code surfaces. The first also fills the
      box the aim is over (element-marks.css). */
-  --lf-mark: light-dark(#dfd1ed66, #6152a059);
-  --lf-mark-strong: light-dark(#dfd1ed, #6152a099);
+  --lf-mark: light-dark(var(--lf-mark-on-light), var(--lf-mark-on-dark));
+  --lf-mark-strong: light-dark(
+    var(--lf-mark-strong-on-light),
+    var(--lf-mark-strong-on-dark)
+  );
   --lf-mark-ink: light-dark(#4a3b7d, #9d8fd6);
   /* The words a comment passage highlight covers (marks.css): in --lf-mark-ink, lifted in
      dark toward the light ink the dark paper's prose wears. */
@@ -531,6 +535,14 @@
     var(--lf-mark-ink),
     color-mix(in srgb, var(--lf-mark-ink) 50%, white)
   );
+  /* Each scheme's own, which words take by name on a ground the author painted for the
+     other scheme (marks.css). */
+  --lf-mark-on-light: #dfd1ed66;
+  --lf-mark-on-dark: #6152a059;
+  --lf-mark-strong-on-light: #dfd1ed;
+  --lf-mark-strong-on-dark: #6152a099;
+  --lf-mark-ink-text-on-light: #4a3b7d;
+  --lf-mark-ink-text-on-dark: #cec7ea;
   /* Focus, reference, and state cues occupy separate channels (4-tier hierarchy,
      element-marks.css):
      - Here (tier 1, at most one on screen): the 2px solid focus ring in `--lf-ok`

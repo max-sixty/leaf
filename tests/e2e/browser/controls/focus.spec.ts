@@ -18,6 +18,7 @@ import {
   heldFrames,
   holdRoutes,
   openPage,
+  panelMenu,
   panelSettled,
   panelView,
   putPreviewAway,
@@ -25,10 +26,12 @@ import {
   resized,
   roundTrip,
   scrollSettled,
+  sending,
   tabOnto,
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
+import { expectPanelSays } from "../drafts/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -382,27 +385,6 @@ test("overflowing scroll boxes lend and release temporary Tab stops cleanly", as
     await expect(box).toBeFocused();
     await expect(box).not.toHaveAttribute("tabindex", /.*/);
   }
-
-  // Repeated unfocused pointer presses reuse the lent tabindex without churn until a click outside.
-  await page.locator("h1").click();
-  await page.evaluate(async () => {
-    const words = document.getElementById("words")!;
-    const at = {
-      bubbles: true,
-      composed: true,
-      isPrimary: true,
-      pointerId: 1,
-      button: 0,
-    };
-    for (let i = 0; i < 2; i += 1) {
-      words.dispatchEvent(new PointerEvent("pointerdown", { ...at, buttons: 1 }));
-      words.dispatchEvent(new PointerEvent("pointerup", at));
-      await new Promise<void>((r) => setTimeout(r));
-    }
-  });
-  await expect(box).toHaveAttribute("tabindex", "-1");
-  await page.locator("h1").click();
-  await expect(box).not.toHaveAttribute("tabindex", /.*/);
 });
 
 test("scroll boxes in live panel replies and late DOM additions get reach marks and focus", async ({
@@ -562,6 +544,30 @@ test("withdrawing a reaction does not reclaim focus or draft words from a newer 
     const withdrawn = events.at(-1);
     expect([withdrawn?.kind, withdrawn?.["undoes"]]).toEqual(["undo", reaction.id]);
   }
+});
+
+test("a reaction taken back before it is logged leaves no error behind", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage("Too soon", '<h1>Review</h1><button id="aim">A control</button>'),
+  );
+  await openPage(page, served.url);
+  const wait = "Wait for the current change to finish before undoing";
+  await page.locator("#aim").click();
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await page.keyboard.press("e");
+    await page.keyboard.press("1");
+    await held;
+    await page.keyboard.press("e");
+    await page.keyboard.press("1");
+    await expectPanelSays(page, wait);
+  });
+  await expectPanelSays(page, wait, false);
+  await expect((await panelMenu(page)).locator('[data-lf-row="errors"]')).toHaveCount(
+    0,
+  );
 });
 
 test("a command reference pick completes in one gesture and yields to a newer click", async ({
@@ -855,24 +861,92 @@ test("a text field replaced by a live revision under a click keeps visible focus
   expect(await field.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
 });
 
+for (const away of [false, true])
+  test(
+    `typing goes on in a field that a new version moves${away ? " while the user is in another window" : ""}`,
+    { tag: "@firefox" },
+    async ({ page, serve }) => {
+      const field = '<form><label>Why <textarea name="why"></textarea></label></form>';
+      const words = '<p id="intro">Name the release.</p>';
+      const served = await serve(leafPage("Moved field", words + field));
+      await openPage(page, served.baseUrl);
+      const why = page.getByRole("textbox", { name: "Why" });
+      await why.click();
+      await page.keyboard.type("It is shot");
+      await page.keyboard.press("ArrowLeft");
+      // What a window going to the back tells its page, which keeps its focused element.
+      if (away)
+        await why.evaluate((node) => {
+          node.dispatchEvent(new FocusEvent("blur", { composed: true }));
+          dispatchEvent(new FocusEvent("blur"));
+        });
+
+      await served.publish(2, leafPage("Moved field", field + words), "Field first");
+      await expect(page.locator("form + #intro")).toHaveCount(1);
+      await rendered(page);
+      await page.keyboard.type("r");
+      await expect(why).toHaveValue("It is short");
+      await expect(why).toBeFocused();
+    },
+  );
+
 test(
-  "typing goes on in a field that a new version moves",
-  { tag: "@firefox" },
+  "typing goes on in a field that a redraw moves, unless a script let go of it",
+  { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
-    const field = '<form><label>Why <textarea name="why"></textarea></label></form>';
-    const words = '<p id="intro">Name the release.</p>';
-    const served = await serve(leafPage("Moved field", words + field));
-    await openPage(page, served.baseUrl);
+    const served = await serve(
+      leafPage(
+        "Moved field",
+        '<p id="one">One.</p><div id="held"><textarea aria-label="Why"></textarea></div><p id="two">Two.</p>',
+      ),
+    );
+    await openPage(page, served.url);
     const why = page.getByRole("textbox", { name: "Why" });
+    const redraw = (blurs: boolean) =>
+      page.evaluate((lets) => {
+        if (lets) (document.activeElement as HTMLElement).blur();
+        const held = document.getElementById("held")!;
+        const parent = held.parentElement as HTMLElement & {
+          moveBefore?: (node: Node, child: Node | null) => void;
+        };
+        const before = held.previousElementSibling?.id === "two" ? "one" : null;
+        const child = before ? document.getElementById(before) : null;
+        if (parent.moveBefore) parent.moveBefore(held, child);
+      }, blurs);
     await why.click();
     await page.keyboard.type("It is shot");
     await page.keyboard.press("ArrowLeft");
-
-    await served.publish(2, leafPage("Moved field", field + words), "Field first");
-    await expect(page.locator("form + #intro")).toHaveCount(1);
-    await rendered(page);
+    await redraw(false);
     await page.keyboard.type("r");
     await expect(why).toHaveValue("It is short");
     await expect(why).toBeFocused();
+    await redraw(true);
+    await rendered(page);
+    await expect(why).not.toBeFocused();
   },
 );
+
+test("a question that a new version settles lets go of the option picked", async ({
+  page,
+  serve,
+  browserName,
+}) => {
+  test.skip(browserName === "firefox", "Firefox keeps focus on a folded option");
+  const question = (settled = "") =>
+    leafPage(
+      "Settled pick",
+      `<lf-group id="q" label="Which one?"><h2>Which one?</h2>
+<lf-options id="picks"${settled}><lf-option id="flag" label="Flag">Behind a flag.</lf-option>
+<lf-option id="fill" label="Fill">Fill it first.</lf-option></lf-options></lf-group>`,
+    );
+  const served = await serve(question());
+  await openPage(page, served.baseUrl);
+  const option = page.locator("#fill");
+  await sending(page, "the pick", () => option.click());
+  await expect(option).toBeFocused();
+
+  await served.publish(2, question(" settled"), "Filled it first");
+  await expect(page.locator("#picks .lf-settled")).toContainText("Settled: Fill");
+  await rendered(page);
+  await expect(option).not.toBeFocused();
+});

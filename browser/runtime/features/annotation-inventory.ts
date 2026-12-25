@@ -112,6 +112,7 @@ import {
   toggleChangeCard,
 } from "./version.js";
 import { GENERATED, inChrome } from "../base/ui-marks.js";
+import { standsIn } from "../readings/anchor-resolution.js";
 import { scrollToElement } from "./anchor-travel.js";
 import type { AnnotationItem, MarginRow, MarginGroup } from "./margin-model.js";
 import type { ContributionOffer, ContributionSource } from "./contributions.js";
@@ -549,7 +550,9 @@ export function createAnnotationInventory({
     }
     return byPlace;
   }).pipe(Atom.keepAlive);
-  function threadIdsAt(get: AtomRead, node: Node | null) {
+  // `chrome` is whether the reader is Leaf's own, as a node of its chrome is, or the card
+  // asking what else stands on the target it hangs from.
+  function threadIdsAt(get: AtomRead, node: Node | null, chrome = inChrome(node)) {
     const place = placeOf(get, node);
     // A node at no place on the page, as a field in the chrome, has no thread there.
     if (!place) return [];
@@ -557,15 +560,23 @@ export function createAnnotationInventory({
     for (let at: Node | null = place; at; at = composedParentNode(at)) {
       if (!isElement(at)) continue;
       const filed = byPlace.get(at);
-      const ids = filed ? threadsAt(place, at, filed) : [];
+      const ids = filed ? threadsAt(place, at, filed, chrome) : [];
       if (ids.length) return ids;
     }
     return [];
   }
   // Which of the threads filed under `target`, an element holding `place`, are at the
   // place, read off where each stands now: its pointed row's box and the part of a
-  // picture focus stands on.
-  function threadsAt(place: Element, target: Element, filed: readonly Filed[]) {
+  // picture focus stands on. A thread that stands in for something its widget hasn't
+  // drawn (`standsIn`) is about nothing drawn there, so only Leaf's own mark or view of
+  // the target (`chrome`) is at it. One on the row its anchor names is about that row
+  // still, as a passage is whose first row is the one not drawn.
+  function threadsAt(
+    place: Element,
+    target: Element,
+    filed: readonly Filed[],
+    chrome: boolean,
+  ) {
     let standsOn: string | null | undefined;
     // How a thread on part `element` of picture `target` stands at the place: 3 where
     // it is about where the user stands, null where it is about another part, and
@@ -579,6 +590,9 @@ export function createAnnotationInventory({
     };
     let best = null;
     for (const { thread, placement } of filed) {
+      const onItsRow =
+        placement.element?.getAttribute("data-lf-datum") === thread.anchor?.datum;
+      if (!chrome && !onItsRow && standsIn(thread.anchor, placement)) continue;
       const part =
         placement.kind === "element" ? partRank(thread, placement.element) : undefined;
       if (part === null) continue;
@@ -922,7 +936,7 @@ export function createAnnotationInventory({
       // The start on it, standing or stopped.
       const line = task.start ?? null;
       const title = task.prompt.text ?? "";
-      const word = ownTaskWord(task);
+      const word = ownTaskWord(task, reading.agent);
       const account = [task.agent, line?.text ?? title].filter(Boolean).join(" · ");
       add(collecting, target, {
         kind: "activity",

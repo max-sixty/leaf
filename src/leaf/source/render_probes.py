@@ -41,18 +41,16 @@ HANDOVER_DEADLINE_MS = 240_000
 # synchronous call, so polling this often costs the page nothing it would notice.
 PROBE_POLL_MS = 4
 
-PROBE_ROOT = Path(__file__).with_name("render-probes")
+PROBE_ROOT = Path(__file__).parents[3] / "server" / "render" / "render-probes"
 PROBE_ROUTE = f"/{RENDER_PROBES_DIR}/index.js"
 DRIVER_SOURCE = PROBE_ROOT / "driver.js"
 WINDOW_ERRORS_SOURCE = PROBE_ROOT / "init.js"
-OUTPUTS_SOURCE = PROBE_ROOT / "outputs.js"
 PROBE_SOURCES = {
     f"/{RENDER_PROBES_DIR}/{source.name}": source
     for source in sorted(PROBE_ROOT.glob("*.js"))
     if source != DRIVER_SOURCE
 }
 
-_OUTPUTS_REPORTED = "() => globalThis.__leafOutputsReported?.() ?? true"
 _DRIVER_PRESENT = "() => Boolean(globalThis.__leafRenderDriver)"
 # Null when this document has no driver yet: one opened before the driver was installed.
 _LOAD_PROBES = "route => globalThis.__leafRenderDriver?.load(route) ?? null"
@@ -131,50 +129,6 @@ def install_driver(page) -> None:
         return
     page.add_init_script(path=DRIVER_SOURCE)
     page._leaf_render_driver_installed = True
-
-
-def observe_outputs(page) -> None:
-    """Keep every output the widgets of `page` and of its samples publish from its
-    navigation on, for `output_values`, outside their realms, so a disposed sample's
-    stay. Only render tools install this; the ordinary runtime retains no publication
-    history."""
-    page._leaf_output_values = []
-
-    def heard(source, value):
-        if source["frame"] != page.main_frame:
-            value["document"] = source["frame"].url
-        page._leaf_output_values.append(value)
-
-    page.expose_binding("__leafOutputValue", heard)
-    page.add_init_script(path=OUTPUTS_SOURCE)
-
-
-def close_render_page(page) -> None:
-    """Cancel route callbacks before disposing a render check's page and responses.
-
-    Context closure disposes fetched responses before the page reports closed, so
-    callback-local checks of `is_closed()` cannot recognize every cancellation.
-    Playwright's route lifecycle suppresses errors from those cancelled callbacks.
-    """
-    page.unroute_all(behavior="ignoreErrors")
-    page.close()
-
-
-def output_values(page) -> list[dict]:
-    """Wait for live realms' reports, then read all publications retained by the check."""
-    from playwright.sync_api import Error as PlaywrightError
-
-    for frame in page.frames:
-        try:
-            _wait_for_driver(
-                frame, _OUTPUTS_REPORTED, None, "a published output never reached Leaf"
-            )
-        except PlaywrightError:
-            # A page may take one of its frames away meanwhile, and the binding keeps
-            # what the frame had reported.
-            if not frame.is_detached():
-                raise
-    return page._leaf_output_values
 
 
 def _ensure_driver(page) -> None:
@@ -418,8 +372,8 @@ class HandoverProgress:
 
 def asked_again(url: str) -> str:
     """`url` as the document startup recovery asks the server for once more
-    (`_leaf-recovered`, bootstrap.js). A page opened there that cannot start waits for
-    another server rather than reloading itself from this one, so a reader that judges
+    (`_leaf-recovered`, bootstrap.js). A page opened there that cannot start stops
+    asking rather than reloading itself from this server, so a reader that judges
     the document it opened, such as a check against a fixed server, opens it here."""
     return f"{url}{'&' if '?' in url else '?'}_leaf-recovered"
 

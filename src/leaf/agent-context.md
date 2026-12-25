@@ -36,9 +36,9 @@ one. Each line says when, what the text is, and which function or file holds the
   or, from the website's host, the whole delivery as a `leaf_delivery` tool output
   (`codex.app_server_turn_start_params`).
 - **A new conversation on leaf.page**: where the agent is, what its work covers and how
-  to answer a visitor (`worker/leaf_website/hosted-agent.md`). The site's pages also
+  to answer a visitor (`worker/hosted-agent.md`). The site's pages also
   select a package that restates the clauses beside each input to match
-  (`worker/leaf_website/hosted-agent/`).
+  (`worker/hosted-agent/`).
 
 ### Background forks
 
@@ -61,7 +61,7 @@ and adds nothing to the conversation.
 
 - **A delivery**: `leaf wait` and `leaf delivery read` (`delivery.presented`).
 - **Any other command's result**, the largest being `leaf page state`
-  (`agent_state.py`), `leaf page check` with its screens (`screens.py`),
+  (`agent_state.py`), `leaf page check` with its screens (`server/render/screens.ts`),
   `leaf page events` and `leaf page observations`.
 - **The packages' vocabulary and instructions**: `leaf page reference`
   (`server/commands/page-reference.ts`).

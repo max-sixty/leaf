@@ -267,6 +267,9 @@ importers:
       '@happy-dom/global-registrator':
         specifier: 21.0.4
         version: 21.0.4
+      '@jmespath-community/jmespath':
+        specifier: ^1.6.0
+        version: 1.6.0
       '@lezer/common':
         specifier: 1.5.7
         version: 1.5.7
@@ -385,6 +388,9 @@ importers:
         specifier: 5.4.4
         version: 5.4.4
       playwright:
+        specifier: 1.66.0
+        version: 1.66.0
+      playwright-core:
         specifier: 1.66.0
         version: 1.66.0
       promptfoo:
@@ -1658,6 +1664,11 @@ packages:
 
   '@isaacs/nonrecursive-glob-match@1.1.0':
     resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
+
+  '@jmespath-community/jmespath@1.6.0':
+    resolution: {integrity: sha512-SJr6Iy2nErKvR5s8evC9APNU0fjaMvBHZubRVjHka29fdxW+9L+mPdWWW2jQTWxF6Yd/hJPYFtt/EsjWobdS9g==}
+    engines: {node: '>=20.19.0'}
+    hasBin: true
 
   '@jridgewell/gen-mapping@0.4.0-beta.0':
     resolution: {integrity: sha512-JdGNkbE4GlNPYQhM0L95fBQr7ctLZJ276QXQLTad4t1oSdnnCI3fDq9DW3BqYAWv8Wc3+HS+4Gsii1oPMCfz1w==}
@@ -7261,6 +7272,8 @@ snapshots:
       '@types/node': 26.6.12
 
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
+
+  '@jmespath-community/jmespath@1.6.0': {}
 
   '@jridgewell/gen-mapping@0.4.0-beta.0':
     dependencies:

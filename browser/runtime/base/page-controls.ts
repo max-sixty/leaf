@@ -5,7 +5,7 @@
  * that copies, the text it copies named as it reads mid-sentence, such as "link", which a
  * presentation puts after "Copy" and capitalizes to head a line), a terse `value` such as
  * a count, the `command` its press runs, whose keys the row shows and whose Go-to key it
- * wears (panel/page-keys/go-to-sequence.js, `data-lf-command`), another command whose
+ * wears (panel/page-keys/go-to-targets.ts, `data-lf-command`), another command whose
  * keys the row shows instead where those keys run (`keysOf`), as Comment on the page
  * shows `c`, which comments on the page when nothing nearer takes it, the `group` of
  * controls it belongs with, what a row that copies grants that its text doesn't say,

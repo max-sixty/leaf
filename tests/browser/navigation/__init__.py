@@ -6,7 +6,6 @@ import math
 import struct
 from collections import Counter
 
-from in_page import walk_words
 from PIL import Image, ImageCms
 from render_harness import leaf_page, regions_side_by_side
 
@@ -84,16 +83,3 @@ def _drawn(page, passage):
     top = max(far.values())
     ink = max((n, c) for c, n in counts.items() if far[c] >= 0.85 * top)[1]
     return ground, ink, tuple(words["own"])
-
-
-def walk_position(page):
-    """The keyboard walk's position in words, as the panel says it in its field's place
-    (records/walk-position.js, `walkPosition`), such as "Question 1 of 4", or None
-    with no walk under way."""
-    return walk_words.position(page)
-
-
-def expect_walk_position(page, text):
-    """Wait until the walk says `text` ("Question 1 of 4"), or, with None, until no walk
-    is under way."""
-    walk_words.position_is.wait(page, text)

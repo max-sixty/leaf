@@ -27,11 +27,14 @@ import {
   appendUserReply,
   byEvent,
   expectClose,
+  hasBlockAnim,
+  holdMotion,
   LANDING_WORDS,
   marginCard,
   markerFor,
   PANEL_NEWS,
   PANEL_REPLY,
+  releaseMotion,
 } from "./support.ts";
 
 function seedPanelThreads(
@@ -55,20 +58,7 @@ function seedPanelThreads(
 interface ArrivalWin extends Window {
   __ed?: Element;
   __vis?: string;
-  __anim?: typeof Element.prototype.animate;
-  __held?: Animation[];
 }
-
-const hasBlockAnim = (loc: Locator) =>
-  loc.evaluate((n) =>
-    n
-      .getAnimations()
-      .some((a) =>
-        (a.effect as KeyframeEffect | null)
-          ?.getKeyframes()
-          .some((k) => "blockSize" in k),
-      ),
-  );
 
 const inWindow = (loc: Locator) =>
   loc.evaluate((n) => {
@@ -206,27 +196,7 @@ test("live agent reply unfolds smoothly and reopening a pending thread does not 
   const view = await openPanelThread(page, first);
   const card = page.locator(".lf-fp-card");
   const before = (await card.boundingBox())!;
-  await page.evaluate(() => {
-    const w = window as ArrivalWin;
-    w.__held = [];
-    const inner = (w.__anim = Element.prototype.animate);
-    Element.prototype.animate = function (...args) {
-      const m = inner.apply(this, args);
-      if (
-        m.timeline !== document.timeline ||
-        m.effect?.getComputedTiming().endTime === Infinity
-      )
-        return m;
-      m.pause();
-      m.currentTime = 0;
-      w.__held!.push(m);
-      void m.finished.then(
-        () => w.__held!.splice(w.__held!.indexOf(m), 1),
-        () => {},
-      );
-      return m;
-    };
-  });
+  await holdMotion(page);
   const reply = appendAgentReply(
     served,
     first,
@@ -237,11 +207,7 @@ test("live agent reply unfolds smoothly and reopening a pending thread does not 
   await expect(arrived).toBeAttached();
   expect(await hasBlockAnim(arrived)).toBe(true);
 
-  await page.evaluate(() => {
-    const w = window as ArrivalWin;
-    if (w.__anim) Element.prototype.animate = w.__anim;
-    w.__held?.splice(0).forEach((a) => a.play());
-  });
+  await releaseMotion(page);
   await page.waitForFunction(
     () => !document.querySelector(".lf-floating-panel .lf-msg[data-lf-append-tail]"),
   );
@@ -359,6 +325,70 @@ test("narrow and capped margin cards unfold tall replies and reveal held news wi
     expectClose(after.top, before.top, 1.5);
     expect(after.scrollHeight).toBeGreaterThan(before.scrollHeight + 80);
   });
+});
+
+for (const surface of ["panel", "card"] as const)
+  for (const rest of ["message", "reply box"] as const)
+    test(
+      `an answer comes into sight with the mouse left on the ${rest} (${surface})`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const served = await serve(PANEL_PAGE);
+        const root = appendComment(served, "Fit the north bracket.", {
+          anchor: { element: "h-how" },
+        });
+        appendAgentReply(
+          served,
+          root,
+          Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
+        );
+        const mine = appendUserReply(served, root, "And the south one?").id;
+        await openPage(page, served.url);
+        if (surface === "card") await markerFor(page, "h-how").click();
+        const thread =
+          surface === "card"
+            ? marginCard(page, root)
+            : await openPanelThread(page, root);
+        const asked = byEvent(thread, mine);
+        await asked.scrollIntoViewIfNeeded();
+        await scrollSettled(page);
+
+        const reply =
+          surface === "card"
+            ? thread.locator(".lf-thread-reply leaf-text").first()
+            : page.locator(PANEL_REPLY);
+        await (rest === "message" ? asked.locator(".lf-msg-text") : reply).hover();
+        appendAgentReply(served, mine, "Both brackets are fitted.");
+        await told(page);
+        await rendered(page);
+        await expect(thread.getByText("Both brackets are fitted.")).toBeInViewport({
+          ratio: 1,
+        });
+      },
+    );
+
+test("an answer leaves the control under the mouse where it is, and New reply says it came", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  const root = appendComment(served, "Fit the north bracket.");
+  appendAgentReply(
+    served,
+    root,
+    Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
+  );
+  const mine = appendUserReply(served, root, "And the south one?").id;
+  await openPage(page, served.url);
+  const thread = await openPanelThread(page, root);
+  const edit = byEvent(thread, mine).locator(".lf-msg-edit");
+  await edit.hover();
+  await scrollSettled(page);
+  const before = (await edit.boundingBox())!;
+  appendAgentReply(served, mine, "Both brackets are fitted.");
+  await told(page);
+  await expect(thread.locator(".lf-new-reply")).toBeInViewport({ ratio: 1 });
+  expectClose((await edit.boundingBox())!.y, before.y, 0.5);
 });
 
 test.describe("panel reply arrival continuity and undo", () => {

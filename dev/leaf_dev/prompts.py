@@ -31,7 +31,7 @@ from leaf.agents.delivery import (
     inline_context,
 )
 from leaf.agents.inference.base import answering
-from leaf.base.state import kernel_registry
+from leaf_dev.page_io import kernel_registry
 
 # The values Leaf wrote each of its messages around in the 10:55 PT run of the
 # claude-code agent journey on 20 November 2026 (`leaf-dev journey run claude-code`),

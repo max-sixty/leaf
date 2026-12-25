@@ -128,10 +128,10 @@
    under a draft; keeping only its width, which can double the rise; keeping its
    box and scrolling the transcript, which scrolls Resolve away; and holding all news while it is open, which stops
    progress showing live where the user watches it. A presentation that makes room for
-   the agent's answer to the user's last turn itself shows that answer at once, as the
-   floating panel's thread view does (the user's decision, panel/panel.js):
-   held, the reply the user waits for stands unseen behind a small notice in their own
-   message's head row.
+   an answer the agent owes the user, to an update of theirs or to work it promised in
+   the thread, itself shows that answer at once, as the floating panel's thread view
+   does (the user's decision, panel/panel.js): held, the reply the user waits for stands
+   unseen behind a small notice in their own message's head row.
 
    `HeldReading` is the same rule for a widget's region whose rows only the log or the
    clock decides, such as the page's activity feed. The first
@@ -245,10 +245,14 @@ export type ChangeReading = Pick<
 // ends the step before it, is that message's news, so the notice does not count it;
 // one its turn ended is a change the notice says nothing of, as the working message's
 // is. Where the step stood at the thread's foot (`footFold`) its end changes only that
-// foot, as the answer's arrival does. `answers` is true where the user had the last turn
-// as drawn and everything new comes after it: the reply, the work under way on it and
-// that work's fold. The floating panel's view shows such news at once (`decide`). A
-// message the log took back is no news: it goes. Null where nothing differs.
+// foot, as the answer's arrival does. `answers` is true where the agent owed the
+// thread an answer as drawn, to the user's words or their pick, or for work a reply
+// promised (its task has the reply's id, `tasks.py`), where progress alone is none, or
+// where it replies to a thread whose last words are the user's, as after a resolve that
+// left it owing nothing, and everything new comes after what was said: the reply, the
+// work under way on it and that work's fold. The floating panel's view shows such news
+// at once (`decide`). A message the log took back is no news: it goes. Null where
+// nothing differs.
 export function threadChange(was: ChangeReading, now: ChangeReading) {
   const drawn = new Map(was.messages.map((message) => [message.key, message]));
   const settled =
@@ -350,13 +354,22 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
     was.messages
       .filter(({ key }) => !retired.has(key))
       .every((message, index) => now.messages[index]?.key === message.key);
-  const turn = was.messages.findLastIndex(
-    (message) => message.author === "user" && !message.progress,
+  const said = new Set(
+    was.messages.flatMap(({ key, progress }) => (progress ? [] : [key])),
   );
-  const asked = new Set(was.messages.slice(0, turn + 1).map(({ key }) => key));
+  const promised = (id: string) => was.source.msgs.some((message) => message.id === id);
+  const ends = (id: string) =>
+    !now.source.tasks.some((task) => task.id === id && task.next_actor === "agent");
   const answers =
-    now.messages.some((message) => message.key === was.messages[turn]?.key) &&
-    was.messages.slice(turn + 1).every((message) => message.progress) &&
+    ((news.replies > 0 &&
+      was.messages.findLast(({ progress }) => !progress)?.author === "user") ||
+      was.source.tasks.some(
+        ({ id, source, next_actor }) =>
+          next_actor === "agent" &&
+          (source.kind === "update" ||
+            (promised(id) && (news.replies > 0 || ends(id)))),
+      )) &&
+    said.isSubsetOf(new Set(now.messages.map(({ key }) => key))) &&
     !settled &&
     !news.messages &&
     !news.edits &&
@@ -364,7 +377,7 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
     !news.summaries &&
     !folds.summaries.length &&
     (!news.appended || appendedAtEnd) &&
-    ![...changed, ...folds.messages].some((key) => asked.has(key));
+    said.isDisjointFrom(new Set([...changed, ...folds.messages]));
   return { news, changed, folds, appendedAtEnd, footFold, answers };
 }
 
@@ -809,7 +822,7 @@ type Facts = Readonly<{
 // and where the news would move what its reader sees, at what the news changes
 // (`moves`) or, for a resolution, at the resolution it draws (`resolution`); nothing
 // moves in a closed disclosure. Each surface's own rule (the header): the floating
-// panel's view makes room itself for the answer to the user's last turn; the margin's
+// panel's view makes room itself for an answer the agent owes; the margin's
 // floating card shows a resolution at once, keeping the editor it interrupts; and a seat
 // in the page's flow, whose control the page holds still for a reader in it
 // (readings/user-place.js), shows that reader all but a resolution, which moves the

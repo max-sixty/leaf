@@ -54,7 +54,7 @@
    screenshot that fills the window, so the answer shows whole rather than in a transcript
    scrolling inside the room above the subject. Below a subject that leaves the window no
    room for a card clear of it, the card rises over it for the same reason. While the user writes words in its
-   reply box (readings/user-place.js, `focusPlace`), a card beside its subject keeps the
+   reply box (readings/user-place.js, `focusInSight`), a card beside its subject keeps the
    top of that box instead (the placement's `under`): the conversation grows above that line, as above
    its subject, and the words typed grow the card down from it, as a field in the page
    grows, so neither moves the line the draft starts on or the turn it answers. A send
@@ -68,7 +68,8 @@
    to the words. The user chose this over letting the card drop, which moves both its
    edges and slides it out from under the pointer. A message's rewrite, whose field stands
    in the transcript, holds the top
-   as well, so the rewrite grows down. Below a subject it has room to stand clear of, the
+   as well, so the rewrite grows down, and news waits behind the thread's notice until the
+   rewrite ends, since the card rises and widens for an answer. Below a subject it has room to stand clear of, the
    card keeps its top even while the user writes, so it never grows up over it. Over its subject it
    keeps its foot while the user writes too. What they type grows the card up, and once the
    card fills the room above those words, the draft takes its room from the transcript. A
@@ -206,11 +207,12 @@ import { spokenSubject } from "../../base/contribution-model.js";
 import { labelWords } from "../../lib/words.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { focusDestination, onCurrentLocation, focused } from "../../dom/focus.js";
+import { afterPress } from "../../dom/press.js";
 import { leaveCommand,              } from "../../records/dialog-opening.js";
 import { holdFocus } from "../../dom/focus-holds.js";
 import { tabStops, typesText } from "../../dom/focus-targets.js";
 import { inputCount } from "../../dom/user-inputs.js";
-import { focusPlace, standingAt } from "../../readings/user-place.js";
+import { focusInSight, standingAt } from "../../readings/user-place.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
@@ -265,6 +267,7 @@ import {
 } from "../../records/thread/card.js";
 
 import { dismissReply, replyIsEditing } from "../../records/thread/replies.js";
+import { rewritingAtom } from "../../records/thread/message-edit.js";
 import { showReturnTurn } from "../../records/thread/reply-landing.js";
 import { errorOver } from "../../transport/errors.js";
 import { draftIn } from "../../records/draft-editors.js";
@@ -620,7 +623,7 @@ export function createMarginCard({
   function keptLine(card         , side      ) {
     const active = focused(readAtom);
     const typing = Boolean(
-      active && under(active, card) && typesText(active) && focusPlace(),
+      active && under(active, card) && typesText(active) && focusInSight(),
     );
     const words = typing
       ? closestAcross(active, ".lf-thread-reply")?.querySelector(TEXT_FIELD)
@@ -632,7 +635,7 @@ export function createMarginCard({
     const beside = side === "left" || side === "right";
     const line                          =
       writing && beside ? "line" : attachedEdge(side);
-    return { line, typing, writing, beside };
+    return { active, line, typing, writing, beside };
   }
 
   // Whether growth at the end of the card's thread moves what the user is on (card.ts,
@@ -642,16 +645,18 @@ export function createMarginCard({
     const shown = shownNow();
     const standing = landed.peek();
     if (!card || !standing || standing.key !== shown?.threadKey) return false;
-    const { line } = keptLine(card, standing.side);
-    const focusedNode = focused(readAtom);
-    const at = focusedNode && under(focusedNode, card) ? focusPlace() : null;
+    const { active, line } = keptLine(card, standing.side);
+    const at = active && under(active, card) ? focusInSight() : null;
     const on = at && standingAt(at);
     const inReply = Boolean(
       on && (on.matches(THREAD) || closestAcross(on, ".lf-thread-reply")),
     );
+    // Held by its top the card still rises for an answer that outgrows the room under it,
+    // and widens for a long one, so either moves the words of a message being rewritten.
     return line !== "top"
       ? !inReply
-      : inReply && replyIsEditing(readAtom, standing.key);
+      : readAtom(rewritingAtom(standing.key)) ||
+          (inReply && replyIsEditing(readAtom, standing.key));
   }
 
   function threadCardCluster(entry       , control         ) {
@@ -893,12 +898,8 @@ export function createMarginCard({
 
 
 
-
-
                ();
-              const cardAutoUpdate = (
-                base                                                      ,
-              ) => {
+              const cardAutoUpdate = (base                              ) => {
                 let wrapped = autoUpdates.get(base);
                 if (!wrapped) {
                   wrapped = (ref, fl, upd, opts) => {
@@ -1092,7 +1093,7 @@ export function createMarginCard({
                   driver.current(run) &&
                   Boolean(openerControl(readAtom));
                 const { element, place } = threadCardPlace(entry, thread, control);
-                const watch = (ui                                        ) =>
+                const watch = () =>
                   driver.watch(
                     element,
                     {
@@ -1112,8 +1113,8 @@ export function createMarginCard({
                         return new DOMRect(box.left, box.top, box.width, box.height);
                       },
                     },
-                    cardAutoUpdate(ui.autoUpdate),
-                    ui.getOverflowAncestors,
+                    cardAutoUpdate(floatingUi.autoUpdate),
+                    floatingUi.getOverflowAncestors,
                   );
                 if (!place) {
                   const withhold = () => {
@@ -1122,7 +1123,7 @@ export function createMarginCard({
                       card.style.visibility = "hidden";
                     }
                     cardAway.set(true);
-                    void floatingUi().then((ui) => stillCurrent() && watch(ui));
+                    watch();
                   };
                   const target = targetFor(entry);
                   if (target && !target.isConnected) {
@@ -1143,7 +1144,7 @@ export function createMarginCard({
                 });
                 active.context = place.contextNode;
                 if (!boundary.width || !boundary.height) {
-                  void floatingUi().then((ui) => stillCurrent() && watch(ui));
+                  watch();
                   return false;
                 }
                 const { scroller } = boundary;
@@ -1160,7 +1161,7 @@ export function createMarginCard({
                   coarse: coarsePointer.matches,
                 });
                 const { side, fresh, opening } = seat;
-                void floatingUi()
+                void Promise.resolve(floatingUi)
                   .then((ui) => {
                     if (!stillCurrent()) return null;
                     const kept = keptLine(card, side);
@@ -1262,7 +1263,7 @@ export function createMarginCard({
                         rises,
                       },
                     );
-                    watch(ui);
+                    watch();
                     return driver.position(
                       ui.computePosition,
                       commentReference(place, reference),
@@ -1395,7 +1396,8 @@ export function createMarginCard({
                       left &&
                       under(left, card) &&
                       closestAcross(left, ".lf-thread-reply");
-                    if (into || (row && !(node && under(node, row)))) schedule();
+                    if (into) schedule();
+                    else if (row && !(node && under(node, row))) afterPress(schedule);
                   });
                   const offFlow = declareOffFlowSurface(card, {
                     standing: () => {

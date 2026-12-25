@@ -49,12 +49,19 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { darkPreference, otherGround } from "../base/color-scheme.js";
 import { ringBox } from "../dom/focus-box.js";
-import { focused, onCurrentLocation, onPressTurn, visibleFocus } from "../dom/focus.js";
-import { onDocumentKeyboardFocus } from "../dom/focus-targets.js";
+import {
+  focused,
+  documentHoldsKeysAtom,
+  onCurrentLocation,
+  shownFocusAtom,
+  visibleFocus,
+} from "../dom/focus.js";
 import { onPress } from "../dom/press.js";
 import { overCharacter } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import { keeps } from "../lib/keeps.js";
 import {
   readingOrder,
   readingPlace,
@@ -82,7 +89,15 @@ import {
 import { pointedWords } from "./previews.js";
 import { closestAcross, holdingElement, shadowHost } from "../lib/shadow-tree.js";
 import { annotationsHiddenAtom } from "./annotation-layer.js";
-import { type AtomRead, readAtom } from "../base/state-atom.js";
+import { pageSourceDrawn } from "../state/page-source.js";
+import { afterScript } from "../base/rendering.js";
+import {
+  type AtomRead,
+  invalidate,
+  invalidation,
+  readAtom,
+} from "../base/state-atom.js";
+import { LAYOUT } from "../lib/widget-events.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { eventSource, pointerAt, pressIsKeyboardActivation } from "../base/pointer.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
@@ -136,19 +151,21 @@ type MarkReading = Readonly<{
 }>;
 
 // The parts an element target shows. One that shows none now, as one on a tab not
-// chosen, shows them once what hides it changes. The walk doesn't read every such
-// change (a tab's `hidden` is not among the attributes it reads), and it tells each
-// element holding a change it does read (`followDrawn`), so the reading follows every
-// holder of the target while it shows nothing, and reads again on any change the page
-// then makes.
+// chosen, shows them once what hides it changes. A widget says its layout changed before
+// its new view has drawn, so the reading asks again as that script ends (`laidOut`). The
+// walk tells each element holding a change it reads (`followDrawn`), so the reading
+// follows every holder of the target too while it shows nothing.
+const laidOut = invalidation();
 const shownTargetParts = (
   get: AtomRead,
   resolved: Parameters<typeof targetParts>[0],
 ) => {
   const parts = targetParts(resolved);
-  if (!parts.length)
+  if (!parts.length) {
+    get(laidOut);
     for (let at: Node | null = targetElement(resolved); at; at = readingParent(at))
       followDrawn(get, at);
+  }
   return parts;
 };
 
@@ -407,12 +424,25 @@ const surfaceLayer = Layer.effect(
     // inheritance (browser/browser-support.md, "Highlight style inheritance"). The
     // element is the words' parent in their own tree, the light parent of slotted
     // words, which is the one element whose rule paints them in Firefox, or the host
-    // of a shadow tree holding them directly (`holdersOf`).
-    const holds: Surface["holds"] = (element) =>
-      Effect.acquireRelease(
-        Effect.sync(() => element.toggleAttribute(MARKED_WORDS, true)),
-        () => Effect.sync(() => element.removeAttribute(MARKED_WORDS)),
+    // of a shadow tree holding them directly (`holdersOf`). Its ground is read again as
+    // each revision is drawn, since one that keeps the element may recolour what it
+    // stands on.
+    const holds: Surface["holds"] = (element) => {
+      const name = () => keeps(element, MARKED_WORDS, otherGround(element) ?? "");
+      return Effect.acquireRelease(
+        Effect.sync(() => {
+          name();
+          darkPreference.addEventListener("change", name);
+          return registry.subscribe(pageSourceDrawn.atom, name);
+        }),
+        (unfollow) =>
+          Effect.sync(() => {
+            unfollow();
+            darkPreference.removeEventListener("change", name);
+            element.removeAttribute(MARKED_WORDS);
+          }),
       );
+    };
 
     // An element's moments draw its contour: a draft, an action, the pointer on the
     // thread's row in Threads, the thread the user is in, and the focus the page shows
@@ -599,10 +629,13 @@ const surfaceLayer = Layer.effect(
         passive: true,
         signal,
       });
+      document.addEventListener(LAYOUT, () => afterScript(() => invalidate(laidOut)), {
+        signal,
+      });
       const stops = [
         onCurrentLocation(ask),
-        onDocumentKeyboardFocus(ask),
-        onPressTurn(ask),
+        registry.subscribe(shownFocusAtom, ask),
+        registry.subscribe(documentHoldsKeysAtom, ask),
         onPress(() => () => () => ask()),
       ];
       rereads.add(ask);

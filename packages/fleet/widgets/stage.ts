@@ -13,9 +13,11 @@
  * A shown page that leaves the list, as while its server restarts, comes with no title
  * or URL, and its frame stands as it is.
  *
- * The address names the page the stage shows (`?page=`, model.ts's `PAGE_PARAM`),
- * renaming the entry the user is on through Leaf's history (`replaceEntry`), which
- * keeps where the user was on it. */
+ * The address names the page the stage shows (`?page=`, model.ts's `PAGE_PARAM`). The
+ * first page names the entry the user arrived on (`replaceEntry`), and each page they
+ * move to adds one, which Back and Forward return to (`onAddress`). The browser keeps
+ * one history for Fleet and all its frames, so without an entry between two pages,
+ * Back on the second would change the first, out of the user's sight. */
 import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
 import { createEmbedStagePool, stripToken } from "/runtime/lib/embed-stage.js";
 import {
@@ -37,25 +39,29 @@ const StageArgs = {
   focusSeq: Schema.Number,
 };
 
-type StageArgsValue = {
-  readonly pageKey: string | null;
-  readonly title: string;
-  readonly url: string;
-  readonly target: string | null;
-  readonly thread: string | null;
-  readonly isGone: boolean;
-  readonly focusSeq: number;
-};
+type StageArgsValue = Schema.Struct.Type<typeof StageArgs>;
 
-function nameShownPage(key: string) {
+export const addressedId = () => new URL(location.href).searchParams.get(PAGE_PARAM);
+
+function nameShownPage(key: string, arriving: boolean) {
+  const id = pageId(key);
   const url = new URL(location.href);
-  url.searchParams.set(PAGE_PARAM, pageId(key));
-  replaceEntry(url);
+  url.searchParams.set(PAGE_PARAM, id);
+  if (arriving) replaceEntry(url);
+  else if (addressedId() !== id)
+    try {
+      history.pushState(null, "", url);
+    } catch (error) {
+      // Safari refuses entries past 100 in 30 seconds, as while a stepping key is held.
+      if (!(error instanceof DOMException && error.name === "SecurityError"))
+        throw error;
+    }
 }
 
 export function makeStageMount<Msg>(callbacks: {
   readonly onReturn: () => Msg;
   readonly onFocus: (surface: FocusSurface) => Msg;
+  readonly onAddress: (id: string, fromPage: boolean) => Msg;
 }) {
   return Mount.makeStream(
     "Fleet.Stage",
@@ -66,6 +72,8 @@ export function makeStageMount<Msg>(callbacks: {
           const controller = new AbortController();
           const { signal } = controller;
           let lastFocusSeq = initial.focusSeq;
+          let shownKey: string | null = null;
+          let steppedFromPage = false;
 
           const send = (message: Msg) => {
             Queue.offerUnsafe(queue, message);
@@ -91,10 +99,10 @@ export function makeStageMount<Msg>(callbacks: {
               return;
             }
 
-            nameShownPage(key);
+            if (key !== shownKey) nameShownPage(key, shownKey === null);
+            shownKey = key;
 
-            const base = { protocol: location.protocol, hostname: location.hostname };
-            const initialUrl = buildPageTargetUrl(url, base, {
+            const initialUrl = buildPageTargetUrl(url, location, {
               target: args.target,
               thread: args.thread,
               stripQuery: false,
@@ -116,7 +124,7 @@ export function makeStageMount<Msg>(callbacks: {
               // follows the focus.
               pool.focusActive(active, (entry) => {
                 if (existing && (target !== null || thread !== null)) {
-                  entry.url = buildPageTargetUrl(url, base, {
+                  entry.url = buildPageTargetUrl(url, location, {
                     target,
                     thread,
                     stripQuery: entry.loaded,
@@ -135,6 +143,29 @@ export function makeStageMount<Msg>(callbacks: {
             if (node === null && cause !== "drop") send(callbacks.onReturn());
             else send(callbacks.onFocus(container.contains(node) ? "page" : "hub"));
           });
+
+          // Back and Forward keep a user who is on a page on the page they show, once
+          // Leaf's own return has put them on the row or button they left it by. A return
+          // with nothing to put them on can be over before `popstate`.
+          window.navigation?.addEventListener(
+            "navigate",
+            () => {
+              steppedFromPage = container.contains(document.activeElement);
+            },
+            { signal },
+          );
+          const stepped = () => {
+            const id = addressedId();
+            if (id === null || shownKey === null || id === pageId(shownKey)) return;
+            const step = window.navigation?.transition;
+            send(callbacks.onAddress(id, steppedFromPage && !step));
+            if (steppedFromPage)
+              step?.finished.then(
+                () => send(callbacks.onAddress(id, true)),
+                () => {},
+              );
+          };
+          addEventListener("popstate", stepped, { signal });
 
           sync(initial);
 

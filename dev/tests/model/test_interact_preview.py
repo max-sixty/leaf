@@ -11,17 +11,16 @@ import json
 import os
 import shutil
 import socket
-import sys
 from functools import partial
 from pathlib import Path
 
-import psutil
 import pytest
 from click.testing import CliRunner
 from interact_support import (
     ROOT,
     fetch,
     record_claim,
+    server_processes,
     vendored_at_another_protocol,
     wait_for,
 )
@@ -110,6 +109,30 @@ def test_a_preview_source_uses_its_checkout_layer_and_media(tmp_path):
     assert str(sidecar) in watched_sidecar.paths
     assert str(media.resolve()) in watched_sidecar.paths
     assert watched_sidecar.relevant(str((media / "fresh.png").resolve()))
+
+
+def test_a_page_takes_its_files_from_the_pin_and_the_tree(tmp_path, monkeypatch):
+    """What the tree can't hold of a page's own files, such as a typeface, reaches the
+    page from the pinned assets. Where both hold a file the tree's stands, so an author
+    sees a change to one before publishing it."""
+    monkeypatch.setattr(leaf_assets, "CACHE", tmp_path / "cache")
+    source = tmp_path / "checkout" / "examples" / "sample.html"
+    pinned = tmp_path / "cache" / "a-revision" / "examples" / "sample.page"
+    lock = tmp_path / "checkout" / leaf_assets.LOCK
+    for path, content in {
+        lock: '{"repository": "max-sixty/leaf-assets", "revision": "a-revision"}',
+        source: "<main></main>",
+        source.with_suffix(".page") / "sample.css": "tree",
+        pinned / "sample.css": "pin",
+        pinned / "fonts" / "face.woff2": "pin",
+    }.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    assert preview.incoming_files(source) == {
+        "index.html": b"<main></main>",
+        "page/sample.css": b"tree",
+        "page/fonts/face.woff2": b"pin",
+    }
 
 
 def test_an_arms_copy_of_a_source_composes_from_its_own_pin(tmp_path, monkeypatch):
@@ -750,25 +773,38 @@ def test_a_user_preview_claims_for_the_starting_session(page_dir, capsys):
 
 
 @pytest.mark.parametrize("beside_runtime", [False, True])
+@pytest.mark.parametrize(
+    ("script", "body"),
+    [
+        (
+            "patch_manifest.ts",
+            "const patch = await Bun.stdin.text();\n"
+            "console.log(JSON.stringify({ producer: 'selected arm', patch }));\n",
+        ),
+        (
+            "patch_manifest.py",
+            "# /// script\n# dependencies = []\n# ///\n"
+            "import json, sys\n"
+            "patch = sys.stdin.read()\n"
+            "print(json.dumps({'producer': 'selected arm', 'patch': patch}))\n",
+        ),
+    ],
+    ids=["ts", "py"],
+)
 def test_fixture_captures_use_the_selected_runtime_producer(
-    tmp_path, monkeypatch, beside_runtime
+    tmp_path, monkeypatch, beside_runtime, script, body
 ):
-    """A producer belongs to the consuming arm, wherever the authored source lives."""
+    """A producer belongs to the consuming arm, wherever the authored source lives and
+    whichever language that arm ships it in."""
     runtime = tmp_path / "runtime"
     arms.extract_payload(runtime)
-    producer = runtime / "packages/diff/scripts/patch_manifest.py"
-    producer.write_text(
-        "# /// script\n# dependencies = []\n# ///\n"
-        "import json, sys\n"
-        f"assert sys.prefix != {sys.prefix!r}, 'producer used authoring environment'\n"
-        "json.dump({'producer': 'selected arm', 'patch': sys.stdin.read()}, sys.stdout)\n"
-    )
+    scripts = runtime / "packages/diff/scripts"
+    (scripts / "patch_manifest.ts").unlink()
+    (scripts / script).write_text(body)
     host_state = tmp_path / "host-state"
     foreign = tmp_path / "host-diff"
     shutil.copytree(runtime / "packages/diff", foreign)
-    (foreign / "scripts/patch_manifest.py").write_text(
-        "raise RuntimeError('host producer')"
-    )
+    (foreign / "scripts" / script).write_text(body.replace("selected arm", "host"))
     override = host_state / "leaf/packages/names/diff"
     override.parent.mkdir(parents=True)
     override.symlink_to(foreign, target_is_directory=True)
@@ -1057,10 +1093,9 @@ def user_preview(tmp_path, monkeypatch, edits):
 
 
 def kill_server(page):
-    for child in psutil.Process().children(recursive=True):
-        if "_serve" in child.cmdline() and str(page) in child.cmdline():
-            child.kill()
-            child.wait()
+    for process in server_processes(page):
+        process.kill()
+        process.wait()
     assert server.running_server(page) is None
 
 

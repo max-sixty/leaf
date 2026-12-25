@@ -14,17 +14,28 @@ export const REPO_ROOT = path.resolve(
   "../../..",
 );
 
-const VENV_PYTHON = path.join(REPO_ROOT, ".venv", "bin", "python");
+export const VENV_PYTHON = path.join(REPO_ROOT, ".venv", "bin", "python");
 
-/** Canonical Leaf CLI command (matching `dev/leaf_dev/__init__.py:LEAF_COMMAND`):
- *  uses `.venv/bin/python -P -m leaf` directly so tests never trigger `bin/leaf`'s
- *  `uv run --no-dev` sync against the shared dev environment; override via `LEAF_BIN`
- *  for dual-server runs. */
-export const LEAF_COMMAND: readonly [string, ...string[]] = process.env["LEAF_BIN"]
-  ? [process.env["LEAF_BIN"]]
-  : fs.existsSync(VENV_PYTHON)
-    ? [VENV_PYTHON, "-P", "-m", "leaf"]
-    : [path.join(REPO_ROOT, "bin", "leaf")];
+export function exampleMediaDir(): string {
+  const lock = JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, ".config", "leaf-assets.json"), "utf8"),
+  ) as { revision: string };
+  const cacheRoot = process.env["XDG_CACHE_HOME"] || path.join(os.homedir(), ".cache");
+  return path.join(
+    cacheRoot,
+    "leaf-dev",
+    "leaf-assets",
+    lock.revision,
+    "examples",
+    "media",
+  );
+}
+
+/** Canonical Leaf CLI command: routes through `bin/leaf` (Bun), with `LEAF_BIN`
+ *  override for custom launcher runs. */
+export const LEAF_COMMAND: readonly [string, ...string[]] = [
+  process.env["LEAF_BIN"] ?? path.join(REPO_ROOT, "bin", "leaf"),
+];
 
 /** Bound on one browser probe, action, expectation, or CLI wait (matches Python SERVED_TIMEOUT_MS). */
 export const SERVED_TIMEOUT_MS = 120_000;

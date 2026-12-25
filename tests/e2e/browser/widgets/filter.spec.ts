@@ -85,8 +85,58 @@ test("following a link reveals a row without losing the search", async ({
   await expect(notes).toBeHidden();
   await page.getByRole("link", { name: "Go to notes" }).click();
   await expect(notes).toBeVisible();
+  // The link shows the row at once, and the filter lets it go as it next draws.
+  await expect(notes).not.toHaveAttribute("data-lf-filter-hidden");
   await expect(search).toHaveValue("flight");
+  await search.click();
   await search.fill("log");
+  await expect(notes).toBeHidden();
+});
+
+test("a search pressed as a link lands keeps the words typed next", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Reading list",
+      '<a href="#notes">Go to notes</a>' +
+        '<lf-filter id="reading"><p id="notes">Field notes</p>' +
+        "<p>Flight log</p></lf-filter>",
+    ),
+  );
+  await openPage(page, served.url);
+  const search = page.getByRole("searchbox", { name: "Search" });
+  await search.fill("flight");
+  const notes = page.getByText("Field notes");
+  await expect(notes).toBeHidden();
+
+  const held = await page.evaluateHandle(() => {
+    const heard = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const listen = window.addEventListener.bind(window);
+    Object.assign(window, {
+      addEventListener: (type: string, hear: EventListener, options?: object) =>
+        listen(
+          type,
+          type === "hashchange"
+            ? (event) => {
+                heard.resolve();
+                void release.promise.then(() => hear(event));
+              }
+            : hear,
+          options,
+        ),
+    });
+    return { heard: heard.promise, release: release.resolve };
+  });
+  await page.getByRole("link", { name: "Go to notes" }).click();
+  await held.evaluate(({ heard }) => heard);
+  await search.click();
+  await held.evaluate(({ release }) => release());
+  await scrollSettled(page);
+  await page.keyboard.type(" log");
+  await expect(search).toHaveValue("flight log");
   await expect(notes).toBeHidden();
 });
 
@@ -753,6 +803,30 @@ test("a finger scrolls past the bars and filters sideways", async ({
   } finally {
     await cdp.detach();
   }
+});
+
+test("Return in a phone's search puts the keyboard away", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
+
+  const served = await serve(runsPage(40, 90, 600, 7000));
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 500 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await openPage(page, served.url);
+  const search = page.getByRole("searchbox", { name: "Search" });
+  await search.tap();
+  await page.keyboard.type("7000");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(search).not.toBeFocused();
+  await expect(search).toHaveValue("7000");
 });
 
 test("a range of numbers outlasts a revision that redraws its bars", async ({

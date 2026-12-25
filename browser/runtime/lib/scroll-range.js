@@ -18,14 +18,16 @@
    shows on such an axis (`userScrolls`), which a press focuses (dom/focus.js), or down it
    (`userScrollsDown`), which the reading keys and the wheel move. */
 // The height of the window a page is laid out in, less an on-screen keyboard drawn over its
-// foot, as Safari draws one before iOS 27.3 (browser-support.md). That shrinks the visible
-// viewport at an unchanged scale, where pinch zoom changes the scale.
+// foot, as Safari draws one before iOS 27.3 (browser-support.md). That shortens the visible
+// viewport alone, where pinch zoom narrows it too. Its `scale` can't tell the two apart,
+// since Safari's Page Zoom counts there.
 export const windowHeight = () => {
-  const { clientHeight } = document.documentElement;
-  const { height, scale } = window.visualViewport ?? { height: clientHeight, scale: 1 };
-  return Math.abs(scale - 1) < 0.01 && height < clientHeight - 1
-    ? height
-    : clientHeight;
+  const { clientHeight, clientWidth } = document.documentElement;
+  const { height, width } = window.visualViewport ?? {
+    height: clientHeight,
+    width: clientWidth,
+  };
+  return width > clientWidth - 1 && height < clientHeight - 1 ? height : clientHeight;
 };
 // The height `box` shows its content in: the page's stops above an on-screen keyboard, so
 // the page scrolls until its foot stands there.
@@ -126,11 +128,11 @@ export const userScrollport = (overflow        ) => /^(auto|scroll)$/.test(overf
 // Whether the user can scroll `box` down: it holds more than it shows there.
 export const userScrollsDown = (box         , { overflowY } = overflowStyle(box)) =>
   userScrollport(overflowY) && box.scrollHeight > box.clientHeight;
+// Whether the user can scroll `box` across.
+export const userScrollsAcross = (box         , { overflowX } = overflowStyle(box)) =>
+  userScrollport(overflowX) && box.scrollWidth > box.clientWidth;
 // Whether the user can scroll `box` along either axis.
 export function userScrolls(box         ) {
   const style = overflowStyle(box);
-  return (
-    (userScrollport(style.overflowX) && box.scrollWidth > box.clientWidth) ||
-    userScrollsDown(box, style)
-  );
+  return userScrollsAcross(box, style) || userScrollsDown(box, style);
 }

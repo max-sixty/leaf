@@ -423,14 +423,10 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     # focusing a card is itself a scroll and would undo the carrying it is meant to survive.
     page = open_page(browser, url)
     page.locator("#card0 a").focus()
-    page.evaluate(
-        "scroller => { const b = document.querySelector(scroller); "
-        "b.scrollLeft = b.scrollWidth; }",
-        scroller,
-    )
-    assert not page.evaluate(seen, scroller)["onScreen"], (
-        "the board did not carry the card off screen, so this proves nothing"
-    )
+    page.locator(scroller).hover()
+    page.mouse.wheel(5000, 0)
+    page.wait_for_function(f"scroller => !({seen})(scroller).onScreen", arg=scroller)
+    scroll_settled(page, scroller, axis="x")
     page.keyboard.press("c")
     expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
@@ -473,7 +469,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     page.get_by_role("combobox", name="Search commands").fill("Comment on the control")
     expect(comment).to_have_count(1)
     page.get_by_role("button", name="Close Keyboard shortcuts").click()
-    page.locator("body").focus()
+    focus.release_focus(page)
     settings()
     page.get_by_role("combobox", name="Search commands").fill("Comment on the page")
     comment.click()
@@ -563,7 +559,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     page.keyboard.press("1")
     expect(note).to_be_focused()
 
-    page.locator("body").focus()
+    focus.release_focus(page)
     settings()
     page.get_by_role("combobox", name="Search commands").fill("Select mode")
     reference.locator('[role=option][data-lf-command="select.mode.open"]').click()
@@ -1609,9 +1605,15 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     # field and goes on from the page's foot, where they read. The next stop is the
     # margin's rail, which the browser reveals. The card stands right after the rail,
     # so the next Tab goes into it.
-    page.evaluate("() => scrollTo(0, document.scrollingElement.scrollHeight)")
-    rendered(page)
-    assert not page.evaluate(shown)
+    page.locator("h1").hover()
+    page.mouse.wheel(
+        0,
+        page.evaluate(
+            "() => document.scrollingElement.scrollHeight - innerHeight - scrollY"
+        ),
+    )
+    page.wait_for_function(f"() => !({shown})()")
+    scroll_settled(page)
     page.keyboard.press("Tab")
     expect(reply).not_to_be_focused()
     expect(page.locator(".lf-margin-marker:focus")).to_be_in_viewport()

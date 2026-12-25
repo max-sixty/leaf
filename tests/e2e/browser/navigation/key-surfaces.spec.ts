@@ -15,7 +15,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { serveQuestions } from "../../harness/pages.ts";
+import { NOTED_PAGE, serveQuestions } from "../../harness/pages.ts";
 import {
   availableCommands,
   openPage,
@@ -24,7 +24,7 @@ import {
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
-import { expectWalkPosition, NOTED_PAGE } from "./helpers.ts";
+import { expectWalkPosition } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

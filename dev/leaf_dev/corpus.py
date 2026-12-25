@@ -18,11 +18,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from leaf.base.event_reader import read_events
-from leaf.base.state import flocked, replace_bytes
 from leaf.log.thread_context import sample_events, thread_ids
-from leaf.source.registry.contract import is_element_name
-from leaf.source.registry.kernel import kernel_event_ownership
 from leaf.source.registry.layer import merge_layer_declarations
 from leaf.source.structure import SourceDocument, rel_tokens
 from leaf_dev import ROOT
@@ -40,12 +36,27 @@ from leaf_dev.example_data import (
     seed_log,
     source_directories,
 )
-from leaf_dev.page_fixtures import leaf_in_process, prepare_page, read_fixture
+from leaf_dev.page_fixtures import (
+    leaf_in_process,
+    prepare_page,
+    read_fixture,
+    source_packages,
+)
+from leaf_dev.page_io import (
+    flocked,
+    is_element_name,
+    kernel_event_ownership,
+    read_events,
+    replace_bytes,
+)
 
 
-def whole_document(parsed: SourceDocument) -> bool:
-    """Whether a page's body holds more than its `<main>` and scripts."""
-    return any(
+def whole_document(source: Path) -> bool:
+    """Whether a page needs a document of its own: its body holds more than its `<main>`
+    and scripts, or it selects `ui` alone, so its own widget and styles draw the whole
+    window."""
+    parsed = SourceDocument(source.read_text(encoding="utf-8"))
+    return source_packages(source) == ["ui"] or any(
         element.tag not in {"main", "script", "template"}
         for element in parsed.tree.select("body > *")
     )
@@ -53,13 +64,12 @@ def whole_document(parsed: SourceDocument) -> bool:
 
 def sources(root: Path = ROOT) -> list[Path]:
     """The pages the corpus composes: every authored page in catalog order first,
-    except a whole document, whose body holds more than its `<main>`. A corpus tab
-    carries a `<main>` alone, and what stands beside one, a rail or a panel seat,
-    belongs to its document."""
+    except a whole document. A corpus tab carries a `<main>` alone, in a window and a
+    theme that every other page shares."""
     return [
         source
         for source in dict.fromkeys([*catalog_sources(root), *authored_sources(root)])
-        if not whole_document(SourceDocument(source.read_text(encoding="utf-8")))
+        if not whole_document(source)
     ]
 
 
@@ -390,7 +400,7 @@ def generate(root: Path = ROOT) -> Path:
             if path.is_file() and path.read_bytes() == data:
                 continue
             path.parent.mkdir(parents=True, exist_ok=True)
-            writes.append((path, data, False))
+            writes.append((path, data))
         replace_bytes(writes)
         for path in [
             *page_files(output).rglob("*"),

@@ -30,6 +30,7 @@ import {
   contributions,
   dispatchResizes,
   expectNear,
+  MARGIN_ACTIONS_PAGE,
   MARGIN_ENTRY_KEYBOARD_PAGE,
   marginControl,
   openNewPage,
@@ -37,6 +38,7 @@ import {
   readMainColumn,
   rowFor,
   suggestionOwner,
+  unfold,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -81,24 +83,6 @@ const ACTION_PAGE = SUGGESTION_PAGE.replace(
     '<div style="height: 500px" aria-hidden="true"></div></section></main>',
 );
 
-const MARGIN_ACTIONS_PAGE = leafPage(
-  "Margin actions",
-  `<h1 id="t">Margin actions</h1>
-<p id="change-forms">
-  <span><strong>Replace.</strong> The sample meeting starts at
-    <lf-suggestion id="s-replace"><lf-old>nine.</lf-old><lf-new>ten.</lf-new></lf-suggestion></span>
-  <span><strong>Insert.</strong> Bring a notebook.
-    <lf-suggestion id="s-insert"><lf-new> A pencil is useful too.</lf-new></lf-suggestion></span>
-  <span><strong>Delete.</strong> The room is upstairs.
-    <lf-suggestion id="s-delete"><lf-old> Please arrive an hour early.</lf-old></lf-suggestion></span>
-</p>
-<p id="editing-guide">Edit the draft below, then save it.</p>
-<lf-draft id="d-draft"><pre>Write a **different invitation** here.</pre></lf-draft>
-<p id="crowded-line">Use the
-  <lf-suggestion id="s-crowded"><lf-old>courtyard</lf-old><lf-new>covered terrace</lf-new></lf-suggestion>
-  for the practice session.</p>`,
-);
-
 const BLOCK_SUGGESTION_PAGE = leafPage(
   "Block suggestion",
   `<h1 id="t">Block suggestion</h1>
@@ -112,15 +96,6 @@ const COMMENT_ON_SUGGESTION = commentOn(
   "sug-refill",
   "Check this wording before accepting it.",
 );
-
-async function unfold(item: Locator): Promise<void> {
-  if (
-    (await item.getAttribute("data-lf-folded")) !== null &&
-    (await item.getAttribute("data-lf-options-open")) === null
-  ) {
-    await item.locator(".lf-margin-more").click();
-  }
-}
 
 async function unfoldSuggestionUndo(page: Page, target: string): Promise<Locator> {
   const control = marginControl(page, suggestionOwner(target), "undo", {
@@ -823,7 +798,7 @@ test("one target has one primary margin entry and inline secondary margin entrie
 });
 
 test(
-  "reactions raised from a suggestion's action take its Enter",
+  "reactions raised from a suggestion's action take its Enter and Space",
   { tag: "@firefox" },
   async ({ browser, serve }) => {
     for (const start of ["accept", "reject"] as const) {
@@ -839,7 +814,21 @@ test(
         } else {
           await row.locator(":scope > .lf-margin-more").click();
         }
+        const reactions = row.locator('[data-lf-margin-entry-owner="responses"]');
+        // None is chosen as they open, so the press that would have taken the action
+        // puts them away and hands the user back to it.
+        for (const key of ["Enter", "Space"]) {
+          await page.keyboard.press("e");
+          await expect(reactions).toHaveCount(6);
+          await expect(row.locator(".lf-margin-options")).toBeFocused();
+          await page.keyboard.press(key);
+          await expect(reactions).toHaveCount(0);
+          await expect(
+            row.locator(`[data-lf-margin-entry-key=${start}]`),
+          ).toBeFocused();
+        }
         await page.keyboard.press("e");
+        await page.keyboard.press("ArrowRight");
         await expect(page.locator(":focus")).toHaveAccessibleName("👍");
         await sending(page, "the 👍 reaction", () => page.keyboard.press("Enter"));
         await expect(
@@ -857,6 +846,30 @@ test(
         ]);
       });
     }
+  },
+);
+
+test(
+  "Enter presses the action again once it has put the reactions away",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(ACTION_PAGE);
+    await openPage(page, served.url);
+    await resized(page, 1440, 900);
+    await marginsLaidOut(page);
+    const accept = rowFor(page, "sug-refill").locator(
+      "[data-lf-margin-entry-key=accept]",
+    );
+    await accept.focus();
+    await page.keyboard.press("e");
+    await expect(accept).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(accept).toBeFocused();
+    await sending(page, "the Accept", () => page.keyboard.press("Enter"));
+    await expect(page.locator("#sug-refill")).toHaveAttribute(
+      "data-lf-state",
+      "accept",
+    );
   },
 );
 

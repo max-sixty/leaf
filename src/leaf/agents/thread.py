@@ -14,6 +14,8 @@ the saved source alone."""
 
 import json
 from collections.abc import Callable, Sequence
+from contextlib import suppress
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import NamedTuple
@@ -73,7 +75,7 @@ from leaf.source.structure import SourceDocument, shown_in
 from leaf.source.vocabulary import require_registry
 
 # The browser check a message's markup runs before it posts
-# (`render_check.messages.message_check`): given the page, the kind of message and the
+# (`render_check.command.message_check`): given the page, the kind of message and the
 # markup, it raises `Rejected` where a widget in the markup doesn't draw. The render
 # check stands above this module, so each write takes the check from its command, and
 # a write given none posts the markup unrun, as on a host with no browser.
@@ -577,16 +579,22 @@ def _place(
         raise Rejected([Finding("held-anchor", values={"thread": thread})])
     if moving:
         assert checked.artifact is not None
-        event["anchor"], found = _capture(
+        capture = partial(
+            _capture,
             page_dir,
             events,
             checked.reading,
             checked.revision.candidate,
             checked.artifact.digest,
             quote,
-            element,
-            part,
         )
+        event["anchor"], found = capture(element, part)
+        # Words the files don't hold once, as a patch's lines, are looked for where the
+        # thread stood, while the page still holds that.
+        stood = (before["anchor"] or {}).get("element")
+        if stood and found and event["anchor"]["element"] is None:
+            with suppress(Rejected):
+                event["anchor"], found = capture(stood, part)
         return True, found
     if detach:
         # A thread a revision detached already keeps the anchor it left.

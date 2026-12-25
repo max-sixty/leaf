@@ -8,6 +8,7 @@ import itertools
 import json
 import os
 import re
+import reprlib
 import shutil
 import signal
 import subprocess
@@ -22,6 +23,7 @@ import greenlet
 import psutil
 import pytest
 from click.testing import CliRunner
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Frame, Page, sync_playwright
 
 from leaf.base import harness as harness_model
@@ -264,7 +266,8 @@ _GREENLET_DUMP_LEAD_S = 60
 
 
 def _dump_greenlets(stream):
-    """Print the stack of every suspended greenlet to `stream`.
+    """Print the stack of every suspended greenlet to `stream`, and what the suite's own
+    functions on it hold, such as which of a page's tabs a sweep had reached.
 
     Playwright's sync API runs the test in a greenlet and switches to its event loop
     while a call waits, so faulthandler's dump of every thread shows the event loop
@@ -274,6 +277,13 @@ def _dump_greenlets(stream):
         if isinstance(each, greenlet.greenlet) and each.gr_frame is not None:
             stream.write(f"\n{each!r}\n")
             traceback.print_stack(each.gr_frame, file=stream)
+            for frame, _ in traceback.walk_stack(each.gr_frame):
+                if Path(frame.f_code.co_filename).is_relative_to(Path(__file__).parent):
+                    held = {
+                        name: reprlib.repr(value)
+                        for name, value in frame.f_locals.items()
+                    }
+                    stream.write(f"{frame.f_code.co_name} holds {held}\n")
     stream.flush()
 
 
@@ -610,6 +620,7 @@ def fast_checks_open_no_browser(request, monkeypatch):
 
         monkeypatch.setattr(command, "browser_check", drawn)
         monkeypatch.setattr(command, "starting_browser", contextlib.nullcontext)
+        monkeypatch.setattr(command, "starting_render_check", contextlib.nullcontext)
 
 
 @pytest.fixture(autouse=True)
@@ -878,7 +889,10 @@ def _lent(engine, request):
     finally:
         for context in reversed(engine.contexts):
             for page in context.pages:
-                page.unroute_all(behavior="ignoreErrors")
+                # The handlers have stopped by the time Playwright's Firefox fails here,
+                # as it does once a page has navigated away from a request it held.
+                with contextlib.suppress(PlaywrightError):
+                    page.unroute_all(behavior="ignoreErrors")
             context.unroute_all(behavior="ignoreErrors")
             context.close()
 

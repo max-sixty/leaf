@@ -863,6 +863,81 @@ test(
   },
 );
 
+const SCRIPT_DRAWN_PAGE = leafPage(
+  "Lines a script draws",
+  `<h1>Title</h1><div id="lines"></div><script>document.getElementById("lines").innerHTML =
+  Array.from({ length: 80 }, (_, n) => "<p>Line " + n + ". Its own words, " + n + ".</p>").join("");</script>`,
+);
+
+for (const [where, source, scrolls] of [
+  ["down the page", leafPage("Lines", `<h1>Title</h1>${LINES}`), true],
+  ["down a pane", PANE_PAGE, true],
+  // The page has nothing to scroll until its script draws.
+  ["in what a script draws", SCRIPT_DRAWN_PAGE, false],
+] as const)
+  test(
+    `a scroll while a reload starts leaves the reader where they were (${where})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      await openPage(page, (await serve(heldBack(source))).url);
+      const line = page.locator("p", { hasText: "Line 30." });
+      await scrollToEl(line);
+      await scrollSettled(page);
+      const there = await topOf(line);
+      const born = await page.evaluate(() => performance.timeOrigin);
+      await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
+        await page.evaluate(() => setTimeout(() => location.reload()));
+        await held;
+        await page.waitForFunction(
+          (origin: number) =>
+            performance.timeOrigin !== origin &&
+            document.querySelector(".lf-floating-panel") !== null,
+          born,
+        );
+        if (scrolls) expectNear(await topOf(line), there);
+        await page.evaluate(() =>
+          addEventListener("wheel", () => (document.body.dataset["wheeled"] = ""), {
+            capture: true,
+            once: true,
+          }),
+        );
+        await page.mouse.move(400, 300);
+        await page.mouse.wheel(0, -200);
+        await page.waitForSelector("body[data-wheeled]");
+        if (scrolls) await expect.poll(() => topOf(line)).toBeGreaterThan(there + 190);
+        else await page.keyboard.press("PageDown");
+      });
+      await waitUntilReady(page);
+      await scrollSettled(page);
+      expectNear(await topOf(line), there + 100, 102);
+    },
+  );
+
+test(
+  "a press while a reload starts keeps the reader at what they pressed",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openPage(page, (await serve(heldBack(SCRIPT_DRAWN_PAGE))).url);
+    await scrollToEl(page.locator("p", { hasText: "Line 30." }));
+    await scrollSettled(page);
+    const born = await page.evaluate(() => performance.timeOrigin);
+    await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
+      await page.evaluate(() => setTimeout(() => location.reload()));
+      await held;
+      await page.waitForFunction(
+        (origin: number) =>
+          performance.timeOrigin !== origin &&
+          document.querySelector(".lf-floating-panel") !== null,
+        born,
+      );
+      await page.locator("h1").click();
+    });
+    await waitUntilReady(page);
+    await scrollSettled(page);
+    await expect(page.locator("h1")).toBeInViewport();
+  },
+);
+
 test("a step after the user left a pending return keeps their newer place", async ({
   page,
   serve,
@@ -1029,6 +1104,59 @@ test("a visit whose address moves via pushState or replaceState while starting o
   }
 });
 
+const ADDRESSED_PAGE = leafPage(
+  "Page tabs",
+  `<header><h1>Title</h1></header><lf-tabs id="views" flow="page"><lf-tab id="first" label="First">${LINES}<p id="deep">A passage far down the first tab.</p><section id="stop" tabindex="-1"><h2>A section that takes focus</h2>${LINES}</section></lf-tab><lf-tab id="second" label="Second"><p>A short view.</p></lf-tab></lf-tabs>`,
+);
+
+for (const width of [1200, 390])
+  test(
+    `an address naming a thread and a fragment opens the thread, on a visit, a reload and Back (width=${width})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const id = "a0000010";
+      const served = await serve(ADDRESSED_PAGE, {
+        events: [
+          userComment("Why?", { element: "deep", quote: "A passage far down" }, { id }),
+        ],
+      });
+      const address = new URL(served.url);
+      address.searchParams.set("thread", id);
+      const thread = page.locator(`.lf-page-thread[data-lf-thread="${id}"]`);
+      const passage = page.locator("#deep");
+      for (const { fragment, tab, holds } of [
+        { fragment: "first", tab: "First", holds: true },
+        { fragment: "second", tab: "Second", holds: false },
+        { fragment: "stop", tab: "First", holds: false },
+      ])
+        await test.step(`#${fragment}`, async () => {
+          const shown = async () => {
+            await waitUntilReady(page);
+            await scrollSettled(page);
+            await expect(thread).toBeVisible();
+            await expect(page.getByRole("tab", { name: tab })).toHaveAttribute(
+              "aria-selected",
+              "true",
+            );
+            if (holds) await expect(passage).toBeInViewport();
+            else await expect(page.locator(`#${fragment}`)).toBeInViewport();
+            expect(new URL(page.url()).searchParams.get("thread")).toBe(id);
+          };
+          address.hash = fragment;
+          await page.goto("about:blank");
+          await page.goto(address.href);
+          await shown();
+          if (fragment !== "stop") return;
+          await page.reload();
+          await shown();
+          await page.goto("about:blank");
+          await page.goBack();
+          await shown();
+        });
+    },
+  );
+
 test(
   "a reload and a live version keep a tab panel's place and active tab",
   { tag: ["@firefox", "@webkit"] },
@@ -1178,3 +1306,40 @@ test("a version arriving while the window is away keeps the ring as it was", asy
     },
   );
 });
+
+// WebKit focuses the element the fragment names as it applies the step, and while the page
+// scrolls it does so before the return has begun.
+test(
+  "a step Back while the page is scrolling returns to where the user was",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const section = (id: string) =>
+      `<section id="${id}" tabindex="-1"><h2>${id}</h2></section>${LINES}`;
+    const served = await serve(
+      leafPage(
+        "Sections that take focus",
+        `<h1>Sections</h1><p><a href="#first">To the first</a> <a href="#second">To the second</a></p>${LINES}${section("first")}${section("second")}`,
+      ),
+    );
+    await openPage(page, served.url);
+    await page.getByRole("link", { name: "To the first" }).click();
+    await expect(page.locator("#first")).toBeFocused();
+    await scrollSettled(page);
+    await page.evaluate(() => scrollTo(0, 0));
+    await scrollSettled(page);
+    await page.getByRole("link", { name: "To the second" }).click();
+    await expect(page.locator("#second")).toBeFocused();
+    await scrollSettled(page);
+    await page.evaluate(() => {
+      addEventListener("scroll", () => history.back(), { once: true });
+      scrollBy(0, -200);
+    });
+    await page.waitForFunction(
+      () => location.hash === "#first" && window.navigation.transition === null,
+    );
+    await rendered(page);
+    await scrollSettled(page);
+    expect(await page.evaluate(() => scrollY)).toBeLessThan(100);
+    await expect(page.locator("#first")).not.toBeFocused();
+  },
+);

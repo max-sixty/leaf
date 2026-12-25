@@ -1,4 +1,4 @@
-/* Compiled from margin_page_map.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/margin/test_page_map.py and its journeys namesake do inside the
+/* Compiled from margin_page_map.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/margin/page-map.spec.ts and its journeys namesake do inside the
    page: the contributions the Page Map lists beside the margin (contributions.ts,
    `stand`), and what Leaf's readers of where the user is hear. */
 import {
@@ -188,7 +188,7 @@ export function offerKeyedRelations()       {
             icon: "more",
             label: "Open colon",
             behavior: "disclosure",
-            relation: { kind: "entries", keys: ["a:b"], expanded: true },
+            relation: { kind: "entries", keys: ["a:b"], expanded: false },
           },
           { key: "a:b", icon: "dot", label: "Colon target" },
           {
@@ -196,7 +196,7 @@ export function offerKeyedRelations()       {
             icon: "more",
             label: "Open slash",
             behavior: "disclosure",
-            relation: { kind: "entries", keys: ["a/b"], expanded: true },
+            relation: { kind: "entries", keys: ["a/b"], expanded: false },
           },
           { key: "a/b", icon: "dot", label: "Slash target" },
         ],
@@ -357,8 +357,9 @@ export function offerCaptures(count        )       {
 }
 
 let expanded = false;
+let deferred                      = null;
 
-const standDisclosure = () =>
+const standDisclosure = (later         )          =>
   standAt(
     "disclosure",
     { target: byId("target") },
@@ -376,14 +377,26 @@ const standDisclosure = () =>
     },
     {
       pressed: () => {
-        expanded = true;
-        standDisclosure();
+        const turn = () => {
+          expanded = !expanded;
+          standDisclosure(later);
+        };
+        if (later) deferred = turn;
+        else turn();
       },
     },
   );
 
-/** On `#target`, "Expand choices", whose press reveals "Revealed choice" beside it. */
-export function offerDisclosure()       {
+/** On `#target`, "Expand choices", whose press reveals "Revealed choice" beside it, or
+ *  takes it away again: in the press, or, with `later`, at `settleDisclosure`. */
+export function offerDisclosure(later         )       {
   expanded = false;
-  standDisclosure();
+  deferred = null;
+  standDisclosure(later);
+}
+
+/** Does what the press on a `later` disclosure put off. */
+export function settleDisclosure()       {
+  deferred?.();
+  deferred = null;
 }

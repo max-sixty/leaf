@@ -106,8 +106,8 @@ import { GO_TO_OPEN, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
-import { threadRunsPast } from "../records/thread/placement.js";
-import { awaitsDrawing } from "../readings/anchor-resolution.js";
+import { partLanding, threadRunsPast } from "../records/thread/placement.js";
+import { awaitsDrawing, memberElement } from "../readings/anchor-resolution.js";
 import { elementById } from "../readings/passages.js";
 import { registerDraftHost } from "../records/draft-editors.js";
 import { replyContext, rewriteContext, threadDraft } from "../records/drafts.js";
@@ -126,7 +126,7 @@ import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { draftThread, threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { surfaceFocusTarget } from "../records/thread/surfaces.js";
 import { deleted, editable, threadKey } from "../state/thread/model.js";
-import type { Arrive, NavigationStep } from "../dom/arrival-plan.js";
+import type { Arrive, LandingTarget, NavigationStep } from "../dom/arrival-plan.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import type { FocusDestination } from "../dom/focus-targets.js";
 import {
@@ -146,6 +146,7 @@ import type {
   OpenThread,
   OpenThreadOptions,
   ThreadCardOpen,
+  ShowElement,
   ThreadDrawn,
   ThreadPart,
   ThreadReader,
@@ -221,6 +222,35 @@ export function createThreadRoutes(
     });
   // Waits on `work`, which interrupting the route the wait stands in stops (the header).
   const waiting = <A>(work: PromiseLike<A>) => Effect.promise(() => work);
+  // Lands the user on the part `find` gives, brought into view where it `shows`, with
+  // focus on the control in it that `focusIn` names, or on the part.
+  const landOn = <T extends LandingTarget & FocusDestination>(
+    find: () => T | null,
+    {
+      shows,
+      part = null,
+      focusIn = (landed) => landed,
+      intent,
+    }: {
+      shows: boolean;
+      part?: ThreadPart;
+      focusIn?: (landed: T) => FocusDestination;
+      intent: UserIntent;
+    },
+  ) =>
+    arrive(
+      () => {
+        const at = find();
+        return (
+          at && {
+            where: at,
+            focus: focusIn(at),
+            scroll: shows ? [partLanding(at, part)] : [],
+          }
+        );
+      },
+      { intent },
+    );
   const route = (
     id: string,
     {
@@ -378,19 +408,12 @@ export function createThreadRoutes(
             // revision removed, is a step as well.
             departure?.plan(destination);
             const reached = yield* whileAttached(
-              arrive(
-                () => {
-                  const current = selected.reader.destination(thread, request);
-                  return (
-                    current && {
-                      where: current,
-                      focus: focusIn(current),
-                      scroll: navigationStep ? [{ at: current, block: "nearest" }] : [],
-                    }
-                  );
-                },
-                { intent: arriving },
-              ),
+              landOn(() => selected.reader.destination(thread, request), {
+                shows: navigationStep,
+                part,
+                focusIn,
+                intent: arriving,
+              }),
             );
             if (!reached) return null;
             const pin = navigationStep ? null : marginCardNow()?.control(thread.id);
@@ -449,21 +472,7 @@ export function createThreadRoutes(
             } else if (focus === false) {
               if (scroll) yield* waiting(reveal(seated(), intent).ready);
               if (!mayPresent()) return null;
-            } else if (
-              !(yield* arrive(
-                () => {
-                  const current = seated();
-                  return (
-                    current && {
-                      where: current,
-                      focus: focusIn(current),
-                      scroll: scroll ? [{ at: current, block: "nearest" }] : [],
-                    }
-                  );
-                },
-                { intent },
-              ))
-            )
+            } else if (!(yield* landOn(seated, { shows: scroll, focusIn, intent })))
               return null;
             movedToSeat();
             return seated();
@@ -546,18 +555,9 @@ export function createThreadRoutes(
             if (!(yield* opened.presented) || !mayPresent()) return null;
             if (
               focus !== false &&
-              !(yield* arrive(
-                () => {
-                  const current = opening.threadFocusTarget(id, { part, page: true });
-                  return (
-                    current && {
-                      where: current,
-                      focus: focusIn(current),
-                      scroll: scroll ? [{ at: current, block: "nearest" }] : [],
-                    }
-                  );
-                },
-                { intent },
+              !(yield* landOn(
+                () => opening.threadFocusTarget(id, { part, page: true }),
+                { shows: scroll, focusIn, intent },
               ))
             )
               return null;
@@ -610,20 +610,7 @@ export function createThreadRoutes(
         if (!arrived) return null;
         if (focus && seated()) {
           record(id, pageReader);
-          const landed = yield* arrive(
-            () => {
-              const current = seated();
-              return (
-                current && {
-                  where: current,
-                  focus: current,
-                  scroll: [{ at: current, block: "nearest" }],
-                }
-              );
-            },
-            { intent },
-          );
-          if (!landed) return null;
+          if (!(yield* landOn(seated, { shows: true, intent }))) return null;
           movedToSeat();
           return seated();
         }
@@ -736,22 +723,7 @@ export function createThreadRoutes(
     on: Standing,
     shows: boolean,
     intent: ReturnType<typeof retainUserIntent>,
-  ) =>
-    outlive(
-      arrive(
-        () => {
-          const at = placeOnPage(id, on);
-          return (
-            at && {
-              where: at,
-              focus: at,
-              scroll: shows ? [{ at, block: "nearest" as const }] : [],
-            }
-          );
-        },
-        { intent },
-      ),
-    );
+  ) => outlive(landOn(() => placeOnPage(id, on), { shows, intent }));
   // Ends a move of the open thread to the page whose landing was cut short, once the page
   // has drawn it: a user still in the primary's view goes on in the page's drawing where
   // they stood, moving no scroller, since the input that ended the landing is no reason to
@@ -921,6 +893,7 @@ export function createThreadRoutes(
         part: "reply",
         intent,
         travel: false,
+        scroll: false,
         reader: opening.standingReader(id),
         replyControl: control,
       });
@@ -1024,7 +997,7 @@ export function createThreadRoutes(
   // the element in that drawing. A page element already in sight after reveal,
   // as on the deck card Undo brought back, stays where it stands.
   function showElement(
-    { id, message }: { id: string; message?: string },
+    { id, unit, message }: Parameters<ShowElement>[0],
     retained: UserIntent,
   ) {
     const { intent, run } = navigate(retained, message ? threadId(message) : null);
@@ -1040,7 +1013,8 @@ export function createThreadRoutes(
         if (!within) return false;
         return yield* arrive(
           () => {
-            const where = elementById(id, within);
+            const drawn = elementById(id, within);
+            const where = drawn && memberElement(drawn, unit);
             return where?.isConnected
               ? {
                   where,

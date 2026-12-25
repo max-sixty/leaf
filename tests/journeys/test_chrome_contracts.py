@@ -1,21 +1,8 @@
 """Everyday browser contracts for shared chrome."""
 
+from contextlib import contextmanager
+
 import pytest
-from browser.test_chrome_contracts import (
-    BANDED_EVENTS,
-    BANDED_PAGE,
-    CONTINUED,
-    KEEP_ROOTS,
-    NESTING,
-    REPORTED_DRAFT,
-    WORD_ROWS,
-    comment_ready,
-    open_page_map,
-    open_reference,
-    open_threads_list,
-    send_comment,
-    type_drafts,
-)
 from browser.threads import open_panel_thread
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
@@ -23,12 +10,15 @@ from render_cases_interaction import panel_comment
 from render_harness import (
     LONG_PAGE,
     CutOff,
+    hold_routes,
     leaf_page,
     nudge,
     open_page,
+    open_threads,
     page_comment,
     panel_field,
     panel_settled,
+    panel_view,
     resized,
     restyle_counts,
     round_trip,
@@ -41,6 +31,173 @@ from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
 from leaf_dev.in_page import threads_in_panel
+
+# The field's shadow root is closed, so the reading keeps each root as it is attached.
+KEEP_ROOTS = """(() => {
+  const attach = Element.prototype.attachShadow;
+  const roots = (window.__lfRoots = new WeakMap());
+  Element.prototype.attachShadow = function (init) {
+    const root = attach.call(this, init);
+    roots.set(this, root);
+    return root;
+  };
+})()"""
+
+# The words of the field's draft, row by row as the field draws them.
+WORD_ROWS = """box => {
+  const content = window.__lfRoots.get(box).querySelector('.cm-content');
+  const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+  const rows = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    for (const word of node.data.matchAll(/\\S+/g)) {
+      const range = document.createRange();
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      const top = range.getClientRects()[0].top;
+      const row = rows.find((r) => Math.abs(r.top - top) < 4);
+      if (row) row.words.push(word[0]);
+      else rows.push({top, words: [word[0]]});
+    }
+  }
+  return rows.map((r) => r.words.join(" "));
+}"""
+
+REPORTED_DRAFT = (
+    "great, let's go with the more square form. I don't have a strong view of which"
+    " one is better, and the other parts of this thread can wait until later"
+)
+
+KEYS = {
+    "⏎": "Shift+Enter",
+    "⌫": "Backspace",
+    "←": "ArrowLeft",
+    "⇥": "Tab",
+    "⇤": "Shift+Tab",
+    "↶": "ControlOrMeta+z",
+}
+
+CONTINUED = {
+    "fence in a quote": ("> ```⏎x⏎```⏎after", "> ```\n> x\n> ```\n> after"),
+    "fence in an item": ("- a⏎```⏎x⏎```⏎more", "- a\n- ```\n  x\n  ```\n  more"),
+    "leaving a list": ("- a⏎⏎b", "- a\n\nb"),
+    "leaving a quote": ("> a⏎⏎b", "> a\n\nb"),
+    "leaving a nested quote": ("> > a⏎⏎b", "> > a\n>\n> b"),
+    "outdenting a nested item": (
+        "1. a⏎b⏎⇥c⏎⏎d",
+        "1. a\n2. b\n   1. c\n3. d",
+    ),
+    "splitting an item": ("- one two←←←⏎", "- one \n- two"),
+    "leaving a list, then its quote": ("> - a⏎⏎⏎x", "> - a\n\nx"),
+    "continuing a task": ("- [ ] a⏎b", "- [ ] a\n- [ ] b"),
+    "leaving a task list": ("- [ ] a⏎⏎b", "- [ ] a\n\nb"),
+}
+
+NESTING = {
+    "taking it out again": ("- one⏎⇥two⇤", "- one\n- two"),
+    "nesting in a quote": ("> - one⏎⇥two", "> - one\n>   - two"),
+    "nesting a numbered item": ("1. one⏎⇥two", "1. one\n   1. two"),
+    "the first item": ("- one⇥", "- one"),
+    "undoing a nest": ("- one⏎⇥↶", "- one\n- "),
+    "nesting a new item": ("- one⏎⇥two", "- one\n  - two"),
+}
+
+BANDED_PAGE = leaf_page(
+    "Bands",
+    "".join(
+        f'<section id="band-{n}" style="min-height: 420px">'
+        f"<h2>Location {n}</h2><p>Body {n}</p></section>"
+        for n in range(1, 13)
+    ),
+)
+BANDED_EVENTS = [
+    {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "text": f"Band note {n}",
+        "anchor": {"element": f"band-{n}"},
+    }
+    for n in range(1, 13)
+]
+
+
+def type_drafts(page, field, drafts):
+    """Type each draft's keys into an emptied field; return the draft each leaves."""
+    left = {}
+    for name, (typed, _) in drafts.items():
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.press("Backspace")
+        expect(field).to_have_js_property("value", "")
+        for key in typed:
+            if key in KEYS:
+                page.keyboard.press(KEYS[key])
+            else:
+                page.keyboard.type(key)
+        left[name] = field.evaluate("box => box.value")
+    return left
+
+
+def questions_page(sections: int) -> str:
+    """`sections` sections of a column page's article, each with words to comment on
+    and a question on the user, so its margin holds a row per section."""
+    return leaf_page(
+        "Questions",
+        "<article>"
+        + "".join(
+            f'<section id="s{g}"><h2>Section {g}</h2>'
+            f'<p id="p{g}">Some words about section {g}.</p>'
+            f'<lf-group id="q{g}" label="Question {g}"><h3 id="q{g}-h">Question {g}</h3><lf-options id="o{g}">'
+            f'<lf-option id="o{g}-1">One</lf-option>'
+            f'<lf-option id="o{g}-2">Two</lf-option></lf-options></lf-group></section>'
+            for g in range(1, sections + 1)
+        )
+        + "</article>",
+    )
+
+
+@contextmanager
+def comment_ready(browser, serve, sections: int):
+    """`questions_page(sections)` with a comment written on the first section's words,
+    ready to send. What the page then draws is the same on every run: reduced motion
+    keeps the card from easing in over as many frames as the host's speed allows, and
+    the page's state reads are held, so a send draws from its own answer alone. On a busy
+    host the news of a send can reach the page before that answer does, and the read the
+    news starts draws the thread a second time."""
+    page = open_page(browser, serve(questions_page(sections)))
+    page.emulate_media(reduced_motion="reduce")
+    page.evaluate("""() => {
+      const words = document.getElementById('p1').firstChild;
+      getSelection().setBaseAndExtent(words, 0, words, 10);
+    }""")
+    page.keyboard.press("c")
+    page.locator(".lf-anchored-comment-box-draft leaf-text").focus()
+    page.keyboard.insert_text("Why this section?")
+    rendered(page)
+    with hold_routes(page, "**/api/state*"):
+        yield page
+
+
+def send_comment(page):
+    with sending(page, "the comment"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    expect(page.locator(".lf-margin-preview .lf-resolve")).to_be_visible()
+    rendered(page)
+
+
+def open_page_map(page):
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    return page.locator(".lf-page-map-list"), ".lf-page-map-action"
+
+
+def open_threads_list(page):
+    open_threads(page)
+    return page.locator(panel_view("threads")), ".lf-fp-thread"
+
+
+def open_reference(page):
+    page.keyboard.press("?")
+    return page.locator(".lf-command-reference-results"), ".lf-command-reference-row"
 
 
 # Each scheme and each pointer once: the faces compared are the same scheme's, and a
@@ -59,6 +216,9 @@ def test_a_conversation_keeps_its_face_and_sends_from_margin_and_panel(
     the rendered faces instead of pinning a font size: changing the shared theme is
     allowed, shrinking only the panel's face is not. Both reply routes append to the
     same conversation.
+
+    The touch case is an iPad, where a field that takes focus stands elsewhere until the
+    next frame (`holdPage`, dom/on-screen-keyboard.js), so a finger puts the user in it.
     """
     url = serve(LONG_PAGE)
     root = panel_comment(
@@ -76,8 +236,20 @@ def test_a_conversation_keeps_its_face_and_sends_from_margin_and_panel(
         },
     )
     context = browser.new_context(has_touch=touch, is_mobile=touch, color_scheme=scheme)
+    if touch:
+        context.add_init_script(
+            "Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' })"
+        )
     page = open_page(browser, url, context=context)
     resized(page, 1440, 900)
+
+    def enter(field, words):
+        if touch:
+            field.tap()
+            expect(field).to_be_focused()
+            rendered(page)
+        write(field, words)
+
     page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
     margin = page.locator(".lf-margin-preview .lf-page-thread")
     expect(text_field(margin, name="Reply", exact=True)).to_be_visible()
@@ -116,7 +288,7 @@ def test_a_conversation_keeps_its_face_and_sends_from_margin_and_panel(
     expect(panel.locator(f'.lf-msg[data-lf-event="{answer["id"]}"]')).to_contain_text(
         "Keep the evidence."
     )
-    write(panel_field(page), "Sent from Threads.")
+    enter(panel_field(page), "Sent from Threads.")
     with sending(page, "the panel follow-up"):
         page.locator(".lf-fp-field").get_by_role(
             "button", name="Send", exact=True
@@ -129,7 +301,7 @@ def test_a_conversation_keeps_its_face_and_sends_from_margin_and_panel(
     # them beside their passages again before the marker opens the card.
     threads_in_panel.choose(page, False)
     page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
-    write(text_field(margin, name="Reply", exact=True), "Sent beside the page.")
+    enter(text_field(margin, name="Reply", exact=True), "Sent beside the page.")
     with sending(page, "the anchored follow-up"):
         margin.get_by_role("button", name="Send", exact=True).click()
     expect(margin.locator(".lf-msg").last).to_contain_text("Sent beside the page.")

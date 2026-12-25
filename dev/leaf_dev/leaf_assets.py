@@ -6,9 +6,10 @@ the tree (`pinned_copy`):
 
 - `examples/` holds the catalog previews (`leaf_dev.commands.site.previews`),
   `examples/media/` the images the example pages show (`leaf_dev.commands.site.media`),
-  and `examples/traces/` the Playwright archives the examples link and the manifests
-  imported from them, which an example names as an `asset` capture
-  (`leaf_dev.example_data`);
+  `examples/<stem>.page/` the files of a page's own that the tree can't hold, such as
+  its typefaces, `examples/data/` its larger data, and `examples/traces/` the Playwright
+  archives the examples link and the manifests imported from them. An example names
+  its data or a manifest as an `asset` capture (`leaf_dev.example_data`);
 - `demo/` holds the README's recording and the site's card
   (`leaf_dev.commands.site._demo`, published by `site demo` and `site previews`);
 - `evals/<case>/` holds what an instruction case hands its child
@@ -42,8 +43,8 @@ import tarfile
 import tempfile
 from pathlib import Path, PurePosixPath
 
-from leaf.base.state import flocked
 from leaf_dev import ROOT
+from leaf_dev.page_io import flocked
 
 LOCK = ".config/leaf-assets.json"
 CACHE = (

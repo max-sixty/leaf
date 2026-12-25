@@ -3,13 +3,12 @@
    double-click in the preview of an editor's file asks of Leaf, with no page behind
    it; and, as a scene, what its view names and the rows it draws while a new value is
    still drawing. The browser's work on the drawing, its colour and measures, is the
-   browser suite's (tests/browser/widgets/test_code_and_documents.py). */
+   browser suite's (tests/e2e/browser/widgets/code-and-documents.spec.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Mount, Stream } from "/vendor/effect-ui.js";
 import { Navigate, ShowFailure } from "/runtime/effect-widget.js";
-import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import { TabViews } from "../../packages/default/widgets/lf-tabs.js";
@@ -122,7 +121,6 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     );
     const s = yield* Scene.make(TextDocument, props);
     s.shared(BoundFileBase, null);
-    s.shared(InKeyScope, false);
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
     // The preview/source switcher delegates to the shared TabViews component.

@@ -10,6 +10,9 @@ on:
       key:
         description: The SSH public key to let in
         required: true
+      ios:
+        description: The iPhone's iOS, as in "27.2"
+        default: "27.3"
 
 permissions: {}
 
@@ -45,23 +48,35 @@ jobs:
           mkdir -p ~/door/public
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-darwin-arm64.tgz | tar xz -C ~/door
 
-      - name: Start the iPhone
+      # The runner has Xcode 27.3 without the iOS that goes with it.
+      - name: Download iOS 27.3
+        if: inputs.ios == '27.3'
         run: |
-          phone=$(xcrun simctl list devices available --json |
-            jq -r '[.devices[][] | select(.name == "iPhone 17")] | last.udid')
-          xcrun simctl bootstatus "$phone" -b
-          # The driver gives up after a minute on a Mac this busy, and says to try again.
-          tries=0
-          until agent-device prepare ios-runner --udid "$phone" --timeout 900000; do
-            ((++tries < 10)) || exit 1
-            sleep 30
-          done
-          xcrun simctl openurl "$phone" https://leaf.page/
+          sudo xcode-select --switch /Applications/Xcode_27.3.app
+          xcodebuild -downloadPlatform iOS
+
+      - name: Start the iPhone
+        env:
+          IOS: ${{ inputs.ios }}
+        run: |
+          phone=$(xcrun simctl create iPhone "iPhone 17" \
+            "com.apple.CoreSimulator.SimRuntime.iOS-${IOS/./-}")
           # The first start of an iPhone, and then of its Safari, keeps some hundred
-          # processes busy, and meanwhile the tunnel drops and a tap takes half a minute.
-          until ((SECONDS > 1800)) || sysctl vm.loadavg | tee /dev/stderr | awk '{exit ($3 > 30)}'; do
-            sleep 10
-          done
+          # processes busy. Meanwhile the driver gives up on a command after 15 seconds, the
+          # tunnel drops and a tap takes half a minute.
+          settled() {
+            until ((SECONDS > 1800)) || sysctl vm.loadavg | tee /dev/stderr | awk '{exit ($3 > 30)}'; do
+              sleep 10
+            done
+          }
+          # Any command starts the driver's daemon, which gives up where it can't come up
+          # within a minute, as on a Mac busy starting an iPhone, and then refuses each retry.
+          agent-device devices
+          xcrun simctl bootstatus "$phone" -b
+          settled
+          agent-device prepare ios-runner --udid "$phone" --timeout 900000
+          xcrun simctl openurl "$phone" https://leaf.page/
+          settled
 
       - name: Open the door
         env:

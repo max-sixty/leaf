@@ -2,27 +2,36 @@
  *  lines, landmarks, active regions, panes, stylesheets, and bounded scrollports. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Locator, Page, Route } from "playwright/test";
+import type { Page, Route } from "playwright/test";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as ProjectionReadingPosition from "../../../in_page/projection_reading_position.ts";
-import { postUserEvent } from "../../harness/actions.ts";
+import {
+  dispatchTouch,
+  openDevtools,
+  openQuestions,
+  postUserEvent,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
-import { PROBE_POLL_MS, SERVED_TIMEOUT_MS } from "../../harness/session.ts";
+import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   holdRoutes,
   openPage,
   panelSettled,
   panelView,
+  paneScrollBehavior,
   refuse,
   rendered,
   resized,
+  roundTrip,
   scrollSettled,
   told,
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { waitUntilPresented } from "../navigation/helpers.ts";
 import {
   LIVE_READING,
   LIVE_V1,
@@ -62,31 +71,6 @@ interface ReadingProbeWindow extends Window {
   readLaterQuestions?: boolean;
   leafStepFrame?: () => Promise<void>;
   leafReleaseFrames?: () => void;
-}
-
-function regionsSideBySide(regions: string, columns: string = "1fr 1fr"): string {
-  return `<style>
-#${regions} { display: grid; grid-template-columns: ${columns}; }
-@media (width < 720px) { #${regions} { grid-template-columns: 1fr; } }
-</style>`;
-}
-
-async function paneScrollBehavior(
-  _page: Page,
-  pane: Locator,
-  behavior: "bounded" | "flow",
-): Promise<void> {
-  await expect
-    .poll(() =>
-      pane.evaluate((node) => {
-        const body = [...node.children].find((c) => !c.matches("header, footer"));
-        if (!body) return null;
-        return /auto|scroll/.test(getComputedStyle(body).overflowY)
-          ? "bounded"
-          : "flow";
-      }),
-    )
-    .toBe(behavior);
 }
 
 async function withHeldFrames(
@@ -831,7 +815,7 @@ test("workspace reflow remembers the active region with or without a text landma
     await openPage(page, served.baseUrl);
     await resized(page, 900, 760);
     const rightPane = page.locator("#right-reading");
-    await paneScrollBehavior(page, rightPane, "bounded");
+    await paneScrollBehavior(rightPane, "bounded");
     await page.locator("#left-reading > div").evaluate((el) => {
       el.scrollTop = 180;
     });
@@ -852,7 +836,7 @@ test("workspace reflow remembers the active region with or without a text landma
       "put the workspace in the document",
     );
     await waitForRevision(page, 2);
-    await paneScrollBehavior(page, rightPane, "flow");
+    await paneScrollBehavior(rightPane, "flow");
     const after = (await subject.boundingBox())!.y;
     expect(Math.abs(after - before)).toBeLessThanOrEqual(4);
   });
@@ -878,7 +862,7 @@ test("workspace reflow remembers the active region with or without a text landma
     );
     await openPage(page, served.baseUrl);
     await resized(page, 900, 760);
-    await paneScrollBehavior(page, page.locator("#right-reading"), "bounded");
+    await paneScrollBehavior(page.locator("#right-reading"), "bounded");
     await page.locator("#right-subject").click();
 
     await served.publish(
@@ -891,7 +875,7 @@ test("workspace reflow remembers the active region with or without a text landma
       "put the workspace in the document",
     );
     await waitForRevision(page, 2);
-    await paneScrollBehavior(page, page.locator("#right-reading"), "flow");
+    await paneScrollBehavior(page.locator("#right-reading"), "flow");
     const visible = await page.locator("#right-subject").evaluate((el) => {
       const rect = el.getBoundingClientRect();
       return rect.top >= 0 && rect.bottom <= innerHeight;
@@ -989,6 +973,49 @@ test("question repaints keep the scrolled Questions view reading across resize",
   expect(await view.evaluate((list) => list.scrollTop)).toBe(reading);
 });
 
+// Safari folds its bar away under a finger that scrolls, so the window grows mid-drag.
+test("a page follows the finger while the browser's bar changes the window's height", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(browserName !== "chromium", "drags with Chromium's touch events");
+  const served = await serve(
+    leafPage(
+      "Reading by finger",
+      `<lf-pane id="reading" label="Reading"><div>${landmarks(0, 60)}</div></lf-pane>`,
+    ),
+  );
+  const page = await browser.newPage({
+    hasTouch: true,
+    viewport: { width: 390, height: 600 },
+  });
+  await openPage(page, served.url);
+  const touch = await openDevtools(page);
+  const tops: number[] = [];
+  let y = 500;
+  const drag = async (steps: number) => {
+    for (let i = 0; i < steps; i++) {
+      y -= 10;
+      await dispatchTouch(touch, "touchMove", [[200, y]]);
+      tops.push(
+        await page.evaluate(
+          () =>
+            new Promise<number>((drawn) => requestAnimationFrame(() => drawn(scrollY))),
+        ),
+      );
+    }
+  };
+  await dispatchTouch(touch, "touchStart", [[200, y]]);
+  await drag(6);
+  await resized(page, 390, 680);
+  await drag(6);
+  await dispatchTouch(touch, "touchEnd", []);
+  expect(tops[5]).toBeGreaterThan(0);
+  expect(tops.at(-1)).toBeGreaterThan(tops[5]!);
+  expect(tops).toEqual(tops.toSorted((a, b) => a - b));
+});
+
 for (const newerReading of [false, true]) {
   test(`pane scroll-behavior change preserves reading over stale focus (${newerReading ? "yields to newer wheel" : "keeps scrolled passage"})`, async ({
     page,
@@ -1049,7 +1076,7 @@ for (const newerReading of [false, true]) {
       await resized(page, 520, 900);
     }
 
-    await paneScrollBehavior(page, page.locator("#reading"), "flow");
+    await paneScrollBehavior(page.locator("#reading"), "flow");
     await scrollSettled(page);
     await expect(control).toBeFocused();
     if (newerReading) {
@@ -1088,7 +1115,7 @@ test("revision does not transfer a raw scroll offset across scrollport owners", 
     await openPage(page, served.baseUrl);
     await resized(page, 900, 760);
     const active = page.locator("#active-pane");
-    await paneScrollBehavior(page, active, "flow");
+    await paneScrollBehavior(active, "flow");
     await page
       .locator("#focused-control")
       .evaluate((c: HTMLElement) => c.focus({ preventScroll: true }));
@@ -1106,7 +1133,7 @@ test("revision does not transfer a raw scroll offset across scrollport owners", 
       "make the workspace the page",
     );
     await waitForRevision(page, 2);
-    await paneScrollBehavior(page, active, "bounded");
+    await paneScrollBehavior(active, "bounded");
     expect(
       await page.locator("#active-pane > div").evaluate((el) => el.scrollTop),
     ).toBe(0);
@@ -1328,19 +1355,7 @@ ${above}
     await holdRoutes(page, routePattern, async (firstHeld) => {
       await page.goto(`${served.baseUrl}#arrival`, { waitUntil: "commit" });
       await firstHeld;
-      await page.waitForFunction(
-        () => {
-          const entry = document.querySelector<HTMLScriptElement>(
-            "script[data-lf-entry]",
-          );
-          return (
-            Boolean(entry?.lfReadiness) &&
-            entry!.lfReadiness!(null, "presented") === null
-          );
-        },
-        undefined,
-        { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
-      );
+      await waitUntilPresented(page);
     });
 
     await waitUntilReady(page);
@@ -1364,3 +1379,181 @@ ${above}
     expect(Math.abs(landed)).toBeLessThan(2);
   });
 }
+
+function twoQuestions({ settled = false, lead = 0 } = {}): string {
+  const question = (key: string, answered: boolean) => {
+    const options = [1, 2, 3, 4, 5]
+      .map(
+        (at) =>
+          `<lf-option id="${key}-${at}" label="${key} ${at}"` +
+          `${answered && at === 1 ? " selected" : ""}><strong>${key} ${at}</strong>` +
+          " One line on what it means.</lf-option>",
+      )
+      .join("");
+    return (
+      `<lf-group id="ask-${key}" label="Which ${key}?">` +
+      `<lf-options id="${key}"${answered ? " settled" : ""}>${options}</lf-options></lf-group>`
+    );
+  };
+  return leafPage(
+    "Two questions",
+    `<div style="height: ${lead}px"></div>` +
+      question("berth", settled) +
+      question("meal", false) +
+      '<div style="height: 1600px"></div>',
+  );
+}
+
+async function expectPicked(
+  served: Awaited<ReturnType<ServeFixture>>,
+  answer: string,
+): Promise<void> {
+  const picks = (await served.readEvents()).filter(({ kind }) => kind === "action");
+  expect(picks).toHaveLength(1);
+  expect(JSON.stringify(picks[0])).toContain(answer);
+}
+
+for (const aim of ["meal-1", "berth-2"]) {
+  // A version that files the first question folds it away. At the page's top no scroll
+  // could make up for the fold, in the question below or in the one the version files.
+  test(
+    `a version waits for an answer under way (${aim})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(twoQuestions());
+      await openPage(page, served.baseUrl);
+      await page.locator(`#${aim}`).hover();
+      await served.publish(2, twoQuestions({ settled: true }), "file the berth");
+      await told(page);
+      await page.mouse.down();
+      await page.mouse.up();
+      await roundTrip(page);
+      await expectPicked(served, aim);
+      await waitForRevision(page, 2);
+    },
+  );
+}
+
+for (const pointer of ["mouse", "finger"] as const) {
+  test(
+    `a version waits for the press it arrives in (${pointer})`,
+    pointer === "mouse" ? { tag: ["@firefox", "@webkit"] } : {},
+    async ({ browser, browserName, serve }) => {
+      const finger = pointer === "finger";
+      test.skip(
+        finger && browserName !== "chromium",
+        "only Chromium takes a held touch",
+      );
+      const first = twoQuestions();
+      const second = first.replace(
+        '<lf-options id="berth">',
+        '<lf-options id="berth"><lf-option id="berth-0" label="berth 0">' +
+          "<strong>berth 0</strong> One line on what it means.</lf-option>",
+      );
+      const served = await serve(first);
+      const page = await browser.newPage({ hasTouch: finger });
+      await page.clock.install();
+      await openPage(page, served.baseUrl);
+      const box = (await page.locator("#berth-3").boundingBox())!;
+      const x = box.x + 60;
+      const y = box.y + box.height / 2;
+      const touch = finger ? await openDevtools(page) : null;
+      if (touch) {
+        await touch.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [{ x, y }],
+        });
+      } else {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+      }
+      await page.clock.runFor(3000);
+      await served.publish(2, second, "add a berth above");
+      await told(page);
+      await roundTrip(page);
+      await expect(page.locator("#berth-0")).toHaveCount(0);
+      if (touch) {
+        await touch.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+      } else {
+        await page.mouse.up();
+      }
+      await page.clock.runFor(3000);
+      await waitForRevision(page, 2);
+      await expect(page.locator("#berth-0")).toBeVisible();
+      await expectPicked(served, "berth-3");
+    },
+  );
+}
+
+// WebKit sends no release for a press that became a native drag.
+test(
+  "a version lands after a press whose release is lost",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const first = leafPage("Drag", '<p id="p"><a id="link" href="#p">A link</a></p>');
+    const served = await serve(first);
+    await openPage(page, served.baseUrl);
+    await page.locator("#link").hover();
+    await page.mouse.down();
+    await page.mouse.move(300, 300, { steps: 3 });
+    await page.mouse.up();
+    await served.publish(2, first.replace("A link", "Another link"), "reword it");
+    await page.mouse.move(400, 300);
+    await waitForRevision(page, 2);
+  },
+);
+
+for (const place of ["page", "Questions"] as const) {
+  test(
+    `an answer stays under a resting pointer as a version adds one above it (${place})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const first = twoQuestions();
+      const served = await serve(first);
+      await openPage(page, served.baseUrl);
+      const answer =
+        place === "page"
+          ? page.locator("#berth-3")
+          : (await openQuestions(page)).getByRole("button", { name: "berth 3" });
+      await answer.hover({ position: { x: 90, y: 20 } });
+      await served.publish(
+        2,
+        first.replace(
+          '<lf-options id="berth">',
+          '<lf-options id="berth"><lf-option id="berth-0">berth 0</lf-option>',
+        ),
+        "add a berth above",
+      );
+      await waitForRevision(page, 2);
+      await page.mouse.down();
+      await page.mouse.up();
+      await roundTrip(page);
+      await expectPicked(served, "berth-3");
+    },
+  );
+}
+
+test(
+  "a version keeps the answer under a resting pointer",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(twoQuestions({ lead: 900 }));
+    await openPage(page, served.baseUrl);
+    await page.evaluate(() => scrollTo({ top: 700, behavior: "instant" }));
+    await scrollSettled(page);
+    const answer = page.locator("#meal-1");
+    await answer.hover();
+    const before = (await answer.boundingBox())!.y;
+    await served.publish(
+      2,
+      twoQuestions({ settled: true, lead: 900 }),
+      "file the berth",
+    );
+    await waitForRevision(page, 2);
+    await rendered(page);
+    expect(Math.abs((await answer.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+  },
+);

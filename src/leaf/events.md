@@ -132,7 +132,8 @@ that a named part or held widget exists, and that the element binds `source`. An
 The opening comment keeps its anchor for good, as the record of what the thread is
 about. The thread's current place is the anchor of the latest reply that carries one, or
 where the latest revision to move it left it ("Revisions"), whichever came last
-(`events.build_threads`). A thread can still name an element that a later revision
+(`events.build_threads`). A page showing an earlier revision, as while the user types,
+shows each thread where it stood on that one (`events.anchor_at`). A thread can still name an element that a later revision
 removed, since each message records what its anchor's element was ("Admission").
 
 A comment with nothing selected is about the whole page and has no anchor. It carries
@@ -415,9 +416,10 @@ the page draws it as a chip on the agent's message it replies to.
 
 Reading is separate from whose turn it is, and settles nothing. Each wording of an
 agent's message, the original and each `edit`, is unread until a `read` event names it
-or the user acts in the thread after it (`read_state.py`). `seen` does the same for the
-page: it names the newest live revision a visible, focused tab showed the user, posted
-as they leave. A browser that a script drives posts neither
+or the user acts in the thread after it (`unreadContent`). Correcting a message of their
+own isn't such an act, since the answer can arrive out of sight below it. `seen` does
+the same for the page: it names the newest live revision a visible, focused tab showed
+the user, posted as they leave. A browser that a script drives posts neither
 (`browser/runtime/transport/person-reading.ts`). Neither reaches the agent. A page has
 one user, so neither names an account. A hosted copy is viewed by someone else, so it
 leaves `seen` out of what it serves.

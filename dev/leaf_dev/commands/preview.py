@@ -89,7 +89,6 @@ import click
 from leaf.base.harness import scrubbed_environment
 from leaf.base.locations import canonical_path
 from leaf.base.refusals import Refused
-from leaf.base.schema import ASSETS, LAYER_FILE, PACKAGES_DIR
 from leaf.log.file_changes import FileChanges
 from leaf.records.stamping import (
     authored_digest,
@@ -105,6 +104,7 @@ from leaf_dev.example_data import (
     data_companion,
     data_file,
     named_source,
+    page_file_trees,
     page_files,
 )
 from leaf_dev.leaf_assets import CACHE as ASSETS_CACHE
@@ -128,6 +128,7 @@ from leaf_dev.page_fixtures import (
     source_manifest_candidates,
     source_packages,
 )
+from leaf_dev.page_io import ASSETS, LAYER_FILE, PACKAGES_DIR
 from leaf_dev.serving import STOP_SIGNALS, terminated
 
 TMP = ROOT / ".tmp"
@@ -294,10 +295,10 @@ def copy_media(media: Path, page: Path) -> None:
 def incoming_files(source: Path) -> dict[str, bytes]:
     """The authored inputs a preview installs: the markup as builders read it
     (`authored_markup`), and the source's page-owned files."""
-    return {
-        **authored_files(source, page_files(source)),
-        "index.html": authored_markup(source).encode(),
-    }
+    files = {}
+    for tree in page_file_trees(source):
+        files |= authored_files(source, tree)
+    return files | {"index.html": authored_markup(source).encode()}
 
 
 def refresh_media(source: Path, page: Path, run_leaf) -> None:

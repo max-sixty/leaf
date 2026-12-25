@@ -77,7 +77,6 @@ import { CARD_SCOPE, createMarginCard, type MarginCardChrome } from "./margin-ca
 import { floatingEditorFollows } from "./floating.js";
 import {
   decideCardTransition,
-  findThreadEntry,
   pickThreadEntryForTarget,
   type CardIntent,
   type ControlState,
@@ -119,6 +118,7 @@ import {
 } from "../../features/contribution-controls.js";
 import {
   entryEngaged,
+  findThreadEntry,
   markedOutletOf,
   primaryReading,
   railOnlyRow,
@@ -153,7 +153,12 @@ import {
 } from "../../lib/shadow-tree.js";
 import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";
-import { standsIn, visualAt } from "../../readings/anchor-resolution.js";
+import type { FocusDestination } from "../../dom/focus-targets.js";
+import {
+  addressedFocus,
+  standsIn,
+  visualAt,
+} from "../../readings/anchor-resolution.js";
 import { paintTrace } from "../../readings/target-paint.js";
 import { outlineChange } from "../../features/margin-bars.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
@@ -813,8 +818,10 @@ export function createMarginProjection({
   // A generated reading control has one exact meaning even when its target holds other
   // readings behind More: its marker's primary reading, or its option's own, in its
   // entry as the inventory holds it now, which the row registers again only once the
-  // rail draws it. Contributed action controls stand for no reading.
-  function marginEntryReading(control: Element | null) {
+  // rail draws it. Contributed action controls stand for no reading, and neither does the
+  // group of options, which holds the user while the reactions stand (margin-rail.js).
+  function marginEntryReading(node: Element | null) {
+    const control = closestAcross(node, ".lf-margin-entry");
     const row = rowOf(control);
     if (!row || !control) return null;
     const { key } = contributionEntryRecord(control);
@@ -1088,11 +1095,11 @@ export function createMarginProjection({
     {
       always = false,
       from = focused(readAtom),
-      onto = null,
+      onto = [],
     }: {
       always?: boolean;
       from?: Element | null | undefined;
-      onto?: Element | null | undefined;
+      onto?: readonly (FocusDestination | null)[];
     } = {},
   ) {
     const held = always || currentLocationIn(readAtom, preview());
@@ -1101,10 +1108,14 @@ export function createMarginProjection({
     // own button outside the rail, so a Close hands focus straight back to it.
     const opener = openerNow(readAtom);
     const back = to === "entry" && opener?.id && rowNamed(opener.entry) ? opener : null;
-    const place =
-      to === "entry" && opener?.outlet ? markControl(null, opener.outlet) : onto;
+    const places =
+      to === "entry" && opener?.outlet ? [markControl(null, opener.outlet)] : onto;
     Atom.batch(() => {
-      card.close(held && !back ? { places: place ? [place] : [], from, intent } : null);
+      card.close(
+        held && !back
+          ? { places: places.filter((place) => place !== null), from, intent }
+          : null,
+      );
       if (held && back?.id)
         postLanding(back.entry, "control", { intent, control: back.id });
     });
@@ -1134,7 +1145,8 @@ export function createMarginProjection({
   // goes on from there, so into a target's own controls, such as an ask's options,
   // with the card coming back beside them, and a walk resumes from that thread. A target
   // that takes focus and carries its widget's keys, as a table's row and a chart do, takes
-  // the user back while it is in view, so those keys go on.
+  // the user back while it is in view, so those keys go on, a chart from the point the
+  // thread is about.
   // One press is on trial, while the user tries it in use. Rejected:
   // a middle step out onto the target with the card still up, which only the focus
   // ring tells apart from the card: after a click its first press leaves the card up and
@@ -1214,11 +1226,14 @@ export function createMarginProjection({
       out: () => {
         const from = besideTarget();
         const keyed =
-          from?.matches(`[tabindex][${KEY_SCOPE}]`) && seenRect(from, new Map());
+          from?.matches(`[tabindex][${KEY_SCOPE}]`) && seenRect(from, new Map())
+            ? from
+            : null;
+        const part = selected.item.thread.anchor?.part;
         closePreview(unfoldedUnder() ? "entry" : "page", {
           always: true,
           from,
-          onto: keyed ? from : null,
+          onto: keyed ? [part ? addressedFocus(keyed, part) : null, keyed] : [],
         });
       },
     };
@@ -1426,7 +1441,7 @@ export function createMarginProjection({
   // The thread the margin control holding `node` opens, its option's or the one its
   // marker's press opens, or null: none for an action beside it.
   const marginThread = (node: Element | null) => {
-    const reading = marginEntryReading(closestAcross(node, ".lf-margin-entry"));
+    const reading = marginEntryReading(node);
     return reading?.kind === "comment" ? threadIdOf(reading) : null;
   };
   // Only a widget's own placement takes the thread's page position. The same card DOM
@@ -1529,7 +1544,7 @@ export function createMarginProjection({
   // A control a draw took away while it held focus, as a card's Edit gives way to the
   // rewrite it opens, is no place the user went: Firefox and WebKit leave it focused
   // without a word, and where the user went is read once focus lands, or as a drop a
-  // task later (dom/focus.js, `readDeparture`).
+  // task later (dom/focus.js, `onCurrentLocation`).
   //
   // A card holding the reply the user is writing stays wherever focus goes: Tab walks
   // the page without ending that writing (records/thread/replies.js, `replyIsEditing`),
@@ -1796,7 +1811,7 @@ export function createMarginProjection({
             prev: prevIntent,
             posture: prevPosture,
             inventory: nextInventory,
-            targetThreadIds: liveTarget ? threadIdsAt(readAtom, liveTarget) : [],
+            targetThreadIds: liveTarget ? threadIdsAt(readAtom, liveTarget, true) : [],
             seated: readAtom(seatedThreadsAtom),
             leave: (inCard, next) =>
               leaveMargin(readAtom, prevIntent.threadKey, inCard, next),
@@ -1840,6 +1855,8 @@ export function createMarginProjection({
               postBatch = () => {
                 if (decision.moved)
                   retirePreviewDisclosure(prevIntent, decision.intent.entryKey);
+                if (decision.kind === "advance" && decision.travels)
+                  void openPageThread(decision.intent.threadKey);
                 if (decision.landing === "opener") {
                   const nextEntry = entryNamed(decision.intent.entryKey);
                   if (nextEntry && entryMarkOutlet(nextEntry)) {

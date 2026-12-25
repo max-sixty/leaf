@@ -2,10 +2,8 @@
  *
  * Capture matches live elements to the outgoing authored source by id and tag. Restore
  * matches those identities in the arriving document and skips nodes the patch retained,
- * which keep their state, with two exceptions. A select holds its choice in its options,
- * which the patch may rebuild, so a retained select takes its choice back. And Firefox
- * (162) takes focus from a `textarea` inside a node it moves, and sends no event, so the
- * control the user is on takes focus back where the patch left it on nothing.
+ * which keep their state, except a select: it holds its choice in its options, which
+ * the patch may rebuild, so a retained select takes its choice back.
  * Generated controls, and an author's whose value a widget keeps, may name a stable
  * `data-lf-carry` key inside their nearest named owner, which must itself match authored markup by id and tag. Another named
  * wrapper establishes a different scope, never skipped. A control in the shadow root
@@ -79,13 +77,7 @@
 import { setScroll } from "../dom/arrivals.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
-import {
-  deepFocus,
-  likeSelector,
-  placeable,
-  readCaret,
-  typesText,
-} from "../dom/focus-targets.js";
+import { likeSelector, readCaret, typesText } from "../dom/focus-targets.js";
 import { getService } from "../base/document-context.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { UserInputs } from "../dom/user-inputs.js";
@@ -409,8 +401,7 @@ const sameField = (one: FieldIdentity, other: FieldIdentity) =>
 // an element by its id or its owner's key carries focus here (the header).
 export function captureCarry(root: ParentNode, authored: ParentNode) {
   // The focused control in whichever tree holds it, a widget's shadow root included.
-  const at = focused(readAtom);
-  const key = focusKey(at);
+  const key = focusKey(focused(readAtom));
   const focus = key?.id && !key.at && !key.thread ? key : null;
   const records = [];
   const held = new Map();
@@ -438,7 +429,7 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
     records.push(record);
     held.set(record.id, node);
   }
-  return { records, held, at };
+  return { records, held };
 }
 
 // The words an editor holds as the user reads them: a field's value, or a box's words,
@@ -600,14 +591,11 @@ const tellPage = (node: Element) => {
 // upgrade: their focus joins scroll in the returned post-layout correction, which
 // runs while the install still owns navigation, on the element standing for each
 // record by then: a widget or a page script may have drawn it anew in between.
-// A kept node keeps its state, apart from what the header names, and a changed tag is a
-// different control.
+// A kept node keeps its state, apart from a select's choice (the header), and a
+// changed tag is a different control.
 export function restoreCarry(
   records: readonly (CarryRecord | TypedWords)[] | null | undefined,
-  { held, at }: Omit<ReturnType<typeof captureCarry>, "records"> = {
-    held: new Map(),
-    at: null,
-  },
+  held: ReadonlyMap<string, Element> = new Map(),
   handoffFocus: (move: () => void) => unknown = (move) => move(),
   tell = false,
 ) {
@@ -667,9 +655,6 @@ export function restoreCarry(
       }
     });
   restoreFocus(false);
-  const { body } = document;
-  if (at && at !== body && placeable(at) && deepFocus() === body)
-    handoffFocus(() => focusDestination(at, "return"));
   return () => {
     for (const record of positions) {
       const arrived = standing(record);

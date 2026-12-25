@@ -1,10 +1,10 @@
 /* Compiled from icon-paths.ts by build/typescript.mjs; edit that file. */ /* Leaf's icons: one table of 16px strokes (`ICONS`, keyed by icon name), the actions
    that show them (`ACTIONS`, keyed by action name, each with its symbol and the words
    its press says), and both Effect UI (`iconSvg`, `actionSvg`) and plain DOM
-   (`setIcon`, `showAction`) drawings of them. It has no
+   (`setIcon`) drawings of them. It has no
    runtime imports, so a pure model such as the margin's names a symbol without pulling
    in a renderer. A press that shows a symbol names its action rather than an icon
-   (`offerAction`, `actionPress`, controls.js), so each action looks the
+   (`actionPress`, controls.js), so each action looks the
    same wherever it is offered; an icon an action doesn't name marks what something is
    or holds, such as a kind or a state, and draws no symbol readers know only as a
    press, such as Send's arrow, which would read as a press still owed. */
@@ -205,14 +205,6 @@ const buildShape = (shape          )             => {
   return node;
 };
 
-function iconElement(icon        , className        ) {
-  const svg = document.createElementNS(SVG, "svg");
-  for (const [name, value] of Object.entries(iconAttributes(icon, className)))
-    svg.setAttribute(name, value);
-  svg.append(...iconShapes(icon).map(buildShape));
-  return svg;
-}
-
 /** Replace `svg`'s drawn shapes with `icon` and mark `data-lf-icon`. */
 export function setIcon(svg         , icon        ) {
   svg.replaceChildren(...iconShapes(icon).map(buildShape));
@@ -249,7 +241,7 @@ const ACTIONS                                                 = {
   // A thread's jumps over its messages (records/thread/thread-view.js, `jump`).
   "first-message": { name: "Go to the first message", icon: "up" },
   "latest-message": { name: "Go to the latest message", icon: "down" },
-  // The same jumps over the page, while Go-to stands (panel/page-keys/go-to-sequence.js,
+  // The same jumps over the page, while Go-to stands (panel/page-keys/go-to-jumps.ts,
   // `PAGE_EDGES`).
   top: { name: "Go to the top", icon: "up" },
   bottom: { name: "Go to the bottom", icon: "down" },
@@ -318,21 +310,3 @@ export const actionName = (action        ) => namedAction(action).name;
 /** Effect UI `<svg>` element drawing `action`'s symbol as typed SVG nodes. */
 export const actionSvg =      (h             , action        , className        ) =>
   iconSvg(h, actionIcon(action), className);
-
-/** Draws `action`'s symbol as `control`'s first child, and leaves one that already
- * shows it, so a template's later renders write nothing and a control whose action
- * follows its state, as Expand all turns to Collapse all, swaps only the symbol.
- * Returns the symbol the control shows. */
-export function showAction(
-  control         ,
-  action        ,
-  className         = "lf-action-icon",
-)          {
-  const icon = actionIcon(action);
-  const drawn = control.querySelector(":scope > svg[data-lf-icon]");
-  if (drawn?.getAttribute("data-lf-icon") === icon) return drawn;
-  const symbol = iconElement(icon, className);
-  if (drawn) drawn.replaceWith(symbol);
-  else control.prepend(symbol);
-  return symbol;
-}

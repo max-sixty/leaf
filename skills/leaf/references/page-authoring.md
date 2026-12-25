@@ -18,8 +18,10 @@ tell you exactly what the page must hold while leaving its whole design open.
 Give people the thing they came to judge. Let them try a proposed interaction,
 see a change on a real example, or read the exact words in question. A draft of
 a screen that exists holds everything that screen holds, at its real size. A
-drawing can make a relationship apparent that would take paragraphs to explain. A
-few well-chosen words can make a drawing unnecessary.
+plan shows what it changes before it asks anything. Where that is the path a request, a
+record or a person takes, draw today's, with what the plan adds or removes marked on it.
+Then it says the worst it could do, such as what someone would lose or be locked out of,
+whether that can be undone, and what you will do to prevent it.
 
 Explain through one case, from the first sentence under the title. Start with what a
 person does and what they see today, then the same case after any change, and only then
@@ -62,11 +64,6 @@ widget's addressed part when its instructions define a key.
 
 ## Read the page reference
 
-Use the strengths of the web and of Leaf together. A widget can give the
-reader a place to comment on a single data point or a way to send you
-a decision. Use your own HTML and CSS where they suit the work better.
-For interactive behaviour see `page-behavior.md`.
-
 Look through the selected packages before building a part. Read their
 instructions, scan the available elements and classes, and read the
 schema and instructions for each entry you use. This example looks up a
@@ -93,11 +90,11 @@ beginning with `$` describe the layer as a whole.
 
 ## Style the page
 
-Write a complete HTML document with a `<title>`, a meta description for link
-previews, an explicit `<head>` and an explicit `<body>`. Keep the `<title>` to a few
-words, about 24 characters, so a browser tab shows it whole, and put the full headline
-or question in `<h1>`. Leaf supplies the viewport, runtime and selected themes. Close
-custom tags explicitly.
+Write a complete HTML document with a `<title>`, `<meta name="description" content="…">`
+for link previews, an explicit `<head>` and an explicit `<body>`. Keep the `<title>` to
+a few words, about 24 characters, so a browser tab shows it whole, and put the full
+headline or question in `<h1>`. Leaf supplies the viewport, runtime and selected themes.
+Close custom tags explicitly.
 
 Write CSS in `<style>`, or in `page/` linked from `<head>` as
 `<link rel="stylesheet" href="/page/styles.css">`. Linked `page/` stylesheets are
@@ -110,18 +107,21 @@ Where the page has no theme, choose the type, colours and spacing that suit this
 in the page's own CSS. Leaf adds none of its own there, so what you leave unstyled shows
 in the browser's black Times, and a picture shows at its own size however narrow its box.
 A theme gives ordinary HTML a look that page styles override. Leaf’s widgets, classes
-and panel keep their styling either way: an unlayered page rule for a bare control
-(`button`, `a`, `summary`) stops at those Leaf draws, in a widget as in its panel and
-thread cards. A heavier selector
-(`button:hover`, `.card button`) or an `!important` reaches them, so give your own
-controls a class and name it (`.card .action`), or name a widget’s id to restyle that
-widget (`#triage button`). A rule for your drawings, such as `svg` or `.story svg`,
-leaves Leaf’s icons in the page as they are. Set
+and panel keep their styling either way: an unlayered page rule for a bare control,
+disclosure or code block (`button`, `details`, `pre`) stops at Leaf’s panel and thread
+cards, and in a widget at the elements that wear a class of Leaf’s, as its buttons,
+disclosures and code blocks do. It still reaches a widget’s few plain links, labels and
+inline `code`. A heavier selector (`button:hover`, `.card button`) or an `!important`
+reaches them, so give your own controls a class and name it (`.card .action`), or name a
+widget’s id to restyle that widget (`#triage button`). A rule for your drawings, such as
+`svg` or `.story svg`, leaves Leaf’s icons in the page as they are. Set
 `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette
-through to Leaf’s controls. Set `color-scheme` to `light` or `dark` for a
-single-scheme palette so controls, status text and syntax colours match. The font tokens
-are `--lf-serif`, `--lf-sans` and `--lf-mono`. The page reference lists the
-available tokens under `$public-styling`.
+through to Leaf’s controls. A page with light colours only opens white for someone who
+keeps their browser dark. To follow the browser, set `color-scheme: light dark` on
+`:root` and write each colour as `light-dark(<light>, <dark>)`. For a palette in one
+scheme, set `color-scheme` to that scheme, so controls, status text and syntax colours
+match. The font tokens are `--lf-serif`, `--lf-sans` and `--lf-mono`. The page reference
+lists the available tokens under `$public-styling`.
 
 For a Leaf Layout or page-level tabs, put `<main>` directly inside `<body>`.
 On `main`, `layout-column` suits prose-led documents with a reading measure and

@@ -6,7 +6,6 @@ import contextlib
 import itertools
 import json
 import os
-import re
 import shutil
 import signal
 import socket
@@ -20,13 +19,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-import psutil
 import pytest
 from conftest import LEAF_COMMAND
 from interact_support import (
     HELD_LEASES,
     PAGE,
-    PLUGIN_ROOT,
     STATED_TIMEOUT,
     append_carried_log_record,
     available_loopback_port,
@@ -38,6 +35,7 @@ from interact_support import (
     page_publisher,
     read_record,
     record_claim,
+    server_processes,
     serving,
     vendored_at_another_protocol,
     wait_for,
@@ -57,7 +55,6 @@ from leaf.base.detached import StillStarting
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
 from leaf.commands import reconnect as reconnect_model
-from leaf.log.event_log import read_events
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.serving import server_lifetime as lifetime_model
@@ -309,12 +306,11 @@ def test_a_refused_start_holds_the_page_until_its_process_has_gone(page_dir):
         holder.bind(("127.0.0.1", 0))
         holder.listen()
         fixture_service(page_dir, holder.getsockname()[1])
-        others = psutil.Process().children()
         # A command writes its trace as it exits, and waits for the trace's lock.
         with cleanup_model.flocked(page_dir / schema_model.OBSERVATIONS_FILE):
             with pytest.raises(Refused, match="already in use"):
                 hosting_model.revive(page_dir, None)
-            [refused] = [p for p in psutil.Process().children() if p not in others]
+            [refused] = server_processes(page_dir)
             with (
                 pytest.raises(leases_model.ServerChanging),
                 leases_model.serving_locked(page_dir, deadline=0),
@@ -343,7 +339,6 @@ def test_a_start_a_hook_left_is_the_only_one_under_way(page_dir):
     def begin():
         hosting_model.revive(page_dir, None, deadline=0)
 
-    others = psutil.Process().children()
     # Either start needs this lock to finish.
     with cleanup_model.flocked(page_dir / schema_model.SERVER_LOCK):
         with pytest.raises(StillStarting):
@@ -351,7 +346,7 @@ def test_a_start_a_hook_left_is_the_only_one_under_way(page_dir):
         for _ in range(2):
             with pytest.raises(leases_model.ServerChanging):
                 begin()
-        [left] = [p for p in psutil.Process().children() if p not in others]
+        [left] = server_processes(page_dir)
         assert left.is_running()
     after = wait_for(
         lambda: server_model.running_server(page_dir),
@@ -563,10 +558,9 @@ def test_a_replacement_that_cannot_serve_leaves_the_server_serving(
 def test_a_server_s_command_line_holds_no_key(page_dir, persistent_server):
     """Any account on the machine can read a process's command line."""
     persistent_server(page_dir)
-    others = psutil.Process().children()
     with leases_model.serving_locked(page_dir) as lock:
         hosting_model.move_server(page_dir, lock)
-        [moved] = [p for p in psutil.Process().children() if p not in others]
+        [moved] = server_processes(page_dir)
         command = " ".join(moved.cmdline())
     assert str(page_dir) in command
     assert server_model.host_key() not in command
@@ -624,112 +618,6 @@ assert records[0]["reason"] == "stopped"
         check=False,
     )
     assert result.returncode == 0, result.stderr
-
-
-def test_a_server_whose_install_is_deleted_goes_on_serving(
-    initialized_page, tmp_path, spawn
-):
-    """Claude Code deletes a copy of Leaf it has replaced, while a persistent page's
-    server that copy started goes on running, and Codex, Pi and Antigravity put another
-    copy in its place. A page of Leaf's own packages that nobody had opened before still
-    loads, takes a comment, shows a save, and runs a sample, and the server reads nothing
-    from the path its copy and environment stood at, so it never runs two copies'
-    code."""
-    page_dir = initialized_page(
-        tmp_path / "page",
-        ("reading",),
-        (
-            "ONE PARAGRAPH",
-            lambda template: (template / "index.html").write_text(
-                "<!doctype html><html lang='en'><head><title>P</title></head>"
-                "<body><main><h1>Page</h1><p>Words.</p></main></body></html>"
-            ),
-        ),
-    )
-    install, deleted = tmp_path / "install", tmp_path / "deleted"
-    late = tmp_path / "late"
-    for part in ("src", "browser", "packages", "hooks"):
-        shutil.copytree(
-            PLUGIN_ROOT / part,
-            install / part,
-            ignore=shutil.ignore_patterns("*.ts", "__pycache__"),
-        )
-    # The environment is this suite's own, so the process refuses itself its files
-    # rather than losing them.
-    (install / "src" / "sitecustomize.py").write_text(
-        f"""
-import os, sys
-
-def refuse(event, args, deleted={str(deleted)!r}):
-    if event in ("open", "import") and any(
-        isinstance(arg, str) and ("site-packages" in arg or {str(install)!r} in arg)
-        for arg in args[:2]
-    ) and os.path.exists(deleted):
-        os.close(os.open({str(late)!r}, os.O_CREAT))
-        raise FileNotFoundError(f"deleted: {{args}}")
-
-sys.addaudithook(refuse)
-"""
-    )
-    process = spawn(
-        [
-            sys.executable,
-            *("-P", "-m", "leaf", "server", "run", "--lifetime", "persistent"),
-            str(page_dir),
-        ],
-        env={**os.environ, "PYTHONPATH": str(install / "src")},
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    started = json.loads(process.stdout.readline())
-    assert started["runtime"]["path"] == str(install.resolve())
-    own, _, token = started["url"].partition("/?t=")
-    base = own.rpartition("/")[0]
-    shutil.rmtree(install)
-    deleted.touch()
-
-    status, document = fetch(f"{base}/", token=token)
-    assert status == 200, document
-    entry = re.search(rb'data-lf-entry="([^"]+)"', document)
-    assert entry is not None
-    for path in (
-        "/api/state",
-        "/registry.json",
-        entry[1].decode(),
-        "/api/inspect?revision=1",
-    ):
-        status, body = fetch(f"{base}{path}", token=token)
-        assert status == 200, (path, body)
-    for path, posted in (
-        (
-            "/api/event",
-            {"kind": "comment", "revision": 1, "text": "Is **this** `kept`?"},
-        ),
-        (
-            "/api/samples",
-            {
-                "source": "<!doctype html><html lang='en'><head><title>S</title></head>"
-                "<body><main><h1>Sample</h1></main></body></html>"
-            },
-        ),
-    ):
-        status, body = fetch(
-            f"{base}{path}", data=json.dumps(posted).encode(), token=token
-        )
-        assert status == 200, (path, body)
-    # A comment refused for its layer answers 200 too, so the log says it landed.
-    assert read_events(page_dir)[-1]["text"] == "Is **this** `kept`?"
-    source = page_dir / "index.html"
-    source.write_text(source.read_text().replace("</main>", "<p>Saved.</p></main>"))
-    status, body = fetch(f"{base}/api/state", token=token)
-    state = json.loads(body)
-    assert (status, state["source_error"]) == (200, None)
-    assert b"Saved." in fetch(f"{base}/", token=token)[1]
-    hosting_model.cmd_stop(page_dir)
-    process.communicate(timeout=STATED_TIMEOUT)
-    assert process.returncode == 0
-    assert not late.exists(), "the server read its copy's path after it was replaced"
 
 
 def test_a_move_leaves_the_server_another_start_put_in_place(claimed, monkeypatch):

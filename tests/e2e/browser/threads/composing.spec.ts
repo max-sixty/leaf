@@ -45,7 +45,8 @@ import {
   expectClose,
   markerFor,
   PANEL_REPLY,
-  widgetFiles,
+  SEAT,
+  VERDICT_FILES,
 } from "./support.ts";
 
 test.use({ watchShifts: false });
@@ -53,7 +54,6 @@ test.use({ watchShifts: false });
 const leafCommands = inPage<typeof LeafCommands>("tests/in_page/leaf_commands.js");
 const panelSeat = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
 
-const SEAT = ".lf-test-threads";
 const LEAD = Array.from(
   { length: 30 },
   (_, n) => `<p>Paragraph ${n}, for length.</p>`,
@@ -66,26 +66,6 @@ const SEAT_WORDS =
   "Long enough to wrap onto two lines at a normal reading width, taller than a short window.";
 const THIRTY_LINES = Array.from({ length: 30 }, (_, n) => `Pasted line ${n}`).join(
   "\n",
-);
-const VERDICT_FILES = widgetFiles(
-  "lf-verdict",
-  {
-    description: "A proposal settled with one press and talked over in a seat.",
-    attributes: { properties: { asks: { type: "boolean" } }, required: ["id"] },
-    content: "markup",
-    verbs: {
-      settle: {
-        detail: {
-          properties: { answer: { type: "string", enum: ["yes", "no"] } },
-          required: ["answer"],
-        },
-        unit: "widget",
-      },
-    },
-    awaits: { value: "settle", when: { asks: [true] } },
-    example: '<lf-verdict id="verdict-example" asks>Ship it?</lf-verdict>',
-  },
-  "seated-ask.js",
 );
 
 interface PaintWin extends Window {
@@ -817,6 +797,38 @@ test("a pointer send finishes the words an input method holds", async ({
   await expect(await pageComment(page)).toHaveJSProperty("value", "");
   await ended.dispose();
 });
+
+// Safari ends an input method's composition before it raises the Enter that confirmed the
+// word, so that Enter reads as composing by its `keyCode` alone.
+test(
+  "the Enter that confirms a composed word never sends",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(LONG_PAGE);
+    await openPage(page, served.url);
+    const box = await pageComment(page);
+    await writeField(box, "二重予約");
+    await box.evaluate((el) => {
+      const over = { bubbles: true, composed: true, cancelable: true };
+      el.dispatchEvent(new CompositionEvent("compositionend", over));
+      el.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          ...over,
+          key: "Enter",
+          code: "Enter",
+          keyCode: 229,
+        }),
+      );
+    });
+    await page.keyboard.insertText("を防ぐ");
+    await sending(page, "the comment", () => page.keyboard.press("Enter"));
+    expect(
+      (await served.readEvents())
+        .filter((e) => e.kind === "comment")
+        .map((e) => e["text"]),
+    ).toEqual(["二重予約を防ぐ"]);
+  },
+);
 
 test("seated boxes at the window foot and in bounded blocks stay in view on send and paste", async ({
   browser,

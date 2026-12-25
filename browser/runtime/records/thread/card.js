@@ -22,7 +22,7 @@
      thread's notice, resolution and Next unread on its head line from what its card
      shows (`panelDrawnAtom`), resolving or reopening it through the one press of a resolution
      (`ResolutionPress`), stands the reply box in its field and reports the thread's keys
-     under its own scopes (`PanelThread`). An answer to the user's last turn shows at
+     under its own scopes (`PanelThread`). An answer the agent owes the user shows at
      once there, since the view makes room for it itself;
    - a primary reader's whole thread (`reader`, primary-reader.ts) draws as a seat does,
      where the reader's view draws its part.
@@ -71,7 +71,7 @@ import {
 } from "../../dom/focus.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
-import { focusPlace, holdUserPlace } from "../../readings/user-place.js";
+import { focusInSight, holdUserPlace } from "../../readings/user-place.js";
 import { scrollerFor } from "../../readings/reading-regions.js";
 import { readingIsContinuous } from "../../base/reading-continuity.js";
 import { TooltipDismissal } from "../../dom/tooltip-keys.js";
@@ -112,7 +112,7 @@ import {
 import { watchHeldParts } from "./message-part.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
-import { openWalkedRewrite, threadRewrites } from "./message-edit.js";
+import { openWalkedRewrite, rewritingAtom, threadRewrites } from "./message-edit.js";
 import { changeResolution, landResolution,              } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import {
@@ -160,7 +160,7 @@ const sourceAtom = Atom.family((key        ) =>
       reading: get(threadReadingAtom(key)),
       quote: get(quoteAtom(key)),
       // The question the user in a card standing apart from the words is in: the one
-      // the thread asks, else the one holding the place it is about (thread-keys.ts).
+      // the thread asks, else the open one holding the place it is about (thread-keys.ts).
       held: threadQuestion(get, record),
     };
   }).pipe(Atom.withEquality(sameFields)),
@@ -532,9 +532,9 @@ const CardWork = Mount.makeStream(
             // nothing the user sees.
             const watchHeld = watchHeldParts(node, () => remeasure());
             yield* Effect.addFinalizer(() => Effect.sync(() => watchHeld(false)));
-            // Whether the user stands in the card where they can see it (`focusPlace`).
+            // Whether the user stands in the card where they can see it (`focusInSight`).
             const seen = () => {
-              const place = focusPlace();
+              const place = focusInSight();
               return Boolean(place && node.contains(place));
             };
             // Tells the thread's places what the card measures of `next.reading` against
@@ -688,12 +688,19 @@ const CardWork = Mount.makeStream(
             );
             // Heard from the card's start, so no placement lands unheard, and in the task
             // it lands in.
-            if (floating && surface)
+            if (floating && surface) {
               yield* registered(() =>
                 registry.subscribe(surface.placement, (placed) => {
                   if (placed) settle();
                 }),
               );
+              // What waited for a rewrite in the card's thread shows once it is over.
+              yield* registered(() =>
+                registry.subscribe(rewritingAtom(key), (open) => {
+                  if (!open) remeasure();
+                }),
+              );
+            }
             // Each reading as it comes, before the draw that shows it, against what the
             // card draws now. A reading that comes before the card has drawn the places'
             // last decision is measured against a drawing they no longer show, so they

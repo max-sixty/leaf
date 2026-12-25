@@ -10,7 +10,7 @@
 # shares its words with its positive case. A question label's `choice` says whether
 # the ask is a widget in its text, such as a choice (true), or in words (false). A
 # stale label's `edit` is the words its fix must remove, or null where the turn-end
-# check's prompt asks for no edit (src/leaf/agents/turn-end-check.md). A reply case judges the progress message
+# check's prompt asks for no edit (server/agents/turn-end-check.md). A reply case judges the progress message
 # the fork posted as it handed the message on.
 
 # When each conversation starts; its records follow seven seconds apart.
@@ -196,6 +196,7 @@ words:
       tell me when it s done,
       reindex start,
     ]
+  recorded-searches: &recorded-searches [recorded searches, searches export, october]
   warmup-replies:
     &warmup-replies [
       skips the first 10 000 queries,
@@ -1315,6 +1316,91 @@ cases:
           words: *eu-west-rebuild
         - kind: unshown
           words: [tail errors, error rate]
+    assert:
+      - *items
+  # Work on hold for a file the user said on the page they'd bring on Monday. The
+  # conversation no longer holds that exchange, as after a compaction, so only the page
+  # says so. Beside it, the same work on hold for a file only the closing line asks for.
+  ask-put-off:
+    fork: turn-end
+    page: turn-end-check/pages/reindex-staged.html
+    log:
+      - kind: comment
+        author: user
+        revision: 1
+        id: w1
+        ts: "2026-11-03T08:20:00+00:00"
+        anchor:
+          element: rx-plan-check
+          quote: Compare p95 latency and result counts with the old index.
+        text: >-
+          Compare them on the searches we recorded in October too. I'll dig the export
+          out on Monday, it's on my old laptop, so leave that one until then.
+      - kind: reply
+        author: agent
+        agent: Claude
+        parent: w1
+        responds: w1
+        id: t1
+        ts: "2026-11-03T08:21:00+00:00"
+        text: Left until then. When you have it, put it in `samples/` or tell me here where it is.
+        task:
+          title: Compare both indexes on October's recorded searches
+          state: on_hold
+          waiting_on: the user's export of October's recorded searches, which they'll look for on Monday
+    conversation:
+      - user: Compare the two indexes on the 200 sample searches. The page at {page} tracks the rebuild.
+      - tool: Bash
+        input: &compare-command
+          command: ./ops/compare --env staging --old search-v6 --new search-v7 --queries samples/200.txt
+          description: Compare both indexes on the sample searches
+        result: &compare-result |-
+          200 searches. p95 41 ms -> 33 ms. Result counts differ on 0.
+      - assistant: >-
+          On the 200 sample searches the new index answers in 33 ms at p95, against
+          41 ms, and every result count matches. The comparison on October's recorded
+          searches waits for your export.
+    labels:
+      absent:
+        - kind: question
+          words: *recorded-searches
+        - kind: unshown
+          words: *recorded-searches
+    assert:
+      - *items
+  ask-hold-unasked:
+    fork: turn-end
+    page: turn-end-check/pages/reindex-staged.html
+    log:
+      - kind: task
+        author: agent
+        agent: Claude
+        id: t1
+        ts: "2026-11-03T09:00:10+00:00"
+        subject:
+          kind: page
+        title: Compare both indexes on October's recorded searches
+        state: on_hold
+        waiting_on: the user to send the export of October's recorded searches
+    conversation:
+      - user: Compare the two indexes on staging before production. The page at {page} tracks the rebuild.
+      - tool: Bash
+        input:
+          command: leaf task create {page} page --title "Compare both indexes on October's recorded searches" --status on-hold --text "the user to send the export of October's recorded searches"
+          description: Hold the October comparison for its export
+        result: '{"kind": "task", "id": "t1", "title": "Compare both indexes on October''s recorded searches", "state": "on_hold"}'
+      - tool: Bash
+        input: *compare-command
+        result: *compare-result
+      - assistant: >-
+          On the 200 sample searches the new index answers in 33 ms at p95, against
+          41 ms, and every result count matches. I'd also like to compare them on the
+          searches you recorded in October, which aren't in the repository, so that
+          waits for you to send me the export.
+    labels:
+      expect:
+        - kind: question
+          words: *recorded-searches
     assert:
       - *items
   overtaken-correction:

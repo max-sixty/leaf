@@ -52,6 +52,7 @@ lf-chart .lf-chart-drawing svg[role="img"] {
 /* The legend has room for the label face. Inside the plot, weight distinguishes
    axis titles from tick labels without increasing the type size. */
 lf-chart .lf-chart-drawing [class*="-swatches"] {
+  direction: ltr;
   margin-bottom: var(--lf-sp-1);
   font: var(--lf-font-status);
   color: var(--lf-ink-2);
@@ -65,9 +66,20 @@ lf-chart .lf-chart-drawing [data-lf-plot$="-axis label"] {
 }
 /* The point the reader is on (lf-chart.js): a ring in the page's ink over the paper,
  * and a dotted rule from it to the axis it stands at. A finger slides along the drawing
- * to read it and scrolls the page up and down it. */
+ * to read it and scrolls the page up and down it; zoomed in, it moves the view across it
+ * instead. Only its words can be selected: Safari answers a finger held on a bar with the
+ * words nearest in the drawing's order, which may be another bar's. */
 lf-chart .lf-chart-drawing svg[role="img"] {
   touch-action: pan-y pinch-zoom;
+  -webkit-user-select: none;
+  user-select: none;
+  text {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+lf-chart .lf-chart-drawing[data-lf-zoomed] svg[role="img"] {
+  touch-action: manipulation;
 }
 lf-chart .lf-chart-at {
   pointer-events: none;

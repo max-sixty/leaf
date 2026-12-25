@@ -1116,6 +1116,62 @@ async function checkRevealingAndDuplicateRow(page: Page, serve: ServeFixture) {
   });
 }
 
+test("projected external link wears the mark its href earns", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(DATA_PROJECTION_HTML, {
+    files: {
+      ...DATA_PROJECTION_FILES,
+      "page/widgets/lf-feed.js": widgetFixture("projected-feed-links.js"),
+    },
+  });
+  await served.setData("deployments", [
+    { key: "api", value: "Ready" },
+    { key: "worker", value: "Ready" },
+  ]);
+
+  await openPage(page, served.baseUrl);
+  const links = page.locator('#deployments a[href="https://example.com/status"]');
+  await expect(links).toHaveCount(2);
+  await expect(links.first()).toHaveAttribute("data-lf-external", "");
+  await expect(links.first()).toHaveAttribute("target", "_self");
+  await expect(links.first()).toHaveAttribute("rel", "author");
+
+  const api = page.locator('[data-lf-datum="api"] a');
+  await served.setData("deployments", [
+    { key: "api", value: "Running" },
+    { key: "worker", value: "Ready" },
+  ]);
+  await expect(api).toHaveAttribute("href", "#title");
+  await expect(api).not.toHaveAttribute("data-lf-external", "");
+  await api.evaluate((link) => {
+    (link as HTMLAnchorElement).href = "https://example.com/again";
+  });
+  await expect(api).toHaveAttribute("data-lf-external", "");
+  await expect(api).toHaveAttribute("target", "_self");
+
+  await page.evaluate(() => {
+    const imgLink = Object.assign(document.createElement("a"), {
+      id: "dyn-img-external",
+      href: "https://example.com/logo",
+      innerHTML:
+        '<img alt="Logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">',
+    });
+    const iconText = Object.assign(document.createElement("a"), {
+      id: "dyn-icon-label",
+      href: "https://example.com/docs",
+      innerHTML: '<svg width="12" height="12"></svg> Docs',
+    });
+    document.querySelector("#deployments")!.append(imgLink, iconText);
+  });
+  await expect(page.locator("#dyn-icon-label")).toHaveAttribute("data-lf-external", "");
+  await expect(page.locator("#dyn-img-external")).not.toHaveAttribute(
+    "data-lf-external",
+    "",
+  );
+});
+
 test(
   "revealed rows land on first press and duplicate-key whole-row comments save detached",
   { tag: "@firefox" },

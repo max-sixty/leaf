@@ -20,6 +20,7 @@ import { tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  addressCode,
   draftControl,
   openPage,
   panelSettled,
@@ -177,32 +178,6 @@ function readRing(locator: Locator): Promise<[string, string, string]> {
     const s = getComputedStyle(el);
     return [s.outlineStyle, s.outlineWidth, s.outlineColor];
   });
-}
-
-async function addressCode(
-  page: Page,
-  kind: string,
-  target: string,
-  marginEntry?: string,
-): Promise<string> {
-  const attributes: Record<string, string> = {
-    "data-lf-go-to-kind": kind,
-    "data-lf-go-to-target": target,
-    ...(marginEntry ? { "data-lf-go-to-margin-entry": marginEntry } : {}),
-  };
-  const selector = await page.evaluate(
-    (attrs: Record<string, string>) =>
-      ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]" +
-      Object.entries(attrs)
-        .map(([name, value]) => `[${name}="${CSS.escape(value)}"]`)
-        .join(""),
-    attributes,
-  );
-  const chip = page.locator(selector);
-  await expect(chip).toHaveCount(1);
-  const code = await chip.getAttribute("data-lf-hint-code");
-  if (!code) throw new Error(`missing data-lf-hint-code on ${selector}`);
-  return code;
 }
 
 async function holdNextDocumentWidget(page: Page) {
@@ -827,6 +802,10 @@ test("panel thread and Questions card represent their ask and answer it with dig
     await expect(ask).toHaveAttribute("data-lf-question", "1");
     await page.keyboard.press("2");
     await expect(page.locator("#store-cookie")).toHaveAttribute("selected", "");
+    // Once answered, the ask is no longer the thread's to ring or answer.
+    await expect(ask).not.toHaveAttribute("data-lf-question", "1");
+    await undo(page);
+    await expect(ask).toHaveAttribute("data-lf-question", "1");
     await page.keyboard.press("Escape");
     await panelSettled(page, false);
 

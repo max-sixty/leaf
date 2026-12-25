@@ -5,7 +5,12 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { contentFrameOf, openPage, waitUntilReady } from "../../harness/waits.ts";
+import {
+  contentFrameOf,
+  openPage,
+  rendered,
+  waitUntilReady,
+} from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { ticked } from "../projection/helpers.ts";
 import { PANEL, userComment } from "./helpers.ts";
@@ -98,8 +103,13 @@ test("the panel's rest carries between pages in another site's frame", async ({
         await expect(framed.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
       }
       if (browserName === "firefox") {
-        // Firefox logs each cookie it refuses, here the store's unmarked test.
-        await consumeBrowserErrors(page, "Cookie “lf-cookie-kept-");
+        // Firefox logs each cookie it refuses, here the store's unmarked test as the
+        // store writes it and then as it removes it.
+        let refused = 0;
+        while (refused < 2) {
+          refused += (await consumeBrowserErrors(page, "Cookie “lf-cookie-kept-"))
+            .length;
+        }
       }
     });
   }
@@ -264,19 +274,20 @@ test(
     const frameBox = (await frameEl.boundingBox())!;
     const headBox = (await page.locator("lf-fleet .lf-fleet-total").boundingBox())!;
 
-    // Clicking into the framed page from unfocused body shifts through `window` blur.
+    // A press on the page's own words leaves the user at nothing, so Fleet takes them back.
     await expect(fleet).toBeFocused();
     await outside.click();
-    await page.waitForFunction(() => document.activeElement === document.body);
+    await rendered(page);
+    await expect(fleet).toBeFocused();
     await page.mouse.click(frameBox.x + 200, frameBox.y + 200);
     await expect(fleet).toHaveAttribute("data-lf-focus-surface", "page");
     await expect(leafBtn).toHaveAttribute("data-lf-unfocused", "");
 
-    // Clicking back onto non-focusable document text restores hub focus.
+    // Clicking back onto the page's words returns the user to Fleet.
     await outside.click();
     await expect(fleet).toHaveAttribute("data-lf-focus-surface", "hub");
     await expect(leafBtn).not.toHaveAttribute("data-lf-unfocused", "");
-    await page.waitForFunction(() => document.activeElement === document.body);
+    await expect(fleet).toBeFocused();
 
     // Hub rail -> click into framed page shifts focus surface and icon.
     await page.mouse.click(headBox.x + 4, headBox.y + 4);

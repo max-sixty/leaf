@@ -1530,6 +1530,27 @@ test(
   },
 );
 
+test("a chart says a datum's facts and leaves out what its mark is painted with", async ({
+  page,
+  serve,
+}) => {
+  const painted = chartMarkup(
+    "painted",
+    `{ariaLabel: "Orders by day: Leipzig 47, Rotterdam 18", color: {legend: true}, marks: [
+  Plot.barY([{day: "Mon", site: "Leipzig", n: 47}, {day: "Tue", site: "Rotterdam", n: 18}],
+    {x: "day", y: "n", fill: (d) => d.site, stroke: () => "#7f1d1d", strokeWidth: (d) => d.site === "Leipzig" ? 2.5 : 1.2, channels: {late: (d) => d.n / 10}})]}`,
+  );
+  await openPage(
+    page,
+    (await serve(leafPage("painted", `<h1 id="t">Orders</h1>${painted}`))).url,
+  );
+  const bar = page.locator("#painted [data-lf-plot=bar] rect").first();
+  await expect(bar).toBeVisible();
+  await bar.hover();
+  await expect(page.locator(PREVIEW)).toBeVisible();
+  expect(await said(page)).toEqual(["Leipzig", "late 4.7", "n 47", "day Mon"]);
+});
+
 test("a chart's author picks which marks say their values and their words", async ({
   page,
   serve,

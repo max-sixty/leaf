@@ -30,7 +30,8 @@ import {
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { readThreads } from "/runtime/threads.js";
+import { scrollMoves } from "/runtime/lib/scroll-range.js";
+import { ComposeThread, readThreads } from "/runtime/threads.js";
 import { focusDestination } from "/runtime/widget-api.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
@@ -92,6 +93,8 @@ export const Msg = UiSchema.TaggedEnum({
   Unseated: { who: Schema.Array(Str) },
   Took: { trade: Schema.Number },
   Eyed: { trade: Schema.NullOr(Schema.Number) },
+  EyedMove: { id: Schema.NullOr(Str) },
+  Commented: { datum: Str },
   Dragged: { table: Str, x: Schema.Number, y: Schema.Number },
   Stood: {},
   Nudged: { table: Str, x: Schema.Number, y: Schema.Number },
@@ -130,6 +133,7 @@ const Model = Schema.Struct({
   standing: Schema.NullOr(Standing),
   cursor: Schema.NullOr(Str),
   eyed: Schema.NullOr(Schema.Number),
+  eyedMove: Schema.NullOr(Str),
   finding: Str,
   saying: Schema.Record(Str, Str),
   meant: Schema.Record(Str, Str),
@@ -412,7 +416,7 @@ const tableOffers = once((reading, found, who, open) => {
 });
 
 /** Everything the views draw from. */
-function sceneOf(reading, model, talked = null) {
+function sceneOf(reading, model, talked = null, threads = []) {
   const live = model.standing
     ? standingRoom(reading, model.standing.table, model.standing.x, model.standing.y)
     : reading;
@@ -454,6 +458,12 @@ function sceneOf(reading, model, talked = null) {
   }));
   const guest =
     picked?.guest && live.out.guests.has(picked.guest) ? picked.guest : null;
+  const moved = (live.value.moved ?? []).filter(
+    ({ from, to, who }) =>
+      live.out.tables.has(from) &&
+      live.out.tables.has(to) &&
+      who.some((id) => live.where.get(id)?.startsWith(`${to}.`)),
+  );
   return {
     reading: live,
     out: live.out,
@@ -464,6 +474,9 @@ function sceneOf(reading, model, talked = null) {
     offer: over,
     open: model.open,
     talked,
+    threads,
+    moved,
+    eyedMove: model.eyedMove,
     best: best?.best ?? null,
     tones: best?.tones ?? null,
     words: best?.words ?? null,
@@ -754,6 +767,14 @@ const Width = Mount.makeStream("lf-seating/Width", {}, () =>
   }),
 );
 
+const Top = Mount.make("lf-seating/Top", {}, (node) =>
+  Effect.sync(() => {
+    const aside = node.closest("aside");
+    if (aside && scrollMoves(aside, { top: 0 }))
+      aside.scrollTo({ top: 0, behavior: "instant" });
+    return Component.noop;
+  }),
+);
 const Copy = Command.make("lf-seating/Copy", { args: { text: Str } }, ({ text }) =>
   Effect.promise(() => navigator.clipboard.writeText(text).then(noop, noop)),
 );
@@ -856,18 +877,41 @@ const snapped = ({ x, y }) => ({
 const seated = (reading, id) =>
   reading.where.get(id) && reading.out.chairs.get(reading.where.get(id)).table;
 
-// The guests, tables, rules and letters somebody has a thread on. Their threads are drawn
-// beside the room (`side.js`), since a marker on it would cover a neighbour's name.
+const stripWords = (text) =>
+  (text ?? "")
+    .replace(/<lf-[\s\S]*$/i, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+
+// The guests, tables, rules and letters somebody has a thread on, plus concise thread
+// readings for the sidebar's open-exchange list.
 const Talked = UiAtom.share(
-  Atom.make((get) =>
-    [
-      ...new Set(
-        readThreads(get)
-          .threads.map(({ anchor }) => anchor?.datum)
-          .filter(Boolean),
-      ),
-    ].join("\n"),
-  ),
+  Atom.make((get) => {
+    const all = readThreads(get).threads;
+    const items = all
+      .filter(({ anchor }) => anchor?.datum)
+      .map((thread) => {
+        const msgs = (thread.msgs ?? []).filter((m) => !m.ephemeral && !m.emoji);
+        const userMsgs = msgs.filter((m) => m.author === "user");
+        const agentMsgs = msgs.filter((m) => m.author === "agent");
+        const latestUser = userMsgs.at(-1);
+        const latestAgent = agentMsgs.at(-1);
+        return {
+          id: thread.id,
+          datum: thread.anchor.datum,
+          title: thread.title ?? "",
+          resolved: Boolean(thread.resolved),
+          waiting: thread.leading?.next_actor === "user",
+          userText: stripWords(latestUser?.text ?? ""),
+          agent: latestAgent?.agent ?? "",
+          agentText: stripWords(latestAgent?.text ?? ""),
+          count: msgs.length,
+        };
+      });
+    return JSON.stringify(items);
+  }),
   { name: "lf-seating/talked" },
 );
 
@@ -903,6 +947,7 @@ const Seating = Html.component({
     standing: null,
     cursor: null,
     eyed: null,
+    eyedMove: null,
     finding: "",
     saying: props.kept?.sayings ?? {},
     meant: {},
@@ -1018,6 +1063,9 @@ const Seating = Html.component({
         : next;
     },
     Eyed: ($, { trade }) => ($.model.eyed === trade ? $ : $.evolve({ eyed: trade })),
+    EyedMove: ($, { id }) => ($.model.eyedMove === id ? $ : $.evolve({ eyedMove: id })),
+    Commented: ($, { datum }) =>
+      $.run(ComposeThread.make({ datum }).pipe(Command.asNoop)),
     Dragged: ($, { table, x, y }) =>
       $.evolve({
         standing: { table, ...snapped({ x, y }) },
@@ -1305,8 +1353,9 @@ const Seating = Html.component({
       return drawRoot(h, (root) =>
         root.children((h.props.children ?? []).map((child) => drawSource(h, child))),
       );
-    const talked = new Set(h.reads.talked ? h.reads.talked.split("\n") : []);
-    const scene = sceneOf(reading, model, talked);
+    const threads = h.reads.talked ? JSON.parse(h.reads.talked) : [];
+    const talked = new Set(threads.map(({ datum }) => datum));
+    const scene = sceneOf(reading, model, talked, threads);
     const live = scene.reading;
     const refs = Spot;
     const inRoom = model.view === "room";
@@ -1438,6 +1487,7 @@ const Seating = Html.component({
                       understood,
                       enter: Enter,
                       leave: Leave,
+                      top: Top,
                     })
                       .ref(Beside)
                       .attr("tabindex", "-1"),

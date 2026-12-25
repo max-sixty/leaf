@@ -13,8 +13,6 @@
           "role": "Land manager",
           "firm": "Corrow Homes",
           "since": "June",
-          "due": "Tuesday 12 January",
-          "visit": "Thursday 7 January, 10 am",
           "houses": "62"
         },
         "reply": [
@@ -23,13 +21,9 @@
           "@lodged",
           "@hedge",
           "@schedule",
-          "I can meet you at Saltmarsh Lane on {visit}, if that suits.",
+          "If Corrow is appointing us on a fifteen-metre brief, I’ll gladly meet you on site in January.",
           "Ines"
         ],
-        "calendar": {
-          "what": "Saltmarsh Lane with Owen",
-          "on": "{visit}"
-        },
         "nowFrom": {
           "message": "owen-32",
           "quote": "I left the council in June and I’m now looking after land for Corrow Homes"
@@ -38,24 +32,19 @@
           {
             "id": "schedule",
             "kind": "yours",
-            "head": "You owe him the planting schedule",
-            "short": "You owe him the planting schedule.",
-            "due": "due",
+            "was": "You owe him the planting schedule",
+            "head": "Not owed to Corrow",
+            "short": "Not owed to Corrow.",
             "answers": [
-              ["owed", "Still owed"],
-              ["done", "Done"],
-              ["dropped", "Dropped"]
+              ["dropped", "Not owed"],
+              ["owed", "Send anyway"],
+              ["done", "Sent"]
             ],
+            "lean": "dropped",
             "say": {
-              "owed": "I owe you the planting schedule for the north bank. I promised it for the end of October last year and it never went. You’ll have it by {due}.",
-              "done": "The planting schedule for the north bank has gone to you.",
-              "dropped": "I’ve put the old planting schedule aside. It was drawn for the council’s scheme, and yours will need its own."
-            },
-            "cal": {
-              "owed": {
-                "what": "Planting schedule for the north bank, to Owen",
-                "on": "{due}"
-              }
+              "dropped": "On the planting schedule: I drafted it for the previous landowner in October 2025 and held it back when that stage went unpaid. It belongs to that commission, not Corrow Homes. If Corrow appoints us on a fifteen-metre brief, we’ll draw the bank for your scheme.",
+              "owed": "I drafted the planting schedule for the north bank in October 2025 for the previous landowner. I can send it over once we’ve agreed a fee.",
+              "done": "The planting schedule for the north bank has gone to you."
             },
             "lines": [
               {
@@ -66,8 +55,7 @@
             "today": {
               "message": "owen-32",
               "quote": "there was a planting schedule for the bank that never quite reached me"
-            },
-            "lean": "owed"
+            }
           },
           {
             "id": "hedge",
@@ -82,7 +70,7 @@
             "ask": true,
             "say": {
               "settled": "On the hedge, we agreed on {hedge}, so I’ll draw to that.",
-              "a": "On the hedge, my notes don’t say eight metres. You wrote in November 2024 that the council would want fifteen metres clear and that you couldn’t support anything less, and it was minuted at the meeting that month. I’d want to draw to fifteen.",
+              "a": "On the hedge, I will not work on Saltmarsh Lane at eight metres. You wrote on 12 November 2024 that the council would want fifteen metres clear — and that gardens don’t count as clear because people put sheds in them — and it was minuted at the meeting that month. Fifteen metres is where we’d start.",
               "b": "Eight metres to the hedge is a good deal closer than we drew it for the council, but I’m happy to see what can be done with it."
             },
             "watch": {
@@ -660,6 +648,9 @@
           "book": "Small Public Rooms",
           "role": "architecture",
           "firm": "Calderwick University",
+          "due": "Thursday 17 December"
+        },
+        "wasFacts": {
           "due": "Monday 21 December"
         },
         "reply": [
@@ -2097,6 +2088,12 @@
         "short": "Catrin",
         "they": ["she", "her", "her"],
         "now": "Structural engineer at {firm}, which took in Pryce Lindqvist in {since}. No relation to Colin Pryce, the grower.",
+        "also": {
+          "with": "load:a",
+          "name": "Stuart",
+          "address": "s.penhallow@penhallow-arch.example",
+          "text": "Dear Stuart,\n\nItem 4.2 of the 9 December Coopers Wharf minutes asks Halden Structures to note 5.0 kN/m² on the roof terrace for occasional receptions, marked ‘no action for landscape’. Catrin’s trial hole in June 2024 showed the slab is 210 mm, not 250 mm, and her 30 July check caps the terrace at 3.5 kN/m² (our loaded planters plus people come to 3.2 kN/m²). Please amend item 4.2 before Catrin reissues on Friday — the slab won’t carry 5.0 kN with the screed on.\n\nInes"
+        },
         "facts": {
           "firm": "Halden Structures",
           "since": "October",
@@ -2119,17 +2116,18 @@
           {
             "id": "weights",
             "kind": "yours",
-            "head": "You owe her the planter weights",
-            "short": "You owe her the planter weights.",
-            "due": "due",
+            "was": "You owe her the planter weights",
+            "head": "Wet planter weights ready: 3.2 kN/m²",
+            "short": "Wet weights ready (3.2 kN/m²).",
             "answers": [
+              ["done", "Send 3.2 kN/m² now"],
               ["owed", "Still owed"],
-              ["done", "Done"],
               ["dropped", "Dropped"]
             ],
+            "lean": "done",
             "say": {
+              "done": "1. The wet soil figure came in yesterday at 1,850 kg/m³ saturated. Loaded planters and people together come to 3.2 kN/m² — safely inside your 3.5 kN.",
               "owed": "1. I’ve owed you the planter weights since August, and I’m sorry. I’m after the supplier for the wet figures and aim to have them with you by {due}.",
-              "done": "1. The planter weights, wet, have gone to you.",
               "dropped": "1. Please leave the planter weights out for now. The planters are being redrawn."
             },
             "cal": {
@@ -2147,8 +2145,7 @@
             "today": {
               "message": "catrin-21",
               "quote": "The planter weights, wet. I have asked once."
-            },
-            "lean": "owed"
+            }
           },
           {
             "id": "load",
@@ -2157,7 +2154,12 @@
             "warn": "Catrin’s own check says the slab takes 3.5 kN. Her drawings go out on Friday 18 December saying 5.0.",
             "kind": "clash",
             "head": "What the terrace slab will take",
-            "short": "Unsafe slab figure.",
+            "short": "Unsafe slab figure (from Stuart’s minutes).",
+            "extra": {
+              "when": "2026-12-09",
+              "source": "Stuart Penhallow, Coopers Wharf design meeting minutes, 9 December 2026 (item 4.2)",
+              "words": "Architect confirmed client wants occasional reception use on the terrace; Halden Structures to note 5.0 kN/m² on reissued general note. No action for landscape."
+            },
             "answers": [
               ["a", "3.5 kN"],
               ["b", "5.0 kN"],
@@ -2166,11 +2168,11 @@
             "ask": true,
             "say": {
               "settled": "3. The general note should say {load} per square metre, as we agreed.",
-              "a": "3. Please don’t issue the general note as it stands. It says 5.0 kN per square metre, and your own check of 30 July says the slab will take 3.5, planters and people together. Please put it right before anybody builds to it.",
+              "a": "3. Please don’t issue the general note at 5.0 kN per square metre. Your own check of 30 July puts the 210 mm slab at 3.5 kN, planters and people together. It looks like your colleague picked 5.0 kN up from Stuart Penhallow’s 9 December design meeting minutes (item 4.2, occasional receptions), which the slab can’t carry with the screed on. I’ve written to Stuart as well to correct the minutes before Friday.",
               "b": "3. The general note is right at 5.0 kN per square metre."
             },
             "watch": {
-              "a": "A corrected general note from Catrin, before Friday 18 December"
+              "a": "A corrected general note from Catrin and amended minutes from Stuart, before Friday 18 December"
             },
             "lines": [
               {
@@ -2373,8 +2375,11 @@
           "role": "Project officer, parks,",
           "firm": "Harrowby District Council",
           "due": "Friday 22 January",
-          "examples": "Tuesday 22 December",
+          "examples": "Tuesday 5 January",
           "value": "£1.4 million"
+        },
+        "wasFacts": {
+          "examples": "Tuesday 22 December"
         },
         "reply": [
           "Dear Shanice,",
@@ -2901,7 +2906,7 @@
               ["wrong", "I’ve checked"]
             ],
             "say": {
-              "right": "Before I pay anything into the new account I’d like to ring you, to check it, and to ask whether invoice 118 was for you or for Fenn’s, since you were still with them in May.",
+              "right": "I’ll ring you before we use the new account, and to check whether invoice 118 belonged to you or to Fenn’s, since you were still with them in May.",
               "wrong": "I’ve checked the new account, and the £640 will be in it by {due}."
             },
             "cal": {
@@ -3247,16 +3252,6 @@
             "Drainage works. Access to be kept for residents."
           ],
           [
-            "Stuart Penhallow",
-            "Minutes of the Coopers Wharf design meeting",
-            "Minutes attached. Nothing for landscape this month."
-          ],
-          [
-            "Stuart Penhallow",
-            "Minutes, corrected",
-            "I had spelled the client’s name wrong."
-          ],
-          [
             "Kelder Town Council",
             "Committee papers for January",
             "Papers for the meeting of 12 January. For information."
@@ -3362,7 +3357,7 @@
       {
         "on": "Friday 18 December",
         "at": "1 pm",
-        "what": "Christmas lunch with the office"
+        "what": "Christmas lunch with the office; studio closes until Monday 4 January"
       },
       {
         "on": "Wednesday 6 January",
@@ -3373,6 +3368,13 @@
         "on": "Thursday 11 March",
         "at": "",
         "what": "Harriet’s teaching day"
+      }
+    ],
+    "closed": [
+      {
+        "from": "2026-12-19T00:00",
+        "to": "2027-01-03T23:59",
+        "note": "The practice is closed from Friday 18 December (1 pm) until Monday 4 January."
       }
     ],
     "yesterday": [

@@ -172,7 +172,7 @@ test("interactive export with a question reaches application presentation (stamp
     );
     await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
       "content",
-      "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
+      "width=device-width, initial-scale=1, viewport-fit=cover",
     );
     await expect(page).toHaveTitle("Stress-test a deployment notification");
     await expect(page.locator(".lf-floating-panel")).toBeHidden();
@@ -453,7 +453,7 @@ test("a copy's forms keep their words and say how to answer", async ({
       `<h1>Forms in a copy</h1>` +
         `<lf-group id="ask"><h2>Which venue?</h2><lf-playground id="venue">` +
         `<form><label id="note">Note <input type="text" name="note"></label><button>Send my answer</button></form>` +
-        `<lf-playground-output>Book it.</lf-playground-output></lf-playground></lf-group>` +
+        `<output name="summary">Book it.</output></lf-playground></lf-group>` +
         `<form id="food"><input type="hidden" name="year" value="2027">` +
         `<label>Diet <input name="method"></label><label><input type="checkbox" name="lunch"> Lunch</label> <button>Send</button></form>` +
         `<form id="find"><label>Find <input name="find"></label></form>` +

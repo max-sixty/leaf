@@ -80,7 +80,10 @@ function read(value, state) {
   const rules = [
     ...value.rules.map((rule) => ({ ...rule, ...said[rule.id] })),
     ...Object.entries(said)
-      .filter(([id]) => !value.rules.some((rule) => rule.id === id))
+      .filter(
+        ([id, rule]) =>
+          !value.rules.some((one) => one.id === id) && (rule.kind || rule.text),
+      )
       .map(([id, rule]) => ({ id, own: true, from: "you", ...rule }))
       .reverse(),
   ].map(settle);
@@ -173,9 +176,9 @@ export function ruleWords(rule, name) {
     case "beside":
       return `${name(rule.who[0])} next to ${name(rule.who[1])}`;
     case "near":
-      return `${all(rule.who)} near ${PLACES[rule.place].name}`;
+      return `${rule.called ?? all(rule.who)} near ${PLACES[rule.place].name}`;
     case "far":
-      return `${all(rule.who)} away from ${PLACES[rule.place].name}`;
+      return `${rule.called ?? all(rule.who)} away from ${PLACES[rule.place].name}`;
     case "speaks":
       return rule.whole
         ? `${all(rule.who)} at a table with more ${LANGS[rule.lang]}`

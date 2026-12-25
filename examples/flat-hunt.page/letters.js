@@ -46,6 +46,8 @@ export function changes(stops, asking, homes, told) {
     const was = told[id];
     const before = askedBefore(home, told);
     const asks = home.asks.filter((key) => !before.includes(key));
+    const upfrontOver =
+      home.upfrontOver > 0 && !before.includes("upfront") && !asks.includes("upfront");
     const fee = home.asksFee && !was?.fee;
     // A few minutes don't matter to somebody holding a door open for an hour.
     const moved =
@@ -60,20 +62,21 @@ export function changes(stops, asking, homes, told) {
       : was
         ? "more"
         : "ask";
-    if (what !== "more" || asks.length || fee)
+    const allAsks = upfrontOver ? [...asks, "upfront"] : asks;
+    if (what !== "more" || allAsks.length || fee)
       about.push({
         home,
         what,
         stop,
         was: was?.at ?? null,
         again: Boolean(was?.off),
-        asks,
+        asks: allAsks,
         waiting: was ? [] : before,
         fee,
       });
     standing[id] = {
       at: stop ? at : null,
-      asks: [...new Set([...(was?.asks ?? []), ...before, ...asks])],
+      asks: [...new Set([...(was?.asks ?? []), ...before, ...allAsks])],
       fee: Boolean(was?.fee || fee),
     };
   };
@@ -106,10 +109,20 @@ export function changes(stops, asking, homes, told) {
 const what = ({ place }) =>
   `${["", "one", "two", "three"][place.beds] ?? place.beds}-bedroom on ${place.street} (${place.block}) at ${money(place.rent)}`;
 
-const question = (key, facts) =>
-  facts[key]?.guess
+const question = (key, home) => {
+  const { facts, place } = home;
+  if (key === "upfront" && home.upfrontOver > 0)
+    return `The advert asks for ${facts.upfront.quote.toLowerCase()} (${money(home.upfront)}). Would the owner take two months up front (${money(place.rent * 2)}) instead?`;
+  if (key === "heat" && facts.heat?.guess && facts.heat.value === "heatpump")
+    return `The advert says "${facts.heat.quote.toLowerCase()}". Is that a heat pump / mini-splits, or electric baseboard?`;
+  if (key === "rooms" && facts.rooms?.value === "interior")
+    return `The advert says "${facts.rooms.quote.toLowerCase()}". Does that shut out sound for early calls, and fit a desk?`;
+  if (key === "rooms" && facts.rooms?.value === "small")
+    return `The advert says "${facts.rooms.quote.toLowerCase()}". Does the second bedroom have a solid door and fit a desk?`;
+  return facts[key]?.guess
     ? `The advert says "${facts[key].quote.toLowerCase()}". ${FACTS[key].ask}`
     : FACTS[key].ask;
+};
 
 /** One letter to one agent, saying everything in `about`. `known` is true where they have
  *  been written to before. */
@@ -175,7 +188,7 @@ export function compose(about, hunt, known, stays = []) {
   const asking = about.filter(({ asks }) => asks.length);
   for (const { home, asks } of asking)
     say.push(
-      `${about.length > 1 || of("more").length ? `About ${home.place.street}` : asks.length === 1 ? "One question first" : "A few questions first"}:\n${asks.map((key) => `- ${question(key, home.facts)}`).join("\n")}`,
+      `${about.length > 1 || of("more").length ? `About ${home.place.street}` : asks.length === 1 ? "One question first" : "A few questions first"}:\n${asks.map((key) => `- ${question(key, home)}`).join("\n")}`,
     );
   for (const { home, waiting } of about)
     if (waiting.length)

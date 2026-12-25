@@ -416,7 +416,7 @@ test("DocumentState ignores duplicate ready, withholds near-work until ready, an
       if (data.method === "near-work") {
         nearCalls.push(data.id);
         child.port.postMessage({ id: data.id, result: undefined });
-      } else if (data.method === "restore-current-location") {
+      } else if (data.method === "thread") {
         child.port.postMessage({ id: data.id, result: true });
       }
     };
@@ -438,7 +438,7 @@ test("DocumentState ignores duplicate ready, withholds near-work until ready, an
   await child1.send({ type: "ready", detail: { block: true, height: 999 } });
   assert.equal(frame.style.height, "100px");
   startNearWork();
-  assert.equal(await host.restoreCurrentLocation(), true);
+  assert.equal(await host.showThread("", { signal }), true);
   assert.equal(nearCalls1.length, 1);
 
   // Reloading creates a fresh document state whose `askedNear` resets to false.
@@ -447,7 +447,7 @@ test("DocumentState ignores duplicate ready, withholds near-work until ready, an
   await child2.send({ type: "connected", nonce: "n2" });
   await child2.send({ type: "ready", detail: { block: true, height: 140 } });
   await host.ready;
-  assert.equal(await host.restoreCurrentLocation(), true);
+  assert.equal(await host.showThread("", { signal }), true);
   assert.equal(nearCalls2.length, 1);
   assert.equal(frame.style.height, "140px");
 

@@ -127,10 +127,15 @@ export function choirOf(data, fixes = {}) {
     const read = said.findLast((message) => !message.superseded);
     const fix = fixes[singer.id];
     const now = fix ?? read;
+    const sameRead =
+      !fix ||
+      (fix.reads === (read?.reads ?? "here") &&
+        (fix.reads !== "late" || fix.from === read?.from) &&
+        (fix.reads !== "leaves" || fix.until === read?.until));
     return {
       ...singer,
       said,
-      why: fix ? null : (read?.why ?? null),
+      why: sameRead ? (read?.why ?? null) : null,
       unsure: fix ? null : (read?.unsure ?? null),
       fixed: Boolean(fix),
       status: now?.reads ?? "here",
@@ -148,9 +153,45 @@ export const sings = (singer, minute) =>
 /** Whether so few of a voice are here that it can't stand for itself. */
 export const few = (here, of) => here / of < 0.6;
 
-export function voiceAt(choir, voice, minute) {
+/** Singers borrowed into `voice` on `piece`, who are singing at `minute`. */
+export function borrowedAt(data, choir, voice, minute, piece = null) {
+  if (!piece || !data?.cover?.length) return [];
+  const entries = data.cover.filter((c) => c.piece === piece && c.to === voice);
+  const ids = [...new Set(entries.flatMap((c) => c.singers))];
+  return ids
+    .map((id) => choir.find((s) => s.id === id))
+    .filter((s) => s && s.voice !== voice && sings(s, minute));
+}
+
+export function voiceAt(choir, voice, minute, data = null, piece = null) {
   const all = choir.filter((singer) => singer.voice === voice);
-  return { all, here: all.filter((singer) => sings(singer, minute)) };
+  const own = all.filter((singer) => sings(singer, minute));
+  const extra = borrowedAt(data, choir, voice, minute, piece);
+  return { all, own, extra, here: [...own, ...extra] };
+}
+
+/** How tonight's items compare with an earlier plan: added, moved, or re-timed. */
+export function planChanges(items, earlier) {
+  if (!earlier?.length) return new Map();
+  const prev = new Map(timed(earlier).map((item) => [item.id, item]));
+  const map = new Map();
+  for (const item of timed(items)) {
+    const old = prev.get(item.id);
+    if (!old) {
+      map.set(item.id, { added: true, deltaMin: item.minutes, movedFrom: null });
+    } else {
+      const deltaMin = item.minutes - old.minutes;
+      const movedFrom = old.start !== item.start ? old.start : null;
+      if (deltaMin !== 0 || movedFrom !== null)
+        map.set(item.id, {
+          added: false,
+          deltaMin,
+          wasMinutes: old.minutes,
+          movedFrom,
+        });
+    }
+  }
+  return map;
 }
 
 // ---- The evening ---------------------------------------------------------------------
@@ -188,7 +229,7 @@ export const covers = (item, mark) =>
 
 /** What a stretch lacks between two minutes: voices with no notes in it, and voices it
  *  is about that are short of people or of the one who leads them. */
-export function lacks(score, item, marks, choir) {
+export function lacks(score, item, marks, choir, data = null) {
   const inIt = singing(score, item.from, item.to);
   const idle = VOICES.filter((voice) => !inIt.includes(voice));
   const about = marks.filter(
@@ -196,16 +237,39 @@ export function lacks(score, item, marks, choir) {
   );
   const asked = new Set(about.flatMap((mark) => [...mark.voices]));
   const thin = inIt.flatMap((voice) => {
-    const { all, here } = voiceAt(choir, voice, item.start);
+    const { all, here, extra } = voiceAt(choir, voice, item.start, data, item.piece);
     const leader = all.find((singer) => singer.leads);
     const noLeader = leader && !here.includes(leader) ? leader : null;
     const short = few(here.length, all.length);
-    if (!short && !(noLeader && asked.has(voice))) return [];
+    if (!short && !(noLeader && asked.has(voice) && !extra.length)) return [];
     return [
-      { voice, here: here.length, of: all.length, noLeader, asked: asked.has(voice) },
+      {
+        voice,
+        here: here.length,
+        of: all.length,
+        extra,
+        noLeader,
+        asked: asked.has(voice),
+      },
     ];
   });
-  return { idle, thin, about };
+  const covered = inIt.flatMap((voice) => {
+    const { all, here, extra } = voiceAt(choir, voice, item.start, data, item.piece);
+    if (!extra.length) return [];
+    const leader = all.find((singer) => singer.leads);
+    const noLeader = leader && !here.includes(leader) ? leader : null;
+    return [{ voice, here: here.length, of: all.length, extra, noLeader }];
+  });
+  const leaving = inIt.flatMap((voice) =>
+    choir.filter(
+      (s) =>
+        s.voice === voice &&
+        s.status === "leaves" &&
+        s.until > item.start &&
+        s.until < item.end,
+    ),
+  );
+  return { idle, thin, covered, leaving, about };
 }
 
 /** Which later minute, if any, would find more of a thin voice here. */
@@ -267,12 +331,43 @@ export function letters(data, book, { items, home, marks, choir }) {
   const lines = orderLines(data, book, items);
   const order = lines.map(({ at, what }) => `${at}  ${what}`).join("\n");
   const ends = clock(rehearsal.start, Math.max(totalOf(items), rehearsal.minutes));
+  const coverNotes = (data.cover ?? [])
+    .map((entry) => {
+      const piece = data.pieces.find(({ id }) => id === entry.piece);
+      const who = entry.singers
+        .map((id) => choir.find((s) => s.id === id))
+        .filter((s) => s && !["away", "listens"].includes(s.status));
+      if (!piece || !who.length) return null;
+      const first = timed(items).find((item) => item.piece === entry.piece);
+      const when = first ? ` at ${clock(rehearsal.start, first.start)}` : "";
+      return `${listed(who.map((s) => s.name))} sit with the ${VOICE[entry.to]} on ${piece.short}${when}.`;
+    })
+    .filter(Boolean);
+  const hallNote = rehearsal.hallNote ? `\n\n${rehearsal.hallNote}` : "";
+  const everyoneExtra = coverNotes.length ? `\n\n${coverNotes.join(" ")}` : "";
   const out = [
     {
       to: "Everyone coming tonight",
-      text: `Tonight at ${rehearsal.where}, ${clock(rehearsal.start, 0)} to ${ends}.\n\n${order}\n\n${rehearsal.conductor}`,
+      text: `Tonight at ${rehearsal.where}, ${clock(rehearsal.start, 0)} to ${ends}.${hallNote}\n\n${order}${everyoneExtra}\n\n${rehearsal.conductor}`,
     },
   ];
+  for (const entry of data.cover ?? []) {
+    const piece = data.pieces.find(({ id }) => id === entry.piece);
+    const who = entry.singers
+      .map((id) => choir.find((s) => s.id === id))
+      .filter((s) => s && !["away", "listens"].includes(s.status));
+    if (!piece || !who.length) continue;
+    const missing = entry.for ? choir.find((s) => s.id === entry.for) : null;
+    const first = timed(items).find((item) => item.piece === entry.piece);
+    const when = first ? ` at ${clock(rehearsal.start, first.start)}` : "";
+    const reason = missing
+      ? `${missing.name} can’t sing tonight${missing.why ? ` (${missing.why})` : ""}, so `
+      : "";
+    out.push({
+      to: listed(who.map((s) => s.full)),
+      text: `${listed(who.map((s) => s.name))}, ${reason}could you sit with the ${VOICE[entry.to]} on ${piece.title}${when}?${entry.note ? ` ${entry.note}` : ""}${hallNote}\n\n${rehearsal.conductor}`,
+    });
+  }
   for (const voice of VOICES) {
     const own = home.filter((item) => item.voices.includes(voice));
     if (!own.length) continue;
@@ -305,13 +400,31 @@ export function letters(data, book, { items, home, marks, choir }) {
             `${capital(VOICE[voice])} ${name}${late ? `, in at ${late}` : ""}`,
         )
         .join("; ");
+      const cues = marks
+        .filter((m) => !m.rubbed && !m.good && covers(item, m))
+        .toSorted((a, b) => a.from - b.from)
+        .map((m) => `bar ${m.from} (${m.voices}): “${m.words}”`);
+      const cover = (data.cover ?? [])
+        .filter((c) => c.piece === item.piece)
+        .map((c) => {
+          const names = c.singers
+            .map((id) => choir.find((s) => s.id === id)?.name)
+            .filter(Boolean);
+          return names.length ? `${listed(names)} on ${VOICE[c.to]}` : "";
+        })
+        .filter(Boolean);
+      const piano = [
+        ...(piece.unaccompanied ? ["Unaccompanied — starting notes only"] : []),
+        ...(item.piano ? [item.piano] : []),
+      ];
+      const extra = [...piano, ...cues, ...cover];
       const bar = item.from === 0 ? "the upbeat" : `bar ${item.from}`;
-      return `${clock(rehearsal.start, item.start)}  ${piece.title} from ${bar}. ${said}.`;
+      return `${clock(rehearsal.start, item.start)}  ${piece.title} from ${bar}. ${said}.${extra.length ? `\n       ${extra.join("; ")}.` : ""}`;
     });
   if (starts.length)
     out.push({
       to: `${rehearsal.pianist}, at the piano`,
-      text: `Where we start, and the notes to give:\n\n${starts.join("\n")}\n\n${rehearsal.conductor}`,
+      text: `Where we start, the notes to give, and what we’re watching:${hallNote}\n\n${starts.join("\n")}\n\n${rehearsal.conductor}`,
     });
   for (const singer of choir.filter(({ status }) => status === "away")) {
     const own = items.filter(

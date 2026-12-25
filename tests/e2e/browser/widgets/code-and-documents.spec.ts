@@ -31,6 +31,7 @@ import {
   waitUntilReady,
   wordBox,
 } from "../../harness/waits.ts";
+import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { expectNear } from "../margin/helpers.ts";
 import { readiness } from "../startup/helpers.ts";
 import { boxOf } from "./helpers.ts";
@@ -2570,4 +2571,42 @@ diff --git a/check.ts b/check.ts
   await waitForRevision(page, 2);
   await expect(code).toContainText("return x < 20 && y > 1;");
   expect(await page.evaluate(() => (window as DocsWindow).__sameDocument)).toBe(true);
+});
+
+test("a bound file that can't be shown says why where it stood, until it can", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const log = path.join(isolatedSession.dir, "worker.log");
+  fs.writeFileSync(log, "first run\n", "utf8");
+  const served = await serve(
+    leafPage(
+      "Worker log",
+      '<h1>Worker log</h1><lf-text-document id="log" source="worker" label="worker.log"></lf-text-document>',
+    ),
+  );
+  await runLeaf(["file", "bind", served.pageDir, "worker", log], isolatedSession.env);
+  await openPage(page, served.baseUrl);
+  const caption = page.locator("#log figcaption");
+  const lines = page.locator("#log pre");
+  await expect(lines).toContainText("first run");
+  await expect(caption).toHaveText("worker.log");
+
+  const failures = {
+    "File exceeds the 256 KiB limit.": () =>
+      fs.writeFileSync(log, "a line\n".repeat(4e4)),
+    "File contains binary control characters.": () => fs.writeFileSync(log, "\0"),
+    "Could not access the bound file": () => fs.rmSync(log),
+  };
+  for (const [reason, fail] of Object.entries(failures))
+    await test.step(reason, async () => {
+      fail();
+      await expect(caption).toContainText(`worker.log · ${reason}`);
+      await expect(lines).not.toContainText("run");
+      await consumeBrowserErrors(page, `data source worker: ${reason}`);
+      fs.writeFileSync(log, "run again\n", "utf8");
+      await expect(lines).toContainText("run again");
+      await expect(caption).toHaveText("worker.log");
+    });
 });

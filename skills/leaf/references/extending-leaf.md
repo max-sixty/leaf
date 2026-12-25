@@ -264,10 +264,13 @@ then, or its rows aren't data. Then:
 
 An input's reading is `{ value, origin }`, where `value` is `null` until there is data.
 Declare its prop as `Schema.optional(InputReading())`, since it is `undefined` where the
-page binds nothing. Leaf shows the user why data is missing. Values are frozen, so copy
-before you sort. A widget that draws a value late, as after parsing it, draws it with
-the `origin` it came with. A widget that shows one part of a large value names it in
-`defineWidget`'s `select`, so that other parts changing doesn't redraw it.
+page binds nothing. Where the source failed, `value` is `null` and `failure` says why,
+as when a bound file is too big. Leaf lists each failure once in its panel, so a widget
+that has room, such as one showing a whole file, says `failure` where the value would
+stand. Values are frozen, so copy before you sort. A widget that draws a value late, as
+after parsing it, draws it with the `origin` it came with. A widget that shows one part
+of a large value names it in `defineWidget`'s `select`, so that other parts changing
+doesn't redraw it.
 
 **Places drawn on demand.** Where a row or page is drawn only once opened, a link to
 `#<widget id>:<key>` or a thread can't reach it until the widget answers Leaf's request

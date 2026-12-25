@@ -91,13 +91,15 @@ export const deliverData = Effect.gen(function* () {
 });
 
 /** Why a reading has no value: its source fails or holds another contract, a widget's
- *  output can't be copied, or a widget binds an input two ways. */
-class ReadingFailed extends Schema.TaggedError
+ *  output can't be copied, or a widget binds an input two ways. `message` says so to
+ *  the page and the agent, and `reason` where the widget it failed for stands. */
+export class ReadingFailed extends Schema.TaggedError
 
 
- ()("ReadingFailed", { message: Schema.String }) {}
+ ()("ReadingFailed", { message: Schema.String, reason: Schema.String }) {}
 
-const failed = (message        ) => Effect.fail(new ReadingFailed({ message }));
+const failed = (message        , reason = message) =>
+  Effect.fail(new ReadingFailed({ message, reason }));
 
 // ---------- The readings a seat's inputs read ----------
 
@@ -115,8 +117,10 @@ const failed = (message        ) => Effect.fail(new ReadingFailed({ message }));
  *  value, `null` where there is none, and where it came from (`DataOrigin`), `null`
  *  where no page source supplied it: the source, the revision of it that was read, and
  *  `value`, which names the value the reading holds whatever else in the source moves
- *  (lib/digest.js). One reading is one object, so a widget can compare readings as
- *  themselves. */
+ *  (lib/digest.js). `failure` says why there is no value where the input failed, as a
+ *  bound file that grew too big does. One reading is one object, so a widget can compare
+ *  readings as themselves. */
+
 
 
 
@@ -126,6 +130,11 @@ const failed = (message        ) => Effect.fail(new ReadingFailed({ message }));
 
 /** The reading of an input nothing supplies. */
 export const NO_READING               = immutable({ value: null, origin: null });
+
+/** The reading of an input that failed for `reason`, one object for each reason. */
+export const failedReading = Atom.family((reason        ) =>
+  Atom.make(immutable({ value: null, origin: null, failure: reason })),
+);
 
 const valueAt = (value         , path          ) => {
   let at = value;
@@ -162,7 +171,7 @@ const readingAtom = Atom.family(({ source, contract, path }            ) =>
     if (!Object.hasOwn(reading, "value"))
       return reading.error === undefined
         ? Effect.succeed(NO_READING)
-        : failed(`data source ${source}: ${reading.error}`);
+        : failed(`data source ${source}: ${reading.error}`, reading.error);
     const { revision } = reading;
     const value = valueAt(reading.value, path);
     return Effect.succeed(

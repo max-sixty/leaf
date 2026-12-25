@@ -34,11 +34,11 @@
      over freezing them until the widget draws, which would pop them in on every load,
      and over carrying them across the draw, which would put an adoption step in every
      widget draw. A failed input gives the widget no value, so it stays drawn, with what
-     the user did in it, and shows no old value as current, and the page says once why
-     the input failed (`inputFailure`). Under each input's property the widget gets the
-     input's reading (host/data.js, `InputReading`): its value and where the value came
-     from, which the widget draws on the data it draws from that value (`datumMarks`,
-     records/projection/data.js).
+     the user did in it, and shows no old value as current. The page says once why the
+     input failed (`inputFailure`), and the reading carries the reason (`failure`).
+     Under each input's property the widget gets the input's reading (host/data.js,
+     `InputReading`): its value and where the value came from, which the widget draws on
+     the data it draws from that value (`datumMarks`, records/projection/data.js).
    - Holds what the widget tells Leaf in the seat's Layer (`makeSeatLayer`), whose scope
      is the seat's life: the output producer (`PublishOutputs`), what it owes the page's
      presentation (host/presentation-claims.js), whether it stands drawn at what it reads
@@ -153,7 +153,14 @@ import {
 } from "../state/page-source.js";
 import { settlementOf, widgetStateWith } from "../state/widget-reading.js";
 
-import { joinDataDelivery, NO_READING, seatInput,                   } from "./data.js";
+import {
+  failedReading,
+  joinDataDelivery,
+  NO_READING,
+  ReadingFailed,
+  seatInput,
+
+} from "./data.js";
 import {
   leafServicesLayer,
 
@@ -389,15 +396,19 @@ const seatExternalAtom = Atom.family(
       for (const entry of boundInputs) {
         if (!entry.atom) continue;
         // A failed reading passes no value, so the widget keeps drawing, with what
-        // the user did in it, and shows no old value as current.
+        // the user did in it, and shows no old value as current. The reading says why.
         const read = get(entry.atom);
+        let reading = AsyncResult.isSuccess(read) ? read.value : NO_READING;
         if (AsyncResult.isFailure(read)) {
+          const failure = Cause.squash(read.cause);
+          const words = describeFailure(failure);
           inputFailed = true;
-          get(inputFailure(describeFailure(Cause.squash(read.cause))));
+          get(inputFailure(words));
+          reading = get(
+            failedReading(failure instanceof ReadingFailed ? failure.reason : words),
+          );
         }
-        inputProps[entry.property] = AsyncResult.isSuccess(read)
-          ? read.value
-          : NO_READING;
+        inputProps[entry.property] = reading;
       }
       if (authoredData !== null && inputProps.value === undefined)
         inputProps.value = authoredData;

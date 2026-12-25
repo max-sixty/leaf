@@ -35,7 +35,11 @@ import { overlaps } from "../../lib/rect.js";
 import { closestAcross, drawn } from "../../lib/shadow-tree.js";
 import { labelWords } from "../../lib/words.js";
 import { addressableSays } from "../../readings/addressable-names.js";
-import { codedHints,                } from "../../readings/key-badges/hints.js";
+import {
+  beginnings,
+  codedHints,
+
+} from "../../readings/key-badges/hints.js";
 import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { inPage, pageQueryAll } from "../../readings/passages.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
@@ -358,15 +362,15 @@ export function targetReading({
 
     // One target wears each page key: the first to come to it, while no other target's
     // code begins with it.
+    const codes = new Set(held.values());
+    const begun = beginnings(codes);
     const worn = new Set        ();
     const named = found.map((one) => {
       const code = one.named?.binding && one.named.code;
       if (!code) return one;
-      const begins = [...held].some(
-        ([member, other]) => member !== one.member && other.startsWith(code),
-      );
-      if (begins || worn.has(code) || (held.get(one.member) ?? code) !== code)
-        return { ...one, named: null };
+      const mine = held.get(one.member);
+      const spoken = mine ? mine !== code : codes.has(code);
+      if (spoken || begun.has(code) || worn.has(code)) return { ...one, named: null };
       worn.add(code);
       return one;
     });

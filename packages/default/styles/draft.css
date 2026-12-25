@@ -333,9 +333,11 @@ lf-draft > pre {
     lf-draft:not(:has(.lf-draft-edit)) > .lf-draft-tools::before,
     lf-draft:not(:has(.lf-draft-edit)) > .lf-draft-saved:not([data-lf-shown])::before {
       content: "";
-      inline-size: 14px;
-      block-size: 14px;
+      inline-size: 12px;
+      block-size: 12px;
       align-self: center;
+      /* Clear of the border, which a changed draft draws 2px wide. */
+      justify-self: start;
       background: var(--lf-ok);
       forced-color-adjust: none;
       mask: var(--lf-ticks) center / contain no-repeat;

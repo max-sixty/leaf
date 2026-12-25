@@ -22,6 +22,7 @@ under a finger (`rest_past_dwell`).
 """
 
 import json
+import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -30,6 +31,7 @@ from datetime import datetime, timedelta
 from playwright.sync_api import Locator, Page, expect
 
 from leaf.source.render_probes import SERVED_TIMEOUT_MS, rendered, wait_until_ready
+from leaf_dev.arms import environment, run_leaf
 from leaf_dev.browser import (
     PANEL,
     WINDOWS,
@@ -3850,6 +3852,87 @@ def playground_sent(page: Page) -> None:
     )
 
 
+def taken_in(page: Page, shown: Locator) -> None:
+    """A session that holds the page has taken in what the user sent, the pointer leaves
+    the page, and `shown` stands in the middle of the window."""
+    page.mouse.move(0, 0)
+    served = served_page.get()
+    run_leaf(
+        served.arm,
+        served.state,
+        *("page", "claim", "--alongside", str(served.directory)),
+        env=environment(
+            CLAUDE_CODE_SESSION_ID="stills-agent", CLAUDE_PID=str(os.getpid())
+        ),
+        check=True,
+    )
+    log = served.directory / "events.jsonl"
+    events = [json.loads(line) for line in log.read_text().splitlines()]
+    pickup = {
+        "kind": "pickup",
+        "id": "stills-pickup",
+        "author": "page",
+        "ts": events[-1]["ts"],
+        "attention": False,
+        "phase": "opened",
+        "events": [
+            event["id"]
+            for event in events
+            if event["kind"] == "action" and event["author"] == "user"
+        ],
+        "session": "stills-agent",
+        "turn": None,
+    }
+    with log.open("a") as out:
+        out.write(json.dumps(pickup) + "\n")
+    wait_until_ready(page, PageClient(served.address).state(), through="state")
+    shown.evaluate("el => el.scrollIntoView({ block: 'center' })")
+    settle(page)
+
+
+def playground_delivered(page: Page) -> None:
+    """A playground's sent form once the agent has it."""
+    playground_sent(page)
+    taken_in(page, page.get_by_role("button", name="Build query"))
+
+
+def draft_delivered(page: Page) -> None:
+    """A question's draft once the agent has the words saved in it."""
+    page.locator("#ledger-cargo .lf-draft-body").hover()
+    page.locator('#ledger-cargo [data-lf-draft-action="edit"]').click()
+    page.keyboard.press("ControlOrMeta+End")
+    page.keyboard.type(" Pasted.")
+    page.keyboard.press("ControlOrMeta+s")
+    expect(page.locator("#ledger-cargo .lf-draft-edit")).to_have_count(0)
+    taken_in(page, page.locator("#ledger-cargo"))
+    expect(
+        page.locator("#ledger-cargo > .lf-draft-saved[data-lf-shown]")
+    ).to_have_count(0)
+    settle(page)
+
+
+def table_delivered(page: Page) -> None:
+    """A table's Done, pressed with rows left, once the agent has the answers."""
+    page.locator("lf-table [data-lf-answer]").first.click()
+    done = page.locator("lf-table").get_by_role("button", name="Done")
+    done.click()
+    expect(done).to_have_attribute("aria-pressed", "true")
+    taken_in(page, done)
+
+
+def suggestion_delivered(page: Page) -> None:
+    """An accepted suggestion once the agent has it: its margin entry says so, since no
+    pressed control is left to."""
+    page.locator(MARGIN_SUGGESTION).get_by_role("button", name="Accept").first.click()
+    taken_in(page, page.locator("#rn-sug-dry"))
+
+
+def options_delivered(page: Page) -> None:
+    """A picked option once the agent has the answer."""
+    page.locator("#bg-choice .lf-pick").first.click()
+    taken_in(page, page.locator("#bg-choice"))
+
+
 def playground_tall_stage(page: Page) -> None:
     """The last alert's last choice, pressed far down a stage taller than the window."""
     choice = page.locator("#alert-board label:has(> input[type=radio])").last
@@ -4809,6 +4892,11 @@ STATES = (
     State("playground-option-tip", "playground", playground_option_tip),
     State("playground-inline-end", "motion-playground", page_end),
     State("playground-sent", "release-query", playground_sent),
+    State("playground-delivered", "release-query", playground_delivered),
+    State("draft-delivered", "command-hub", draft_delivered),
+    State("table-delivered", "table", table_delivered),
+    State("suggestion-delivered", "release-notes", suggestion_delivered),
+    State("options-delivered", "feature-gallery", options_delivered),
     State("playground-tall-stage", "alert-thresholds", playground_tall_stage),
     State(
         "playground-short-window", "release-query", page_end, window=Window((844, 390))

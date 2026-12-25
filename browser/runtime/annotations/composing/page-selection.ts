@@ -9,7 +9,15 @@
    quotes it: native handles and menus owe the page no pointer or key completion, so an
    observed selection can't authorize replacing a box or its draft, and that menu can
    stand on either side of the words, so no second surface is raised beside it. A press on
-   that field comments on the passage (`commentOnWords`). */
+   that field comments on the passage (`commentOnWords`).
+
+   A plain click or tap on the page's content lets go of the words selected before it,
+   so `c` never quotes words the user has since pointed away from, unless the click works
+   a control or link, or the page cancelled its mousedown (`letGoAtClick`). Browsers do
+   this over words and blank paper, but over a picture, canvas, video, drawn shape or
+   `user-select: none` box some keep the words, and no `user-select` value makes them all
+   let go. The caret goes to what was clicked, since Firefox starts Tab there. The click
+   decides, as a second finger, a scroll or a drag of a selection's handle sends none. */
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { coarsePointer, eventSource } from "../../base/pointer.js";
 import {
@@ -19,7 +27,7 @@ import {
   type StateReading,
 } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
-import { CARET_KEYS, selectsAll } from "../../dom/control-selectors.js";
+import { CARET_KEYS, PRESSES, selectsAll } from "../../dom/control-selectors.js";
 import { currentLocationIn, focused, focusLost, heldByLabel } from "../../dom/focus.js";
 import { landAtReading } from "../../dom/focus-layers.js";
 import { takesLetters } from "../../dom/focus-targets.js";
@@ -38,7 +46,8 @@ import { pageModeStands } from "../../dom/page-modes.js";
 import { retainUserIntent, type UserIntent } from "../../dom/user-intent.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
-import { isElement, renderedParent } from "../../lib/shadow-tree.js";
+import { plainPress } from "../../lib/keys.js";
+import { closestAcross, isElement, renderedParent } from "../../lib/shadow-tree.js";
 import {
   anchoringIsReady,
   type CapturedAnchor,
@@ -217,6 +226,8 @@ type PagePress = {
   claimed: boolean;
   // The page's own words the press began with.
   words: string;
+  // Its mousedown, whose cancellation keeps the selection as it is.
+  down: MouseEvent | null;
   // A press on the box's own controls, or on chrome while a passage is offered, which
   // holds selectionchange out until the press is over.
   action: boolean;
@@ -253,6 +264,7 @@ function pressed(ev: PointerEvent) {
     away: false,
     claimed: false,
     words: words ? words.toString() : "",
+    down: null,
     action:
       (offeredWords.peek() !== null && inChrome(target)) ||
       Boolean(
@@ -388,6 +400,15 @@ export function clicksPage(ev: MouseEvent) {
   return !words || words.toString() === (presses.kept()?.words ?? "");
 }
 
+function letGoAtClick(ev: MouseEvent) {
+  const press = presses.kept();
+  if (!press || press.dragged || press.claimed || press.down?.defaultPrevented) return;
+  if (!plainPress(ev) || ev.detail !== 1 || !clicksPage(ev)) return;
+  const target = eventSource(ev);
+  if (target && pageSelection() && !closestAcross(target, PRESSES))
+    selectEnds([target, 0], [target, 0]);
+}
+
 // The box gets out of the way of a press away from it, whoever receives that press. A
 // press on the visual it stands for keeps it, as does a stroke or a capture's drag, which
 // go on into the draft it holds. A native modal owns its press, which goes by its own
@@ -449,7 +470,16 @@ export const selectionLayer = Layer.effectDiscard(
     document.addEventListener("pointerup", released, { signal });
     document.addEventListener("pointercancel", released, { signal });
     document.addEventListener("selectionchange", selectionChanged, { signal });
+    document.addEventListener(
+      "mousedown",
+      (ev) => {
+        const press = presses.kept();
+        if (press) press.down = ev;
+      },
+      { capture: true, signal },
+    );
     document.addEventListener("mouseup", mouseReleased, { signal });
+    document.addEventListener("click", letGoAtClick, { signal });
     document.addEventListener("keyup", keyReleased, { signal });
     yield* registered(() => onPressAway(pressedAway, standDownBox));
   }),

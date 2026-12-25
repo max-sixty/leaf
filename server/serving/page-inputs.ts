@@ -25,13 +25,7 @@ import {
   Semaphore,
   Stream,
 } from "effect";
-import {
-  LIFECYCLE_SUFFIX,
-  PAGE_CLAIM,
-  SESSION_LIFECYCLE,
-  SESSION_STATE,
-  STATE_SUFFIX,
-} from "../agents/schemas";
+import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "../agents/schemas";
 import {
   FileLock,
   type FileLockError,
@@ -76,7 +70,7 @@ const TREES_SET: ReadonlySet<string> = new Set(TREES);
 const SESSION_FILES: ReadonlySet<string> = new Set([WAITER_LOCK]);
 
 /** Fallback poll interval used ONLY when native `FileSystem.watch` fails or is silent. */
-const WATCH_FALLBACK_INTERVAL: Duration.Duration = Duration.seconds(1);
+export const WATCH_FALLBACK_INTERVAL: Duration.Duration = Duration.seconds(1);
 
 /**
  * Brief settle after adding or dropping `FileSystem.watch` entries: on macOS,
@@ -137,7 +131,7 @@ const isDraftsInput = (
 interface WatchFeedSpec {
   readonly pageDirs?: ReadonlyArray<string> | undefined;
   readonly extraDirs?: ReadonlyArray<string> | undefined;
-  /** Single files, whose folders' other changes wake no one. */
+  /** How the paths of the files heard begin. Their folders' other changes wake no one. */
   readonly files?: ReadonlyArray<string> | undefined;
 }
 
@@ -288,7 +282,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
         if (filesOnly) {
           const changed = resolveChanged(changedPath);
           return (
-            trackedSpec.files.includes(changed) ||
+            trackedSpec.files.some((file) => changed.startsWith(file)) ||
             trackedSpec.pageDirs.includes(changed)
           );
         }
@@ -519,13 +513,9 @@ const pageStamps = Effect.fn("pageInputs.pageStamps")(function* (
   return stamps;
 });
 
-const claimIdCache = new WeakMap<
-  FileSystem.FileSystem,
-  Map<string, { readonly stamp: string | null; readonly claimId: string | null }>
->();
-
 /**
- * Collect stamps for claim, session lifecycle, and bound files outside `pageDir`.
+ * Collect stamps for claim, session lifecycle, and bound files outside `pageDir`, with
+ * the files they cover.
  */
 const outsideStamps = Effect.fnUntraced(function* (
   pageDir: string,
@@ -533,12 +523,12 @@ const outsideStamps = Effect.fnUntraced(function* (
 ): Effect.fn.Return<
   {
     readonly stamps: ReadonlyArray<readonly [string, unknown]>;
-    readonly boundFiles: ReadonlyArray<string>;
+    readonly files: ReadonlyArray<string>;
+    readonly binds: boolean;
   },
   RecordCorruptError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | StateHome
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const home = yield* StateHome;
   const canonicalDir = canonical ? pageDir : yield* canonicalPath(pageDir);
@@ -546,68 +536,52 @@ const outsideStamps = Effect.fnUntraced(function* (
 
   const claimBasePath = home.claimPath(canonicalDir);
   const claimFilePath = PAGE_CLAIM.file(claimBasePath, pathService);
-  const claimStamp = yield* fileStamp(claimFilePath);
-  stamps.push(["$claim", claimStamp]);
+  const files = [claimFilePath];
+  stamps.push(["$claim", yield* fileStamp(claimFilePath)]);
 
-  let byPath = claimIdCache.get(fs);
-  if (byPath === undefined) {
-    byPath = new Map();
-    claimIdCache.set(fs, byPath);
-  }
-  const cached = byPath.get(claimFilePath);
-  let claimId: string | null;
-  if (cached !== undefined && cached.stamp === claimStamp) {
-    claimId = cached.claimId;
-  } else if (claimStamp === null) {
-    claimId = null;
-    byPath.set(claimFilePath, { stamp: null, claimId: null });
-  } else {
-    const claim = yield* PAGE_CLAIM.read(claimBasePath);
-    claimId = claim?.id ?? null;
-    byPath.set(claimFilePath, { stamp: claimStamp, claimId });
-  }
-
-  if (claimId !== null) {
+  const claimId = (yield* PAGE_CLAIM.read(claimBasePath))?.id;
+  if (claimId !== undefined) {
     const lifecycleFilePath = SESSION_LIFECYCLE.file(
       home.sessionFile(claimId, LIFECYCLE_SUFFIX),
       pathService,
     );
-    const stateFilePath = SESSION_STATE.file(
-      home.sessionFile(claimId, STATE_SUFFIX),
-      pathService,
-    );
+    files.push(lifecycleFilePath);
     stamps.push(["$session", yield* fileStamp(lifecycleFilePath)]);
-    stamps.push(["$session_state", yield* fileStamp(stateFilePath)]);
   }
 
   const bindings = yield* boundPaths(canonicalDir).pipe(
     Effect.orElseSucceed(() => new Map<string, string>()),
   );
   for (const [name, target] of bindings) {
+    files.push(target);
     stamps.push([`$file:${name}`, yield* observedFile(target)]);
   }
-  return { stamps, boundFiles: [...bindings.values()] };
+  return { stamps, files, binds: bindings.size > 0 };
 });
 
 /**
- * Unleased page reading token together with the bound files it covers, which may lie
- * outside `pageDir`.
+ * Unleased page reading token together with the files outside `pageDir` it covers, and
+ * whether the page binds any of them.
  */
 export const unleasedPageReadingMeta = Effect.fn("pageInputs.unleasedPageReadingMeta")(
   function* (
     pageDir: string,
     options?: { readonly canonical?: boolean | undefined },
   ): Effect.fn.Return<
-    { readonly reading: string; readonly boundFiles: ReadonlyArray<string> },
+    {
+      readonly reading: string;
+      readonly files: ReadonlyArray<string>;
+      readonly binds: boolean;
+    },
     RecordCorruptError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path | StateHome
   > {
     const own = yield* pageStamps(pageDir);
-    const { stamps: external, boundFiles } = yield* outsideStamps(
+    const { binds, files, stamps } = yield* outsideStamps(
       pageDir,
       options?.canonical === true,
     );
-    return { reading: hashStamps([...own, ...external]), boundFiles };
+    return { reading: hashStamps([...own, ...stamps]), files, binds };
   },
 );
 

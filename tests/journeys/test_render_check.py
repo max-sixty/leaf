@@ -39,6 +39,7 @@ from interact_support import (
     append_carried_log_record,
     append_command,
 )
+from leaf_support import latest_revision
 from playwright.sync_api import expect
 from render_cases_interaction import (
     CHANGE_SHAPES_PAGE,
@@ -81,18 +82,17 @@ from render_harness import (
     plant_quiet_word,
     primed,
     render_revision,
+    rendered,
     resized,
     root_overflow,
     still_page,
     take_browser_errors,
+    wait_until_ready,
 )
 
-from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check.preview import preview_server
-from leaf.source import render_probes as render_probes_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.revision_artifact import read_revision
 from leaf_dev.browser import chromium_metrics, devtools
 from leaf_dev.example_data import authored_sources, named_source
@@ -482,18 +482,16 @@ def test_page_fixture_renders(browser, serve, source):
         "framing": [
             str(finding)
             for probe in ("trappedMargins", "splitEdges")
-            for finding in render_probes_model.evaluate_probe(page, probe)
+            for finding in evaluate_probe(page, probe)
             if not finding["chrome"]
         ],
         "apparatus among authored": [
             str(Finding.read(stray))
-            for stray in render_probes_model.evaluate_probe(
-                page, "apparatusAmongAuthored"
-            )
+            for stray in evaluate_probe(page, "apparatusAmongAuthored")
         ],
         "words in form controls": [
             str(Finding.read(said))
-            for said in render_probes_model.evaluate_probe(page, "wordsInFormControls")
+            for said in evaluate_probe(page, "wordsInFormControls")
             # A page's own widget may let its button's words be quoted (`data-lf-said`).
             if set(re.findall(r"^<([\w-]+)", said["at"])) & BUNDLED_WIDGET_TAGS
         ],
@@ -501,7 +499,7 @@ def test_page_fixture_renders(browser, serve, source):
     # Work the page holds until the reader nears it, such as a live sample's page,
     # stays started once it starts, so the journeys that compare the page with itself
     # start it all first.
-    render_probes_model.start_near_work(page)
+    start_near_work(page)
     findings |= {
         "scrolled": scroll_findings(page),
         "closed surfaces": surface_findings(page),
@@ -554,7 +552,7 @@ def test_the_corpus_opens_without_firefox_console_warnings(firefox_browser, serv
     included, so the shift watch also judges those switches."""
     page = open_page(firefox_browser, serve(named_source("corpus")))
     # A sample starts its page as it nears the window, so every one starts first.
-    render_probes_model.start_near_work(page)
+    start_near_work(page)
     for sample in page.locator("lf-sample:has(template[data-sample])").all():
         open_views_holding(page, sample)
         sample.scroll_into_view_if_needed()
@@ -1058,6 +1056,7 @@ from browser.test_render_check import (
     SAMPLE_FAULT,
     _panel,
 )
+from render_harness import PageNotReady, evaluate_probe, start_near_work
 
 
 @pytest.mark.shifts_unsurveyed
@@ -1424,7 +1423,7 @@ def test_a_handover_waits_while_arrivals_land_and_ends_once_they_stop(browser, s
     # One arrival never lands, and above it each new one lands a step after the next
     # has taken its place, so the arrivals left swing between two and three.
     render_check.churn_arrivals(page, step_ms)
-    with pytest.raises(render_probes_model.PageNotReady) as unready:
+    with pytest.raises(PageNotReady) as unready:
         wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
     render_check.stop_churn(page)
     assert unready.value.stage == "arrived", unready.value
@@ -1469,7 +1468,7 @@ def test_the_readiness_wait_names_the_widget_still_asking_for_a_paint(browser, s
     wait_until_ready(page)
     render_check.paint_endlessly(page.locator("#t"))
 
-    with pytest.raises(render_probes_model.PageNotReady) as unready:
+    with pytest.raises(PageNotReady) as unready:
         wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
     assert unready.value.stage == "rendering"
     assert str(unready.value) == (
@@ -1487,7 +1486,7 @@ def test_the_readiness_wait_names_the_region_still_presenting(browser, serve):
     wait_until_ready(page)
     render_check.present_never(page, "t")
 
-    with pytest.raises(render_probes_model.PageNotReady) as unready:
+    with pytest.raises(PageNotReady) as unready:
         wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
     assert unready.value.stage == "presented"
     assert str(unready.value) == (

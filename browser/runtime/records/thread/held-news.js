@@ -20,7 +20,10 @@
      (`thread.gestured`), draws what its news adds at once, as a chat does, and the seat
      keeps where they are still (readings/user-place.js, `holdUserPlace`). On the thread
      itself, as a send leaves them, or on a message, what they read stays and the reply
-     box below it moves down by the turn (the user's choice). In the reply box, or on a
+     box below it moves down by the turn (the user's choice). Where that takes the reply
+     row under the window's foot or the toolbar, and their send is the last thing they
+     did, the page scrolls to show the answer (reply-landing.js, `landAnswer`). In the
+     reply box, or on a
      thread whose reply box holds a draft they left there, the box stays and what stands
      above it scrolls up by the growth. Where the page can't scroll by all of it, as when
      it is shorter than its window, the box moves by the rest. Its resolving or reopening waits as in the next case,

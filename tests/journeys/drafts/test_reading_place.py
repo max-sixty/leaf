@@ -3,11 +3,18 @@
 import pytest
 from browser.drafts import choose_comment_target
 from browser.threads import SEAT_DIFF, SEAT_FILLER
+from leaf_support import set_data
 from playwright.sync_api import expect
-from render_harness import clocked, leaf_page, open_page, resized, scroll_settled
+from render_harness import (
+    clocked,
+    leaf_page,
+    one_frame,
+    open_page,
+    rendered,
+    resized,
+    scroll_settled,
+)
 
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import one_frame, rendered
 from leaf_dev.rings import current_location_ring, ring_faults
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -96,7 +103,7 @@ def test_a_comment_editor_seated_in_a_widget_stays_in_view_as_the_window_changes
             f'source="review-patch"></lf-diff>{SEAT_FILLER}',
         )
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         {"files": [{"path": "app.py", "patch": SEAT_DIFF}]},

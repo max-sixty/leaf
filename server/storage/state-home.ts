@@ -92,6 +92,8 @@ export interface StateHomeService {
   readonly accessLockPath: string;
   readonly antigravityAppPath: string;
   readonly bridgeDir: string;
+  /** How the path of each file kept for the session begins. */
+  readonly sessionFiles: (sessionId: string) => string;
   readonly sessionFile: (sessionId: string, suffix: string) => string;
   readonly sessionLockPath: (sessionId: string) => string;
   readonly sessionLeasePath: (sessionId: string, kind: SessionLeaseKind) => string;
@@ -144,8 +146,10 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
       const antigravityAppPath = pathService.join(root, "antigravity-app.json");
       const bridgeDir = pathService.join(root, "bridge");
 
+      const sessionFiles = (sessionId: string): string =>
+        pathService.join(sessionsDir, sessionKey(sessionId));
       const sessionFile = (sessionId: string, suffix: string): string =>
-        pathService.join(sessionsDir, `${sessionKey(sessionId)}.${suffix}`);
+        `${sessionFiles(sessionId)}.${suffix}`;
 
       return StateHome.of({
         root,
@@ -159,6 +163,7 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
         accessLockPath,
         antigravityAppPath,
         bridgeDir,
+        sessionFiles,
         sessionFile,
         sessionLockPath: (sessionId) => sessionFile(sessionId, "delivery.lock"),
         sessionLeasePath: (sessionId, kind) => sessionFile(sessionId, kind),

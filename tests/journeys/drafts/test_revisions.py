@@ -10,6 +10,7 @@ from browser.drafts import (
 )
 from browser.threads import open_panel_thread
 from in_page import tab_drafts
+from leaf_support import activate_source, init_page, layer_packages, read_events
 from playwright.sync_api import expect
 from render_harness import (
     holding,
@@ -27,12 +28,8 @@ from render_harness import (
     write_draft_elsewhere,
 )
 
-from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
-from leaf.pages import vendoring as vendoring_model
-from leaf.records import revisioning as revisioning_model
 from leaf.serving import event_endpoint as endpoint_model
-from leaf.source.registry.storage import layer_packages
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -61,9 +58,7 @@ def test_a_re_vendor_waits_for_the_reply_being_written(browser, serve):
         page.keyboard.press("Control+Enter")
         round_trip(page)
         root = next(
-            event["id"]
-            for event in events_model.read_events(page_dir)
-            if event["kind"] == "comment"
+            event["id"] for event in read_events(page_dir) if event["kind"] == "comment"
         )
         page.keyboard.press("c")
         editor = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
@@ -82,8 +77,8 @@ def test_a_re_vendor_waits_for_the_reply_being_written(browser, serve):
             else value
             for value in layer_packages(page_dir) or ()
         )
-        vendoring_model.cmd_init(page_dir, (*held, "./" + os.path.relpath(newer)))
-        revised = revisioning_model.activate_source(page_dir)
+        init_page(page_dir, (*held, "./" + os.path.relpath(newer)))
+        revised = activate_source(page_dir)
         assert revised.error is None
         with restarting(page):
             before.close()
@@ -115,7 +110,7 @@ def test_a_re_vendor_waits_for_the_reply_being_written(browser, serve):
     assert accepted == 200
     replies = [
         event
-        for event in events_model.read_events(page_dir)
+        for event in read_events(page_dir)
         if event["kind"] == "reply" and event["parent"] == root
     ]
     assert len(replies) == 1
@@ -130,7 +125,7 @@ def test_executable_revision_keeps_a_reply_where_it_was_written(serve, browser):
     page = editing_reply_page(browser, serve)
     root = next(
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     )
     page.keyboard.press("Escape")
@@ -157,7 +152,7 @@ def test_executable_revision_whose_reply_another_tab_cleared_returns_to_the_entr
     page = editing_reply_page(browser, serve)
     root = next(
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     )
     editor = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")

@@ -149,6 +149,8 @@ test("PageKeys binds floor Escape to navigation.return only after parent hello",
   sendHello({ origin: "http://127.0.0.1:4002", source: fakeParent });
   await settled();
   assert.equal(escapeBinding(), "navigation.return");
+  // Android's back takes no step here, since it would move only focus.
+  assert.equal(reading()?.closes, null);
   document.body.dispatchEvent(
     new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
   );

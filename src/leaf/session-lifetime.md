@@ -131,7 +131,7 @@ carries the input hands over the same delivery
 holding what `delivery.deliverable` says the session may take. That includes updates
 that the session holding the page before took and left unanswered.
 
-- **Claude Code**: a background hook (`hooks/scripts/background-watch.py`) that each
+- **Claude Code**: a background hook (`hooks/scripts/background-watch.ts`) that each
   prompt and each Stop starts, which wakes the session by exiting 2. A watch started by
   a prompt waits while that prompt's turn runs. If the user interrupts the turn, the
   watch wakes the session for the input the turn left. It is a hook because Claude Code
@@ -271,12 +271,15 @@ finds itself no longer named there exits.
 
 If a server dies while `service.json` still says to serve the page, the session's
 watcher revives it, whether that is a background watch, the Codex adapter or a
-`leaf wait`. A page that was never served, whose revival is refused, or whose server
-dies again, is **lost**. A `leaf wait` that names one page ends when that page is lost.
-One that covers all the session's pages ends once none of them is left to watch. A watch
-between turns then ends without waking the session, and leaves the page to the next
-prompt. A stopped server isn't lost: stopping is the agent's choice, so a wait goes on
-watching the page.
+`leaf wait`, and does so however often it dies. The longer a page has been down, the
+longer the watcher waits before it tries again, up to half a minute. A background watch
+and the adapter go on trying where a revival is refused, as while another process has
+the port, and the page's observations and the next prompt say why it was. A page is
+**lost** if it was never served or, to a `leaf wait`, if its revival is refused, so that
+the agent hears of it. A `leaf wait` that names one page ends when that page is lost.
+One that covers all the session's pages ends once none of them is left to watch, as does
+a watch between turns, which wakes nobody. A stopped server isn't lost: stopping is the
+agent's choice, so a wait goes on watching the page.
 
 A session that ends has neither finished its work nor stopped its pages, so its tasks
 and its services stay as they were.
@@ -301,7 +304,8 @@ new copy's while the turn runs (`reconnect`), as does the first hook of any kind
 a copy at another path. Where an update has Codex ask the user to trust the plugin's
 hooks again, no hook runs until they do, so the move waits for the prompt after that. A
 move leaves alone a server that some other git checkout started, and a developer
-preview's. The server keeps its address. A page no session holds stays on the Leaf that
+preview's. The server keeps its address. A page the new copy can't serve stays with the
+server it has, and the prompt says why. A page no session holds stays on the Leaf that
 serves it until `leaf server start` or a session claims it.
 
 **Whose page it is to change.** Only the session holding a page serves it or changes its

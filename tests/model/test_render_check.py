@@ -224,7 +224,7 @@ def test_a_messages_render_check_parses_none_of_the_pages_versions(
     page_dir, monkeypatch
 ):
     """A message's render check serves the message as a page of its own, with none
-    of the page's log (`render_check.messages`). Neither its capture nor the state its
+    of the page's log (`render_check.command.message_check`). Neither its capture nor the state its
     browser first reads parses a stored version of the page, so a reply costs no
     more on a page of many versions and threads. Here a thread placed on the first
     of three versions is about an option the message page lacks, which a run over

@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4709
-      handling_bytes: 3317
+      total_bytes: 4749
+      handling_bytes: 3357
       threads_bytes: 454
       events_bytes: 517
     reply_with_dead_progress_and_summary:
-      total_bytes: 5457
-      handling_bytes: 3436
+      total_bytes: 5497
+      handling_bytes: 3476
       threads_bytes: 1033
       events_bytes: 486
     resolve_only:
@@ -23,15 +23,15 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 35
-  delivery_clauses_distinct_total_chars: 14319
+  delivery_clauses_distinct_total_chars: 14767
   typical_event_clause_chars:
-    comment_untitled: 3262
-    reply_titled: 3370
-    reaction_on_reply: 3973
-    action_page_question: 1522
-    action_in_thread: 3421
+    comment_untitled: 3302
+    reply_titled: 3410
+    reaction_on_reply: 4013
+    action_page_question: 1769
+    action_in_thread: 3461
     resolve: 476
-    edit_rewrite: 3667
+    edit_rewrite: 3707
   delivery_framing_chars:
     inline_opening: 79
     pointer_context_one: 205
@@ -189,7 +189,7 @@ delivery_clauses_index:
       - {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
     opening: The log keeps this action across later revisions, so
   c20:
-    chars: 227
+    chars: 388
     applies_to: [handling.action]
     when:
       - {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}
@@ -245,7 +245,7 @@ delivery_clauses_index:
     when: [always]
     opening: Leaf's render check read the revision you handed over,
   c30:
-    chars: 2708
+    chars: 2748
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
@@ -273,7 +273,7 @@ delivery_clauses_index:
       - {"required": ["on_hold"]}
     opening: Your tasks in the batch's `on_hold` are on hold for what
   c35:
-    chars: 1249
+    chars: 1496
     applies_to: [answering.status]
     when: [always]
     opening: It answers a page question and opens a task on you. The

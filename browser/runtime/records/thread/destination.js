@@ -95,6 +95,7 @@ import { currentLocationThreadId, heldThread, threadIn } from "./focus.js";
 import { surfaceFocusTarget } from "./surfaces.js";
 import { seatedThreadsAtom,                } from "./outlets.js";
 import { replyIsEditing } from "./replies.js";
+import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
 import { drawnThreadId } from "./selectors.js";
@@ -395,14 +396,16 @@ export const leave = (key        ) => {
  *  the agent resolved with words they haven't read, stay open where the reading puts
  *  them. Any other open one closes, and a resolved or withdrawn one steps on to `next`, the thread
  *  now at its place, as Resolve does, for the reader the user asked for, or closes where
- *  there is none. */
+ *  there is none. From the card, the user's own Resolve travels to a next thread on a
+ *  part its widget has yet to draw, as on another minute of a replay, so that it does. */
 export const leaveMargin = (
   get          ,
   key        ,
   inCard         ,
   next               ,
-)                               => {
-  const thread = threadNamed(key, get(threadStateAtom));
+)                                           => {
+  const threads = get(threadStateAtom);
+  const thread = threadNamed(key, threads);
   const editing = replyIsEditing(get, key);
   const open = thread && (!thread.resolved || editing);
   if (thread && get(seatedThreadsAtom).has(thread.id)) return "stays";
@@ -411,7 +414,13 @@ export const leaveMargin = (
   const to = open ? null : next;
   const asked = opening.peek();
   if (asked?.key === key) opening.set(to ? { key: to, reader: asked.reader } : null);
-  return to ? "steps" : "closes";
+  if (!to) return "closes";
+  const then = threadNamed(to, threads);
+  return inCard &&
+    thread?.resolved?.author === "user" &&
+    awaitsDrawing(then?.anchor, then && placedThread(get, then.id))
+    ? "travels"
+    : "steps";
 };
 /** A navigation to a place that is no thread's has landed (features/anchor-travel.js,
  *  `travelTo`): the card's thread whose passage it hid closes rather than moving to the
@@ -460,7 +469,7 @@ export function createThreadDestinations({
   // several are drawn there, the user is at none of them. Chrome standing at no place
   // is at none. Returning to the page can leave a margin card open with focus on the
   // body, and its visible conversation remains the current one in that state. A walk
-  // asks the same of the node its origin was read from (records/current-target.js).
+  // asks the same of the node its origin was read from (records/walks.js).
   const threadAt = (get          , active                ) => {
     const held = threadIn(active);
     if (held) return held;

@@ -670,8 +670,9 @@ for (const route of ["keyboard", "touch"] as const) {
 }
 
 // The scroll a replaced scene restores ends without a `scrollend`, and the map holds
-// its membership for a scroll's length. The codes say whether it was read again, since
-// a fresh reading gives the survivors the head of the alphabet.
+// its membership for a scroll's length. A hidden target drops from the paint either way;
+// the targets that came say whether the map was read again, while the survivors keep the
+// letters the user has read.
 test("a scroll that sends no scrollend still refreshes the hints", async ({
   page,
   serve,
@@ -691,12 +692,13 @@ test("a scroll that sends no scrollend still refreshes the hints", async ({
   await expect(page.locator(BOX)).toBeHidden();
 
   await page.evaluate(() => {
-    document.querySelector<HTMLElement>("#t")!.style.display = "none";
+    const heading = document.querySelector<HTMLElement>("#t")!;
+    heading.style.display = "none";
+    heading.insertAdjacentHTML("afterend", '<p id="c1">Came.</p><p id="c2">Too.</p>');
     document.dispatchEvent(new Event("scroll"));
   });
-  await expect(hints).toHaveCount(2);
-  await expect(hints.nth(1)).toHaveAttribute("data-lf-hint-code", "s");
-  expect(await codes(page)).toEqual(["a", "s"]);
+  await expect(hints).toHaveCount(4);
+  expect((await codes(page)).slice(2)).toEqual(["s", "d"]);
 
   await page.keyboard.press("Escape");
   await expect(hints).toHaveCount(0);

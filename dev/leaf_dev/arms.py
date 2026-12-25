@@ -81,8 +81,9 @@ PAYLOAD = (
     "pyproject.toml",
     "uv.lock",
     "dev/pyproject.toml",
-    "worker/pyproject.toml",
-    "worker/leaf_website",
+    "worker/server",
+    "worker/hosted-agent",
+    "worker/hosted-agent.md",
     "worker/codex-config.toml",
 )
 
@@ -333,10 +334,10 @@ def run_leaf(
 
 
 def arm_python(arm: Path, *, dev: Path | None = None) -> list[str]:
-    """The command that runs Python in `arm`'s own environment, the one its `bin/leaf`
-    syncs, so the arm's Leaf is what it imports: its interpreter, isolated from this
-    process's paths, or with `dev`, that `leaf_dev` tree laid over the environment by
-    `uv run`, for code that imports `leaf_dev` too, which a harness never installs."""
+    """The command that runs Python in `arm`'s own environment (`uv sync` in `build_arm`),
+    so the arm's Leaf is what it imports: its interpreter, isolated from this process's
+    paths, or with `dev`, that `leaf_dev` tree laid over the environment by `uv run`,
+    for code that imports `leaf_dev` too, which a harness never installs."""
     if dev is None:
         return [str(arm / ".venv/bin/python"), "-I"]
     return [
@@ -431,24 +432,20 @@ def arm_commit(ref: str | None) -> str:
 
 def build_arm(ref: str | None, dest: Path, *, paths: Iterable[str] = PAYLOAD) -> str:
     """Extract `paths` at `ref`, or as the working tree has it when `ref` is None,
-    into `dest`, replacing any earlier arm there, and build its environment; return
-    the commit, HEAD's for the working tree, resolved before anything is copied so a
-    ref or HEAD that moves during the build doesn't relabel it.
-
-    The Python an install runs, its payload's and its environment's, is compiled to
-    bytecode here, as a used install's already is. Without it, an arm's first server
-    compiles each module it imports while answering the page, and a timing counts
-    that compilation against the arm. The rest of a whole tree, such as its tests and
-    the preview worker, runs untimed if at all, so it compiles as it is imported."""
+    into `dest`, replacing any earlier arm there, verify its launcher, and provision
+    its Python environment where remaining eval callers import `leaf.*`; return the
+    commit, HEAD's for the working tree, resolved before anything is copied so a ref
+    or HEAD that moves during the build doesn't relabel it."""
     commit = arm_commit(ref)
     extract_payload(dest, None if ref is None else commit, paths=paths)
     with tempfile.TemporaryDirectory() as state:
         run_leaf(dest, Path(state), "--root", check=True)
-    installed = [dest / name for name in (".venv", *PAYLOAD) if (dest / name).exists()]
-    # Serial: `-j` needs a forkserver socket, which a sandboxed CI runner refuses.
-    subprocess.run(
-        [*arm_python(dest), "-m", "compileall", "-q", *installed], check=True
-    )
+    if (dest / "pyproject.toml").is_file() and (dest / "uv.lock").is_file():
+        subprocess.run(
+            ["uv", "sync", "--project", str(dest), "--frozen", "--no-dev", "--quiet"],
+            env=environment(),
+            check=True,
+        )
     return commit
 
 

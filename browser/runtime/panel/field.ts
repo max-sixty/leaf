@@ -7,9 +7,9 @@
    field as `c` and `g C` open it (`writeOnPage`), and whether the user goes on to the
    page's box or leaves a reply for no view as a draw takes the reply away
    (`leavesReply`). */
-import { leavePageModes } from "../dom/page-modes.js";
+import type { PageModesService } from "../dom/page-modes.js";
 import { fieldEditor, inPanel, panelNodes, type PanelNodes } from "./panel-nodes.js";
-import { currentLocationIn } from "../dom/focus.js";
+import { currentLocationIn, focusDestination } from "../dom/focus.js";
 import { clearPanelRow, putAwayThen } from "./panel-nav.js";
 import { boxPointedAtom, sendShows } from "./box-motion.js";
 import { Atom, Component, Effect, Mount } from "/vendor/effect-ui.js";
@@ -84,14 +84,16 @@ import {
 import { panelStatus } from "./page-status.js";
 import { type DrawnThread, panelDrawnAtom } from "../records/thread/card.js";
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
+import { walkStops, type WalkStops } from "../records/walk-pips.js";
+import { restingWalk, shownWalk, type WalkReading } from "../records/walk-position.js";
+import { walkLeads } from "../records/walks.js";
 import {
-  shownWalk,
-  walkPosition,
-  type Walk,
-  walkStops,
-  type WalkStops,
-} from "../records/walk-position.js";
-import { errorFace, errorOver, errorsAtom, Errors } from "../transport/errors.js";
+  errorFace,
+  errorOver,
+  errorsAtom,
+  Errors,
+  lineError,
+} from "../transport/errors.js";
 import { reloadOwedAtom } from "../transport/server-client.js";
 import {
   answeringStepAtom,
@@ -101,10 +103,9 @@ import {
 } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import { passingWords, readField } from "./field-readings.js";
-import { changeWalk } from "./change-walk.js";
-import { NEXT_THREAD, threadWalkLeads } from "./navigation.js";
-import { NEXT_QUESTION } from "./question-walk.js";
-import { goToWords } from "./page-keys/go-to-sequence.js";
+import { NEXT_QUESTION, QUESTION_WALK } from "./question-walk.js";
+import { NEXT_THREAD, THREAD_WALK } from "./thread-walk.js";
+import { goToAtom, goToWords } from "./page-keys/go-to-state.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import { statusNodes, type StatusWord } from "./panel-helpers.js";
 import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes.js";
@@ -146,12 +147,12 @@ const pressKeys = (press: FieldPress, get: AtomRead) =>
   press.command === null ? [] : pressesOf(get, press.command);
 // Whether a notice's press acts now. A Resolve chooses its Next thread as it resolves,
 // before its landing moves the user on, so the press acts only while the thread walk
-// would take them anywhere (navigation.ts, `threadWalkLeads`): not once the Resolve has
+// would take them anywhere (records/walks.ts, `walkLeads`): not once the Resolve has
 // moved them on to the last open thread. Whether it stands at the field's end is the
 // field readings' (`stands`); whether the notice offers it, so its words show, is
 // `noticeRuns`, which asks for a key that would make it now (`pressKeys`).
 const noticeActs = (press: FieldPress, get: AtomRead) =>
-  press.command !== NEXT_THREAD.command || threadWalkLeads(get);
+  press.command !== NEXT_THREAD.command || walkLeads(THREAD_WALK, get);
 const noticeRuns = (press: FieldPress, get: AtomRead) =>
   pressKeys(press, get).length > 0 && noticeActs(press, get);
 // Make the command `id`'s press, as its key would, wherever the caret stands.
@@ -218,7 +219,7 @@ function activeWalk(get: AtomRead, read = shownWalk) {
 // Change pips and Next change belong to the open comparison even between walks.
 // Only a step can supply the folded icon's peek.
 export const fieldWalk = (get: AtomRead, read = shownWalk) =>
-  activeWalk(get, read) ?? walkPosition(get, changeWalk);
+  activeWalk(get, read) ?? restingWalk(get);
 
 // A notice or the Go-to filter while its sequence waits for a key.
 // `says` holds the facts the surface already shows, so a notice about one of them is left
@@ -274,15 +275,14 @@ const whereTo = (thread: { resolved: unknown } | null) =>
   leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
 export function createField({
+  modes,
   threadActions,
   resumeDraft,
-  questionLeads,
   showThread,
 }: {
+  modes: PageModesService;
   threadActions: ThreadActions;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
-  // Whether Next question leads from where the user is (question-walk.js).
-  questionLeads: (get: AtomRead) => boolean;
   // The thread a page comment starts, shown in the panel (threads.js).
   showThread: (key: string) => unknown;
 }) {
@@ -301,6 +301,7 @@ export function createField({
     return get(errorsAtom).filter(
       (error) =>
         !error.passed &&
+        !error.line &&
         error.subject === null &&
         (error.draft === null || !shownIn(error.draft, get)),
     );
@@ -376,6 +377,17 @@ export function createField({
       writesIn(get, PAGE_DRAFT);
     return taken ? pageWaits(get) : null;
   }
+  // The error the panel says over its field (transport/errors.js, `lineError`).
+  function errorLine(get: AtomRead) {
+    const error = lineError(get);
+    return (
+      error && {
+        id: error.id,
+        words: error.message,
+        action: error.press?.stands(get) ? error.press.action : null,
+      }
+    );
+  }
   function standing(get: AtomRead) {
     return STANDING_PARTS.map(([, words]) => words(get)).filter(
       (part) => part !== null,
@@ -432,7 +444,7 @@ export function createField({
   };
 
   // The forward action for the same walk as the pips.
-  function walkPress(get: AtomRead, walk: Walk | null): BoxPress | null {
+  function walkPress(get: AtomRead, walk: WalkReading | null): BoxPress | null {
     if (walk?.press && walk.total > 1) return pressReading(walk.press, get);
     return null;
   }
@@ -450,7 +462,7 @@ export function createField({
   const pageOfferAtom = Atom.make((get): FieldPress | null =>
     get(reloadOwedAtom) || latestOffered(get(versionsAtom))
       ? OPEN_LATEST
-      : questionLeads(get)
+      : walkLeads(QUESTION_WALK, get)
         ? NEXT_QUESTION
         : null,
   );
@@ -510,7 +522,7 @@ export function createField({
     const page = !key;
     const { notice, goTo } = passingFacts(page ? STANDING : NO_STANDING, get);
     // The walk's pips lead both fields (the page's and an open thread's reply) for as
-    // long as a walk applies in the current mode (records/walk-position.js,
+    // long as a walk applies in the current mode (records/walk-pips.js,
     // `walkStops`), before whatever the field says at rest, so they keep their place at
     // the field's start while the user steps and while notices, errors, or selected words
     // pass. They stand in for the walk's position in words, which the user found they
@@ -524,7 +536,7 @@ export function createField({
     // An error about a draft the field says only while no box on screen holds the draft
     // (`sayable`), with what it adds there.
     const error = fault && errorFace(fault, fault.draft !== null);
-    const picked = page ? get(offeredWords.atom) : null;
+    const picked = page ? get(offeredWords) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
     const reading = readField({
       thread: !page,
@@ -675,6 +687,7 @@ export function createField({
       // presses as the head line's (`PressedReopen`).
       reopens: isPress(now.end) && "reopens" in now.end,
       ready: covered(get),
+      error: errorLine(get),
       // Mod+Shift+s on the page's box: what it does now, and whether it would.
       saves: {
         title: holdsDraft(get, PAGE_DRAFT) ? "save draft" : "restore draft",
@@ -750,14 +763,17 @@ export function createField({
   // writes on the page. A press let go elsewhere or taken for a scroll has no click here:
   // the next one quotes afresh, and a click no press began, as an assistive tool sends,
   // takes no words from it.
-  let quoted: ReturnType<typeof offeredWords.peek> = null;
-  const onPageField = (event: Event) => {
-    const input = fieldEditor(PAGE_BOX);
-    if (!input || !event.composedPath().includes(input)) return false;
+  let quoted: Atom.Type<typeof offeredWords> = null;
+  // The field's editor, or the one in its part `seat`, where a press landed in it and on
+  // no control it holds.
+  const pressedEditor = (event: Event, seat = "") => {
+    const input = fieldEditor(seat);
+    if (!input || !event.composedPath().includes(input)) return null;
     const target = event.target;
-    return !(
-      target instanceof Element && target.closest(".lf-stop-press, .lf-compose-press")
-    );
+    return target instanceof Element &&
+      target.closest(".lf-stop-press, .lf-compose-press")
+      ? null
+      : input;
   };
   // The field's work while the panel's box stands (panel.js, `bind`), which
   // goes with the box: its presses and edits, and Resume writing's way to the page's box.
@@ -770,19 +786,26 @@ export function createField({
     const off = new AbortController();
     const { signal } = off;
     const quoteWords = (event: PointerEvent) => {
-      const quotes = onPageField(event) && readAtom(reading).says === "selection";
-      quoted = quotes ? offeredWords.peek() : null;
+      const quotes =
+        pressedEditor(event, PAGE_BOX) && readAtom(reading).says === "selection";
+      quoted = quotes ? readAtom(offeredWords) : null;
     };
     const holdWords = (event: MouseEvent) => {
       if (!quoted) return;
       event.preventDefault();
       event.stopPropagation();
     };
-    const commentOnQuoted = (event: MouseEvent) => {
+    // A press while Go-to stands, when the field takes no words, enters the editor, which
+    // ends Go-to (page-keys/go-to-sequence.ts).
+    const enterPressed = (event: MouseEvent) => {
       const words = quoted;
       quoted = null;
-      if (words && !pressIsKeyboardActivation(event) && onPageField(event))
+      if (words && !pressIsKeyboardActivation(event) && pressedEditor(event, PAGE_BOX))
         commentOnWords(words);
+      else if (readAtom(goToAtom)) {
+        const editor = pressedEditor(event);
+        if (editor) focusDestination(editor, "press");
+      }
     };
     // The user's first edit in the field passes every error it could say to the menu's
     // list, read before the edit changes what it could say. The user chose this. The
@@ -799,7 +822,7 @@ export function createField({
     };
     field.addEventListener("pointerdown", quoteWords, { signal, capture: true });
     field.addEventListener("mousedown", holdWords, { signal, capture: true });
-    field.addEventListener("click", commentOnQuoted, { signal });
+    field.addEventListener("click", enterPressed, { signal });
     field.addEventListener("beforeinput", readPassing, { signal, capture: true });
     field.addEventListener("input", pass, { signal, capture: true });
     const input = () => fieldEditor(PAGE_BOX);
@@ -812,7 +835,7 @@ export function createField({
               frame: () => input()?.closest<HTMLElement>(".lf-compose-field") ?? null,
               close: () => showPageDraft(false),
               open: () => {
-                leavePageModes();
+                modes.leaveAll();
                 if (panelRow().restsFolded) showPageDraft(true);
                 else clearPanelRow();
                 goesToPage();
@@ -856,7 +879,7 @@ export function createField({
   // `resumeDraft`). A caret this panel moved in its own commit would land after the
   // arrival's handoff, and read to it as the user going elsewhere.
   function openPageField() {
-    leavePageModes();
+    modes.leaveAll();
     clearPanelRow();
     goesToPage();
   }

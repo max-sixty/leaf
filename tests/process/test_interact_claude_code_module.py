@@ -21,11 +21,11 @@ from interact_support import (
     page_publisher,
     read_record,
     serving,
+    session_state,
     stamp,
     wait_for,
 )
 
-from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
 from leaf.agents import thread as thread_model
@@ -809,17 +809,12 @@ def test_a_failed_hook_pauses_the_modules_launches_until_reload(
 ):
     """A hook whose launcher fails, is missing, as after Claude Code deleted the copy a
     session loaded, or prints what isn't a hook's output, pauses every launch the
-    module makes: the band says so, the diagnostic goes to the transcript, its
-    traceback's error first, the follower stays stopped, and the environment stops
-    saying that the module delivers, which the background watch and a `leaf` command
-    that takes a page read. A manually typed `leaf` command still runs. Reloading tries
+    module makes: the band says so, the diagnostic goes to the transcript, the
+    follower stays stopped, and the environment stops saying that the module delivers,
+    which the background watch and a `leaf` command that takes a page read. A manually typed `leaf` command still runs. Reloading tries
     the launcher again, repaired."""
     if failure == "exit":
-        recording_launcher(
-            tmp_path,
-            "printf 'Traceback (most recent call last):\\nTypeError: broken\\n' >&2\n"
-            "exit 1\n",
-        )
+        recording_launcher(tmp_path, "echo 'error: broken' >&2\nexit 1\n")
     elif failure == "garbled":
         recording_launcher(tmp_path, "echo 'not a hook output'\n")
     driven = ClaudeCode(spawn, "cc-hook-failure", {"pluginRoot": str(tmp_path)})
@@ -830,8 +825,7 @@ def test_a_failed_hook_pauses_the_modules_launches_until_reload(
     diagnostic = driven.diagnostics.get(timeout=STATED_TIMEOUT)
     if failure == "exit":
         assert diagnostic == (
-            "Leaf's UserPromptSubmit hook exited with code 1: TypeError: broken\n"
-            "Traceback (most recent call last):\nTypeError: broken"
+            "Leaf's UserPromptSubmit hook exited with code 1: error: broken"
         )
     else:
         assert diagnostic.startswith("Leaf's UserPromptSubmit hook failed: "), (
@@ -1157,7 +1151,7 @@ def test_a_stale_passage_starts_a_spawn_fork_that_repairs_the_page(
         failure=lambda: f"no repair reported: {list(driven.diagnostics.queue)}",
     )
     assert "changed 1 passage" in told, told
-    [line] = agent_queue_model.queued(driven.session)
+    [line] = session_state(driven.session)["queuedLines"]
     assert line.startswith(
         'Leaf\'s turn-end check changed "jobs/backfill.py:88." to '
         '"jobs/cutoff.py:12, since #881." in '
@@ -1182,7 +1176,7 @@ def test_where_the_fork_would_ask_the_user_leaf_passes_the_agent_the_finding(
         failure=lambda: f"no repair reported: {list(driven.diagnostics.queue)}",
     )
     assert driven.spawns.empty()
-    [line] = agent_queue_model.queued(driven.session)
+    [line] = session_state(driven.session)["queuedLines"]
     assert summary in line, line
     assert "the session's permission mode, default, would ask the user" in line, line
     driven.quit()

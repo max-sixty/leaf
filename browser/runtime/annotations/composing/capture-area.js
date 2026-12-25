@@ -1,54 +1,25 @@
-/* Compiled from capture-area.ts by build/typescript.mjs; edit that file. */ /* Capture area: a bounded area of the window the user picks to attach as a picture.
+/* Compiled from capture-area.ts by build/typescript.mjs; edit that file. */ /* Capture area: a page mode in which the user picks an area of the window to attach to a
+ * comment as a picture (dom/page-modes.js). It nests in Design mode, so a capture there
+ * is a remark on the design.
  *
- * A page mode (dom/page-modes.js), opened by a press of its row in the panel's
- * Annotations, `?` or the page's search, which stands it in the press's own task, and
- * nested in Design mode where that stands, so it keeps Design mode's target set and
- * design intent. While it stands, its view (`CaptureArea`, which the chrome draws,
- * document-root.js) holds the user on its overlay, which its draw focuses, and its keys
- * claim every key but `?`; the page's pointer is the pointer claim's
- * (pointer-claim.js), which hands the view each event of the press it claims. The
- * overlay only paints: it never intercepts hit testing, so the targets a capture's anchor
- * is read from stay the page's own, and its outline leaves the selected content clear.
+ * A drag draws the area, and lifting it attaches the picture: the maintainer chose this
+ * over an Attach step, which made one intent two gestures. Arrow keys draw an area in the
+ * middle of the window, move it and, with Shift, resize it, and Enter attaches it. No area
+ * stands until then, since one drawn at the start read as a selection waiting for a press.
+ * A tap attaches nothing. A picture that fails to draw says so and ends the capture.
  *
- * A pointer drag draws a rectangle, and lifting the drag attaches it: the drag is a
- * pointer's whole gesture, so the panel's row offers no Attach step, and the
- * attachment's ✕ in the anchored comment box takes back a bad one, as a drawing's does.
- * The user chose this over drawing the area and then pressing Attach, which made one
- * intent two gestures; the cost is that neither a finger nor a mouse can adjust the area
- * before it attaches, only drag it again. A press that travels less than `MIN_SIZE`
- * along both axes is a tap, not a drag. A tap, or a pointer the browser cancels,
- * attaches nothing and puts back whatever rectangle stood before the press, with capture
- * still standing so the user can drag again or leave by its ✕.
+ * The overlay only paints. The page's pointer is the pointer claim's (pointer-claim.js),
+ * and a comment's target is read from the page beneath: the one nearest the middle of the
+ * area. The picture is the page as the browser can redraw it (host/page-image.js), without
+ * Leaf's chrome.
  *
- * Capture opens on the dimmed page with no rectangle, and the field says "Drag an area
- * to capture". The first arrow key draws a preset rectangle in the middle of the window;
- * then arrows move it, Shift+arrows resize it and Enter attaches it, so capturing never
- * requires a drag. The user chose this over drawing the preset at open, which read as a
- * selection waiting for a press inside it, where a press did nothing.
- *
- * The selected pixels stay in window coordinates until confirmation, when `pageImage`
- * draws that document-coordinate crop, leaving out Leaf's chrome, the overlay and the
- * panel included, so it holds what the area shows of the page, threads drawn inline in it
- * included. The crop is approximate browser rendering, not privileged access to screen
- * pixels. The closest containing target at the rectangle's centre anchors its comment. A
- * resize interrupts a capture under way, which then attaches nothing.
- * Failed rasterization keeps capture standing over the same rectangle: Enter retries it,
- * and a pointer drags again. A part that could not be drawn attaches the image anyway,
- * with a notice naming what may be missing. Image upload and draft ownership remain the
- * anchored comment box's, including its protection against a draft changing mid-upload.
- *
- * Capture closes by its view, as Leaf's layers do (records/dialog-opening.js, `handOn`):
- * the update marks it closing, its draw takes the overlay away, and the update's Command
- * lands the user once that draw has committed: Escape and the row's ✕ hand them back
- * where they stood as it opened, and an attachment lands them in the comment box it
- * opens. Another mode taking its place, a reading or writing surface opening, or the user
- * choosing a native editor elsewhere ends it without a landing, since the user is
- * already where they went. */
+ * Escape hands the user back where they stood, an attachment lands them in the comment
+ * box, and choosing a text field elsewhere ends the capture where they went. */
 import {
   Atom,
   Command,
-  Component,
   Effect,
+  Equal,
   Html,
   HtmlCommand,
   Layer,
@@ -60,25 +31,22 @@ import {
 } from "/vendor/effect-ui.js";
 import { describeFailure } from "../../lib/exception.js";
 import { clamp } from "../../lib/rect.js";
-import { contents, listenEvents, noop } from "../../lib/effect-helpers.js";
+import { contents, noop } from "../../lib/effect-helpers.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
-import { createStateAtom, readAtom } from "../../base/state-atom.js";
+import { eventInvalidation } from "../../base/state-atom.js";
 import { layoutWindow } from "../../dom/geometry.js";
-import { focused, onCurrentLocation } from "../../dom/focus.js";
-import { handBack } from "../../dom/focus-layers.js";
-import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
+import { focused } from "../../dom/focus.js";
+import { PageModes, pageModeStands,               } from "../../dom/page-modes.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import { handOn } from "../../records/dialog-opening.js";
 import { pageImage } from "../../host/page-image.js";
 import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js";
-import { offlineInteractive, runtime } from "../../state/context.js";
+import { offlineInteractive } from "../../state/context.js";
 import { Errors } from "../../transport/errors.js";
 import { Notifications } from "../../transport/notifications.js";
 import { PointerClaim } from "./pointer-claim.js";
 
-
 import { openWithMedia } from "./box-acts.js";
-import { visibleTargets } from "./select-mode.js";
+import { nearestTarget } from "./select-mode.js";
 
 const MIN_SIZE = 8;
 const STEP = 10;
@@ -86,63 +54,27 @@ const MOVES = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 const firstKey = (command        ) =>
   command === "capture.area.resize" ? `Shift+${MOVES[0]}` : MOVES[0] ;
 
-
-
-// The capture standing: its key, which a new opening's view starts afresh from, and
-// where the user stood as it opened, which Escape hands them back to.
-const opening = createStateAtom                                                (null);
-let openings = 0;
-const Opening = UiAtom.share(
-  Atom.make((get) => get(opening.atom)?.key ?? null),
-  { name: "CaptureArea.opening" },
+const captureMode           = { id: "capture-area", nestsIn: ["design"] };
+const Stands = UiAtom.share(
+  Atom.make((get) => pageModeStands(get, "capture-area")),
+  { name: "CaptureArea.stands" },
 );
 const Openable = UiAtom.share(
-  Atom.make(
-    (get) =>
-      anchoringIsReady(get) &&
-      !offlineInteractive &&
-      !pageModeStands(get, "capture-area"),
-  ),
+  Atom.make((get) => anchoringIsReady(get) && !offlineInteractive),
   { name: "CaptureArea.openable" },
 );
-
-// End the capture keyed `key`, whose view has drawn it closed, and leave its mode.
-const ended = (key        ) => {
-  if (opening.peek()?.key !== key) return;
-  opening.set(null);
-  leavePageMode("capture-area");
-};
-
-// Stand a capture: its mode first, which puts open views and comment boxes away, then
-// its opening, from where the user then stands.
-const Open = Command.make("CaptureArea.open", { args: {} }, () =>
-  Effect.sync(() => {
-    const key = ++openings;
-    enterPageMode("capture-area", () => ended(key), { nestIn: "design" });
-    const at = focused(readAtom);
-    opening.set({ key, origin: at === document.body ? null : at });
-    return Component.noop;
-  }),
+const resized = eventInvalidation(window, "resize");
+const WindowShare = UiAtom.share(
+  Atom.make((get) => {
+    get(resized);
+    const { right, bottom } = layoutWindow();
+    return { right, bottom };
+  }).pipe(Atom.withEquality(Equal.equals)),
+  { name: "CaptureArea.window" },
 );
 
-const OverlayRef = Html.ref("CaptureArea.overlay", "div");
 
-// Land the user as the capture keyed `key` closes: back where they stood as it opened,
-// or nowhere, where they already stand where they chose.
-const Leave = Command.make(
-  "CaptureArea.leave",
-  { args: { key: Schema.Number, back: Schema.Boolean } },
-  ({ key, back }) =>
-    Effect.gen(function* () {
-      const origin = opening.peek()?.origin ?? null;
-      if (back) yield* handOn(readAtom, OverlayRef, () => handBack(origin));
-      ended(key);
-      return Component.noop;
-    }),
-);
 
-// A capture's pixels, as the page's image hands them over.
-const Picture = Schema.instanceOf(window.Blob);
 const Region = Schema.Struct({
   x: Schema.Number,
   y: Schema.Number,
@@ -150,38 +82,66 @@ const Region = Schema.Struct({
   height: Schema.Number,
 });
 
-const Window = Schema.Struct({ right: Schema.Number, bottom: Schema.Number });
 
+class Open extends Command.Service      ()("CaptureArea.open", { args: {} }) {}
+// Ends the capture, handing the user back where they stood as it began, or leaving them
+// where they went.
+class Leave extends Command.Service       ()("CaptureArea.leave", {
+  args: { back: Schema.Boolean },
+}) {}
+// Attaches a picture of `box` to a comment on what it stands over.
+class Attach extends Command.Service        ()("CaptureArea.attach", {
+  args: { box: Region },
+}) {}
 
-// The target nearest the rectangle's centre, the smallest among equals, as the page
-// stands at confirmation, revisions, widget updates and reflow made while the user
-// selected included.
-function anchorForBox(
-  targets                                   ,
-  { x, y, width, height }        ,
-) {
-  const cx = x + width / 2;
-  const cy = y + height / 2;
-  const winner = targets
-    .filter(({ rect }) => rect.width && rect.height)
-    .map((target) => ({
-      ...target,
-      distance: Math.hypot(
-        Math.max(target.rect.left - cx, 0, cx - target.rect.right),
-        Math.max(target.rect.top - cy, 0, cy - target.rect.bottom),
-      ),
-    }))
-    .sort(
-      (a, b) =>
-        a.distance - b.distance ||
-        a.rect.width * a.rect.height - b.rect.width * b.rect.height,
-    )[0];
-  return captured(winner)?.anchor ?? null;
-}
+/** What Capture area's view does beyond its own nodes, which the document's root provides
+ *  (document-root.js, `chromeCommands`). */
+export const captureAreaCommands = Layer.mergeAll(
+  Open.toLayer(
+    Effect.map(PageModes, (modes) => () => Effect.sync(() => modes.enter(captureMode))),
+  ),
+  Leave.toLayer(
+    Effect.map(
+      PageModes,
+      (modes) =>
+        ({ back }) =>
+          Effect.sync(() => modes.leave("capture-area", { back })),
+    ),
+  ),
+  Attach.toLayer(
+    Effect.gen(function* () {
+      const modes = yield* PageModes;
+      const errors = yield* Errors;
+      const notifications = yield* Notifications;
+      return ({ box }) =>
+        Effect.gen(function* () {
+          const target = captured(
+            nearestTarget({ x: box.x + box.width / 2, y: box.y + box.height / 2 }),
+          );
+          const { blob, warnings } = yield* Effect.tryPromise({
+            try: () => pageImage({ ...box, x: box.x + scrollX, y: box.y + scrollY }),
+            catch: (failure) => failure,
+          });
+          const adding = openWithMedia(target?.anchor ?? null, [blob]);
+          modes.leave("capture-area");
+          if (warnings.length)
+            void Promise.resolve(adding).then(() =>
+              notifications.notice(`Captured — ${warnings.join(" ")}`),
+            );
+        }).pipe(
+          Effect.catch((failure) =>
+            Effect.sync(() => {
+              errors.raiseError(`Not captured — ${describeFailure(failure)}`);
+              modes.leave("capture-area", { back: true });
+            }),
+          ),
+        );
+    }),
+  ),
+);
 
 // The area kept inside the window, at least `MIN_SIZE` along each axis.
-const fit = (box               , { right, bottom }        )                => {
-  if (!box) return null;
+const fit = (box        , { right, bottom }        )         => {
   const width = clamp(box.width, MIN_SIZE, right);
   const height = clamp(box.height, MIN_SIZE, bottom);
   return {
@@ -191,13 +151,18 @@ const fit = (box               , { right, bottom }        )                => {
     y: clamp(box.y, 0, bottom - height),
   };
 };
-// The area a drag from `from` to `to` draws.
-const dragged = (from                          , to                          ) => ({
-  x: Math.round(Math.min(from.x, to.x)),
-  y: Math.round(Math.min(from.y, to.y)),
-  width: Math.max(MIN_SIZE, Math.round(Math.abs(to.x - from.x))),
-  height: Math.max(MIN_SIZE, Math.round(Math.abs(to.y - from.y))),
-});
+// The area a drag from `from` to `to`, which may be past the window's edge, draws.
+const dragged = (from       , to       , window        ) => {
+  const x = clamp(to.x, 0, window.right);
+  const y = clamp(to.y, 0, window.bottom);
+  const box = {
+    x: Math.round(Math.min(from.x, x)),
+    y: Math.round(Math.min(from.y, y)),
+    width: Math.round(Math.abs(x - from.x)),
+    height: Math.round(Math.abs(y - from.y)),
+  };
+  return fit(box, window);
+};
 // The area an arrow key leaves: the preset where there is none, else moved, or resized
 // with Shift, `STEP` pixels.
 function stepped(box               , binding        , window        )         {
@@ -221,20 +186,11 @@ function stepped(box               , binding        , window        )         {
 }
 
 const AreaModel = Schema.Struct({
-  window: Schema.NullOr(Window),
   box: Schema.NullOr(Region),
-  // The press drawing the area, from where it began, and the area before it.
-  drag: Schema.NullOr(
-    Schema.Struct({
-      id: Schema.Number,
-      x: Schema.Number,
-      y: Schema.Number,
-      from: Schema.NullOr(Region),
-    }),
-  ),
+  // Where the press drawing the area began.
+  drag: Schema.NullOr(Schema.Struct({ x: Schema.Number, y: Schema.Number })),
+  // Whether its picture is being drawn.
   busy: Schema.Boolean,
-  failure: Schema.NullOr(Schema.String),
-  closing: Schema.Boolean,
 });
 
 
@@ -242,133 +198,35 @@ const AreaMessage = UiSchema.TaggedEnum({
   Pressed: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
   Pointed: {
     type: Schema.Literals(["pointerdown", "pointermove", "pointerup", "pointercancel"]),
-    id: Schema.Number,
     x: Schema.Number,
     y: Schema.Number,
   },
-  Measured: { window: Window },
-  Captured: {
-    blob: Picture,
-    anchor: Schema.NullOr(Schema.Unknown),
-    warnings: Schema.Array(Schema.String),
-  },
-  Failed: { message: Schema.String },
   WentElsewhere: {},
 });
 
-// Draw the area the capture keyed `key` holds: read its anchor from the targets on screen
-// and its pixels from the page, as they stand now.
-class Capture extends Command.Service         ()("CaptureArea.capture", {
-  args: { box: Region },
-  success: AreaMessage,
-}) {}
-
-// Attach the picture the capture keyed `key` drew, landing the user in the comment box
-// it opens as the overlay goes; the notice says what it may be missing.
-class Attach extends Command.Service        ()("CaptureArea.attach", {
-  args: {
-    key: Schema.Number,
-    blob: Picture,
-    anchor: Schema.NullOr(Schema.Unknown),
-    warnings: Schema.Array(Schema.String),
-  },
-}) {}
-
-// Say why a capture failed, wherever the user is.
-class Raise extends Command.Service       ()("CaptureArea.raise", {
-  args: { message: Schema.String },
-}) {}
-
-/** The Commands of Capture area's view that reach beyond its own nodes. The document's
- *  root provides them (document-root.js, `mountDocument`). */
-export const captureAreaCommands = Layer.mergeAll(
-  Capture.toLayer(({ box }) => {
-    const revision = runtime.currentRevision;
-    const anchor = anchorForBox(visibleTargets(), box);
-    const clip = { ...box, x: box.x + scrollX, y: box.y + scrollY };
-    return Effect.tryPromise({
-      try: async () => {
-        const { blob, warnings } = await pageImage(clip);
-        if (revision !== runtime.currentRevision)
-          throw new Error("The page changed. Select the area again.");
-        return AreaMessage.Captured({ blob, anchor, warnings });
-      },
-      catch: (failure) => failure,
-    }).pipe(
-      Effect.catch((failure) =>
-        Effect.succeed(
-          AreaMessage.Failed({
-            message: `Not captured — ${describeFailure(failure)}`,
-          }),
-        ),
-      ),
-    );
-  }),
-  Attach.toLayer(
-    Effect.gen(function* () {
-      const notifications = yield* Notifications;
-      return ({ key, blob, anchor, warnings }) =>
-        Effect.gen(function* () {
-          let adding         ;
-          yield* handOn(readAtom, OverlayRef, () => {
-            adding = openWithMedia(anchor                 , [blob]);
-          });
-          ended(key);
-          if (warnings.length)
-            void Promise.resolve(adding).then(() =>
-              notifications.notice(`Captured — ${warnings.join(" ")}`),
-            );
-        });
-    }),
-  ),
-  Raise.toLayer(
-    Effect.gen(function* () {
-      const errors = yield* Errors;
-      return ({ message }) =>
-        Effect.sync(() => {
-          errors.raiseError(message);
-        });
-    }),
-  ),
-);
-
-// The window's size as the view stands and as it resizes.
-const measured = Subscription.make("CaptureArea.window", null, () =>
-  listenEvents                         ((send) => {
-    const measure = () => {
-      const { right, bottom } = layoutWindow();
-      send(AreaMessage.Measured({ window: { right, bottom } }));
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }),
-);
 // Each event of the press the pointer claim holds for the capture.
 const pointed = Subscription.make("CaptureArea.pointer", null, () =>
   Stream.unwrap(
-    Effect.gen(function* () {
-      const { area } = yield* PointerClaim;
-      return Stream.map(area, (event) => AreaMessage.Pointed(event));
-    }),
+    Effect.map(PointerClaim, ({ area }) =>
+      Stream.map(area, (event) => AreaMessage.Pointed(event)),
+    ),
   ),
 );
-// The user choosing a native editor elsewhere starts a new task, which ends the capture
-// without taking that focus back.
-const elsewhere = Subscription.make("CaptureArea.elsewhere", null, () =>
-  listenEvents                         ((send) =>
-    onCurrentLocation((node                ) => {
-      if (
-        node &&
-        node !== document.body &&
-        !closestAcross(
-          node,
-          ".lf-floating-panel, .lf-command-reference, .lf-capture-area",
-        )
-      )
-        send(AreaMessage.WentElsewhere());
-    }),
-  ),
+// Whether the user is in a control elsewhere, as one who chose a native editor is. That
+// starts a new task, which ends the capture without taking that focus back.
+const Elsewhere = UiAtom.share(
+  Atom.make((get) => {
+    const node = focused(get);
+    return Boolean(
+      node &&
+      node !== document.body &&
+      !closestAcross(
+        node,
+        ".lf-floating-panel, .lf-command-reference, .lf-capture-area",
+      ),
+    );
+  }),
+  { name: "CaptureArea.elsewhere" },
 );
 
 // The capture's keys, from what they read of it: whether the area takes a key, and
@@ -416,101 +274,57 @@ function areaKeys({ busy, drag, box }           )           {
   };
 }
 
-// The capture standing, keyed by its opening: the overlay over the dimmed window, the
-// area drawn, and what the area says, for as long as it stands.
+const OverlayRef = Html.ref("CaptureArea.overlay", "div");
+// The capture standing: the overlay over the dimmed window, and the area drawn.
 const Area = Html.component({
   name: "CaptureArea.area",
-  props: Schema.Struct({ key: Schema.Number }),
   model: AreaModel,
   message: AreaMessage,
+  reads: {
+    window: WindowShare,
+    elsewhere: {
+      provider: Elsewhere,
+      onChange: (went) => (went ? AreaMessage.WentElsewhere() : undefined),
+    },
+  },
 }).make({
   init: ($) =>
-    $.set({
-      window: null,
-      box: null,
-      drag: null,
-      busy: false,
-      failure: null,
-      closing: false,
-    }).run(HtmlCommand.focus(OverlayRef, noop)),
+    $.set({ box: null, drag: null, busy: false }).run(
+      HtmlCommand.focus(OverlayRef, noop),
+    ),
   update: {
     Pressed: ($, { command, binding }) => {
-      const model = $.model;
-      if (model.closing) return model;
-      if (command === "capture.area.cancel")
-        return $.evolve({ closing: true }).run(
-          Leave.make({ key: $.props.key, back: true }),
-        );
-      if (model.busy || model.drag || !model.window) return model;
-      if (command === "capture.area.attach") {
-        if (!model.box) return model;
-        const { patch, run } = capturing(model.box);
-        return $.evolve(patch).run(run);
-      }
-      const box = stepped(model.box, binding ?? firstKey(command), model.window);
-      return $.evolve({ box: fit(box, model.window), failure: null });
-    },
-    Pointed: ($, event) => {
-      const model = $.model;
-      if (model.closing || !model.window) return model;
-      if (event.type === "pointerdown") {
-        if (model.busy || model.drag) return model;
+      const { box, busy, drag } = $.model;
+      if (command === "capture.area.cancel") return $.run(Leave.make({ back: true }));
+      if (busy || drag) return $.model;
+      if (command !== "capture.area.attach") {
+        const { window } = $.reads;
         return $.evolve({
-          drag: { id: event.id, x: event.x, y: event.y, from: model.box },
-          box: fit(
-            { x: event.x, y: event.y, width: MIN_SIZE, height: MIN_SIZE },
-            model.window,
-          ),
-          failure: null,
+          box: fit(stepped(box, binding ?? firstKey(command), window), window),
         });
       }
-      const { drag } = model;
-      if (!drag || drag.id !== event.id) return model;
-      if (event.type === "pointermove")
-        return $.evolve({ box: fit(dragged(drag, event), model.window) });
+      return box ? $.evolve({ busy: true }).run(Attach.make({ box })) : $.model;
+    },
+    Pointed: ($, { type, x, y }) => {
+      const { busy, drag } = $.model;
+      if (busy) return $.model;
+      const from = type === "pointerdown" ? { x, y } : drag;
+      if (!from) return $.model;
+      const box = dragged(from, { x, y }, $.reads.window);
+      if (type === "pointerdown" || type === "pointermove")
+        return $.evolve({ drag: from, box });
       const drew =
-        event.type === "pointerup" &&
-        (Math.abs(event.x - drag.x) >= MIN_SIZE ||
-          Math.abs(event.y - drag.y) >= MIN_SIZE);
-      if (!drew) return $.evolve({ drag: null, box: fit(drag.from, model.window) });
-      const box = fit(dragged(drag, event), model.window) ;
-      const { patch, run } = capturing(box);
-      return $.evolve({ ...patch, drag: null, box }).run(run);
+        type === "pointerup" &&
+        Math.max(Math.abs(x - from.x), Math.abs(y - from.y)) >= MIN_SIZE;
+      return drew
+        ? $.evolve({ drag: null, box, busy: true }).run(Attach.make({ box }))
+        : $.evolve({ drag: null, box: null });
     },
-    // A resize puts the area back in the window, and interrupts a capture under way.
-    Measured: ($, { window }) => {
-      const resized = $.evolve({
-        window,
-        box: fit($.model.box, window),
-        drag: null,
-        busy: false,
-      });
-      return $.model.busy ? resized.run(Command.interrupt(Capture)) : resized;
-    },
-    Captured: ($, { blob, anchor, warnings }) =>
-      $.model.closing
-        ? $.model
-        : $.evolve({ closing: true }).run(
-            Attach.make({ key: $.props.key, blob, anchor, warnings }),
-          ),
-    Failed: ($, { message }) =>
-      $.model.closing
-        ? $.model
-        : $.evolve({ busy: false, failure: message }).run(Raise.make({ message })),
-    WentElsewhere: ($) =>
-      $.model.closing
-        ? $.model
-        : $.evolve({ closing: true }).run(
-            Leave.make({ key: $.props.key, back: false }),
-          ),
+    WentElsewhere: ($) => $.run(Leave.make({ back: false })),
   },
-  subscriptions: ({ model }) => (model.closing ? [] : [measured, pointed, elsewhere]),
+  subscriptions: () => [pointed],
   view: (h, model) => {
-    const { box, busy, failure, closing } = model;
-    if (closing) return contents(h, []);
-    const status =
-      failure ??
-      (busy ? "Capturing…" : box ? `${box.width} × ${box.height} pixels` : "");
+    const { box, busy } = model;
     return h.div
       .ref(OverlayRef)
       .attrs({
@@ -539,7 +353,9 @@ const Area = Html.component({
           ),
         h.p
           .attrs({ class: "lf-live lf-region-status", role: "status" })
-          .children(status),
+          .children(
+            busy ? "Capturing…" : box ? `${box.width} × ${box.height} pixels` : "",
+          ),
         KeyScopeRows(h, {
           key: "keys",
           props: { scope: areaKeys(model) },
@@ -550,12 +366,6 @@ const Area = Html.component({
         }),
       );
   },
-});
-
-// A capture of `box` under way.
-const capturing = (box        ) => ({
-  patch: { busy: true, failure: null },
-  run: Capture.make({ box }),
 });
 
 // The way in, which the page's scope holds.
@@ -582,7 +392,7 @@ export const CaptureArea = Html.component({
   name: "leaf/CaptureArea",
   model: Schema.Null,
   message: CaptureMessage,
-  reads: { opening: Opening, openable: Openable },
+  reads: { stands: Stands, openable: Openable },
 }).make({
   init: () => null,
   update: { Opened: ($) => $.run(Open.make({})) },
@@ -590,11 +400,9 @@ export const CaptureArea = Html.component({
     contents(h, [
       KeyScopeRows(h, {
         key: "door",
-        props: { scope: doorKeys(h.reads.openable) },
+        props: { scope: doorKeys(h.reads.openable && !h.reads.stands) },
         onEmit: { Pressed: () => CaptureMessage.Opened() },
       }),
-      h.reads.opening === null
-        ? null
-        : Area(h, { key: String(h.reads.opening), props: { key: h.reads.opening } }),
+      h.reads.stands ? Area(h, { key: "area" }) : null,
     ]),
 });

@@ -53,7 +53,8 @@
    alone, whose subject only the panel's own controls reach. There is no second surface
    for news, so nothing floats in a corner to become a stale pointer target. A failure
    is no news: it goes through errors.js, which keeps it until the user has dealt with
-   it.
+   it. One that lost nothing, whose press can be made again, is a notice, as a refused
+   copy is (transport/copy-control.js).
 
    The moments the Leaf icon answers with a gesture (`Moment`) pass through here too
    (`gesture`), each with its ordinal, so the Leaf icon plays once for each, a repeat
@@ -212,7 +213,7 @@ export class Notifications extends Context.Service
  ()("leaf/Notifications") {
   /** The service, whose seat gives way to words of the user's own while `yieldsTo`
    *  reads true, as the field's Go-to words while the sequence waits
-   *  (panel/page-keys/go-to-sequence.js, `goToWords`): news waits behind them, and news
+   *  (panel/page-keys/go-to-state.ts, `goToWords`): news waits behind them, and news
    *  standing when they come waits again until they go. */
   static          layer = (yieldsTo                            ) =>
     Layer.effect(

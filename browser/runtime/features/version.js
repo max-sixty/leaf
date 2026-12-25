@@ -73,12 +73,12 @@ import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
-import { focused, midUse, recentPlaceInput } from "../dom/focus.js";
+import { focused, midUse } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { pressHeld } from "../dom/press.js";
 import { handsBusy } from "../dom/user-inputs.js";
 import { backgroundFlash } from "../dom/motion.js";
-import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
+import { PageModes,                                      } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { UserInputs } from "../dom/user-inputs.js";
 import { keeps } from "../lib/keeps.js";
@@ -96,6 +96,7 @@ import {
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
+import { recentPlaceInput } from "../readings/user-place.js";
 import { captureCarry, pageState, restoreCarry } from "../records/carry.js";
 import { keepSelectionAcross, reloadAt } from "../records/history.js";
 import {
@@ -444,10 +445,12 @@ export const openedChangeAtom                           = Atom.make((get) => {
 // again only when written, never when an atom it reads through `get` changes, so a
 // revision could not read it again.
 const comparisonLoad = ({
+  modes,
   notifications,
   errors,
   serverClient,
 }
+
 
 
 
@@ -458,7 +461,7 @@ const comparisonLoad = ({
     if (!base || !drawn) return Effect.void;
     const failed = (report             ) =>
       Effect.sync(() => {
-        compare(OFF);
+        modes.leave("changes");
         report?.();
       });
     return Effect.scoped(
@@ -596,9 +599,8 @@ export function closeChangeCard() {
 
 // The comparison's one writer: its marks go on the page in place of the ones it stood
 // on, so a block that stays marked across a revision is written once, and the state is
-// published once they have settled. Ending it leaves the page mode it held.
+// published once they have settled.
 function compare(next                 ) {
-  if (next.phase === "off") leavePageMode("changes");
   const prior = shownReading(comparisonState.peek()).marked;
   const { marked } = shownReading(next);
   for (const block of prior)
@@ -613,10 +615,14 @@ function compare(next                 ) {
 // happens in one synchronous stretch after `loadBase`: presses can ask for a comparison
 // faster than one arrives, and interrupting the prior fiber aborts its fetches and cancels
 // its rendering hold immediately.
+const changesMode           = {
+  id: "changes",
+  ended: () => compare(OFF),
+};
 export function showComparison(base                ) {
   // Claim the shared page-mode slot before starting the comparison so any other page
   // mode exits and open views yield (`dom/page-modes.js`).
-  enterPageMode("changes", () => endComparison({ spoken: false }));
+  getService(PageModes).enter(changesMode);
   // Selection is immediate even though its result needs two documents. Clear the prior
   // marks, move the menu's checked state to the requested base, and expose the wait as
   // busy. A fast walk then never leaves the last completed base highlighted under focus
@@ -648,7 +654,7 @@ export function changesSince(base                ) {
 // field's standing words go with it, so it shows where they don't.
 export const endComparison = ({ spoken = true }                       = {}) => {
   if (comparisonState.peek().phase === "off") return;
-  compare(OFF);
+  getService(PageModes).leave("changes");
   if (spoken)
     getService(Notifications).notice("Changes hidden", {
       about: "comparison",
@@ -856,7 +862,12 @@ export class Versions extends Context.Service                           ()(
           signal: yield* Effect.abortSignal,
         });
         yield* Atom.mount(
-          comparisonLoad({ notifications, errors: yield* Errors, serverClient }),
+          comparisonLoad({
+            modes: yield* PageModes,
+            notifications,
+            errors: yield* Errors,
+            serverClient,
+          }),
         );
 
         // The revision showing, as its author wrote it: `<body>` in a document of its own
@@ -1034,7 +1045,7 @@ export class Versions extends Context.Service                           ()(
               restoreSelection();
               restoreCarryScroll = restoreCarry(
                 carry.records,
-                carry,
+                carry.held,
                 currentIntent.handoff,
               );
               shown = { ...shown, source, root: layerRoot(doc) };

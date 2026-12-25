@@ -68,6 +68,7 @@ test.use({ watchShifts: false });
 
 const PANEL = ".lf-floating-panel";
 const WAITING = "Leaf couldn't start. This page reloads when it can.";
+const STOPPED = "Leaf couldn't start. Reload to try again.";
 const FAILED_ENTRY_ERRORS = [
   "dynamically imported module",
   "ERR_INTERNET_DISCONNECTED",
@@ -389,7 +390,7 @@ async function recoverFromFailedEntry(
       await page.waitForFunction(() =>
         document.documentElement.hasAttribute("data-lf-startup-error"),
       );
-      await expect(page.getByText(WAITING)).toBeVisible();
+      await expect(page.getByText(STOPPED)).toBeVisible();
     }
   });
 }

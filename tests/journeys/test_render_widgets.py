@@ -7,7 +7,7 @@ from itertools import combinations
 import pytest
 import turbohtml
 from click.testing import CliRunner
-from in_page import reading_regions, render_widgets
+from in_page import reading_regions
 from interact_support import (
     _start,
     record_claim,
@@ -49,6 +49,7 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.records import transaction as transaction_model
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -483,7 +484,7 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
         if event.get("widget") == "code-comparison-playground"
     )
     assert action["detail"] == {
-        "instruction": action["detail"]["instruction"],
+        "says": {"summary": action["detail"]["says"]["summary"]},
         "changed": ["chosen"],
         "values": {
             "chosen": "B",
@@ -721,13 +722,13 @@ def test_a_playground_preset_reset_and_narrow_layout_share_the_same_state(
         "aria-pressed", "false"
     )
     playground.get_by_role("button", name="Dense").click()
-    instruction = playground.locator("lf-playground-output")
+    instruction = playground.locator("output[name=summary]")
     expect(instruction).to_have_text(
         "Use a 4px radius, compact spacing set to on, a bold tone, #4f766f accents, "
         "and the title Field note."
     )
 
-    playground.get_by_role("button", name="Undo preset", exact=True).click()
+    playground.get_by_role("button", name="Undo", exact=True).click()
     assert _field_values(playground)["radius"] == 5
     playground.get_by_role("button", name="Reset", exact=True).click()
     assert _field_values(playground)["radius"] == 12
@@ -788,9 +789,9 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
         "title": "Checkout needs attention",
         "tone": "urgent",
     }
-    assert action["detail"]["instruction"] == (
-        "Build it as deployment-notification.html, test it in a browser with 4 releases "
-        "at once, then show me the source here."
+    assert action["detail"]["says"]["summary"] == (
+        "Build the status strip with the urgent tone as deployment-notification.html, "
+        "test it in a browser with 4 releases at once, then show me the source here."
     )
 
     logged_action = next(
@@ -847,7 +848,7 @@ body { font-family: system-ui, sans-serif; }
     # the page leaves the workspace Layout. Select the authored identities rather
     # than copying their class lists and source whitespace into this revision writer.
     result = turbohtml.parse(source)
-    for control in result.select("#notification-playground [name]"):
+    for control in result.select("#notification-playground input[name]"):
         value = action["detail"]["values"][control.attrs["name"]]
         kind = control.attrs.get("type")
         if kind in ("radio", "checkbox"):
@@ -1206,6 +1207,99 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     expect(chips).to_have_count(2)
 
 
+def test_planet_explorer_pinch_zooms_without_filtering(chromium_browser, serve):
+    """A single-finger drag across the scatter plot or histogram bars filters planets,
+    and adding a second finger to pinch zooms the page and restores all 5,840 planets."""
+    url = serve(named_source("data-explorer"))
+
+    def pinch_target(selector):
+        page = open_page(
+            chromium_browser,
+            url,
+            context=chromium_browser.new_context(
+                viewport={"width": 411, "height": 806}, has_touch=True, is_mobile=True
+            ),
+        )
+        target = page.locator(selector).first
+        target.scroll_into_view_if_needed()
+        box = target.bounding_box()
+        cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        cdp = devtools(page)
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {"type": "touchStart", "touchPoints": [{"x": cx - 25, "y": cy, "id": 1}]},
+        )
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {"type": "touchMove", "touchPoints": [{"x": cx - 55, "y": cy, "id": 1}]},
+        )
+        showing = page.locator("#planets .count strong")
+        expect(showing).not_to_have_text("5,840")
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touchStart",
+                "touchPoints": [
+                    {"x": cx - 55, "y": cy, "id": 1},
+                    {"x": cx + 25, "y": cy, "id": 2},
+                ],
+            },
+        )
+        for step in range(1, 9):
+            r = 40 + 80 * step / 8
+            cdp.send(
+                "Input.dispatchTouchEvent",
+                {
+                    "type": "touchMove",
+                    "touchPoints": [
+                        {"x": cx - r, "y": cy, "id": 1},
+                        {"x": cx + r, "y": cy, "id": 2},
+                    ],
+                },
+            )
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_function("() => visualViewport.scale > 1")
+        rendered(page)
+        expect(showing).to_have_text("5,840")
+
+    pinch_target("#planets .plot")
+    pinch_target("#planets .bars")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_planet_explorer_table_keeps_planet_names_under_zoom(request, serve, engine):
+    """At 150% phone zoom (274px wide), every planet row still shows its name cleanly
+    above its values with no horizontal overflow."""
+    eng = request.getfixturevalue(engine)
+    page = open_page(
+        eng,
+        serve(named_source("data-explorer")),
+        context=eng.new_context(viewport={"width": 274, "height": 538}),
+    )
+    page.locator("#planets .table").scroll_into_view_if_needed()
+    measured = page.evaluate(
+        """() => {
+          const table = document.querySelector('#planets .table');
+          const rows = [...table.querySelectorAll('.row:not(.names)')].slice(0, 5).map(row => {
+            const name = row.querySelector('.c-name').getBoundingClientRect();
+            const others = [...row.children]
+              .filter(el => !el.classList.contains('c-name') && getComputedStyle(el).display !== 'none')
+              .map(el => el.getBoundingClientRect());
+            const overlaps = others.some(
+              o => name.left < o.right && o.left < name.right && name.top < o.bottom && o.top < name.bottom,
+            );
+            return { width: Math.round(name.width), overlaps };
+          });
+          return { overflow: table.scrollWidth - table.clientWidth, rows };
+        }"""
+    )
+    assert measured["overflow"] <= 0, measured
+    assert len(measured["rows"]) == 5
+    assert all(
+        row["width"] >= 100 and not row["overlaps"] for row in measured["rows"]
+    ), measured
+
+
 def reset_drawn(playground):
     """Press a playground's Reset and return once the first frame after the press has
     begun, by which Leaf draws a reset (`lf-playground.ts`, `nextRender`)."""
@@ -1349,7 +1443,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
         if event.get("widget") == "release-query-playground"
     )
     assert action["detail"] == {
-        "instruction": " ".join(instruction.text_content().split()),
+        "says": {"summary": " ".join(instruction.text_content().split())},
         "changed": ["filters"],
         "values": {
             "filters": json.dumps(
@@ -1402,8 +1496,8 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
           <lf-draft id="child-draft"><pre>A draft the candidate restyles too.</pre></lf-draft>
         </template>
       </lf-sample>
-    <lf-playground-output id="tone-instruction">Use the
-      <output for="tone"></output> tone.</lf-playground-output>
+    <output name="summary" id="tone-instruction">Use the
+      <output for="tone"></output> tone.</output>
   </lf-playground>
 </lf-group>
 """,
@@ -1493,9 +1587,9 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
 ):
     """A candidate can draw only on what the user is located at in the preview, such as a
     focus treatment inside a sample child, so clicking a choice, a toggle, a preset or
-    Reset, or dragging a slider, changes the candidate without taking the user out of
-    the preview. A text control takes focus to be typed in, and from anywhere else a
-    click takes the user to the control, where the next key acts."""
+    Reset changes the candidate without taking the user out of the preview. A slider or a
+    text control takes focus, and from anywhere else a click takes the user to the
+    control, where the next key acts."""
     source = leaf_page(
         "focus playground",
         """
@@ -1504,9 +1598,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
   <h2 id="ring-ask-h">Which ring?</h2>
   <lf-playground id="ring-playground" controls="top">
     <form>
-    <lf-playground-preset id="preset-wide" label="Wide">
-      <lf-playground-setting for="width" value="4"></lf-playground-setting>
-    </lf-playground-preset>
+    <button id="preset-wide" commandfor="ring-playground" command="--set" value="width=4">Wide</button>
 
       <fieldset id="ring"><legend>Ring</legend>
         <label id="ring-thin"><input type="radio" name="ring" value="thin" checked> Thin</label>
@@ -1523,8 +1615,8 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
           <button id="child-button" type="button">The current location</button>
         </template>
       </lf-sample>
-    <lf-playground-output>Use the
-      <output for="ring"></output> ring.</lf-playground-output>
+    <output name="summary">Use the
+      <output for="ring"></output> ring.</output>
   </lf-playground>
 </lf-group>
 """,
@@ -1549,38 +1641,8 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     page.get_by_role("button", name="Wide", exact=True).click()
     assert values()["width"] == 4
     assert child_button.evaluate(focused), "preset"
-    # A range takes native focus to be dragged, and the sample's location comes back
-    # through its port after the press, so the user is back once that answer lands.
-    child = page.locator("#ring-sample iframe").element_handle().content_frame()
-    back_in_sample = (
-        "() => document.querySelector('#child-button').matches(':focus')"
-        " && document.hasFocus()"
-    )
-    slider = playground.get_by_role("slider", name="Width").bounding_box()
-    page.mouse.click(slider["x"] + 2, slider["y"] + slider["height"] / 2)
-    assert values()["width"] == 1
-    child.wait_for_function(back_in_sample)
-    page.mouse.move(slider["x"] + 2, slider["y"] + slider["height"] / 2)
-    page.mouse.down()
-    page.mouse.move(
-        slider["x"] + slider["width"] - 2,
-        slider["y"] + slider["height"] / 2,
-        steps=4,
-    )
-    page.mouse.up()
-    assert values()["width"] == 4
-    child.wait_for_function(back_in_sample)
-    # Hold the child command until focus has moved to the parent's text field.
-    render_widgets.hold_restore(page)
-    page.mouse.click(slider["x"] + 2, slider["y"] + slider["height"] / 2)
-    render_widgets.holds_restore.wait(page)
-    note = page.get_by_role("textbox", name="Note")
-    note.focus()
-    expect(note).to_be_focused()
-    render_widgets.release_restore(page)
-    render_widgets.restore_reply.wait(page)
-    assert render_widgets.restore_reply(page) == {"result": False}
-    expect(note).to_be_focused()
+    # A change of the user's own ends the preset's Undo, and the button resets again.
+    playground.get_by_role("slider", name="Width").fill("1")
     child_button.focus()
     playground.locator("form button[type=reset]").click()
     assert values()["ring"] == "thin"

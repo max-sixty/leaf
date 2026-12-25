@@ -5,11 +5,11 @@
  * it. Every copy Leaf offers is this one control, so a code block and the floating
  * panel's About rows look and answer alike.
  * A control wired onto a button an Effect UI view drew keeps that press's face.
- * A failed copy remains an error after the control's transient face changes again. */
+ * A failed copy loses nothing and the press can be made again, so its words pass as a
+ * notice rather than standing as an error. */
 import { actionIcon, setIcon } from "../lib/icon-paths.js";
 import { keeps } from "../lib/keeps.js";
 import { Notifications } from "./notifications.js";
-import { Errors } from "./errors.js";
 import { getService } from "../base/document-context.js";
 import { focused, focusDestination } from "../dom/focus.js";
 import { MESSAGE_BODY } from "../base/ui-marks.js";
@@ -160,8 +160,7 @@ function wireCopy(
     const copied = await writeClipboard(value, button);
     if (!active) return;
     showFeedback(copied, action, copied ? success : error);
-    if (copied) getService(Notifications).notice(success);
-    else getService(Errors).raiseError(error);
+    getService(Notifications).notice(copied ? success : error);
     onOutcome?.(copied ? "copied" : "error");
     button.dispatchEvent(
       copied

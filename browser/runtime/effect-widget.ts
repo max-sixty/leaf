@@ -34,6 +34,7 @@ import {
 import { contents, strictRef } from "./lib/effect-helpers.js";
 import type { WidgetField } from "./records/comment-field.js";
 import type { ThreadCards } from "./threads.js";
+import { describeFailure } from "./lib/exception.js";
 import { reportFailure } from "./lib/failure.js";
 import { inlineText, type Inline } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
@@ -77,7 +78,7 @@ export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
 export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
-export { PageSearch } from "./annotations/composing/select-mode.js";
+export { PageSearch } from "./annotations/composing/page-search.js";
 export type { PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/clock.js";
 export { Kept } from "./state/tab-store.js";
@@ -759,6 +760,33 @@ type WidgetRequirements =
   | Component.Requirements<typeof ThreadCards>
   | AuthoredRequirements;
 
+// The options in which a widget's module names things for Leaf. One that throws says
+// nothing, so the mistake costs the name and not the comment box, thread or list that
+// asked for it, and the agent is told once the drawing that asks is done.
+const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
+  const guarded: Record<string, unknown> = { ...options };
+  for (const name of [
+    "word",
+    "says",
+    "datumLabel",
+    "standIn",
+    "answerWords",
+  ] as const) {
+    const says = options[name] as ((...given: unknown[]) => unknown) | undefined;
+    if (!says) continue;
+    guarded[name] = (...given: unknown[]) => {
+      try {
+        return says(...given);
+      } catch (error) {
+        const failed = `leaf: <${tag}>'s ${name} failed: ${describeFailure(error)}`;
+        queueMicrotask(() => reportError(new Error(failed, { cause: error })));
+        return name === "answerWords" ? "" : undefined;
+      }
+    };
+  }
+  return guarded;
+};
+
 /** Define a Leaf widget component for `tag`: registers `options` (`answerWords`,
  *  `answered`, `kept`, `select`, `word`, `says`, `datumLabel`, `standIn`;
  *  state/widget-output.js,
@@ -767,7 +795,7 @@ type WidgetRequirements =
 export function defineWidget<
   C extends Component.Mountable.Members<any, any, WidgetRequirements>,
 >(tag: string, component: C, options: WidgetOptions = {}): C {
-  registerWidgetMeta(tag, options);
+  registerWidgetMeta(tag, saying(tag, options));
   if (Object.keys(registry).length > 0 && !Object.hasOwn(registry, tag)) {
     const error = new Error(
       `leaf: defineWidget("${tag}") called for a tag absent from registry.json`,

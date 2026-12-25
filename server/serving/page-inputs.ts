@@ -2,15 +2,15 @@
  * Page inputs, file-stamp readings, and scoped filesystem change feed.
  *
  * Declares every path inside and outside a page directory that moves its
- * reading token (`isPageInput`, `unleasedPageReading`, `pageReading`,
+ * reading token (`isPageInput`, `unleasedPageReadingMeta`, `pageReading`,
  * `sourceReading`), joins file stamps with presence fingerprints
  * (`joinReading`), and provides one shared scoped watcher (`openWatchFeed`)
  * that arms `FileSystem.watch` before the caller's first read, filters out
- * `UNWATCHED` noise, coalesces wakes via `Queue.sliding(1)`, and falls back to
- * a 1s poll only when native watching fails or hears nothing.
+ * `UNWATCHED` noise, coalesces wakes via `Queue.sliding(1)`, and re-reads
+ * file stamps every 2 s to recover from dropped OS events, refused watches,
+ * and replaced folders.
  */
 import {
-  Cause,
   Deferred,
   Duration,
   Effect,
@@ -31,7 +31,6 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { randomHex } from "../platform/util";
 import { boundPaths, observedFile } from "../source/file-bindings";
 import {
   DATA_DIR,
@@ -49,7 +48,6 @@ import {
   isAbsentError,
   isWithinDir,
   recordName,
-  statIfExists,
   walkDirectoryFiles,
 } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
@@ -69,22 +67,8 @@ const TREES_SET: ReadonlySet<string> = new Set(TREES);
 
 const SESSION_FILES: ReadonlySet<string> = new Set([WAITER_LOCK]);
 
-/** Fallback poll interval used ONLY when native `FileSystem.watch` fails or is silent. */
-export const WATCH_FALLBACK_INTERVAL: Duration.Duration = Duration.seconds(1);
-
-/**
- * Brief settle after adding or dropping `FileSystem.watch` entries: on macOS,
- * Bun's `node:fs.watch` returns before `fseventsd` finishes registering the
- * stream over Mach IPC, dropping writes that land in the first few ms.
- */
-const WATCH_ARM_SETTLE: Duration.Duration = Duration.millis(15);
-
-/**
- * How long a change waits before it is told. On Linux, Bun reports nothing for a write
- * within 2 ms of the last one it reported to the same file (oven-sh/bun#45954), so a
- * reading taken at once can miss the last write of a burst for good.
- */
-const WATCH_BURST_SETTLE: Duration.Duration = Duration.millis(5);
+/** Periodic stamp re-read and failed-watch retry interval. */
+export const WATCH_FALLBACK_INTERVAL: Duration.Duration = Duration.seconds(2);
 
 /**
  * Whether an absolute path under (or enclosing) `pageDir` is a relevant page
@@ -137,8 +121,8 @@ interface WatchFeedSpec {
 
 export interface WatchFeedOptions extends WatchFeedSpec {
   /**
-   * Optional separate callback fired on `drafts@*.json` changes using the same
-   * OS directory watch without waking the main page feed queue.
+   * Optional separate callback fired on `drafts@*.json` watch events and on
+   * each periodic 2 s look without waking the main page feed queue.
    */
   readonly onDrafts?: Effect.Effect<void> | undefined;
 }
@@ -196,51 +180,16 @@ const pageWatchRoots = Effect.fnUntraced(function* (
 });
 
 /**
- * What the file system says is at `dir`. The time it was made is part of it because a
- * folder made after another is removed is often given the same inode.
- */
-const folderIdentity = (
-  dir: string,
-): Effect.Effect<string | null, never, FileSystem.FileSystem> =>
-  statIfExists(dir).pipe(
-    Effect.map((info) =>
-      info === undefined
-        ? null
-        : [
-            info.dev,
-            Option.getOrUndefined(info.ino),
-            Option.getOrUndefined(info.birthtime)?.getTime(),
-          ].join(":"),
-    ),
-    Effect.orElseSucceed(() => null),
-  );
-
-/**
- * Whether this process has heard an event since one of its feeds last added or
- * dropped a directory. Bun reports no error when macOS refuses a watch (which
- * happens once the user's programs hold 1,024 between them). Whenever a directory is
- * added or dropped, Bun registers every watched directory in the process again, so a
- * refusal can silence them all.
- */
-let heard = false;
-
-/**
  * Open a scoped filesystem change feed backed by non-recursive `FileSystem.watch`
  * and a bounded coalescing `Queue.sliding<void>(1)`.
  *
  * Every initial directory (and every directory added later via `sync`) awaits
  * `FileSystem.watch`'s `onReady` registration before returning, so callers that
  * open or sync before reading never miss writes landing during the read pass.
- * A watch stays on the folder it was set on when another takes its path, so an event
- * naming a folder, or the page folder in its parent, sets the watches again wherever
- * the folder has changed. So does one naming a path that is gone, since a folder made
- * there at once can go untold (`WATCH_BURST_SETTLE`).
  * When native watching fails (missing directory, `EMFILE`, or unsupported FS),
- * that entry falls back to `WATCH_FALLBACK_INTERVAL` (1s) and retries native
- * watching rather than spinning or polling unconditionally.
- *
- * Until the process has `heard` something, a feed looks every second, and writes a
- * staged file for a working watch to hear.
+ * that entry retries on `WATCH_FALLBACK_INTERVAL` (2 s). A periodic 2 s file-stamp
+ * re-read recovers from dropped OS events, refused/silent watches, and replaced
+ * folders.
  */
 export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   options: WatchFeedOptions = {},
@@ -251,17 +200,70 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   const onDrafts = options.onDrafts;
 
   const queue = yield* Queue.sliding<void>(1);
-  const folders = yield* Queue.sliding<void>(1);
-  const entries = new Map<
-    string,
-    { readonly scope: Scope.Closeable; readonly folder: string | null }
-  >();
-  const reconcileLock = yield* Semaphore.make(1);
+  const entries = new Map<string, Scope.Closeable>();
+  const syncLock = yield* Semaphore.make(1);
   let trackedSpec: {
     readonly pageDirs: ReadonlyArray<string>;
     readonly extraDirs: ReadonlyArray<string>;
     readonly files: ReadonlyArray<string>;
   } = { pageDirs: [], extraDirs: [], files: [] };
+  let lastStamps: string | null = null;
+  const prefixCache = new Map<
+    string,
+    {
+      readonly dirStamp: string | null;
+      readonly stamps: ReadonlyArray<readonly [string, string | null]>;
+    }
+  >();
+
+  const prefixStamps = (
+    prefix: string,
+  ): Effect.Effect<ReadonlyArray<readonly [string, string | null]>> =>
+    Effect.gen(function* () {
+      const dir = pathService.dirname(prefix);
+      const dirStamp = yield* fileStamp(dir);
+      const cached = prefixCache.get(prefix);
+      if (cached !== undefined && cached.dirStamp === dirStamp) {
+        return cached.stamps;
+      }
+      const base = pathService.basename(prefix);
+      const names = yield* fs
+        .readDirectory(dir)
+        .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)));
+      const matched = names
+        .filter((name) => name.startsWith(base) && !STAGED_NAME_RE.test(name))
+        .sort();
+      const stamps: Array<readonly [string, string | null]> = [];
+      for (const name of matched) {
+        stamps.push([name, yield* fileStamp(pathService.join(dir, name))]);
+      }
+      prefixCache.set(prefix, { dirStamp, stamps });
+      return stamps;
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.orElseSucceed(() => [] as const),
+    );
+
+  const feedStamps = Effect.gen(function* () {
+    const stamps: Array<readonly [string, unknown]> = [];
+    for (const pageDir of trackedSpec.pageDirs) {
+      stamps.push([pageDir, yield* pageStamps(pageDir)]);
+    }
+    // A folder's own stamp moves with each record Leaf puts in it, which it renames
+    // into place, so a look costs the same however many files it holds.
+    for (const dir of trackedSpec.extraDirs) {
+      stamps.push([dir, yield* fileStamp(dir)]);
+    }
+    for (const file of trackedSpec.files) {
+      const exact = yield* fileStamp(file);
+      stamps.push([file, exact ?? (yield* prefixStamps(file))]);
+    }
+    return hashStamps(stamps);
+  }).pipe(
+    Effect.provideService(FileSystem.FileSystem, fs),
+    Effect.provideService(Path.Path, pathService),
+    Effect.orElseSucceed(() => null),
+  );
 
   const startEntry = (
     pageDir: string | null,
@@ -281,10 +283,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
       const accepts = (changedPath: string): boolean => {
         if (filesOnly) {
           const changed = resolveChanged(changedPath);
-          return (
-            trackedSpec.files.some((file) => changed.startsWith(file)) ||
-            trackedSpec.pageDirs.includes(changed)
-          );
+          return trackedSpec.files.some((file) => changed.startsWith(file));
         }
         if (pageDir === null) {
           return !STAGED_NAME_RE.test(pathService.basename(changedPath));
@@ -292,82 +291,31 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
         return isPageInput(pageDir, resolveChanged(changedPath), pathService);
       };
 
-      const watcherLoop = Effect.gen(function* () {
-        let wasPresent = false;
-        let wasAbsent = false;
-        while (true) {
-          const onWatchReady = () => {
-            markReady();
-            wasPresent = true;
-            if (wasAbsent) {
-              wasAbsent = false;
-              Queue.offerUnsafe(folders, undefined);
-            }
-          };
-
-          const runExit = yield* fs.watch(watchDir, { onReady: onWatchReady }).pipe(
-            Stream.runForEach((ev) =>
-              Effect.gen(function* () {
-                heard = true;
-                if (pageDir !== null && onDrafts !== undefined) {
-                  const changed = resolveChanged(ev.path);
-                  if (isDraftsInput(pageDir, changed, pathService)) {
-                    yield* onDrafts;
-                    return;
-                  }
-                }
-                if (!accepts(ev.path)) return;
-                if (pageDir !== null || filesOnly) {
-                  const info = yield* statIfExists(resolveChanged(ev.path)).pipe(
-                    Effect.provideService(FileSystem.FileSystem, fs),
-                    Effect.orElseSucceed(() => undefined),
-                  );
-                  if (info === undefined || info.type === "Directory") {
-                    yield* Queue.offer(folders, undefined);
-                    return;
-                  }
-                }
-                yield* Queue.offer(queue, undefined).pipe(
-                  Effect.delay(WATCH_BURST_SETTLE),
-                  Effect.forkIn(parentScope),
-                );
-              }),
-            ),
-            Effect.provideService(FileSystem.FileSystem, fs),
-            Effect.exit,
-          );
-
-          markReady();
-          const errOpt = Exit.isFailure(runExit)
-            ? Cause.findErrorOption(runExit.cause)
-            : Option.none();
-          const absentFailure = Option.isSome(errOpt) && isAbsentError(errOpt.value);
-          if (absentFailure) {
-            if (wasPresent) {
-              wasPresent = false;
-              yield* Queue.offer(queue, undefined).pipe(Effect.asVoid);
-            }
-            wasAbsent = true;
-            yield* Effect.sleep(WATCH_FALLBACK_INTERVAL);
-            continue;
+      const watcher = yield* fs.watch(watchDir, { onReady: markReady }).pipe(
+        Stream.runForEach((ev) => {
+          if (
+            pageDir !== null &&
+            onDrafts !== undefined &&
+            isDraftsInput(pageDir, resolveChanged(ev.path), pathService)
+          ) {
+            return onDrafts;
           }
-
-          yield* Effect.sleep(WATCH_FALLBACK_INTERVAL);
-          yield* Queue.offer(queue, undefined).pipe(Effect.asVoid);
-        }
-      });
-
-      const watcher = yield* Effect.forkIn(watcherLoop, entryScope);
+          return accepts(ev.path) ? Queue.offer(queue, undefined) : Effect.void;
+        }),
+        Effect.exit,
+        Effect.andThen(Effect.sync(markReady)),
+        Effect.andThen(Effect.sleep(WATCH_FALLBACK_INTERVAL)),
+        Effect.forever,
+        Effect.forkIn(entryScope),
+      );
       yield* Effect.raceFirst(Deferred.await(ready), Fiber.await(watcher));
       return entryScope;
     });
 
-  const reconcileOnce = Effect.gen(function* () {
+  const syncWatches = Effect.gen(function* () {
     const desired = new Map<string, readonly [string | null, string]>();
     for (const pageDir of trackedSpec.pageDirs) {
       if (pageDir.length === 0) continue;
-      const parent = pathService.dirname(pageDir);
-      desired.set(`files:${parent}`, [null, parent]);
       for (const root of yield* pageWatchRoots(pageDir)) {
         desired.set(`page:${pageDir}\0${root}`, [pageDir, root]);
       }
@@ -380,84 +328,66 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
       desired.set(`files:${dir}`, [null, dir]);
     }
 
-    let dropped = false;
-    for (const [key, entry] of [...entries]) {
-      const wanted = desired.get(key);
-      if (wanted === undefined || (yield* folderIdentity(wanted[1])) !== entry.folder) {
+    for (const [key, entryScope] of [...entries]) {
+      if (!desired.has(key)) {
         entries.delete(key);
-        yield* Scope.close(entry.scope, Exit.void);
-        dropped = true;
+        yield* Scope.close(entryScope, Exit.void);
       }
     }
 
     const toAdd = [...desired].filter(([key]) => !entries.has(key));
-    if (toAdd.length === 0 && !dropped) return false;
     yield* Effect.forEach(
       toAdd,
       ([key, [pageDir, watchDir]]) =>
-        Effect.gen(function* () {
-          const folder = yield* folderIdentity(watchDir);
-          const scope = yield* startEntry(pageDir, watchDir, key.startsWith("files:"));
-          entries.set(key, { scope, folder });
-        }),
+        startEntry(pageDir, watchDir, key.startsWith("files:")).pipe(
+          Effect.tap((entryScope) =>
+            Effect.sync(() => {
+              entries.set(key, entryScope);
+            }),
+          ),
+        ),
       { concurrency: "unbounded", discard: true },
     );
-    heard = false;
-    yield* Effect.sleep(WATCH_ARM_SETTLE);
-    return true;
   }).pipe(
+    syncLock.withPermits(1),
     Effect.provideService(FileSystem.FileSystem, fs),
     Effect.provideService(Path.Path, pathService),
   );
 
-  /** Look again after changing any watch, since a folder can change before watches settle. */
-  const reconcile = reconcileLock.withPermits(1)(
-    Effect.repeat(reconcileOnce, { while: (changed) => changed }).pipe(Effect.asVoid),
-  );
-
-  const sync: WatchFeed["sync"] = (spec) => {
-    trackedSpec = {
-      pageDirs: [...(spec.pageDirs ?? [])],
-      extraDirs: [...(spec.extraDirs ?? [])],
-      files: [...(spec.files ?? [])],
-    };
-    return reconcile;
-  };
+  const sync: WatchFeed["sync"] = (spec) =>
+    Effect.gen(function* () {
+      trackedSpec = {
+        pageDirs: [...(spec.pageDirs ?? [])],
+        extraDirs: [...(spec.extraDirs ?? [])],
+        files: [...(spec.files ?? [])],
+      };
+      prefixCache.clear();
+      yield* syncWatches;
+      lastStamps = yield* feedStamps;
+    });
 
   yield* sync(options);
 
-  yield* Queue.take(folders).pipe(
-    Effect.andThen(Effect.sleep(WATCH_BURST_SETTLE)),
-    Effect.andThen(reconcile),
-    Effect.andThen(Queue.offer(queue, undefined)),
-    Effect.forever,
-    Effect.forkIn(parentScope),
-  );
+  const reset: WatchFeed["reset"] = Queue.clear(queue).pipe(Effect.asVoid);
 
-  const lookUnlessHeard = Effect.gen(function* () {
-    const watched = trackedSpec.pageDirs[0] ?? trackedSpec.extraDirs[0];
-    if (heard || watched === undefined) return;
-    const staged = pathService.join(watched, `.leaf-${randomHex(8)}`);
-    yield* fs
-      .writeFileString(staged, "")
-      .pipe(Effect.andThen(fs.remove(staged)), Effect.ignore);
+  const look = Effect.gen(function* () {
+    if (onDrafts !== undefined) yield* onDrafts;
+    const stamps = yield* feedStamps;
+    if (stamps === lastStamps) return;
+    lastStamps = stamps;
     yield* Queue.offer(queue, undefined);
   });
   yield* Effect.sleep(WATCH_FALLBACK_INTERVAL).pipe(
-    Effect.andThen(lookUnlessHeard),
+    Effect.andThen(look),
     Effect.forever,
     Effect.forkIn(parentScope),
   );
 
-  const reset: Effect.Effect<void> = Queue.clear(queue).pipe(Effect.asVoid);
-
   const awaitChange: WatchFeed["awaitChange"] = (timeout) =>
-    timeout === undefined
+    (timeout === undefined
       ? Queue.take(queue).pipe(Effect.as(true))
-      : Queue.take(queue).pipe(
-          Effect.timeoutOption(timeout),
-          Effect.map(Option.isSome),
-        );
+      : Queue.take(queue).pipe(Effect.timeoutOption(timeout), Effect.map(Option.isSome))
+    ).pipe(Effect.tap((woke) => (woke ? syncWatches : Effect.void)));
 
   return {
     sync,

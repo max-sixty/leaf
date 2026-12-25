@@ -292,6 +292,11 @@ export function actionPress<Msg, R = never>(
     name: name ?? (symbol ? drawn.elementAttrs["aria-label"] : undefined),
   });
 }
+/** The panel a selected tab at or around `node` shows. */
+export const selectedPanel = (node: Element | null | undefined) =>
+  node?.closest('[role="tab"][aria-selected="true"]')?.ariaControlsElements?.[0] ??
+  null;
+
 type SelectableRole = "button" | "tab";
 
 // A selectable offer's marks as attributes, for a span a view builds itself, such as an

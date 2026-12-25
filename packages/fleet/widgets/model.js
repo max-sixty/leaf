@@ -983,7 +983,7 @@ export function priorityCounters(
     counters.push({
       kind: running ? "questions-running" : "questions",
       text: String(count),
-      title: running ? `${questions}, agent working` : questions,
+      title: running ? `${questions} · Working` : questions,
     });
   }
   return counters;

@@ -92,12 +92,12 @@ test("thread rows name action owed and unread answers", async ({
     ).toContainText("Your turn");
   });
 
-  await test.step("an answer follows the opening words", async () => {
+  await test.step("an answer leaves the thread its name", async () => {
     const label = (await threadRow(page, plain)).locator(".lf-fp-label");
     appendAgentReply(served, plain, "The terrace room.", { responds: plain });
     await told(page);
     await rendered(page);
-    await expect(label).toHaveText(`${opening} · The terrace room.`);
+    await expect(label).toHaveText(opening);
   });
 });
 

@@ -14,7 +14,7 @@ delivery:
       threads:
         - id: event-2
           title: >-
-            Which rollout? · Rollout consideration 1.
+            Which rollout?
           anchor: null
           resolved: null
           elided:

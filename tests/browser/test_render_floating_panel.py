@@ -1179,6 +1179,9 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
         seats = seats or now
         assert all(seats.values()), seats
         assert now == seats
+    notice = page.locator(".lf-fp-head .lf-thread-news")
+    notice.click()
+    expect(notice).to_have_count(0)
 
     # A revision that drops the passage detaches the thread: Show on page has nowhere
     # to go and leaves the head (rare path, no empty seat held).
@@ -1213,7 +1216,6 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     words = page.locator(".lf-fp-field .lf-compose-placeholder-words")
     expect(words).to_have_text("Reply…")
     agent({"kind": "resolve", "thread": root})
-    notice = page.locator(".lf-fp-head .lf-thread-news")
     expect_preview_words(notice, "Resolved")
     expect(page.locator(".lf-fp-head .lf-resolve")).to_be_visible()
     expect(words).to_have_text("Reply…")
@@ -2270,7 +2272,11 @@ def test_a_thread_s_row_and_its_passage_light_each_other(browser, serve):
     page = floating(browser, url)
     rows = threads_rows(page)
     expect(rows.locator(".lf-fp-label")).to_have_text(
-        ["Kickoff length", "Who signs off?", "Is lunch provided?"]
+        [
+            "Kickoff length · “one more topic”",
+            "Who signs off?",
+            "Is lunch provided? · “schedule leaves”",
+        ]
     )
     kickoff = rows.filter(has_text="Kickoff length")
     lunch = rows.filter(has_text="Is lunch provided?")
@@ -2363,7 +2369,9 @@ def test_threads_search_finds_a_thread_by_the_words_it_quotes(browser, serve):
     assert find.bounding_box() == stood
     expect(field(page)).to_be_hidden()
     page.locator("input.lf-fp-search").fill("schedule leaves")
-    expect(rows.locator(".lf-fp-label")).to_have_text(["Is lunch provided?"])
+    expect(rows.locator(".lf-fp-label")).to_have_text(
+        ["Is lunch provided? · “schedule leaves”"]
+    )
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     expect(field(page)).to_have_js_property("value", "Keep my page comment")
@@ -2485,7 +2493,9 @@ def test_keys_in_threads_act_on_threads(browser, serve):
     page.keyboard.press("/")
     expect(search).to_be_focused()
     page.keyboard.type("schedule leaves")
-    expect(rows.locator(".lf-fp-label")).to_have_text(["Is lunch provided?"])
+    expect(rows.locator(".lf-fp-label")).to_have_text(
+        ["Is lunch provided? · “schedule leaves”"]
+    )
     expect(rows.first).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Enter")
     expect(page.locator(".lf-margin-preview")).to_contain_text("Is lunch provided?")
@@ -3156,7 +3166,7 @@ def test_a_page_s_own_conversation_reader_takes_the_panel_s_threads(browser, ser
     open_threads(page)
     inventory = page.locator(panel_view("threads"))
     inventory.locator(".lf-fp-thread", has_text="Keep it concise.").click()
-    expect(workspace.get_by_text("One paragraph.")).to_be_visible()
+    expect(workspace.get_by_text("One paragraph.", exact=True)).to_be_visible()
     expect(page.locator(panel_view("thread"))).to_have_count(0)
     expect(inventory).to_have_count(0)
 

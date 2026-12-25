@@ -315,12 +315,14 @@ def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve
     page = open_page(browser, url)
     # The row says the age at its end.
     row = panel_control(page, "command:history.undo")
-    expect(row.locator(".lf-fp-label")).to_have_text("Undo: resolved “Rollout safety”")
+    expect(row.locator(".lf-fp-label")).to_have_text(
+        "Undo: resolved “Comment 0. Long enough to wrap. Long enough to…”"
+    )
     expect(row.locator(".lf-fp-value")).to_have_text("21d ago")
     with sending(page, "the withdrawal"):
         row.click()
     expect(page.locator(".lf-live")).to_have_text(
-        "Undone: resolved “Rollout safety” 21d ago"
+        "Undone: resolved “Comment 0. Long enough to wrap. Long enough to…” 21d ago"
     )
 
     append_command(
@@ -408,7 +410,9 @@ def test_undo_takes_an_old_resolve_out_of_view_then_opens_its_thread(
         with sending(page, "the withdrawal"):
             panel_control(page, "command:history.undo").click()
     assert _undos(serve.page_dir) == [resolve]
-    expect(page.locator(".lf-live")).to_have_text("Undone: resolved “Feeder” 21d ago")
+    expect(page.locator(".lf-live")).to_have_text(
+        "Undone: resolved “About this bit. · “Paragraph 55.”” 21d ago"
+    )
     # Open again, the thread opens in its card beside its passage, as a route to it
     # opens it.
     card = page.locator(f'.lf-margin-thread .lf-page-thread[data-lf-thread="{thread}"]')

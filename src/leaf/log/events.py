@@ -6,7 +6,6 @@ from collections import OrderedDict
 from collections.abc import Iterator
 from functools import lru_cache
 from heapq import heappop, heappush
-from itertools import islice
 from math import inf
 from operator import itemgetter
 from typing import NamedTuple
@@ -287,24 +286,23 @@ NAME_CHARS = 120
 
 def thread_name(thread: dict) -> str | None:
     """What every surface calls `thread`: its opening words, less a command they lead
-    with, and then what they are about, the passage they stand on or, on none, the next
-    message. So a short opening, a drawing or a reaction is told apart by what follows
-    it, and a long one fills the name alone. None where nothing says anything. The
-    browser names a thread its server hasn't read yet by its opening words alone
-    (`records/thread/messages.js`, `threadName`)."""
+    with, and then what they are about, the passage or element they stand on. So a short
+    opening, a drawing or a reaction is told apart by what it is on, and a long one fills
+    the name alone. No reply changes the name, which would redraw it over a thread the
+    user is reading and say news Leaf holds back for them. None where nothing says
+    anything. The browser names a thread its server hasn't read yet by its opening words
+    alone (`records/thread/messages.js`, `threadName`)."""
     spoken = (
         message_words(message.get("text", ""), message["author"] == "agent")
         or message.get("emoji")
         or ("Drawing" if "drawing" in message else "")
         for message in conversation_turns(thread)
     )
-    said = list(islice(filter(None, spoken), 2))
+    opening = re.sub(r"^/[\w:-]+ ", "", next(filter(None, spoken), ""))
     element = thread["root"].get("facts", {}).get("element", {})
     quote = (thread["root"].get("anchor") or {}).get("quote")
     about = f"“{quote}”" if quote else element.get("name") or element.get("says")
-    opening = [re.sub(r"^/[\w:-]+ ", "", words) for words in said[:1]]
-    parts = [*opening, *([about] if about else said[1:])]
-    return fitted(" · ".join(parts), NAME_CHARS) or None
+    return fitted(" · ".join(filter(None, (opening, about))), NAME_CHARS) or None
 
 
 def build_threads(

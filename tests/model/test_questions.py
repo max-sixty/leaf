@@ -825,7 +825,7 @@ def test_a_page_listing_names_the_rows_questions_holds():
             {
                 "id": "message:r1",
                 "kind": "message",
-                "title": "Why poll? · Use 5 s or 30 s? fewer reads fresher",
+                "title": "Why poll?",
                 "target": None,
                 "thread": "t",
             },
@@ -833,7 +833,7 @@ def test_a_page_listing_names_the_rows_questions_holds():
         [
             {
                 "id": "t",
-                "title": "Why poll? · Use 5 s or 30 s? fewer reads fresher",
+                "title": "Why poll?",
                 "last_unread": "r1",
             }
         ],

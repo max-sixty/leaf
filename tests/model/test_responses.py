@@ -141,12 +141,12 @@ def test_a_thread_goes_by_its_opening_words_and_what_they_are_about(page_dir):
     thread_model.post_reply(
         page_dir, {"responds": asked}, "The hall is free on the ninth.", done=True
     )
-    assert names()[asked] == "why? · The hall is free on the ninth."
+    assert names()[asked] == "why?"
     append_command(
         page_dir,
         {"kind": "edit", "author": "user", "message": asked, "text": "why the ninth?"},
     )
-    assert names()[asked].startswith("why the ninth? · ")
+    assert names()[asked] == "why the ninth?"
 
     opened = leaf("thread", "create", page_dir, "--text", "Shall I book **the hall**?")
     assert opened.exit_code == 0, opened.output
@@ -509,7 +509,7 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
     assert markup in records[0]["text"]
     assert records[0]["anchor"]["element"] == "plan"
     threads = active_threads(page_dir, events_model.read_events(page_dir))
-    assert threads[asked["id"]]["title"].startswith("Which option? · Choose")
+    assert threads[asked["id"]]["title"] == "Which option?"
     selected = append_command(
         page_dir,
         {

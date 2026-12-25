@@ -231,8 +231,7 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
     assert (record["message"], record["next_actor"]) == (again[0]["id"], "user")
     # The next fork reads it in Questions in the words it is asked in now.
     assert (
-        "- a reply to the agent's message in \"Reloading the plugin: which would you like? · "
-        'Reloading the plugin in the other session: which would you like?": Reloading the '
+        '- a reply to the agent\'s message in "Reloading the plugin: which would you like?": Reloading the '
         "plugin in the other session: which would you like?" in asked()["prompt"]
     )
     context = hook(capsys, "PostToolBatch")
@@ -468,7 +467,7 @@ def test_a_choice_the_user_answered_with_a_question_stays_asked(claimed, capsys)
     assert "Questions, what the page lists as waiting on the user:\n(none)" in prompt
     assert (
         "ask none of these again:\n- decision in the agent's message in \"LRU or "
-        f'TTL: which would you like? {CACHES} · How stale can a result get?": LRU or '
+        f'TTL: which would you like? {CACHES}": LRU or '
         "TTL: which would" in prompt
     )
     answer = reply(

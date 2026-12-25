@@ -42,11 +42,8 @@ JOURNEY = json.loads(Path(__file__).with_name("fork-journey.json").read_text())
 
 PAGE = "/home/you/.local/state/leaf/pages/importer-review"
 THREAD = "9d3c8e8c"
-# What the thread goes by, its opening words and then the answer's (`events.thread_name`).
-NAME = (
-    "Why does the importer poll every 2 seconds? · It matches the lease's renewal "
-    "interval, so a worker that dies is…"
-)
+# What the thread goes by (`events.thread_name`).
+NAME = "Why does the importer poll every 2 seconds?"
 
 
 def message(seq: int, identity: str, author: str, text: str, **more) -> dict:

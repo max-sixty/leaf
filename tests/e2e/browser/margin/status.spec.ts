@@ -663,8 +663,6 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
     text: "I'll check the visit windows.",
     task: { title: "Check the visit windows" },
   });
-  // The step has no name of its own, so the answer says what the thread is about.
-  const named = `${opening} · I'll check the visit windows.`;
   await told(page);
 
   const marker = rowFor(page, "bracket").locator(":scope > .lf-margin-marker");
@@ -674,13 +672,13 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
 
   await page.locator("#feed .lf-activity-news").click();
   const feed = page.locator("#feed .lf-activity-row").filter({ hasText: "replied in" });
-  await expect(feed).toContainText(`replied in “${opening} · I'll check`);
+  await expect(feed).toContainText(`replied in “${opening}`);
 
   await openPageMap(page);
   const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
   const row = dialog.locator('.lf-page-map-action[data-lf-map-item^="comment:"]');
   await expect(row.locator(".lf-page-map-action-context")).toHaveText("Still to do");
-  await expect(row.locator(".lf-page-map-action-label-word")).toHaveText(named);
+  await expect(row.locator(".lf-page-map-action-label-word")).toHaveText(opening);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
@@ -688,7 +686,7 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
   await page.keyboard.press("Shift+T");
   await panelSettled(page, true, "threads");
   const listed = page.locator(`.lf-fp-thread[data-lf-key="${rootId}"]`);
-  await expect(listed.locator(".lf-fp-label")).toHaveText(named);
+  await expect(listed.locator(".lf-fp-label")).toHaveText(opening);
   await expect(listed.locator(".lf-row-end")).toContainText("Still to do");
 });
 

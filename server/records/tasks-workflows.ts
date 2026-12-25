@@ -5,7 +5,7 @@
  * Pure TypeScript folds with zero I/O, zero Effect services, zero mutable
  * global `page_memory` caches, and zero in-place mutation of shared readings.
  */
-import { Predicate, type Types } from "effect";
+import { Equal, Predicate, type Types } from "effect";
 import type {
   ServedEventReference,
   ServedOwnTaskSource,
@@ -1281,7 +1281,8 @@ export class WorkReading {
 interface KeptWork {
   readonly revision: number;
   readonly length: number;
-  readonly last: string | undefined;
+  readonly prior: EventRecord | undefined;
+  readonly newest: EventRecord | undefined;
   readonly reading: WorkReading;
 }
 const keptWork = new WeakMap<SourceReading, KeptWork>();
@@ -1298,15 +1299,21 @@ export const pageWork = (
   revision: number,
 ): WorkReading => {
   const { length } = events;
-  const last = events[length - 1]?.id;
+  const prior = length > 1 ? events[length - 2] : undefined;
+  const newest = length > 0 ? events[length - 1] : undefined;
   const kept = keptWork.get(source);
-  if (kept?.revision === revision && kept.length === length && kept.last === last) {
+  if (
+    kept?.revision === revision &&
+    kept.length === length &&
+    kept.prior === prior &&
+    Equal.equals(kept.newest, newest)
+  ) {
     return kept.reading;
   }
   const snapshot = [...events];
   const reading = new WorkReading(snapshot, source.registry, () =>
     pageReading(source, snapshot, revision),
   );
-  keptWork.set(source, { revision, length, last, reading });
+  keptWork.set(source, { revision, length, prior, newest, reading });
   return reading;
 };

@@ -922,7 +922,7 @@ function createAnchorTravel({
             ? opening.threadFocusTarget(id, { part, page: true })
             : (anchor?.part && source && addressedFocus(source, anchor.part)) ||
               (targetElement(placement) ?? targetPlace(placement));
-        return threadLanding(id, target, block);
+        return threadLanding(id, target, block, part);
       },
       {
         intent: mayArrive,

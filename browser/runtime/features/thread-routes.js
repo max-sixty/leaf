@@ -106,7 +106,7 @@ import { GO_TO_OPEN,               } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
-import { threadRunsPast } from "../records/thread/placement.js";
+import { partLanding, threadRunsPast } from "../records/thread/placement.js";
 import { awaitsDrawing } from "../readings/anchor-resolution.js";
 import { elementById } from "../readings/passages.js";
 import { registerDraftHost } from "../records/draft-editors.js";
@@ -236,9 +236,11 @@ export function createThreadRoutes(
     find                ,
     {
       shows,
+      part = null,
       focusIn = (landed) => landed,
       intent,
     }
+
 
 
 
@@ -251,7 +253,7 @@ export function createThreadRoutes(
           at && {
             where: at,
             focus: focusIn(at),
-            scroll: shows ? [{ at, block: "nearest" }] : [],
+            scroll: shows ? [partLanding(at, part)] : [],
           }
         );
       },
@@ -416,6 +418,7 @@ export function createThreadRoutes(
             const reached = yield* whileAttached(
               landOn(() => selected.reader.destination(thread, request), {
                 shows: navigationStep,
+                part,
                 focusIn,
                 intent: arriving,
               }),

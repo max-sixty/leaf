@@ -1,6 +1,7 @@
 /* Which end of the window a thread in the panel opens at, so that it covers none of what
    it is about. The end, and how far the thread may reach toward its subject, stand on the
-   panel (`data-lf-at-top`, `--lf-thread-reach`) until its next opening, and
+   panel (`data-lf-at-top`, `--lf-thread-reach`) until its next opening, or until an
+   on-screen keyboard rises for its reply or goes (panel/box-motion.ts), and
    floating-panel.css gives the thread its place and room from them. */
 import type { AtomRead } from "../base/state-atom.js";
 import {

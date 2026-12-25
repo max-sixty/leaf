@@ -1341,19 +1341,21 @@ def test_a_phone_s_thread_opens_at_the_end_its_subject_isn_t_in(
     request, serve, engine, subtests
 ):
     """On a phone a thread stands at the window's top where its subject is in the lower
-    half and at the foot otherwise, reaching no further than the subject. The page never
-    moves for it, and the thread keeps its end, with the reply in view, through the
-    keyboard, Safari panning the window behind it and the page's scrolling."""
+    half and at the foot otherwise, reaching no further than the subject. The keyboard for
+    its reply halves the window, and the thread then stands by the same rule in what is
+    left. The page never moves for it, and the thread keeps its end, with the reply in
+    view, through typing, Safari panning the window and the page's scrolling."""
     url = serve(LONG_PAGE)
     spots = {
-        "the page's start": ("p0", 0, "foot"),
-        "above the middle": ("p10", 340, "foot"),
-        "below the middle": ("p20", 480, "top"),
-        "the page's end": ("p59", None, "top"),
+        "the page's start": ("p0", 0, "foot", "foot"),
+        "near the top": ("p5", 170, "foot", "foot"),
+        "above the middle": ("p10", 340, "foot", "top"),
+        "below the middle": ("p20", 480, "top", "top"),
+        "the page's end": ("p59", None, "top", "top"),
     }
-    phone_threads(serve.page_dir, *(at for at, _, _ in spots.values()))
+    phone_threads(serve.page_dir, *(at for at, *_ in spots.values()))
     page = on_phone(request, engine, url)
-    for spot, (at, y, end) in spots.items():
+    for spot, (at, y, opens, end) in spots.items():
         with subtests.test(spot):
             top = page.evaluate(PHONE_THREAD, at)["subject"]["top"]
             if y != 0:
@@ -1364,7 +1366,7 @@ def test_a_phone_s_thread_opens_at_the_end_its_subject_isn_t_in(
             before = page.evaluate("Math.round(scrollY)")
             open_on_phone(page, at)
             stands = page.evaluate(PHONE_THREAD, at)
-            assert (stands["end"], stands["scrolled"]) == (end, before), stands
+            assert (stands["end"], stands["scrolled"]) == (opens, before), stands
             assert clear_of(stands), stands
 
             field(page).tap()
@@ -1390,6 +1392,7 @@ def test_a_phone_s_thread_opens_at_the_end_its_subject_isn_t_in(
             rendered(page)
             typing = page.evaluate(PHONE_THREAD, at)
             assert (typing["end"], typing["scrolled"]) == (end, before), typing
+            assert clear_of(typing), typing
             assert typing["card"]["top"] >= 0, typing
             assert typing["field"]["bottom"] <= 844 - 340, typing
             page.evaluate("(by) => scrollBy(0, by)", -300 if y is None else 300)

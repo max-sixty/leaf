@@ -54,6 +54,7 @@ import {
   announceRoom,
   declareCover,
   declareRestClip,
+  visualViewport,
   whenChanges,
 } from "../dom/geometry.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
@@ -720,6 +721,24 @@ export function standBox({ host, card, restBox, field }            , read       
   follow.observe(card);
   addEventListener("resize", announceReach, { signal });
 
+  // An on-screen keyboard leaves about half the window, so the thread the user types in
+  // takes its place again as the keyboard rises, and once more as it goes.
+  let typing = false;
+  let placing = 0;
+  visualViewport.addEventListener(
+    "resize",
+    () => {
+      const typed = typing;
+      typing = host.matches(":focus-within");
+      if ((typing || typed) && !placing)
+        placing = nextRender(() => {
+          placing = 0;
+          placeThread(host, read);
+        });
+    },
+    { signal },
+  );
+
   // The box goes: what it held and what it heard go with it.
   function release() {
     listening.abort();
@@ -737,6 +756,8 @@ export function standBox({ host, card, restBox, field }            , read       
     refitting = 0;
     if (arrival) cancelRender(arrival);
     arrival = 0;
+    if (placing) cancelRender(placing);
+    placing = 0;
     pressed = null;
     // What the box read of its nodes goes with them.
     Atom.batch(() => {

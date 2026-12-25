@@ -202,7 +202,8 @@ for (const [colorScheme, touch] of [
     await drawOver(page, subject);
     await captured();
     const field = page.locator(".lf-response-control");
-    await expect(field).toBeFocused();
+    if (touch) await expect(field).not.toBeFocused();
+    else await expect(field).toBeFocused();
     const first = await drawn(preview);
     expect(first.red, "the page underneath the strokes").toBeGreaterThan(1000);
     expect(first.ink, "the green draft ink over the page").toBeGreaterThan(20);
@@ -236,6 +237,7 @@ for (const [colorScheme, touch] of [
     }
 
     await subject.evaluate((el) => (el.style.background = "blue"));
+    if (touch) await field.tap();
     await page.keyboard.type("A comment about this area");
     await rendered(page);
     expect(await drawn(preview)).toEqual(first);

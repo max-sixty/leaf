@@ -133,11 +133,10 @@ type Listen = (
 // `leaf:/leaf.js`, whose import map holds only what the page itself loads, so there it
 // answers null.
 const checkApi = async (): Promise<typeof Checks | null> => {
-  const { href, protocol } = new URL(
-    "/runtime/check-api.js",
-    new URL(entry()?.dataset.lfEntry ?? "", location.href),
-  );
-  return protocol === "leaf:" ? null : import(href);
+  const base = new URL(entry()?.dataset.lfEntry ?? "", location.href);
+  return base.protocol === "leaf:"
+    ? null
+    : import(new URL("/runtime/check-api.js", base).href);
 };
 
 // Each name this spells is held to the runtime's own, whose owners it would carry into

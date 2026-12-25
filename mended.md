@@ -9,3 +9,5 @@ threads 9: mended in 78af1675c7; its `--help` is left to claude/bun-mend-command
 threads 11: mended in 78af1675c7
 own A (a comment on a chart's point fails `page check --render`): mended in 06d2bdcd16
 own B (a message may reuse an id that an earlier version of the page held): mended in 49e81c0b2d
+threads 12: taken
+threads, also seen (a reply's `start` has no turn; an edit whose HTML has no Leaf widget has no revision): taken

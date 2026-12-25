@@ -865,4 +865,14 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.isTrue(yield* answers, "the page answers at the address it had");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live("a wait with no session and no page exits 2, saying nothing is watched", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-nothing-" });
+      const ended = yield* runMainCli(["wait"], { env: sessionEnv(dir, undefined) });
+      assert.strictEqual(ended.exitCode, 2, ended.stderr);
+      assert.strictEqual(JSON.parse(ended.stdout).findings[0].code, "nothing-to-watch");
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

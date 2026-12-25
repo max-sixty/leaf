@@ -261,9 +261,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
       : [];
 
   if (harness === null && explicit.length === 0) {
-    return yield* new RefusedError({
-      reason: "outside an agent session, name PAGE to wait on: `leaf wait <page>`",
-    });
+    return { exitCode: 2, findings: [agentFindings.nothingToWatch(null)] };
   }
 
   const leasePaths = leasePathsFor(harness, explicit, home, pathService);

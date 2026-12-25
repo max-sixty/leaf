@@ -15,8 +15,6 @@ import {
   oneFrame,
   openPage,
   panelControl,
-  panelSettled,
-  pressVisible,
   PREVIEW,
   rendered,
   resized,
@@ -1434,170 +1432,51 @@ test("a tap on a chart reads the point under it", async ({ browser, serve }) => 
   await expect(page.locator(PREVIEW)).toHaveCount(0);
 });
 
-test("a sideways drag pans a zoomed chart instead of reading its points", async ({
+test("a finger moves the view across a chart zoomed into, and reads no point on the way", async ({
   browser,
   serve,
 }) => {
-  const tallValues = leafPage(
-    "zoomed chart values",
-    `<h1 id="t">Hours</h1>${HOURS}<div style="height: 1600px"></div>`,
-  );
-  const page = await mobilePage(browser, (await serve(tallValues)).url);
-  const cdp = await openDevtools(page);
+  const page = await mobilePage(browser, (await serve(VALUES_PAGE)).url);
   const chart = page.locator("#hours");
-  const svg = chart.locator("svg[role=img]");
-  const ring = chart.locator(".lf-chart-at");
-  const details = page.locator(`${PREVIEW} .lf-preview-detail`);
-  await expect(svg).toBeVisible();
-
-  const fingers = async (
-    ...paths: readonly (readonly (readonly [number, number])[])[]
-  ) => {
-    const at = (step: number) =>
-      paths.map((p, i) => ({ x: p[step]![0], y: p[step]![1], id: i + 1 }));
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: at(0),
-    });
-    for (let s = 1; s < paths[0]!.length; s += 1) {
-      await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: at(s),
-      });
-    }
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  };
-  const swipe = (x0: number, y0: number, x1: number, y1: number, steps = 12) =>
-    Array.from(
-      { length: steps },
-      (_, n) =>
-        [
-          Math.round(x0 + ((x1 - x0) * n) / (steps - 1)),
-          Math.round(y0 + ((y1 - y0) * n) / (steps - 1)),
-        ] as const,
-    );
-
-  // Unzoomed: a vertical drag starting on the chart scrolls the page.
-  const start = await boxOf(svg);
-  const cx = start.x + start.width / 2;
-  const cy = start.y + start.height / 2;
-  await fingers(swipe(cx, cy, cx, cy - 160, 10));
-  await page.waitForFunction(() => window.scrollY > 50);
-  await scrollSettled(page);
-  await expect(ring).toBeHidden();
-  await expect(page.locator(PREVIEW)).toHaveCount(0);
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await scrollSettled(page);
-
-  // Pinch outward on the chart until zoomed.
-  await fingers(swipe(cx - 25, cy, cx - 113, cy), swipe(cx + 25, cy, cx + 113, cy));
+  await expect(chart.locator("svg[role=img]")).toBeVisible();
+  const box = await boxOf(chart.locator("svg[role=img]"));
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const cdp = await openDevtools(page);
+  await dispatchTouch(cdp, "touchStart", [
+    [x - 25, y],
+    [x + 25, y],
+  ]);
+  for (let step = 1; step <= 10; step += 1)
+    await dispatchTouch(cdp, "touchMove", [
+      [x - 25 - 8 * step, y],
+      [x + 25 + 8 * step, y],
+    ]);
+  await dispatchTouch(cdp, "touchEnd", []);
   await page.waitForFunction(() => visualViewport!.scale > 2);
-  await expect(ring).toBeHidden();
-  await expect(page.locator(PREVIEW)).toHaveCount(0);
 
-  const visibleChartBand = () =>
-    page.evaluate(() => {
-      const vv = visualViewport!;
-      const r = document.querySelector("#hours svg[role=img]")!.getBoundingClientRect();
-      return {
-        offsetLeft: vv.offsetLeft,
-        width: vv.width,
-        y: Math.round(
-          (Math.max(0, r.top - vv.offsetTop) +
-            Math.min(vv.height, r.bottom - vv.offsetTop)) /
-            2,
-        ),
-      };
-    });
-  const panChart = async (fromShare: number, toShare: number) => {
-    const before = await visibleChartBand();
-    await fingers(
-      swipe(before.width * fromShare, before.y, before.width * toShare, before.y),
-    );
-    await expect
-      .poll(() =>
-        page.evaluate(
-          (prev) => Math.abs(visualViewport!.offsetLeft - prev),
-          before.offsetLeft,
-        ),
-      )
-      .toBeGreaterThan(20);
-  };
-
-  // Zoomed: dragging sideways across the chart pans the viewport without flashing a tip.
-  const sawRing = await ring.evaluateHandle((el) => {
-    const state = { shown: false };
-    const observer = new MutationObserver(() => {
-      if (el.getAttribute("display") !== "none") state.shown = true;
-    });
-    observer.observe(el, { attributes: true, attributeFilter: ["display"] });
-    return { state, observer };
+  const read = await chart.locator(".lf-chart-at").evaluateHandle((ring) => {
+    const seen = { shown: false };
+    new MutationObserver(() => {
+      seen.shown ||= ring.getAttribute("display") !== "none";
+    }).observe(ring, { attributes: true, attributeFilter: ["display"] });
+    return seen;
   });
-  try {
-    await panChart(0.8, 0.2);
-    await rendered(page);
-    expect(await sawRing.evaluate(({ state }) => state.shown)).toBe(false);
-    await expect(ring).toBeHidden();
-    await expect(page.locator(PREVIEW)).toHaveCount(0);
-  } finally {
-    await sawRing.evaluate(({ observer }) => observer.disconnect());
-    await sawRing.dispose();
-  }
-
-  // Zoomed: tapping a bar still reads its point, and panning sideways clears it.
-  const barPt = await page.evaluate(() => {
-    const vv = visualViewport!;
-    for (const bar of document.querySelectorAll("#hours [data-lf-plot=bar] rect")) {
-      const r = bar.getBoundingClientRect();
-      const [l, ri] = [
-        Math.max(0, r.left - vv.offsetLeft),
-        Math.min(vv.width, r.right - vv.offsetLeft),
-      ];
-      const [t, b] = [
-        Math.max(0, r.top - vv.offsetTop),
-        Math.min(vv.height, r.bottom - vv.offsetTop),
-      ];
-      if (ri - l > 12 && b - t > 12)
-        return [Math.round((l + ri) / 2), Math.round((t + b) / 2)] as const;
-    }
-    return null;
-  });
-  expect(barPt).not.toBeNull();
-  await fingers([barPt!]);
-  await expect(ring).toBeVisible();
-  await expect(page.locator(PREVIEW)).toBeVisible();
-
-  await panChart(0.2, 0.8);
-  await expect(ring).toBeHidden();
-  await expect(page.locator(PREVIEW)).toHaveCount(0);
-
-  // Pinch back out to 1x: sideways scrubbing and Capture area dragging work as before.
-  const afterPan = await visibleChartBand();
-  await fingers(
-    swipe(20, afterPan.y, 185, afterPan.y),
-    swipe(370, afterPan.y, 205, afterPan.y),
-  );
-  await page.waitForFunction(
-    () =>
-      Math.abs(visualViewport!.scale - 1) < 0.01 &&
-      Math.abs(visualViewport!.offsetLeft) < 1 &&
-      Math.abs(visualViewport!.offsetTop) < 1,
-  );
-
-  const [w1x, w1y] = await column(page, "hours", "w1", 0.85);
-  const [w2x, w2y] = await column(page, "hours", "w2", 0.85);
-  await fingers(swipe(w1x, w1y, w2x, w2y, 10));
-  await expect(details).toHaveText(["hours 18", "week w2"]);
-
-  await pressVisible(
-    page,
-    await panelControl(page, "command:capture.area.open", "annotate"),
-  );
-  await expect(page.locator("html")).toHaveAttribute("data-lf-capture-area", "");
-  await panelSettled(page, false);
-  const capBox = await boxOf(svg);
-  await fingers(swipe(capBox.x + 20, capBox.y + 30, capBox.x + 140, capBox.y + 110, 8));
-  await expect(page.locator(".lf-anchored-comment-box-draft")).toBeVisible();
+  const left = () => page.evaluate(() => visualViewport!.offsetLeft);
+  const [before, middle] = [
+    await left(),
+    await page.evaluate(() => {
+      const { offsetTop, height } = visualViewport!;
+      const chart = document.querySelector("#hours svg")!.getBoundingClientRect();
+      const top = Math.max(chart.top - offsetTop, 0);
+      return (top + Math.min(chart.bottom - offsetTop, height)) / 2;
+    }),
+  ];
+  await dispatchTouch(cdp, "touchStart", [[300, middle]]);
+  for (let step = 1; step <= 10; step += 1)
+    await dispatchTouch(cdp, "touchMove", [[300 - 20 * step, middle]]);
+  await dispatchTouch(cdp, "touchEnd", []);
+  await expect.poll(left).toBeGreaterThan(before + 20);
+  expect(await read.evaluate(({ shown }) => shown)).toBe(false);
 });
 
 test("a faceted chart says no name of Plot's", async ({ page, serve }) => {

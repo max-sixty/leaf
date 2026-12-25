@@ -1,10 +1,9 @@
 # Extending Leaf
 
-How to write a widget, a theme or a package. Start from
-`leaf package init PACKAGE --widget TAG`, which makes a widget that works, and change
-it. A widget that only one page uses needs no package: its declaration goes in the
-page's `page/registry.json`, its module in `page/widgets/<tag>.js` and its CSS in the
-page's own stylesheet. This guide holds what neither the starting widget nor a check
+Start from `leaf package init PACKAGE --widget TAG`, which makes a widget that works, and
+change it. A widget that only one page uses needs no package: its declaration goes in
+the page's `page/registry.json`, its module in `page/widgets/<tag>.js` and its CSS in
+the page's own stylesheet. This guide holds what neither the starting widget nor a check
 tells you. The rest is in the code under `leaf --root`:
 
 - **What a declaration may hold**: `$keys`, `$verbs` and `$awaits` in
@@ -242,10 +241,10 @@ later changes, and a key pressed in the empty field would replace the words kept
 Discard button calls `discard()`, which Undo reverses. `clear()` can't be undone.
 
 **Rows of data.** Spread `datumMarks(key, origin, { label, identity })` into each row's
-`.attrs()`, and give the row `.key(key)`, so that the user can comment on it, and so that
-undoing an answer whose `unit` is the row's key goes to the row and marks it. `origin`
-comes from the input's reading, or is `null` for data the page didn't bind. The tag must
-declare `inputs` even then, or its rows aren't data. Then:
+`.attrs()`, and give the row `.key(key)`, so that the user can comment on it, and Undo of
+an answer whose `unit` is the key goes to the row. `origin` comes from the input's
+reading, or is `null` for data the page didn't bind. The tag must declare `inputs` even
+then, or its rows aren't data. Then:
 
 - With `identity`, a comment follows that subject wherever it moves and whatever its
   numbers become. Give one where a row is a lasting thing, such as a server or a room.

@@ -567,7 +567,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                 if (forking) {
                   for (const pageDir of heldSet) {
                     const srcStamp = yield* provide(
-                      sourceStamp(pageDir, { includeShippedPackages: false }),
+                      sourceStamp(pageDir),
                     ).pipe(Effect.orElseSucceed(() => undefined));
                     if (srcStamp === undefined) {
                       looked.delete(pageDir);

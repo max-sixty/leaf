@@ -234,7 +234,7 @@ const loadNeededRevisions = Effect.fnUntraced(function* (
   }
   for (const rev of revisionsToLoad) {
     if (loaded.has(rev)) continue;
-    loaded.set(rev, yield* cache.load(pageDir, rev, events, { includeShipped: false }));
+    loaded.set(rev, yield* cache.load(pageDir, rev, events));
   }
   return loaded;
 });
@@ -526,9 +526,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     provideAll(
       Effect.gen(function* () {
         const events = preloadedEvents ?? (yield* readEvents(canonicalDir));
-        const loaded = yield* revisionCache.load(canonicalDir, revision, events, {
-          includeShipped: false,
-        });
+        const loaded = yield* revisionCache.load(canonicalDir, revision, events);
         return yield* runtime.executing(loaded.artifact, canonicalDir);
       }),
     );
@@ -596,7 +594,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           canonicalDir,
           (ctx) =>
             use(ctx).pipe(Effect.map((value) => ({ value, nextHeld: ctx.held }))),
-          { held: held ?? undefined, includeShippedPackages: false },
+          { held: held ?? undefined },
         );
         yield* Ref.set(heldRef, nextHeld);
         return value;
@@ -744,9 +742,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
             reason: `unknown view revision r${revision}`,
           });
         }
-        const loaded = yield* revisionCache.load(canonicalDir, revision, events, {
-          includeShipped: false,
-        });
+        const loaded = yield* revisionCache.load(canonicalDir, revision, events);
         const filteredEvents = events.filter((e) => e.seq <= throughSeq);
         const folded = foldPageReading(loaded.reading, filteredEvents, revision);
         return { document: browserDocument(folded) };
@@ -805,9 +801,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     provideAll(
       withPageTransaction(canonicalDir, {}, (tx) =>
         Effect.gen(function* () {
-          const loaded = yield* revisionCache.load(canonicalDir, revision, tx.events, {
-            includeShipped: false,
-          });
+          const loaded = yield* revisionCache.load(canonicalDir, revision, tx.events);
           const exec = yield* runtime.executing(loaded.artifact, canonicalDir);
           const data = yield* readData(canonicalDir, exec.registry);
           return { executing: exec, events: tx.events, data };

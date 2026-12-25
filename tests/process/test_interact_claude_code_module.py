@@ -584,29 +584,34 @@ def test_native_windows_is_told_that_leaf_cannot_run_there(
     spawn, sessionless, tmp_path
 ):
     """Native Windows can't start the launcher, so the module says where Leaf runs, once
-    for the session."""
+    for the session, and tries nothing at a prompt nor offers to."""
+    recording_launcher(tmp_path)
     driven = ClaudeCode(
         spawn, "cc-windows", {"pluginRoot": str(tmp_path), "env": {"OS": "Windows_NT"}}
     )
     driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
-    driven.emit("prompt.submit", {"text": "hi"})
+    for _prompt in range(2):
+        driven.emit("prompt.submit", {"text": "hi"})
     assert "native Windows can't run it" in driven.diagnostics.get(
         timeout=STATED_TIMEOUT
     )
+    wait_for_pause(driven, "Leaf paused · Native Windows can't run it.")
     driven.settle()
     assert driven.diagnostics.empty()
+    assert launches(tmp_path) == launches(tmp_path, follower=True) == []
     driven.quit()
 
 
-def wait_for_pause(driven: ClaudeCode) -> None:
+def wait_for_pause(
+    driven: ClaudeCode,
+    says: str = "Leaf paused · Tries again at your next message or /reload-plugins.",
+) -> None:
     wait_for(
         lambda: driven.bands.get(timeout=STATED_TIMEOUT),
         lambda draw: all(
-            band_lines(tree, surface)
-            == [("Leaf paused · Run /reload-plugins to retry.",)]
-            for surface, tree in draw.items()
+            band_lines(tree, surface) == [(says,)] for surface, tree in draw.items()
         ),
-        failure="the session's band never offered a retry",
+        failure="the session's band never said that Leaf paused",
     )
 
 
@@ -803,16 +808,18 @@ def test_only_a_command_that_runs_leaf_gets_leaves_hook_before_it(
     driven.quit()
 
 
+@pytest.mark.parametrize("retry", ["prompt", "reload"])
 @pytest.mark.parametrize("failure", ["exit", "missing", "garbled"])
-def test_a_failed_hook_pauses_the_modules_launches_until_reload(
-    spawn, sessionless, tmp_path, failure
+def test_a_failed_hook_pauses_the_modules_launches_until_one_succeeds(
+    spawn, sessionless, tmp_path, failure, retry
 ):
     """A hook whose launcher fails, is missing, as after Claude Code deleted the copy a
     session loaded, or prints what isn't a hook's output, pauses every launch the
     module makes: the band says so, the diagnostic goes to the transcript, the
     follower stays stopped, and the environment stops saying that the module delivers,
-    which the background watch and a `leaf` command that takes a page read. A manually typed `leaf` command still runs. Reloading tries
-    the launcher again, repaired."""
+    which the background watch and a `leaf` command that takes a page read. A manually typed `leaf` command still runs.
+    While the launcher stays broken, each prompt tries its hook alone and says nothing
+    more. Repaired, the next prompt or a reload brings everything back."""
     if failure == "exit":
         recording_launcher(tmp_path, "echo 'error: broken' >&2\nexit 1\n")
     elif failure == "garbled":
@@ -841,23 +848,76 @@ def test_a_failed_hook_pauses_the_modules_launches_until_reload(
     driven.emit("turn.start")
     driven.emit("turn.complete", {"reason": "answer"})
     driven.settle()
-    assert len(launches(tmp_path)) == (0 if failure == "missing" else 1)
+    assert len(launches(tmp_path)) == (0 if failure == "missing" else 2)
     assert launches(tmp_path, follower=True) == []
     assert driven.steps.empty()
 
     (tmp_path / "launches").unlink(missing_ok=True)
     recording_launcher(tmp_path)
-    request = {"command": "reload-plugins", "args": "--force"}
-    assert driven.emit("command.run", request)["result"] == request
-    assert driven.delivers.get(timeout=STATED_TIMEOUT) == str(driven.pid)
+    assert driven.delivers.empty()
+    if retry == "reload":
+        request = {"command": "reload-plugins", "args": "--force"}
+        assert driven.emit("command.run", request)["result"] == request
+        assert driven.delivers.get(timeout=STATED_TIMEOUT) == str(driven.pid)
     driven.emit("prompt.submit", prompt)
+    if retry == "prompt":
+        assert driven.delivers.get(timeout=STATED_TIMEOUT) == str(driven.pid)
+        driven.emit("turn.start")
     assert [args for args, _payload in launches(tmp_path)] == [HOOK]
     wait_for(
         lambda: launches(tmp_path, follower=True),
         bool,
-        failure="reloading did not start the follower again",
+        failure="the follower did not start again",
     )
     assert driven.diagnostics.empty()
+    driven.quit()
+
+
+def test_a_hook_that_fails_every_turn_is_reported_once(spawn, sessionless, tmp_path):
+    """Where a prompt's hook runs and the hook that ends its turn never does, each turn
+    pauses the launches again, and the transcript names that failure once."""
+    recording_launcher(
+        tmp_path,
+        'case "$payload" in *Stop*) echo "error: broken" >&2; exit 1;; esac\n',
+    )
+    driven = ClaudeCode(spawn, "cc-stop-failure", {"pluginRoot": str(tmp_path)})
+    for _turn in range(2):
+        driven.emit("prompt.submit", {"text": "hi"})
+        assert driven.delivers.get(timeout=STATED_TIMEOUT) == str(driven.pid)
+        driven.emit("turn.complete", {"reason": "answer"})
+        assert driven.delivers.get(timeout=STATED_TIMEOUT) is None
+    driven.settle()
+    assert driven.diagnostics.get(timeout=STATED_TIMEOUT) == (
+        "Leaf's Stop hook exited with code 1: error: broken"
+    )
+    assert driven.diagnostics.empty()
+    driven.quit()
+
+
+def test_each_way_a_prompts_hook_fails_is_reported_once_until_it_works(
+    spawn, sessionless, tmp_path
+):
+    """While paused, a prompt's hook that fails another way says so, and once it has
+    worked, the same failure is news again. The hook that ends the pause is told that the
+    module delivers, by which Leaf records that hooks run in this session."""
+    fault = tmp_path / "fault"
+    delivers = tmp_path / "delivers"
+    recording_launcher(
+        tmp_path,
+        f"echo \"$LEAF_DELIVERS\" >> '{delivers}'\n"
+        f"[ ! -e '{fault}' ] || {{ cat '{fault}' >&2; exit 1; }}\n",
+    )
+    driven = ClaudeCode(spawn, "cc-failures", {"pluginRoot": str(tmp_path)})
+    prompts = ["ENOSPC", "ENOSPC", "EACCES", "EACCES", None, "ENOSPC", None]
+    for why in prompts:
+        fault.write_text(why) if why else fault.unlink()
+        driven.emit("prompt.submit", {"text": "hi"})
+    driven.settle()
+    assert list(driven.diagnostics.queue) == [
+        f"Leaf's UserPromptSubmit hook exited with code 1: {why}"
+        for why in ["ENOSPC", "EACCES", "ENOSPC"]
+    ]
+    assert delivers.read_text().split() == [str(driven.pid)] * len(prompts)
     driven.quit()
 
 

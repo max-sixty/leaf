@@ -133,6 +133,7 @@ interface HandoverRunOutcome {
     | "timed-out"
     | "failed"
     | "delegated";
+  readonly digest?: string | undefined;
   readonly dataVersion: string | null;
   readonly findings: ReadonlyArray<Readonly<Record<string, unknown>>>;
   readonly visuals: Readonly<Record<string, DrawnVisual>>;
@@ -140,10 +141,7 @@ interface HandoverRunOutcome {
 }
 
 export interface HandoverRunnerService {
-  readonly runRenderPass: (
-    pageDir: string,
-    digest: string,
-  ) => Effect.Effect<HandoverRunOutcome>;
+  readonly runRenderPass: (pageDir: string) => Effect.Effect<HandoverRunOutcome>;
 }
 
 export class HandoverRunner extends Context.Service<

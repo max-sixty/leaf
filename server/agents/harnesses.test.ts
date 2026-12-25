@@ -348,6 +348,13 @@ describe("agents/harnesses", () => {
           );
           assert.isFalse(
             yield* harnesses.ownerLives(
+              { kind: "antigravity", pid: 999_999_999 },
+              makeSession(),
+              "agy-live",
+            ),
+          );
+          assert.isFalse(
+            yield* harnesses.ownerLives(
               { kind: "antigravity", pid: process.pid },
               makeSession(),
               "agy-archived",

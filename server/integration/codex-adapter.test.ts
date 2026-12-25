@@ -14,13 +14,13 @@ import {
   Layer,
   Path,
   Queue,
-  Schedule,
   Scope,
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
 import { type DeliveryBatch, inlineDelivery } from "../agents/delivery";
+import { eventually } from "../agents/test-helpers";
 import { LiveLayer } from "../live-layer";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
@@ -46,16 +46,6 @@ const FAKE_CODEX = `#!/bin/sh
 echo "queue response lost" >&2
 exit 1
 `;
-
-/** Wait for `read` to answer something, however long that takes. */
-const eventually = <A, E, R>(read: Effect.Effect<A | undefined, E, R>) =>
-  read.pipe(
-    Effect.repeat({
-      until: (value) => value !== undefined,
-      schedule: Schedule.spaced("50 millis"),
-    }),
-    Effect.map((value) => value as A),
-  );
 
 const readOrUndefined = (path: string) =>
   FileSystem.FileSystem.use((fs) => fs.readFileString(path)).pipe(

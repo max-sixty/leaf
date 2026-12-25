@@ -34,6 +34,7 @@ import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import {
   Inference,
   type InferenceError,
+  type InferenceResult,
   type RateLimitedError,
 } from "./inference/index";
 import { Presence } from "./presence";
@@ -135,13 +136,9 @@ type TitleGenerate = (
   request: string,
   pageDir: string,
 ) => Effect.Effect<
-  {
-    readonly title: string;
-    readonly model?: string | undefined;
-    readonly durationMs?: number | undefined;
-    readonly inputTokens?: number | null | undefined;
-    readonly outputTokens?: number | null | undefined;
-  },
+  { readonly title: string } & Partial<
+    Omit<InferenceResult, "value" | "usage"> & InferenceResult["usage"]
+  >,
   RateLimitedError | InferenceError
 >;
 
@@ -442,16 +439,12 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
               instructions: TITLE_INSTRUCTIONS,
             })
             .pipe(
-              Effect.map((res) => {
-                const val = Predicate.isObject(res.value)
-                  ? (res.value as Readonly<Record<string, unknown>>)
-                  : {};
+              Effect.map(({ value, usage, ...measured }) => {
+                const title = Predicate.isObject(value) ? value["title"] : undefined;
                 return {
-                  title: typeof val["title"] === "string" ? val["title"] : "",
-                  model: res.model,
-                  durationMs: res.durationMs,
-                  inputTokens: res.usage.inputTokens,
-                  outputTokens: res.usage.outputTokens,
+                  title: typeof title === "string" ? title : "",
+                  ...measured,
+                  ...usage,
                 };
               }),
             );

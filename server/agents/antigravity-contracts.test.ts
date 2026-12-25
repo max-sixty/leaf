@@ -1,0 +1,1031 @@
+/**
+ * Antigravity harness contracts (complementing `harnesses.test.ts`,
+ * `hooks.test.ts`, `inference.test.ts`, and `sandbox.test.ts`).
+ */
+import { BunServices } from "@effect/platform-bun";
+import { assert, describe, it } from "@effect/vitest";
+import { Database } from "bun:sqlite";
+import {
+  ConfigProvider,
+  DateTime,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Path,
+  Schema,
+} from "effect";
+import { Headers, HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
+import { TestClock } from "effect/testing";
+import { startPage } from "../pages/hosting";
+import { cmdInit } from "../pages/vendoring";
+import { runLeafCommand } from "../platform/cli-presenter";
+import { resultCommand } from "../platform/command-result";
+import { FileLock } from "../platform/file-lock";
+import { Leases } from "../platform/leases";
+import { ProcessInfo } from "../platform/process-info";
+import { retryDelaySeconds } from "../platform/util";
+import { activateSource } from "../records/activation";
+import { readEvents } from "../records/events";
+import { readObservations } from "../records/observations";
+import { keyCookieSpecs } from "../serving/security";
+import { PageServices } from "../serving/service-record";
+import { isRunningLeaf, payloadProvenance, provenanceLabel } from "../source/layer";
+import { RevisionCache } from "../source/revisions";
+import { canonicalPath } from "../storage/files";
+import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
+import { SandboxBridge } from "./bridge";
+import { Claims } from "./claims";
+import { Completions } from "./completions";
+import { Delivery, pointedDeliveryId } from "./delivery";
+import { ANTIGRAVITY_SPEC } from "./harnesses/antigravity";
+import { Harnesses } from "./harnesses/index";
+import { HookTransport } from "./hook-transport";
+import { Hooks } from "./hooks";
+import {
+  answering,
+  ANTIGRAVITY_MODEL,
+  Inference,
+  RateLimitedError,
+} from "./inference/index";
+import { startEvent } from "./page-ops";
+import { Presence } from "./presence";
+import { Reconnect } from "./reconnect";
+import { ANTIGRAVITY_APP } from "./schemas";
+import { ServerControl } from "./server-control";
+import { isTurnClosed, Sessions } from "./sessions";
+import { Thread } from "./thread";
+import {
+  append,
+  claimPage,
+  comment,
+  eventually,
+  type Obj,
+  withDir,
+} from "./test-helpers";
+import { Wake } from "./wake";
+
+type Harness = {
+  readonly name: "antigravity" | "claude-code";
+  readonly session: string;
+  readonly agent: string;
+};
+const HTML =
+  "<!doctype html><html><head><title>A</title></head><body><section id='s'><p>Hi</p></section></body></html>";
+const AGY = (session: string): Harness => ({
+  name: "antigravity",
+  session,
+  agent: "Antigravity",
+});
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+const mockHttp = (fn: (b: Obj) => { status: number; body: string } | "err") =>
+  Layer.succeed(
+    HttpClient.HttpClient,
+    HttpClient.make((req) =>
+      Effect.suspend(() => {
+        const b =
+          req.body._tag === "Uint8Array"
+            ? (JSON.parse(dec.decode(req.body.body)) as Obj)
+            : {};
+        const out = fn(b);
+        return out === "err"
+          ? Effect.fail(
+              new HttpClientError.HttpClientError({
+                reason: new HttpClientError.TransportError({
+                  request: req,
+                  cause: new Error("reset"),
+                }),
+              }),
+            )
+          : Effect.succeed(
+              HttpClientResponse.fromWeb(
+                req,
+                new Response(out.body, {
+                  status: out.status,
+                  headers: { "Content-Type": "application/json" },
+                }),
+              ),
+            );
+      }),
+    ),
+  );
+
+const DeadHttp = mockHttp(() => "err");
+const NoopCtrl = Layer.succeed(ServerControl, {
+  revive: () => Effect.undefined,
+  moveServer: () => Effect.void,
+});
+const fixedProc = (pid: number) =>
+  Layer.succeed(ProcessInfo, {
+    pidAlive: (p) => Effect.succeed(p === pid || p === process.pid),
+    processInfo: () => Effect.succeed({ ppid: 1, name: "language_server" }),
+    ancestry: () => Effect.succeed([{ pid, name: "language_server" }]),
+    processArgv: () => Effect.succeed(["language_server"]),
+  });
+
+const makeLayer = (o: {
+  readonly env?: Record<string, string | undefined>;
+  readonly http?: Layer.Layer<HttpClient.HttpClient>;
+  readonly proc?: Layer.Layer<ProcessInfo>;
+  readonly wrapWake?: (w: Wake["Service"]) => Wake["Service"];
+  readonly wrapH?: (h: Harnesses["Service"]) => Harnesses["Service"];
+}) => {
+  const env = ConfigProvider.layer(ConfigProvider.fromEnvRecord(o.env ?? {}));
+  const infra = Layer.mergeAll(
+    StateHome.layer.pipe(Layer.provide(env)),
+    Layer.orDie(FileLock.layer),
+    o.proc ?? fixedProc(process.pid),
+    RevisionCache.layer,
+    o.http ?? DeadHttp,
+    env,
+  );
+  const rawH = Harnesses.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        Leases.layerNoDeps,
+        NoopCtrl,
+        Sessions.layer,
+        PageServices.layer,
+      ).pipe(Layer.provideMerge(infra)),
+    ),
+  );
+  const hL = o.wrapH
+    ? Layer.effect(
+        Harnesses,
+        Effect.map(Harnesses, (h) => Harnesses.of(o.wrapH!(h))),
+      ).pipe(Layer.provideMerge(rawH))
+    : rawH;
+  const rawW = Wake.layer.pipe(
+    Layer.provideMerge(
+      Delivery.layer.pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(Presence.layer, Inference.layer).pipe(
+            Layer.provideMerge(
+              Layer.mergeAll(Claims.layer, SandboxBridge.layer, Completions.layer).pipe(
+                Layer.provideMerge(hL),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  const wL = o.wrapWake
+    ? Layer.effect(
+        Wake,
+        Effect.map(Wake, (w) => Wake.of(o.wrapWake!(w))),
+      ).pipe(Layer.provideMerge(rawW))
+    : rawW;
+  return Hooks.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(Thread.layer, Reconnect.layer, HookTransport.layer).pipe(
+        Layer.provideMerge(wL),
+      ),
+    ),
+    Layer.provideMerge(BunServices.layer),
+  );
+};
+
+const ownTask = (page: string, session: string, title: string) =>
+  append(page, {
+    kind: "task",
+    author: "agent",
+    agent: "Antigravity",
+    session,
+    subject: { kind: "page" },
+    title,
+  });
+const setEp = (
+  sid: string,
+  ep: { address: string; token: string; pid: number; exe?: string; appData?: string },
+) =>
+  Sessions.use((s) =>
+    s.updateState(sid, (c) =>
+      Effect.succeed([{ ...c, antigravityEndpoint: ep }, undefined] as const),
+    ),
+  );
+
+const setupPage = Effect.fnUntraced(function* (dir: string, sid: string) {
+  const [fs, p] = [yield* FileSystem.FileSystem, yield* Path.Path];
+  yield* cmdInit(dir, { selected: [] });
+  yield* fs.writeFileString(p.join(dir, "index.html"), HTML);
+  yield* activateSource(dir);
+  const canon = yield* claimPage(dir, sid, "antigravity", "Antigravity", {
+    kind: "antigravity",
+    pid: process.pid,
+  });
+  yield* (yield* PageServices).writeService(canon, {
+    host: "127.0.0.1",
+    bind: "127.0.0.1",
+    port: 1,
+    enabled: true,
+    lifetime: "session",
+    runtime: {},
+    serverId: "srv-1",
+  });
+  return canon;
+});
+
+const runHook = (payload: Obj) =>
+  Effect.gen(function* () {
+    const out: Array<string> = [];
+    yield* (yield* Hooks).cmdHook("antigravity", payload, {
+      emit: (l) => Effect.sync(() => void out.push(l)),
+    });
+    return out.length > 0 ? (JSON.parse(out[0]!) as Obj) : {};
+  });
+const stepMsg = (o: Obj) =>
+  (o["injectSteps"] as Array<{ systemMessage: { systemMessage: string } }>)[0]!
+    .systemMessage.systemMessage;
+
+const putRow = (
+  dbPath: string,
+  ...row: [string, string, string, string, number, string]
+) => {
+  const db = new Database(dbPath);
+  try {
+    db.run("PRAGMA journal_mode=WAL");
+    db.run(
+      "CREATE TABLE IF NOT EXISTS conversation_summaries (" +
+        "conversation_id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', " +
+        "parent_conversation_id TEXT NOT NULL DEFAULT '', not_fully_idle NUMERIC NOT NULL DEFAULT 0, last_modified_time DATETIME NOT NULL)",
+    );
+    db.run("INSERT OR REPLACE INTO conversation_summaries VALUES (?,?,?,?,?,?)", row);
+  } finally {
+    db.close();
+  }
+};
+
+const writeScript = Effect.fnUntraced(function* (
+  dir: string,
+  name: string,
+  js: string,
+) {
+  const [fs, p] = [yield* FileSystem.FileSystem, yield* Path.Path];
+  const [jsPath, shPath] = [p.join(dir, `${name}.mjs`), p.join(dir, name)];
+  yield* fs.writeFileString(jsPath, js);
+  yield* fs.writeFileString(
+    shPath,
+    `#!/bin/sh\nexec "${process.execPath}" "${jsPath}" "$@"\n`,
+    { mode: 0o755 },
+  );
+  return shPath;
+});
+
+describe("agents/antigravity contracts", () => {
+  it.live(
+    "PreInvocation/Stop lifecycle, 48 KiB pointer cap, Stop allow wake, and started task non-waking",
+    () =>
+      withDir("leaf-agy-hooks-", (dir, fs, p) =>
+        Effect.gen(function* () {
+          const exe = p.join(dir, "agentapi-bin");
+          yield* fs.writeFileString(exe, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+          const [sid, woken, nudges] = [
+            "agy-s1",
+            [] as Array<string>,
+            [] as Array<string>,
+          ];
+          const idle = {
+            state: "idle" as const,
+            since: DateTime.formatIso(yield* DateTime.now),
+          };
+          const pre = (id: string, n: number) =>
+            runHook({
+              hookEventName: "PreInvocation",
+              conversationId: id,
+              invocationNum: n,
+            });
+          const stop = (id: string, reason: string, extra: Obj = {}) =>
+            runHook({
+              hookEventName: "Stop",
+              conversationId: id,
+              terminationReason: reason,
+              ...extra,
+            });
+
+          yield* Effect.gen(function* () {
+            const sessions = yield* Sessions;
+            const page = yield* setupPage(p.join(dir, "page"), sid);
+            yield* sessions.closeTurn(sid);
+
+            // Turn lifecycle: invocation 0 opens turn; 1 silent; 2 delivers mid-turn in same turn.
+            const c1 = yield* comment(page, "Check section 2.");
+            assert.include(stepMsg(yield* pre(sid, 0)), c1.id);
+            const t1 = ((yield* sessions.readLifecycle(sid))!.turn as { id?: string })
+              .id;
+            assert.isString(t1);
+            assert.deepStrictEqual(yield* pre(sid, 1), {});
+            const c2 = yield* comment(page, "Update pricing.");
+            assert.include(stepMsg(yield* pre(sid, 2)), c2.id);
+            assert.strictEqual(
+              ((yield* sessions.readLifecycle(sid))!.turn as { id?: string }).id,
+              t1,
+            );
+
+            // Stop(NO_TOOL_CALL) continues while owed; Stop(USER_CANCELED) closes turn.
+            const cont = yield* stop(sid, "NO_TOOL_CALL");
+            assert.strictEqual(cont["decision"], "continue");
+            assert.isFalse(isTurnClosed(yield* sessions.readLifecycle(sid)));
+            assert.deepStrictEqual(yield* stop(sid, "USER_CANCELED"), {});
+            assert.isTrue(isTurnClosed(yield* sessions.readLifecycle(sid)));
+
+            // Oversized (> 48 KiB) delivery falls back to readable pointer.
+            yield* comment(page, "x".repeat(52_000));
+            const big = stepMsg(yield* pre(sid, 0));
+            assert.isBelow(
+              enc.encode(big).byteLength,
+              ANTIGRAVITY_SPEC.hookContextBytes!,
+            );
+            assert.include(big, "<leaf-delivery");
+            const ptr = yield* (yield* Delivery).readDelivery(pointedDeliveryId(big)!);
+            assert.strictEqual(ptr?.batches[0]?.page, page);
+
+            // Stop allow closes idle turn and nudges pending input.
+            yield* setupPage(p.join(dir, "clean"), "agy-wake");
+            yield* setEp("agy-wake", {
+              address: "127.0.0.1:58802",
+              token: "tok",
+              pid: process.pid,
+              exe,
+            });
+            yield* sessions.promptTurn("agy-wake");
+            assert.deepStrictEqual(yield* stop("agy-wake", "NO_TOOL_CALL"), {});
+            assert.isTrue(isTurnClosed(yield* sessions.readLifecycle("agy-wake")));
+            assert.deepStrictEqual(woken, ["agy-wake"]);
+
+            // Started own task does not hold Stop or wake on idle, and shows at PreInvocation.
+            const pTask = yield* setupPage(p.join(dir, "task"), "agy-task");
+            yield* pre("agy-task", 0);
+            const task = yield* ownTask(pTask, "agy-task", "Background check");
+            yield* append(
+              pTask,
+              startEvent(
+                task.id,
+                "Subagents",
+                { agent: "Antigravity", session: "agy-task" },
+                null,
+              ),
+            );
+            const stopOut = yield* stop("agy-task", "NO_TOOL_CALL", {
+              fullyIdle: true,
+            });
+            assert.notInclude(JSON.stringify(stopOut), "marked running");
+            yield* (yield* Wake).wakeInterrupted(pTask, {
+              live_turn: idle,
+              listening: false,
+            });
+            assert.deepStrictEqual(nudges, []);
+            const { work } = yield* (yield* Presence).readWork(
+              pTask,
+              yield* readEvents(pTask),
+            );
+            assert.strictEqual(
+              work.activity.own_tasks.find((t) => t.id === task.id)?.state,
+              "running",
+            );
+            assert.include(
+              JSON.stringify(yield* pre("agy-task", 0)),
+              `1 item you marked running reads On it until you answer or settle it: ${task.id}`,
+            );
+          }).pipe(
+            Effect.provide(
+              makeLayer({
+                env: {
+                  XDG_STATE_HOME: p.join(dir, "state"),
+                  ANTIGRAVITY_CONVERSATION_ID: sid,
+                },
+                wrapWake: (w) => ({
+                  ...w,
+                  wakeSession: (s) => Effect.sync(() => void woken.push(s)),
+                }),
+                wrapH: (h) => ({
+                  ...h,
+                  liveTurn: () => Effect.succeed(idle),
+                  inputWakes: () => Effect.succeed(true),
+                  nudge: (_h, l) => Effect.sync(() => (nudges.push(l()), true)),
+                }),
+              }),
+            ),
+          );
+        }),
+      ),
+  );
+
+  it.effect(
+    "empty-CSRF owner(), detached agentapi env/backoff, and wake_failed retry at retryAt",
+    () =>
+      withDir("leaf-agy-backoff-", (dir, fs, p) =>
+        Effect.gen(function* () {
+          const stateHome = p.join(dir, "state");
+          const [modeFile, callsFile] = [
+            p.join(dir, "mode"),
+            p.join(dir, "calls.jsonl"),
+          ];
+          yield* fs.writeFileString(modeFile, "fail");
+          const exe = yield* writeScript(
+            dir,
+            "language_server",
+            `import fs from "node:fs";
+if (fs.readFileSync(${JSON.stringify(modeFile)}, "utf8") === "fail") {
+  process.stderr.write("invalid CSRF token\\n"); process.exit(1);
+}
+fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
+  argv: process.argv.slice(2),
+  addr: process.env.ANTIGRAVITY_LS_ADDRESS,
+  tok: process.env.ANTIGRAVITY_CSRF_TOKEN,
+}) + "\\n");`,
+          );
+
+          // owner() records empty CSRF when LS is reachable (sandbox refusal covered in sandbox.test.ts).
+          const srv = Bun.listen({
+            hostname: "127.0.0.1",
+            port: 0,
+            socket: { data() {} },
+          });
+          const addr = `127.0.0.1:${srv.port}`;
+          yield* Effect.gen(function* () {
+            assert.deepStrictEqual(yield* (yield* Harnesses).owner(AGY("agy-empty")), {
+              kind: "antigravity",
+              pid: process.pid,
+            });
+            assert.deepStrictEqual(
+              (yield* (yield* Sessions).readState("agy-empty"))?.antigravityEndpoint,
+              { address: addr, token: "", pid: process.pid, exe },
+            );
+          }).pipe(
+            Effect.provide(
+              makeLayer({
+                env: {
+                  XDG_STATE_HOME: stateHome,
+                  ANTIGRAVITY_AGENT: "1",
+                  ANTIGRAVITY_LS_ADDRESS: addr,
+                  ANTIGRAVITY_CSRF_TOKEN: "",
+                  ANTIGRAVITY_AGENTAPI_EXE: exe,
+                },
+              }),
+            ),
+          );
+          srv.stop(true);
+
+          // Detached agentapi failure logs wake_failed + backoff, then retries at retryAt with env.
+          const sid = "agy-backoff-1";
+          yield* Effect.gen(function* () {
+            const [sessions, wake] = [yield* Sessions, yield* Wake];
+            yield* TestClock.setTime(1_000_000);
+            const page = yield* setupPage(p.join(dir, "page"), sid);
+            const pageKey = pageKeyOfCanonical(page);
+            yield* setEp(sid, {
+              address: "127.0.0.1:58802",
+              token: "revoked-tok",
+              pid: process.pid,
+              exe,
+            });
+            yield* sessions.promptTurn(sid, "t1");
+            const task = yield* ownTask(page, sid, "Run follow-up");
+            yield* sessions.closeTurn(sid, { turnId: "t1" });
+
+            assert.isTrue(yield* wake.wakePendingPage(page));
+            const backoff = sessions
+              .readState(sid)
+              .pipe(Effect.map((state) => state?.nudgeBackoff?.[pageKey]));
+            const bo = yield* eventually(
+              backoff.pipe(Effect.map((b) => (b?.state === "backoff" ? b : undefined))),
+            ).pipe(TestClock.withLive);
+            assert.strictEqual(bo.attempts, 1);
+            assert.strictEqual(bo.retryAt, 1000 + retryDelaySeconds(1));
+            const [failed] = (yield* readObservations(page)).filter(
+              (r) => r["type"] === "wake_failed",
+            );
+            assert.strictEqual(failed!["harness"], "antigravity");
+            assert.strictEqual(failed!["returncode"], 1);
+            assert.include(String(failed!["detail"]), "invalid CSRF token");
+
+            yield* fs.writeFileString(modeFile, "ok");
+            yield* TestClock.setTime((bo.retryAt! - 0.5) * 1000);
+            assert.isFalse(yield* wake.wakePendingPage(page));
+            assert.isFalse(yield* fs.exists(callsFile));
+
+            yield* TestClock.setTime(bo.retryAt! * 1000);
+            assert.isTrue(yield* wake.wakePendingPage(page));
+            const cap = JSON.parse(
+              yield* eventually(
+                fs.readFileString(callsFile).pipe(
+                  Effect.map((text) => (text.endsWith("\n") ? text : undefined)),
+                  Effect.orElseSucceed(() => undefined),
+                ),
+              ).pipe(TestClock.withLive),
+            ) as {
+              argv: Array<string>;
+              addr: string;
+              tok: string;
+            };
+            assert.deepStrictEqual(cap.argv.slice(0, 5), [
+              "agentapi",
+              "send-message",
+              "--title",
+              "Leaf: reminder",
+              sid,
+            ]);
+            assert.isTrue(
+              cap.argv[5]!.startsWith(
+                `leaf wake: ${page}: Leaf sees no work of yours going on for 1 waiting task: ${task.id} `,
+              ),
+            );
+            assert.strictEqual(cap.addr, "127.0.0.1:58802");
+            assert.strictEqual(cap.tok, "revoked-tok");
+            const after = yield* backoff;
+            assert.strictEqual(after?.state, "nudged");
+            assert.isNull(after?.retryAt);
+          }).pipe(Effect.provide(makeLayer({ env: { XDG_STATE_HOME: stateHome } })));
+        }),
+      ),
+  );
+
+  it.effect(
+    "busy dated from turn_opened, sibling cache, and summaries DB edge cases",
+    () =>
+      withDir("leaf-agy-state-", (dir, fs, p) =>
+        Effect.gen(function* () {
+          const appData = p.join(dir, "agy data #1");
+          yield* fs.makeDirectory(appData, { recursive: true });
+          const dbPath = p.join(appData, "conversation_summaries.db");
+          const fetched: Array<string> = [];
+          let [runState, updateTime, summaryOnly] = [
+            "RUN_STATE_RUNNING",
+            "2026-11-29T10:00:12Z",
+            false,
+          ];
+          let deskState = {
+            runState: "RUN_STATE_IDLE",
+            updateTime: "2026-12-03T23:24:40.430884Z",
+          };
+          const http = mockHttp((body) => {
+            const id = String(body["conversationId"] ?? "");
+            fetched.push(id);
+            if (id === "agy-db-cli") return { status: 404, body: "" };
+            if (id === "agy-db-desk") {
+              return { status: 200, body: JSON.stringify({ state: deskState }) };
+            }
+            if (id === "agy-other") {
+              return {
+                status: 200,
+                body: JSON.stringify({
+                  annotations: { title: "Sibling" },
+                  state: {
+                    runState: "RUN_STATE_IDLE",
+                    updateTime: "2026-11-28T10:02:00Z",
+                  },
+                }),
+              };
+            }
+            return {
+              status: 200,
+              body: JSON.stringify({
+                annotations: summaryOnly ? {} : { title: "Build plugin" },
+                state: {
+                  ...(summaryOnly ? { summary: "Fallback" } : {}),
+                  runState,
+                  updateTime,
+                },
+              }),
+            };
+          });
+
+          yield* Effect.gen(function* () {
+            const [sessions, harnesses] = [yield* Sessions, yield* Harnesses];
+            yield* sessions.ensure("agy-live", {
+              kind: "antigravity",
+              pid: process.pid,
+            });
+            yield* sessions.ensure("agy-db-desk", {
+              kind: "antigravity",
+              pid: process.pid,
+            });
+            for (const [sid, extra] of [
+              ["agy-live", undefined],
+              ["agy-other", undefined],
+              ["agy-db-desk", { appData }],
+              ["agy-db-cli", { appData }],
+            ] as const) {
+              yield* setEp(sid, {
+                address: "127.0.0.1:58810",
+                token: "tok",
+                pid: process.pid,
+                ...extra,
+              });
+            }
+
+            const t1Open = "2026-11-29T10:00:00.000Z";
+            yield* TestClock.setTime(
+              DateTime.toEpochMillis(DateTime.makeUnsafe(t1Open)),
+            );
+            yield* sessions.promptTurn("agy-live", "t1");
+            yield* TestClock.adjust("10 seconds");
+            yield* sessions.closeTurn("agy-live", { turnId: "t1" });
+            const nameOf = (id: string) =>
+              harnesses.sessionName(
+                { harness: "antigravity", id, generation: "g" },
+                null,
+              );
+
+            const busy1 = yield* harnesses.liveTurn(AGY("agy-live"));
+            assert.deepStrictEqual(busy1, { state: "busy", since: t1Open });
+            assert.strictEqual(yield* nameOf("agy-other"), "Sibling");
+            assert.strictEqual(yield* nameOf("agy-live"), "Build plugin");
+            assert.deepStrictEqual(fetched, ["agy-live", "agy-other"]);
+
+            updateTime = "2026-11-29T10:01:30Z";
+            yield* TestClock.adjust("2 seconds");
+            assert.deepStrictEqual(yield* harnesses.liveTurn(AGY("agy-live")), busy1);
+            yield* TestClock.adjust("2 seconds");
+            const t2Open = DateTime.formatIso(yield* DateTime.now);
+            yield* sessions.promptTurn("agy-live", "t2");
+            assert.deepStrictEqual(yield* harnesses.liveTurn(AGY("agy-live")), {
+              state: "busy",
+              since: t2Open,
+            });
+            [runState, updateTime, summaryOnly] = [
+              "RUN_STATE_IDLE",
+              "2026-11-29T10:12:00Z",
+              true,
+            ];
+            yield* TestClock.adjust("2 seconds");
+            assert.deepStrictEqual(yield* harnesses.liveTurn(AGY("agy-live")), {
+              state: "idle",
+              since: updateTime,
+            });
+            assert.strictEqual(yield* nameOf("agy-live"), "Fallback");
+
+            // Desktop DB: active child dated turn_opened; bare cmd & CANCELLING idle.
+            const [sid, sidCli] = ["agy-db-desk", "agy-db-cli"];
+            yield* TestClock.setTime(
+              DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-03T23:24:00Z")),
+            );
+            const opened = (yield* sessions.promptTurn(sid, "t1"))!;
+            const deskOpen =
+              opened.turn.kind === "open"
+                ? DateTime.formatIso(opened.turn.openedAt)
+                : "";
+            yield* sessions.closeTurn(sid, { turnId: "t1" });
+
+            const row = (
+              id: string,
+              title: string,
+              st: string,
+              par: string,
+              nfi: number,
+              ts: string,
+            ) => putRow(dbPath, id, title, st, par, nfi, ts);
+            row(
+              sid,
+              "Desktop",
+              "CASCADE_RUN_STATUS_IDLE",
+              "",
+              1,
+              "2026-12-03 23:24:40.430884+00:00",
+            );
+            row(
+              "child-1",
+              "",
+              "CASCADE_RUN_STATUS_RUNNING",
+              sid,
+              1,
+              "2026-12-03 23:24:42+00:00",
+            );
+            assert.deepStrictEqual(yield* harnesses.liveTurn(AGY(sid)), {
+              state: "busy",
+              since: deskOpen,
+            });
+            yield* TestClock.adjust("2 seconds");
+            row(
+              "child-1",
+              "",
+              "CASCADE_RUN_STATUS_IDLE",
+              sid,
+              0,
+              "2026-12-03 23:24:44+00:00",
+            );
+            assert.deepStrictEqual(yield* harnesses.liveTurn(AGY(sid)), {
+              state: "idle",
+              since: "2026-12-03T23:24:40.430884Z",
+            });
+            yield* TestClock.adjust("2 seconds");
+            deskState = {
+              runState: "RUN_STATE_CANCELLING",
+              updateTime: "2026-12-03T23:24:45Z",
+            };
+            assert.deepStrictEqual(yield* harnesses.liveTurn(AGY(sid)), {
+              state: "idle",
+              since: "2026-12-03T23:24:45Z",
+            });
+
+            // CLI DB: Go zero time -> liveTurn null + title kept; CANCELING & space ts -> RFC 3339.
+            row(
+              sidCli,
+              "CLI chat",
+              "CASCADE_RUN_STATUS_RUNNING",
+              "",
+              1,
+              "0001-01-01 00:00:00+00:00",
+            );
+            yield* TestClock.adjust("2 seconds");
+            assert.isNull(yield* harnesses.liveTurn(AGY(sidCli)));
+            assert.strictEqual(yield* nameOf(sidCli), "CLI chat");
+            for (const [st, nfi, ts, want] of [
+              [
+                "CASCADE_RUN_STATUS_CANCELING",
+                1,
+                "2026-12-03 23:25:38+00:00",
+                "2026-12-03T23:25:38+00:00",
+              ],
+              [
+                "CASCADE_RUN_STATUS_IDLE",
+                0,
+                "2026-12-03 23:25:40.811812+00:00",
+                "2026-12-03T23:25:40.811812+00:00",
+              ],
+            ] as const) {
+              row(sidCli, "CLI chat", st, "", nfi, ts);
+              yield* TestClock.adjust("2 seconds");
+              assert.deepStrictEqual(yield* harnesses.liveTurn(AGY(sidCli)), {
+                state: "idle",
+                since: want,
+              });
+            }
+          }).pipe(
+            Effect.provide(
+              makeLayer({ env: { XDG_STATE_HOME: p.join(dir, "state") }, http }),
+            ),
+          );
+        }),
+      ),
+  );
+
+  it.live(
+    "agy inference isolated agent, stdin, version gate, 429, and stderr head clip",
+    () =>
+      withDir("leaf-agy-infer-", (dir, fs, p) =>
+        Effect.gen(function* () {
+          const binDir = p.join(dir, "bin");
+          yield* fs.makeDirectory(binDir);
+          const [capFile, cfgFile] = [p.join(dir, "cap.json"), p.join(dir, "cfg.json")];
+          yield* writeScript(
+            binDir,
+            "agy",
+            `import fs from "node:fs"; import path from "node:path";
+const c = JSON.parse(fs.readFileSync(${JSON.stringify(cfgFile)}, "utf8")), a = process.argv.slice(2);
+if (a.includes("--version")) { process.stdout.write(c.v + "\\n"); process.exit(c.ve ?? 0); }
+const f = path.join(process.cwd(), ".agents/agents/leaf-inference/agent.md");
+fs.writeFileSync(${JSON.stringify(capFile)}, JSON.stringify({
+  a, i: fs.readFileSync(0, "utf8"), m: fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "", c: "ANTIGRAVITY_CONVERSATION_ID" in process.env,
+}));
+if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.exit(c.x ?? 0);`,
+          );
+          const schema = {
+            type: "object",
+            properties: { title: { type: "string" } },
+            required: ["title"],
+            additionalProperties: false,
+          } as const;
+          const setCfg = (c: Obj) => fs.writeFileString(cfgFile, JSON.stringify(c));
+
+          yield* Effect.gen(function* () {
+            const inf = yield* Inference;
+            const run = (input: string, instructions = "") =>
+              inf.infer(AGY("agy-1"), { input, pageDir: dir, schema, instructions });
+            yield* setCfg({
+              v: "1.5.25",
+              o: JSON.stringify({
+                status: "SUCCESS",
+                response: '{"title": "Short title"}\n',
+                usage: { input_tokens: 110, output_tokens: 9 },
+              }),
+            });
+            const res = yield* run("Comment text", "Return a concise title.");
+            assert.deepStrictEqual(res.value, { title: "Short title" });
+            assert.strictEqual(res.model, ANTIGRAVITY_MODEL);
+            assert.deepStrictEqual(res.usage, { inputTokens: 110, outputTokens: 9 });
+
+            const cap = JSON.parse(yield* fs.readFileString(capFile)) as {
+              a: Array<string>;
+              i: string;
+              m: string;
+              c: boolean;
+            };
+            assert.strictEqual(cap.a[cap.a.indexOf("--agent") + 1], "leaf-inference");
+            const [, head, sys] = cap.m.split("---\n", 3);
+            assert.include(head!, "tools: []\nexcludeDefaultComponents: true\n");
+            assert.strictEqual(sys, answering("Return a concise title.", schema));
+            assert.strictEqual(cap.i, "Comment text");
+            assert.isFalse(cap.a.some((x) => x.includes("Comment text")));
+            assert.isFalse(cap.c);
+
+            for (const [v, ve] of [
+              ["1.3.3", 0],
+              ["bad", 0],
+              ["1.5.25", 1],
+            ] as const) {
+              yield* setCfg({ v, ve, e: "asked anyway", x: 1 });
+              assert.match(
+                (yield* run("C").pipe(Effect.flip)).message,
+                /needs agy 1\.3\.4 or later/,
+              );
+            }
+            yield* setCfg({ v: "1.6.0-beta.2", e: "asked", x: 1 });
+            assert.include(
+              (yield* run("C").pipe(Effect.flip)).message,
+              "without an answer: asked",
+            );
+            yield* setCfg({ v: "1.5.25", e: "429 RESOURCE_EXHAUSTED", x: 1 });
+            assert.isTrue(
+              (yield* run("C").pipe(Effect.flip)) instanceof RateLimitedError,
+            );
+            const longErr =
+              "invalid model selection: foo\n" +
+              Array.from({ length: 40 }, (_, i) => `  Model ${i}`).join("\n");
+            yield* setCfg({ v: "1.5.25", e: longErr, x: 1 });
+            assert.include(
+              (yield* run("C").pipe(Effect.flip)).message,
+              "invalid model selection: foo",
+            );
+          }).pipe(
+            Effect.provide(
+              makeLayer({
+                env: {
+                  XDG_STATE_HOME: p.join(dir, "state"),
+                  PATH: binDir,
+                  ANTIGRAVITY_CONVERSATION_ID: "parent",
+                },
+              }),
+            ),
+          );
+        }),
+      ),
+  );
+
+  it.effect("stalled agy process times out as InferenceError", () =>
+    withDir("leaf-agy-stall-", (dir, fs, p) =>
+      Effect.gen(function* () {
+        const asked = p.join(dir, "asked");
+        yield* fs.writeFileString(
+          p.join(dir, "agy"),
+          `#!/bin/sh\n[ "$1" = --version ] && { echo 1.5.25; exit; }\n: > "${asked}"\nexec /bin/sleep 60\n`,
+          { mode: 0o755 },
+        );
+        const fiber = yield* Inference.use((i) =>
+          i.infer(AGY("agy-1"), {
+            input: "C",
+            pageDir: dir,
+            schema: { type: "object" },
+            instructions: "",
+          }),
+        ).pipe(
+          Effect.flip,
+          Effect.provide(
+            makeLayer({ env: { XDG_STATE_HOME: p.join(dir, "state"), PATH: dir } }),
+          ),
+          Effect.forkChild,
+        );
+        while (!(yield* fs.exists(asked))) {
+          yield* TestClock.withLive(Effect.sleep("20 millis"));
+        }
+        yield* TestClock.adjust("61 seconds");
+        assert.include(
+          (yield* Fiber.join(fiber)).message,
+          "no structured answer within",
+        );
+      }),
+    ),
+  );
+
+  it.live(
+    "framed loopback cookies, provenanceLabel, and Desktop App sidecar_url gating",
+    () =>
+      withDir("leaf-agy-misc-", (dir, fs, p) =>
+        Effect.gen(function* () {
+          const framed = [["none", true, true]];
+          const plain = [
+            ["lax", false, false],
+            ["strict", false, false],
+          ];
+          for (const [host, dest, want] of [
+            ["127.0.0.1:41234", "iframe", framed],
+            ["localhost:41234", "frame", framed],
+            ["127.0.0.1:41234", "document", plain],
+            ["example.tail.ts.net:41234", "iframe", plain],
+          ] as const) {
+            assert.deepStrictEqual(
+              keyCookieSpecs(
+                "secret",
+                Headers.fromInput({ host, "sec-fetch-dest": dest }),
+                "http",
+              ).map((c) => [c.sameSite, c.secure, c.partitioned]),
+              want,
+            );
+          }
+
+          const plugin = p.join(dir, ".gemini", "config", "plugins", "leaf");
+          yield* fs.makeDirectory(p.join(plugin, "server", "source"), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(
+            p.join(plugin, "server", "source", "layer.ts"),
+            "//\n",
+          );
+          yield* fs.writeFileString(
+            p.join(plugin, "server", "source", "archived.txt"),
+            "$Format:%H %cI$\n",
+          );
+          const prov = yield* payloadProvenance({ includePath: true, root: plugin });
+          assert.isUndefined(prov.commit);
+          assert.strictEqual(provenanceLabel(prov), `installed ${prov.installed}`);
+          // An update in place keeps the path, so only `installed` tells the copies apart.
+          assert.isTrue(yield* isRunningLeaf(prov, plugin));
+          const older = { ...prov, installed: "2026-11-28T10:00:00-08:00" };
+          assert.isFalse(yield* isRunningLeaf(older, plugin));
+
+          const [stateHome, pageDir] = [p.join(dir, "state"), p.join(dir, "page")];
+          yield* cmdInit(pageDir, { selected: [] }).pipe(
+            Effect.provide(makeLayer({ env: { XDG_STATE_HOME: stateHome } })),
+          );
+          yield* fs.writeFileString(p.join(pageDir, "index.html"), HTML);
+          const canonPage = yield* canonicalPath(pageDir);
+          const StartOut = Schema.Struct({
+            url: Schema.String,
+            sidecar_url: Schema.optionalKey(Schema.String),
+          });
+          const runStart = (pid: number, harness: Harness | null) => {
+            const out: Array<string> = [];
+            const layer = makeLayer({
+              env: { XDG_STATE_HOME: stateHome },
+              proc: fixedProc(pid),
+            });
+            const cmd = resultCommand("start-probe", {}, StartOut, () =>
+              Effect.gen(function* () {
+                const svc = yield* PageServices;
+                yield* ANTIGRAVITY_APP.write((yield* StateHome).antigravityAppPath, {
+                  pid: process.pid,
+                });
+                const res = yield* startPage(canonPage, {
+                  harness,
+                  serve: (d, o) =>
+                    svc
+                      .writeService(d, {
+                        host: o.host,
+                        bind: o.bind,
+                        port: 4321,
+                        enabled: true,
+                        lifetime: o.lifetime,
+                        runtime: {},
+                        serverId: "srv",
+                      })
+                      .pipe(Effect.as("http://127.0.0.1:4321/?t=k")),
+                });
+                return {
+                  url: res.url,
+                  ...(res.sidecar_url !== undefined
+                    ? { sidecar_url: res.sidecar_url }
+                    : {}),
+                };
+              }).pipe(Effect.provide(layer)),
+            );
+            return runLeafCommand(cmd, [], {
+              version: "test",
+              stderrApart: true,
+              writeStdout: (l) => Effect.sync(() => void out.push(l)),
+              writeStderr: () => Effect.void,
+            }).pipe(
+              Effect.map((r) => {
+                assert.strictEqual(r.exitCode, 0);
+                return JSON.parse(out[0]!) as {
+                  sidecar_url?: string;
+                  findings?: Array<{ code: string }>;
+                };
+              }),
+            );
+          };
+
+          const desktop = yield* runStart(process.pid, AGY("agy-desktop"));
+          assert.strictEqual(desktop.sidecar_url, "sidecar://leaf/leaf/");
+          assert.deepStrictEqual(
+            (desktop.findings ?? []).map((f) => f.code),
+            ["sidecar-handoff"],
+          );
+          for (const [pid, h] of [
+            [process.pid + 1, AGY("agy-desktop")],
+            [
+              process.pid,
+              { name: "claude-code" as const, session: "cc", agent: "Claude" },
+            ],
+            [process.pid, null],
+          ] as const) {
+            const out = yield* runStart(pid, h);
+            assert.isUndefined(out.sidecar_url);
+            assert.deepStrictEqual(out.findings ?? [], []);
+          }
+        }),
+      ),
+  );
+});

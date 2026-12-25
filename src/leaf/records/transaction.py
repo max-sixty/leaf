@@ -314,13 +314,17 @@ def acknowledged(events: list) -> int:
 
 
 def unacknowledged(events: list, cursor: int) -> list:
-    """Attention-marked events past the page's acknowledgement cursor.
+    """Attention-marked events past the page's acknowledgement cursor, less what the user
+    has taken back since: an event they undid, whose undo says so, and an edit of a
+    message they deleted.
 
     Delivery, the unpicked-input Stop guard and the idle gate read the same
     admission decision. The user-facing count (`user_unacknowledged`) includes only user input;
     workers' reports and page errors wake the agent without increasing that count.
     """
-    return [e for e in events if e["seq"] > cursor and requires_agent_attention(e)]
+    pending = [e for e in events if e["seq"] > cursor and requires_agent_attention(e)]
+    undone = {e["undoes"] for e in pending if e["kind"] == "undo"}
+    return [e for e in pending if undone.isdisjoint((e["id"], e.get("message")))]
 
 
 def requires_agent_attention(event: dict) -> bool:

@@ -362,7 +362,7 @@ def test_delivery_distinguishes_composing_an_question_from_changing_input_in_han
         events_model.read_events(page_dir), completed["seq"]
     )
     assert quiet not in selected
-    assert undone in selected and changed in selected
+    assert undone in selected and changed not in selected
 
 
 def test_recordless_requests_wake_without_user_questions(page_dir, sessionless, capsys):
@@ -440,7 +440,7 @@ def test_recordless_requests_wake_without_user_questions(page_dir, sessionless, 
     assert fresh["attention"]
     assert transaction_model.unacknowledged(
         events_model.read_events(page_dir), first["seq"]
-    ) == [repeated, undone, fresh]
+    ) == [undone, fresh]
 
     # The same declaration belongs to a widget in a thread message.
     thread = append_command(
@@ -519,13 +519,12 @@ def test_widget_actions_withdrawals_reports_and_errors_remain_deliverable(page_d
         },
     )
     assert transaction_model.unacknowledged(events_model.read_events(page_dir), 0) == [
-        done,
         undo,
         report,
         error,
     ]
     assert all(event["attention"] for event in (done, undo, report, error))
-    assert page_state(page_dir)["user_unacknowledged"] == 2
+    assert page_state(page_dir)["user_unacknowledged"] == 1
 
 
 def test_first_delivery_carries_thread_title_without_repeating_messages(page_dir):
@@ -3054,6 +3053,135 @@ def test_a_change_not_sent_goes_once_it_is(changed_page):
     p.move("card-0", "doing")
     asked = p.comment()
     assert p.heard() == ids(asked)
+
+
+@pytest.fixture
+def ledger(changed_page):
+    """`changed_page` with a widget that asks for a `pick` and takes a `lock` on any row
+    beside it, which needs no answer; `lock` and `pick` are the user's."""
+    p = changed_page
+    declaration = _stateful_page_declaration(p.dir, "lf-ledger")
+    detail = {
+        "properties": {"row": {"type": "string"}},
+        "required": ["row"],
+    }
+    declaration["awaits"] = {"value": "pick"}
+    declaration["verbs"] = {
+        "pick": {"detail": detail},
+        "lock": {"unit": "row", "detail": detail},
+    }
+    declare_on_page(
+        p.dir, lambda registry: registry.__setitem__("lf-ledger", declaration)
+    )
+    (p.dir / "index.html").write_text(
+        CHANGED_PAGE.replace(
+            "</section>", '<lf-ledger id="rows">Rows</lf-ledger></section>'
+        )
+    )
+    stamp_version(p.dir)
+
+    def verb(name):
+        return lambda row, answered: p.act(
+            "rows", name, {"row": row}, answered=answered, revision=2
+        )
+
+    p.lock, p.pick = verb("lock"), verb("pick")
+
+    def attend(name):
+        declare_on_page(
+            p.dir,
+            lambda registry: registry["lf-ledger"]["verbs"][name].update(
+                attention=True
+            ),
+        )
+        stamp_version(p.dir)
+
+    p.attend = attend
+    return p
+
+
+def test_an_act_beside_an_open_question_goes_with_the_next_delivery(ledger):
+    """A lock is no part of the pick its widget waits for, so an agent that proposes
+    moves hears of it, and hears of it once."""
+    p = ledger
+    first, second = p.lock("a", False), p.lock("b", False)
+    begun = p.pick("a", False)
+    asked = p.comment()
+    assert p.heard() == ids(first, second, asked)
+    back = p.undo(first, answered=False)
+    asked = p.comment()
+    assert p.heard() == ids(back, asked)
+    done = p.pick("c", True)
+    assert p.heard() == ids(done)
+    # The pick begun earlier stands again, still in the making.
+    back = p.undo(done, answered=False)
+    asked = p.comment()
+    assert p.heard() == ids(back, asked)
+    p.lock("d", True)
+    assert begun["id"] in p.heard()
+
+
+@pytest.mark.parametrize("verb", ["lock", "pick"])
+def test_an_act_that_needed_the_agent_comes_once(ledger, verb):
+    """An agent handed each act as it's made isn't handed them all again as the question
+    closes."""
+    p = ledger
+    p.attend(verb)
+    for row in "abc":
+        made = getattr(p, verb)(row, False)
+        assert p.heard() == ids(made)
+    closes = {"lock": p.pick, "pick": p.lock}[verb]("d", True)
+    assert p.heard() == ids(closes)
+
+
+def test_a_late_reading_brings_a_tick_with_its_done_and_once(changed_page):
+    p = changed_page
+    p.comment()
+    delivery = p.frozen(p.deliverable())
+    ticked = p.act("choice", "choose", {"value": ["flag-first"]}, answered=False)
+    done = p.act("choice", "answer", {}, answered=True)
+    read = late_reading(p.dir, delivery)["events"]
+    assert ids(*read)[1:] == ids(ticked, done)
+    assert p.deliverable() == []
+
+
+def test_a_tick_stays_out_when_its_done_is_taken_back_unread(changed_page):
+    p = changed_page
+    p.act("choice", "choose", {"value": ["flag-first"]}, answered=False)
+    done = p.act("choice", "answer", {}, answered=True)
+    back = p.undo(done, answered=False)
+    asked = p.comment()
+    assert p.heard() == ids(back, asked)
+
+
+def test_a_tick_never_sent_stays_out_once_a_revision_settles_its_question(changed_page):
+    p = changed_page
+    p.act("choice", "choose", {"value": ["flag-first"]}, answered=False)
+    (p.dir / "index.html").write_text(
+        CHANGED_PAGE.replace('id="choice" multiple', 'id="choice" multiple settled')
+    )
+    stamp_version(p.dir)
+    asked = p.comment()
+    assert p.heard() == ids(asked)
+
+
+def test_an_act_taken_back_arrives_only_as_its_undo(ledger):
+    """The agent isn't told that a lock it's about to read of still applies."""
+    p = ledger
+    p.attend("lock")
+    back = p.undo(p.lock("a", False), answered=False)
+    asked = p.comment()
+    p.post(
+        {
+            "kind": "edit",
+            "message": asked["id"],
+            "base": asked["id"],
+            "text": "Hold it.",
+        }
+    )
+    deleted = p.undo(asked)
+    assert p.heard() == ids(back, deleted)
+    assert p.deliverable() == []
 
 
 def test_a_change_a_revision_took_back_is_not_delivered(changed_page):

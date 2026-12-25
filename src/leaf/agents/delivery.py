@@ -461,11 +461,12 @@ def as_they_stand(
     by_id = {event["id"]: event for event in page.events}
     ids = {event["id"] for event in named}
     withdrawn = withdrawn_ids(page.events)
-    actions, unsent = actions_in_force(page.events, work.durable.within)
+    durable = work.durable
+    actions, unsent = actions_in_force(page.events, durable.within, durable.registry)
     standing: dict = {
         at: action
         for at, action in actions.items()
-        if action["widget"] not in unsent or action["id"] in ids
+        if action["id"] not in unsent or action["id"] in ids
     }
     for event in page.events:
         if event["kind"] != "action" and withdrawn.isdisjoint(
@@ -810,9 +811,12 @@ def goes_along(page: PageTransaction, work: "WorkState", told: int) -> list[dict
     return [*changes_since(page.events, work, told), *advice]
 
 
-def actions_in_force(events: list[dict], within: dict) -> tuple[dict, set]:
-    """The action in force at each coordinate, as it stands, and the widgets whose
-    question the user is still answering, so whose actions they haven't sent."""
+def actions_in_force(
+    events: list[dict], within: dict, registry: dict
+) -> tuple[dict, set]:
+    """The action in force at each coordinate, as it stands, and the ids of those the
+    user hasn't sent: at the verb whose value a widget's question takes
+    (`awaits.value`), while the widget last said its question was open."""
     from leaf.log.events import InForce
 
     by_id = {event["id"]: event for event in events}
@@ -822,13 +826,25 @@ def actions_in_force(events: list[dict], within: dict) -> tuple[dict, set]:
         if "answered" in event:
             acted = by_id[event.get("undoes", event["id"])]
             answered[acted["widget"]] = event["answered"]
-    return walk.winners(), {widget for widget, said in answered.items() if not said}
+
+    def answers(action: dict) -> bool:
+        asks = registry[action["meaning"]["state"]["origin"]].get("awaits")
+        return bool(asks) and asks["value"] == action["verb"]
+
+    actions = walk.winners()
+    return actions, {
+        action["id"]
+        for action in actions.values()
+        if answered.get(action["widget"]) is False and answers(action)
+    }
 
 
 def changes_since(events: list[dict], work: "WorkState", told: int) -> list[dict]:
     """What the user has changed through the widgets of the page and its messages since
     the agent was told of the log through seq `told`, by the page's work `work`: each
-    action that sets something now and didn't then, and the undo of each that did.
+    action that sets something now and didn't then, and the undo of each that did. An
+    action marked for the agent's attention is none once `told` passes it, since it went
+    as input of its own.
 
     So thirty moves of six cards are six events, a change taken back before the agent
     heard of it is none, and an undo that brings back an earlier change the agent never
@@ -836,8 +852,8 @@ def changes_since(events: list[dict], work: "WorkState", told: int) -> list[dict
     agent wrote the revision.
 
     What the user hasn't sent stays out: an action whose verb declares `unsent`, which a
-    message about the widget carries as its `facts.unsent`, and one on a widget that
-    last said its question was open, such as a tick before its group's Done, which goes
+    message about the widget carries as its `facts.unsent`, and an answer to a question
+    still open (`actions_in_force`), such as a tick before its group's Done, which goes
     once the question is answered. So does an action in a sample, a demonstration
     (`structure.shown_in`)."""
     from leaf.source.structure import shown_in
@@ -846,10 +862,9 @@ def changes_since(events: list[dict], work: "WorkState", told: int) -> list[dict
     undos = {event["undoes"]: event for event in events if event["kind"] == "undo"}
 
     def standing(through: int) -> dict[tuple, dict]:
-        actions, unsent = actions_in_force(
-            [event for event in events if event["seq"] <= through], durable.within
-        )
-        return {at: a for at, a in actions.items() if a["widget"] not in unsent}
+        read = [event for event in events if event["seq"] <= through]
+        actions, unsent = actions_in_force(read, durable.within, durable.registry)
+        return {at: a for at, a in actions.items() if a["id"] not in unsent}
 
     page = durable.page
     documents = [
@@ -869,7 +884,9 @@ def changes_since(events: list[dict], work: "WorkState", told: int) -> list[dict
     changes = [
         action
         for coordinate, action in now.items()
-        if action["id"] != then.get(coordinate, {}).get("id") and action["id"] in tells
+        if action["id"] != then.get(coordinate, {}).get("id")
+        and action["id"] in tells
+        and (action["seq"] > told or not action["attention"])
     ]
     return changes + [
         undos[action["id"]]
@@ -1092,10 +1109,11 @@ def receive_passed(page: PageTransaction, passed: set[str]) -> None:
     (`record_ack`): the cursor passes every input before the position it moves to, so it
     stops short of one nobody has taken."""
     through = page.cursor
+    pending = {event["id"] for event in unacknowledged(page.events, through)}
     for event in page.events:
         if event["id"] in passed:
             through = max(through, event["seq"])
-        elif event["seq"] > page.cursor and requires_agent_attention(event):
+        elif event["id"] in pending:
             break
     record_ack(page, through)
 

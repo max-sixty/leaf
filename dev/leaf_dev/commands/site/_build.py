@@ -284,20 +284,20 @@ def deduplicate_tree(
 
 
 def with_site_nav(name: str, markup: str) -> str:
-    """An example's markup, opened by the site's first two routes, each at the example's
-    card, or at the page's top where it has none. A phone can show an example in an
-    app's own browser, with no Back button and no address to edit; the hosted package's
-    `overrides.css` shows the routes there alone."""
+    """An example's markup, opened by the site's first two routes: the front page, which
+    says what Leaf is, and the gallery, at the example's card where it has one. Someone
+    who came by a link to the example has no other way to the site, and a phone can show
+    it in an app's own browser, with no address to edit. The hosted package's
+    `overrides.css` places them."""
     document = SourceDocument(markup)
     body = document.tree.select_one("body")
     assert body is not None and body.source_location is not None
     _, start = document.offsets(body.source_location.start_tag)
     (home, leaf), (gallery, examples) = docs.SITE_NAV[:2]
-    card = f"#example-{name}"
     nav = (
         '<nav class="example-nav" aria-label="Site">'
-        f'<a class="brand" href="{home}{card}">{leaf}</a>'
-        f'<a href="{gallery}{card}">{examples}</a></nav>'
+        f'<a class="brand" href="{home}">{leaf}</a>'
+        f'<a href="{gallery}#example-{name}">{examples}</a></nav>'
     )
     return splice(markup, [(start, start, nav)])
 

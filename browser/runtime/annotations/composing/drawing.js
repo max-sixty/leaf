@@ -222,7 +222,8 @@ function drawnOn({ clientX: x, clientY: y }              ) {
   if (!at || leafSurface(at)) return null;
   const target = capturedTarget(aimTargetAt(at) ?? nearestTarget({ x, y }));
   if (!target) return null;
-  const { anchor, element } = target;
+  const { element } = target;
+  const { name: _, ...anchor } = target.anchor;
   const drawing = draftDrawing(anchor);
   return {
     anchor,

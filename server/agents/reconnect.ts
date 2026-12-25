@@ -8,6 +8,7 @@ import {
   Context,
   Duration,
   Effect,
+  Equal,
   FileSystem,
   Layer,
   Path,
@@ -418,23 +419,17 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
         const record = yield* sessions
           .readLifecycle(harness.session)
           .pipe(Effect.orElseSucceed(() => null));
-        if (record !== null) {
-          const alive = yield* harnesses.ownerLives(
-            record.owner,
-            record,
-            harness.session,
-          );
-          // A prompt that came first may have begun a generation nothing owns yet.
-          const unowned = record.owner.kind === "unowned" && isSessionLive(record);
-          if (!alive && !unowned) {
-            const owner = yield* harnesses
-              .owner(harness)
-              .pipe(Effect.orElseSucceed(() => undefined));
-            if (owner !== undefined) {
-              yield* sessions.takeUp(record, owner).pipe(Effect.ignore);
-              if (record.providerNamedTurns) {
-                yield* sessions.recordHookSeen(harness.session).pipe(Effect.ignore);
-              }
+        const holder = isSessionLive(record) ? record.owner : undefined;
+        // A prompt that came first may have begun a generation nothing owns yet.
+        if (record !== null && holder?.kind !== "unowned") {
+          const owner = yield* harnesses
+            .owner(harness)
+            .pipe(Effect.orElseSucceed(() => undefined));
+          // Compares owners, since another program can now have the old one's pid.
+          if (owner !== undefined && !Equal.equals(holder, owner)) {
+            yield* sessions.takeUp(record, owner).pipe(Effect.ignore);
+            if (record.providerNamedTurns) {
+              yield* sessions.recordHookSeen(harness.session).pipe(Effect.ignore);
             }
           }
         }

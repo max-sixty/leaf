@@ -1497,16 +1497,17 @@ test(
   },
 );
 
-test("a click on a bar lets go of the words selected before it", async ({
-  page,
-  serve,
-}) => {
-  await openPage(page, (await serve(CLIMBS_PAGE)).url);
-  await page.locator("#t").selectText();
-  expect(await selectedText(page)).toBe("Climbs");
-  await page.locator("#climbs [data-lf-plot=bar] rect").nth(1).click();
-  expect(await selectedText(page)).toBe("");
-});
+test(
+  "a click on a bar lets go of the words selected before it",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    await openPage(page, (await serve(CLIMBS_PAGE)).url);
+    await page.locator("#t").selectText();
+    expect(await selectedText(page)).toBe("Climbs");
+    await page.locator("#climbs [data-lf-plot=bar] rect").nth(1).click();
+    expect(await selectedText(page)).toBe("");
+  },
+);
 
 test(
   "after a click on the chart the next point shows its preview",

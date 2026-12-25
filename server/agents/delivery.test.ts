@@ -264,15 +264,19 @@ describe("agents/delivery", () => {
             id: payload.id,
             batches: payload.batches.map((b) => ({ ...b })),
           });
+          // A hole stands for a session longer than one string can hold.
+          yield* fs.writeFileString(transcriptPath, "{}\n");
+          yield* fs.truncate(transcriptPath, 2 ** 31);
           yield* fs.writeFileString(
             transcriptPath,
-            `${JSON.stringify({
+            `\n${JSON.stringify({
               type: "attachment",
               attachment: {
                 type: "hook_additional_context",
                 content: [contextText],
               },
             })}\n`,
+            { flag: "a" },
           );
           yield* delivery.confirmEntered(harness, { transcript_path: transcriptPath });
 

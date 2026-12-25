@@ -300,7 +300,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       Effect.gen(function* () {
         const rawPath = payload["transcript_path"];
         if (typeof rawPath !== "string" || rawPath.length === 0) return [];
-        const lines = yield* linesHolding(fs, rawPath, marker);
+        const lines = yield* linesHolding(rawPath, marker);
         return parseCodexEnteredLines(lines);
       });
 

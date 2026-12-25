@@ -62,7 +62,7 @@ describe("commands/page-export (page init, media and export)", () => {
         yield* fs.makeDirectory(at("d.png"));
         for (const wrong of ["none.png", "d.png", "a.png/b.png"]) {
           const refused = yield* leaf("page", "media", at("p"), at("a.png"), at(wrong));
-          assert.strictEqual(refused.exitCode, 1);
+          assert.strictEqual(refused.exitCode, 2);
           assert.include(refused.answer.error, at(wrong));
           assert.isFalse(yield* fs.exists(at("p/media")));
         }

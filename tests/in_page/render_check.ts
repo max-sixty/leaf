@@ -330,7 +330,7 @@ export function focusedThread(): string | null {
 
 /** Whether the render driver has marked a rendering turn it asked for presented by the
  *  time an IntersectionObserver that turn delivers to runs (`requestFrame`,
- *  `framePresented`, src/leaf/source/render-probes/driver.js). */
+ *  `framePresented`, server/render/render-probes/driver.js). */
 export function turnPresentedAtObserver(): Promise<boolean> {
   const driver = globalThis.__leafRenderDriver;
   const turn = driver.requestFrame();

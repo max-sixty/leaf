@@ -1,0 +1,753 @@
+/**
+ * Serving browser runtime, prepared kernel selection, frozen layer execution
+ * identity, and candidate/sample artifact capture.
+ *
+ * Reads the serving Leaf's browser runtime, compiled kernel
+ * (when current), bundled package assets, and render probes once at
+ * `ServingRuntime.layer` construction so live plugin upgrades cannot break open
+ * documents.
+ */
+import {
+  Cache,
+  Context,
+  Data,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  type PlatformError,
+  Predicate,
+  Result,
+  Schema,
+} from "effect";
+import { RefusedError } from "../platform/refusals";
+import {
+  canonicalJsonBytes,
+  parseSourceDocument,
+  sha256Digest,
+  type SourceDocument,
+} from "../source/html";
+import {
+  isShippedPackage,
+  type PackageSnapshot,
+  packageStamp,
+  readLayerPackages,
+  readPackageFiles,
+} from "../source/layer";
+import {
+  composeLayerFiles,
+  expandCssSheet,
+  KERNEL_ASSET_FILES,
+  type LayerFileResource,
+  readPackageBytes,
+  readPublicModules,
+} from "../source/layer-sheets";
+import { type ComposedRegistry, MODULES } from "../source/registry";
+import {
+  type CapturedResource,
+  executableIdentity,
+  type RevisionArtifact,
+  RevisionCache,
+} from "../source/revisions";
+import {
+  decodeUtf8Strict,
+  MEDIA_DIR,
+  posixNormPath,
+  resourceType,
+  safeUnquote,
+} from "../source/urls";
+import {
+  canonicalPath,
+  isAbsentError,
+  isWithinDir,
+  pluginRoot,
+  statIfExists,
+} from "../storage/files";
+import { sha256Hex } from "../storage/state-home";
+
+const textEncoder = new TextEncoder();
+
+const RUNTIME_ENTRY = "leaf.js";
+const RUNTIME_DIRS = ["runtime", "vendor"] as const;
+export const BROWSER_DIRS = ["runtime", "widgets", "vendor"] as const;
+export const RENDER_PROBES_DIR = "probes";
+export const LAYER_TOP_FILES = [
+  "theme.css",
+  "shadow.css",
+  "chrome.css",
+  "registry.json",
+  "icon.svg",
+] as const;
+
+const KERNEL_BROWSER_FILES = [...KERNEL_ASSET_FILES, "registry.json"] as const;
+
+const BROWSER_FACTS: ReadonlySet<string> = new Set([
+  "$decisions",
+  "$languages",
+  "$layer",
+  "$modules",
+  "$reactions",
+  "$states",
+]);
+const AGENT_WORDS: ReadonlySet<string> = new Set([
+  "description",
+  "example",
+  "instructions",
+]);
+const NAMING_TYPES: ReadonlySet<string> = new Set([
+  "text/html",
+  "text/css",
+  "image/svg+xml",
+  "application/javascript",
+]);
+const NAME_RE = /[^\s"'`(),;=<>?#&\\]+/g;
+
+export type ServingResource = LayerFileResource;
+
+export interface ExecutingArtifact {
+  readonly artifact: RevisionArtifact;
+  readonly document: SourceDocument;
+  readonly layerFiles: ReadonlyMap<string, LayerFileResource>;
+  readonly resources: ReadonlyMap<string, ServingResource>;
+  /** Local package copies under `<pageDir>/package-copies/...` frozen for child samples. */
+  readonly packageCopies: ReadonlyMap<string, ReadonlyMap<string, Uint8Array>>;
+  readonly identity: string;
+  readonly layerIdentity: string;
+  readonly layerDigest: string;
+  readonly executable: string;
+  readonly registry: ComposedRegistry;
+  readonly browserRegistryBytes: Uint8Array;
+  readonly widgetAliases: Readonly<Record<string, string>>;
+  readonly marks: Readonly<Record<string, string>>;
+  readonly pageDir: string;
+}
+
+export const escapeRegex = (text: string): string =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const filesIdentity = (files: ReadonlyMap<string, Uint8Array>): string => {
+  const entries = [...files.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const hasher = new Bun.CryptoHasher("sha256");
+  const lenBuf = new Uint8Array(8);
+  const view = new DataView(lenBuf.buffer);
+  for (const [name, data] of entries) {
+    const encoded = textEncoder.encode(name);
+    view.setUint32(0, encoded.byteLength, false);
+    hasher.update(lenBuf.subarray(0, 4));
+    hasher.update(encoded);
+    view.setBigUint64(0, BigInt(data.byteLength), false);
+    hasher.update(lenBuf);
+    hasher.update(data);
+  }
+  return `sha256:${hasher.digest("hex")}`;
+};
+
+const browserRegistry = (registry: ComposedRegistry): Record<string, unknown> => {
+  const stripWords = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(stripWords);
+    if (!Predicate.isObject(value)) return value;
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (AGENT_WORDS.has(key) && typeof item === "string") continue;
+      out[key] = stripWords(item);
+    }
+    return out;
+  };
+  const out: Record<string, unknown> = {};
+  for (const [name, entry] of Object.entries(registry)) {
+    if (name.startsWith("$")) {
+      if (BROWSER_FACTS.has(name)) out[name] = entry;
+    } else {
+      out[name] = stripWords(entry);
+    }
+  }
+  return out;
+};
+
+const computeMarks = (artifact: RevisionArtifact): Readonly<Record<string, string>> => {
+  const held = new Map<string, string>();
+  for (const [logicalPath, resource] of artifact.resources) {
+    if (logicalPath.startsWith("/page/")) held.set(logicalPath, resource.digest);
+  }
+  const namedCache = new Map<string, ReadonlySet<string>>();
+  const named = (logicalPath: string): ReadonlySet<string> => {
+    const cached = namedCache.get(logicalPath);
+    if (cached !== undefined) return cached;
+    const resource = artifact.resources.get(logicalPath);
+    if (resource === undefined || !NAMING_TYPES.has(resource.mime)) {
+      const empty = new Set<string>();
+      namedCache.set(logicalPath, empty);
+      return empty;
+    }
+    const text = new TextDecoder("utf-8", { fatal: false }).decode(resource.data);
+    const slash = logicalPath.lastIndexOf("/");
+    const folder = slash > 0 ? logicalPath.slice(0, slash) : "/";
+    const matches = new Set<string>();
+    for (const match of text.matchAll(NAME_RE)) {
+      const candidate = posixNormPath(`${folder}/${safeUnquote(match[0])}`);
+      if (held.has(candidate)) matches.add(candidate);
+    }
+    namedCache.set(logicalPath, matches);
+    return matches;
+  };
+
+  const marks: Record<string, string> = {};
+  for (const logicalPath of held.keys()) {
+    const mime = resourceType(logicalPath);
+    if (mime === "application/javascript" || mime === "text/css") continue;
+    const drawn: Array<string> = [logicalPath];
+    const seen = new Set<string>([logicalPath]);
+    if (mime === "text/html") {
+      for (let i = 0; i < drawn.length; i++) {
+        for (const ref of named(drawn[i]!)) {
+          if (!seen.has(ref)) {
+            seen.add(ref);
+            drawn.push(ref);
+          }
+        }
+      }
+    }
+    const payload: Record<string, string> = {};
+    for (const at of drawn) payload[at] = held.get(at)!;
+    marks[logicalPath] = sha256Digest(canonicalJsonBytes(payload)).slice(7, 19);
+  }
+  return marks;
+};
+
+const readServedTree = Effect.fn("servingRuntime.readServedTree")(function* (
+  root: string,
+  names: ReadonlyArray<string>,
+  dirs: ReadonlyArray<string>,
+): Effect.fn.Return<
+  ReadonlyMap<string, ServingResource>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const info = yield* statIfExists(root);
+  if (info?.type !== "Directory") return new Map();
+
+  const canonicalRoot = yield* canonicalPath(root);
+  const relFiles = yield* readPackageFiles(root, names, dirs);
+  const resources = new Map<string, ServingResource>();
+  for (const rel of relFiles) {
+    const logical = `/${rel}`;
+    if (rel.endsWith(".css")) {
+      const expanded = yield* expandCssSheet(root, canonicalRoot, rel);
+      resources.set(logical, {
+        data: textEncoder.encode(expanded),
+        mime: "text/css",
+      });
+    } else {
+      resources.set(logical, {
+        data: yield* fs.readFile(pathService.join(root, rel)),
+        mime: resourceType(logical),
+      });
+    }
+  }
+  return resources;
+});
+
+const readProbes = Effect.fn("servingRuntime.readProbes")(function* (
+  rootDir: string,
+): Effect.fn.Return<
+  ReadonlyMap<string, Uint8Array>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const probeRoot = pathService.join(rootDir, "server", "render", "render-probes");
+  const entries = yield* fs.readDirectoryEntries(probeRoot);
+  const probes = new Map<string, Uint8Array>();
+  for (const name of entries
+    .filter((entry) => entry.name.endsWith(".js") && entry.name !== "driver.js")
+    .map((entry) => entry.name)
+    .sort()) {
+    probes.set(
+      `/${RENDER_PROBES_DIR}/${name}`,
+      yield* fs.readFile(pathService.join(probeRoot, name)),
+    );
+  }
+  if (probes.size === 0) {
+    return yield* new RefusedError({
+      reason: `no render probes found in ${probeRoot}`,
+    });
+  }
+  return probes;
+});
+
+const KernelBuildManifestSchema = Schema.fromJsonString(
+  Schema.Struct({
+    inputs: Schema.Record(Schema.String, Schema.String),
+    replaces: Schema.Array(Schema.String),
+  }),
+);
+
+const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(function* (
+  rootDir: string,
+  source: ReadonlyMap<string, ServingResource>,
+  kernelWidgets: ReadonlyMap<string, Uint8Array>,
+): Effect.fn.Return<
+  {
+    readonly kernel: ReadonlyMap<string, ServingResource> | undefined;
+    readonly replaces: ReadonlySet<string>;
+  },
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const kernelDir = pathService.join(rootDir, "dist", "kernel");
+  const text = yield* fs
+    .readFileString(pathService.join(kernelDir, "kernel.json"))
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  if (text === undefined) return { kernel: undefined, replaces: new Set() };
+  const decoded = Schema.decodeResult(KernelBuildManifestSchema)(text);
+  if (Result.isFailure(decoded)) {
+    return { kernel: undefined, replaces: new Set() };
+  }
+  const built = decoded.success;
+
+  const currentInputs: Record<string, string> = {};
+  for (const [logical, resource] of source) {
+    const rel = logical.slice(1);
+    if (rel.endsWith(".js") || rel in built.inputs) {
+      currentInputs[rel] = sha256Hex(resource.data);
+    }
+  }
+  for (const [rel, data] of kernelWidgets) {
+    if (rel.endsWith(".js") || rel in built.inputs) {
+      currentInputs[rel] = sha256Hex(data);
+    }
+  }
+  const builtKeys = Object.keys(built.inputs).sort();
+  const currentKeys = Object.keys(currentInputs).sort();
+  if (
+    builtKeys.length !== currentKeys.length ||
+    builtKeys.some(
+      (key, idx) =>
+        key !== currentKeys[idx] || built.inputs[key] !== currentInputs[key],
+    )
+  ) {
+    return { kernel: undefined, replaces: new Set() };
+  }
+
+  const kernel = yield* readServedTree(kernelDir, [RUNTIME_ENTRY], ["runtime"]);
+  return { kernel, replaces: new Set(built.replaces.map((rel) => `/${rel}`)) };
+});
+
+const collectLocalPackageCopies = Effect.fn("servingRuntime.collectLocalPackageCopies")(
+  function* (
+    packages: ReadonlyArray<PackageSnapshot>,
+    canonicalPageDir: string,
+  ): Effect.fn.Return<
+    ReadonlyMap<string, ReadonlyMap<string, Uint8Array>>,
+    RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const pathService = yield* Path.Path;
+    const copiesDir = pathService.join(canonicalPageDir, "package-copies");
+    const out = new Map<string, ReadonlyMap<string, Uint8Array>>();
+    for (const pkg of packages) {
+      const canonicalPkg = yield* canonicalPath(pkg.root);
+      if (!isWithinDir(canonicalPkg, copiesDir)) continue;
+      const relDir = pathService
+        .relative(canonicalPageDir, canonicalPkg)
+        .replaceAll("\\", "/");
+      const { bytes } = yield* readPackageBytes(pkg.root);
+      out.set(relDir, bytes);
+    }
+    return out;
+  },
+);
+
+const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
+  function* (
+    packages: ReadonlyArray<PackageSnapshot>,
+  ): Effect.fn.Return<
+    string,
+    RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const entries = new Map<string, Uint8Array>();
+    for (const [index, pkg] of packages.entries()) {
+      if (yield* isShippedPackage(pkg.root)) {
+        entries.set(`${index}:${pkg.name}`, new Uint8Array(0));
+      } else {
+        const { bytes } = yield* readPackageBytes(pkg.root);
+        entries.set(`${index}:${pkg.name}`, textEncoder.encode(filesIdentity(bytes)));
+      }
+    }
+    return filesIdentity(entries).slice(7, 23);
+  },
+);
+
+class LayerKey extends Data.Class<{
+  readonly pageDir: string;
+  readonly pkgStamp: string;
+  readonly packages: string;
+}> {}
+
+class ExecCacheKey extends Data.Class<{
+  readonly canonicalDir: string;
+  readonly digest: string;
+  readonly pkgStamp: string;
+}> {}
+
+export interface ServingRuntimeService {
+  readonly identity: string;
+  readonly source: ReadonlyMap<string, ServingResource>;
+  readonly probes: ReadonlyMap<string, Uint8Array>;
+  readonly publicModules: ReadonlySet<string>;
+  readonly executing: (
+    artifact: RevisionArtifact,
+    pageDir: string,
+  ) => Effect.Effect<ExecutingArtifact, RefusedError | PlatformError.PlatformError>;
+  readonly executingByIdentity: (
+    pageDir: string,
+    identity: string,
+  ) => Effect.Effect<ExecutingArtifact | undefined>;
+  readonly layerMetadata: (
+    pageDir: string,
+    packages: ReadonlyArray<string>,
+  ) => Effect.Effect<
+    { readonly packages: ReadonlyArray<string>; readonly identity: string },
+    RefusedError | PlatformError.PlatformError
+  >;
+}
+
+export class ServingRuntime extends Context.Service<
+  ServingRuntime,
+  ServingRuntimeService
+>()("leaf/server/serving/ServingRuntime") {
+  static readonly layer: Layer.Layer<
+    ServingRuntime,
+    RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > = Layer.effect(
+    ServingRuntime,
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const revisions = yield* RevisionCache;
+      const rootDir = yield* pluginRoot();
+      const assetsDir = yield* canonicalPath(pathService.join(rootDir, "browser"));
+      const bundledPackagesDir = yield* canonicalPath(
+        pathService.join(rootDir, "packages"),
+      );
+
+      const source = yield* readServedTree(assetsDir, [RUNTIME_ENTRY], RUNTIME_DIRS);
+      const probes = yield* readProbes(rootDir);
+      const publicModules = yield* readPublicModules();
+
+      const kernelBrowserFiles = new Map<string, Uint8Array>();
+      const kernelWidgets = new Map<string, Uint8Array>();
+      for (const rel of yield* readPackageFiles(assetsDir, KERNEL_BROWSER_FILES, [
+        "widgets",
+      ])) {
+        const data = yield* fs.readFile(pathService.join(assetsDir, rel));
+        kernelBrowserFiles.set(rel, data);
+        if (rel.startsWith("widgets/")) kernelWidgets.set(rel, data);
+      }
+      const { kernel, replaces } = yield* readKernelIfCurrent(
+        rootDir,
+        source,
+        kernelWidgets,
+      );
+
+      const identityInputs = new Map<string, Uint8Array>();
+      for (const [logical, resource] of source) {
+        identityInputs.set(logical, resource.data);
+      }
+      if (kernel !== undefined) {
+        for (const [logical, resource] of kernel) {
+          identityInputs.set(`kernel:${logical}`, resource.data);
+        }
+      }
+      const kernelName = pathService.basename(assetsDir);
+      for (const [rel, data] of kernelBrowserFiles) {
+        identityInputs.set(`layer:/${kernelName}/${rel}`, data);
+      }
+      const pkgEntries = yield* fs
+        .readDirectoryEntries(bundledPackagesDir)
+        .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
+      for (const pkgName of pkgEntries
+        .filter((entry) => entry.type === "Directory")
+        .map((entry) => entry.name)
+        .sort()) {
+        const { bytes } = yield* readPackageBytes(
+          pathService.join(bundledPackagesDir, pkgName),
+        );
+        for (const [rel, data] of bytes) {
+          identityInputs.set(`layer:/${pkgName}/${rel}`, data);
+        }
+      }
+      const runtimeIdentity = filesIdentity(identityInputs).slice(7, 23);
+
+      const probeResources = new Map<string, ServingResource>();
+      for (const [logical, data] of probes) {
+        probeResources.set(logical, { data, mime: resourceType(logical) });
+      }
+      const sourceVariant = new Map<string, ServingResource>([
+        ...source,
+        ...probeResources,
+      ]);
+      const kernelVariant =
+        kernel !== undefined
+          ? new Map<string, ServingResource>([
+              ...[...source].filter(([logical]) => !replaces.has(logical)),
+              ...kernel,
+              ...probeResources,
+            ])
+          : undefined;
+
+      const selectResources = (
+        layerFiles: ReadonlyMap<string, ServingResource>,
+        browserRegistryBytes: Uint8Array,
+        captured: ReadonlyMap<string, CapturedResource>,
+      ): ReadonlyMap<string, ServingResource> => {
+        const replaced = new Set<string>();
+        for (const logical of layerFiles.keys()) {
+          if (logical.startsWith("/vendor/") && sourceVariant.has(logical)) {
+            replaced.add(logical);
+          }
+        }
+        const canUseKernel =
+          kernelVariant !== undefined &&
+          ![...replaced].some((logical) => replaces.has(logical));
+        const base = canUseKernel ? kernelVariant : sourceVariant;
+
+        const merged = new Map<string, ServingResource>(base);
+        for (const [logical, resource] of layerFiles) {
+          if (!merged.has(logical) || replaced.has(logical)) {
+            merged.set(logical, resource);
+          }
+        }
+        merged.set("/registry.json", {
+          data: browserRegistryBytes,
+          mime: "application/json",
+        });
+        for (const [logical, resource] of captured) {
+          if (!base.has(logical)) {
+            merged.set(logical, { data: resource.data, mime: resource.mime });
+          }
+        }
+        return merged;
+      };
+
+      const computeExecIdentity = (
+        layerDigest: string,
+        browserRegistryBytes: Uint8Array,
+        artifact: RevisionArtifact,
+      ): string => {
+        const execInputs = new Map<string, Uint8Array>([
+          ["runtime", textEncoder.encode(runtimeIdentity)],
+          ["layer", textEncoder.encode(layerDigest)],
+          ["/registry.json", browserRegistryBytes],
+        ]);
+        for (const [logical, data] of probes) {
+          execInputs.set(`probe:${logical}`, data);
+        }
+        for (const [logical, resource] of artifact.resources) {
+          if (!logical.startsWith(`/${MEDIA_DIR}/`)) {
+            execInputs.set(`capture:${logical}`, textEncoder.encode(resource.digest));
+          }
+        }
+        return filesIdentity(execInputs).slice(7, 23);
+      };
+
+      const fsCtx = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+      const provideFs = <A, E>(
+        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
+      ): Effect.Effect<A, E> => Effect.provideContext(eff, fsCtx);
+
+      const layers = yield* Cache.make({
+        capacity: 16,
+        lookup: (key: LayerKey) =>
+          provideFs(
+            Effect.gen(function* () {
+              const packages = yield* readLayerPackages(
+                { packages: JSON.parse(key.packages) as ReadonlyArray<string> },
+                key.pageDir,
+              );
+              const files = yield* composeLayerFiles(packages);
+              return {
+                files,
+                digest: filesIdentity(
+                  new Map([...files].map(([logical, { data }]) => [logical, data])),
+                ),
+                identity: yield* computeLayerIdentity(packages),
+                packageCopies: yield* collectLocalPackageCopies(packages, key.pageDir),
+              };
+            }),
+          ),
+      });
+
+      const heldLayer = Effect.fnUntraced(function* (
+        packages: ReadonlyArray<string>,
+        pageDir: string,
+      ) {
+        const key = new LayerKey({
+          pageDir,
+          pkgStamp: yield* provideFs(packageStamp(packages, pageDir)),
+          packages: JSON.stringify(packages),
+        });
+        return yield* Cache.get(layers, key).pipe(
+          Effect.tapError(() => Cache.invalidate(layers, key)),
+        );
+      });
+
+      const computeExecuting = Effect.fnUntraced(function* (
+        artifact: RevisionArtifact,
+        canonicalDir: string,
+      ): Effect.fn.Return<
+        ExecutingArtifact,
+        RefusedError | PlatformError.PlatformError
+      > {
+        return yield* provideFs(
+          Effect.gen(function* () {
+            const layer = yield* heldLayer(artifact.packages, canonicalDir);
+            const { registry: baseRegistry } = yield* revisions.vocabulary(
+              artifact,
+              canonicalDir,
+            );
+
+            const registry: ComposedRegistry = {
+              ...baseRegistry,
+              $layer: { packages: [...artifact.packages], identity: layer.identity },
+            };
+            const browserRegistryBytes = textEncoder.encode(
+              JSON.stringify(browserRegistry(registry)),
+            );
+            const document = parseSourceDocument(
+              Result.getOrElse(decodeUtf8Strict(artifact.html), () => ""),
+            );
+
+            const widgetAliases: Record<string, string> = {};
+            const modules = registry[MODULES];
+            if (Predicate.isObject(modules)) {
+              for (const [tag, modPath] of Object.entries(modules)) {
+                if (typeof modPath === "string") {
+                  widgetAliases[`/widgets/${tag}.js`] = `/${modPath}`;
+                }
+              }
+            }
+
+            return {
+              artifact,
+              document,
+              layerFiles: layer.files,
+              resources: selectResources(
+                layer.files,
+                browserRegistryBytes,
+                artifact.resources,
+              ),
+              packageCopies: layer.packageCopies,
+              identity: computeExecIdentity(
+                layer.digest,
+                browserRegistryBytes,
+                artifact,
+              ),
+              layerIdentity: layer.identity,
+              layerDigest: layer.digest,
+              executable: executableIdentity(document, artifact),
+              registry,
+              browserRegistryBytes,
+              widgetAliases,
+              marks: computeMarks(artifact),
+              pageDir: canonicalDir,
+            };
+          }),
+        );
+      });
+
+      // Bounded execution cache shared across every page source, snapshot
+      // capture, live shell, and prewarm on this serving runtime.
+      const pendingArtifacts = new Map<string, RevisionArtifact>();
+      const execCache = yield* Cache.make({
+        capacity: 64,
+        lookup: (key: ExecCacheKey) => {
+          const artifact = pendingArtifacts.get(key.digest);
+          if (artifact === undefined) {
+            return Effect.fail(
+              new RefusedError({
+                reason: `missing artifact for cache key ${key.digest}`,
+              }),
+            );
+          }
+          return computeExecuting(artifact, key.canonicalDir);
+        },
+      });
+
+      const executing = Effect.fn("ServingRuntime.executing")(function* (
+        artifact: RevisionArtifact,
+        pageDir: string,
+      ): Effect.fn.Return<
+        ExecutingArtifact,
+        RefusedError | PlatformError.PlatformError
+      > {
+        const canonicalDir = yield* provideFs(canonicalPath(pageDir));
+        const pkgStamp = yield* provideFs(
+          packageStamp(artifact.packages, canonicalDir),
+        );
+        const key = new ExecCacheKey({
+          canonicalDir,
+          digest: artifact.digest,
+          pkgStamp,
+        });
+        pendingArtifacts.set(artifact.digest, artifact);
+        return yield* Cache.get(execCache, key).pipe(
+          Effect.tapError(() => Cache.invalidate(execCache, key)),
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (pendingArtifacts.size > 128) pendingArtifacts.clear();
+            }),
+          ),
+        );
+      });
+
+      const executingByIdentity: ServingRuntimeService["executingByIdentity"] = (
+        pageDir,
+        identity,
+      ) =>
+        Cache.values(execCache).pipe(
+          Effect.map((cached) => {
+            for (const artifact of cached) {
+              if (artifact.pageDir === pageDir && artifact.identity === identity) {
+                return artifact;
+              }
+            }
+            return undefined;
+          }),
+        );
+
+      const layerMetadata: ServingRuntimeService["layerMetadata"] = Effect.fn(
+        "ServingRuntime.layerMetadata",
+      )(function* (pageDir, packageNames) {
+        return yield* provideFs(
+          Effect.gen(function* () {
+            const canonicalDir = yield* canonicalPath(pageDir);
+            const packages = yield* readLayerPackages(
+              { packages: packageNames },
+              canonicalDir,
+            );
+            const id = yield* computeLayerIdentity(packages);
+            return { packages: [...packageNames], identity: id };
+          }),
+        );
+      });
+
+      return ServingRuntime.of({
+        identity: runtimeIdentity,
+        source,
+        probes,
+        publicModules,
+        executing,
+        executingByIdentity,
+        layerMetadata,
+      });
+    }),
+  ).pipe(Layer.provide(RevisionCache.layer));
+}

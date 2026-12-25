@@ -12,36 +12,71 @@
  *   usage errors, and `Command.provideEffectDiscard` marks active execution for
  *   any domain `RefusedError` raised by shared helpers.
  */
+import { BunServices } from "@effect/platform-bun";
 import {
+  Cause,
+  Clock,
   Console,
   Context,
   Effect,
+  Exit,
   type FileSystem,
   Layer,
   Option,
   type Path,
+  PlatformError,
+  Predicate,
   Ref,
+  References,
 } from "effect";
 import {
   CliConfig,
   CliError,
   CliOutput,
   Command,
+  CommandSpec,
   GlobalFlag,
   type HelpDoc,
 } from "effect/cli";
-import { jsonlLine, resultHelp, ResultWriter } from "./command-result";
+import {
+  CommandFlush,
+  type CommandObservationState,
+  CommandObserver,
+  CommandPath,
+  jsonlLine,
+  recordCommandFindingCodes,
+  resultHelp,
+  ResultWriter,
+} from "./command-result";
+import { stdoutIsTty, writeFdLine } from "./fs-ops";
+import { FileLockError } from "./file-lock";
+import { ServerChangingError } from "./leases";
 import {
   ExitStatusError,
   RefusedError,
   type RefusalJson,
+  detectStderrApart,
   toRefusalJson,
 } from "./refusals";
+import { type SignalExit, runMain } from "./run-main";
 import { sandboxRefusal } from "./sandbox";
 
 export interface CliRunResult {
   readonly exitCode: number;
   readonly refusal?: RefusalJson | undefined;
+}
+
+export interface CommandObservationSummary {
+  readonly command: string;
+  readonly pages: ReadonlyArray<string>;
+  readonly startedMs: number;
+  readonly endedMs: number;
+  readonly exitCode?: number | undefined;
+  readonly printsItself: boolean;
+  readonly stdoutBytes: number;
+  readonly findingCodes: ReadonlyArray<string>;
+  readonly refused?: string | undefined;
+  readonly exception?: string | undefined;
 }
 
 export interface RunLeafCommandOptions {
@@ -52,6 +87,10 @@ export interface RunLeafCommandOptions {
   readonly prettyJson?: boolean | undefined;
   readonly writeStdout?: ((line: string) => Effect.Effect<void>) | undefined;
   readonly writeStderr?: ((line: string) => Effect.Effect<void>) | undefined;
+  /** Optional observer called with the completed command summary (`leaf_command`). */
+  readonly onFinish?:
+    | ((summary: CommandObservationSummary) => Effect.Effect<void>)
+    | undefined;
 }
 
 const PrintsItselfAnnotation = Context.Reference<boolean>(
@@ -62,6 +101,16 @@ const PrintsItselfAnnotation = Context.Reference<boolean>(
 const PassthroughArgsAnnotation = Context.Reference<boolean>(
   "leaf/server/platform/PassthroughArgsAnnotation",
   { defaultValue: () => false },
+);
+
+const MultiValueFlagsAnnotation = Context.Reference<Readonly<Record<string, number>>>(
+  "leaf/server/platform/MultiValueFlagsAnnotation",
+  { defaultValue: () => ({}) },
+);
+
+const UsageExitCodeAnnotation = Context.Reference<number>(
+  "leaf/server/platform/UsageExitCodeAnnotation",
+  { defaultValue: () => 2 },
 );
 
 const PrintsItselfTracker = Context.Reference<Option.Option<Ref.Ref<boolean>>>(
@@ -98,9 +147,142 @@ export const passthroughArgs = <const Name extends string, Input, E, R, ContextI
 ): Command.Command<Name, Input, ContextInput, E, R> =>
   command.pipe(Command.annotate(PassthroughArgsAnnotation, true));
 
-/** Put `--` ahead of a `passthroughArgs` command's arguments, ending its options. */
-const endPassthroughOptions = (
+/**
+ * Allows fixed-arity multi-value flags (`--replace DIR DIGEST` or
+ * `--replace=DIR DIGEST`) to consume `arity` consecutive tokens into repeated
+ * `--flag=val` tokens.
+ */
+export const multiValueFlags =
+  (specs: Readonly<Record<string, number>>) =>
+  <const Name extends string, Input, E, R, ContextInput>(
+    command: Command.Command<Name, Input, ContextInput, E, R>,
+  ): Command.Command<Name, Input, ContextInput, E, R> =>
+    command.pipe(Command.annotate(MultiValueFlagsAnnotation, specs));
+
+/** Override the exit status for CLI usage errors on this command (e.g. `1` on `hook` so Claude Code never reads usage errors as exit-2 rewake). */
+export const usageExitCode =
+  (code: number) =>
+  <const Name extends string, Input, E, R, ContextInput>(
+    command: Command.Command<Name, Input, ContextInput, E, R>,
+  ): Command.Command<Name, Input, ContextInput, E, R> =>
+    command.pipe(Command.annotate(UsageExitCodeAnnotation, code));
+
+type AnsweredError =
+  | RefusedError
+  | ServerChangingError
+  | ExitStatusError
+  | FileLockError
+  | PlatformError.PlatformError;
+
+const LEAF_BUILTINS = [GlobalFlag.Help, GlobalFlag.Version] as const;
+
+const flagToken = (name: string): string =>
+  name.length === 1 ? `-${name}` : `--${name}`;
+
+const rewriteLeafCommandArgs = (
+  root: Command.Command.Any,
   command: Command.Command.Any,
+  path: ReadonlyArray<string>,
+  args: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
+  const specOpt = CommandSpec.resolve(root, path, { builtIns: LEAF_BUILTINS });
+  const flags = Option.isSome(specOpt) ? specOpt.value.flags : [];
+  const multiFlags = Context.get(command.annotations, MultiValueFlagsAnnotation);
+
+  const allFlagTokens = new Set<string>();
+  const optionalValueTokens = new Set<string>();
+  const valueTokens = new Set<string>();
+
+  for (const flag of flags) {
+    const names = [flagToken(flag.name), ...flag.aliases.map(flagToken)];
+    for (const tok of names) {
+      allFlagTokens.add(tok);
+      if (flag.optionalValue !== undefined) {
+        optionalValueTokens.add(tok);
+      } else if (flag.type._tag !== "Boolean") {
+        valueTokens.add(tok);
+      }
+    }
+    if (flag.negation !== undefined) {
+      allFlagTokens.add(flagToken(flag.negation));
+    }
+  }
+
+  const isKnownFlag = (tok: string): boolean => {
+    if (allFlagTokens.has(tok)) return true;
+    const eq = tok.indexOf("=");
+    return eq > 0 && allFlagTokens.has(tok.slice(0, eq));
+  };
+
+  const rewritten: Array<string> = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const token = args[i]!;
+    if (token === "--") {
+      rewritten.push(...args.slice(i));
+      break;
+    }
+
+    const eq = token.indexOf("=");
+    const flagPart = eq > 0 ? token.slice(0, eq) : token;
+    const arity = Object.hasOwn(multiFlags, flagPart)
+      ? multiFlags[flagPart]
+      : undefined;
+    if (arity !== undefined && arity > 0) {
+      let remaining = arity;
+      if (eq > 0) {
+        rewritten.push(token);
+        remaining -= 1;
+      }
+      let taken = 0;
+      while (taken < remaining) {
+        const next = args[i + 1 + taken];
+        if (next === undefined || next === "--" || isKnownFlag(next)) break;
+        rewritten.push(`${flagPart}=${next}`);
+        taken += 1;
+      }
+      if (eq <= 0 && taken === 0) {
+        rewritten.push(token);
+      } else {
+        i += taken;
+      }
+      continue;
+    }
+
+    if (optionalValueTokens.has(token)) {
+      const next = args[i + 1];
+      if (next !== undefined && !next.startsWith("-")) {
+        rewritten.push(`${token}=${next}`);
+        i += 1;
+        continue;
+      }
+      rewritten.push(token);
+      continue;
+    }
+
+    if (valueTokens.has(token)) {
+      const next = args[i + 1];
+      if (next !== undefined) {
+        rewritten.push(`${token}=${next}`);
+        i += 1;
+        continue;
+      }
+      rewritten.push(token);
+      continue;
+    }
+
+    rewritten.push(token);
+  }
+  return rewritten;
+};
+
+/**
+ * Normalize passthrough commands, fixed-arity multi-value flags, optional-value
+ * flags, and dash-prefixed values following value-taking flags.
+ */
+const preprocessCommandArgs = (
+  root: Command.Command.Any,
+  command: Command.Command.Any,
+  path: ReadonlyArray<string>,
   args: ReadonlyArray<string>,
 ): ReadonlyArray<string> => {
   const [first, ...rest] = args;
@@ -111,33 +293,77 @@ const endPassthroughOptions = (
   const sub = command.subcommands
     .flatMap((group) => group.commands)
     .find(({ alias, name }) => name === first || alias === first);
-  return sub === undefined ? args : [first, ...endPassthroughOptions(sub, rest)];
+  if (sub !== undefined) {
+    return [first, ...preprocessCommandArgs(root, sub, [...path, sub.name], rest)];
+  }
+  return rewriteLeafCommandArgs(root, command, path, args);
+};
+
+/** Walk resolved subcommand names (excluding the root `leaf` name) for `CommandPath`. */
+const resolveCommandPath = (
+  command: Command.Command.Any,
+  args: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
+  const [first, ...rest] = args;
+  if (first === undefined) return [];
+  const sub = command.subcommands
+    .flatMap((group) => group.commands)
+    .find(({ alias, name }) => name === first || alias === first);
+  return sub === undefined ? [] : [sub.name, ...resolveCommandPath(sub, rest)];
 };
 
 const LeafCliConfigLayer: Layer.Layer<never> = CliConfig.layer({
-  builtIns: [GlobalFlag.Help, GlobalFlag.Version],
+  builtIns: [...LEAF_BUILTINS],
 });
+
+const utf8Encoder = new TextEncoder();
+
+/** What the OS said of a file a command couldn't use, after the file's path. */
+const fileErrorReason = (error: unknown): string | undefined => {
+  if (error instanceof FileLockError) return error.message;
+  if (!PlatformError.isPlatformError(error)) return undefined;
+  const { reason } = error;
+  return "pathOrDescriptor" in reason && Predicate.hasProperty(reason.cause, "message")
+    ? `${reason.pathOrDescriptor}: ${reason.cause.message}`
+    : error.message;
+};
 
 export const runLeafCommand = <const Name extends string, Input, E, R, ContextInput>(
   command: Command.Command<Name, Input, ContextInput, E, R>,
   args: ReadonlyArray<string>,
   options: RunLeafCommandOptions,
-): Effect.Effect<
-  CliRunResult,
-  Exclude<E, RefusedError | ExitStatusError>,
-  R | Command.Environment
-> =>
+): Effect.Effect<CliRunResult, Exclude<E, AnsweredError>, R | Command.Environment> =>
   Effect.gen(function* () {
-    const writeStdout = options.writeStdout ?? ((line: string) => Console.log(line));
+    const startedMs = yield* Clock.currentTimeMillis;
+    const rawWriteStdout = options.writeStdout ?? ((line: string) => Console.log(line));
     const writeStderr = options.writeStderr ?? ((line: string) => Console.error(line));
     const sayApart = options.stderrApart ?? false;
     const formatter = CliOutput.defaultFormatter({ colors: false });
     const formatHelp = (doc: HelpDoc.HelpDoc) =>
-      formatter.formatHelpDoc(doc).trimEnd() + resultHelp(doc.annotations);
+      formatter
+        .formatHelpDoc({
+          ...doc,
+          description: doc.description.replaceAll("\n", "\n  "),
+        })
+        .trimEnd() + resultHelp(doc.annotations);
     const capturedHelpRef = yield* Ref.make<Option.Option<HelpDoc.HelpDoc>>(
       Option.none(),
     );
     const activePrintsItselfRef = yield* Ref.make(false);
+    const observerRef = yield* Ref.make<CommandObservationState>({
+      pages: new Set<string>(),
+      stdoutBytes: 0,
+      findingCodes: [],
+    });
+
+    const writeStdout = (line: string): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        yield* Ref.update(observerRef, (prev) => ({
+          ...prev,
+          stdoutBytes: prev.stdoutBytes + utf8Encoder.encode(line).byteLength + 1,
+        }));
+        yield* rawWriteStdout(line);
+      });
 
     const presenter: CliOutput.Presenter = {
       present: Effect.fnUntraced(function* (event) {
@@ -179,10 +405,51 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
       yield* writeStdout(jsonLine);
     });
 
+    const resolvedPath = resolveCommandPath(command, args).join(" ");
+
+    const flushObservation = (extra: {
+      readonly commandOverride?: string | undefined;
+      readonly exitCode?: number | undefined;
+      readonly refused?: string | undefined;
+      readonly exception?: string | undefined;
+    }): Effect.Effect<void> => {
+      if (options.onFinish === undefined) return Effect.void;
+      const onFinish = options.onFinish;
+      return Effect.gen(function* () {
+        const snapshot = yield* Ref.getAndUpdate(observerRef, (prev) => ({
+          ...prev,
+          pages: new Set<string>(),
+        }));
+        if (snapshot.pages.size === 0) return;
+        const endedMs = yield* Clock.currentTimeMillis;
+        const isPrintsItself = yield* Ref.get(activePrintsItselfRef);
+        yield* onFinish({
+          command: extra.commandOverride ?? resolvedPath,
+          pages: [...snapshot.pages],
+          startedMs,
+          endedMs,
+          exitCode: extra.exitCode,
+          printsItself: isPrintsItself,
+          stdoutBytes: snapshot.stdoutBytes,
+          findingCodes: snapshot.findingCodes,
+          refused: extra.refused,
+          exception: extra.exception,
+        }).pipe(Effect.ignore);
+      });
+    };
+
     const runLayer = Layer.mergeAll(
       LeafCliConfigLayer,
       CliOutput.layer(formatter),
       CliOutput.layerPresenter(presenter),
+      Layer.succeed(CommandPath, resolvedPath),
+      Layer.succeed(CommandObserver, Option.some(observerRef)),
+      Layer.succeed(
+        CommandFlush,
+        Option.some((commandOverride?: string) =>
+          flushObservation({ commandOverride }),
+        ),
+      ),
       Layer.succeed(PrintsItselfTracker, Option.some(activePrintsItselfRef)),
       Layer.succeed(ResultWriter, (value) =>
         writeStdout(
@@ -194,7 +461,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
     return yield* Command.runWith(command, {
       version: options.version,
       renderErrors: false,
-    })(endPassthroughOptions(command, args)).pipe(
+    })(preprocessCommandArgs(command, command, [command.name], args)).pipe(
       Effect.provide(runLayer),
       Effect.as<CliRunResult>({ exitCode: 0 }),
       Effect.catch(
@@ -202,7 +469,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
           error,
         ): Effect.Effect<
           CliRunResult,
-          Exclude<E, RefusedError | ExitStatusError>,
+          Exclude<E, AnsweredError>,
           FileSystem.FileSystem | Path.Path
         > => {
           if (CliError.isCliError(error) && error._tag === "ShowHelp") {
@@ -218,13 +485,19 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
               const toStderr =
                 Option.isSome(captured) &&
                 Context.get(captured.value.annotations, PrintsItselfAnnotation);
+              if (toStderr) {
+                yield* Ref.set(activePrintsItselfRef, true);
+              }
+              const exitCode = Option.isSome(captured)
+                ? Context.get(captured.value.annotations, UsageExitCodeAnnotation)
+                : 2;
               const refusal: RefusalJson = {
                 error: error.errors.map((e) => e.message).join("; "),
                 findings: [],
                 ...(usage !== undefined ? { usage } : {}),
               };
               yield* emitRefusal(refusal, toStderr);
-              return { exitCode: 2, refusal };
+              return { exitCode, refusal };
             });
           }
 
@@ -232,31 +505,99 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
             return Effect.succeed({ exitCode: error.exitCode });
           }
 
-          if (error instanceof RefusedError) {
+          if (error instanceof RefusedError || error instanceof ServerChangingError) {
             return Effect.gen(function* () {
+              const refused =
+                error instanceof RefusedError
+                  ? error
+                  : new RefusedError({ reason: error.reason });
               const toStderr = yield* Ref.get(activePrintsItselfRef);
-              const sandboxed = yield* sandboxRefusal(error);
-              const base = toRefusalJson(error);
+              const sandboxed = yield* sandboxRefusal(refused);
+              const base = toRefusalJson(refused);
               const refusal =
                 sandboxed !== undefined ? { ...base, error: sandboxed } : base;
+              yield* recordCommandFindingCodes(refusal.findings).pipe(
+                Effect.provideService(CommandObserver, Option.some(observerRef)),
+              );
               yield* emitRefusal(refusal, toStderr);
-              return { exitCode: error.exitCode ?? 1, refusal };
+              return { exitCode: refused.exitCode ?? 1, refusal };
             });
           }
 
           return Effect.gen(function* () {
-            const sandboxed = yield* sandboxRefusal(error);
-            if (sandboxed !== undefined) {
+            const reason = (yield* sandboxRefusal(error)) ?? fileErrorReason(error);
+            if (reason !== undefined) {
               const toStderr = yield* Ref.get(activePrintsItselfRef);
-              const refusal: RefusalJson = { error: sandboxed, findings: [] };
+              const refusal: RefusalJson = { error: reason, findings: [] };
               yield* emitRefusal(refusal, toStderr);
               return { exitCode: 1, refusal };
             }
-            return yield* Effect.fail(
-              error as Exclude<E, RefusedError | ExitStatusError>,
-            );
+            return yield* Effect.fail(error as Exclude<E, AnsweredError>);
           });
         },
       ),
+      Effect.onExit((exit) =>
+        Exit.isSuccess(exit)
+          ? flushObservation({
+              exitCode: exit.value.exitCode,
+              refused: exit.value.refusal?.error,
+            })
+          : flushObservation({
+              exception: Cause.hasInterruptsOnly(exit.cause)
+                ? "Interrupted"
+                : String(Cause.squash(exit.cause)?.constructor?.name ?? "Error"),
+            }),
+      ),
     );
   });
+
+/** Standard Bun entrypoint runner shared by `server/main.ts` and `worker/server/main.ts`. */
+export const runLeafCliMain = <
+  const Name extends string,
+  Input,
+  E,
+  ContextInput,
+  R extends Command.Environment | SignalExit,
+>(
+  command: Command.Command<Name, Input, ContextInput, E, R>,
+  args: ReadonlyArray<string>,
+  options: {
+    readonly version: string;
+    readonly prettyJson?: Effect.Effect<boolean> | undefined;
+    readonly onFinish?:
+      | ((summary: CommandObservationSummary) => Effect.Effect<void>)
+      | undefined;
+  },
+): void => {
+  const program = Effect.gen(function* () {
+    const stderrApart = yield* detectStderrApart;
+    const prettyJson = yield* options.prettyJson ?? stdoutIsTty;
+    const result = yield* runLeafCommand(command, args, {
+      version: options.version,
+      stderrApart,
+      prettyJson,
+      onFinish: options.onFinish,
+      writeStdout: (line) =>
+        writeFdLine(1, line).pipe(
+          Effect.catchTag("BrokenPipeError", () => Effect.void),
+          Effect.orDie,
+        ),
+      writeStderr: (line) =>
+        writeFdLine(2, line).pipe(
+          Effect.catchTag("BrokenPipeError", () => Effect.void),
+          Effect.orDie,
+        ),
+    });
+    if (result.exitCode !== 0) {
+      process.exitCode = result.exitCode;
+    }
+  }).pipe(
+    Effect.tapCause((cause) =>
+      Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
+    ),
+    Effect.provideService(References.LogToStderr, true),
+    Effect.provide(BunServices.layer),
+  );
+
+  runMain(program, { disableErrorReporting: true });
+};

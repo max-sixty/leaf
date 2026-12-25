@@ -1,0 +1,1364 @@
+/**
+ * Shared page-reading, message-validation, observation-append, registry-clause,
+ * finding-formatting, and wake/delivery helpers composed directly on
+ * `server/records/*` and `server/source/*`.
+ */
+import {
+  DateTime,
+  Effect,
+  FileSystem,
+  Path,
+  type PlatformError,
+  Predicate,
+  Result,
+} from "effect";
+import { type CommandObservationSummary } from "../platform/cli-presenter";
+import { noteFindings } from "../platform/command-result";
+import { FileLock } from "../platform/file-lock";
+import { randomHex } from "../platform/util";
+import {
+  RefusedError,
+  type StructuredFinding,
+  formatFindingText,
+  formatQuoted,
+} from "../platform/refusals";
+import {
+  type PresenceReading,
+  type ServedAnswer,
+  type WorkState,
+  holdingStart,
+  answerCommand,
+  workState,
+} from "../records/activity";
+import { type EventMap, type EventRecord, loggedIds } from "../records/events";
+import { PLACEMENTS } from "../records/findings";
+import { noteObservation } from "../records/observations";
+import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
+import { loggedWords, pageReading } from "../records/projection";
+import { checkedText, loggedId, messageMarkupFindings } from "../records/source-checks";
+import { answered, isOpen } from "../records/standing";
+import type { OwnTaskRecord } from "../records/tasks-workflows";
+import {
+  type FoldedThread,
+  InForce,
+  exchange,
+  idSubject,
+  settle,
+  threadNames,
+  unsent,
+} from "../records/threads";
+import { captureAnchor } from "../source/anchor-capture";
+import { drawnReadings, readContracts, readData } from "../source/data";
+import { type SourceDocument, parseSourceDocument, shownIn } from "../source/html";
+import { readPageCandidate } from "../source/layer";
+import {
+  type Passages,
+  collapse,
+  drawnMarkup,
+  pagePassages,
+  valueCopies,
+} from "../source/passages";
+import { type SourceReading, asks } from "../source/reading";
+import { type ComposedRegistry, EMPTY_COMPOSED_REGISTRY } from "../source/registry";
+
+type EventClause = ComposedRegistry["$events"]["handling"][string][number];
+import {
+  type LoadedRevision,
+  type RevisionCache,
+  latestRevision,
+  loadRevision,
+  pageUnreadable,
+} from "../source/revisions";
+import { type JsonSchema, jsonValidator } from "../source/schema";
+import {
+  EVENTS_FILE,
+  KERNEL_PROTOCOL,
+  canonicalPath,
+  isAbsentError,
+  statIfExists,
+} from "../storage/files";
+import type { RecordCorruptError } from "../storage/records";
+import { Claims } from "./claims";
+import { Harnesses } from "./harnesses/index";
+import { sessionContext } from "./session-context";
+import { Sessions } from "./sessions";
+
+export const PAGE_SUBJECT = "page";
+export const ANSWER_REF_RE = /^([^:]+):([0-9a-f]{8}):(.+)$/;
+
+export interface PageWorkReading {
+  readonly pageDir: string;
+  readonly work: WorkState;
+  readonly active: LoadedRevision | null;
+  readonly registry: ComposedRegistry;
+  readonly events: ReadonlyArray<EventRecord>;
+}
+
+/** Parse an `answer.ref` string into `{ inputId, ownerPrefix, pageDir }`. */
+export const parseAnswerRef = (
+  reference: string,
+):
+  | {
+      readonly inputId: string;
+      readonly ownerPrefix: string;
+      readonly pageDir: string;
+    }
+  | undefined => {
+  const match = ANSWER_REF_RE.exec(reference);
+  if (match === null) return undefined;
+  try {
+    return {
+      inputId: match[1]!,
+      ownerPrefix: match[2]!,
+      pageDir: decodeURIComponent(match[3]!),
+    };
+  } catch {
+    return undefined;
+  }
+};
+
+/** Mint a unique 8-hex event id not present in `events`. */
+export const newEventId = (events: ReadonlyArray<EventRecord>): string => {
+  const used = loggedIds(events);
+  while (true) {
+    const candidate = randomHex(4);
+    if (!used.has(candidate)) return candidate;
+  }
+};
+
+/** The event that starts `item`, in the turn its session acts in. */
+export const startEvent = (
+  item: string,
+  text: string,
+  identity: Readonly<{ readonly agent: string; readonly session?: string }> | undefined,
+  turn: string | null,
+): Readonly<Record<string, unknown>> => ({
+  kind: "start",
+  author: "agent",
+  ...(identity ?? {}),
+  ...(turn !== null ? { turn } : {}),
+  item,
+  text: collapse(text),
+});
+
+/** Build shared `task` / `task_status` / `reply.task` fields. */
+export const taskFields = (
+  state: string | undefined,
+  text: string | undefined,
+  gates: ReadonlyArray<string> | undefined,
+): Readonly<Record<string, unknown>> => {
+  const fields: Record<string, unknown> = {};
+  if (state !== undefined) fields["state"] = state;
+  if (text !== undefined) {
+    if (state === "on_hold") {
+      fields["waiting_on"] = collapse(text);
+    } else {
+      fields["detail"] = text;
+    }
+  }
+  if (gates !== undefined && gates.length > 0) {
+    fields["gates"] = [...gates];
+  }
+  return fields;
+};
+
+// ============================================================================
+// Canonical agent/command findings (`src/leaf/base/findings.py`)
+// ============================================================================
+
+const KEEPS_NAMES = "each write acts on the item its id names";
+const KEEPS_ACTIVATES = "a reply reaches the user with the page edits saved before it";
+const KEEPS_PASSAGE = "each comment anchors to the one passage its quote or id names";
+const KEEPS_SHOWN = "an answer settles only the input the agent was shown";
+const KEEPS_IN_THREAD =
+  "the questions, tasks and changes a message carries stay shown in its thread";
+const KEEPS_HELD = "a thread sent from a widget stays shown in that widget";
+const KEEPS_OWED = "what an answer leaves owed stays on the user's or agent's list";
+const KEEPS_PLACED =
+  "a thread the agent answers in words after a revision moved it to its element stands where the agent placed it";
+
+const makeStructuredFinding = (
+  code: string,
+  severity: "error" | "advice",
+  said: string,
+  values: Readonly<Record<string, unknown>>,
+  options?: {
+    readonly at?: string | undefined;
+    readonly refuses?: boolean | undefined;
+    readonly keeps?: string | undefined;
+  },
+): StructuredFinding => {
+  const keeps = options?.keeps;
+  const refuses = options?.refuses ?? false;
+  const text = formatFindingText(said, refuses ? keeps : undefined);
+  return {
+    code,
+    severity,
+    refuses,
+    ...(options?.at !== undefined ? { at: options.at } : {}),
+    values,
+    said,
+    ...(keeps !== undefined ? { keeps } : {}),
+    text,
+  };
+};
+
+export const agentFindings = {
+  serverDown: (page: string): StructuredFinding =>
+    makeStructuredFinding(
+      "server-down",
+      "advice",
+      `${page}: server is not running; restart it with \`leaf server start ${page}\``,
+      { page },
+    ),
+  notOwned: (pages: ReadonlyArray<string>): StructuredFinding =>
+    makeStructuredFinding(
+      "not-owned",
+      "advice",
+      `stopped watching ${pages.join(", ")}: this session no longer owns ${pages.length === 1 ? "it" : "them"}`,
+      { pages },
+    ),
+  heldForSession: (page: string, holder: string): StructuredFinding =>
+    makeStructuredFinding(
+      "held-for-a-session",
+      "advice",
+      `stopped watching ${page}: ${holder} holds it, and this Leaf acts for no session; \`leaf page claim ${page}\` in an agent session takes it over`,
+      { page, holder },
+    ),
+  nothingToWatch: (page: string | null): StructuredFinding =>
+    makeStructuredFinding(
+      "nothing-to-watch",
+      "advice",
+      `nothing to watch: ${page ? `${page} is not claimed by this session` : "no page named and none claimed by this session"}`,
+      { page },
+    ),
+  waitActive: (target: string): StructuredFinding =>
+    makeStructuredFinding(
+      "wait-active",
+      "advice",
+      `another \`leaf wait\` is already active for ${target}`,
+      { target },
+    ),
+  watchTakenOver: (): StructuredFinding =>
+    makeStructuredFinding(
+      "watch-taken-over",
+      "advice",
+      "a watch between turns took over this session's pages",
+      {},
+    ),
+  unknownComment: (
+    name: string,
+    held: string | null,
+    known: ReadonlyArray<string>,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "unknown-comment",
+      "error",
+      `unknown message id ${formatQuoted(name)}${held ? `; ${held}` : ""}; known: ${JSON.stringify(known)}`,
+      { name, held, known },
+      { refuses: true, keeps: KEEPS_NAMES },
+    ),
+  unknownSubject: (subject: string, page: string): StructuredFinding =>
+    makeStructuredFinding(
+      "unknown-subject",
+      "error",
+      `${formatQuoted(subject)} names no thread, widget or element on this page; \`${page}\` names the page as a whole`,
+      { subject, page },
+      { refuses: true, keeps: KEEPS_NAMES },
+    ),
+  invalidSource: (operation: string, error: string): StructuredFinding =>
+    makeStructuredFinding(
+      "invalid-source",
+      "error",
+      `cannot ${operation} while index.html is invalid: ${error}`,
+      { operation, error },
+      { refuses: true, keeps: KEEPS_ACTIVATES },
+    ),
+  unanchorable: (
+    revision: number,
+    error: string,
+    held: string | null,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "unanchorable",
+      "error",
+      `can't anchor in revision r${revision}: ${error}${held ? `; ${held}, while \`--element\` takes an element id the page's markup declares` : ""}`,
+      { revision, error, held },
+      { refuses: true, keeps: KEEPS_PASSAGE },
+    ),
+  uncheckedPart: (element: string, part: string): StructuredFinding =>
+    makeStructuredFinding(
+      "unchecked-part",
+      "advice",
+      `nothing has drawn #${element} as the page now stands, so Leaf didn't check part ${formatQuoted(part)}; \`leaf page state <page> ${element}\` draws it and lists its parts`,
+      { element, part },
+    ),
+  partOnWhole: (
+    element: string,
+    part: string,
+    drew: ReadonlyArray<string>,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "part-on-whole",
+      "advice",
+      `#${element} drew no part ${formatQuoted(part)} when the page was last drawn, so the thread stands on the whole visual until the visual draws that part; it drew ${drew.join(", ")}`,
+      { element, part, drew },
+    ),
+  unplacedQuote: (
+    quote: string,
+    found: number,
+    element: string | null,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "unplaced-quote",
+      "advice",
+      `Leaf's reading of the page's files finds ${formatQuoted(quote)}` +
+        (found === 0 ? " nowhere" : ` ${found} times`) +
+        (element ? ` in #${element}` : "") +
+        ", so unless the page as drawn shows it once, the thread stands " +
+        (element
+          ? `on #${element} as a whole, with the quote above its messages`
+          : "in Threads, on no passage"),
+      { quote, found, element },
+    ),
+  supersededReply: (event: string, held: string): StructuredFinding =>
+    makeStructuredFinding(
+      "superseded-reply",
+      "error",
+      `the thread has changed since event ${formatQuoted(event)}; read it as it stands and write again: ${held}`,
+      { event, held },
+      { refuses: true, keeps: KEEPS_SHOWN },
+    ),
+  openOwnTask: (page: string, task: string, title: string): StructuredFinding =>
+    makeStructuredFinding(
+      "open-own-task",
+      "advice",
+      `your task ${formatQuoted(title)} is still open, since a reply ends no task; \`leaf task status ${page} ${task} done --text "<where the result is>"\` ends it`,
+      { page, task, title },
+    ),
+  owedResponse: (thread: string, answer: string): StructuredFinding =>
+    makeStructuredFinding(
+      "owed-response",
+      "advice",
+      `thread ${formatQuoted(thread)} still owes the user an answer, which this message doesn't give; ${answer} answers it`,
+      { thread, answer },
+    ),
+  doneWhileOwed: (thread: string, answer: string): StructuredFinding =>
+    makeStructuredFinding(
+      "done-while-owed",
+      "error",
+      `thread ${formatQuoted(thread)} still owes the user an answer, which a reply at PAGE MESSAGE doesn't give; leave out --done and --no-reply to post beside it, or answer it with them: ${answer}`,
+      { thread, answer },
+      { refuses: true, keeps: KEEPS_SHOWN },
+    ),
+  noReplyNothingOwed: (thread: string): StructuredFinding =>
+    makeStructuredFinding(
+      "no-reply-nothing-owed",
+      "error",
+      `thread ${formatQuoted(thread)} has no unanswered update there, and \`--no-reply\` only settles an update you owe an answer`,
+      { thread },
+      { refuses: true, keeps: KEEPS_IN_THREAD },
+    ),
+  ephemeralContent: (): StructuredFinding =>
+    makeStructuredFinding(
+      "ephemeral-content",
+      "error",
+      "--ephemeral is for progress text, which the answer replaces; it cannot hold a widget",
+      {},
+      { refuses: true, keeps: KEEPS_IN_THREAD },
+    ),
+  heldAnchor: (thread: string): StructuredFinding =>
+    makeStructuredFinding(
+      "held-anchor",
+      "error",
+      `thread ${formatQuoted(thread)} holds the widget its first comment was sent from, so its anchor cannot be moved or detached`,
+      { thread },
+      { refuses: true, keeps: KEEPS_HELD },
+    ),
+  resolveWithOpenWork: (): StructuredFinding =>
+    makeStructuredFinding(
+      "resolve-with-open-work",
+      "error",
+      "--resolve resolves the thread and cannot be combined with a widget that asks",
+      {},
+      { refuses: true, keeps: KEEPS_OWED },
+    ),
+  rewrittenAnchor: (thread: string, element: string): StructuredFinding =>
+    makeStructuredFinding(
+      "rewritten-anchor",
+      "error",
+      `a revision dropped what thread ${formatQuoted(thread)} pointed at and left it on element ${formatQuoted(element)}; say where it stands now on this reply: ${PLACEMENTS}`,
+      { thread, element },
+      { refuses: true, keeps: KEEPS_PLACED },
+    ),
+  staysClosed: (thread: string, command: string): StructuredFinding =>
+    makeStructuredFinding(
+      "stays-closed",
+      "advice",
+      `the user resolved thread ${formatQuoted(thread)}, so this message went into it without bringing it back to their list, which suits the answer or result they asked for; \`${command}\` brings it back where the message holds news they would want to stop and read`,
+      { thread, command },
+    ),
+  editAnsweredWidget: (at: string, message: string, kept: boolean): StructuredFinding =>
+    makeStructuredFinding(
+      "edit-answered-widget",
+      "advice",
+      `the user has acted on ${at} in message ${formatQuoted(message)}; their answer stays recorded against its ids` +
+        (kept
+          ? ", so it shows on the markup this edit leaves there"
+          : ", and this edit removes what it chose, so the thread no longer shows that answer"),
+      { message, kept },
+      { at },
+    ),
+  editUnderSummary: (
+    message: string,
+    summary: string,
+    from: string,
+    through: string,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "edit-under-summary",
+      "advice",
+      `message ${formatQuoted(message)} is folded under summary ${formatQuoted(summary)}, which stands as you wrote it; if this edit changes what it reports, summarize ${formatQuoted(from)} through ${formatQuoted(through)} again with \`leaf thread summarize\``,
+      { message, summary, from, through },
+    ),
+  sidecarHandoff: (url: string): StructuredFinding =>
+    makeStructuredFinding(
+      "sidecar-handoff",
+      "advice",
+      `this session's harness shows Leaf in its own panel; include [Leaf](${url}) beside the page URL so the user can open it inside the app`,
+      { url },
+    ),
+  pageOpenOwes: (answers: ReadonlyArray<string>): StructuredFinding =>
+    makeStructuredFinding(
+      "page-open-owes",
+      "advice",
+      `${answers.length} user update${answers.length !== 1 ? "s" : ""} with no answer (${answers.join("; ")}); serving or claiming the page does not answer them`,
+      { answers },
+    ),
+  pageReleasedWithWork: (v: {
+    readonly page: string;
+    readonly unacknowledged: number;
+    readonly owed: number;
+    readonly tasks: number;
+  }): StructuredFinding =>
+    makeStructuredFinding(
+      "page-released-with-work",
+      "advice",
+      `released ${v.page} with ` +
+        [
+          v.unacknowledged > 0
+            ? `${v.unacknowledged} unacknowledged event${v.unacknowledged !== 1 ? "s" : ""}`
+            : "",
+          v.owed > 0 ? `${v.owed} owed answer${v.owed !== 1 ? "s" : ""}` : "",
+          v.tasks > 0 ? `${v.tasks} open task${v.tasks !== 1 ? "s" : ""}` : "",
+        ]
+          .filter((part) => part.length > 0)
+          .join(", ") +
+        ` still on it; run \`leaf page claim ${v.page}\` to take it back`,
+      v,
+    ),
+  reviveRefused: (page: string, error: string): StructuredFinding =>
+    makeStructuredFinding(
+      "revive-refused",
+      "advice",
+      `${page}: server was down and did not start again: ${error}`,
+      { page, error },
+    ),
+  moveRefused: (page: string, error: string): StructuredFinding =>
+    makeStructuredFinding(
+      "move-refused",
+      "advice",
+      `${page}: this Leaf can't serve the page, which the server it has goes on serving: ${error}`,
+      { page, error },
+    ),
+  droppedPackages: (packages: ReadonlyArray<string>): StructuredFinding =>
+    makeStructuredFinding(
+      "dropped-packages",
+      "advice",
+      `page no longer selects ${packages.join(" or ")}`,
+      { packages },
+    ),
+  unreadyReinit: (page: string, errors: ReadonlyArray<string>): StructuredFinding =>
+    makeStructuredFinding(
+      "unready-reinit",
+      "advice",
+      `re-initialized ${page}, but index.html will not activate until \`leaf page check\` passes:\n` +
+        errors.map((error) => `  - ${error}`).join("\n"),
+      { page, errors },
+    ),
+  renewalRefused: (page: string, error: string): StructuredFinding =>
+    makeStructuredFinding(
+      "renewal-refused",
+      "advice",
+      `${page} is at an older page protocol, and this Leaf could not take it to its own: ${error}`,
+      { page, error },
+    ),
+  serverStaysDown: (page: string): StructuredFinding =>
+    makeStructuredFinding(
+      "server-stays-down",
+      "advice",
+      `${page}'s server stays down; \`leaf server start ${page}\` serves it again.`,
+      { page },
+    ),
+  deliveryPartlyAcknowledged: (delivery: string, refusal: string): StructuredFinding =>
+    makeStructuredFinding(
+      "delivery-partly-acknowledged",
+      "advice",
+      `delivery ${delivery} acknowledged except on a page that refused it: ${refusal}`,
+      { delivery, refusal },
+    ),
+  deliveryRepeated: (
+    delivery: string,
+    turns: ReadonlyArray<string | null>,
+    answers: ReadonlyArray<string>,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "delivery-repeated",
+      "advice",
+      `an earlier turn already picked up delivery ${delivery}, so don't redo the work that turn did. ` +
+        (answers.length > 0
+          ? `Still unanswered: ${answers.join("; ")}.`
+          : "None of its updates still owes an answer."),
+      { delivery, turns, answers },
+    ),
+  deliveryPageUnread: (page: string, error: string): StructuredFinding =>
+    makeStructuredFinding(
+      "delivery-page-unread",
+      "advice",
+      `left out and not acknowledged, ${page}: ${error}`,
+      { page, error },
+    ),
+  layerImportRemote: (file: string, specifier: string): StructuredFinding =>
+    makeStructuredFinding(
+      "layer-import-remote",
+      "advice",
+      `${file}: ${JSON.stringify(specifier)}: a layer module imports from another server, which the export leaves to load from there, so the file needs the network to draw`,
+      { file, specifier },
+    ),
+  newWords: (lines: ReadonlyArray<string>): StructuredFinding =>
+    makeStructuredFinding(
+      "new-words",
+      "advice",
+      "since the user wrote, the page has come to say the lines below. Where one says what a change of yours does, try a case that its words cover and you haven't tried. Where the case fails, or you can't try it, correct the page and your answer.\n" +
+        lines.map((line) => `- ${line}`).join("\n"),
+      { lines },
+    ),
+};
+
+export const refusedFromFindings = (
+  findings: ReadonlyArray<StructuredFinding>,
+  heading?: string,
+): RefusedError =>
+  new RefusedError({
+    reason:
+      heading === undefined
+        ? findings.map((f) => f.text).join("; ")
+        : `${heading}:\n${findings.map((f) => `  - ${f.text}`).join("\n")}`,
+    findings: [...findings],
+  });
+
+/** Each `line` that a finding's values name, at any depth. */
+const linesNamed = (value: unknown): ReadonlyArray<number> =>
+  Predicate.isObject(value)
+    ? Object.entries(value).flatMap(([key, held]) =>
+        key === "line" && Predicate.isNumber(held) ? [held] : linesNamed(held),
+      )
+    : Array.isArray(value)
+      ? value.flatMap(linesNamed)
+      : [];
+
+/**
+ * The lines `findings` name, with one either side, of the HTML that a message's
+ * Markdown draws. Its writer never sees that HTML, which is often the cause, as where
+ * Markdown puts a paragraph around a widget.
+ */
+const drawnLines = (
+  markup: string,
+  findings: ReadonlyArray<StructuredFinding>,
+): string => {
+  const lines = markup.trimEnd().split("\n");
+  const near = new Set(
+    findings
+      .flatMap(({ values }) => linesNamed(values))
+      .flatMap((line) => [line - 1, line, line + 1]),
+  );
+  const rows = lines.flatMap((text, index) =>
+    near.has(index + 1)
+      ? [`${String(index + 1).padStart(4)}  ${text}`]
+      : near.has(index)
+        ? ["     \u2026"]
+        : [],
+  );
+  if (rows.at(-1) === "     \u2026") rows.pop();
+  return rows.length === 0
+    ? ""
+    : `. Its Markdown draws this HTML, where the findings count lines:\n${rows.join("\n")}\nFindings`;
+};
+
+// ============================================================================
+// Registry `$events.handling` / `$events.answering` clause selection
+// ============================================================================
+
+const clauseValidatorCache = new WeakMap<object, ReturnType<typeof jsonValidator>>();
+
+const matchesClause = (
+  clause: EventClause,
+  entry: Readonly<Record<string, unknown>>,
+): boolean => {
+  if (clause.when === undefined) return true;
+  const schema = clause.when as JsonSchema;
+  if (typeof schema === "boolean") return schema;
+  let validator = clauseValidatorCache.get(schema);
+  if (validator === undefined) {
+    validator = jsonValidator(schema);
+    clauseValidatorCache.set(schema, validator);
+  }
+  return validator(entry) === null;
+};
+
+/**
+ * Matching `$events.handling[kind]` and `$events.answering[answer.kind]`
+ * clauses from the page's composed `registry` (`contract.event_clauses`).
+ */
+export const eventClauses = (
+  entry: Readonly<Record<string, unknown>>,
+  registry: ComposedRegistry | null,
+): ReadonlyArray<EventClause> => {
+  if (registry === null) return [];
+  const kind = typeof entry["kind"] === "string" ? entry["kind"] : "";
+  const declared = registry.$events;
+  const clauses: Array<EventClause> = [...(declared.handling[kind] ?? [])];
+  const answer = entry["answer"];
+  if (Predicate.isObject(answer) && typeof answer["kind"] === "string") {
+    clauses.push(...(declared.answering[answer["kind"]] ?? []));
+  }
+  return clauses.filter((clause) => matchesClause(clause, entry));
+};
+
+// ============================================================================
+// Observation helpers
+// ============================================================================
+
+/** Append the same observation to every page in `pageDirs`, keyed once across pages. */
+export const notePages = Effect.fn("pageOps.notePages")(function* (
+  pageDirs: ReadonlyArray<string>,
+  entry: Readonly<Record<string, unknown>>,
+): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
+  if (pageDirs.length === 0) return;
+  const stamped = { observation: randomHex(16), ...entry };
+  for (const dir of pageDirs) {
+    yield* noteObservation(dir, stamped);
+  }
+});
+
+/**
+ * Record a completed CLI invocation's `leaf_command` observation across every
+ * initialized page it acted on (`observation_log.record_command`). Swallows all
+ * errors so diagnostic writes never affect a command's outcome.
+ */
+export const recordCommandObservation = Effect.fn("pageOps.recordCommandObservation")(
+  function* (
+    summary: CommandObservationSummary,
+  ): Effect.fn.Return<
+    void,
+    never,
+    FileSystem.FileSystem | Path.Path | FileLock | Harnesses | Sessions
+  > {
+    if (summary.pages.length === 0) return;
+    const pathService = yield* Path.Path;
+    const harnesses = yield* Harnesses;
+
+    const writable: Array<string> = [];
+    for (const pageDir of summary.pages) {
+      const logStat = yield* statIfExists(pathService.join(pageDir, EVENTS_FILE)).pipe(
+        Effect.orElseSucceed(() => undefined),
+      );
+      if (logStat?.type === "File") {
+        writable.push(pageDir);
+      }
+    }
+    if (writable.length === 0) return;
+
+    const harness = yield* harnesses.fromEnv.pipe(Effect.orElseSucceed(() => null));
+    const session = harness?.session ?? null;
+    const context = session === null ? null : yield* sessionContext(session, null);
+
+    const durationMs =
+      Math.round(Math.max(0, summary.endedMs - summary.startedMs) * 10) / 10;
+    const record: Record<string, unknown> = {
+      source: "cli",
+      type: "leaf_command",
+      command: summary.command,
+      started: DateTime.formatIso(DateTime.makeUnsafe(summary.startedMs)),
+      durationMs,
+      session,
+      ...(summary.exitCode !== undefined ? { exitCode: summary.exitCode } : {}),
+      ...(!summary.printsItself ? { stdoutBytes: summary.stdoutBytes } : {}),
+      ...(summary.findingCodes.length > 0
+        ? { findingCodes: summary.findingCodes }
+        : {}),
+      ...(summary.refused !== undefined ? { refused: summary.refused } : {}),
+      ...(summary.exception !== undefined ? { exception: summary.exception } : {}),
+      context,
+    };
+
+    yield* notePages(writable, record);
+  },
+);
+
+/** Note in each page a watch started on when it started and how it ended. */
+export const recordWatch = Effect.fn("pageOps.recordWatch")(function* (
+  pageDirs: ReadonlyArray<string>,
+  sessionId: string,
+  beganMs: number,
+  ended: string,
+): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
+  yield* notePages(pageDirs, {
+    source: "cli",
+    type: "watch",
+    session: sessionId,
+    started: DateTime.formatIso(DateTime.makeUnsafe(beganMs)),
+    protocol: KERNEL_PROTOCOL,
+    ended,
+  });
+});
+
+/** Note in each page a session's pages follower starts listing that it runs. */
+export const recordFollower = Effect.fn("pageOps.recordFollower")(function* (
+  pageDirs: ReadonlyArray<string>,
+  sessionId: string,
+): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
+  yield* notePages(pageDirs, { source: "cli", type: "follower", session: sessionId });
+});
+
+// ============================================================================
+// Active revision, WorkState, markup validation & anchor capture
+// ============================================================================
+
+/** Load the active revision of `pageDir` (using `preloaded` when revision matches). */
+export const loadActiveRevision = Effect.fn("pageOps.loadActiveRevision")(function* (
+  pageDir: string,
+  events: ReadonlyArray<EventRecord>,
+  preloaded?: LoadedRevision | null,
+): Effect.fn.Return<
+  LoadedRevision | null,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | RevisionCache
+> {
+  const latest = latestRevision(events);
+  if (latest === null) return null;
+  if (preloaded !== undefined && preloaded !== null && preloaded.revision === latest) {
+    return preloaded;
+  }
+  return yield* loadRevision(pageDir, latest, events);
+});
+
+/**
+ * Read the full canonical `WorkState` for `pageDir` using `loadRevision`,
+ * `workState`, and composed `ComposedRegistry`.
+ */
+export const readPageWork = Effect.fn("pageOps.readPageWork")(function* (
+  pageDir: string,
+  events: ReadonlyArray<EventRecord>,
+  present: PresenceReading,
+  options?: {
+    readonly nowIso?: string | undefined;
+    readonly preloaded?: LoadedRevision | null | undefined;
+  },
+): Effect.fn.Return<
+  PageWorkReading,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | RevisionCache
+> {
+  const canonical = yield* canonicalPath(pageDir);
+  const active = yield* loadActiveRevision(canonical, events, options?.preloaded).pipe(
+    Effect.catchTag("RefusedError", (refused) =>
+      Effect.fail(
+        // Findings name what a package broke; a refusal of the page's own has its repair.
+        refused.findings === undefined
+          ? refused
+          : pageUnreadable(refused.reason, canonical, { damaged: true }),
+      ),
+    ),
+  );
+  const nowIso = options?.nowIso ?? DateTime.formatIso(yield* DateTime.now);
+  const work = workState(
+    canonical,
+    events,
+    active !== null ? active.reading : null,
+    active !== null ? active.revision : null,
+    present,
+    nowIso,
+  );
+  let registry: ComposedRegistry = EMPTY_COMPOSED_REGISTRY;
+  if (active !== null) {
+    registry = active.reading.registry;
+  } else {
+    const candidate = yield* readPageCandidate(canonical).pipe(
+      Effect.catchTag("RefusedError", () => Effect.succeed(null)),
+    );
+    if (candidate !== null) registry = candidate.registry;
+  }
+  return { pageDir: canonical, work, active, registry, events };
+});
+
+/**
+ * Whether `fragment` contains any widget that asks the user under `registry`
+ * (not enclosed in an element declaring `exhibit`).
+ */
+export const widgetAsks = (
+  fragment: SourceDocument | null | undefined,
+  registry: ComposedRegistry,
+): boolean => {
+  if (fragment === null || fragment === undefined) return false;
+  return fragment.lfElements.some(
+    (rec) => asks(rec, registry) && !shownIn(rec, registry),
+  );
+};
+
+/**
+ * Validate agent message markup against the page's composed registry, active
+ * revision document, and media references via `messageMarkupFindings` and
+ * `textMediaErrors`.
+ */
+export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(function* (
+  pageDir: string,
+  kind: "comment" | "reply" | "edit",
+  body: string,
+  events: ReadonlyArray<EventRecord>,
+  options?: {
+    readonly threadId?: string | null | undefined;
+    readonly replacing?: string | null | undefined;
+    readonly active?:
+      | LoadedRevision
+      | { readonly reading: SourceReading; readonly revision: number }
+      | null
+      | undefined;
+  },
+): Effect.fn.Return<
+  {
+    readonly hasAskingWidget: boolean;
+    readonly hasLfElement: boolean;
+    readonly fragment: SourceDocument;
+  },
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | RevisionCache
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const canonical = yield* canonicalPath(pageDir);
+  const provided =
+    options?.active !== undefined &&
+    options?.active !== null &&
+    "reading" in options.active
+      ? options.active
+      : undefined;
+  const active =
+    provided ??
+    (yield* loadActiveRevision(
+      canonical,
+      events,
+      options?.active as LoadedRevision | null | undefined,
+    ));
+  let registry: ComposedRegistry = EMPTY_COMPOSED_REGISTRY;
+  let pageDoc: SourceDocument = parseSourceDocument("");
+  if (active !== null) {
+    registry = active.reading.registry;
+    pageDoc = active.reading.document;
+  } else {
+    const candidate = yield* readPageCandidate(canonical).pipe(
+      Effect.catchTag("RefusedError", () => Effect.succeed(null)),
+    );
+    if (candidate !== null) {
+      registry = candidate.registry;
+    }
+    const rawHtml = yield* fs
+      .readFileString(pathService.join(canonical, "index.html"))
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed("")));
+    pageDoc = parseSourceDocument(rawHtml);
+  }
+
+  yield* checkedText(canonical, body, { html: true });
+  const markup = drawnMarkup(body);
+  const frag = parseSourceDocument(markup);
+  const markupErrs = yield* messageMarkupFindings({
+    pageDir: canonical,
+    frag,
+    events,
+    registry,
+    page: pageDoc,
+    priorIds: new Set(events.flatMap((event) => event.replaced?.ids ?? [])),
+    contracts: yield* readContracts(canonical),
+    threadId: options?.threadId ?? null,
+    replacing: options?.replacing ?? null,
+  });
+
+  const errors = markupErrs.filter((f) => f.refuses);
+  if (errors.length > 0) {
+    return yield* refusedFromFindings(
+      errors,
+      `the HTML in the ${kind} doesn't validate${drawnLines(markup, errors)}`,
+    );
+  }
+  yield* noteFindings(...markupErrs);
+
+  return {
+    hasAskingWidget: widgetAsks(frag, registry),
+    hasLfElement: frag.lfElements.length > 0,
+    fragment: frag,
+  };
+});
+
+/** Whether the session running this command may take the page's deliveries. */
+const mayAnswer = Effect.fn("pageOps.mayAnswer")(function* (pageDir: string) {
+  const harness = yield* (yield* Harnesses).fromEnv;
+  return yield* (yield* Claims).mayReceive(pageDir, harness?.session ?? null);
+});
+
+/** `answerCommand` for the session running this command. */
+export const answerHere = Effect.fn("pageOps.answerHere")(function* (
+  answer: ServedAnswer["answer"],
+  pageDir: string,
+) {
+  return answerCommand(answer, pageDir, yield* mayAnswer(pageDir));
+});
+
+/** `loggedId` for the session running this command. */
+export const loggedHere = Effect.fn("pageOps.loggedHere")(function* (
+  pageDir: string,
+  work: WorkState,
+  value: string,
+) {
+  return loggedId(pageDir, work, value, yield* mayAnswer(pageDir));
+});
+
+/**
+ * What the page's last drawing of the visual `element` says of a thread on `part`: a
+ * note to give beside it, or a refusal where the page would show the thread nowhere.
+ */
+const drawnPart = (
+  element: string,
+  part: string,
+  visual: DrawnVisual | undefined,
+): Result.Result<StructuredFinding | null, string> => {
+  if (visual === undefined) {
+    return Result.succeed(agentFindings.uncheckedPart(element, part));
+  }
+  const drew = visual.parts.map(({ id }) => id);
+  if (drew.includes(part) || (visual.whole && drew.length === 0)) {
+    return Result.succeed(null);
+  }
+  if (visual.whole) {
+    return Result.succeed(agentFindings.partOnWhole(element, part, drew));
+  }
+  const named =
+    drew.length > 0
+      ? `it drew ${drew.join(", ")}. Name one of those, or leave`
+      : "it drew no part at all. Leave";
+  return Result.fail(
+    `#${element} drew no part ${formatQuoted(part)} when the page was last drawn; ${named} out --part to put the thread on the whole visual`,
+  );
+};
+
+/**
+ * Capture an anchor against the active or candidate revision's `SourceDocument`
+ * and `ComposedRegistry` (with retired/rewritten passages applied).
+ */
+export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function* (
+  pageDir: string,
+  events: ReadonlyArray<EventRecord>,
+  target: {
+    readonly quote?: string | undefined;
+    readonly element?: string | undefined;
+    readonly part?: string | undefined;
+  },
+  source?: Pick<LoadedRevision, "reading" | "revision" | "artifact"> | null,
+  work?: WorkState,
+): Effect.fn.Return<
+  {
+    readonly anchor: Readonly<Record<string, unknown>>;
+    readonly findings: ReadonlyArray<StructuredFinding>;
+  },
+  RefusedError | RecordCorruptError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | RevisionCache | Harnesses | Claims
+> {
+  const canonical = yield* canonicalPath(pageDir);
+  const active = source ?? (yield* loadActiveRevision(canonical, events, undefined));
+  if (active === null) {
+    const anchor: Record<string, unknown> = { element: target.element ?? null };
+    if (target.quote) anchor["quote"] = collapse(target.quote);
+    if (target.part) anchor["part"] = target.part;
+    return { anchor, findings: [] };
+  }
+
+  const reading = pageReading(active.reading, events, active.revision);
+  const { decided, rewrites } = loggedWords(reading.projection);
+  const result = captureAnchor(
+    active.reading.document,
+    active.reading.registry,
+    target.quote ?? "",
+    target.element ?? null,
+    { decided, rewrites, part: target.part ?? null },
+  );
+  const unanchorable = Effect.fnUntraced(function* (error: string) {
+    const held =
+      target.element && work !== undefined
+        ? yield* loggedHere(canonical, work, target.element)
+        : null;
+    return yield* refusedFromFindings([
+      agentFindings.unanchorable(active.revision, error, held),
+    ]);
+  });
+  if (Result.isFailure(result)) return yield* unanchorable(result.failure.message);
+  const findings: Array<StructuredFinding> = [];
+  const { element, part } = result.success.anchor;
+  if (element !== null && part !== undefined) {
+    const { version } = yield* readData(canonical, active.reading.registry);
+    const drawn = yield* drawnVisuals(canonical, active.artifact.digest, version);
+    const checked = drawnPart(element, part, drawn[element]);
+    if (Result.isFailure(checked)) return yield* unanchorable(checked.failure);
+    if (checked.success !== null) findings.push(checked.success);
+  }
+  if (result.success.note !== null) {
+    const { element: on, found, quote } = result.success.note.values;
+    let copies = found;
+    if (on !== null) {
+      const { document, registry } = active.reading;
+      const shown = active.reading.decidedPassages(decided, rewrites);
+      for (const [id, record] of document.byId) {
+        if (!shown.enclosing.get(id)?.includes(on) || shown.retired.has(id)) continue;
+        const drawn = yield* drawnReadings(canonical, record, registry);
+        for (const { value } of drawn.values()) copies += valueCopies(value, quote);
+      }
+    }
+    if (copies !== 1) {
+      findings.push(agentFindings.unplacedQuote(target.quote ?? "", copies, on));
+    }
+  }
+  return {
+    anchor: { ...result.success.anchor },
+    findings,
+  };
+});
+
+/**
+ * Compute the newest standing input seq in `thread` matching `tasks-workflows.ts:handedOver`
+ * (covering both user turns in `exchange(thread)` and answered user widget actions
+ * inside `thread`).
+ */
+export const newestInputPlace = (
+  work: WorkState,
+  thread: FoldedThread,
+): {
+  readonly places: ReadonlyMap<string, number>;
+  readonly newest: number | undefined;
+} => {
+  const walked = settle(thread);
+  const inputs = new Set<string>();
+  for (const turn of exchange(thread)) {
+    if (turn.author !== "agent") inputs.add(turn.id);
+  }
+  const widgetQuestions = new Map(
+    work.durable.questions.all
+      .filter((item) => item.source.kind === "widget")
+      .map((item) => [item.source.id, item] as const),
+  );
+  const latestByUnit = new Map<string, EventMap["action"]>();
+  for (const [coordKey, { event: source }] of work.durable.thread.projection.actions) {
+    if (source.kind !== "action" || source.author !== "user" || unsent(source)) {
+      continue;
+    }
+    const [w, u] = coordKey.split("\0");
+    const key = `${w}\0${u}`;
+    const prev = latestByUnit.get(key);
+    if (prev === undefined || source.seq > prev.seq) {
+      latestByUnit.set(key, source);
+    }
+  }
+  for (const source of latestByUnit.values()) {
+    if (work.durable.thread.threadByWidget.get(source.widget) !== thread.id) continue;
+    const item = widgetQuestions.get(source.widget);
+    if (item !== undefined && !isOpen(item) && answered(item)) {
+      inputs.add(source.id);
+    }
+  }
+  if (inputs.size === 0) return { places: walked.places, newest: undefined };
+  let maxPlace = 0;
+  for (const id of inputs) {
+    const place = walked.places.get(id) ?? 0;
+    if (place > maxPlace) maxPlace = place;
+  }
+  return { places: walked.places, newest: maxPlace };
+};
+
+/** Render `passages` with one block per line using UTF-16 `passages.breaks` (`page_repair.lines`). */
+export const passagesLines = (passages: Passages): string => {
+  if (passages.breaks.size === 0) return passages.text;
+  const sorted = [...passages.breaks]
+    .filter((idx) => idx >= 0 && idx < passages.text.length)
+    .sort((a, b) => a - b);
+  if (sorted.length === 0) return passages.text;
+  const parts: Array<string> = [];
+  let start = 0;
+  for (const idx of sorted) {
+    if (idx < start) continue;
+    parts.push(passages.text.slice(start, idx), "\n");
+    start = idx + 1;
+  }
+  parts.push(passages.text.slice(start));
+  return parts.join("");
+};
+
+/** Render the active revision's readable page passages one block per line (empty when unactivated). */
+export const pagePassagesText = (reading: PageWorkReading): string => {
+  if (reading.active === null) return "";
+  const page = reading.work.durable.page;
+  const words = page !== null ? loggedWords(page.projection) : undefined;
+  const passages = pagePassages(
+    reading.active.reading.document,
+    reading.active.reading.registry,
+    {
+      decided: words?.decided,
+      rewrites: words?.rewrites,
+    },
+  );
+  return passagesLines(passages);
+};
+
+/**
+ * Resolve `name` to a thread, widget, or element subject on `work` using
+ * canonical `idSubject` (`work.page_subject`).
+ */
+export const pageSubject = (
+  work: WorkState,
+  name: string,
+):
+  | { readonly kind: "thread" | "widget" | "element"; readonly id: string }
+  | undefined => {
+  const doc = work.durable.document?.document;
+  const pageWidgets = new Set<string>(
+    doc !== undefined
+      ? [...doc.byId.entries()]
+          .filter(([, rec]) => rec.tag.startsWith("lf-"))
+          .map(([id]) => id)
+      : [],
+  );
+  const direct = idSubject(
+    work.durable.events,
+    pageWidgets,
+    work.durable.thread.threadByWidget,
+    work.durable.within,
+    name,
+    work.durable.thread.threadByName,
+  );
+  if (direct !== null) return direct;
+  if (doc !== undefined && doc.ids.has(name)) {
+    return { kind: "element", id: name };
+  }
+  return undefined;
+};
+
+/**
+ * The message id an event written into `thread` hangs from (`thread_context.thread_message`):
+ * `name` itself when `name` is a message in `thread`, else the thread's opening comment id.
+ */
+export const threadMessage = (
+  events: ReadonlyArray<EventRecord>,
+  thread: string,
+  name: string,
+): string => (threadNames(events).get(name) === thread ? name : thread);
+
+// ============================================================================
+// Standing actions & user changes (`delivery.actions_in_force`, `changes_since`)
+// ============================================================================
+
+/**
+ * The action in force at each coordinate key, plus the set of widget ids whose
+ * question the user is still answering (`answered === false`).
+ */
+export const actionsInForce = (
+  events: ReadonlyArray<EventRecord>,
+  within: ReadonlyMap<string, ReadonlyArray<string>>,
+): {
+  readonly actions: ReadonlyMap<string, EventMap["action"]>;
+  readonly unsent: ReadonlySet<string>;
+} => {
+  const byId = new Map<string, EventRecord>();
+  for (const e of events) byId.set(e.id, e);
+  const walk = new InForce(within);
+  const answered = new Map<string, boolean>();
+  for (const event of events) {
+    walk.step(event);
+    if (event.answered !== undefined) {
+      const targetId = event.kind === "undo" ? event.undoes : event.id;
+      const acted = byId.get(targetId);
+      if (acted !== undefined && (acted.kind === "action" || acted.kind === "report")) {
+        answered.set(acted.widget, event.answered);
+      }
+    }
+  }
+  const unsent = new Set<string>();
+  for (const [widget, said] of answered) {
+    if (!said) unsent.add(widget);
+  }
+  const actions = new Map<string, EventMap["action"]>();
+  for (const [key, { event }] of walk.winners()) {
+    actions.set(key, event);
+  }
+  return { actions, unsent };
+};
+
+/**
+ * What the user changed through widgets on the page or in threads since `toldSeq`
+ * (`delivery.changes_since`): each standing non-unsent non-exhibit action that
+ * differs from `toldSeq`, plus the `undo` of each action standing at `toldSeq`
+ * that was undone.
+ */
+export const changesSince = (
+  events: ReadonlyArray<EventRecord>,
+  work: WorkState,
+  toldSeq: number,
+): ReadonlyArray<EventRecord> => {
+  if (events.length === 0) return [];
+  const durable = work.durable;
+  const undos = new Map<string, EventRecord>();
+  for (const event of events) {
+    if (event.kind === "undo") undos.set(event.undoes, event);
+  }
+
+  const standingThrough = (through: number): Map<string, EventMap["action"]> => {
+    const slice = events.filter((e) => e.seq <= through);
+    const { actions, unsent } = actionsInForce(slice, durable.within);
+    const out = new Map<string, EventMap["action"]>();
+    for (const [coord, action] of actions) {
+      if (!unsent.has(action.widget)) out.set(coord, action);
+    }
+    return out;
+  };
+
+  const tells = new Set<string>();
+  const sources: Array<
+    readonly [typeof durable.thread.projection, typeof durable.thread.byId]
+  > = [[durable.thread.projection, durable.thread.byId]];
+  if (durable.page !== null) {
+    sources.push([durable.page.projection, durable.page.document.byId]);
+  }
+  for (const [projection, elements] of sources) {
+    for (const [identity, entry] of projection.classified) {
+      if (entry.event.kind !== "action") continue;
+      if (entry.spec.unsent === true) continue;
+      const element = elements.get(entry.event.widget);
+      if (element !== undefined && shownIn(element, durable.registry)) continue;
+      tells.add(identity);
+    }
+  }
+
+  const then = standingThrough(toldSeq);
+  const now = standingThrough(events[events.length - 1]!.seq);
+  const out: Array<EventRecord> = [];
+  for (const [coord, action] of now) {
+    if (action.id !== then.get(coord)?.id && tells.has(action.id)) {
+      out.push(action);
+    }
+  }
+  for (const action of then.values()) {
+    const undo = undos.get(action.id);
+    if (undo !== undefined && tells.has(action.id)) {
+      out.push(undo);
+    }
+  }
+  return out;
+};
+
+/** Map of message id -> latest edited text across `events`. */
+export const editedTexts = (
+  events: ReadonlyArray<EventRecord>,
+): ReadonlyMap<string, string> => {
+  const out = new Map<string, string>();
+  for (const ev of events) {
+    if (
+      ev.kind === "edit" &&
+      Predicate.isString(ev["message"]) &&
+      Predicate.isString(ev["text"])
+    ) {
+      out.set(ev["message"], ev["text"]);
+    } else if (Predicate.isString(ev["text"])) {
+      out.set(ev.id, ev["text"]);
+    }
+  }
+  return out;
+};
+
+/** Format unanswered user items (`activity.unanswered`). */
+export const formatUnanswered = (
+  items: ReadonlyArray<ServedAnswer>,
+  pageDir: string,
+  which = "",
+): string => {
+  const commands = items
+    .map((item) => answerCommand(item.answer, pageDir, true))
+    .join("; ");
+  const updates = `user update${items.length !== 1 ? "s" : ""}`;
+  return `${items.length} ${which}${updates} with no answer (${commands})`;
+};
+
+/** Format due own-task choices for wake/hook reminders (`activity.own_task_choices`). */
+export const formatOwnTaskChoices = (
+  tasks: ReadonlyArray<OwnTaskRecord>,
+  pageDir: string,
+): string => {
+  const named = tasks.map((t) => `${t.id} (${t.prompt.text ?? t.id})`).join("; ");
+  return (
+    `Leaf sees no work of yours going on for ${tasks.length} waiting ` +
+    `task${tasks.length !== 1 ? "s" : ""}: ${named}. Set each with ` +
+    `\`leaf task status ${pageDir} <id> ...\`: ` +
+    '`running --text "<what you are doing>"` if you go on with it; ' +
+    '`on_hold --text "<what>"` if it waits on anything else; `later` to defer it; ' +
+    'or `done|dropped --text "<detail>"` to end it'
+  );
+};
+
+export interface RunningItem {
+  readonly item: string;
+  readonly text: string;
+  readonly ts: string;
+}
+
+/** The items the page still shows as "On it" by the agent's word, with their ages. */
+export const formatRunningList = (
+  items: ReadonlyArray<RunningItem>,
+  nowMs: number,
+): string => {
+  const one = items.length === 1;
+  const named = items
+    .map(({ item, text, ts }) => {
+      const minutes = Math.floor((nowMs - Date.parse(ts)) / 60_000);
+      return `${item} (“${text}”, for ${minutes} min)`;
+    })
+    .join("; ");
+  return (
+    `${items.length} item${one ? "" : "s"} you marked running read${one ? "s" : ""} ` +
+    `On it until you answer or settle ${one ? "it" : "each"}: ${named}`
+  );
+};
+
+/**
+ * The items the claimant's session has marked running and still holds, by the id its
+ * start named: updates owed an answer, then its own open tasks.
+ */
+export const runningWorkItems = (work: WorkState): ReadonlyArray<RunningItem> => {
+  const session = work.presence.claim_session;
+  const found = new Map<string, RunningItem>();
+  for (const owed of work.answers) {
+    const start = holdingStart(owed, work.presence);
+    if (start !== undefined) {
+      found.set(start.item, { item: start.item, text: start.text, ts: start.ts });
+    }
+  }
+  for (const { id, start, state } of work.activity.own_tasks) {
+    if (state !== "running" || start === null || start.session !== session) continue;
+    if (found.has(id)) continue;
+    found.set(id, { item: id, text: start.text, ts: start.ts });
+  }
+  return [...found.values()];
+};

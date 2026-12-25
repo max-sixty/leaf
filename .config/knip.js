@@ -31,10 +31,9 @@ export default {
     "browser/runtime/{bootstrap,host/sample,base/offline-delivery,lib/copied-controls}.js",
     // A widget module, which its registry entry names by tag.
     "{browser,packages/*,docs/*,tests/fixtures/packages/*}/widgets/lf-*.js",
-    // The render check's probes, which Python calls by name, and the script an export
-    // draws its page with.
-    "src/leaf/source/render-probes/*.js",
-    "src/leaf/pages/static-export.js",
+    // The render check's probes, and the script an export draws its page with.
+    "server/render/render-probes/*.js",
+    "server/pages/static-export.js",
     // Scripts the suite injects into pages, and the pages' own.
     "tests/*.{js,mjs}",
     "tests/fixtures/**/*.js",
@@ -48,13 +47,20 @@ export default {
     "tests/e2e/harness/global-setup.ts",
     ".config/playwright.config.ts",
     "server/main.ts",
+    "server/platform/{build,flock-worker,vitest-setup}.ts",
+    "server/platform/start.js",
     "server/**/*.test.ts",
+    ".config/vitest.server.config.ts",
     "{build,dev,evals,.github/scripts}/**/*.{js,mjs,cjs}",
     "hooks/*.ts",
+    "hooks/scripts/*.ts",
+    "packages/*/scripts/*.ts",
     // Ambient declarations, which nothing imports.
     "browser/types/{markdown-it-task-lists,markdown-source,native-modules,runtime-globals,vendor-assets,widgets}.ts",
     "sidecars/*/{main.mjs,app.js}",
     "worker/{src/index,test/**/*}.ts",
+    "worker/server/{answer-choice,main,stalls-worker}.ts",
+    "worker/server/**/*.test.ts",
     ".config/{dependency-cruiser,eslint.config}.mjs",
     "oxfmt.config.ts",
     // A TypeScript module whose compiled `.js` stands beside it (build/typescript.mjs):
@@ -71,7 +77,7 @@ export default {
     "/runtime/*": composed("runtime"),
     "/vendor/*": composed("vendor"),
     "/widgets/*": composed("widgets"),
-    "/probes/*": ["src/leaf/source/render-probes/*"],
+    "/probes/*": ["server/render/render-probes/*"],
   },
   include: ["files", "exports", "types", "cycles"],
   // Knip grades a cycle a warning by default, which exits 0.

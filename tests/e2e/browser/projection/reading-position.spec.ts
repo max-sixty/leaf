@@ -5,7 +5,12 @@ import path from "node:path";
 import type { Page, Route } from "playwright/test";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as ProjectionReadingPosition from "../../../in_page/projection_reading_position.ts";
-import { dispatchTouch, openDevtools, postUserEvent } from "../../harness/actions.ts";
+import {
+  dispatchTouch,
+  openDevtools,
+  openQuestions,
+  postUserEvent,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
@@ -1500,6 +1505,36 @@ test(
     await waitForRevision(page, 2);
   },
 );
+
+for (const place of ["page", "Questions"] as const) {
+  test(
+    `an answer stays under a resting pointer as a version adds one above it (${place})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const first = twoQuestions();
+      const served = await serve(first);
+      await openPage(page, served.baseUrl);
+      const answer =
+        place === "page"
+          ? page.locator("#berth-3")
+          : (await openQuestions(page)).getByRole("button", { name: "berth 3" });
+      await answer.hover({ position: { x: 90, y: 20 } });
+      await served.publish(
+        2,
+        first.replace(
+          '<lf-options id="berth">',
+          '<lf-options id="berth"><lf-option id="berth-0">berth 0</lf-option>',
+        ),
+        "add a berth above",
+      );
+      await waitForRevision(page, 2);
+      await page.mouse.down();
+      await page.mouse.up();
+      await roundTrip(page);
+      await expectPicked(served, "berth-3");
+    },
+  );
+}
 
 test(
   "a version keeps the answer under a resting pointer",

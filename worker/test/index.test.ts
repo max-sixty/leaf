@@ -2343,7 +2343,7 @@ function storeRequest(path: string, init: RequestInit = {}) {
 
 // Commit `responses` as a page's saved responses, by their paths under its `root`, as
 // a container on this release publishes them (`Publications` in
-// `worker/leaf_website/storage.py`).
+// `worker/server/storage.ts`).
 async function savePage(
   session: VisitorSession,
   root: string,
@@ -3245,8 +3245,8 @@ describe("website page agent", () => {
       const digest = Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString(
         "hex",
       );
-      // Each request names the release its container runs, as Python's does
-      // (`_request` in `worker/leaf_website/storage.py`).
+      // Each request names the release its container runs, as the container does
+      // (`makeStoreRequester` in `worker/server/storage.ts`).
       const ask = (
         path: string,
         init: RequestInit = {},
@@ -3420,13 +3420,23 @@ describe("website page agent", () => {
 
   it("forwards only the hosted model's requests, at its standard rate", async () => {
     // The model the container runs, for turns and for titles.
-    for (const [path, name] of [
-      ["../leaf_website/server.py", "HOSTED_MODEL"],
-      ["../../src/leaf/agents/inference/codex.py", "CODEX_MODEL"],
-    ]) {
-      const source = readFileSync(new FileURL(path, import.meta.url), "utf8");
-      expect(source).toContain(`\n${name} = "${HOSTED_MODEL}"\n`);
-    }
+    const inferenceSource = readFileSync(
+      new FileURL("../../server/agents/inference/types.ts", import.meta.url),
+      "utf8",
+    );
+    expect(inferenceSource).toContain(
+      `\nexport const CODEX_MODEL = "${HOSTED_MODEL}";\n`,
+    );
+    const agentSource = readFileSync(
+      new FileURL("../server/agent.ts", import.meta.url),
+      "utf8",
+    );
+    expect(agentSource).toContain("\nexport const HOSTED_MODEL = CODEX_MODEL;\n");
+    const pyCodexSource = readFileSync(
+      new FileURL("../../src/leaf/agents/inference/codex.py", import.meta.url),
+      "utf8",
+    );
+    expect(pyCodexSource).toContain(`\nCODEX_MODEL = "${HOSTED_MODEL}"\n`);
     const upstream = vi.fn(async (_request: Request) => new Response("ok"));
     vi.stubGlobal("fetch", upstream);
     try {

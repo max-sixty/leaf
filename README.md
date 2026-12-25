@@ -25,7 +25,6 @@ demo agent revises your own copy in about half a minute.
 ## Install
 
 Leaf needs macOS, Linux, or WSL 2 on Windows, with
-[uv](https://docs.astral.sh/uv/getting-started/installation/) and
 [Bun](https://bun.sh/docs/installation) 1.4.5 or later. In Claude Code 2.1.301 or
 later:
 

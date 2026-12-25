@@ -153,6 +153,70 @@ export const appendUserComment = Effect.fn("test.appendUserComment")(function* (
   ).pipe(Effect.map((r) => r.record));
 });
 
+/**
+ * Initialize a page whose own widget, `row`, has an `archive` that asks the agent to act
+ * and owes no answer, and an `edit` that asks for nothing.
+ */
+export const initPageWithARequest = Effect.fn("test.initPageWithARequest")(function* (
+  pageDir: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const own = pathService.join(pageDir, "page");
+  yield* fs.makeDirectory(pathService.join(own, "widgets"), { recursive: true });
+  yield* fs.writeFileString(
+    pathService.join(own, "widgets", "lf-archive.js"),
+    "export function upgrade() {}\n",
+  );
+  yield* fs.writeFileString(
+    pathService.join(own, "registry.json"),
+    JSON.stringify({
+      "lf-archive": {
+        description: "A dedicated block for a row the reader can hand to the agent.",
+        attributes: {
+          type: "object",
+          properties: {},
+          required: ["id"],
+          additionalProperties: false,
+        },
+        verbatim: true,
+        example: '<lf-archive id="row">Archive</lf-archive>',
+        content: "markup",
+        verbs: {
+          archive: { unit: "widget", detail: {}, attention: true },
+          edit: { unit: "widget", detail: {} },
+        },
+      },
+    }),
+  );
+  return yield* initPageFixture(
+    pageDir,
+    BASIC_PAGE_HTML.replace(
+      "</main>",
+      '<lf-archive id="row">Archive</lf-archive></main>',
+    ),
+    { stamp: "v1" },
+  );
+});
+
+export const rowAction = (verb: "archive" | "edit") => ({
+  kind: "action",
+  revision: 1,
+  widget: "row",
+  verb,
+  detail: {},
+});
+
+/** Press a control of the page `initPageWithARequest` writes, as its user. */
+export const pressRow = Effect.fn("test.pressRow")(function* (
+  pageDir: string,
+  verb: "archive" | "edit" = "archive",
+) {
+  return yield* withPageTransaction(pageDir, {}, (tx) =>
+    tx.appendAdmitted({ ...rowAction(verb), author: "user" }),
+  ).pipe(Effect.map(({ record }) => record));
+});
+
 /** Write a `_leaf/site.json` manifest into `siteRoot`. */
 export const writeTestManifest = Effect.fn("test.writeTestManifest")(function* (
   siteRoot: string,

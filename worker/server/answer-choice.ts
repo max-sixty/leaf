@@ -10,6 +10,7 @@ import {
   formatQuoted,
 } from "../../server/platform/refusals";
 import { type EventRecord, readEvents } from "../../server/records/events";
+import { requests } from "../../server/records/tasks-workflows";
 import { spliceText } from "../../server/serving/delivery";
 import {
   type HtmlElement,
@@ -29,14 +30,26 @@ import { atomicReplaceFiles, resolvePageDir } from "../../server/storage/files";
  */
 const LONGEST = 110;
 
-const paragraph = (control: string, chose: string, would: string): string => {
+const written = (
+  control: string,
+  press: EventRecord,
+  chose: string,
+  would: string,
+  after: boolean,
+): string => {
   const [choice, step] = [chose, would].map((words) =>
     escapeHtml(words.trim().replace(/\.+$/, ""), false),
   );
+  const words =
+    `You chose ${choice}. In your own project, the agent would ${step}. ` +
+    "This is a demo, so nothing else changes here. " +
+    '<a href="https://leaf.page/#install">Get Leaf for your own agent</a>.';
+  if (!after) return `<p class="demo-choice" data-control="${control}">${words}</p>`;
+  const name = `answer-${press.id}`;
   return (
-    `<p class="demo-choice" data-control="${control}">You chose ${choice}. In your own ` +
-    `project, the agent would ${step}. This is a demo, so nothing else changes here. ` +
-    '<a href="https://leaf.page/#install">Get Leaf for your own agent</a>.</p>'
+    `<dialog open id="${name}" class="demo-choice demo-choice-after" ` +
+    `data-control="${control}"><p>${words}</p>` +
+    `<button command="close" commandfor="${name}">Close</button></dialog>`
   );
 };
 
@@ -49,7 +62,10 @@ const elementsIn = (node: HtmlNode): ReadonlyArray<HtmlElement> =>
 
 /**
  * A deck turns to its next card once one is answered, and is often as tall as the window,
- * so a control in a deck has its answer above the deck.
+ * so a control in a deck has its answer above the deck. A control may fill the window
+ * too, so an answer right after one stays in view until the visitor closes it
+ * (`worker/hosted-agent/overrides.css`), and is named for its press, so that the next
+ * press's answer opens again.
  */
 const withAnswer = (
   source: string,
@@ -72,11 +88,11 @@ const withAnswer = (
     (element) =>
       element.tagName === "lf-option" && values.includes(elementAttrs(element)["id"]),
   );
-  const at =
+  const inPlace =
     deck?.sourceCodeLocation!.startOffset ??
     button?.sourceCodeLocation!.endOffset ??
-    picked?.sourceCodeLocation!.endTag!.startOffset ??
-    pressed.sourceCodeLocation!.endOffset;
+    picked?.sourceCodeLocation!.endTag!.startOffset;
+  const at = inPlace ?? pressed.sourceCodeLocation!.endOffset;
   const answered = (deck === undefined ? [pressed] : elementsIn(deck)).map(
     (element) => elementAttrs(element)["id"],
   );
@@ -89,7 +105,7 @@ const withAnswer = (
     );
   });
   return spliceText(source, [
-    [at, at, `\n${paragraph(control, chose, would)}`],
+    [at, at, `\n${written(control, press, chose, would, inPlace === undefined)}`],
     ...earlier.map(({ sourceCodeLocation }) => {
       const { startOffset, endOffset } = sourceCodeLocation!;
       return [startOffset, endOffset, ""] as const;
@@ -122,9 +138,16 @@ const answerChoice = Command.make(
           .map(({ input }) => byId.get(input)!)
           .map((event) => [event["widget"] as string, event]),
       );
-      const press = owed.get(control);
+      const asking = new Map(
+        requests(work.durable)
+          .filter(({ meaning }) => meaning.scope === "page")
+          .toSorted((a, b) => a.seq - b.seq)
+          .map((event) => [event.widget, event]),
+      );
+      const presses = new Map<string, EventRecord>([...asking, ...owed]);
+      const press = presses.get(control);
       if (press === undefined) {
-        const waiting = [...owed.keys()].join(", ") || "none";
+        const waiting = [...presses.keys()].join(", ") || "none";
         return yield* new RefusedError({
           reason: `no press on ${formatQuoted(control)} waits for an answer; controls whose press does: ${waiting}`,
         });
@@ -141,6 +164,7 @@ const answerChoice = Command.make(
       yield* atomicReplaceFiles([
         { path: index, data: new TextEncoder().encode(answered) },
       ]);
+      if (!owed.has(control)) return;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const exitCode = yield* spawner.exitCode(
         ChildProcess.make("leaf", ["task", "status", pageDir, press.id, "done"], {
@@ -153,7 +177,7 @@ const answerChoice = Command.make(
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Answer the visitor's press on CONTROL, the event's `widget`, and end its task: " +
+    "Answer the visitor's press on CONTROL, the event's `widget`, and end any task it opened: " +
       '"You chose CHOSE. In your own project, the agent would WOULD."',
   ),
 );

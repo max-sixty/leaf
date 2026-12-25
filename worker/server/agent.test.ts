@@ -20,6 +20,8 @@ import {
 import { describe, expect, it } from "vitest";
 import { Claims } from "../../server/agents/claims";
 import { recordTaken } from "../../server/agents/codex";
+import { inlineDelivery } from "../../server/agents/delivery";
+import { Hooks } from "../../server/agents/hooks";
 import { Presence } from "../../server/agents/presence";
 import { Sessions, isTurnOpen } from "../../server/agents/sessions";
 import { Thread } from "../../server/agents/thread";
@@ -53,7 +55,10 @@ import {
   type MockAppServerSocket,
   appendUserComment,
   initPageFixture,
+  initPageWithARequest,
   makeIsolatedWebsiteLayer,
+  pressRow,
+  rowAction,
   startFakePageStore,
   startMockUnixAppServer,
   writeTestManifest,
@@ -956,6 +961,206 @@ describe("worker/server/agent", () => {
                   e.failure === "turn_failed",
               ),
             ).toBe(true);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  /**
+   * A harness whose App Server fails each turn it starts, `turn-1` on, once `during`
+   * settles, and the events each of those turns was handed.
+   */
+  const failingTurns = Effect.fnUntraced(function* (
+    root: string,
+    during: (turn: number) => Promise<void> = () => Promise.resolve(),
+  ) {
+    const pathService = yield* Path.Path;
+    const handed: Array<ReadonlyArray<string>> = [];
+    const mockServer = yield* startMockUnixAppServer(
+      pathService.join(root, "app-server.sock"),
+      async (msg, sock) => {
+        const { id, method } = msg;
+        const params = msg["params"] as Readonly<Record<string, unknown>>;
+        if (method === "initialize") {
+          sock.send({ id, result: { ok: true } });
+        } else if (method === "thread/start" || method === "thread/resume") {
+          sock.send({
+            id,
+            result: { thread: { id: "hosted-thread", status: { type: "idle" } } },
+          });
+        } else if (method === "turn/start") {
+          const { output } = params["toolOutput"] as { readonly output: string };
+          const [delivery] = inlineDelivery(output)!;
+          const { batches } = delivery as unknown as {
+            readonly batches: ReadonlyArray<{
+              readonly events: ReadonlyArray<{ readonly id: string }>;
+            }>;
+          };
+          handed.push(batches.flatMap(({ events }) => events.map((event) => event.id)));
+          const turn = handed.length;
+          sock.send({ id, result: { turn: { id: `turn-${turn}` } } });
+          await during(turn);
+          sock.send({
+            method: "turn/completed",
+            params: {
+              threadId: "hosted-thread",
+              turn: { id: `turn-${turn}`, status: "failed" },
+            },
+          });
+        }
+      },
+    );
+    const harness = yield* makeWebsiteCodexHarness({
+      siteRoot: root,
+      spawnServer: () =>
+        Effect.succeed({
+          endpoint: mockServer.endpoint,
+          pid: process.pid,
+          isRunning: Effect.succeed(true),
+        }),
+    });
+    return { harness, handed };
+  });
+
+  it("starts one turn for a press that asks for the agent, and none for taking it back or for an edit", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-press-" });
+          const site = pathService.join(root, "site");
+          const pageDir = pathService.join(site, "row");
+          const layer = makeIsolatedWebsiteLayer({
+            stateRoot: pathService.join(root, "state"),
+          });
+          yield* Effect.gen(function* () {
+            yield* initPageWithARequest(pageDir);
+            yield* writeTestManifest(site, {
+              "/examples/row": { directory: "row", kind: "example" },
+            });
+            const { harness, handed } = yield* failingTurns(root);
+            const server = yield* startWebsiteServer({
+              siteRoot: site,
+              host: "127.0.0.1",
+              port: 0,
+            }).pipe(Effect.provideService(WebsiteCodexHarness, harness));
+            const post = (path: string, body: unknown) =>
+              Effect.promise(() =>
+                fetch(`${server.origin}/examples/row${path}`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify(body),
+                }).then((res) => res.json()),
+              );
+            const send = Effect.fnUntraced(function* (
+              event: Readonly<Record<string, unknown>>,
+            ) {
+              const accepted = (yield* post("/api/event", event)) as {
+                readonly event: { readonly id: string };
+                readonly needs_reply: boolean;
+              };
+              const started: Array<string> = [];
+              for (let ask = 0; ask < 2; ask += 1) {
+                const answer = (yield* post(AGENT_START_PATH, {
+                  event: accepted.event.id,
+                })) as { readonly status: string };
+                started.push(answer.status);
+                yield* harness.awaitFollowers;
+              }
+              return { id: accepted.event.id, asks: accepted.needs_reply, started };
+            });
+
+            const none = { asks: false, started: ["settled", "settled"] };
+            const one = { asks: true, started: ["started", "settled"] };
+            expect(yield* send(rowAction("edit"))).toMatchObject(none);
+            const first = yield* send(rowAction("archive"));
+            expect(first).toMatchObject(one);
+            const second = yield* send(rowAction("archive"));
+            expect(second).toMatchObject(one);
+            expect(yield* send({ kind: "undo", undoes: second.id })).toMatchObject(
+              none,
+            );
+
+            expect(handed.map((events) => events.at(-1))).toEqual([
+              first.id,
+              second.id,
+            ]);
+            expect(
+              (yield* readEvents(pageDir)).filter(
+                (event) => "failure" in event && event.failure !== undefined,
+              ),
+            ).toEqual([]);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("starts the next turn, and no other, for a press handed to a turn that died before reading it", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-unread-press-",
+          });
+          const pageDir = pathService.join(root, "page");
+          const rollout = pathService.join(root, "rollout.jsonl");
+          yield* fs.writeFileString(
+            rollout,
+            ["session_meta", "event_msg"]
+              .map(
+                (type) =>
+                  `${JSON.stringify({
+                    timestamp: "2026-01-01T00:00:00.000Z",
+                    type,
+                    payload:
+                      type === "session_meta"
+                        ? { id: "hosted-thread" }
+                        : { type: "task_started", turn_id: "turn-1" },
+                  })}\n`,
+              )
+              .join(""),
+          );
+          const bound = Promise.withResolvers<void>();
+          const firstDies = Promise.withResolvers<void>();
+          const layer = makeIsolatedWebsiteLayer({
+            stateRoot: pathService.join(root, "state"),
+            onLog: ({ event }) => {
+              if (event === "turn_delivery_bound") bound.resolve();
+            },
+          });
+          yield* Effect.gen(function* () {
+            yield* initPageWithARequest(pageDir);
+            const { harness, handed } = yield* failingTurns(root, (turn) =>
+              turn === 1 ? firstDies.promise : Promise.resolve(),
+            );
+            const comment = yield* appendUserComment(pageDir, "Edit the page");
+            yield* harness.attach(pageDir, comment.id);
+            yield* Effect.promise(() => bound.promise);
+
+            const press = yield* pressRow(pageDir);
+            const printed: Array<string> = [];
+            yield* (yield* Hooks).dispatchHook(
+              "codex",
+              {
+                hook_event_name: "PostToolUse",
+                session_id: "hosted-thread",
+                turn_id: "turn-1",
+                transcript_path: rollout,
+              },
+              { emitStdout: (line) => Effect.sync(() => void printed.push(line)) },
+            );
+            expect(printed.join("")).toContain(press.id);
+            expect(yield* harness.attach(pageDir, press.id)).toBeNull();
+
+            firstDies.resolve();
+            yield* harness.awaitFollowers;
+            expect(handed).toEqual([[comment.id], [press.id]]);
+            expect(yield* harness.attach(pageDir, press.id)).toBeNull();
           }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(BunServices.layer)),

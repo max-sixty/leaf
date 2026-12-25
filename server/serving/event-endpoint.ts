@@ -14,11 +14,16 @@ import {
   localNowIso,
   toStructuredFinding,
 } from "../platform/refusals";
-import { browserCommandError } from "../records/admission";
+import {
+  admittingRegistry,
+  browserCommandError,
+  loadPageSnapshotView,
+} from "../records/admission";
 import { type EventRecord, requiresAgentAttention } from "../records/events";
 import { makeFinding, personWords } from "../records/findings";
 import { withPageTransaction } from "../records/transaction";
 import {
+  asksAgent,
   kernelEventKinds,
   kernelEventOwnership,
   kindsDeclaring,
@@ -38,6 +43,7 @@ export interface EventRejectionBody {
 export interface EventAcceptedBody {
   readonly ok: true;
   readonly event: EventRecord;
+  readonly needs_reply: boolean;
 }
 
 export interface EventFaultBody {
@@ -94,7 +100,8 @@ export const eventFault = (
 ];
 
 /**
- * Attach full/patched `state` and `needs_reply` to an event response.
+ * Attach full/patched `state` to an event response. `needs_reply` is true where the
+ * event's verb asks the agent to act, as `acceptEvent` found, or the event owes an answer.
  */
 export const withState = (
   answer: EventAcceptedBody | EventRejectionBody,
@@ -109,7 +116,7 @@ export const withState = (
         : [];
     return {
       ...answer,
-      needs_reply: answers.includes(answer.event.id),
+      needs_reply: answer.needs_reply || answers.includes(answer.event.id),
       state: sentState,
     };
   }
@@ -167,7 +174,14 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
   const messageKinds = kindsDeclaring("message");
 
   const outcome = yield* withPageTransaction(pageDir, {}, (tx) =>
-    tx.appendAdmitted(event),
+    Effect.gen(function* () {
+      const accepted = yield* tx.appendAdmitted(event);
+      const view = yield* loadPageSnapshotView(tx.pageDir, tx.events, [
+        accepted.record,
+      ]).pipe(Effect.orDie);
+      const registry = admittingRegistry(view, accepted.record);
+      return { ...accepted, asks: asksAgent(registry, accepted.record) };
+    }),
   ).pipe(Effect.result);
 
   if (outcome._tag === "Failure") {
@@ -185,7 +199,7 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
     return yield* Effect.die(err);
   }
 
-  const { record: admitted, appended } = outcome.success;
+  const { record: admitted, appended, asks } = outcome.success;
   if (appended) {
     if (options?.onAppended !== undefined) {
       yield* options.onAppended;
@@ -197,5 +211,5 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
       yield* wake.nameAdmittedThread(pageDir, admitted.id);
     }
   }
-  return [200, { ok: true, event: servedEvent(admitted) }] as const;
+  return [200, { ok: true, event: servedEvent(admitted), needs_reply: asks }] as const;
 });

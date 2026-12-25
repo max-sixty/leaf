@@ -1252,7 +1252,7 @@ const taskError = (
   return makeFinding("unknown-task", named);
 };
 
-const admittingRegistry = (
+export const admittingRegistry = (
   view: PageView,
   event: Readonly<Record<string, unknown>>,
 ): ComposedRegistry => {

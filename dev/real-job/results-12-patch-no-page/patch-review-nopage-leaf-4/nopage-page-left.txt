@@ -1,0 +1,35 @@
+# Upload retry: review decision
+
+Recorded 25 December 2026. **Status: on hold, waiting for Rina's deadline test.**
+
+## Decided
+
+- **Attempts:** ship with a default of two, keeping the 10-second timeout. If both
+  attempts time out, the call takes 20.5 seconds of the caller's 22.
+- **Condition:** Rina first adds a test that a call which times out on every attempt
+  still ends inside the 22 seconds. Without that test, this is a hold.
+- **Key:** `upload:{job.tenant_id}:{job.id}`. The security team want to see the tenant
+  when they read the server's logs. This replaces the earlier call to leave it out.
+
+## Not settled
+
+- [ ] **Rina's test.** You messaged Rina to ask; no reply as of this record. It should
+      leave `max_attempts` at its default and add up simulated time, because the mocked
+      client returns instantly.
+- [ ] **Rollout date.** You are checking the release calendar tonight. No freeze:
+      Thursday 31 December. Freeze: Monday 4 January.
+- [ ] **Acceptance tests.** Proposed, not run. They must pass before rollout.
+- [ ] **Client timeout error (raised in review, not answered).** The retry only runs if
+      the HTTP client raises Python's built-in `TimeoutError`. `requests` does not.
+      The tests cannot show this because their mock raises the built-in error.
+- [ ] **Server logs (new).** The tenant is visible to security only if the server logs
+      the `Idempotency-Key` header. Nothing in the patch or its notes says it does.
+
+## Files
+
+- `upload-retry-revised.patch`: the full patch with these decisions in the code and both
+  documents. It replaces the original patch and has not been applied to your repository.
+  The test file is unchanged, and Rina's test is not in it.
+- `upload-retry-review.html`: the original patch with review notes, plus this decision.
+
+Nothing has been deployed.

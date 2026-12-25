@@ -1,0 +1,159 @@
+Retry timed-out artifact uploads
+
+On hold for one test Tests not run in the project Rina owns this. Rollout date not set.
+
+1
+src/artifacts/
+uploader.py
+3 notes
++19 −4
+1
+def upload(client, job, payload):
+2
+    response = client.post("/objects", json=payload, timeout=10)
+3
+    response.raise_for_status()
+4
+    return response.json()["object_id"]
+1
+"""Upload one job's artifact, recovering a lost response through idempotency."""
+2
+3
+import time
+4
+5
+6
+def upload(client, job, payload, max_attempts=2):
+Changed from 3, so the worst case ends at 20.5 s, before the caller’s 22 s deadline. Risk 1
+7
+    key = f"upload:{job.tenant_id}:{job.id}"
+Tenant added so the security team can see it in the server’s logs. Risk 3
+8
+    for attempt in range(max_attempts):
+9
+        try:
+10
+            response = client.post(
+11
+                "/objects", json=payload,
+12
+                headers={"Idempotency-Key": key}, timeout=10,
+13
+            )
+14
+            response.raise_for_status()
+15
+            return response.json()["object_id"]
+16
+        except TimeoutError:
+Catches only Python’s built-in TimeoutError. Risk 2
+17
+            if attempt + 1 == max_attempts:
+18
+                raise
+19
+            time.sleep(0.5 * 2**attempt)
+On hold until Rina adds a deadline test
+
+The patch is revised to your decisions and shown here. Nothing has been applied to the project or deployed.
+
+What you decided
+Two attempts at 10 s each. You considered three at 6 s and stayed with this.
+The tenant goes in the key. The security team want to see it in the server’s logs. This replaces your earlier call to leave it out.
+It ships only once Rina’s test exists. The test must show that a call which times out on every attempt still ends inside 22 s.
+Rollout is Thursday, or the Monday after if there’s a freeze.
+What’s still open
+Rina: the deadline test. You asked, and I haven’t been told of a reply. The existing cap test doesn’t meet your condition: it sets its own max_attempts and never checks total time. The new one should use the default and count 10 s per request plus the pause. Comment here when it’s in and I’ll check it.
+Rina: which timeout the real client raises. If it isn’t the built-in TimeoutError, the retry never fires. Risk 2
+Security: whether the server logs the key. The tenant shows up only if the logs include the Idempotency-Key header. Nothing I have says whether they do.
+You: the release calendar, tonight. Rollout date
+What I changed in Rina’s patch
+
+The default, the key and the two documents that describe them. The tests are as Rina wrote them. The key’s layout, tenant then job, is my choice.
+
+3 files
+src/artifacts/
+uploader.py
++2 −2
+docs/operations/
+upload-retries.md
++6 −4
+docs/releases/
+artifact-uploader.md
++7 −5
+
+Download the whole revised patch. It applies to the project as it was before Rina’s patch.
+
+Risks
+1. Three attempts outlast the caller: fixed
+
+If every request times out, the third starts at 21.5 s. The caller gives up half a second later, and the uploader keeps going until 31.5 s. The cause was Rina’s default of 3, now changed to 2.
+
+3 attempts (Rina’s patch)
+31.5 s
+2 attempts
+20.5 s
+caller’s deadline, 22 s
+
+Two attempts fit, with 1.5 s to spare. It gives up one more chance to recover from a timeout.
+
+2. The retry may never fire
+
+The handler catches Python’s built-in TimeoutError. The patch doesn’t show which HTTP client is passed in. requests and httpx raise timeout classes of their own that this line would miss, so an upload would fail on its first timeout, as it does today.
+
+The tests can’t catch this, because their fake client raises the built-in class. Rina should confirm what the real client raises before rollout.
+
+3. Key collisions: none
+
+job.id is globally unique, so the key never collides with or without the tenant.
+
+4. No test covers the default or the tenant
+
+The cap test and the stable-key test pass their own max_attempts, so the suite would accept a default of 2 or 3. Rina’s deadline test closes that gap if it uses the default. No test checks that the key contains the tenant.
+
+Failure cases Not run in the project
+
+All five passed when I ran them against the revised code in a scratch copy, using the tests’ fake client. In the same copy, a simulated call that timed out every time ended at 20.5 s. Neither replaces Rina’s test or a run in the project.
+
+Fast success
+One request; return the created object ID.
+Response lost after creation
+Retry with the same key; return the same object ID.
+All attempts time out
+Raise the final TimeoutError after the selected attempt cap.
+HTTP 403
+One request; propagate the HTTP error without retrying.
+Stable key
+Every attempt for the same upload sends the same key.
+Contracts this review relies on
+Is there a release freeze on Thursday?
+
+For tonight, once you’ve seen the calendar. I’ll record the date here. Either date still needs Rina’s test and passing tests.
+
+No freeze: roll out Thursday
+Freeze: roll out the Monday after
+Retry timing with 6-second timeout
+Next unread
+Me
+5m ago
+
+What would three attempts come to if each request gave up after 6 seconds and not 10?
+
+Claude
+5m ago
+New
+
+19.5 s, which is 2.5 s inside the 22 s deadline: three requests at 6 s, plus the 0.5 s and 1 s pauses. The third would start at 13.5 s. That is also 1 s shorter than two attempts at 10 s (20.5 s).
+
+The catch is that any request that normally takes 6 to 10 s succeeds today and would now time out. The retry should get the same object back if the server had finished creating it, but a consistently slow upload could fail all three times. I don't have your request times, so I can't say how often that would happen.
+
+It would also mean changing test_fast_success, which expects a timeout of 10, and the 10-second figures in the operations guide.
+
+Your call for two attempts at 10 s stands unless you change it.
+
+Reply…
+c
+**19.5 s**, which is 2.5 s inside the 22 s deadline: three…
+1 comment
+Respond to file tree · Changed files
+Respond to figure · 1. Three attempts outlast the caller: fixed

@@ -112,7 +112,7 @@ import {
 import { watchHeldParts } from "./message-part.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
-import { openWalkedRewrite, threadRewrites } from "./message-edit.js";
+import { openWalkedRewrite, rewritingAtom, threadRewrites } from "./message-edit.js";
 import { changeResolution, landResolution,              } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import {
@@ -694,6 +694,12 @@ const CardWork = Mount.makeStream(
                   if (placed) settle();
                 }),
               );
+            // What waited for a rewrite in the card's thread shows once it is over.
+            yield* registered(() =>
+              registry.subscribe(rewritingAtom(key), (open) => {
+                if (!open) remeasure();
+              }),
+            );
             // Each reading as it comes, before the draw that shows it, against what the
             // card draws now. A reading that comes before the card has drawn the places'
             // last decision is measured against a drawing they no longer show, so they

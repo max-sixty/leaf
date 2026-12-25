@@ -17,7 +17,8 @@ took it in unless it is progress. Two kinds of read evidence count:
 Only the thread an update names counts. Delivery also files an update under threads it
 changes without naming them (`thread_context.thread_memberships`): a later decision
 on a suggestion that had answered a thread, or the `undo` of an answer. Neither
-shows the user what the thread says, so neither is evidence here. An update the user
+shows the user what the thread says, so neither is evidence here. Nor is their edit of a
+message of their own, during which an answer can arrive out of sight. An update the user
 took back is no evidence either, as it is none for every other fold over the
 current log.
 
@@ -109,7 +110,11 @@ def unread_content(
                 (item["message"], item["version"]) for item in event["messages"]
             )
             continue
-        if event["author"] != "user" or event["id"] in withdrawn:
+        if (
+            event["author"] != "user"
+            or event["kind"] == "edit"
+            or event["id"] in withdrawn
+        ):
             continue
         for thread_id in event_threads(
             event, reading.thread_by_name, reading.thread_by_widget

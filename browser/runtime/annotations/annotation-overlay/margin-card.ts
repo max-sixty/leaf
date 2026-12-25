@@ -267,6 +267,7 @@ import {
 } from "../../records/thread/card.js";
 import type { HeadLine } from "../../records/thread/thread-view.js";
 import { dismissReply, replyIsEditing } from "../../records/thread/replies.js";
+import { rewritingAtom } from "../../records/thread/message-edit.js";
 import { showReturnTurn } from "../../records/thread/reply-landing.js";
 import { errorOver } from "../../transport/errors.js";
 import { draftIn } from "../../records/draft-editors.js";
@@ -653,10 +654,10 @@ export function createMarginCard({
     );
     // Held by its top the card still rises for an answer that outgrows the room under it,
     // and widens for a long one, so either moves the words of a message being rewritten.
-    const rewriting = Boolean(on && closestAcross(on, ".lf-msg-editor"));
     return line !== "top"
       ? !inReply
-      : rewriting || (inReply && replyIsEditing(readAtom, standing.key));
+      : readAtom(rewritingAtom(standing.key)) ||
+          (inReply && replyIsEditing(readAtom, standing.key));
   }
 
   function threadCardCluster(entry: Entry, control: Element) {

@@ -28,7 +28,7 @@
    once that draw has committed. It draws New reply as `awaits` says, and calls
    `awaitedDrawn` once it has. */
 import { nextRender } from "../../lib/frame-pass.js";
-import { focusDestination, focused } from "../../dom/focus.js";
+import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { keeps } from "../../lib/keeps.js";
 import {
@@ -46,6 +46,7 @@ import { motionPlays, unfoldBlock, type HeightTransition } from "../../dom/motio
 import { closestAcross, renderedUnder } from "../../lib/shadow-tree.js";
 import { MESSAGE_BODY } from "../../base/ui-marks.js";
 import { wholeThread } from "./selectors.js";
+import { inRewrite } from "./message-edit.js";
 import { endThreadLanding } from "./reply-landing.js";
 import { transcriptMessage, type ChangeReading } from "./held-news.js";
 import { transcriptRowKey, transcriptRows, type TranscriptRow } from "./transcript.js";
@@ -112,7 +113,6 @@ export function threadAnswers({
   // committed, and where the box stood as that was asked (`awaitedDrawn`).
   let reveal: { above: HTMLElement; top: number } | null = null;
 
-  const located = () => focused(readAtom);
   const stopWatching = () => {
     watched?.stop();
     watched = null;
@@ -120,15 +120,14 @@ export function threadAnswers({
   const watch = (scroller: HTMLElement) => {
     if (watched?.scroller === scroller) return;
     stopWatching();
-    const leaving = () => void nextRender(look);
     scroller.addEventListener("scroll", look, { passive: true });
-    scroller.addEventListener("focusout", leaving);
+    const stopMoves = onCurrentLocation(() => void nextRender(look));
     const stopSizes = watchHeld(scroller, look);
     watched = {
       scroller,
       stop: () => {
         scroller.removeEventListener("scroll", look);
-        scroller.removeEventListener("focusout", leaving);
+        stopMoves();
         stopSizes();
       },
     };
@@ -159,7 +158,7 @@ export function threadAnswers({
     const left = unreached.filter((key) => unread.has(key) && !inSight(key, scroller));
     // Focusing New reply can scroll the box to reveal it. That scroll must not take the
     // focused press away before its Enter.
-    const at = left.length ? null : located();
+    const at = left.length ? null : focused(readAtom);
     if (at?.matches(".lf-new-reply") && node().contains(at)) return;
     unreached = left;
     if (left.length) watch(scroller);
@@ -178,22 +177,18 @@ export function threadAnswers({
     if (!awaited) return;
     const end = scroller.getBoundingClientRect().bottom;
     const foot = end - awaited.getBoundingClientRect().height + SCROLL_SLACK;
-    const covers = [...transcript().querySelectorAll(".lf-msg-editor")].some(
-      (editor) => {
-        const { top, bottom } = editor.getBoundingClientRect();
-        return top < end && bottom > foot;
-      },
-    );
+    const on = rewritten()?.getBoundingClientRect();
+    const covers = on && on.top < end && on.bottom > foot;
     keeps(awaited, "data-lf-gives-way", covers ? "" : null);
   }
 
-  // Whether the user is rewriting one of the messages, whose words the box then keeps
-  // where they are, whatever arrives under them.
-  const rewriting = () => {
-    const at = located();
-    return Boolean(
-      closestAcross(at, ".lf-msg-editor") && renderedUnder(at, transcript()),
-    );
+  // The message the user is rewriting, whose words the box keeps where they are, whatever
+  // arrives under them.
+  const rewritten = () => {
+    const at = focused(readAtom);
+    return inRewrite(at) && renderedUnder(at, transcript())
+      ? closestAcross(at, ".lf-msg")
+      : null;
   };
 
   // How far the box can scroll `message` up toward its top edge: to that edge's padding,
@@ -235,7 +230,7 @@ export function threadAnswers({
     const top = scroller.scrollTop;
     const places =
       !stands &&
-      !rewriting() &&
+      !rewritten() &&
       !readerScrolls(scroller) &&
       stood.limit - top <= SCROLL_SLACK;
     const next = above.nextElementSibling;

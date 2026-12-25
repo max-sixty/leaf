@@ -108,9 +108,15 @@ def test_what_the_user_does_in_a_thread_acknowledges_what_it_said(page_dir, serv
     assert status == 200, answer
     assert _unread(answer["state"], root) == {}
 
-    later = thread_model.post_reply(
-        page_dir, {"responds": _last_id(page_dir)}, "Done."
-    )["id"]
+    thanks = _last_id(page_dir)
+    later = thread_model.post_reply(page_dir, {"responds": thanks}, "Done.")["id"]
+    # Their edit of a message of their own says nothing of what came after it.
+    status, answer = _post(
+        server,
+        {"kind": "edit", "message": thanks, "base": thanks, "text": "Thank you."},
+    )
+    assert status == 200, answer
+    assert _unread(answer["state"], root) == {later: later}
     status, answer = _post(server, {"kind": "resolve", "thread": root})
     assert status == 200, answer
     assert _unread(answer["state"], root) == {}

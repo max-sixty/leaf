@@ -2142,17 +2142,16 @@ def test_an_image_still_uploading_as_its_comment_box_moves_joins_the_words_typed
     told(page)
     expect(seated).to_have_count(0)
     expect(box).to_be_focused()
-    # The box drawn afresh holds the upload, busy, and takes no words while it runs, as
-    # the box the image was pasted in did.
+    # The box drawn afresh holds the upload, busy, as the box the image was pasted in did.
     expect(box).to_have_attribute("aria-busy", "true")
-    page.keyboard.type(" and more")
-    expect(box).to_have_js_property("value", "Keep my draft")
+    page.keyboard.type(" and")
+    expect(box).to_have_js_property("value", "Keep my draft and")
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         uploads[0].continue_()
     expect(box).not_to_have_attribute("aria-busy", "true")
     expect(page.locator(".lf-compose-media-item")).to_have_count(1)
     expect(box).to_be_focused()
-    page.keyboard.type(" and more")
+    page.keyboard.type(" more")
     expect(box).to_have_js_property("value", "Keep my draft and more")
     [kept] = [d["text"] for d in stored_drafts(page).values()]
     assert kept.startswith("Keep my draft and more\n\n![Attached image](/media/"), kept

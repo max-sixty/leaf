@@ -27,7 +27,7 @@ from render_harness import (
     take_browser_errors,
 )
 
-from leaf_dev.browser import chromium_alone, slow_cpu
+from leaf_dev.browser import chromium_alone, devtools, slow_cpu
 
 # A field below a box. A key landing in the field grows the box above it, carrying the
 # field, or grows the field itself, as the page's `data-key` says.
@@ -144,6 +144,43 @@ def test_typing_that_carries_its_field_fails_at_the_last_keystroke(browser):
     assert comparison["animation_credit"] == {"left": 0, "top": 0}
     assert comparison["residual"] == comparison["observed"]
     assert comparison["before"]["at"] < comparison["after"]["at"]
+
+
+def test_two_letters_in_a_frame_are_read_from_where_the_field_last_showed(browser):
+    """A field that grows its holder up from its foot, which a ResizeObserver then puts
+    back, never shows out of place, though the second letter finds it there."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote("""<!doctype html><body style="margin:0">
+          <div id="card" style="position:fixed; bottom:200px">
+            <textarea id="field" style="display:block; height:40px"></textarea></div>
+          <script>
+            const card = document.querySelector('#card'), field = card.firstElementChild;
+            field.addEventListener('input', () => {
+              field.style.height = `${field.offsetHeight + 20}px`;
+            });
+            const tall = card.offsetHeight;
+            new ResizeObserver(() => {
+              card.style.bottom = `${200 - (card.offsetHeight - tall)}px`;
+            }).observe(card);
+          </script>""")
+    )
+    page.locator("#field").focus()
+    paint(page)
+    # One key that runs two editing commands, each a trusted edit with its own
+    # `beforeinput`, which a script's `execCommand` doesn't fire.
+    devtools(page).send(
+        "Input.dispatchKeyEvent",
+        {"type": "rawKeyDown", "key": "Enter", "commands": ["insertNewline"] * 2},
+    )
+    expect(page.locator("#field")).to_have_value("\n\n")
+    judge_watches()
+    assert page.lf_errors == []
+
+    page.evaluate("document.querySelector('#card').style.bottom = '80px'")
+    judge_watches()
+    consume_browser_errors(page, moved_within("textarea#field"))
 
 
 def test_native_document_replacement_preserves_sensor_input_ownership(browser):

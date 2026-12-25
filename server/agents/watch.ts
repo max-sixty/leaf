@@ -295,7 +295,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         const ownedList =
           harness !== null
             ? (yield* claims
-                .list(harness.session)
+                .held(harness.session)
                 .pipe(Effect.orElseSucceed(() => []))).map((r) => r.claim.page)
             : [];
         const pages = [...new Set([...explicit, ...ownedList])];
@@ -537,7 +537,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
         passes += 1;
         yield* feed.reset;
         const held = yield* claims
-          .list(harness.session)
+          .held(harness.session)
           .pipe(Effect.orElseSucceed(() => []));
         watchedPages = held.map((r) => r.claim.page);
         yield* feed.sync({

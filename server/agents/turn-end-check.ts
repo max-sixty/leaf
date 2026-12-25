@@ -626,7 +626,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
   const presence = yield* Presence;
   const threadService = yield* Thread;
 
-  const held = yield* claims.list(sessionId).pipe(Effect.orElseSucceed(() => []));
+  const held = yield* claims.held(sessionId).pipe(Effect.orElseSucceed(() => []));
   const wrote: Array<Readonly<Record<string, unknown>>> = [];
   const changed: Array<Readonly<Record<string, unknown>>> = [];
   const told: Array<string> = [];
@@ -862,7 +862,7 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
   const claims = yield* Claims;
   const noteAll = (outcome: Readonly<Record<string, unknown>>) =>
     Effect.gen(function* () {
-      const held = yield* claims.list(sessionId).pipe(Effect.orElseSucceed(() => []));
+      const held = yield* claims.held(sessionId).pipe(Effect.orElseSucceed(() => []));
       for (const r of held) {
         yield* noteCheck(r.claim.page, sessionId, asked, outcome);
       }
@@ -1035,7 +1035,7 @@ export const written = Effect.fn("turnEndCheck.written")(function* (
 
   if (payload["step_failed"]) {
     const failed = `Leaf applied nothing from this report: ${String(payload["failed"] ?? "")}`;
-    const pages = yield* claims.list(sessionId).pipe(Effect.orElseSucceed(() => []));
+    const pages = yield* claims.held(sessionId).pipe(Effect.orElseSucceed(() => []));
     for (const r of pages) {
       yield* noteCheck(r.claim.page, sessionId, asked, {
         asks: answer.asks.filter((a) => a.page === r.claim.page),

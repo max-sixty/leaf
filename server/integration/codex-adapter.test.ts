@@ -1,0 +1,148 @@
+/**
+ * The detached Codex adapter (`leaf codex run`) as a Codex task's own commands and
+ * hooks start, replace and end it, each run through `bin/leaf`.
+ */
+import { BunServices } from "@effect/platform-bun";
+import { assert, describe, it } from "@effect/vitest";
+import {
+  Config,
+  ConfigProvider,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  Queue,
+  Schedule,
+  Stream,
+} from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { Claims } from "../agents/claims";
+import { LiveLayer } from "../live-layer";
+import { Leases } from "../platform/leases";
+import { randomHex, shellQuote } from "../platform/util";
+import { pluginRoot } from "../storage/files";
+import { StateHome } from "../storage/state-home";
+
+const PAGE_HTML = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Feeder plan</title></head>
+<body><main><p id="words">The north feeder runs out by noon.</p></main></body></html>
+`;
+
+const FAKE_CODEX = `#!/bin/sh
+exit 0
+`;
+
+/** Wait for `read` to answer something, however long that takes. */
+const eventually = <A, E, R>(read: Effect.Effect<A | undefined, E, R>) =>
+  read.pipe(
+    Effect.repeat({
+      until: (value) => value !== undefined,
+      schedule: Schedule.spaced("50 millis"),
+    }),
+    Effect.map((value) => value as A),
+  );
+
+/** A Codex task that serves a page: a shell named `codex` runs its commands. */
+const codexTask = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const root = yield* fs.realPath(
+    yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-adapter-" }),
+  );
+  const at = (...parts: ReadonlyArray<string>) => pathService.join(root, ...parts);
+  yield* fs.makeDirectory(at("bin"));
+  yield* fs.writeFileString(at("bin", "codex"), FAKE_CODEX, { mode: 0o755 });
+  yield* fs.symlink("/bin/sh", at("codex"));
+
+  const session = `task-${randomHex(8)}`;
+  const env = {
+    HOME: at("home"),
+    XDG_STATE_HOME: at("state"),
+    XDG_CONFIG_HOME: at("config"),
+    PATH: `${at("bin")}:${pathService.dirname(process.execPath)}:${yield* Config.String("PATH")}`,
+    CODEX_THREAD_ID: session,
+  };
+  const typed = yield* Queue.unbounded<string>();
+  const host = yield* spawner.spawn(
+    ChildProcess.make(at("codex"), [], {
+      env,
+      stdin: { stream: Stream.fromQueue(typed).pipe(Stream.encodeText) },
+      stdout: "pipe",
+      stderr: "inherit",
+    }),
+  );
+  const exits = yield* Queue.unbounded<string>();
+  yield* host.stdout.pipe(
+    Stream.decodeText(),
+    Stream.splitLines,
+    Stream.runForEach((line) => Queue.offer(exits, line)),
+    Effect.forkScoped,
+  );
+
+  const leafBin = pathService.join(yield* pluginRoot(), "bin", "leaf");
+  /** Run one `leaf` command in the task and return what it printed. */
+  const leaf = Effect.fnUntraced(function* (args: ReadonlyArray<string>, stdin = "") {
+    yield* fs.writeFileString(at("stdin"), stdin);
+    yield* Queue.offer(
+      typed,
+      `${[leafBin, ...args].map(shellQuote).join(" ")} < ${shellQuote(at("stdin"))} > ${shellQuote(at("out"))} 2>&1; echo $?\n`,
+    );
+    const exit = yield* Queue.take(exits);
+    const out = yield* fs.readFileString(at("out"));
+    assert.strictEqual(exit, "0", `leaf ${args.join(" ")}: ${out}`);
+    return out;
+  });
+
+  const context = yield* Layer.build(
+    LiveLayer.pipe(
+      Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
+      Layer.provideMerge(BunServices.layer),
+    ),
+  );
+  /** The Leaf the task's running adapter names, or `undefined` where none runs. */
+  const adapter = Effect.gen(function* () {
+    const leases = yield* Leases;
+    const home = yield* StateHome;
+    return yield* leases.readAdapterLeaf(home.sessionLeasePath(session, "adapter"));
+  }).pipe(Effect.provide(context));
+  const noAdapter = adapter.pipe(
+    Effect.map((running) => (running === undefined ? true : undefined)),
+  );
+
+  const page = at("page");
+  yield* leaf(["page", "init", page]);
+  yield* fs.writeFileString(pathService.join(page, "index.html"), PAGE_HTML);
+  yield* Effect.acquireRelease(leaf(["server", "start", page]), () =>
+    host
+      .kill()
+      .pipe(
+        Effect.andThen(Claims.use((claims) => claims.remove(page))),
+        Effect.andThen(eventually(noAdapter)),
+        Effect.provide(context),
+        Effect.ignore,
+      ),
+  );
+  yield* eventually(adapter);
+
+  return { adapter, context, host, leaf, noAdapter, page, session };
+});
+
+describe("integration/codex-adapter", () => {
+  it.live("ends once Codex quits, though a claim still names its task", () =>
+    Effect.gen(function* () {
+      const task = yield* codexTask;
+
+      yield* task.host.kill();
+
+      yield* eventually(task.noAdapter);
+      const claims = yield* Claims.use((service) => service.list(task.session)).pipe(
+        Effect.provide(task.context),
+      );
+      assert.deepStrictEqual(
+        claims.map(({ claim }) => claim.page),
+        [task.page],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+});

@@ -17,7 +17,7 @@ import { ProcessInfo } from "../platform/process-info";
 import { PageServices } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
 import type { PresenceReading } from "../records/activity";
-import { canonicalPath, EVENTS_FILE } from "../storage/files";
+import { canonicalPath, EVENTS_FILE, startLog } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
   markAgentLinesHeard,
@@ -361,6 +361,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
           const harnesses = yield* Harnesses;
           const claims = yield* Claims;
           const harness = (yield* harnesses.fromEnv)!;
+          yield* startLog(pageDir);
           const claim = yield* claims.prepare(harness, pageDir, dir);
           yield* claims.publish(pageDir, claim);
           yield* sessions.recordHookSeen("sess-queue");

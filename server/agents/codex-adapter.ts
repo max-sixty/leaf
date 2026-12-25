@@ -329,7 +329,7 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
     return;
   }
 
-  const held = yield* claims.list(harness.session);
+  const held = yield* claims.held(harness.session);
   if (held.length === 0) {
     const owner = yield* harnesses.owner(harness);
     yield* sessions.ensure(harness.session, owner);
@@ -427,7 +427,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
           return 0;
         }
         const shouldRetire = yield* fileLock.withLock(startLockPath, () =>
-          claims.list(harness.session).pipe(Effect.map((list) => list.length === 0)),
+          claims.held(harness.session).pipe(Effect.map((list) => list.length === 0)),
         );
         if (shouldRetire) {
           yield* fs
@@ -437,7 +437,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         }
 
         const passOutcome = yield* Effect.gen(function* () {
-          const held = yield* claims.list(harness.session);
+          const held = yield* claims.held(harness.session);
           let waits = false;
           for (const resolved of held) {
             const pageWaits = yield* withPageTransaction(

@@ -138,7 +138,8 @@ async function heard(page: Page, baseUrl: string): Promise<void> {
 async function takeWaitLease(pageDir: string): Promise<() => Promise<void>> {
   const script =
     'import fs from "node:fs"; import { Effect, Option } from "effect";' +
-    'import { FileLock, writeAllSync } from "./server/platform/file-lock.ts";' +
+    'import { FileLock } from "./server/platform/file-lock.ts";' +
+    'import { writeAllSync } from "./server/platform/fs-ops.ts";' +
     "await Effect.runPromise(Effect.scoped(Effect.gen(function* () {" +
     "const lock = yield* (yield* FileLock).takeLease(process.argv[1], { prepare: (fd) => Effect.sync(() => {" +
     "fs.ftruncateSync(fd, 0); writeAllSync(fd, new TextEncoder().encode(process.argv[2])); fs.fsyncSync(fd);" +

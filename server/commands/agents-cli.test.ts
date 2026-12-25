@@ -931,6 +931,20 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("a message can't take an id that an earlier version of the page held", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir, write } = yield* madePage('<p id="gone">Hello</p>');
+      yield* leaf("page", "stamp", pageDir, "--text=First");
+      yield* write('<p id="kept">Hello</p>');
+      yield* leaf("page", "stamp", pageDir, "--text=Second");
+      const refused = yield* leaf(
+        ...["thread", "create", pageDir, "--title=T"],
+        '--text=<b id="gone">x</b>',
+      );
+      assert.deepStrictEqual([refused.exitCode, codes(refused)], [1, ["ids-taken"]]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("a thread on a page with no revision yet is told to write one", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage("<lf-nothing></lf-nothing>");

@@ -57,7 +57,7 @@ import {
   unsent,
 } from "../records/threads";
 import { captureAnchor } from "../source/anchor-capture";
-import { readData } from "../source/data";
+import { readContracts, readData } from "../source/data";
 import { type SourceDocument, parseSourceDocument, shownIn } from "../source/html";
 import { readPageCandidate } from "../source/layer";
 import { type Passages, collapse, drawnMarkup, pagePassages } from "../source/passages";
@@ -829,8 +829,8 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
     events,
     registry,
     page: pageDoc,
-    priorIds: new Set(),
-    contracts: new Map(),
+    priorIds: new Set(events.flatMap((event) => event.replaced?.ids ?? [])),
+    contracts: yield* readContracts(canonical),
     threadId: options?.threadId ?? null,
     replacing: options?.replacing ?? null,
   });

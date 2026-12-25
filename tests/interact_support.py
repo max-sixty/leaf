@@ -871,6 +871,13 @@ def command_notes(*args) -> list[Finding]:
     return [Finding.loads(f) for f in json.loads(result.stdout).get("findings", [])]
 
 
+def session_state(session: str) -> dict:
+    """What the server's hooks keep of `session` (`SessionState` in
+    server/agents/schemas.ts)."""
+    path = cleanup_model.session_file(session, "state@1.json")
+    return json.loads(path.read_text()) if path.is_file() else {}
+
+
 def heard_next() -> list[str]:
     """What Leaf queued for the next step of the agent the test runs as, such as a
     note on a command it ran (`agent_queue.tell`), taken off the queue as the hook

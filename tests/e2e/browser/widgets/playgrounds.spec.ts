@@ -53,7 +53,9 @@ import {
   httpErrorConsole,
   takeBrowserErrors,
 } from "../../harness/watches.ts";
+import { LINE_END } from "../aim/helpers.ts";
 import { commentOn, expectNear } from "../margin/helpers.ts";
+import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import { boxOf, cardPlaygroundPage, displayed, rep } from "./helpers.ts";
 
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
@@ -543,6 +545,57 @@ test("on a short phone window the settings hold its lower half, and no more", as
   expect(y).toBeCloseTo(310, 0);
   expect(y + height).toBeCloseTo(620, 0);
 });
+
+test(
+  "a phone's keyboard leaves the setting typed in and the preview in sight",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const rows = rep(
+      9,
+      (n) => `<label>Setting ${n} <input name="s${n}" value="${n}"></label>`,
+    );
+    const served = await serve(
+      leafPage(
+        "Settings",
+        `<h1>Settings</h1><lf-playground id="many" label="Which settings?" controls="top">
+<form>${rows}<footer><button>Send</button></footer></form><p>The preview.</p></lf-playground>`,
+      ),
+    );
+    const page = await browser.newPage({
+      viewport: { width: 402, height: 714 },
+      hasTouch: true,
+    });
+    await page.addInitScript(OVERLAID_KEYBOARD);
+    await openPage(page, served.url);
+    const box = (selector: string) => boxOf(page.locator(`#many ${selector}`));
+    const field = page.locator("#many [name=s4]");
+    await field.scrollIntoViewIfNeeded();
+    await field.tap();
+    // Safari moves the window up behind its keyboard until the field stands midway down
+    // what the keyboard leaves.
+    const keyboard = 330;
+    const left = 714 - keyboard;
+    const at = await box("[name=s4]");
+    const panned = Math.round(
+      Math.min(keyboard, Math.max(0, at.y + at.height / 2 - left / 2)),
+    );
+    await page.evaluate(
+      ([height, moved]) =>
+        (
+          window as unknown as { __cover: (height: number, panned: number) => void }
+        ).__cover(height!, moved!),
+      [keyboard, panned],
+    );
+    await rendered(page);
+    const typed = await box("[name=s4]");
+    const buttons = await box("footer");
+    const settings = await box("> form");
+    expect(typed.y).toBeGreaterThanOrEqual(settings.y);
+    expect(typed.y + typed.height).toBeLessThanOrEqual(buttons.y);
+    expect(buttons.y + buttons.height).toBeLessThanOrEqual(panned + left + 1);
+    expect(settings.y - panned).toBeGreaterThan(80);
+  },
+);
 
 test("playground select keeps the same working configuration", async ({
   page,
@@ -1791,7 +1844,7 @@ test("words added or sent while a page script loads keep what the form shows", a
     await holdRoutes(page, "**/held.js", async (held) => {
       await Promise.all([held, page.reload({ waitUntil: "commit" })]);
       await expect(note).toHaveValue("Side door");
-      await note.press("End");
+      await note.press(LINE_END);
       await note.pressSequentially(", by noon");
     });
     await waitUntilReady(page);

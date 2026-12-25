@@ -525,7 +525,11 @@ lf-playground[controls="rail"] {
         gap: var(--lf-sp-3);
       }
       & > form:first-of-type {
-        --lf-playground-foot: var(--lf-foot-room);
+        /* None for a keyboard, which covers Leaf's row too. */
+        --lf-playground-foot: max(
+          0px,
+          var(--lf-foot-room) - 2 * var(--lf-keyboard, 0px)
+        );
         order: 1;
         margin-block-start: auto;
         inset-block: auto 0;
@@ -569,6 +573,13 @@ lf-playground[controls="rail"] {
     @media (pointer: coarse) {
       lf-playground[controls] > form:has(:read-write:focus) {
         --lf-playground-after: none;
+      }
+      lf-playground[controls] > form:first-of-type:has(:read-write:focus) {
+        inset-block-end: var(--lf-keyboard, 0px);
+        max-block-size: max(
+          (100dvh - var(--lf-keyboard, 0px)) / 2,
+          var(--lf-playground-foot-height, 0px) + 6.5rem
+        );
       }
     }
   }

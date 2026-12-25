@@ -150,12 +150,15 @@ const kindOf = ([first, ...others]                    )                => {
     : "value";
 };
 
+/** Whether an option can be picked in its own right. Chromium matches `:disabled` on every
+ *  option of a disabled select, whose value stands all the same. */
+const offered = (option                   ) =>
+  !option.disabled && !option.closest("optgroup")?.disabled;
+
 const chosenIn = (controls                    ) =>
   controls.flatMap((control) =>
     control instanceof HTMLSelectElement
-      ? [...control.selectedOptions]
-          .filter((option) => !option.matches(":disabled"))
-          .map((option) => option.value)
+      ? [...control.selectedOptions].filter(offered).map((option) => option.value)
       : control instanceof HTMLInputElement && control.checked
         ? [control.value]
         : [],

@@ -3432,6 +3432,36 @@ test("a form sends what the browser would, including fields shadowing form membe
   });
 });
 
+test("a select a page's script disables keeps its value", async ({ page, serve }) => {
+  const served = await openDoc(
+    serve,
+    page,
+    "Shelf",
+    `<h1>Shelf</h1><lf-playground id="shelf" label="Which shelf?"><form id="shelf-form">
+<label><input type="radio" name="design" value="old"> Old</label>
+<label><input type="radio" name="design" value="new"> New</label>
+<fieldset id="tune"><select name="edge" aria-label="Edge"><option>Square</option><option>Round</option></select></fieldset>
+<button>Build it</button></form></lf-playground>
+<script>
+  const form = document.getElementById("shelf-form");
+  form.addEventListener("change", () => {
+    document.getElementById("tune").disabled = form.elements.design.value === "old";
+  });
+</script>`,
+  );
+  await page.getByLabel("Edge").selectOption("Round");
+  await page.getByRole("radio", { name: "Old" }).click();
+  await expect(page.getByLabel("Edge")).toBeDisabled();
+  await page.getByRole("radio", { name: "New" }).click();
+  await expect(page.getByLabel("Edge")).toBeEnabled();
+  await expect(page.getByLabel("Edge")).toHaveValue("Round");
+  await sending(page, "the shelf", () => btn(page, "Build it").click());
+  expect((await lastAction(served)).detail.values).toEqual({
+    design: "new",
+    edge: "Round",
+  });
+});
+
 for (const when of ["input", "submit", "neither"] as const) {
   for (const send of ["the button", "Questions"] as const) {
     test(`the agent gets what the form holds at the press (when=${when}, send=${send})`, async ({

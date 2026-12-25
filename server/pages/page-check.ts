@@ -69,7 +69,7 @@ import {
   type RegistryObject,
 } from "../source/registry";
 import { parseSourceDocument, type SourceDocument } from "../source/html";
-import { readLayerPackages, readLayerRecord, readPageCandidate } from "../source/layer";
+import { readLayerPackages, readPageCandidate } from "../source/layer";
 import {
   checkPackageLayer,
   composeLayerFiles,
@@ -90,7 +90,7 @@ import {
   type PackageCheckResult,
 } from "./packages";
 import { type CapturedPageSnapshot, capturePageSnapshot } from "./snapshot";
-import { cmdInit } from "./vendoring";
+import { cmdInit, readServableLayer } from "./vendoring";
 
 const PIN_VARIABLE = "LEAF_RENDER_VIEWPORT";
 
@@ -398,7 +398,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
     canonicalDir,
     () =>
       Effect.gen(function* () {
-        const layerRec = yield* readLayerRecord(canonicalDir).pipe(Effect.result);
+        const layerRec = yield* readServableLayer(canonicalDir).pipe(Effect.result);
         if (layerRec._tag === "Failure") {
           return {
             shortCircuit:

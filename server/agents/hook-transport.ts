@@ -245,13 +245,20 @@ export class HookTransport extends Context.Service<
               const preview = yield* pageServices
                 .isPreview(pageDir)
                 .pipe(Effect.orElseSucceed(() => false));
-              unready = preview
+              const renewed = preview
                 ? null
                 : yield* renewLayer(
                     pageDir,
                     harnesses.fromClaim(resolved.claim, resolved.session),
                     { deadline: options?.deadline },
+                  ).pipe(
+                    Effect.catchTag("RefusedError", ({ reason }) => {
+                      unreadable.push(`${pageDir}: ${reason}`);
+                      return Effect.undefined;
+                    }),
                   );
+              if (renewed === undefined) return undefined;
+              unready = renewed;
               const log = yield* readPageLog(pageDir);
               if (log === undefined) return undefined;
               const holder = yield* claims.holder(log.pageDir);

@@ -178,6 +178,16 @@ export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function
   }
 });
 
+/** `readLayerRecord`, which gives a page that `page init` would refuse that refusal. */
+export const readServableLayer = (pageDir: string) =>
+  readLayerRecord(pageDir).pipe(
+    Effect.tapError((error) =>
+      error._tag === "RefusedError" && error.findings?.[0]?.code === "foreign-layer"
+        ? refuseUnreadable(pageDir)
+        : Effect.void,
+    ),
+  );
+
 const planPage = Effect.fn("vendoring.planPage")(function* (
   pageDir: string,
   selectedInput: ReadonlyArray<string> | undefined,

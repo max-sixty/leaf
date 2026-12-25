@@ -1428,6 +1428,33 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
+  it.live("says how to make a page again when this Leaf lacks its earlier files", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { env, hook, page } = yield* heldPage("cli-remake");
+      yield* fs.writeFileString(
+        `${page}/layer.json`,
+        JSON.stringify({
+          format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+          packages: [],
+        }),
+      );
+      for (const name of yield* fs.readDirectory(`${page}/revisions`)) {
+        if (name.endsWith(".json")) yield* fs.remove(`${page}/revisions/${name}`);
+      }
+      const told = [yield* hook("UserPromptSubmit", { prompt: "go" })];
+      for (const command of [["page", "state"], ["page", "check"], ["wait"]]) {
+        const { exitCode, stdout } = yield* runMainCli([...command, page], { env });
+        assert.strictEqual(exitCode, 1, command.join(" "));
+        told.push(stdout);
+      }
+      for (const words of told) {
+        assert.include(words, "make it again at the address the user has");
+        assert.notInclude(words, "leaf page init");
+      }
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
   it.live("refuses a page with no <head> without printing a crash", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

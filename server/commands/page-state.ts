@@ -23,6 +23,7 @@ import { LiveAgentsLayer } from "../agents/live-layer";
 import { loggedHere } from "../agents/page-ops";
 import { type PagePresence, Presence } from "../agents/presence";
 import { drawVisuals } from "../pages/drawing";
+import { readServableLayer } from "../pages/vendoring";
 import { noteFindings, resultCommand } from "../platform/command-result";
 import {
   FileLock,
@@ -87,7 +88,7 @@ import {
   grantedFiles,
 } from "../source/file-bindings";
 import type { LfElementRecord } from "../source/html";
-import { type LayerRecord, readLayerRecord, readPageCandidate } from "../source/layer";
+import { type LayerRecord, readPageCandidate } from "../source/layer";
 import { pagePassages } from "../source/passages";
 import {
   type ComposedRegistry,
@@ -649,7 +650,7 @@ interface LoadedPageContext {
 }
 
 const requireLayerRecord = Effect.fnUntraced(function* (pageDir: string) {
-  const layer = yield* readLayerRecord(pageDir);
+  const layer = yield* readServableLayer(pageDir);
   if (layer === null) {
     const finding = makeCheckFinding("no-layer", "", { page: pageDir });
     return yield* new RefusedError({

@@ -1300,6 +1300,47 @@ def test_planet_explorer_table_keeps_planet_names_under_zoom(request, serve, eng
     ), measured
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_planet_explorer_phone_pins_column_names_and_fades_overflowing_chips(
+    request, serve, engine
+):
+    """On a phone, scrolling into the planet table keeps the column names pinned below
+    the summary bar, and overflowing filter chips wear Leaf's horizontal scroll fade."""
+    eng = request.getfixturevalue(engine)
+    page = open_page(
+        eng,
+        serve(named_source("data-explorer")),
+        context=eng.new_context(viewport={"width": 402, "height": 714}, has_touch=True),
+    )
+    page.locator("#planets .table .row:not(.names)").nth(
+        24
+    ).scroll_into_view_if_needed()
+    rendered(page)
+    table = page.evaluate(
+        """() => {
+          const summary = document.querySelector('#planets .summary').getBoundingClientRect();
+          const names = document.querySelector('#planets .row.names');
+          const box = names.getBoundingClientRect();
+          return {
+            summaryBottom: Math.round(summary.bottom),
+            namesTop: Math.round(box.top),
+            namesBottom: Math.round(box.bottom),
+            position: getComputedStyle(names).position,
+          };
+        }"""
+    )
+    assert table["position"] == "sticky", table
+    assert table["namesTop"] >= table["summaryBottom"] - 1, table
+    assert table["namesBottom"] > table["summaryBottom"], table
+
+    page.evaluate("() => window.scrollTo(0, 0)")
+    page.locator("#explorer-lede a", has_text="Twelve").click()
+    rendered(page)
+    chips = page.locator("#planets .chips")
+    expect(chips).to_have_attribute("data-lf-more-after", "")
+    assert chips.evaluate("el => el.scrollWidth > el.clientWidth + 1")
+
+
 def reset_drawn(playground):
     """Press a playground's Reset and return once the first frame after the press has
     begun, by which Leaf draws a reset (`lf-playground.ts`, `nextRender`)."""

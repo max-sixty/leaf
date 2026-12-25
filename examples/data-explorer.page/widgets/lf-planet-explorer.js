@@ -553,7 +553,7 @@ function showing(h, { filters }, { shown, without }, planets) {
       on.length
         ? h.ul
             .key("chips")
-            .class("chips")
+            .class("chips lf-scroll")
             .attr("aria-label", "Filters that are on")
             .children(
               on.map((filter) => {

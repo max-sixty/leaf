@@ -43,15 +43,21 @@
        "dollars": 0.9514360000000001
       },
       "`leaf page check`": {
-       "times": 3,
-       "seconds": 81.37500023841858,
-       "before_shown": 81.37500023841858,
+       "times": 1,
+       "seconds": 15.712000131607056,
+       "before_shown": 15.712000131607056,
        "dollars": 0.0
       },
       "looking at a picture": {
        "times": 10,
        "seconds": 0.4270000457763672,
        "before_shown": 0.4270000457763672,
+       "dollars": 0.0
+      },
+      "`leaf page check` and its own browser script, in one command": {
+       "times": 2,
+       "seconds": 65.66300010681152,
+       "before_shown": 65.66300010681152,
        "dollars": 0.0
       },
       "model turn: asks for browser scripts it wrote": {
@@ -551,9 +557,9 @@
        "dollars": 0.0
       },
       "`leaf page check`": {
-       "times": 3,
-       "seconds": 45.8289999961853,
-       "before_shown": 45.8289999961853,
+       "times": 2,
+       "seconds": 24.34500002861023,
+       "before_shown": 24.34500002861023,
        "dollars": 0.0
       },
       "browser scripts it wrote": {
@@ -584,6 +590,12 @@
        "times": 1,
        "seconds": 0.021000146865844727,
        "before_shown": 0.021000146865844727,
+       "dollars": 0.0
+      },
+      "`leaf page check` and its own browser script, in one command": {
+       "times": 1,
+       "seconds": 21.483999967575073,
+       "before_shown": 21.483999967575073,
        "dollars": 0.0
       },
       "model turn: asks for looking at a picture": {
@@ -1513,9 +1525,9 @@
        "dollars": 0.680883
       },
       "`leaf page check`": {
-       "times": 3,
-       "seconds": 67.93300008773804,
-       "before_shown": 67.93300008773804,
+       "times": 2,
+       "seconds": 22.032000064849854,
+       "before_shown": 22.032000064849854,
        "dollars": 0.0
       },
       "model turn: asks for `leaf page check`": {
@@ -1534,6 +1546,12 @@
        "times": 8,
        "seconds": 0.21200013160705566,
        "before_shown": 0.21200013160705566,
+       "dollars": 0.0
+      },
+      "`leaf page check` and its own browser script, in one command": {
+       "times": 1,
+       "seconds": 45.901000022888184,
+       "before_shown": 45.901000022888184,
        "dollars": 0.0
       },
       "browser scripts it wrote": {
@@ -1605,9 +1623,9 @@
        "dollars": 0.049124
       },
       "`leaf page check`": {
-       "times": 2,
-       "seconds": 11.85699987411499,
-       "before_shown": 4.516791820526123,
+       "times": 1,
+       "seconds": 4.2179999351501465,
+       "before_shown": 4.2179999351501465,
        "dollars": 0.0
       },
       "model turn: asks for looking at a picture": {
@@ -1620,6 +1638,12 @@
        "times": 3,
        "seconds": 0.0840001106262207,
        "before_shown": 0.03299999237060547,
+       "dollars": 0.0
+      },
+      "`leaf page check` and its own browser script, in one command": {
+       "times": 1,
+       "seconds": 7.638999938964844,
+       "before_shown": 0.29879188537597656,
        "dollars": 0.0
       },
       "model turn: closing message": {
@@ -2175,9 +2199,9 @@
        "dollars": 0.8401880000000002
       },
       "`leaf page check`": {
-       "times": 4,
-       "seconds": 51.210999965667725,
-       "before_shown": 51.210999965667725,
+       "times": 3,
+       "seconds": 36.948999881744385,
+       "before_shown": 36.948999881744385,
        "dollars": 0.0
       },
       "model turn: asks for `leaf page check`": {
@@ -2215,6 +2239,12 @@
        "seconds": 4.003000020980835,
        "before_shown": 4.003000020980835,
        "dollars": 0.064509
+      },
+      "`leaf page check` and its own browser script, in one command": {
+       "times": 1,
+       "seconds": 14.26200008392334,
+       "before_shown": 14.26200008392334,
+       "dollars": 0.0
       },
       "`leaf page stamp`": {
        "times": 1,
@@ -3280,10 +3310,16 @@
        "before_shown": 0.30300021171569824,
        "dollars": 0.0
       },
+      "`leaf page check` and its own browser script, in one command": {
+       "times": 2,
+       "seconds": 34.79900002479553,
+       "before_shown": 34.79900002479553,
+       "dollars": 0.0
+      },
       "`leaf page check`": {
-       "times": 5,
-       "seconds": 77.31200003623962,
-       "before_shown": 77.31200003623962,
+       "times": 3,
+       "seconds": 42.51300001144409,
+       "before_shown": 42.51300001144409,
        "dollars": 0.0
       },
       "looking at a picture": {
@@ -3807,9 +3843,9 @@
        "dollars": 1.014633
       },
       "`leaf page check`": {
-       "times": 5,
-       "seconds": 77.18400001525879,
-       "before_shown": 77.18400001525879,
+       "times": 3,
+       "seconds": 22.28000020980835,
+       "before_shown": 22.28000020980835,
        "dollars": 0.0
       },
       "model turn: asks for `leaf page check`": {
@@ -3828,6 +3864,12 @@
        "times": 14,
        "seconds": 0.3250002861022949,
        "before_shown": 0.3250002861022949,
+       "dollars": 0.0
+      },
+      "`leaf page check` and its own browser script, in one command": {
+       "times": 2,
+       "seconds": 54.90399980545044,
+       "before_shown": 54.90399980545044,
        "dollars": 0.0
       },
       "model turn: asks for `leaf server start`": {

@@ -14,11 +14,13 @@ each record of the session, so its steps add up to its seconds. Stretches:
 
 A model turn is named by what it did: `writes` when it wrote 500 tokens or more, thinking
 included, or else the first command it asked for. Its dollars are its whole call. A
-command that runs several things goes by the slowest, as in `waits.py`. Leaf's own model
-calls run beside the session, so they have dollars and no seconds.
+command that runs several things goes by the slowest, as in `waits.py`, but one that also
+tries a copy of the page in a browser has a name of its own. Leaf's own model calls run
+beside the session, so they have dollars and no seconds.
 """
 
 import json
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -29,6 +31,7 @@ from waits import kind_of, versions
 from leaf_dev.arms import price_usage
 
 LONG = 500
+OWN_BROWSER = re.compile(r"playwright|chromium|server st(art|op) \S*copy|\bt(ry)?\.py")
 SAVED = Path(__file__).resolve().parents[2] / ".tmp/real-job/saved"
 
 
@@ -39,6 +42,8 @@ def content_of(record: dict) -> list[dict]:
 
 def calls_name(name: str, given: dict) -> str:
     kind = kind_of(name, given)
+    if kind == "`leaf page check`" and OWN_BROWSER.search(given["command"]):
+        return "`leaf page check` and its own browser script, in one command"
     if kind != "other tools":
         return kind
     said = json.dumps(given)

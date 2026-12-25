@@ -1,5 +1,5 @@
 hold 0: mended in 73c3f80f9
-codex 2 (claude 3): taken
+codex 2 (claude 3): mended in a522ee6918
 codex 3 (claude 2): taken
 codex 4 (claude 1): taken
 hold 16: mended in a61190130b

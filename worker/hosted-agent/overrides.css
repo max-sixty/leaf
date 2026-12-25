@@ -1,23 +1,40 @@
-/* The site's routes above an example, on a phone alone (`with_site_nav` in
+/* The site's routes above an example (`with_site_nav` in
  * dev/leaf_dev/commands/site/_build.py). */
 nav.example-nav {
-  display: none;
+  display: flex;
+  gap: var(--lf-sp-3);
+  padding: var(--lf-sp-2) var(--lf-col-pad) 0;
+  font: var(--lf-font-compact);
 }
-@media screen and (width < 44rem) {
-  body > nav.example-nav {
+nav.example-nav a {
+  padding-block: 5px;
+  color: var(--lf-muted);
+  text-decoration: none;
+}
+nav.example-nav .brand {
+  color: var(--lf-ink);
+  font-weight: 600;
+}
+/* An example can fill a wider window, so there they stand in its top corner, small and
+ * taking no room, once the window is wide enough that they cover no control of a page
+ * that has some there. */
+@media (width >= 44rem) {
+  nav.example-nav {
+    display: none;
+  }
+}
+@media screen and (width >= 72rem) {
+  nav.example-nav {
+    position: absolute;
+    inset: 0 0 auto auto;
+    z-index: 1;
     display: flex;
-    gap: var(--lf-sp-3);
-    padding: var(--lf-sp-2) var(--lf-col-pad) 0;
-    font: var(--lf-font-compact);
+    padding: 2px 12px;
+    font-size: 11.5px;
+    line-height: 16px;
   }
   nav.example-nav a {
-    padding-block: 5px;
-    color: var(--lf-muted);
-    text-decoration: none;
-  }
-  nav.example-nav .brand {
-    color: var(--lf-ink);
-    font-weight: 600;
+    padding-block: 0;
   }
 }
 

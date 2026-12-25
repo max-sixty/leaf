@@ -254,7 +254,11 @@ export function passing(get           = readAtom) {
 }
 
 // What a field says (field-readings.js, `readField`), with the walk's pips the page's
-// field draws before it (`fieldReading`).
+// field draws before it (`fieldReading`), and what a press on a notice's words does
+// (`opens`).
+
+
+
 
 
 const ABSENT               = Object.freeze({
@@ -264,6 +268,7 @@ const ABSENT               = Object.freeze({
   end: "",
   offers: false,
   pips: null,
+  opens: null,
 });
 
 // What the focused field says: the word it says at rest, as every comment box does
@@ -557,7 +562,7 @@ export function createField({
           notice.press && noticeActs(notice.press, get)
             ? pressReading(notice.press, get)
             : null,
-        owned: notice.press !== null,
+        owned: notice.press !== null || notice.opens !== null,
         news: notice.news,
       },
       goTo,
@@ -571,7 +576,7 @@ export function createField({
       threadPress: () =>
         thread && (drawn ?? thread).resolved ? reopenPress(get) : null,
     });
-    return { ...reading, pips };
+    return { ...reading, pips, opens: notice?.opens ?? null };
   }
 
   // What stands before an open thread's reply while the field says its turn, beside the
@@ -751,7 +756,8 @@ export function createField({
   }
 
   // A press on the page's editor while words stand selected on the page comments on
-  // them, as its placeholder says, rather than writing on the page (`offeredWords`).
+  // them, as its placeholder says, rather than writing on the page (`offeredWords`), and
+  // one on a notice's words does what they offer (`opens`).
   // The words are the ones the field quotes as the press begins, so the press does what
   // the field says. The press's mousedown is cancelled, so the editor never takes
   // focus and the page's selection stands until the comment takes it. The comment opens
@@ -763,7 +769,7 @@ export function createField({
   // writes on the page. A press let go elsewhere or taken for a scroll has no click here:
   // the next one quotes afresh, and a click no press began, as an assistive tool sends,
   // takes no words from it.
-  let quoted                                 = null;
+  let taken                         = null;
   // The field's editor, or the one in its part `seat`, where a press landed in it and on
   // no control it holds.
   const pressedEditor = (event       , seat = "") => {
@@ -785,23 +791,26 @@ export function createField({
   function bind({ host, field }            ) {
     const off = new AbortController();
     const { signal } = off;
-    const quoteWords = (event              ) => {
-      const quotes =
-        pressedEditor(event, PAGE_BOX) && readAtom(reading).says === "selection";
-      quoted = quotes ? readAtom(offeredWords) : null;
+    const takeWords = (event              ) => {
+      taken = null;
+      if (!pressedEditor(event, PAGE_BOX)) return;
+      const { says, opens } = readAtom(reading);
+      const quoted = says === "selection" ? readAtom(offeredWords) : null;
+      if (quoted) taken = () => commentOnWords(quoted);
+      else if (says === "notice") taken = opens;
     };
     const holdWords = (event            ) => {
-      if (!quoted) return;
+      if (!taken) return;
       event.preventDefault();
       event.stopPropagation();
     };
     // A press while Go-to stands, when the field takes no words, enters the editor, which
     // ends Go-to (page-keys/go-to-sequence.ts).
     const enterPressed = (event            ) => {
-      const words = quoted;
-      quoted = null;
-      if (words && !pressIsKeyboardActivation(event) && pressedEditor(event, PAGE_BOX))
-        commentOnWords(words);
+      const act = taken;
+      taken = null;
+      if (act && !pressIsKeyboardActivation(event) && pressedEditor(event, PAGE_BOX))
+        act();
       else if (readAtom(goToAtom)) {
         const editor = pressedEditor(event);
         if (editor) focusDestination(editor, "press");
@@ -820,7 +829,7 @@ export function createField({
       getService(Errors).passErrors(passing);
       passing = [];
     };
-    field.addEventListener("pointerdown", quoteWords, { signal, capture: true });
+    field.addEventListener("pointerdown", takeWords, { signal, capture: true });
     field.addEventListener("mousedown", holdWords, { signal, capture: true });
     field.addEventListener("click", enterPressed, { signal });
     field.addEventListener("beforeinput", readPassing, { signal, capture: true });
@@ -897,10 +906,12 @@ export function createField({
       void resumeDraft(PAGE_DRAFT, { caret: atEnd(PAGE_DRAFT), travel: false });
     });
 
-  // The press at the field's end, as the field reads it now.
+  // The press at the field's end, as the field reads it now, or on the words the folded
+  // Leaf icon's peek says, whose field stands unseen.
   function pressEnd() {
-    const { end } = readAtom(reading);
+    const { end, opens } = readAtom(reading);
     if (isPress(end) && "run" in end) end.run();
+    else opens?.();
   }
   return {
     pageWaits,

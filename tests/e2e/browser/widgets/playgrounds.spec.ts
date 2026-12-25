@@ -2413,7 +2413,7 @@ test("a preset sets data a page script draws as one gesture", async ({
     (await actions(served)).filter((e) => e.verb === "choose").at(-1)?.detail.says;
   await btn(playground, "Save scale").click();
   await expect.poll(says).toEqual({
-    summary: "Use my own scale, which I set by hand, for the card’s three shadows.",
+    summary: "Use the scale I set by hand for the card’s three shadows.",
   });
   await flat.click();
   await btn(playground, "Save scale").click();

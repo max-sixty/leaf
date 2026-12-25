@@ -586,8 +586,6 @@
       const playground = () => byId("shadow-playground");
       const scaleNow = () =>
         JSON.parse(playground().getAttribute("data-lf-playground-field-scale"));
-      const sameScale = (json, scale) =>
-        JSON.stringify(JSON.parse(json)) === JSON.stringify(scale);
       // The level and layer the inspector shows: a view of the scale, not part of it.
       let level = "resting";
       let layer = 0;
@@ -664,14 +662,12 @@
         });
         byId("colour").value = scale.colour;
         say(byId("colour-value"), scale.colour);
-        const preset = [...playground().querySelectorAll("[command='--set']")].find(
-          ({ value }) => sameScale(new URLSearchParams(value).get("scale"), scale),
+        const preset = playground().querySelector(
+          "[command='--set'][aria-pressed='true']",
         );
         say(
           byId("scale-words"),
-          preset
-            ? `the ${preset.textContent.trim()} scale`
-            : "my own scale, which I set by hand,",
+          preset ? `the ${preset.textContent.trim()} scale` : "the scale I set by hand",
         );
       }
 

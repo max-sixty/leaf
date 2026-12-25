@@ -453,7 +453,7 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
                 "choose",
                 values={"size": "7"},
                 changed=["size"],
-                instruction="Set the size to 7.",
+                says={"summary": "Set the size to 7."},
             ),
             "draft": act(page, f"{turn}-draft", "edit", value="Keep the flag."),
             "suggestion": act(page, f"{turn}-suggestion", "decide", outcome="accept"),

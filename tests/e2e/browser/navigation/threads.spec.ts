@@ -2395,3 +2395,55 @@ test("g b goes back to a thread since resolved", async ({ page, serve }) => {
   await expect(card).toHaveAttribute("data-lf-thread", first);
   await expect(card).toBeFocused();
 });
+
+// `e` opens the reactions on what the user named, and the space that ends a word typed at
+// the page rather than in a box follows it.
+test(
+  "a word typed with no box open sends no reaction",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(PANEL_PAGE);
+    const { id: parent } = await served.appendEvent({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "Why forty?",
+      anchor: { element: "how-cap" },
+    });
+    await served.appendEvent({
+      kind: "reply",
+      author: "agent",
+      agent: "Claude",
+      parent,
+      text: "Forty is what the slowest device holds.",
+    });
+    await openPage(page, served.url);
+    // What the user sent, which opening a thread, recorded as a read, is no part of.
+    const sent = async () =>
+      (await served.readEvents()).filter(({ kind }) => kind !== "read").length;
+    const before = await sent();
+    const palette = page.locator(".lf-react-palette");
+    const nothingSent = async () => {
+      await expect(palette).toHaveCount(0);
+      await roundTrip(page);
+      expect(await sent()).toBe(before);
+    };
+
+    await test.step("the walk to a thread, then its reply's reactions", async () => {
+      await page.keyboard.type("the", { delay: 40 });
+      await expect(palette).toBeFocused();
+      await page.keyboard.press("Space");
+      await nothingSent();
+    });
+
+    await test.step("selected words' comment box", async () => {
+      const word = await wordPoint(page.locator("#how-store"), "queue");
+      await page.mouse.dblclick(word.x, word.y);
+      await expect(page.locator(".lf-anchored-comment-box")).toBeVisible();
+      await page.keyboard.press("e");
+      await expect(palette).toBeFocused();
+      await page.keyboard.press("Space");
+      await nothingSent();
+    });
+  },
+);

@@ -870,7 +870,7 @@
           </form>
           <details>
             <summary>Instruction to agent</summary>
-            <lf-playground-output id="alert-instruction">
+            <output name="summary" id="alert-instruction">
               Apply these settings to payments-api's alerts in the monitoring config:
               payments-5xx-rate over <output for="rate-threshold"></output>, route
               <output for="rate-route"></output>; payments-p99-latency over
@@ -888,7 +888,7 @@
               payments on-call to <output for="budget"></output> pages per 30 days, with
               counting finance-ops pages set to <output for="finance-counts"></output>,
               and show me the config diff.
-            </lf-playground-output>
+            </output>
           </details>
         </lf-playground>
       </lf-group>

@@ -1,12 +1,13 @@
 /**
  * Flat page-claim authority (`Claims` service).
  *
- * Claims live flat at `claims/<page-key>@68.json` with NO symlink-locator shadow
- * directories and NO mutable `wake` field. `PageClaim` is immutable after
- * publication, `ResolvedClaim` pairs `{ claim, session }` explicitly without
- * dict spreading, and `claims.lock` is taken only by `publish`, `remove`, and
- * gone-claim retirement inside `list` (strictly after `sessions/<key>.delivery.lock`,
- * never on reads or wakes).
+ * Claims live flat at `claims/<page-key>@68.json`, and each session keeps a symlink
+ * to every page it holds at `claims/<session-key>/<page-key>@68.json`, by which any
+ * Leaf on the machine finds the session's pages (`src/leaf/session-lifetime.md`,
+ * "When a record's shape moved"). `PageClaim` is immutable after publication,
+ * `ResolvedClaim` pairs `{ claim, session }`, and `claims.lock` is taken only by
+ * `publish`, `remove`, and gone-claim retirement inside `list` (strictly after
+ * `sessions/<key>.delivery.lock`, never on reads or wakes).
  */
 import {
   Context,
@@ -26,7 +27,7 @@ import {
 import { randomHex, shellQuote } from "../platform/util";
 import { RefusedError } from "../platform/refusals";
 import { PageServices } from "../serving/service-record";
-import { canonicalPath, launcher } from "../storage/files";
+import { canonicalPath, isAbsentError, launcher } from "../storage/files";
 import { pageStands, type RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
@@ -65,12 +66,7 @@ export interface ClaimsService {
     pageDir: string,
     claim: PageClaim,
   ) => Effect.Effect<PageClaim, ClaimsError>;
-  readonly remove: (
-    pageDir: string,
-  ) => Effect.Effect<
-    void,
-    PlatformError.PlatformError | FileLockError | LockTimeoutError
-  >;
+  readonly remove: (pageDir: string) => Effect.Effect<void, ClaimsError>;
   readonly read: (
     pageDir: string,
   ) => Effect.Effect<
@@ -131,6 +127,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
     Effect.gen(function* () {
       const ctx = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
       const withFsPath = Effect.provideContext(ctx);
+      const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const fileLock = yield* FileLock;
       const home = yield* StateHome;
@@ -139,6 +136,24 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
       const pageServices = yield* PageServices;
 
       const resolveCanonical = (pageDir: string) => withFsPath(canonicalPath(pageDir));
+
+      const locatorPath = (sessionId: string, payloadPath: string): string =>
+        pathService.join(
+          home.sessionClaims(sessionId),
+          pathService.basename(PAGE_CLAIM.file(payloadPath, pathService)),
+        );
+
+      const dropLocator = Effect.fnUntraced(function* (
+        sessionId: string,
+        payloadPath: string,
+      ): Effect.fn.Return<void, PlatformError.PlatformError> {
+        yield* fs.remove(locatorPath(sessionId, payloadPath), { force: true });
+        const directory = home.sessionClaims(sessionId);
+        const left = yield* fs
+          .readDirectory(directory)
+          .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+        if (left?.length === 0) yield* fs.remove(directory, { recursive: true });
+      });
 
       const retireClaim = Effect.fnUntraced(function* (
         payloadPath: string,
@@ -149,6 +164,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
             const current = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
             if (current !== undefined && Equal.equals(current, stored)) {
               yield* withFsPath(PAGE_CLAIM.remove(payloadPath));
+              yield* dropLocator(stored.id, payloadPath);
               return true;
             }
             return false;
@@ -215,7 +231,17 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
               previous !== undefined && previous.id === claim.id
                 ? { ...claim, page: canonical, ts: previous.ts }
                 : { ...claim, page: canonical };
+            yield* fs.makeDirectory(home.sessionClaims(claim.id), { recursive: true });
+            yield* fs.symlink(canonical, locatorPath(claim.id, payloadPath)).pipe(
+              Effect.catchIf(
+                (err) => err.reason._tag === "AlreadyExists",
+                () => Effect.void,
+              ),
+            );
             yield* withFsPath(PAGE_CLAIM.write(payloadPath, toWrite));
+            if (previous !== undefined && previous.id !== claim.id) {
+              yield* dropLocator(previous.id, payloadPath);
+            }
             return toWrite;
           }),
         );
@@ -223,14 +249,15 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
 
       const remove = Effect.fn("Claims.remove")(function* (
         pageDir: string,
-      ): Effect.fn.Return<
-        void,
-        PlatformError.PlatformError | FileLockError | LockTimeoutError
-      > {
+      ): Effect.fn.Return<void, ClaimsError> {
         const canonical = yield* resolveCanonical(pageDir);
         const payloadPath = home.claimPath(canonical);
         yield* fileLock.withLock(home.claimsLockPath, () =>
-          withFsPath(PAGE_CLAIM.remove(payloadPath)),
+          Effect.gen(function* () {
+            const stored = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
+            yield* withFsPath(PAGE_CLAIM.remove(payloadPath));
+            if (stored !== undefined) yield* dropLocator(stored.id, payloadPath);
+          }),
         );
       });
 

@@ -1403,9 +1403,7 @@ export async function serverVendorOutputs(
       write: false,
       logLevel: "warning",
       banner: {
-        js:
-          extra.banner ??
-          `/*! Leaf server vendor bundle (${stem}) — licenses: ${stem}.LICENSES.txt */`,
+        js: `/*! Leaf server vendor bundle (${stem}) — licenses: ${stem}.LICENSES.txt */`,
       },
     });
     outputs.set(
@@ -1476,12 +1474,6 @@ export async function serverVendorOutputs(
             },
           ]),
         ],
-        banner:
-          "/*! Leaf server vendor bundle (playwright-core) — licenses: playwright-core.LICENSES.txt */\n" +
-          'import { createRequire as __leafCreateRequire } from "node:module";\n' +
-          "const require = __leafCreateRequire(import.meta.url);\n" +
-          "const __dirname = import.meta.dirname;\n" +
-          "const __filename = import.meta.filename;",
         extraNotices: [
           {
             header: "playwright-core: ThirdPartyNotices.txt",

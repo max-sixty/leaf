@@ -66,7 +66,15 @@ describe("an installed copy", () => {
     expect(fs.existsSync(path.join(server, "built.tmp"))).toBe(false);
     fs.writeFileSync(path.join(server, "main.ts"), "throw new Error('from source');");
     expect(await leaf("page", "list")).toEqual(listed);
-    expect((await leaf("page", "init", path.join(home, "page"))).code).toBe(0);
+    const page = path.join(home, "page");
+    expect((await leaf("page", "init", page)).code).toBe(0);
+    fs.writeFileSync(
+      path.join(page, "index.html"),
+      "<!doctype html><html lang='en'><head><title>Supper</title></head><body><main><h1>Supper</h1></main></body></html>",
+    );
+    const { code, out } = await leaf("page", "check", page, "--render");
+    expect(out).not.toContain("Failed to load");
+    expect(code).toBe(0);
   });
 
   it.skipIf(process.getuid?.() === 0)(

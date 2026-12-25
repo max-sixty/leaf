@@ -173,7 +173,7 @@ import {
   visibleFocus,
 } from "../dom/focus.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { readAtom } from "../base/state-atom.js";
+import { eventInvalidation, readAtom, type AtomRead } from "../base/state-atom.js";
 import { landAtReading } from "../dom/focus-layers.js";
 import { passOn, restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
@@ -654,6 +654,18 @@ const named = (url: string | URL | null | undefined) =>
 
 export function pushEntry(url: string | URL | null | undefined, state: unknown = null) {
   write("pushState", state, named(url));
+}
+
+const entryMoved = window.navigation
+  ? eventInvalidation(window.navigation, "currententrychange")
+  : null;
+
+/** Earlier history entries, from the one just behind back to the start. */
+export function earlierEntries(get: AtomRead) {
+  const current = window.navigation?.currentEntry;
+  if (!entryMoved || !current) return [];
+  get(entryMoved);
+  return window.navigation.entries().slice(0, current.index).reverse();
 }
 
 // A rename renames the entry the user is on, at `url`, or at its own address where

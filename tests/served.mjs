@@ -1,16 +1,17 @@
 /* Served threads, workflows, activity and whole answers, as `/api/state` sends them.
 
-   Each importing process reads what `tests/served_records.py` folds through the
-   server, so it carries every field the server sends. A test changes only the
+   Each importing process reads what `tests/served-records.ts` folds through the
+   Bun server, so it carries every field the server sends. A test changes only the
    fields its case is about. Naming a field the server does not send throws: a test cannot state
    a record the runtime would never be handed. */
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const RECORDS = JSON.parse(
-  execFileSync("uv", ["run", "tests/served_records.py"], {
+  execFileSync("bun", ["tests/served-records.ts"], {
     cwd: fileURLToPath(new URL("..", import.meta.url)),
     encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
   }),
 );
 
@@ -82,7 +83,7 @@ function nested(record, changes, path) {
 // A whole served reading, `{ threads, workflows }`, whose premise is the named case.
 export function servedReading(name) {
   if (!Object.hasOwn(RECORDS.readings, name))
-    throw new Error(`served_records.py folds no reading named ${name}`);
+    throw new Error(`served-records.ts folds no reading named ${name}`);
   return structuredClone(RECORDS.readings[name]);
 }
 
@@ -102,5 +103,5 @@ export const servedTails = () => structuredClone(RECORDS.tails);
 // Cross-runtime typed question values use the same real server fold.
 export const servedQuestionValues = () => structuredClone(RECORDS.question_values);
 
-// `state_definition_cases.json`'s pairs as the definitions Python records.
+// `state_definition_cases.json`'s pairs as the definitions the server records.
 export const servedStateDefinitions = () => structuredClone(RECORDS.state_definitions);

@@ -50,5 +50,5 @@
       }
     ]
   },
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts", "../tests/served-records.ts"]
 }

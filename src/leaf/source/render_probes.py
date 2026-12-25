@@ -372,8 +372,8 @@ class HandoverProgress:
 
 def asked_again(url: str) -> str:
     """`url` as the document startup recovery asks the server for once more
-    (`_leaf-recovered`, bootstrap.js). A page opened there that cannot start waits for
-    another server rather than reloading itself from this one, so a reader that judges
+    (`_leaf-recovered`, bootstrap.js). A page opened there that cannot start stops
+    asking rather than reloading itself from this server, so a reader that judges
     the document it opened, such as a check against a fixed server, opens it here."""
     return f"{url}{'&' if '?' in url else '?'}_leaf-recovered"
 

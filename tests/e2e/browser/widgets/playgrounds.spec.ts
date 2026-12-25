@@ -4559,7 +4559,7 @@ test("a preset gives back what it replaced, and is undone as soon as it is press
     leafPage(
       "Reminder",
       `<h1>Reminder</h1><lf-playground id="remind" label="When?" controls="top"><form>
-<fieldset><legend>Presets</legend>
+<fieldset>
 <button id="late" commandfor="remind" command="--set" value="days=1">Late</button>
 <button id="early" commandfor="remind" command="--set" value="days=7">Early</button>
 </fieldset><label>Days before <input type="number" name="days" value="2"></label>
@@ -4733,6 +4733,38 @@ test("aiming at an option pictures every option, and leaves the page as it was",
   await page.keyboard.press("Escape");
   await expect(pictures).toHaveCount(0);
   await expect(calm).toBeFocused();
+});
+
+test("a setting can picture one option at a time, large, beside the one that stands", async ({
+  page,
+  serve,
+}) => {
+  const look = lookPage('<p id="said"></p>', DRAWS, GOLD);
+  const served = await serve(
+    look.replace(
+      "<fieldset><legend>Tone",
+      '<fieldset data-pictures="one"><legend>Tone',
+    ),
+  );
+  await openPage(page, served.url);
+  const shown = page.locator(PICTURES).filter({ visible: true });
+  await page.locator("#loud").hover();
+  await expect(shown).toHaveCount(2);
+  const outcomes = page.locator(".lf-playground-outcome").filter({ visible: true });
+  await expect(outcomes).toContainText(["calm means this", "loud means this"]);
+  const [calm, loud] = await shown.all();
+  const [left, right] = [(await calm!.boundingBox())!, (await loud!.boundingBox())!];
+  expect(right.x).toBeGreaterThan(left.x + left.width);
+  expect(right.width).toBe(left.width);
+  expect((await calm!.screenshot()).equals(await loud!.screenshot())).toBe(false);
+
+  await page.locator("#plain").hover();
+  await expect(outcomes).toContainText(["calm means this", "plain means this"]);
+  expect(await shown.nth(1).boundingBox()).toEqual(right);
+
+  await page.locator("#calm").hover();
+  await expect(outcomes).toContainText(["calm means this"]);
+  await expect(shown).toHaveCount(1);
 });
 
 test("an option's picture shows what a press on it would leave", async ({

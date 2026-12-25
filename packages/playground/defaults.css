@@ -59,8 +59,11 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
  *
  * The first form holds the choices: a bar over the preview (`top`) or a column beside it
  * (`rail`), which stays in view as the preview scrolls. The second sets the scene, just
- * over the preview. In each, a fieldset straight in the form is a section, whose legend
- * is its heading, and the fieldsets and labels in it are settings. */
+ * over the preview. Leaf heads each of them, and a fieldset of presets. In each form, a
+ * fieldset straight in it is a section, and the fieldsets and labels in it are settings.
+ *
+ * The sheet draws the headings and the module names their groups in the same words
+ * (`headed`, lf-playground.ts), since no CSS gives an element its accessible name. */
 :where(lf-playground[controls]) {
   margin: var(--lf-sp-4) 0;
 }
@@ -89,11 +92,13 @@ lf-playground[controls] {
     --lf-holds-edge: 1;
     --lf-radio-group: 1;
     --lf-playground-heading: var(--lf-muted);
+    --lf-playground-part: "Scene" / "";
     display: flex;
     flex-wrap: wrap;
     align-items: end;
     gap: var(--lf-sp-2) 14px;
     padding: var(--lf-sp-3) var(--lf-playground-pad);
+    padding-inline-start: calc(var(--lf-playground-pad) + var(--lf-playground-gutter));
     background: var(--lf-ground);
     color: var(--lf-ink-2);
     font: var(--lf-font-ui);
@@ -104,6 +109,33 @@ lf-playground[controls] {
    * holds there wears the page's ink. */
   & > form:has(button:not([type="button"], [type="reset"], [commandfor])) {
     --lf-playground-heading: var(--lf-accent);
+    --lf-playground-part: "Choices" / "";
+  }
+  & > form:where(:has(> :not(footer, button, [type="hidden"])))::before,
+  & > form > fieldset:where(:has(> button[command="--set"]))::before {
+    content: var(--lf-playground-part);
+    flex: none;
+    box-sizing: border-box;
+    inline-size: 100%;
+    margin-block-end: calc(var(--lf-sp-1) - var(--lf-sp-2));
+    color: var(--lf-playground-heading);
+    font: var(--lf-font-heading);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  /* Where nothing is sent, every form sets the scene, and the first is headed for them all. */
+  &:not(:has(> form button:not([type="button"], [type="reset"], [commandfor])))
+    > form
+    ~ form::before {
+    content: none;
+  }
+  & > form > fieldset:has(> button[command="--set"]) {
+    --lf-playground-part: "Presets" / "";
+
+    /* Over the heading of the form's own settings. */
+    &:first-child {
+      order: -1;
+    }
   }
   &
     > form:not(:has(button:not([type="button"], [type="reset"], [commandfor])))
@@ -159,9 +191,6 @@ lf-playground[controls="rail"] {
     grid-column: 1;
     min-inline-size: 0;
   }
-  :where(
-    :scope > fieldset:has(> :is(button, fieldset, label:not(:has([type="radio"]))))
-  ),
   :where(:scope > footer) {
     flex: 1 1 100%;
   }
@@ -179,12 +208,14 @@ lf-playground[controls="rail"] {
   :where(
     :scope > fieldset:has(button, label):not(:has(> label > input[type="radio"]))
   ) {
+    flex: 1 1 100%;
+    margin-inline-start: calc(-1 * var(--lf-playground-gutter));
     padding-inline-start: var(--lf-playground-gutter);
 
     & > legend {
       margin: 0 0 var(--lf-sp-1);
       padding: 0;
-      color: var(--lf-playground-heading);
+      color: var(--lf-muted);
       font: var(--lf-font-heading);
       letter-spacing: 0.06em;
       text-transform: uppercase;
@@ -390,8 +421,12 @@ lf-playground[controls="rail"] {
       grid-template: repeat(9, auto) 1fr / minmax(0, 1fr) auto;
       gap: 0 var(--lf-sp-4);
 
-      & > * + fieldset {
-        margin-block-start: var(--lf-sp-2);
+      & > fieldset:has(+ fieldset) {
+        margin-block-end: var(--lf-sp-2);
+      }
+      /* A row of no height, beside the first of the settings. */
+      &::before {
+        block-size: 0;
       }
       & > footer {
         grid-area: 1 / 2 / -1;
@@ -401,15 +436,21 @@ lf-playground[controls="rail"] {
       }
     }
 
-    & > fieldset:has(button, label):not(:has(> label > input[type="radio"])) > legend {
-      position: absolute;
-      inset: 0 auto auto 0;
+    /* In the gutter, taking no room from the row it stands beside. */
+    &::before,
+    & > fieldset:has(> button[command="--set"])::before {
+      align-self: start;
+      inline-size: var(--lf-playground-gutter);
+      margin: 0 -14px 0 calc(-1 * var(--lf-playground-gutter));
     }
-    /* Beside the one row of buttons rather than over it. */
-    &
-      > fieldset:has(button):not(:has(> label > input[type="radio"])):has(> button)
-      > legend {
-      inset-block-start: var(--lf-sp-2);
+    /* The settings' heading takes no width here, and would fit at the end of a row that was
+     * only just full. */
+    & > fieldset:has(> button[command="--set"]):first-child {
+      flex-basis: calc(100% + 1px);
+    }
+    /* Beside the one row of buttons rather than at its top. */
+    & > fieldset:has(> button[command="--set"])::before {
+      margin-block-start: var(--lf-sp-2);
     }
   }
 }
@@ -442,6 +483,12 @@ lf-playground[controls="rail"] {
     }
     &:has(> form ~ form) > form:first-of-type {
       grid-row: 2 / span 100;
+    }
+    /* With no heading, and none above it to line up with. */
+    &:not(:has(> form button:not([type="button"], [type="reset"], [commandfor])))
+      > form
+      ~ form {
+      --lf-playground-gutter: 0rem;
     }
     & > :not(form) {
       grid-column: 1;
@@ -513,6 +560,9 @@ lf-playground[controls="rail"] {
 
 /* A column of settings: each as wide as the column, over the buttons at its foot. */
 @container style(--lf-playground-stacks: 1) {
+  lf-playground[controls] > form::before {
+    margin-block-end: calc(var(--lf-sp-1) - var(--lf-sp-3));
+  }
   @scope (lf-playground[controls] > form) to (lf-playground) {
     :where(:scope > fieldset:has(fieldset, label:not(:has([type="radio"])))) {
       flex-flow: column nowrap;
@@ -537,6 +587,7 @@ lf-playground[controls="rail"] {
       inline-size: 100%;
     }
     :where(footer) {
+      flex: none;
       position: sticky;
       inset-block-end: calc(-1 * var(--lf-sp-3));
       z-index: 1;
@@ -623,6 +674,7 @@ lf-playground[controls] > .lf-playground-pictures {
     var(--lf-playground-pictures) * 17rem,
     100dvw - 2 * var(--lf-sp-2)
   );
+  --lf-playground-column: minmax(0, 17rem);
   position: fixed;
   position-anchor: --lf-playground-form;
   inset: anchor(--lf-playground-form bottom) auto auto
@@ -661,8 +713,28 @@ lf-playground[controls] > .lf-playground-pictures {
       var(--lf-sp-2);
     justify-self: end;
     inline-size: fit-content;
-    grid-auto-columns: minmax(0, 17rem);
+    grid-auto-columns: var(--lf-playground-column);
     margin: 0 var(--lf-sp-2);
+  }
+}
+/* The option that stands and then the one aimed at. The others wait behind them, as wide,
+ * since all were drawn at one scale. */
+lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
+  --lf-playground-column: min(24rem, 30cqi);
+  --lf-playground-wide: calc(2 * var(--lf-playground-column) + 3 * var(--lf-sp-2));
+  inline-size: fit-content;
+  grid-auto-columns: var(--lf-playground-column);
+
+  & > .lf-playground-outcome {
+    grid-area: 1 / 1;
+
+    &:not([data-lf-pointed], [data-lf-playground-stands]) {
+      visibility: hidden;
+    }
+  }
+  &:has([data-lf-playground-stands])
+    > [data-lf-pointed]:not([data-lf-playground-stands]) {
+    grid-column: 2;
   }
 }
 .lf-playground-outcome {

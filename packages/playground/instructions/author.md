@@ -11,26 +11,17 @@ theme or which case it shows, in a second form with no submit button: that is th
 It is recorded, so `leaf page state` has it, and it is never part of the answer. A
 playground that only explores has no submit button at all, and asks nothing.
 
-In Leaf's layout, group the fields of each form in a `<fieldset>` whose legend says
-which it is: Presets, Choices or Scene. Give each setting a `<fieldset>` of its own with
-radio buttons, all in view, rather than a `<select>`. Name an option in a few words, and
-put what it means or costs in a `<small>` after them, in plain words. In Leaf's layout,
-as the reader points at an option they see a picture of the preview with each option of
-its setting, over these words, which stand under the option's name on a touch screen.
+A preset is a whole proposal, set by one button with `command="--set"`. In Leaf's
+layout, give each setting a `<fieldset>` of its own with radio buttons, all in view,
+rather than a `<select>`. Name an option in a few words, and put what it means or costs
+in a `<small>` after them, in plain words, which stands under its name on a touch screen.
 The example of `lf-playground` has all of these.
 
-A preset is a whole proposal, set by one button. Its `value` is form data, as in a URL:
-
-```html
-<button
-  id="flat"
-  commandfor="programme"
-  command="--set"
-  value="surface=plain&amp;radius=0"
->
-  Flat
-</button>
-```
+As the reader points at an option, they see a picture of the preview with each option of
+its setting, over the options' words. Where they would judge one option better large than
+all of them small, as among many options or fine differences, write
+`data-pictures="one"` on the setting's `<fieldset>`: they see the one they point at,
+beside the one that stands.
 
 ## What reaches you
 
@@ -79,10 +70,7 @@ the pick.
 
 Where the page has no layout, `controls="rail"` stands the choices beside the preview,
 for one that is narrow or tall, such as a phone's screen or a card, and `controls="top"`
-above it, for one that wants the full width, such as a table or a whole page. A rail needs
-a Layout on `main` or a size container of your own (`container-type: inline-size`) round
-the playground. In a narrow window at least
-30rem tall, either sticks to the window's lower half, under the preview.
+above it, for one that wants the full width, such as a table or a whole page.
 
 Keep what no field holds, such as the order of a list, as JSON in a hidden field, and
 dispatch a bubbling `input` event from that field on each change.

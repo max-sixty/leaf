@@ -1,10 +1,10 @@
 /**
  * Pure folds over the append-only event log: withdrawals, `InForce` action
  * liveness, thread structure, `buildThreads`, closure history, summaries,
- * progress completions, settlement, thread memberships, and delivery digests
- * (`src/leaf/log/events.py`, `src/leaf/log/thread_context.py`).
+ * progress completions, settlement, thread memberships, and delivery digests.
  *
- * Pure TypeScript functions with zero I/O, zero Effect, and zero global caches.
+ * Pure functions, with no I/O and no Effect. A logged message's markup never changes, so
+ * its parsed fragment is kept for as long as the log's reading keeps the event.
  */
 import { Equal, Predicate } from "effect";
 import {
@@ -186,20 +186,26 @@ export interface ThreadStructure {
   readonly wordedBy: ReadonlyMap<string, EventRecord>;
 }
 
+const fragments = new WeakMap<object, SourceDocument | null>();
+
 export const loggedFragment = (event: {
   readonly kind?: unknown;
   readonly author?: unknown;
   readonly text?: unknown;
 }): SourceDocument | null => {
   if (
-    (event.kind === "comment" || event.kind === "reply" || event.kind === "edit") &&
-    event.author === "agent" &&
-    Predicate.isString(event.text)
+    !(event.kind === "comment" || event.kind === "reply" || event.kind === "edit") ||
+    event.author !== "agent" ||
+    !Predicate.isString(event.text)
   ) {
-    const markup = drawnMarkup(event.text);
-    return markup.length > 0 ? parseSourceDocument(markup) : null;
+    return null;
   }
-  return null;
+  const kept = fragments.get(event);
+  if (kept !== undefined) return kept;
+  const markup = drawnMarkup(event.text);
+  const fragment = markup.length > 0 ? parseSourceDocument(markup) : null;
+  fragments.set(event, fragment);
+  return fragment;
 };
 
 export const threadStructure = (
@@ -440,7 +446,7 @@ const mapLast = <V>(map: Map<string, V> | undefined): V | null => {
 
 /**
  * Single authoritative walk of which actions stand in force at each
- * `(widget, unit, verb)` coordinate (`events.InForce`).
+ * `(widget, unit, verb)` coordinate.
  */
 export class InForce {
   readonly inside: ReadonlyMap<string, ReadonlySet<string>>;
@@ -1137,7 +1143,7 @@ export const threadOutlet = (thread: FoldedThread): string | null => {
   return Predicate.isString(anchor.element) ? anchor.element : null;
 };
 
-// --- Thread identity, memberships, subjects, and sampling (`thread_context.py`) ---
+// --- Thread identity, memberships, subjects, and sampling ---
 
 export const threadNames = (
   events: ReadonlyArray<EventRecord>,

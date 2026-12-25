@@ -657,6 +657,11 @@ def test_plain_check_runs_a_page_whose_widget_reads_fields(serve, headless_shell
     # Words get no number in reply: a slider given them takes its middle value.
     [words] = check(1, source.replace("gap=1.8", "gap=wide"))
     assert "preset Open sets gap to wide, which it can't hold\n" in words
+    # A tick box takes `true` or `false`, and not the `on` a browser would send for it.
+    ticked = source.replace("<button>", '<input type="checkbox" name="wide"><button>')
+    assert check(0, ticked.replace("gap=1.8", "wide=true")) == []
+    [box] = check(1, ticked.replace("gap=1.8", "wide=on"))
+    assert "preset Open sets wide to on, which it can't hold\n" in box
     # A slider with no `name` is no field, so what shows its value names none.
     nameless = (
         source[: source.index("  <button id=")]

@@ -61,10 +61,11 @@ import {
   agentName,
   drawnFrom,
   onPress,
+  PresentCopy,
   says as wordsOf,
 } from "/runtime/widget-api.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
-import type { PressButton } from "/runtime/lib/controls.js";
+import { actionPress, type PressButton } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
@@ -262,7 +263,9 @@ const settingsOf = (
       if (kind === "boxes")
         return [[name, options.filter((each) => given.includes(each))]];
       if (kind === "texts") return [[name, given]];
-      if (kind === "box") return [[name, given[0] === "true"]];
+      // Any other word stays one, which the check refuses.
+      if (kind === "box" && /^(true|false)$/.test(given[0]!))
+        return [[name, given[0] === "true"]];
       return [[name, kind === "number" ? Number(given[0]) : given[0]!]];
     }),
   );
@@ -693,7 +696,9 @@ const reading = (
           (event) => {
             const { command, source } = event as CommandEvent;
             if (command === "--set" && source instanceof HTMLButtonElement)
-              send(Message.PressedPreset({ query: source.value }));
+              send(
+                Message.PressedPreset({ query: source.value, time: event.timeStamp }),
+              );
           },
           { signal },
         );
@@ -937,6 +942,8 @@ const Form = Mount.makeStream(
 type Parts = Readonly<{
   submits: readonly SourceElement[];
   resets: ReadonlyMap<SourceElement, number>;
+  /** The words sent with the answer that stand among the buttons. */
+  said: readonly SourceElement[];
   /** Each node the view draws itself, and those that hold one. */
   drawn: ReadonlySet<SourceElement>;
 }>;
@@ -1001,12 +1008,18 @@ function partsOf({ children = [] }: Props): Parts {
     ({ node }) =>
       ["button", "input"].includes(node.tag) && attrOf(node, "type") === "reset",
   );
+  const said = all.flatMap(({ node, around }) =>
+    node.tag === "output" && node.attrs.name && around.at(-1)?.tag === "footer"
+      ? [node]
+      : [],
+  );
   return {
     submits: submits.map(({ node }) => node),
     resets: new Map(resets.map(({ node, form }) => [node, forms.indexOf(form)])),
+    said,
     drawn: new Set(
       all.flatMap(({ node, around }) =>
-        ["button", "form"].includes(node.tag) || isControl(node)
+        ["button", "form"].includes(node.tag) || isControl(node) || said.includes(node)
           ? [...around, node]
           : [],
       ),
@@ -1077,7 +1090,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Paused: {},
   ReadLog: {},
   Recorded: { values: Values, admitted: Schema.Boolean },
-  PressedPreset: { query: Schema.String },
+  PressedPreset: { query: Schema.String, time: Schema.Number },
   AimedPreset: { query: Schema.NullOr(Schema.String) },
   AimedOption: { tip: Schema.NullOr(Tip) },
   /** Whether the pictures of the setting aimed at show a difference. */
@@ -1123,7 +1136,8 @@ const Model = Schema.Struct({
       names: Schema.Array(Schema.String),
       had: Values,
       left: Values,
-      preset: Schema.Boolean,
+      /** When the last of the presets was pressed. */
+      preset: Schema.NullOr(Schema.Number),
     }),
   ),
   /** The last press of a button that sends: whether it took the choice back, and when. */
@@ -1185,6 +1199,21 @@ const record = (mine: Values) => [
   ),
 ];
 
+/** The same for a single press, recorded at once where the page can, so that Leaf's own
+ *  undo takes back that press alone. */
+const press = (props: Props, model: Model, mine: Values) => {
+  const [next, waits] = set(props, model, mine);
+  if (!props.state?.tune?.available) return [next, waits] as const;
+  return [
+    { ...next, unsent: false },
+    [
+      ...hold(props, mine),
+      ...(model.unsent ? record(model.mine) : []),
+      ...record(mine),
+    ],
+  ] as const;
+};
+
 /** What was last sent, the button that sent it, and whether the form still says so. */
 function standing(props: Props, model: Model) {
   const sent = sentIn(props.state);
@@ -1215,13 +1244,17 @@ const settled = ({ attrs }: Props) => Object.hasOwn(attrs ?? {}, "settled");
 const justReplaced = ({ replaced, mine }: Model) =>
   replaced && same(pick(mine, replaced.names), replaced.left) ? replaced : null;
 
+const putBack = (mine: Values, { names, had }: NonNullable<Model["replaced"]>) => ({
+  ...only(mine, (name) => !names.includes(name)),
+  ...had,
+});
+
 /** What a press on `form`'s reset button brings back instead of resetting: what a reset or
  *  preset just replaced, or what was sent. */
 function wayBack(props: Props, model: Model, form: number): Values | null {
   const { mine, fields } = model;
   const last = justReplaced(model);
-  if (last?.form === form && !same(last.had, last.left))
-    return { ...only(mine, (name) => !last.names.includes(name)), ...last.had };
+  if (last?.form === form && !same(last.had, last.left)) return putBack(mine, last);
   const sent = sentIn(props.state);
   if (!sent || settled(props)) return null;
   const moved = fields.filter(
@@ -1381,7 +1414,7 @@ export const Playground = Html.component({
         ...hold($.props, still),
       );
     },
-    PressedPreset: ($, { query }) => {
+    PressedPreset: ($, { query, time }) => {
       const { props, model } = $;
       const settings = settingsOf(query, model.fields);
       const mine = {
@@ -1391,12 +1424,16 @@ export const Playground = Html.component({
           return !same(field?.start, value);
         }),
       };
-      // Pressed again, it has nothing left to set, and the way back stands.
-      if (same(mine, model.mine)) return $;
       const form = model.fields.find(({ name }) => name in settings)?.form ?? 0;
       // The presets tried one after another replace the same thing: what stood before them.
       const last = justReplaced(model);
-      const earlier = last?.preset ? last : null;
+      const earlier = last?.preset != null ? last : null;
+      // Pressed again, it gives that back. The second press of a double one doesn't.
+      if (same(mine, model.mine)) {
+        if (!earlier || time - earlier.preset! < DOUBLE_MS) return $;
+        const [next, commands] = press(props, model, putBack(model.mine, earlier));
+        return $.set({ ...next, replaced: null }).run(...commands);
+      }
       const names = [...new Set([...(earlier?.names ?? []), ...Object.keys(settings)])];
       const had = {
         ...pick(
@@ -1405,10 +1442,10 @@ export const Playground = Html.component({
         ),
         ...earlier?.had,
       };
-      const [next, commands] = set(props, model, mine);
+      const [next, commands] = press(props, model, mine);
       return $.set({
         ...next,
-        replaced: { form, names, had, left: pick(mine, names), preset: true },
+        replaced: { form, names, had, left: pick(mine, names), preset: time },
       }).run(...commands);
     },
     AimedPreset: ($, { query }) => $.evolve({ aimed: query }),
@@ -1423,20 +1460,20 @@ export const Playground = Html.component({
     WasReset: ($, { form }) => {
       const { mine, fields } = $.model;
       const names = fields.flatMap((each) => (each.form === form ? [each.name] : []));
-      const [next, commands] = set(
+      const [next, commands] = press(
         $.props,
         $.model,
         only(mine, (name) => !names.includes(name)),
       );
       return $.set({
         ...next,
-        replaced: { form, names, had: pick(mine, names), left: {}, preset: false },
+        replaced: { form, names, had: pick(mine, names), left: {}, preset: null },
       }).run(...commands);
     },
     WentBack: ($, { form }) => {
       const back = wayBack($.props, $.model, form);
       if (!back) return $;
-      const [next, commands] = set($.props, $.model, back);
+      const [next, commands] = press($.props, $.model, back);
       return $.set({ ...next, replaced: null }).run(...commands);
     },
     Submitted: ($, { button: at, entered, time, spoken }) => {
@@ -1511,7 +1548,7 @@ export const Playground = Html.component({
   view: (h, model) => {
     const { props } = h;
     const interactive = !props.exhibit;
-    const { submits, resets, drawn } = partsOf(props);
+    const { submits, resets, said, drawn } = partsOf(props);
     const children = props.children ?? [];
     const laidOut = interactive && Object.hasOwn(props.attrs ?? {}, "controls");
     const values = valuesOf(model.fields);
@@ -1591,6 +1628,38 @@ export const Playground = Html.component({
           })
         : button;
       return laidOut ? tooltip(h, pressed, { key: node.key, name }) : pressed;
+    };
+    // The words sent with the answer, over the page only as the user asks for them. Here
+    // they would take more room than the settings that write them.
+    const drawSaid = (node: SourceElement) => {
+      const id = h.id("said", node.key);
+      const name = `What ${h.reads.agent} gets`;
+      return contents(h, [
+        actionPress(h, "symbol", undefined, name, { action: "more" }, (press) =>
+          press.attrs({ popovertarget: id, "aria-expanded": "false" }),
+        ),
+        h.div
+          .key(id)
+          .class("lf-popover lf-playground-said")
+          .attrs({ id, popover: "auto", role: "dialog", "aria-label": name })
+          .children(
+            h.p.class("lf-label").attr("data-lf-gen", "1").children(name),
+            actionPress(h, "symbol", undefined, "Copy", { action: "copy" }, (press) =>
+              press.onMount(
+                PresentCopy({
+                  beforeCopy: (button) =>
+                    button.closest("[popover]")!.querySelector("output")!.innerText,
+                  success: "Copied",
+                  error: "Unable to copy",
+                }),
+              ),
+            ),
+            actionPress(h, "symbol", undefined, "Close", { action: "close" }, (press) =>
+              press.attrs({ popovertarget: id, popovertargetaction: "hide" }),
+            ),
+            drawSource(h, node),
+          ),
+      ]);
     };
     const drawPreset = (node: SourceElement) => {
       const query = node.attrs.value ?? "";
@@ -1687,6 +1756,8 @@ export const Playground = Html.component({
       if (reset !== undefined && interactive) return drawReset(node, reset);
       if (isPreset(node, props.id) && interactive) return drawPreset(node);
       if (isControl(node)) return drawControl(node);
+      if (said.includes(node))
+        return laidOut ? drawSaid(node) : drawSource(h, node, { attrs });
       if (node.tag === "button")
         return drawSource(h, node, { attrs: interactive ? {} : { disabled: true } });
       return drawSource(h, node, {

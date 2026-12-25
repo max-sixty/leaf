@@ -102,7 +102,7 @@ import {
   isQuoteAlone,
   widgetDraft,
 } from "./drafts.js";
-import { StopPips, WalkStopsSchema } from "./walk-position.js";
+import { StopPips, WalkStopsSchema } from "./walk-pips.js";
 import {
   editorsForContext,
   registerDraftEditor,

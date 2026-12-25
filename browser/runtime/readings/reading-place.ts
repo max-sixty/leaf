@@ -417,7 +417,7 @@ export const pageReadingBlock = () => pageReading({ bodies: false });
 // Whether the reader sees a node where they read `block` (`readingBlock`): in its reading
 // region, on screen, outside a stuck box unless the block stands in one, and across the
 // reader's column wherever the block stands across it. A walk asks it of its stops, which
-// need hold no words (records/current-target.js, `stepFrom`), so the block's own readings
+// need hold no words (records/walks.js, `stepFrom`), so the block's own readings
 // are taken once, for every node asked.
 export function seenWhereRead(block: Element): (node: Element) => boolean {
   const region = readingRegionFor(block) ?? null;

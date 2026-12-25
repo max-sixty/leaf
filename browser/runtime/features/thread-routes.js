@@ -106,8 +106,8 @@ import { GO_TO_OPEN,               } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
-import { threadRunsPast } from "../records/thread/placement.js";
-import { awaitsDrawing } from "../readings/anchor-resolution.js";
+import { partLanding, threadRunsPast } from "../records/thread/placement.js";
+import { awaitsDrawing, memberElement } from "../readings/anchor-resolution.js";
 import { elementById } from "../readings/passages.js";
 import { registerDraftHost } from "../records/draft-editors.js";
 import { replyContext, rewriteContext, threadDraft } from "../records/drafts.js";
@@ -139,6 +139,7 @@ import {
   record,
   release,
 } from "../records/thread/destination.js";
+
 
 
 
@@ -227,9 +228,11 @@ export function createThreadRoutes(
     find                ,
     {
       shows,
+      part = null,
       focusIn = (landed) => landed,
       intent,
     }
+
 
 
 
@@ -242,7 +245,7 @@ export function createThreadRoutes(
           at && {
             where: at,
             focus: focusIn(at),
-            scroll: shows ? [{ at, block: "nearest" }] : [],
+            scroll: shows ? [partLanding(at, part)] : [],
           }
         );
       },
@@ -407,6 +410,7 @@ export function createThreadRoutes(
             const reached = yield* whileAttached(
               landOn(() => selected.reader.destination(thread, request), {
                 shows: navigationStep,
+                part,
                 focusIn,
                 intent: arriving,
               }),
@@ -993,7 +997,7 @@ export function createThreadRoutes(
   // the element in that drawing. A page element already in sight after reveal,
   // as on the deck card Undo brought back, stays where it stands.
   function showElement(
-    { id, message }                                  ,
+    { id, unit, message }                            ,
     retained            ,
   ) {
     const { intent, run } = navigate(retained, message ? threadId(message) : null);
@@ -1009,7 +1013,8 @@ export function createThreadRoutes(
         if (!within) return false;
         return yield* arrive(
           () => {
-            const where = elementById(id, within);
+            const drawn = elementById(id, within);
+            const where = drawn && memberElement(drawn, unit);
             return where?.isConnected
               ? {
                   where,

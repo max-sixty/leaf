@@ -75,6 +75,9 @@ included, shows as your finished answer.
    sed 's/\\n/\n/g; s/\\"/"/g' data/*.json | grep -n -C 9 '<words>' | cut -c1-300
    ```
 
+   Where the event's `anchor` has a `datum`, that is the item's id in the data. Print the
+   item with Python, since a script may put the words they see together.
+
 2. Change the page there, at their passage, or at the part their words are about where
    they chose none. Correct or extend what they asked about, or redo that part as they
    ask, and leave the rest of the page as it was. If the page already holds the whole
@@ -82,6 +85,13 @@ included, shows as your finished answer.
    copy the lines themselves to their passage. Edit `index.html` with `apply_patch`, which
    fails when a passage isn't there, where a script's replace changes nothing and says
    nothing. A patch with no added or removed line succeeds and says nothing too.
+
+   Where one element draws the whole page from its data, make the change by setting the
+   attributes that `page/registry.json` says it takes. If none makes it, change nothing:
+   you can't see whether an edit to `data/` shows, and what you add beside the element
+   pushes the page out of shape. Then say in the answer what the agent in their own
+   terminal would change, and what the page would show.
+
 3. Answer in two or three sentences: first every question they asked, then what you
    changed. If that is away from their passage, link it by its element's id, as in
    `[the introduction](#intro)`. The line about the demo ends your first reply.

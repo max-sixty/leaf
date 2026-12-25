@@ -215,4 +215,109 @@ describe("commands/page-export (page init, media and export)", () => {
       assert.isFalse(yield* fs.exists(at("p")));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live(
+    "`page export` refuses an unstamped version without replacing an existing output file",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, leaf } = yield* workspace;
+        yield* leaf("page", "init", at("p"), "--package", "reading");
+        yield* fs.writeFileString(
+          at("p/index.html"),
+          '<!doctype html><html lang="en"><head><title>Export</title></head><body><main><section id="s"><h2>Plan</h2><p>Body.</p></section></main></body></html>',
+        );
+        const stamped = yield* leaf("page", "stamp", at("p"), "--text", "v1");
+        assert.strictEqual(stamped.exitCode, 0, stamped.answer.error);
+        const output = at("offline.html");
+        yield* fs.writeFileString(output, "Keep the existing export");
+        const refused = yield* leaf(
+          "page",
+          "export",
+          at("p"),
+          "--version",
+          "9",
+          "--out",
+          output,
+        );
+        assert.notStrictEqual(refused.exitCode, 0);
+        assert.include(refused.answer.error, "v9 is not stamped");
+        assert.strictEqual(
+          yield* fs.readFileString(output),
+          "Keep the existing export",
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("`page export` refuses server-dependent live <lf-sample> pages", () =>
+    Effect.gen(function* () {
+      const { at, fs, leaf } = yield* workspace;
+      yield* leaf("page", "init", at("p"), "--package", "reading");
+      yield* fs.writeFileString(
+        at("p/index.html"),
+        '<!doctype html><html lang="en"><head><title>Live sample</title></head><body><main><lf-sample id="practice" label="practice"><template id="practice-source" data-sample><h1>Child</h1></template></lf-sample></main></body></html>',
+      );
+      const stamped = yield* leaf("page", "stamp", at("p"), "--text", "v1");
+      assert.strictEqual(stamped.exitCode, 0, stamped.answer.error);
+      const output = at("offline.html");
+      const refused = yield* leaf("page", "export", at("p"), "--out", output);
+      assert.notStrictEqual(refused.exitCode, 0);
+      assert.include(refused.answer.error, "Live samples need a server");
+      assert.isFalse(yield* fs.exists(output));
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "`page export --draft` refuses --version and invalid source without replacing the output file",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, leaf } = yield* workspace;
+        yield* leaf("page", "init", at("p"), "--package", "reading");
+        const source = at("p/index.html");
+        yield* fs.writeFileString(
+          source,
+          '<!doctype html><html lang="en"><head><title>Draft</title></head><body><main><section id="s"><h2>Plan</h2><p>Body.</p></section></main></body></html>',
+        );
+        const stamped = yield* leaf("page", "stamp", at("p"), "--text", "v1");
+        assert.strictEqual(stamped.exitCode, 0, stamped.answer.error);
+        const output = at("offline.html");
+        yield* fs.writeFileString(output, "Keep the existing export");
+
+        const both = yield* leaf(
+          "page",
+          "export",
+          at("p"),
+          "--out",
+          output,
+          "--draft",
+          "--version",
+          "1",
+        );
+        assert.notStrictEqual(both.exitCode, 0);
+        assert.include(both.answer.error, "--draft");
+        assert.include(both.answer.error, "--version");
+        assert.strictEqual(
+          yield* fs.readFileString(output),
+          "Keep the existing export",
+        );
+
+        yield* fs.writeFileString(
+          source,
+          "<main><lf-no-such-widget></lf-no-such-widget></main>",
+        );
+        const invalid = yield* leaf(
+          "page",
+          "export",
+          at("p"),
+          "--out",
+          output,
+          "--draft",
+        );
+        assert.notStrictEqual(invalid.exitCode, 0);
+        assert.include(invalid.answer.error, "lf-no-such-widget");
+        assert.strictEqual(
+          yield* fs.readFileString(output),
+          "Keep the existing export",
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

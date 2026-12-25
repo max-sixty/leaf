@@ -1,0 +1,32 @@
+Loomvoice for podcast transcription, if we can pay month to month
+
+We’re going with Loomvoice at $407 a month, provided it drops its 12-month contract. We’ve emailed to ask and are waiting for a reply, so nothing is final yet. If it refuses, we’ll go with Cantrip at $208 a month.
+
+Loomvoice made the fewest errors in both languages in our test, labels speakers in both, and returns transcripts in minutes. It fits the $420 monthly limit Priya has agreed, with $13 to spare.
+
+The four services at our volume
+Service	Cost per month	Speaker labels	English
+errors	Spanish
+errors	Results in	Verdict
+Loomvoice	$407.00	Both languages	5.1%	7.4%	Minutes	Our choice, if month to month. Best accuracy, with a built-in editor Marisol loved. Standard terms are a 12-month contract.
+Cantrip	$208.00	Both languages	6.2%	14.8%	About a day, no rush option	Our fallback if Loomvoice refuses. About half the price, but twice Loomvoice’s error rate in Spanish.
+Parley	$211.40	English only	7.0%	8.1%	Minutes	Ruled out. Editors can’t use the 140 Spanish hours without labels.
+Whitlock	$102.90	Both languages	7.9%	9.6%	About 105 hours of GPU time a month	Ruled out. It’s the cheapest, but we would have to run it on our own rented server, and nobody here will do that.
+
+Errors are the share of words each service got wrong in our test of ten of our own clips. That is a small sample, so gaps of a point or two may not hold up. Speaker labels mark who said what. Red marks a requirement not met.
+
+How each cost was worked out
+
+Based on 420 hours a month: 280 in English and 140 in Spanish.
+
+Service	Calculation	Per month	Against $420
+Loomvoice	$299 for the first 300 hours, plus 120 hours × $0.90 = $108	$407.00	$13.00 under
+Cantrip	First 100 hours free, then 320 hours × $0.65	$208.00	$212.00 under
+Parley	420 hours × $0.43 = $180.60, plus labels on 280 English hours × $0.11 = $30.80	$211.40	$208.60 under
+Whitlock	420 ÷ 8 = 52.5 GPU hours, doubled to 105 for speaker labels, × $0.98. Staff time not included.	$102.90	$317.10 under
+The $13 margin is thin
+Busy months: each hour over 300 costs $0.90, so Loomvoice reaches $420 at about 434 hours, 14 more than we plan for. Past that, we could send extra English audio to Cantrip, where the first 100 hours each month are free.
+A higher month-to-month price: the $407 uses Loomvoice’s published price, which comes with the 12-month contract. If it charges more without one, anything over $13 a month extra breaks the limit.
+If Loomvoice says no
+
+We’ll go with Cantrip. It labels speakers in both languages and we wouldn’t have to run it ourselves. It costs $199 a month less than Loomvoice, but editors would have much more Spanish to correct: about one word in seven was wrong in our test.

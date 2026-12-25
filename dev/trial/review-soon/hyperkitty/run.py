@@ -5,8 +5,9 @@ what a person would have met: every dialog, the page as it changed, and the term
 
 It is `dev/trial/first-page/run.py` of `claude/task-ymo6xx`, whose header says how it works,
 with this trial's arms, project and request, in auto mode. ARM is `today` (2f0dd99c5e) or
-`soon` (f93a1ac543). `alone.sh` gives each run its own /tmp and /home: HyperKitty's suite
-keeps its search index's files in /tmp, and two suites sharing one break each other.
+`soon` (f93a1ac543). Each run has a TMPDIR of its own, since HyperKitty's suite keeps its
+search index's files there and two suites sharing one break each other. `/home/src-hyperkitty`
+is a repository that holds the branch and its base and nothing after them.
 """
 
 import argparse
@@ -54,6 +55,7 @@ def environment(home: Path) -> dict[str, str]:
     }
     env |= {
         "HOME": str(home),
+        "TMPDIR": str(home / "tmp"),
         # Written out, because `uv run` puts this checkout's own `leaf` first on PATH.
         "PATH": "/root/.local/bin:/root/.bun/bin:/opt/node22/bin:/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin",
         "PLAYWRIGHT_BROWSERS_PATH": "/opt/pw-browsers",
@@ -69,7 +71,7 @@ def prepare(home: Path, arm: str, request: str, log: Path) -> tuple[Path, dict]:
     """A home that has never held Leaf, with the project cloned and its tests runnable."""
     name = REQUESTS[request][0]
     work = home / name
-    home.mkdir(parents=True)
+    (home / "tmp").mkdir(parents=True)
     env = environment(home)
     steps = [["git", "clone", "-q", f"/home/src-{name}", str(work)]]
     git = ["git", "-C", str(work)]
@@ -131,10 +133,7 @@ class Session:
     def start(self, work: Path, env: dict, model: str) -> None:
         given = [f"{name}={value}" for name, value in env.items()]
         self.tmux("new-session", "-d", "-s", self.pane, "-x", "160", "-y", "200")
-        # Its own /tmp, since the suite keeps its search index's files there and two
-        # suites at once break each other, and a /home that holds this run alone.
-        self.tmux("respawn-pane", "-k", "-t", self.pane, "unshare", "-m",
-                  "bash", "/home/rig/alone.sh", str(self.home), str(work), "env", "-i",
+        self.tmux("respawn-pane", "-k", "-t", self.pane, "-c", str(work), "env", "-i",
                   *given, "claude", "--model", model, "--permission-mode", "auto")  # fmt: skip
 
     def screen(self) -> str:

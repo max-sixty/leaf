@@ -38,7 +38,7 @@
    row, which every page offers, and `watching` the passes' watches, which a live page
    keeps. */
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
-import { leavePageModes } from "../../dom/page-modes.js";
+import type { PageModesService } from "../../dom/page-modes.js";
 import { readAtom } from "../../base/state-atom.js";
 import { layoutWindow, presented, seenRect, watchRoom } from "../../dom/geometry.js";
 import { intersect, hasArea } from "../../lib/rect.js";
@@ -162,9 +162,11 @@ function wordsAreVisible(body: Element, clips: ClipCache, band: Box) {
 }
 
 export function createReadTracking({
+  modes,
   markRead,
   openThread,
 }: {
+  modes: PageModesService;
   markRead: (items: ContentVersion[]) => Promise<"accepted" | "refused" | "unreached">;
   openThread: OpenThread;
 }) {
@@ -248,7 +250,7 @@ export function createReadTracking({
         (row, _scope, binding) => {
           if (row.does !== "runs") return;
           sayRan(row, binding);
-          leavePageModes();
+          modes.leaveAll();
           void firstUnread();
         },
       ),

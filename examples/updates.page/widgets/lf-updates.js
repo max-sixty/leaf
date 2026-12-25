@@ -8,7 +8,15 @@
  *
  * What the person settles is recorded whole at each change (`place`, `read`, `hand`), so
  * one Undo takes back one stroke. What is open is this tab's (`kept`). */
-import { Command, Html, HtmlCommand, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Command,
+  Html,
+  HtmlCommand,
+  Schema,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import {
   datumMarks,
   defineWidget,
@@ -22,6 +30,7 @@ import {
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
+import { OpenThread, readThreads } from "/runtime/threads.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
 import {
@@ -42,16 +51,18 @@ import {
   WHERE,
   WHERE_WORDS,
 } from "../updates.js";
-import { drawCloth, holdCloth, outside, strokes, Threads } from "../draw.js";
+import { drawCloth, followRow, holdCloth, outside, strokes, Threads } from "../draw.js";
 
 const Msg = UiSchema.TaggedEnum({
   Opened: { id: Schema.String },
+  OpenedThread: { id: Schema.String },
   Closed: {},
   Reached: { id: Schema.String },
   Walked: { by: Schema.Number },
   Aimed: { id: Schema.NullOr(Schema.String) },
   Placed: { id: Schema.String, where: Schema.String },
   PlacedHere: { where: Schema.String },
+  Followed: {},
   Stroked: { where: Schema.String, ids: Schema.Array(Schema.String) },
   StrokeEnded: {},
   StrokeDropped: {},
@@ -86,6 +97,8 @@ const Model = Schema.Struct({
   order: Schema.Boolean,
   // Whether what became of the last round is shown.
   last: Schema.Boolean,
+  // Row awaiting focus after moving into or out of Drop.
+  follow: Schema.NullOr(Schema.Struct({ id: Schema.String, where: Schema.String })),
   shown: Schema.NullOr(
     Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
   ),
@@ -142,15 +155,24 @@ function readingOf(props, model) {
   return reading;
 }
 
-const ORDER = ["breaks", "touches", "clear", "unread"];
+const ORDER = ["breaks", "drop", "touches", "clear", "unread"];
 const rowIds = (r) => ORDER.flatMap((kind) => r.found(kind).map((g) => g.id));
+
+const PageThreads = UiAtom.share(
+  Atom.make((get) => readThreads(get).threads),
+  { name: "lf-updates/threads" },
+);
 
 // The group a comment's or a link's key is about.
 const groupOfKey = (r, key) => {
+  if (!key) return null;
   if (r.group(key)) return key;
+  const head = key.split("/")[0];
+  if (r.group(head)) return head;
   const by = r.groups.find(
     (g) =>
       g.members.some((p) => key.startsWith(`${p.id}/`)) ||
+      g.tried.some((t) => key === `${t.id}/error`) ||
       g.at.some((id) => id === key),
   );
   return by?.id ?? null;
@@ -176,14 +198,21 @@ function place($, ids, change, says, next = $) {
   if (!live($.props)) return next;
   const reading = readingOf($.props, { ...$.model, stroke: null });
   const places = { ...settledOf($.props).places };
-  for (const [id, reason] of Object.entries($.model.typed))
+  for (const [id, reason] of Object.entries($.model.typed)) {
+    const group = reading.group(id);
     places[id] = {
       ...places[id],
-      where: reading.group(id).where,
+      where: group.where,
       reason: reason.trim(),
     };
+  }
   for (const id of ids) {
-    places[id] = { ...places[id], where: reading.group(id).where, ...change };
+    const group = reading.group(id);
+    places[id] = {
+      ...places[id],
+      where: group.where,
+      ...change,
+    };
   }
   return next.run(record("place", { places, says }));
 }
@@ -194,6 +223,7 @@ const placeWords = (reading, ids, where) => {
     now: ["goes in now", "go in now"],
     fix: ["goes with its fix", "go with their fixes"],
     wait: ["waits", "wait"],
+    drop: ["is dropped instead", "are dropped instead"],
   }[where];
   return names.length > 4
     ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more ${verb[1]}`
@@ -212,6 +242,7 @@ const Updates = Html.component({
       onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
       report: (model) => model.shown,
     },
+    threads: PageThreads,
   },
 }).make({
   init: ({ props }) => ({
@@ -223,6 +254,7 @@ const Updates = Html.component({
     typed: props.kept?.typed ?? {},
     order: false,
     last: false,
+    follow: null,
     shown: null,
   }),
   update: {
@@ -235,6 +267,8 @@ const Updates = Html.component({
               // In a narrow window the package covers the list, so it takes the keys.
               HtmlCommand.focus($.model.size.row > 22 ? Pane : Row.at(id), noop),
             ),
+    OpenedThread: ($, { id }) =>
+      $.run(OpenThread.make({ thread: id }).pipe(Command.asNoop)),
     ToggledLast: ($) =>
       $.evolve({ last: !$.model.last }).run(HtmlCommand.focus(Last, noop)),
     ClosedLast: ($) => $.evolve({ last: false }),
@@ -271,15 +305,24 @@ const Updates = Html.component({
     },
     Placed: ($, { id, where }) => {
       const reading = readingOf($.props, $.model);
-      if (reading.group(id).where === where) return $;
+      const was = reading.group(id).where;
+      if (was === where) return $;
       return place($, [id], { where }, placeWords(reading, [id], where));
     },
     PlacedHere: ($, { where }) => {
       const reading = readingOf($.props, $.model);
       const id = $.model.stop ?? $.model.open;
-      if (!id || reading.group(id).where === where) return $;
-      return place($, [id], { where }, placeWords(reading, [id], where));
+      if (!id) return $;
+      const was = reading.group(id).where;
+      if (was === where) return $;
+      // Moving into or out of Drop remounts the row in another section; follow it once it lands.
+      const tracked =
+        was === "drop" || where === "drop"
+          ? $.evolve({ follow: () => ({ id, where }) })
+          : $;
+      return place($, [id], { where }, placeWords(reading, [id], where), tracked);
     },
+    Followed: ($) => ($.model.follow ? $.evolve({ follow: null }) : $),
     Stroked: ($, stroke) =>
       live($.props)
         ? $.evolve({ stroke: () => ({ where: stroke.where, ids: [...stroke.ids] }) })
@@ -364,6 +407,7 @@ const Updates = Html.component({
             now: ids("now"),
             fix: ids("fix"),
             wait: ids("wait"),
+            drop: ids("drop"),
             fixes: diffsOf(r),
           },
           says: "Hand the order over",
@@ -392,6 +436,7 @@ const Updates = Html.component({
     const own = (h.props.children ?? []).map((child) => drawSource(h, child));
     if (!r) return drawRoot(h, (root) => root.children(own));
     const open = model.open ? (r.group(model.open) ?? null) : null;
+    const threadsByGroup = groupThreadsOf(r, h.props.id, h.reads.threads ?? []);
     return drawRoot(h, (root) =>
       root.children(
         withKeys(
@@ -432,6 +477,12 @@ const Updates = Html.component({
                 message: Msg.PlacedHere({ where: "wait" }),
               },
               {
+                id: "updates.drop",
+                title: "Drop it instead",
+                keys: ["4"],
+                message: Msg.PlacedHere({ where: "drop" }),
+              },
+              {
                 id: "updates.close",
                 title: "Close what’s open",
                 keys: ["Escape"],
@@ -447,7 +498,7 @@ const Updates = Html.component({
               .class(`loom${open ? " opened" : ""}${model.order ? " ordering" : ""}`)
               .children(
                 head(h, model, r, own),
-                field(h, model, r, open),
+                field(h, model, r, open, threadsByGroup),
                 foot(h, model, r),
               ),
         ),
@@ -467,6 +518,43 @@ const quoted = (h, words) =>
     );
 const marks = (key, label) => datumMarks(key, null, { identity: key, label });
 
+const plainExcerpt = (text, limit = 44) => {
+  const flat = (text ?? "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[`*_#]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (flat.length <= limit) return flat;
+  const cut = flat.slice(0, limit).replace(/\s+\S*$/, "");
+  return `${cut.replace(/[,;:—–-]+$/, "")}…`;
+};
+
+const firstSentence = (text, limit = 64) => {
+  const flat = (text ?? "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[`*_#]/g, "")
+    .split(/\n+/)[0]
+    .replace(/\s+/g, " ")
+    .trim();
+  const stop = flat.match(/^.*?[.!?](?= |$)/)?.[0] ?? flat;
+  return plainExcerpt(stop, limit);
+};
+
+function groupThreadsOf(r, widgetId, threads) {
+  const map = new Map();
+  for (const t of threads) {
+    if (t.resolved) continue;
+    if (widgetId && t.anchor?.element && t.anchor.element !== widgetId) continue;
+    const gid = groupOfKey(r, t.anchor?.datum ?? "");
+    if (!gid) continue;
+    if (!map.has(gid)) map.set(gid, []);
+    map.get(gid).push(t);
+  }
+  return map;
+}
+
 // ---- The head ------------------------------------------------------------------------
 
 const finding = (h, tone, words) => [
@@ -476,6 +564,7 @@ const finding = (h, tone, words) => [
 
 function head(h, model, r, own) {
   const breaks = r.packs(r.found("breaks"));
+  const drops = r.packs(r.found("drop"));
   const touches = r.packs(r.found("touches"));
   const clear = r.packs(r.found("clear"));
   const unread = r.packs(r.found("unread"));
@@ -498,6 +587,7 @@ function head(h, model, r, own) {
               `${count(breaks)} ${breaks === 1 ? "breaks" : "break"} it.`,
             )
           : finding(h, "", "Nothing breaks."),
+        drops ? finding(h, "drop", `${count(drops)} to drop.`) : null,
         touches
           ? finding(
               h,
@@ -560,6 +650,7 @@ function lastTime(h, model, r) {
 
 const TITLES = {
   breaks: (n) => (n === 1 ? "breaks it" : "break it"),
+  drop: () => "to drop instead",
   touches: (n) => (n === 1 ? "touches it and passes" : "touch it and pass"),
   clear: (n) => (n === 1 ? "reaches nothing" : "reach nothing"),
   unread: (n) => (n === 1 ? "passes, its notes unread" : "pass, their notes unread"),
@@ -572,7 +663,7 @@ const toneAt = (g, id) =>
     ? "breaks"
     : "touches";
 
-function field(h, model, r, open) {
+function field(h, model, r, open, threadsByGroup) {
   const lit = new Map();
   for (const g of r.groups)
     for (const id of g.at) {
@@ -588,7 +679,7 @@ function field(h, model, r, open) {
         g.at.map((id) => [
           `row:${g.id}`,
           `s:${id}`,
-          `t ${toneAt(g, id)}${aimed ? (aimed === g.id || aimed === id ? " on" : " off") : ""}`,
+          `t ${toneAt(g, id)}${g.where === "wait" ? " waiting" : ""}${aimed ? (aimed === g.id || aimed === id ? " on" : " off") : ""}`,
         ]),
       );
   if (open)
@@ -604,8 +695,8 @@ function field(h, model, r, open) {
       h.div
         .key("out")
         .class("out")
-        .children(ORDER.map((kind) => list(h, model, r, kind, open))),
-      open ? pane(h, model, r, open) : cloth(h, model, r, lit),
+        .children(ORDER.map((kind) => list(h, model, r, kind, open, threadsByGroup))),
+      open ? pane(h, model, r, open, threadsByGroup) : cloth(h, model, r, lit),
       h.svg
         .key("threads")
         .class("threads")
@@ -615,7 +706,7 @@ function field(h, model, r, open) {
     );
 }
 
-function list(h, model, r, kind, open) {
+function list(h, model, r, kind, open, threadsByGroup) {
   const groups = r.found(kind);
   if (!groups.length) return null;
   return h.section
@@ -634,72 +725,151 @@ function list(h, model, r, kind, open) {
           ),
         `${count(r.packs(groups))} ${TITLES[kind](r.packs(groups))}`,
       ),
-      h.div.class("rows").children(groups.map((g) => row(h, model, r, g, open))),
-    );
-}
-
-function row(h, model, r, g, open) {
-  const first = g.members[0];
-  const stop = model.stop ?? rowIds(r)[0];
-  const { from, to } = first;
-  return h.div
-    .key(g.id)
-    .class(
-      `row ${g.found}${g.at.length ? "" : " quiet"}${open?.id === g.id ? " sel" : ""}${g.moved ? " moved" : ""} is-${g.where}`,
-    )
-    .attr("data-group", g.id)
-    .children(
-      slots(h, g),
-      h.button
-        .ref(Row.at(g.id))
-        .class("name")
-        .attr("type", "button")
-        .attr("data-lf-said", "")
-        .attrs(marks(g.id, g.name))
-        .attr("aria-expanded", String(open?.id === g.id))
-        .attr("aria-description", `from ${from} to ${to}, ${WHERE_WORDS[g.where]}`)
-        .attr("tabindex", stop === g.id ? "0" : "-1")
-        .on("click", Msg.Opened({ id: g.id }))
-        .on("focus", Msg.Reached({ id: g.id }))
-        .on("pointerenter", Msg.Aimed({ id: g.id }))
-        .on("pointerleave", Msg.Aimed({ id: null }))
+      h.div
+        .class("rows")
         .children(
-          h.span
-            .class("pack")
-            .children(
-              g.name,
-              g.members.length > 1 ? h.i.children(` ×${g.members.length}`) : null,
-            ),
-          g.found === "clear" || g.found === "unread"
-            ? h.span
-                .class("why was")
-                .children(`from ${from}`, h.i.children(` to ${to}`))
-            : h.span
-                .class("why")
-                .attr("data-end", open ? undefined : `row:${g.id}`)
-                .children(g.says ?? (g.breaks ? "fails" : "changes something you use")),
-          // On a phone, where the map has no room, the files it lands on are named.
-          g.at.length
-            ? h.span
-                .class("lands")
-                .children(
-                  [
-                    ...new Set(g.at.map((id) => r.data.spots[id].f.split("/").at(-1))),
-                  ].join(", "),
-                )
-            : null,
-          h.span
-            .class("ver")
-            .attr("data-end", open ? `row:${g.id}` : undefined)
-            .children(to),
+          groups.flatMap((g) => rowWithThread(h, model, r, g, open, threadsByGroup)),
         ),
     );
 }
 
-// The three places, before the name: now, with a fix, waiting.
+function rowWithThread(h, model, r, g, open, threadsByGroup) {
+  const own = threadsByGroup.get(g.id) ?? [];
+  const via =
+    !own.length && g.reachedBy ? (threadsByGroup.get(g.reachedBy)?.[0] ?? null) : null;
+  return [
+    row(h, model, r, g, open, own.length > 0, via),
+    ...own.map((t) => threadLine(h, g, t)),
+  ];
+}
+
+function threadLine(h, g, t) {
+  const opener = t.msgs.find((m) => m.text)?.text ?? t.title ?? "";
+  const replies = t.msgs.filter((m) => m.author === "agent" && m.text);
+  const reply = [...replies].reverse().find((m) => !m.ephemeral) ?? replies.at(-1);
+  const needsYou = Boolean(reply && t.leading?.next_actor === "user");
+  // The short form of one reply stands for that reply alone, not for what came after it.
+  const outcome =
+    reply && g.outcome?.after === reply.id
+      ? g.outcome.says
+      : reply
+        ? firstSentence(reply.text)
+        : t.leading?.next_actor === "agent"
+          ? "with agent"
+          : "";
+  return h.button
+    .key(`thread:${t.id}`)
+    .class(`said-line${needsYou ? " needs-you" : ""}`)
+    .attr("type", "button")
+    .attr("aria-description", `Opens the thread on ${g.name}`)
+    .on("click", Msg.OpenedThread({ id: t.id }))
+    .children(
+      h.span.class("said-q").children(`“${plainExcerpt(opener, 32)}”`),
+      outcome
+        ? h.span
+            .class("said-r")
+            .children(
+              " ",
+              reply?.agent ? h.b.children(`${reply.agent}: `) : "— ",
+              outcome,
+            )
+        : null,
+    );
+}
+
+function row(h, model, r, g, open, hasThread, via) {
+  const first = g.members[0];
+  const stop = model.stop ?? rowIds(r)[0];
+  const { from, to } = first;
+  const quietNote =
+    g.found === "clear" || g.found === "unread"
+      ? (g.says ?? (g.where === "wait" && g.reason ? g.reason : null))
+      : null;
+  const nameBtn = h.button
+    .ref(Row.at(g.id))
+    .class(`name${via ? " has-via" : ""}`)
+    .attr("type", "button")
+    .attr("data-lf-said", "")
+    .attr("data-end", open ? `row:${g.id}` : undefined)
+    .attrs(marks(g.id, g.name))
+    .attr("aria-expanded", String(open?.id === g.id))
+    .attr(
+      "aria-description",
+      `${g.where === "drop" ? `${from} dropped` : `from ${from} to ${to}`}, ${WHERE_WORDS[g.where]}`,
+    )
+    .attr("tabindex", stop === g.id ? "0" : "-1")
+    .on("click", Msg.Opened({ id: g.id }))
+    .on("focus", Msg.Reached({ id: g.id }))
+    .on("pointerenter", Msg.Aimed({ id: g.id }))
+    .on("pointerleave", Msg.Aimed({ id: null }));
+  const follow = model.follow?.id === g.id && model.follow.where === g.where;
+  return h.div
+    .key(g.id)
+    .class(
+      `row ${g.found}${g.at.length ? "" : " quiet"}${open?.id === g.id ? " sel" : ""}${g.moved ? " moved" : ""}${hasThread ? " has-thread" : ""} is-${g.where}`,
+    )
+    .attr("data-group", g.id)
+    .children(
+      slots(h, g),
+      (follow ? nameBtn.onMount(followRow(Msg.Followed())()) : nameBtn).children(
+        h.span
+          .class("pack")
+          .children(
+            g.name,
+            g.members.length > 1 ? h.i.children(` ×${g.members.length}`) : null,
+          ),
+        g.found === "clear" || g.found === "unread"
+          ? quietNote
+            ? h.span.class("why quiet-note").children(quietNote)
+            : h.span
+                .class("why was")
+                .children(`from ${from}`, h.i.children(` to ${to}`))
+          : h.span
+              .class("why")
+              .attr("data-end", open || via ? undefined : `row:${g.id}`)
+              .children(
+                g.says ??
+                  (g.where === "drop"
+                    ? "drop from package.json"
+                    : g.breaks
+                      ? "fails"
+                      : "changes something you use"),
+              ),
+        // On a phone, where the map has no room, the files it lands on are named.
+        g.at.length
+          ? h.span
+              .class("lands")
+              .children(
+                [
+                  ...new Set(g.at.map((id) => r.data.spots[id].f.split("/").at(-1))),
+                ].join(", "),
+              )
+          : null,
+        h.span.class("ver").children(g.where === "drop" ? h.del.children(from) : to),
+      ),
+      via
+        ? h.button
+            .key(`via:${g.id}`)
+            .class("via")
+            .attr("type", "button")
+            .attr("data-end", open ? undefined : `row:${g.id}`)
+            .attr(
+              "aria-label",
+              `Reached from thread on ${r.group(g.reachedBy)?.name ?? g.reachedBy}`,
+            )
+            .on("click", Msg.OpenedThread({ id: via.id }))
+            .children(
+              `↳ ${g.reachedLabel ?? r.group(g.reachedBy)?.name ?? g.reachedBy}`,
+            )
+        : null,
+    );
+}
+
+// The three places, before the name: now, with a fix, waiting. A dropped package shows
+// `drop` across the track while keeping the three slots clickable to restore it.
 function slots(h, g) {
   return h.span
-    .class("slots")
+    .class(`slots${g.where === "drop" ? " is-drop" : ""}`)
     .attr("aria-hidden", "true")
     .children(
       WHERE.map((where) =>
@@ -708,6 +878,9 @@ function slots(h, g) {
           .class(`slot ${where}${g.where === where ? " here" : ""}`)
           .attr("data-where", where),
       ),
+      g.where === "drop"
+        ? h.span.key("drop-tag").class("drop-tag").children("× drop")
+        : null,
     );
 }
 
@@ -828,9 +1001,12 @@ function cloth(h, model, r, lit) {
           if (!at) return null;
           const g = firstOf(id, groups);
           const on = near(id, groups);
+          const waiting = groups.every((each) => each.where === "wait");
           return h.button
             .key(id)
-            .class(`spot ${toneAt(g, id)}${on ? " on" : model.aimed ? " off" : ""}`)
+            .class(
+              `spot ${toneAt(g, id)}${waiting ? " waiting" : ""}${on ? " on" : model.aimed ? " off" : ""}`,
+            )
             .attr("type", "button")
             .attr("tabindex", "-1")
             .attr("data-end", `s:${id}`)
@@ -850,9 +1026,10 @@ function cloth(h, model, r, lit) {
         }),
         named.map(([file, { id, now, words }]) => {
           const at = placeOf(drawn, file, spots[id].l);
+          const waiting = (lit.get(id) ?? []).every((each) => each.where === "wait");
           return h.button
             .key(`tag:${file}`)
-            .class(`tag${now ? " on" : ""}`)
+            .class(`tag${now ? " on" : ""}${waiting ? " waiting" : ""}`)
             .attr("type", "button")
             .attr("tabindex", "-1")
             .attr("aria-hidden", "true")
@@ -868,7 +1045,10 @@ function cloth(h, model, r, lit) {
 
 // ---- One package ---------------------------------------------------------------------
 
-function pane(h, model, r, g) {
+function pane(h, model, r, g, threadsByGroup) {
+  const own = threadsByGroup.get(g.id) ?? [];
+  const via =
+    !own.length && g.reachedBy ? (threadsByGroup.get(g.reachedBy)?.[0] ?? null) : null;
   return h.section
     .key(`pane:${g.id}`)
     .ref(Pane)
@@ -912,14 +1092,40 @@ function pane(h, model, r, g) {
           ),
         g.together ? h.p.class("together").children(g.together) : null,
         places(h, model, r, g),
+        own.length
+          ? h.div
+              .key("pane-threads")
+              .class("pane-threads")
+              .children(own.map((t) => threadLine(h, g, t)))
+          : via
+            ? h.div
+                .key("pane-via")
+                .class("pane-threads")
+                .children(
+                  h.button
+                    .class("said-line")
+                    .attr("type", "button")
+                    .on("click", Msg.OpenedThread({ id: via.id }))
+                    .children(
+                      h.span
+                        .class("said-r")
+                        .children(
+                          `↳ Reached from thread on ${r.group(g.reachedBy)?.name ?? g.reachedBy}`,
+                        ),
+                    ),
+                )
+            : null,
       ),
       tried(h, g),
       Math.abs(g.size) >= 1000
         ? h.p
             .key("size")
             .class("size")
+            .attrs(marks(`${g.id}/size`, `${g.name} download size`))
             .children(
-              `${g.size > 0 ? "Adds" : "Takes"} ${bytes(Math.abs(g.size))} ${g.size > 0 ? "to" : "off"} what a page can download, compressed.`,
+              g.sizeWhen
+                ? `${g.size > 0 ? "Adds" : "Takes"} ${bytes(Math.abs(g.size))} compressed — ${g.sizeWhen}.`
+                : `${g.size > 0 ? "Adds" : "Takes"} ${bytes(Math.abs(g.size))} ${g.size > 0 ? "to" : "off"} what a page can download, compressed.`,
             )
         : null,
       g.matters.length
@@ -935,8 +1141,23 @@ function pane(h, model, r, g) {
           : null,
       holes(h, g),
       g.fix ? fix(h, g) : null,
-      g.members.map((p) => rest(h, r, p)),
+      rests(h, r, g),
     );
+}
+
+function rests(h, r, g) {
+  const items = g.members.map((p) => ({
+    p,
+    entries: r.data.packages.find((each) => each.id === p.id).rest,
+  }));
+  const allUnreadSame =
+    items.length > 1 &&
+    items.every(({ p }) => (!p.notes.url || !p.entries) && p.notes.says) &&
+    new Set(items.map(({ p }) => p.notes.says)).size === 1;
+  if (allUnreadSame) {
+    return h.p.key(`rest:${g.id}`).class("none").children(items[0].p.notes.says);
+  }
+  return g.members.map((p) => rest(h, r, p));
 }
 
 function places(h, model, r, g) {
@@ -952,8 +1173,9 @@ function places(h, model, r, g) {
         .children(
           [
             ["now", "Now"],
-            ["fix", g.fix ? "With its fix" : "With a fix"],
+            ["fix", g.fix && g.where !== "drop" ? "With its fix" : "With a fix"],
             ["wait", "Wait"],
+            ["drop", "Drop"],
           ].map(([where, words]) =>
             h.label
               .key(where)
@@ -1176,7 +1398,7 @@ const fix = (h, g) =>
     .key("mend")
     .class("mend")
     .children(
-      h.h3.children("The fix"),
+      h.h3.children(g.where === "drop" ? "The removal" : "The fix"),
       h.p.children(g.fix.says),
       g.fix.proof
         ? h.ul
@@ -1292,7 +1514,7 @@ function foot(h, model, r) {
   const order = orderOf(r);
   const same = handed && handed.text === order;
   const { run, broken } = r;
-  const part = (where, ...words) =>
+  const part = (where, words) =>
     h.li
       .key(where)
       .children(
@@ -1300,6 +1522,7 @@ function foot(h, model, r) {
         h.span.children(words),
       );
   const fixes = r.packs(r.of("fix"));
+  const drops = r.packs(r.of("drop"));
   const wait = r.packs(r.of("wait"));
   // “pass together, close 19 security holes and land on 6 untested lines”
   const does = (how) =>
@@ -1334,11 +1557,15 @@ function foot(h, model, r) {
           .attr("aria-live", "polite")
           .children(
             n
-              ? part("now", h.b.children(`${count(n)} go in now`), outcome)
-              : part("now", h.b.children("Nothing goes in now")),
-            fixes ? part("fix", h.b.children(count(fixes)), " with a fix") : null,
+              ? part("now", [h.b.children(`${count(n)} go in now`), outcome])
+              : part("now", [h.b.children("Nothing goes in now")]),
+            fixes ? part("fix", [h.b.children(count(fixes)), " with a fix"]) : null,
+            drops ? part("drop", [h.b.children(count(drops)), " drop"]) : null,
             wait
-              ? part("wait", h.b.children(count(wait)), wait === 1 ? " waits" : " wait")
+              ? part("wait", [
+                  h.b.children(count(wait)),
+                  wait === 1 ? " waits" : " wait",
+                ])
               : null,
           ),
         h.button
@@ -1373,7 +1600,10 @@ const sums = (h, r) =>
           count(r.holes.length),
           r.holes.length === 1 ? "security hole closed" : "security holes closed",
         ],
-        [signed(r.size), `on the ${bytes(r.data.base.size)} a page can download`],
+        [
+          signed(r.size),
+          `across the Now batch’s ${bytes(r.data.base.size)} of bundles`,
+        ],
       ]
         .filter(Boolean)
         .map(([n, words]) =>
@@ -1425,6 +1655,13 @@ function orderSheet(h, r, order, handed, same) {
           }),
         ),
       h.div.class("doing").children(
+        h.button
+          .key("close-order")
+          .class("close order-close")
+          .attr("type", "button")
+          .attr("aria-label", "Close order")
+          .on("click", Msg.ShowedOrder())
+          .children(iconSvg(h, "cross", "close-mark")),
         r.now.length ? sums(h, r) : null,
         same
           ? [
@@ -1451,4 +1688,12 @@ function orderSheet(h, r, order, handed, same) {
     );
 }
 
-export default defineWidget("lf-updates", Updates, { kept: ["open", "typed"] });
+export default defineWidget("lf-updates", Updates, {
+  kept: ["open", "typed"],
+  standIn: (key, data) => {
+    const value = data?.updates?.value;
+    if (!value) return [key];
+    const group = groupOfKey(reckon(value), key);
+    return group && group !== key ? [key, group] : [key];
+  },
+});

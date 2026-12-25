@@ -58,7 +58,8 @@ so that a Leaf which would misread it doesn't try.
   logged value another way, such as whether a reaction is owed an answer, even though no
   schema moved. A new kind counts because a reader silently skips any kind it doesn't
   know.
-- **A record outside the log**, which is a `state.Record` or the comment box's draft
+- **A record outside the log**, which is a `defineRecord` record
+  (`server/storage/records.ts`), `layer.json`, or the comment box's draft
   (`$events.draft`). Raise that record's own `since` by one when its schema changes or a
   value in it takes another meaning. A new kind of record starts at `1`. Raising the
   protocol moves no `since` but `layer.json`'s, which is the protocol.

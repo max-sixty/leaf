@@ -85,6 +85,8 @@ test("following a link reveals a row without losing the search", async ({
   await expect(notes).toBeHidden();
   await page.getByRole("link", { name: "Go to notes" }).click();
   await expect(notes).toBeVisible();
+  // The link shows the row at once, and the filter lets it go as it next draws.
+  await expect(notes).not.toHaveAttribute("data-lf-filter-hidden");
   await expect(search).toHaveValue("flight");
   await search.fill("log");
   await expect(notes).toBeHidden();

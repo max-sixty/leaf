@@ -38,6 +38,7 @@ import {
   LIFECYCLE_SUFFIX,
   type LiveTurn,
   PAGE_CLAIM,
+  type PageClaim,
   parseAwareInstant,
   sameSessionStamp,
   SESSION_LIFECYCLE,
@@ -178,6 +179,44 @@ const hasStateFields = (state: SessionState): boolean =>
     if (Array.isArray(value)) return value.length > 0;
     return true;
   });
+
+/**
+ * The claims that name `sessionId`, found by its links, or every claim on the machine.
+ * One that can't be read is left without its `claim`, since it may name the session.
+ */
+export const readClaims = Effect.fn("sessions.readClaims")(function* (
+  home: StateHome["Service"],
+  sessionId?: string,
+): Effect.fn.Return<
+  ReadonlyArray<{
+    readonly payloadPath: string;
+    readonly claim: PageClaim | undefined;
+  }>,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const names = yield* PAGE_CLAIM.glob(
+    sessionId === undefined ? home.claimsHome : home.sessionClaims(sessionId),
+  ).pipe(
+    Effect.catchIf(
+      (err) => err.reason._tag === "PermissionDenied",
+      () => Effect.succeed([]),
+    ),
+  );
+  const claims = yield* Effect.forEach(names, (name) => {
+    const payloadPath = pathService.join(home.claimsHome, pathService.basename(name));
+    return PAGE_CLAIM.read(payloadPath).pipe(
+      Effect.map((claim) =>
+        claim !== undefined && (sessionId === undefined || claim.id === sessionId)
+          ? [{ payloadPath, claim }]
+          : [],
+      ),
+      Effect.orElseSucceed(() => [{ payloadPath, claim: undefined }]),
+    );
+  });
+  return claims.flat();
+});
 
 type SessionError =
   | RecordCorruptError
@@ -435,42 +474,16 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           return paths;
         });
 
-      const standingClaimedSessionIds = (
-        filterSessionId?: string,
-      ): Effect.Effect<
-        ReadonlySet<string>,
-        RecordCorruptError | PlatformError.PlatformError
-      > =>
-        Effect.gen(function* () {
-          const claimPaths = yield* withFsPath(PAGE_CLAIM.glob(home.claimsHome)).pipe(
-            Effect.catchIf(
-              (err) => err.reason._tag === "PermissionDenied",
-              () => Effect.succeed([] as ReadonlyArray<string>),
-            ),
-          );
-          const claimed = new Set<string>();
-          for (const claimFile of claimPaths) {
-            const claim = yield* withFsPath(PAGE_CLAIM.read(claimFile));
-            if (claim === undefined) continue;
-            if (filterSessionId !== undefined && claim.id !== filterSessionId) continue;
-            if (claimed.has(claim.id)) continue;
-            if (
-              yield* pageStands(claim.page).pipe(
-                Effect.provideService(FileSystem.FileSystem, fs),
-              )
-            ) {
-              claimed.add(claim.id);
-              if (filterSessionId !== undefined) break;
-            }
-          }
-          return claimed;
-        });
-
       const hasStandingClaim = (
         sessionId: string,
-      ): Effect.Effect<boolean, RecordCorruptError | PlatformError.PlatformError> =>
-        standingClaimedSessionIds(sessionId).pipe(
-          Effect.map((set) => set.has(sessionId)),
+      ): Effect.Effect<boolean, PlatformError.PlatformError> =>
+        withFsPath(
+          Effect.gen(function* () {
+            for (const { claim } of yield* readClaims(home, sessionId)) {
+              if (claim === undefined || (yield* pageStands(claim.page))) return true;
+            }
+            return false;
+          }),
         );
 
       const pruneStateForRestartLocked = (
@@ -1141,14 +1154,17 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         const files = yield* withFsPath(
           SESSION_LIFECYCLE.glob(home.sessionsDir, `*.${LIFECYCLE_SUFFIX}`),
         );
-        // Scan standing claims once in O(M) instead of re-globbing per session.
-        const claimedIds = yield* standingClaimedSessionIds();
         let retired = 0;
         for (const filePath of files) {
-          const record = yield* withFsPath(SESSION_LIFECYCLE.read(filePath));
+          const record = yield* withFsPath(SESSION_LIFECYCLE.read(filePath)).pipe(
+            Effect.orElseSucceed(() => undefined),
+          );
           if (record === undefined) continue;
           const live = isSessionLive(record);
-          if ((live && record.owner.kind === "unowned") || claimedIds.has(record.id)) {
+          if (
+            (live && record.owner.kind === "unowned") ||
+            (yield* hasStandingClaim(record.id))
+          ) {
             continue;
           }
           if (live && (yield* ownerLives(record))) {

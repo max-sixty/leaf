@@ -11,6 +11,7 @@ import {
   DELIVERY,
   LIFECYCLE_SUFFIX,
   PAGE_CLAIM,
+  type PageClaim,
   sameSessionStamp,
   SESSION_LIFECYCLE,
   SESSION_STATE,
@@ -40,6 +41,23 @@ const makeLayer = (
   );
   return Sessions.layer.pipe(Layer.provideMerge(infra), Layer.provideMerge(platform));
 };
+
+/** Record a claim with its session's link to it, as `Claims.publish` leaves them. */
+const writeClaim = Effect.fnUntraced(function* (claim: PageClaim) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const home = yield* StateHome;
+  const payload = home.claimPath(claim.page);
+  yield* PAGE_CLAIM.write(payload, claim);
+  yield* fs.makeDirectory(home.sessionClaims(claim.id), { recursive: true });
+  yield* fs.symlink(
+    claim.page,
+    pathService.join(
+      home.sessionClaims(claim.id),
+      pathService.basename(PAGE_CLAIM.file(payload, pathService)),
+    ),
+  );
+});
 
 describe("agents/sessions", () => {
   it("computes pure phase, wake, pointed-pages, and CAS stamp", () => {
@@ -230,8 +248,7 @@ describe("agents/sessions", () => {
 
           // endSession with a standing claim preserves lifecycle, queuedLines, and changes while clearing ephemeral fields!
           const pageDir = yield* canonicalPath(dir);
-          const home = yield* StateHome;
-          yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
+          yield* writeClaim({
             page: pageDir,
             ts: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
             id: "s1",
@@ -411,7 +428,7 @@ describe("agents/sessions", () => {
             kind: "pid",
             pid: 999_999_997,
           });
-          yield* PAGE_CLAIM.write(home.claimPath(claimedPage), {
+          yield* writeClaim({
             page: claimedPage,
             ts: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
             id: "s-claimed-dead",

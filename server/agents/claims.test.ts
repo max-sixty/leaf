@@ -330,6 +330,64 @@ describe("agents/claims", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("loses only the page whose claim can't be read", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: "leaf-claims-unreadable-" }),
+      );
+
+      yield* Effect.gen(function* () {
+        const claims = yield* Claims;
+        const sessions = yield* Sessions;
+        const home = yield* StateHome;
+        const claim = Effect.fnUntraced(function* (session: string, name: string) {
+          const page = pathService.join(dir, name);
+          yield* fs.makeDirectory(page);
+          yield* fs.writeFileString(pathService.join(page, "events.jsonl"), "");
+          const harness = { name: "claude-code" as const, session, agent: "Claude" };
+          yield* claims.publish(page, yield* claims.prepare(harness, page, dir));
+          return page;
+        });
+        const tear = (page: string) =>
+          fs.writeFileString(
+            PAGE_CLAIM.file(home.claimPath(page), pathService),
+            '{"format": "leaf-cl',
+          );
+        const readable = yield* claim("sess-mine", "readable");
+        yield* tear(yield* claim("sess-mine", "torn"));
+        yield* tear(yield* claim("sess-other", "other"));
+
+        assert.deepStrictEqual(
+          (yield* claims.held("sess-mine")).map((held) => held.claim.page),
+          [readable],
+        );
+        assert.deepStrictEqual(
+          (yield* claims.list()).map(({ claim }) => claim.page),
+          [readable],
+        );
+
+        yield* sessions.ensure("sess-dead", { kind: "pid", pid: 999_999_999 });
+        yield* sessions.ensure("sess-torn", { kind: "pid", pid: 999_999_999 });
+        yield* fs.writeFileString(
+          SESSION_LIFECYCLE.file(
+            home.sessionFile("sess-torn", LIFECYCLE_SUFFIX),
+            pathService,
+          ),
+          '{"format": "leaf-se',
+        );
+        assert.strictEqual(yield* sessions.retireDead(() => Effect.succeed(false)), 1);
+        assert.isNull(yield* sessions.readLifecycle("sess-dead"));
+        assert.isNotNull(yield* sessions.readLifecycle("sess-other"));
+      }).pipe(
+        Effect.provide(
+          makeLayer({ XDG_STATE_HOME: dir, CLAUDE_PID: String(process.pid) }),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live(
     "recognizes a Python-written claim@68.json (with wake) + @69.lifecycle as active and preserves its generation",
     () =>

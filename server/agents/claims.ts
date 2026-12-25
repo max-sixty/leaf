@@ -33,7 +33,7 @@ import { pageStands, type RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { PAGE_CLAIM, type PageClaim, type ResolvedClaim } from "./schemas";
-import { isSessionLive, Sessions } from "./sessions";
+import { isSessionLive, readClaims, Sessions } from "./sessions";
 
 type ClaimsError =
   | RecordCorruptError
@@ -74,7 +74,10 @@ export interface ClaimsService {
     ResolvedClaim | null,
     RecordCorruptError | PlatformError.PlatformError
   >;
-  /** Every claim on a page still here, including one its session no longer holds by. */
+  /**
+   * Every claim on a page still here, or those that name `sessionId`, including one its
+   * session no longer holds by. A claim that can't be read is left out.
+   */
   readonly list: (
     sessionId?: string,
   ) => Effect.Effect<ReadonlyArray<ResolvedClaim>, ClaimsError>;
@@ -312,33 +315,27 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
       const list = Effect.fn("Claims.list")(function* (
         sessionId?: string,
       ): Effect.fn.Return<ReadonlyArray<ResolvedClaim>, ClaimsError> {
-        const paths = yield* withFsPath(PAGE_CLAIM.glob(home.claimsHome)).pipe(
-          Effect.catchIf(
-            (err) => err.reason._tag === "PermissionDenied",
-            () => Effect.succeed([] as ReadonlyArray<string>),
-          ),
-        );
         const resolved: Array<ResolvedClaim> = [];
-        const lifecycleCache = new Map<string, ResolvedClaim["session"]>();
-
-        for (const payloadPath of paths) {
-          const stored = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
-          if (stored === undefined) continue;
-          if (sessionId !== undefined && stored.id !== sessionId) continue;
-          const stands = yield* withFsPath(pageStands(stored.page));
-          if (!stands) {
-            yield* retireClaim(payloadPath, stored);
+        const lifecycles = new Map<string, ResolvedClaim["session"]>();
+        for (const { claim, payloadPath } of yield* withFsPath(
+          readClaims(home, sessionId),
+        )) {
+          if (claim === undefined) continue;
+          if (!(yield* withFsPath(pageStands(claim.page)))) {
+            yield* retireClaim(payloadPath, claim);
             continue;
           }
-          const canonical = yield* resolveCanonical(stored.page);
+          const canonical = yield* resolveCanonical(claim.page);
           if (home.claimPath(canonical) !== payloadPath) continue;
 
-          let session = lifecycleCache.get(stored.id);
-          if (session === undefined && !lifecycleCache.has(stored.id)) {
-            session = yield* sessions.readLifecycle(stored.id);
-            lifecycleCache.set(stored.id, session);
+          let session = lifecycles.get(claim.id);
+          if (session === undefined) {
+            session = yield* sessions
+              .readLifecycle(claim.id)
+              .pipe(Effect.orElseSucceed(() => null));
+            lifecycles.set(claim.id, session);
           }
-          resolved.push({ claim: stored, session: session ?? null });
+          resolved.push({ claim, session });
         }
         return resolved;
       });

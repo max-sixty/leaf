@@ -889,6 +889,7 @@ export function createThreadRoutes(
         part: "reply",
         intent,
         travel: false,
+        scroll: false,
         reader: opening.standingReader(id),
         replyControl: control,
       });

@@ -2,6 +2,7 @@
  *  navigation, filtering, and drafts kept when a source changes. */
 import fs from "node:fs";
 import path from "node:path";
+import type { Locator } from "playwright/test";
 import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as ProjectionCodeReview from "../../../in_page/projection_code_review.ts";
 import { openPanelThread, postUserEvent, writeField } from "../../harness/actions.ts";
@@ -855,6 +856,65 @@ test("diff coordinates separate durable identity from source navigation and over
   await expect(page.locator("#calls").getByRole("link")).toHaveCount(0);
   expect(await resolved(["app.py", "source", "old", 5])).toBe(head);
   expect(await resolved(["app.py", "new", "same()"])).toBe(head);
+});
+
+test("a diff line's comment follows the line an agent's reply quotes, once the user sees it", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const line = (label: string) => `total = badge(${label})`;
+  const html = (label: string) =>
+    leafPage(
+      "Badges",
+      '<h1 id="title">Badges</h1><lf-diff id="patch"><script type="text/plain">\n' +
+        "diff --git a/badges.py b/badges.py\n--- a/badges.py\n+++ b/badges.py\n" +
+        `@@ -1,3 +1,3 @@\n import badge\n-${line("time")}\n+${line(label)}\n passed = 4\n` +
+        "</script></lf-diff>",
+    );
+  const served = await serve(html("duration"), { packages: ["diff"] });
+  await openPage(page, served.baseUrl);
+  const row = (words: string) =>
+    page.locator(`#patch [data-lf-datum='${lineKey("badges.py", "new", words)}']`);
+  const draft = page.locator(".lf-response-control");
+  const comments = async (at: Locator, words: string) => {
+    const box = await wordBox(at, words);
+    const middle = box.y + box.height / 2;
+    await select(page, [box.x + 1, middle], [box.right - 1, middle]);
+    await page.keyboard.press("c");
+  };
+  await comments(row(line("duration")), "duration");
+  await writeField(draft, "Call this run_time.");
+  await sending(page, "the comment", () => draft.press("ControlOrMeta+Enter"));
+  const comment = await commentId(served.readEvents, "Call this run_time.");
+
+  const passed = page.locator("#patch [data-lf-datum]", { hasText: "passed = 4" });
+  await comments(passed, "passed");
+  await writeField(draft, "Is this");
+  fs.writeFileSync(path.join(served.pageDir, "index.html"), html("run_time"));
+  await runLeaf(
+    [
+      ...["thread", "reply", served.pageDir, comment],
+      ...["--quote", line("run_time"), "--text", "Done."],
+    ],
+    isolatedSession.env,
+  );
+  await told(page);
+  const seat = page.locator(
+    `#patch .lf-diff-thread-outlet:has([data-lf-thread="${comment}"])`,
+  );
+  await expect(page.getByText("A newer page is ready")).toBeVisible();
+  await expect(seat).toHaveAttribute(
+    "data-lf-thread-datum",
+    lineKey("badges.py", "new", line("duration")),
+  );
+
+  await page.keyboard.press("Escape");
+  await expect(row(line("run_time"))).toBeVisible();
+  await expect(seat).toHaveAttribute(
+    "data-lf-thread-datum",
+    lineKey("badges.py", "new", line("run_time")),
+  );
 });
 
 test("comment spanning two diff lines anchors both lines, places its outlet below the end line, and tracks data changes", async ({

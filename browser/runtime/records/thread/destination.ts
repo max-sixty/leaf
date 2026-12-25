@@ -295,6 +295,8 @@ export const openMarkOutlet = (get: AtomRead) =>
 /** Travel reports the intent of a navigation as its route starts, and null as the latest
  *  one's ends. */
 export const reportTravel = (intent: UserIntent | null) => travel.set(intent);
+/** Whether a navigation is under way, read through `get`. */
+export const travelling = (get: AtomRead) => get(travel.atom) !== null;
 /** The owner of the reader that is primary now, read through `get`. */
 export const primaryOwner = (get: AtomRead) => get(primary.atom)?.owner ?? null;
 /** Whether the primary takes the thread `key` names by its own choice, as the floating

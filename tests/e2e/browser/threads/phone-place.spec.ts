@@ -256,6 +256,74 @@ test(
   },
 );
 
+const lines = (count: number, line: string) => `${line}\n`.repeat(count);
+const CUT_PAGE = leafPage(
+  "Readings",
+  `<h1>Readings</h1>${"<p>Before the readings.</p>".repeat(20)}
+<p id="lead">The door reads lowest.</p>${"<p>Between them.</p>".repeat(9)}
+<pre id="short"><code>${lines(12, "read(hour, sensor='door')")}</code></pre>
+${"<p>Between them.</p>".repeat(20)}
+<p id="next">The bed reads highest.</p>${"<p>Between them.</p>".repeat(9)}
+<pre id="tall"><code>${lines(30, "read(hour, sensor='bed')")}</code></pre>
+${"<p>After the readings.</p>".repeat(20)}`,
+);
+
+test(
+  "a phone's thread brought to something the window's foot cuts covers none of its start",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(CUT_PAGE);
+    const roots: Record<string, string> = {};
+    for (const id of ["lead", "short", "next", "tall"]) {
+      roots[id] = appendComment(served, `About ${id}`, { anchor: { element: id } });
+      appendAgentReply(served, roots[id]!, "The reports read it. ".repeat(80));
+    }
+    const page = await openPhone(browser, served.url);
+    const cut = async (id: string) => {
+      await page
+        .locator(`#${id}`)
+        .evaluate((node) =>
+          scrollBy(0, node.getBoundingClientRect().top - innerHeight + 150),
+        );
+      await rendered(page);
+    };
+    const startsClear = async (id: string) => {
+      await threadOpens(page, roots[id]!);
+      const card = (await page.locator(".lf-fp-card").boundingBox())!;
+      const { y: start } = (await page.locator(`#${id}`).boundingBox())!;
+      const said = JSON.stringify({ card, start });
+      expect(start, said).toBeGreaterThanOrEqual(0);
+      expect(start, said).toBeLessThan(HEIGHT);
+      expect
+        .soft(start + 24 <= card.y || start >= card.y + card.height, said)
+        .toBe(true);
+    };
+    for (const [before, id] of [
+      ["lead", "short"],
+      ["next", "tall"],
+    ] as const) {
+      await test.step(`${id} from the list`, async () => {
+        await cut(id);
+        await page.locator(".lf-fp-leaf").tap();
+        await panelSettled(page, true, "threads");
+        await page.locator(`.lf-fp-thread[data-lf-key="${roots[id]!}"]`).tap();
+        await startsClear(id);
+        await page.locator(CLOSE).tap();
+        await panelSettled(page, false);
+      });
+      await test.step(`${id} by Resolve on the thread before it`, async () => {
+        await cut(id);
+        await page.locator(`[data-lf-margin-for="${before}"] .lf-margin-marker`).tap();
+        await threadOpens(page, roots[before]!);
+        await page.locator(PANEL).getByRole("button", { name: "Resolve" }).tap();
+        await startsClear(id);
+        await page.locator(CLOSE).tap();
+        await panelSettled(page, false);
+      });
+    }
+  },
+);
+
 test(
   "a comment written over a phone's keyboard opens its thread for the whole window",
   { tag: "@webkit" },

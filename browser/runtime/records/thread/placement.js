@@ -38,7 +38,13 @@ import { readAtom,               } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { builtIn, composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
 import { focusElement,                       } from "../../dom/focus-targets.js";
-import { alreadyShown, fitsWhole, runsPast } from "../../readings/landing-scroll.js";
+import {
+  alreadyShown,
+  fitsRun,
+  fitsWhole,
+  runsPast,
+} from "../../readings/landing-scroll.js";
+import { offFlow } from "../../readings/off-flow.js";
 import {
   targetElement,
   targetPlace,
@@ -168,10 +174,12 @@ export const partLanding = (at               , part            ) => {
 // card (`partLanding`), then at the thread's place unless that already shows,
 // centred, or by `block`, as `nearest` for a reader beside the page that moves the
 // page only as far as the place needs (records/thread/destination.js).
-// A part inside a place taller than its room, as a seat's thread can be inside its
-// element, skips the second landing, since landing the place would scroll the part
-// back out of view. A card stands fixed over the page by its thread's place, so an
-// arrival in it, as `q` reaching a question in an agent's answer, lands here too.
+// A message or reply in the page's flow, as under a line of a diff, skips the second
+// landing where the place and it don't fit the room together, and so does any part
+// inside a place taller than its room, as in a seat inside its element, since
+// landing the place would scroll the part back out of view. A card stands fixed over the
+// page by its thread's place, so an arrival in it, as `q` reaching a question in an
+// agent's answer, lands here too.
 export function threadLanding(
   id        ,
   target                         ,
@@ -185,10 +193,16 @@ export function threadLanding(
   if (at) scroll.push(partLanding(at, part));
   const inside =
     at !== null && at !== where && where instanceof Element && under(at, where);
+  const late =
+    !inside && (part === "message" || part === "reply") && at !== null && !offFlow(at);
+  const beside = late ? "nearest" : block;
   scroll.push({
     at: where,
-    block,
-    when: () => !alreadyShown(where, { block }) && !(inside && !fitsWhole(where)),
+    block: beside,
+    when: () =>
+      !alreadyShown(where, { block: beside }) &&
+      !(inside && !fitsWhole(where)) &&
+      !(late && !fitsRun(where, at)),
   });
   return { where, focus: target, scroll };
 }

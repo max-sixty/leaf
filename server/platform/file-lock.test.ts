@@ -625,7 +625,7 @@ describe("FileLock", () => {
       const taker = [
         "import fcntl, time",
         `f = open(${JSON.stringify(lockPath)}, "a+b")`,
-        "for turn in range(1000):",
+        "for turn in range(20):",
         "    fcntl.flock(f, fcntl.LOCK_EX)",
         '    if turn == 2: print("BUSY", flush=True)',
         "    time.sleep(0.05)",

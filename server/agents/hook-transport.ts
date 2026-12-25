@@ -20,7 +20,7 @@ import { writeFdLine } from "../platform/fs-ops";
 import type { SourceFinding } from "../platform/refusals";
 import type { CanonicalActivity, ServedAnswer } from "../records/activity";
 import { writeRefusal } from "../records/admission";
-import type { EventRecord } from "../records/events";
+import { type EventRecord, readPageLog } from "../records/events";
 import { type OwnTaskRecord, waitsOnStep } from "../records/tasks-workflows";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
@@ -104,10 +104,7 @@ export interface HookTransportService {
   readonly stepWaits: (sessionId: string) => Effect.Effect<boolean>;
   readonly readPlans: (
     sessionId: string,
-    options?: {
-      readonly deadline?: Duration.Input | undefined;
-      readonly lists?: boolean | undefined;
-    },
+    options?: { readonly lists?: boolean | undefined },
   ) => Effect.Effect<readonly [ReadonlyArray<PagePlan>, ReadonlyArray<string>]>;
   readonly remedies: (
     plans: ReadonlyArray<PagePlan>,
@@ -184,14 +181,14 @@ export class HookTransport extends Context.Service<
         const held = yield* claims.list(sessionId).pipe(Effect.orElseSucceed(() => []));
         for (const resolved of held) {
           const has = yield* provide(
-            withPageTransaction(resolved.claim.page, {}, (txn) =>
-              Effect.gen(function* () {
-                const holder = yield* claims.holder(txn.pageDir);
-                if (holder === null || holder.claim.id !== sessionId) return false;
-                const pending = yield* delivery.deliverable(txn, { received: false });
-                return pending.length > 0;
-              }),
-            ),
+            Effect.gen(function* () {
+              const log = yield* readPageLog(resolved.claim.page);
+              if (log === undefined) return false;
+              const holder = yield* claims.holder(log.pageDir);
+              if (holder === null || holder.claim.id !== sessionId) return false;
+              const pending = yield* delivery.deliverable(log, { received: false });
+              return pending.length > 0;
+            }),
           ).pipe(Effect.orElseSucceed(() => false));
           if (has) return true;
         }
@@ -219,90 +216,90 @@ export class HookTransport extends Context.Service<
           const pageDir = resolved.claim.page;
 
           const planOutcome = yield* provide(
-            withPageTransaction(pageDir, { deadline: options?.deadline }, (txn) =>
-              Effect.gen(function* () {
-                const holder = yield* claims.holder(txn.pageDir);
-                const harness =
-                  holder !== null
-                    ? harnesses.fromClaim(holder.claim, holder.session)
-                    : null;
-                if (
-                  holder === null ||
-                  holder.claim.id !== sessionId ||
-                  harness === null
-                ) {
-                  return undefined;
-                }
+            Effect.gen(function* () {
+              const log = yield* readPageLog(pageDir);
+              if (log === undefined) return undefined;
+              const holder = yield* claims.holder(log.pageDir);
+              const harness =
+                holder !== null
+                  ? harnesses.fromClaim(holder.claim, holder.session)
+                  : null;
+              if (
+                holder === null ||
+                holder.claim.id !== sessionId ||
+                harness === null
+              ) {
+                return undefined;
+              }
 
-                // Loop until lifecycle stamp is stable across work fold.
-                let lifecycle = yield* sessions.readLifecycle(sessionId);
-                let reading = yield* presence.readWork(txn.pageDir, txn.events);
-                let latest = yield* sessions.readLifecycle(sessionId);
-                while (!sameTurn(lifecycle, latest)) {
-                  lifecycle = latest;
-                  reading = yield* presence.readWork(txn.pageDir, txn.events);
-                  latest = yield* sessions.readLifecycle(sessionId);
-                }
-                const currentHolder = yield* claims.holder(txn.pageDir);
-                if (
-                  currentHolder === null ||
-                  currentHolder.claim.id !== sessionId ||
-                  lifecycle === null
-                ) {
-                  return undefined;
-                }
+              // Loop until lifecycle stamp is stable across work fold.
+              let lifecycle = yield* sessions.readLifecycle(sessionId);
+              let reading = yield* presence.readWork(log.pageDir, log.events);
+              let latest = yield* sessions.readLifecycle(sessionId);
+              while (!sameTurn(lifecycle, latest)) {
+                lifecycle = latest;
+                reading = yield* presence.readWork(log.pageDir, log.events);
+                latest = yield* sessions.readLifecycle(sessionId);
+              }
+              const currentHolder = yield* claims.holder(log.pageDir);
+              if (
+                currentHolder === null ||
+                currentHolder.claim.id !== sessionId ||
+                lifecycle === null
+              ) {
+                return undefined;
+              }
 
-                const work = reading.work;
-                const pending = yield* delivery.deliverable(txn, { reading });
-                const listening = work.presence.listening;
-                const watched = yield* harnesses.watcherLive(harness, listening);
-                const redelivered = new Set(pending.map((e) => e.id));
-                const owed = work.answers.filter(
-                  (item) => item.state !== "running" && !redelivered.has(item.input),
-                );
-                const batch =
-                  pending.length > 0
-                    ? yield* delivery.batchData(txn.pageDir, txn, pending, { reading })
-                    : null;
-                const dueOwnTasks = work.activity.own_tasks.filter(
-                  (task) =>
-                    (task.state === "waiting" || task.state === "stalled") &&
-                    !waitsOnStep(task) &&
-                    !reminded(txn.events, taskItemIds(task), sessionId),
-                );
-                const preview = yield* pageServices
-                  .isPreview(txn.pageDir)
-                  .pipe(Effect.orElseSucceed(() => false));
-                const rawRefusal = yield* provide(writeRefusal(txn.pageDir));
-                const unwritable: SourceFinding | null =
-                  rawRefusal !== null
-                    ? {
-                        code: rawRefusal.code,
-                        severity: rawRefusal.severity,
-                        values: rawRefusal.values,
-                        text: rawRefusal.text,
-                      }
-                    : null;
+              const work = reading.work;
+              const pending = yield* delivery.deliverable(log, { reading });
+              const listening = work.presence.listening;
+              const watched = yield* harnesses.watcherLive(harness, listening);
+              const redelivered = new Set(pending.map((e) => e.id));
+              const owed = work.answers.filter(
+                (item) => item.state !== "running" && !redelivered.has(item.input),
+              );
+              const batch =
+                pending.length > 0
+                  ? yield* delivery.batchData(log.pageDir, log, pending, { reading })
+                  : null;
+              const dueOwnTasks = work.activity.own_tasks.filter(
+                (task) =>
+                  (task.state === "waiting" || task.state === "stalled") &&
+                  !waitsOnStep(task) &&
+                  !reminded(log.events, taskItemIds(task), sessionId),
+              );
+              const preview = yield* pageServices
+                .isPreview(log.pageDir)
+                .pipe(Effect.orElseSucceed(() => false));
+              const rawRefusal = yield* provide(writeRefusal(log.pageDir));
+              const unwritable: SourceFinding | null =
+                rawRefusal !== null
+                  ? {
+                      code: rawRefusal.code,
+                      severity: rawRefusal.severity,
+                      values: rawRefusal.values,
+                      text: rawRefusal.text,
+                    }
+                  : null;
 
-                return {
-                  page: txn.pageDir,
-                  claim: currentHolder.claim,
-                  lifecycle,
-                  harness,
-                  state: work.activity,
-                  listening,
-                  pending,
-                  batch,
-                  owed,
-                  dueOwnTasks,
-                  running: options?.lists ? runningWorkItems(work) : [],
-                  watched,
-                  preview,
-                  unwritable,
-                  unready: null,
-                } satisfies PagePlan;
-              }),
-            ),
+              return {
+                page: log.pageDir,
+                claim: currentHolder.claim,
+                lifecycle,
+                harness,
+                state: work.activity,
+                listening,
+                pending,
+                batch,
+                owed,
+                dueOwnTasks,
+                running: options?.lists ? runningWorkItems(work) : [],
+                watched,
+                preview,
+                unwritable,
+                unready: null,
+              } satisfies PagePlan;
+            }),
           ).pipe(
             Effect.map((plan) => ({ ok: true as const, plan })),
             Effect.catchIf(isAbsentError, () =>
@@ -611,9 +608,7 @@ export class HookTransport extends Context.Service<
 
         const watches =
           event === "Stop" && (yield* harnesses.watchesBetweenTurns(harness));
-        const nowMs = yield* Clock.currentTimeMillis;
         const [plans, unreadable] = yield* readPlans(sessionId, {
-          deadline: Duration.millis(Math.max(0, deadlineMs - nowMs)),
           lists: event === "UserPromptSubmit",
         });
 

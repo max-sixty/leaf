@@ -34,6 +34,7 @@ import { writeRefusal } from "../records/admission";
 import {
   type EventRecord,
   type FoldedMessage,
+  type PageLog,
   requiresAgentAttention,
   unacknowledged,
 } from "../records/events";
@@ -967,7 +968,7 @@ type DeliveryWriteError =
 export interface DeliveryService {
   readonly batchData: (
     pageDir: string,
-    txn: PageTransactionHandle,
+    log: PageLog,
     batch: ReadonlyArray<EventRecord>,
     options?: {
       readonly reading?: PageWorkReading | undefined;
@@ -1031,7 +1032,7 @@ export interface DeliveryService {
     RecordCorruptError | PlatformError.PlatformError
   >;
   readonly deliverable: (
-    txn: PageTransactionHandle,
+    log: PageLog,
     options?: {
       readonly reading?: PageWorkReading | undefined;
       readonly received?: boolean | undefined;
@@ -1166,10 +1167,10 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       const withFsPath = withFsPathLock;
 
       const batchData: DeliveryService["batchData"] = Effect.fn("Delivery.batchData")(
-        function* (pageDir, txn, batch, options) {
+        function* (pageDir, log, batch, options) {
           const canonical = yield* withFsPath(canonicalPath(pageDir));
           const reading =
-            options?.reading ?? (yield* presence.readWork(canonical, txn.events));
+            options?.reading ?? (yield* presence.readWork(canonical, log.events));
           const work = reading.work;
           const durable = work.durable;
           const registry = reading.registry;
@@ -1299,7 +1300,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                 ));
 
           const digests = buildBatchThreads(
-            txn.events,
+            log.events,
             captured,
             durable.threads,
             durable.thread,
@@ -1646,13 +1647,13 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
       const deliverable: DeliveryService["deliverable"] = Effect.fn(
         "Delivery.deliverable",
-      )(function* (txn, options) {
+      )(function* (log, options) {
         const received = options?.received ?? true;
-        const cursor = txn.cursor;
-        let pending = unacknowledged(txn.events, cursor);
+        const cursor = log.cursor;
+        let pending = unacknowledged(log.events, cursor);
         const held =
           pending.length > 0
-            ? yield* awaitingAck(txn.pageDir, txn.events, cursor)
+            ? yield* awaitingAck(log.pageDir, log.events, cursor)
             : new Set<string>();
         if (held.size > 0) {
           pending = pending.filter((e) => !held.has(e.id));
@@ -1661,7 +1662,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         let reading = options?.reading;
         let owed: Array<EventRecord> = [];
         if (received) {
-          reading = reading ?? (yield* presence.readWork(txn.pageDir, txn.events));
+          reading = reading ?? (yield* presence.readWork(log.pageDir, log.events));
           const passed = new Set<string>();
           for (const item of reading.work.answers) {
             if (item.seq <= cursor && item.answer.ref === undefined) {
@@ -1669,22 +1670,22 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             }
           }
           if (passed.size > 0) {
-            owed = txn.events.filter((e) => passed.has(e.id));
+            owed = log.events.filter((e) => passed.has(e.id));
           }
         }
 
         if (pending.length === 0 && owed.length === 0) return [];
-        const refusal = yield* withFsPath(writeRefusal(txn.pageDir)).pipe(
+        const refusal = yield* withFsPath(writeRefusal(log.pageDir)).pipe(
           Effect.catchTag("RefusedError", () => Effect.succeed(null)),
         );
         if (refusal !== null) return [];
 
         let told = cursor;
-        for (const e of txn.events) {
+        for (const e of log.events) {
           if (held.has(e.id) && e.seq > told) told = e.seq;
         }
         const along =
-          reading !== undefined ? goesAlong(txn.events, reading.work, told) : [];
+          reading !== undefined ? goesAlong(log.events, reading.work, told) : [];
         const merged = new Map<string, EventRecord>();
         for (const ev of [...along, ...owed, ...pending]) {
           merged.set(ev.id, ev);

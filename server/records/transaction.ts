@@ -30,7 +30,13 @@ import {
   voiced,
   writeRefusal,
 } from "./admission";
-import { type EventRecord, acknowledged, loggedIds, readLockedEvents } from "./events";
+import {
+  type EventRecord,
+  type PageLog,
+  acknowledged,
+  loggedIds,
+  readLockedEvents,
+} from "./events";
 import { type EventRefusedError, eventRefused } from "./findings";
 
 export class DuplicateEventIdError extends Schema.TaggedError<
@@ -57,10 +63,7 @@ interface AppendAdmittedOptions {
   readonly voice?: AgentVoice;
 }
 
-export interface PageTransactionHandle {
-  readonly pageDir: string;
-  readonly events: ReadonlyArray<EventRecord>;
-  readonly cursor: number;
+export interface PageTransactionHandle extends PageLog {
   /** Write already-admitted records atomically under the held log lock. */
   readonly appendRecords: (
     records: ReadonlyArray<EventRecord>,

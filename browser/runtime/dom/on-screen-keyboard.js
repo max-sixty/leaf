@@ -31,7 +31,11 @@ import {
   visualViewport,
 } from "./geometry.js";
 
-const typingAtom = Atom.make((get) => typesText(focused(get)));
+// A page in a frame says nothing of what it has focused, so a frame counts as typing.
+const typingAtom = Atom.make((get) => {
+  const at = focused(get);
+  return typesText(at) || at instanceof HTMLIFrameElement;
+});
 
 export function watchOnScreenKeyboard() {
   const { registry } = documentRuntime;

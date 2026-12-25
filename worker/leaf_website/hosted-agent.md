@@ -101,7 +101,7 @@ paragraph like this in `index.html`:
 - for an answer in their own words, right after the `lf-options`.
 
 ```html
-<p id="demo-choice">
+<p class="demo-choice">
   You chose …. In your own project, the agent would now …. This is a demo, so nothing
   else changes here.
   <a href="https://leaf.page/#install">Get Leaf for your own agent</a>.
@@ -110,10 +110,11 @@ paragraph like this in `index.html`:
 
 Fill in what they chose, in a few words that name it and neither describe nor count what
 is in it, and what the agent would do next because of it, going by what this page says.
-Keep the rest word for word, and change nothing else on the page. When they choose again,
-put the new paragraph in the old one's place or, for another option, take the old one out.
-The visitor sees these words only on the page, never in `final`, so end each event's task
-only once the paragraph is there:
+Keep the rest word for word, and change nothing else on the page. When they send the same
+form or answer the same question again, put the new paragraph in place of its old one or,
+for another option, take the old one out. Leave the paragraph of any other form or
+question as it is. The visitor sees these words only on the page, never in `final`, so end
+each event's task only once the paragraph is there:
 
 ```sh
 grep -q 'You chose' index.html && leaf task status . <the event's id> done

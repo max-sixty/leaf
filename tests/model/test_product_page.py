@@ -245,7 +245,9 @@ def shown_log(records: list[dict]) -> str:
             return line
         members = [field(k, v, indent + 2) for k, v in value.items()]
         return (
-            f"{json.dumps(key, ensure_ascii=False)}: {{" + (",\n" + " " * (indent + 3)).join(members) + "}"
+            f"{json.dumps(key, ensure_ascii=False)}: {{"
+            + (",\n" + " " * (indent + 3)).join(members)
+            + "}"
         )
 
     shown = []

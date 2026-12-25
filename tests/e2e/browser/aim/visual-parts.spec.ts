@@ -29,6 +29,7 @@ import {
   openCompactComment,
   openSource,
   renderAim,
+  SELECT_HINT,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -331,6 +332,56 @@ test("a visual part replays its comment and takes a new one from a click", async
   await expect(page.locator("#html")).toHaveAttribute(PROJECTED, "");
 });
 
+test("a press on a mark over a picture takes the part under the mark", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "calls",
+      `<p id="above" style="margin: 0">${"Six hours of a town's calls. ".repeat(12)}</p><svg id="map" viewBox="0 0 300 200" style="display: block;
+width: 100%; margin: 0"><g id="call" aria-label="The call at the station"><rect width="300"
+height="200" fill="#ddd"></rect></g></svg><p id="below" style="margin: 0">${"Each dot is a call. ".repeat(12)}</p>`,
+    ),
+    {
+      events: [
+        {
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "Which town is this?",
+          anchor: { element: "map" },
+        },
+      ],
+    },
+  );
+  await openPage(page, served.url);
+  const mark = page.locator('[data-lf-margin-for="map"] .lf-margin-marker');
+  const pressMark = async () => {
+    await page.keyboard.press("s");
+    await expect(page.locator(SELECT_HINT).first()).toBeVisible();
+    await mark.click();
+    await openCompactComment(page, "This one waited an hour.");
+    await sending(page, "the comment", () =>
+      page.keyboard.press("ControlOrMeta+Enter"),
+    );
+    return (await lastComment(served)).anchor;
+  };
+  const covers = async () => {
+    const [on, map] = [await boxOf(mark), await boxOf(page.locator("#map"))];
+    return on.y >= map.y && on.x + on.width <= map.x + map.width;
+  };
+  // On a narrow window the mark covers the part.
+  await resized(page, 390, 780);
+  await expect.poll(covers).toBe(true);
+  expect(await pressMark()).toEqual({ element: "call" });
+  // In the margin it covers nothing, and stands for the picture.
+  await page.keyboard.press("Escape");
+  await resized(page, 1400, 900);
+  await expect.poll(covers).toBe(false);
+  expect(await pressMark()).toEqual({ element: "map" });
+});
+
 test("a visual surface narrows paint without narrowing interaction", async ({
   page,
   serve,
@@ -393,6 +444,20 @@ test("a visual's HTML surface uses one box for aim and mark", async ({
   });
 });
 
+const SHADOW_VISUAL = widgetFiles(
+  "lf-test-shadow-visual",
+  {
+    description:
+      "A clipped shadow-root visual used to exercise Leaf's package contract.",
+    attributes: { required: ["id"] },
+    content: "empty",
+    shadow: true,
+    visual: { prefixes: ["wid"] },
+    example: '<lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>',
+  },
+  "shadow-visual.js",
+);
+
 test("a shadow visual's surface is clipped by its host", async ({ page, serve }) => {
   const served = await serve(
     leafPage(
@@ -401,19 +466,7 @@ test("a shadow visual's surface is clipped by its host", async ({ page, serve })
 <lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>`,
     ),
     {
-      files: widgetFiles(
-        "lf-test-shadow-visual",
-        {
-          description:
-            "A clipped shadow-root visual used to exercise Leaf's package contract.",
-          attributes: { required: ["id"] },
-          content: "empty",
-          shadow: true,
-          visual: { prefixes: ["wid"] },
-          example: '<lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>',
-        },
-        "shadow-visual.js",
-      ),
+      files: SHADOW_VISUAL,
       events: [partComment("shadow-visual", "wide")],
     },
   );
@@ -433,6 +486,46 @@ test("a shadow visual's surface is clipped by its host", async ({ page, serve })
     },
     { x: 20, y: 20 },
   );
+});
+
+test("a press on a mark over a shadow visual takes the part under the mark", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "shadow visual under a mark",
+      `<style>#shadow-visual { zoom: 3.42 }</style>
+<p style="margin: 0">${"Six hours of a town's calls. ".repeat(12)}</p>
+<lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>
+<p style="margin: 0">${"Each dot is a call. ".repeat(12)}</p>`,
+    ),
+    {
+      files: SHADOW_VISUAL,
+      events: [
+        {
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "What does this show?",
+          anchor: { element: "shadow-visual" },
+        },
+      ],
+    },
+  );
+  await openPage(page, served.url);
+  await resized(page, 390, 780);
+  // The part reaches the corner the mark stands in.
+  await page.locator("#wide-surface").evaluate((part) => part.setAttribute("y", "0"));
+  await page.keyboard.press("s");
+  await expect(page.locator(SELECT_HINT).first()).toBeVisible();
+  await page.locator(".lf-margin-marker").click();
+  await openCompactComment(page, "This runs past the edge.");
+  await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
+  expect((await lastComment(served)).anchor).toEqual({
+    element: "shadow-visual",
+    part: "wide",
+  });
 });
 
 const partDiagram = (graph: string) =>

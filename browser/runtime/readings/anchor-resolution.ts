@@ -254,6 +254,12 @@ export const addressedElement = (source: Element, key: string): Element | null =
   ) ??
   projectedDatum(source, key);
 
+// The element a widget draws for the member an action names (`unit`): what the member's
+// key addresses, or the member's own element by its id, else the whole widget.
+export const memberElement = (source: Element, unit: string | undefined): Element =>
+  (unit ? (addressedElement(source, unit) ?? elementById(unit, source)) : null) ??
+  source;
+
 // Where focus goes for what a key addresses under a widget: a visual part's destination
 // (`visualPartFocus`), which a chart settles on its point only as focus is placed, else
 // the element the key addresses. Naming it changes nothing.
@@ -1032,7 +1038,7 @@ export function aimTargetAt(
 }
 
 const partTarget = (
-  visual: NonNullable<ReturnType<typeof visualAt>>,
+  visual: NonNullable<ReturnType<typeof visualOwner>>,
   part: VisualPart,
 ): AimTarget => ({
   anchor: { element: visual.id, part: part.id },
@@ -1040,6 +1046,15 @@ const partTarget = (
   label: aimLabel(visual.seat, part.label),
   surface: part.surface ?? null,
 });
+
+// The target a widget names by the key of something it drew: a part of its picture,
+// else its one row for a datum (`addressedElement`).
+export function keyedTarget(widget: Element, key: string): AimTarget | null {
+  const part = visualPart(widget, key);
+  return part
+    ? partTarget({ element: widget, seat: widget, id: widget.id }, part)
+    : datumAimTarget(projectedDatum(widget, key));
+}
 
 // The target focus on `node` names: the part a visual holding focus stands on, as a
 // chart on the point its keys reached (`focusedVisualPart`), else the target a press

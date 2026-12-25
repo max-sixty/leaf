@@ -62,7 +62,6 @@ from in_page import (
     question_counts,
     reader,
     rest,
-    scrolling,
     tab_drafts,
     thread_reading,
     version_picker,
@@ -126,7 +125,6 @@ from leaf_dev.browser import (
 )
 from leaf_dev.example_data import WORKED_EXAMPLES, authored_sources, named_source
 from leaf_dev.in_page import (
-    InPage,
     layout_passes,
     panel_seat,
     served_route,
@@ -836,22 +834,6 @@ def sending(page, what, *, until=round_trip):
     yield
     _until(page, lambda traffic: traffic.sends > sends, f"sent {what}")
     until(page)
-
-
-def back_gesture(page):
-    """Make the close request Android's back gesture makes, on a page opened with
-    `in_page/browser_back.js`. An Escape keydown nothing cancels is the same request, and
-    that script keeps the page's listeners from hearing it. The page makes its watcher in
-    the repaint frame after what it closes opens, which a finger can't beat but a driver
-    can, so the gesture waits out two frames first."""
-    page.evaluate(
-        """() => new Promise((resolve) => requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            window.lfBrowserBack.gesture = true;
-            resolve();
-          })))"""
-    )
-    page.keyboard.press("Escape")
 
 
 # The same arrangement for a test that holds the wire open with `page.route`, and the one
@@ -3474,25 +3456,6 @@ WORDS_RANGE = """(root, words, last = false) => {
   }
   return range;
 }"""
-# The boxes of the words' lines, as a Range over one text node reads them: each text
-# node's own fragments, without the boxes of the elements the words run through.
-WORDS_RECTS = (
-    """(root, words, last = false) => {
-  const range = ("""
-    + WORDS_RANGE
-    + """)(root, words, last);
-  const rects = [];
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-    if (!range.intersectsNode(node)) continue;
-    const part = document.createRange();
-    part.setStart(node, node === range.startContainer ? range.startOffset : 0);
-    part.setEnd(node, node === range.endContainer ? range.endOffset : node.length);
-    rects.push(...[...part.getClientRects()].filter((box) => box.width));
-  }
-  return rects;
-}"""
-)
 
 # Each field's closed shadow root, so a test can read inside it.
 EDITOR_ROOTS = """
@@ -3662,20 +3625,6 @@ def preview_parts(target, route="pointer"):
 def preview_text(target):
     """The words `target`'s tooltip shows a resting pointer, run together."""
     return "".join(preview_parts(target))
-
-
-def wheel_to(page, selector, top):
-    """Wheel the page, as a person scrolls to read, until `selector` stands about `top`
-    pixels down the window. A script's `scrollTo` is nobody's scroll to Leaf."""
-    node = page.locator(selector)
-    page.mouse.wheel(
-        0, node.evaluate("(node, top) => node.getBoundingClientRect().top - top", top)
-    )
-    page.wait_for_function(
-        """([node, top]) => Math.abs(node.getBoundingClientRect().top - top) < 2""",
-        arg=[node.element_handle(), top],
-    )
-    scroll_settled(page)
 
 
 def resized(page, width, height):
@@ -4033,42 +3982,6 @@ def scroll_writes(page, steps, scroller="document.scrollingElement"):
     return page.evaluate(
         "() => { const w = window.lfWrites; window.lfWrites = null; return w; }"
     )
-
-
-# How many frames a gesture takes, whatever the host's frame rate.
-GESTURE_FRAMES = 24
-
-
-def gesture_writes(
-    page, by, scroller: Locator | None = None, gesture: InPage | None = None
-):
-    """Scroll `scroller`, the page's own scroller unless named, by `by` in one gesture
-    of `GESTURE_FRAMES` frames, each moving it an equal share (`scrolling.scrollGesture`),
-    and return each DOM write it caused, numbered by the frame it came in, with what its
-    settle wrote under its last, and how many frames it took. The pointer is moved off
-    the page's controls first, so the scroll brings nothing new under it.
-
-    With `gesture`, a test module's export that calls `scrollGesture` with a sample of
-    its own and takes the same arguments, it also returns that sample's reading beside
-    how far the scroller had gone, on each frame. Both are read once the frame has
-    rendered: a box anchored to scrolled content takes the frame's scroll at the frame's
-    anchor recalculation, after its frame callbacks, so read in one it stands where the
-    frame before drew it."""
-    box = scroller or page.locator(":root")
-    page.mouse.move(2, 300)
-    rendered(page)
-    start = box.evaluate("box => box.scrollTop")
-    samples = (gesture or scrolling.scroll_gesture)(box, by, GESTURE_FRAMES)
-    rendered(page)
-    assert box.evaluate("box => box.scrollTop") == pytest.approx(start + by, abs=1), (
-        "the scroll did not go where the gesture leads"
-    )
-    writes = page.evaluate(
-        "() => { const w = window.lfWrites; window.lfWrites = null; return w; }"
-    )
-    if gesture:
-        return writes, GESTURE_FRAMES, samples
-    return writes, GESTURE_FRAMES
 
 
 def scroll_followers(writes, frames=None):

@@ -17,9 +17,8 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { canPlaceFocus } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
-import { focusDestination, onCurrentLocation } from "../dom/focus.js";
+import { onCurrentLocation } from "../dom/focus.js";
 import { exceptionRecord } from "../lib/exception.js";
 import { pagePresented, pageUpgraded } from "../base/page-paint.js";
 import { hearFrameNotice } from "../base/frame-visibility.js";
@@ -276,40 +275,13 @@ export const HostedSample = Html.component({
 if (inSample) {
   let upgraded = false;
   let arriving = false;
-  // A parent cannot inspect focus in this opaque document. Report whether it holds a
-  // control to return the user to: the last one they were on, while it stays in the
-  // document. A parent control borrowing focus leaves this document on its body, which
-  // is no leaving of that control: reported as one, the parent's next press would read
-  // a stale `false` until the return's report crossed the port, and keep focus. The
-  // user's own click here that leaves them on nothing, as one on the page's blank area
-  // does, is a leaving: the parent's hold moves focus into this frame before it asks
-  // for the control back, so only a click tells the two apart. The click is read a
-  // task later, once the readers have heard where it left the user: a leaving for
-  // nowhere reaches them a task after the blur (dom/focus.js, `readDeparture`), and a
-  // tap, or a click whose release beats that task, blurs in the click's own task.
-  let currentLocation: Element | null = null;
-  let onNothing = true;
-  const report = () =>
+  // A parent cannot inspect focus in this opaque document, so report whether the user is
+  // on one of its controls.
+  onCurrentLocation((node) =>
     sendToHost({
       type: "current-location",
-      detail: { focused: Boolean(currentLocation?.isConnected) },
-    });
-  onCurrentLocation((node) => {
-    onNothing = !node || node === document.body;
-    if (!onNothing) currentLocation = node;
-    report();
-  });
-  window.addEventListener(
-    "click",
-    (event) => {
-      if (!event.isTrusted) return;
-      setTimeout(() => {
-        if (!onNothing || !currentLocation) return;
-        currentLocation = null;
-        report();
-      });
-    },
-    { passive: true },
+      detail: { focused: Boolean(node) && node !== document.body },
+    }),
   );
   // The reader's own input here goes to the containing page by its event type, for its
   // focus (dom/focus.js, `inputInFrame`) and for whether the frame is theirs to move
@@ -324,11 +296,6 @@ if (inSample) {
   window.addEventListener("click", (event) => event.isTrusted && input(event), {
     capture: true,
     passive: true,
-  });
-  registerSampleCommand("restore-current-location", () => {
-    if (!currentLocation?.isConnected || !canPlaceFocus()) return false;
-    focusDestination(currentLocation, "return");
-    return document.hasFocus();
   });
   // The containing page's check asks for all near work (readings/presentation.js,
   // `startNearWork`); this document starts its own and answers at once, and the check

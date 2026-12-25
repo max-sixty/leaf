@@ -31,7 +31,8 @@ is an export of its module.
 | where the margin's card stands and where focus lands after a reading                                           | `annotations/annotation-overlay/margin-place.js`                                                                                                                                                                                                                                |
 | whether the open thread stays open, closes or steps on once the margin lets it go                              | `records/thread/destination.js` (`leaveMargin`)                                                                                                                                                                                                                                 |
 | what a scroller shows, what a surface covers, what sticky headers cover, how much of the window the page shows | `dom/geometry.js` (`visibleBand`, `declareCover`, `declareRestClip`, `shownWindow`, `seenRect`, `growthIsSeen`)                                                                                                                                                                 |
-| live page search state                                                                                         | `annotations/composing/select-mode.js` (`PageSearch`, its reading of its own search state, in the shape `state/page-search.js` gives)                                                                                                                                           |
+| live page search state                                                                                         | `annotations/composing/page-search.js` (`PageFinder` writes it; widgets read `PageSearch`, in the shape `state/page-search.js` gives)                                                                                                                                           |
+| which page modes stand, how each gives way, and where a way out hands the user back                            | `dom/page-modes.js` `PageModes`, `pageModeStands`, `pageModeHandBack`                                                                                                                                                                                                           |
 
 ## One answer for each question
 
@@ -44,9 +45,9 @@ where a package answers with the browser's own call instead.
 
 | Question                                                                                                   | Owner                                                                                  |
 | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| What is focused, inside open shadow trees or through a held label press                                    | `dom/focus.js` `focused`, `focused(tree)` (_lint_)                                     |
+| What is focused, inside open shadow trees or while a press is under way                                    | `dom/focus.js` `focused`, `focused(tree)` (_lint_)                                     |
 | Whether a field of a `type` and `autocomplete` holds a secret, such as a password or a card number         | `lib/secret-field.js` `holdsSecret`                                                    |
-| Whether keyboard input currently reaches this document (focused, and not inside a child frame)             | `dom/focus-targets.js` `documentHoldsKeys`, `onDocumentKeyboardFocus`                  |
+| Whether keyboard input currently reaches this document (focused, and not inside a child frame)             | `dom/focus.js` `documentHoldsKeys`, `documentHoldsKeysAtom`                            |
 | Whether a person has the page on screen, and whether they are reading it                                   | `transport/person-reading.js` `personSeesPage`, `personIsReading`                      |
 | Whether a visible `<lf-leaf-icon>` seats the floating panel                                                | `panel/leaf-icon.js` `PanelSeat`, `panelAnchoredAtom`, `drawnPanelLeaf`                |
 | Whether the user is inside a scope, across shadow trees and slots                                          | `dom/focus.js` `currentLocationIn` (_lint_)                                            |
@@ -58,8 +59,7 @@ where a package answers with the browser's own call instead.
 | Which of a view holder's drawn children are its members (in `Source`, each child's `view`)                 | `records/views.js` `viewMembers`                                                       |
 | Where the user's caret stands, and its element, through open shadow trees                                  | `dom/native-selection.js` `userCaret`                                                  |
 | The user's selection where the page draws it, anchor first, to hold across a change or hand back           | `dom/native-selection.js` `drawnEnds`                                                  |
-| The page place focus or the caret identifies, or none                                                      | `records/current-target.js` `currentLocationOrigin`                                    |
-| Where a page walk starts, whether the user is on a stop or at it, and how each walk steps                  | `records/current-target.js` `walkOrigin`, `stepFrom`, `stepWalk`                       |
+| Where a page walk starts, whether the user is on a stop or at it, and how each walk steps                  | `records/walks.js` `walkOrigin`, `stepFrom`, `Walks`                                   |
 | The question the user is in, answered or not, and the question a thread's view asks them                   | `records/current-target.js` `questionIn`, `questionAsked`                              |
 | Which of two nodes the reader reaches first, across shadow trees, alone or in a sort                       | `lib/shadow-tree.js` `renderedOrder`, `renderedOrdering`, `byRenderedOrder`            |
 | What stands for a node in one tree: the node, or the host of the shadow tree holding it                    | `lib/shadow-tree.js` `hostIn`                                                          |
@@ -114,7 +114,7 @@ where a package answers with the browser's own call instead.
 | Whether a box is stuck, and the band sticky headers cover                                                  | `dom/geometry.js` `stuckBox`, `visibleBand`                                            |
 | How far a scroll of a box carries a node, which a sticky box around it rides only to its line              | `dom/geometry.js` `carried`                                                            |
 | Whether a box is a scroll container                                                                        | `dom/geometry.js` `scrollContainer`                                                    |
-| Whether the user can scroll a box, and which overflow lets them                                            | `lib/scroll-range.js` `userScrolls`, `userScrollport`                                  |
+| Whether the user can scroll a box, and which overflow lets them                                            | `lib/scroll-range.js` `userScrolls`, `userScrollsDown`, `userScrollport`               |
 | The innermost box scrolling a node vertically, past out-of-flow escapes                                    | `dom/geometry.js` `verticalScroller`                                                   |
 | The box an input scrolls, along the chain native scrolling follows                                         | `readings/scroll-containers.js` `inputScroller`, `scrollChainOf`                       |
 | Which axes a box clips                                                                                     | `lib/rect.js` `clippingAxes`                                                           |

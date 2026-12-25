@@ -442,13 +442,14 @@ test.describe("margin card placement", () => {
 
   test("work on a pick under an open card leaves the card where it stands", async ({
     isolatedSession,
+    leafHost,
     page,
     serve,
   }) => {
     const served = await serve(PICK_UNDER_A_CARD, {
       events: [{ ...LONG_THREAD_ROOT, anchor: { element: "row" } }],
     });
-    await claimPage(served.pageDir, isolatedSession.env);
+    await claimPage(served.pageDir, isolatedSession.env, leafHost);
     await openPage(page, served.url);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await resized(page, 1400, 900);
@@ -479,13 +480,14 @@ test.describe("margin card placement", () => {
 
   test("a row arriving takes the room below the markers already seated", async ({
     isolatedSession,
+    leafHost,
     page,
     serve,
   }) => {
     const served = await serve(PICK_UNDER_A_CARD, {
       events: [{ ...LONG_THREAD_ROOT, anchor: { element: "row" } }],
     });
-    await claimPage(served.pageDir, isolatedSession.env);
+    await claimPage(served.pageDir, isolatedSession.env, leafHost);
     await openPage(page, served.url);
     await resized(page, 1400, 900);
     await rendered(page);
@@ -739,7 +741,7 @@ test.describe("margin card placement", () => {
   test(
     "Show on page lands a passage far below where a walk lands it",
     { tag: "@firefox" },
-    async ({ page, serve }) => {
+    async ({ browserName, page, serve }) => {
       const served = await serve(
         LEAVING_PANEL_PAGE.replace("height: 200px", "height: 1400px"),
         {
@@ -769,8 +771,23 @@ test.describe("margin card placement", () => {
       await card.getByRole("button", { name: "Open in panel" }).click();
       await expect(page.locator(PANEL_THREAD)).toBeVisible();
       await page.mouse.move(60, 300);
+      // Chromium's wheel animation keeps draining past scrollY === 0 until scrollend;
+      // Firefox's synthetic wheel settles at scrollY === 0 without firing scrollend.
+      if (browserName === "chromium") {
+        await page.evaluate(() => {
+          (window as Window & { __lfWheelEnd?: Promise<void> }).__lfWheelEnd =
+            new Promise((resolve) =>
+              document.addEventListener("scrollend", () => resolve(), { once: true }),
+            );
+        });
+      }
       await page.mouse.wheel(0, -3000);
       await page.waitForFunction(() => scrollY === 0);
+      if (browserName === "chromium") {
+        await page.evaluate(
+          () => (window as Window & { __lfWheelEnd?: Promise<void> }).__lfWheelEnd,
+        );
+      }
       await showOnPage(page);
       await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
       const shown = await landed();
@@ -1490,7 +1507,7 @@ test.describe("margin card placement", () => {
           '<label><input type="radio" name="look" value="tracks"> Tracks</label></fieldset>' +
           "<button>Use these settings</button></form>" +
           '<div style="height: 600px"><p>Stage preview.</p></div>' +
-          '<lf-playground-output>Use <output for="look"></output>.</lf-playground-output>' +
+          '<output name="summary">Use <output for="look"></output>.</output>' +
           "</lf-playground></lf-group>",
         { head: "<style>#bar-pg > form { max-block-size: 160px; }</style>" },
       ),

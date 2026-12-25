@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import pytest
 import tinycss2
-from in_page import aims, render_check, thread_reading, widget_preparation
+from in_page import aims, keyboard, render_check, thread_reading, widget_preparation
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
     COMMAND_HUB_PACKAGE,
@@ -133,7 +133,7 @@ BOUNDED_WORKSPACE_PAGE = leaf_page(
 
 def test_preview_controls_report_layout_shift_across_states(browser, serve):
     """Advice names each `<form method="dialog">`, authored `button[aria-pressed]` bar,
-    or tuning-host control bar (its form, `<lf-playground-preset>`, split radio cards,
+    or tuning-host control bar (its form, a preset, split radio cards,
     or stage toggles inside a tuning host) whose controls shift its bar, resize the
     pressed control in either direction, move sibling candidate radios, or move sibling
     controls or stage blocks inside a tuning host (including replaced `[id]` rows, blocks
@@ -282,18 +282,14 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         <div id="pg-summary" style="block-size: 30px">Summary</div>
         <div id="pg-row-1" style="block-size: 32px">Row 1</div>
       </div>
-      <lf-playground-output>Apply <output for="policy"></output>.</lf-playground-output>
+      <output name="summary">Apply <output for="policy"></output>.</output>
     </lf-playground>
   </lf-group>
   <lf-group id="preset-pg-group" label="Pick a preset">
     <lf-playground id="preset-pg" controls="top">
       <form id="preset-aside">
-      <lf-playground-preset id="preset-base" label="Base">
-        <lf-playground-setting for="scale" value="1"></lf-playground-setting>
-      </lf-playground-preset>
-      <lf-playground-preset id="preset-tall" label="Tall">
-        <lf-playground-setting for="scale" value="3"></lf-playground-setting>
-      </lf-playground-preset>
+      <button id="preset-base" commandfor="preset-pg" command="--set" value="scale=1">Base</button>
+      <button id="preset-tall" commandfor="preset-pg" command="--set" value="scale=3">Tall</button>
 
         <label>Scale <input type="range" name="scale" min="1" max="3" value="1"></label>
       <button>Use preset</button></form>
@@ -301,7 +297,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         <div id="preset-summary" style="block-size: 20px">Base summary</div>
         <div id="preset-stage-row" style="block-size: 32px">Compared row</div>
       </div>
-      <lf-playground-output>Use scale <output for="scale"></output>.</lf-playground-output>
+      <output name="summary">Use scale <output for="scale"></output>.</output>
     </lf-playground>
   </lf-group>
   <lf-group id="steady-pg-group" label="Pick a steady mode">
@@ -317,7 +313,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         <div id="steady-box" style="min-block-size: 80px">Steady summary</div>
         <div id="steady-row" style="block-size: 32px">Steady row</div>
       </div>
-      <lf-playground-output>Apply <output for="mode"></output>.</lf-playground-output>
+      <output name="summary">Apply <output for="mode"></output>.</output>
     </lf-playground>
   </lf-group>
 </section>
@@ -573,7 +569,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         "<div id=unwrapped-play-bar>",
         "<form id=nested-scroll-form>",
         "<fieldset> in <form id=shifting-aside>",
-        "<lf-playground-preset id=preset-tall>",
+        "<form id=preset-aside>",
         "<fieldset id=wrapped-fs>",
         "<lf-playground id=rebuild-pg>",
         "<lf-playground id=split-cards-pg>",
@@ -591,7 +587,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     assert pg_shift.values["in_bar"] is False
     assert "culprit" not in pg_shift.values
 
-    preset_shift = by_form["<lf-playground-preset id=preset-tall>"]
+    preset_shift = by_form["<form id=preset-aside>"]
     assert preset_shift.severity == "advice"
     assert preset_shift.values["moved"] == "<div id=preset-stage-row>"
     assert preset_shift.values["px"] == 55
@@ -2138,8 +2134,8 @@ def test_reader_state_observes_behavior_without_freezing_the_dom(browser, serve)
     assert draft_reading() == before
 
 
-# Each surface a page-level key opens, by the keys that open it from the page, and the
-# control that shows the page has one to open: a page with no thread has no card. Escape
+# Each surface a page-level key opens, by the keys that open it from the page, and whether
+# the page has one for them to open: a page with no thread has no card. Escape
 # unwinds any of them to the page (dom/keyboard/AGENTS.md); the ones Go-to opens take the
 # most presses. A new surface joins by its keys.
 #
@@ -2150,15 +2146,19 @@ def has_open_thread(page):
     return bool(thread_reading.open_thread_count(page))
 
 
-def leaves_s_to_leaf(page):
-    """Whether S is Leaf's on the page: Fleet takes the focus whenever nothing else has
-    it, and there S is its Sweep."""
-    return not page.locator("lf-fleet").count()
+def left_to_leaf(key, command):
+    """Whether the page leaves `key` to Leaf's `command`. A widget that takes the focus
+    whenever nothing else has it may bind the key itself: S is Fleet's Sweep, and L puts
+    off a paper in the screening example."""
+    return lambda page: (
+        page.evaluate("document.activeElement === document.body")
+        or key in keyboard.available_commands(page).get(command, [])
+    )
 
 
 SURFACES = {
     "anchored comment box": (["c"], None),
-    "select mode": (["s"], leaves_s_to_leaf),
+    "select mode": (["s"], left_to_leaf("s", "select.mode.open")),
     "page search": (["/"], None),
     "go-to": (["g"], None),
     "thread card": (["t"], has_open_thread),
@@ -2166,8 +2166,8 @@ SURFACES = {
     "questions view": (["g", "Shift+q"], None),
     "page map": (["g", "Shift+p"], None),
     "versions menu": (["g", "Shift+v"], None),
-    "draw mode": (["w"], None),
-    "design mode": (["l"], None),
+    "draw mode": (["w"], left_to_leaf("w", "draw.mode.enter")),
+    "design mode": (["l"], left_to_leaf("l", "design.mode.enter")),
     "command reference": (["?"], None),
 }
 # A surface whose keys change the page even where it fails to open, as `t` announces
@@ -2200,12 +2200,6 @@ def surface_findings(page, *, leaks=False):
     Nothing happens between one trip's close and the next trip's keys, so the reading
     a trip closes on is the next trip's starting point; only a surface's first trip
     reads whether it opened."""
-    # Whether the page offers each surface, read before the round trips start.
-    offered = {
-        surface: not door
-        or (door(page) if callable(door) else page.locator(door).first.is_visible())
-        for surface, (_, door) in SURFACES.items()
-    }
     left_alone(page)
 
     def press(keys):
@@ -2218,6 +2212,17 @@ def surface_findings(page, *, leaks=False):
             page.keyboard.press("Escape")
             rendered(page)
         return reader_state(page)
+
+    def round_to(home, keys):
+        # A page that shows a thread's subject only once asked has the panel draw the
+        # thread at one press and the page at the next, so a round is twice the threads.
+        for _ in range(2 * thread_reading.open_thread_count(page) + 1 if home else 1):
+            press(keys)
+            opened = render_check.focused_thread(page)
+            state = unwind()
+            if home is None or opened == home:
+                return state
+        raise AssertionError(f"{'+'.join(keys)} never came back to thread {home}")
 
     def settled_state(reading):
         # The live region retains the last spoken command. A panel can mark a
@@ -2235,19 +2240,29 @@ def surface_findings(page, *, leaks=False):
 
     findings = []
     left = reader_state(page)
-    for surface, (keys, _) in SURFACES.items():
-        if not offered[surface]:
+    for surface, (keys, door) in SURFACES.items():
+        # Whether the page offers the surface where the user now is, since a widget that
+        # holds the focus may have taken the key.
+        if door and not door(page):
             continue
         press(keys)
         opened = reader_state(page) != left and SHOWN.get(surface, lambda _: True)(page)
+        home = render_check.focused_thread(page)
         first = settled_state(left := unwind())
         if not opened:
             findings.append(f"{'+'.join(keys)} opened no {surface}")
             continue
         trips = [live_counts(page)] if leaks else []
-        for _ in range(LEAK_TRIPS if leaks else 1):
+        if home:
+            # `t` goes on to the next thread at each press, and a page may show each in a
+            # view of its own, so each trip goes round to one thread. The first press may
+            # have built the view the thread then stands in, so the second names it.
             press(keys)
-            left = unwind()
+            home = render_check.focused_thread(page)
+            unwind()
+            first = settled_state(left := round_to(home, keys))
+        for _ in range(LEAK_TRIPS if leaks else 1):
+            left = round_to(home, keys)
             if leaks:
                 trips.append(live_counts(page))
             if changes := state_changes(first, settled_state(left)):

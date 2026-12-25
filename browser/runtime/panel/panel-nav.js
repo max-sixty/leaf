@@ -19,8 +19,11 @@ import {
   pressLed,
 } from "../dom/focus.js";
 import { letGo, openLayer } from "../dom/focus-layers.js";
-import { leavePageModes } from "../dom/page-modes.js";
+import { getService } from "../base/document-context.js";
+import { PageModes } from "../dom/page-modes.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
+import { earlierEntries,                  } from "../records/history.js";
+import { urlThreadId } from "../records/thread/address.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 
@@ -203,10 +206,11 @@ export function openPanel(
     else putPanelAway();
     return Promise.resolve(false);
   }
-  if (!viewOf(route).launcher) leavePageModes();
-  const place = before && listPlace();
+  if (!viewOf(route).launcher) getService(PageModes).leaveAll();
+  const at = before && listPlace();
   const { next } = pushRoute(route, { replace, ...(entry ? { entry } : {}) });
-  if (place && next.trail.at(-2) === before) keepPlace(before, place);
+  if (at && next.trail.at(-2) === before) keepPlace(before, at);
+  else place.set(null);
   raisePanel();
   return transition(before);
 }
@@ -215,8 +219,10 @@ export function openPanel(
  *  once the thread's view stands. */
 export function giveWayToThread(stood            ) {
   const parent = panelTrail().at(-2);
-  const place = parent && viewStanding()?.view === parent.view ? listPlace() : null;
-  if (parent && place) keepPlace(parent, place);
+  const standing = viewStanding();
+  const at = parent && standing?.view === parent.view ? listPlace() : null;
+  if (parent && at) keepPlace(parent, at);
+  else if (standing?.view !== "thread") place.set(null);
   raisePanel();
   return transition(parent, stood);
 }
@@ -234,9 +240,26 @@ function entering(back                        = null)                {
 }
 export function clearPanelRow() {
   Atom.batch(() => {
+    place.set(null);
     restPanel("row");
     clearRoutes();
   });
+}
+// The history entry of the list standing behind the open thread, when the thread opened
+// over that list in this visit (`place`). Walks past earlier thread entries (as after
+// Resolve or Next unread) to the list's entry, stopping at any other non-thread entry.
+export function listBehind(get          ) {
+  const trail = panelTrail(get);
+  if (trail.at(-1)?.view !== "thread") return null;
+  const parent = trail.at(-2);
+  if (!parent || !get(place.atom)) return null;
+  for (const entry of earlierEntries(get)) {
+    if (!entry.sameDocument || !entry.url) return null;
+    if (urlThreadId(new URL(entry.url)) !== null) continue;
+    const record = entry.getState()                                  ;
+    return record?.list?.view === parent.view ? entry : null;
+  }
+  return null;
 }
 // The way back to `place`, the list's place history recorded for the entry a step
 // Back returns to (`putThreadAway`), as the user left it, drawn afresh, else to the place the panel kept as the view
@@ -270,6 +293,7 @@ export function putPanelAway() {
 }
 export function closePanel() {
   Atom.batch(() => {
+    place.set(null);
     closeRoutes();
     if (isPanelAnchored() && !panelRow().response) restSeated("mark");
   });
@@ -295,6 +319,7 @@ export function setPanelRest(rest            ) {
   // keeps them on the Leaf icon it folds to; from the page they stay where they are.
   const inside = inPanel();
   Atom.batch(() => {
+    place.set(null);
     restPanel(rest);
     restRoutes(rest);
   });

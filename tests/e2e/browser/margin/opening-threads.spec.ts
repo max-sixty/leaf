@@ -2332,48 +2332,70 @@ test("a keyboard over the page leaves a long thread by its words", async ({
     revision: 1,
     text: `Shelf ${n} takes four trays, and the landing takes two more.`,
   }));
-  const served = await serve(source, { events: [root, ...replies] });
-  const page = await openNewPage(browser, served.url, {
-    viewport: { width: 820, height: 754 },
-    hasTouch: true,
-    isMobile: true,
-  });
-  await marginsLaidOut(page);
-  await page
-    .locator("#mid")
-    .evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
-  await marginsLaidOut(page);
-  await pressVisible(page, markerFor(page, "mid"), { touch: true });
-  const card = page.locator(".lf-margin-preview");
-  await expect(card).toBeVisible();
-  await scrollSettled(page);
-  const field = card.locator("leaf-text");
-  await pressVisible(page, field, { touch: true });
-  await expect(field).toBeFocused();
-  await page.evaluate((height) => {
-    let top = scrollY;
-    const follow = () => {
-      top = scrollY;
-      requestAnimationFrame(follow);
-    };
-    follow();
-    Object.defineProperty(visualViewport, "height", { get: () => height });
-    Object.defineProperty(visualViewport, "pageTop", { get: () => top });
-    visualViewport!.dispatchEvent(new Event("resize"));
-  }, 404);
-  await page.evaluate(() => scrollBy({ top: -12, behavior: "instant" }));
-  await page.setViewportSize({ width: 820, height: 750 });
-  for (const words of ["", "Leave half bare"]) {
-    await page.keyboard.type(words);
-    await scrollSettled(page);
-    await rendered(page);
-    const [passage, box, reply] = [
-      (await page.locator("#mid").boundingBox())!,
-      (await card.boundingBox())!,
-      (await field.boundingBox())!,
-    ];
-    expect(passage.y).toBeGreaterThanOrEqual(0);
-    expect(passage.y + passage.height).toBeLessThanOrEqual(box.y);
-    expect(reply.y + reply.height).toBeLessThanOrEqual(404);
+
+  for (const barSettles of ["after the window is told", "before it is"] as const) {
+    await test.step(barSettles, async () => {
+      const served = await serve(source, { events: [root, ...replies] });
+      const page = await openNewPage(browser, served.url, {
+        viewport: { width: 820, height: 754 },
+        hasTouch: true,
+        isMobile: true,
+      });
+      await marginsLaidOut(page);
+      await page
+        .locator("#mid")
+        .evaluate((node) =>
+          node.scrollIntoView({ block: "center", behavior: "instant" }),
+        );
+      await marginsLaidOut(page);
+      await pressVisible(page, markerFor(page, "mid"), { touch: true });
+      const card = page.locator(".lf-margin-preview");
+      await expect(card).toBeVisible();
+      await scrollSettled(page);
+      const field = card.locator("leaf-text");
+      await pressVisible(page, field, { touch: true });
+      await expect(field).toBeFocused();
+      // Safari scrolls the page a little of its own, and gives it four pixels less as its
+      // bar settles over the keyboard.
+      await page.evaluate(() => scrollBy({ top: -12, behavior: "instant" }));
+      await rendered(page);
+      if (barSettles === "before it is") {
+        await page.evaluate(() => {
+          (window as Window & { lfWindowHeld?: boolean }).lfWindowHeld = true;
+        });
+      }
+      await page.evaluate((height) => {
+        let top = scrollY;
+        const follow = () => {
+          if (!(window as Window & { lfWindowHeld?: boolean }).lfWindowHeld) {
+            top = scrollY;
+          }
+          requestAnimationFrame(follow);
+        };
+        follow();
+        Object.defineProperty(visualViewport, "height", { get: () => height });
+        Object.defineProperty(visualViewport, "pageTop", { get: () => top });
+        visualViewport!.dispatchEvent(new Event("resize"));
+      }, 404);
+      await rendered(page);
+      await page.setViewportSize({ width: 820, height: 750 });
+      await rendered(page);
+      await page.evaluate(() => {
+        (window as Window & { lfWindowHeld?: boolean }).lfWindowHeld = false;
+      });
+      for (const words of ["", "Leave half bare"]) {
+        await page.keyboard.type(words);
+        await scrollSettled(page);
+        await rendered(page);
+        const [passage, box, reply] = [
+          (await page.locator("#mid").boundingBox())!,
+          (await card.boundingBox())!,
+          (await field.boundingBox())!,
+        ];
+        expect(passage.y).toBeGreaterThanOrEqual(0);
+        expect(passage.y + passage.height).toBeLessThanOrEqual(box.y);
+        expect(reply.y + reply.height).toBeLessThanOrEqual(404);
+      }
+    });
   }
 });

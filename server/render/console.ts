@@ -4,9 +4,10 @@
  */
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
-import { pageOrigin, SERVER_LOCK } from "../agents/claims";
-import { readPageListing } from "../commands/page-list";
+import { readPageListing } from "../agents/presence";
 import { FileLock } from "../platform/file-lock";
+import { SERVER_LOCK } from "../platform/leases";
+import { pageOrigin } from "../serving/service-record";
 import { isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { makeFinding, type RenderFinding } from "./findings";
@@ -26,8 +27,6 @@ const FORCED_LAYOUT =
   '[JavaScript Warning: "Layout was forced before the page was fully loaded';
 const REORDERED_MICROTASKS =
   '[JavaScript Warning: "The execution of microtasks on this page was reordered';
-const UNRECOGNIZED_INTERACTIVE_WIDGET =
-  'Viewport argument key "interactive-widget" not recognized and ignored.';
 const SAMPLE_PATH = /\/api\/samples\/[0-9a-f]{32}/;
 const VERSION_FILE_RE = /^v(\d+)\.html$/;
 
@@ -150,9 +149,24 @@ export const standInOtherPages = (
         });
       });
 
+interface JsonRequestPage {
+  readonly request: {
+    get(
+      url: string,
+      options?: { readonly timeout?: number },
+    ): Promise<{
+      ok(): boolean;
+      status(): number;
+      text(): Promise<string>;
+      json(): Promise<unknown>;
+      dispose(): Promise<void>;
+    }>;
+  };
+}
+
 /** Read a JSON document from the served page's server through `page.request`. */
 export const servedJson = <A = Record<string, unknown>>(
-  page: Playwright.Page,
+  page: JsonRequestPage,
   url: string,
   path: string,
   timeoutMs = SERVED_TIMEOUT_MS,
@@ -332,7 +346,6 @@ export const consoleFinding = (
   if (kind === "warning" && text.startsWith(FORCED_LAYOUT) && inFrame(url)) {
     return undefined;
   }
-  if (kind === "error" && text === UNRECOGNIZED_INTERACTIVE_WIDGET) return undefined;
   if (kind === "warning" && warnings) {
     return makeFinding("console-warning", { values: { text, url } });
   }

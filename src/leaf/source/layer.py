@@ -665,6 +665,8 @@ def payload_python_inputs(root: Path) -> list[Path]:
     return [
         *sorted(path for path in (root / "src").rglob("*.py") if path.is_file()),
         *sorted(path for path in (root / "src").rglob("*.json") if path.is_file()),
+        root / "server/serving/state.schema.json",
+        root / "server/records/interaction-batch.schema.json",
         root / "browser/registry.json",
         root / "browser/runtime/kernel-registry.json",
         root / "pyproject.toml",
@@ -678,7 +680,7 @@ def payload_server_inputs(root: Path) -> list[Path]:
     served = [
         read_package(root / "browser", (RUNTIME_ENTRY,), RUNTIME_DIRS),
         read_package(root / "dist/kernel", (RUNTIME_ENTRY,), ("runtime",)),
-        read_package(root / "src/leaf/source", (), ("render-probes",)),
+        read_package(root / "server/render", (), ("render-probes",)),
     ]
     return [
         *payload_python_inputs(root),

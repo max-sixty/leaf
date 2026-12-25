@@ -37,6 +37,7 @@ import {
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { expectQuestionsAnswered, suggestionControl } from "../projection/helpers.ts";
 import {
+  BINDING_BADGE_PAGE,
   expectKeyFaces,
   expectWalkPosition,
   KEPT_IN_VIEW,
@@ -147,25 +148,6 @@ async function seedShipReview(served: ServedPage): Promise<void> {
     );
   }
 }
-
-const BINDING_BADGE_PAGE = leafPage(
-  "binding badges",
-  `
-<h1 id="h">Two questions, two forms</h1>
-<lf-group id="cards-decision" label="How should the bath be heated?"><h2 id="cards-decision-h">How should the bath be heated?</h2>
-<lf-options id="cards">
-  <lf-option id="c-heater" label="Immersion heater"><strong>Immersion heater</strong> Drops into the basin.</lf-option>
-  <lf-option id="c-cable" label="Heated cable"><strong>Heated cable</strong> A cord across the base.</lf-option>
-  <lf-option id="c-hand" label="Break the ice"><strong>Break the ice</strong> Someone goes out each morning.</lf-option>
-</lf-options></lf-group>
-<p id="plan">The camera mount is the part nobody has costed.</p>
-<lf-group id="rows-decision" label="When should it be costed?"><h2 id="rows-decision-h">When should it be costed?</h2>
-<lf-options id="rows">
-  <lf-option id="r-now" for="plan">Cost it now</lf-option>
-  <lf-option id="r-later" for="plan">Leave it for the spring</lf-option>
-</lf-options></lf-group>
-`,
-);
 
 const QUESTION_THREAD_PAGE = leafPage(
   "an ask and its thread",
@@ -665,6 +647,30 @@ test("a selected tab enters the question it controls", async ({ page, serve }) =
   await expect(page.locator("#first-decision")).toBeFocused();
 });
 
+test("a comment on a selected tab goes on the panel it shows", async ({
+  page,
+  serve,
+}) => {
+  const tab = (key: string) =>
+    `<lf-tab id="${key}-tab" label="${key}"><lf-group id="${key}-ask" label="${key}?">` +
+    `<h2 id="${key}-h">${key}?</h2><lf-options id="${key}">` +
+    `<lf-option id="${key}-yes">Yes</lf-option></lf-options></lf-group></lf-tab>`;
+  const served = await serve(
+    leafPage(
+      "A side list",
+      `<lf-tabs id="views" list="side">${tab("one")}${tab("two")}</lf-tabs>`,
+      { layout: null },
+    ),
+  );
+  await openPage(page, served.url);
+  await page.locator('[role="tab"][aria-controls="two-tab"]').click();
+  await page.keyboard.press("c");
+  await page.keyboard.type("Why this one?");
+  await sending(page, "the comment", () => page.keyboard.press("Enter"));
+  const comment = (await served.readEvents()).find(({ kind }) => kind === "comment");
+  expect(comment?.anchor).toMatchObject({ element: "two-tab" });
+});
+
 test("a selected tab activates digits for a single question only", async ({
   page,
   serve,
@@ -913,7 +919,9 @@ test("an absent walk destination returns to the caller's fallback", async ({
   await expectWalkPosition(page, null);
 
   await page.keyboard.press("t");
-  await expect(page.locator(".lf-live")).toContainText("Thread 1 of 1");
+  await expect(page.locator(".lf-live")).toContainText(
+    "Thread 1 of 1, A page-level thread.",
+  );
 });
 
 test("questions sharing context keep their source identity", async ({
@@ -1707,6 +1715,61 @@ test("a question and its thread are one current target", async ({ page, serve })
   await expect(item).toBeFocused();
 });
 
+for (const digit of ["1", "2"])
+  test(`a digit in a thread leaves an answered question's pick alone (${digit})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(QUESTION_THREAD_PAGE);
+    const root = panelComment(served, "The disk cache costs more.", {
+      element: "cache-ask",
+    });
+    served.appendEvent({
+      kind: "reply",
+      author: "agent",
+      agent: "Claude",
+      parent: root,
+      responds: root,
+      revision: 1,
+      text: "It does. Is the cost still acceptable?",
+      question: true,
+    });
+    await openPage(page, served.url);
+    const disk = page.locator("#cache-disk");
+    await page.keyboard.press("q");
+    await expect(page.locator("#cache-ask")).toBeFocused();
+    await sending(page, "the answer", () => page.keyboard.press("1"));
+    await expect(disk).toHaveAttribute("selected", "");
+
+    // The thread waits on the user too, so `q` stops at it before the next question.
+    await page.keyboard.press("q");
+    await expect.poll(() => focusedThreadId(page)).toBe(root);
+    await page.keyboard.press(digit);
+    await rendered(page);
+    await expect(disk).toHaveAttribute("selected", "");
+  });
+
+test("an answer given from a thread leaves the Questions walk standing", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_THREAD_PAGE);
+  answeredComment(served, "The disk cache costs more.", { element: "cache-ask" });
+  await openPage(page, served.url);
+  const ask = page.locator("#cache-ask");
+  const thread = page.locator(".lf-margin-preview .lf-page-thread");
+  await page.keyboard.press("q");
+  await expect(ask).toBeFocused();
+  await page.keyboard.press("c");
+  await expect(thread.locator("leaf-text")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(thread).toBeFocused();
+  await sending(page, "the answer", () => page.keyboard.press("1"));
+  await expect(ask).not.toHaveAttribute("data-lf-question", "1");
+  await rendered(page);
+  await expectWalkPosition(page, "2 questions");
+});
+
 test("c continues the card beside a question in a commented block", async ({
   page,
   serve,
@@ -1852,7 +1915,7 @@ test("a question in a reply is where the user stands once answered", async ({
   await expect(page.locator("#cache-disk")).toHaveAttribute("selected", "");
   await expect(page.locator("#follow-yes")).toHaveAttribute("selected", "");
   await expect(contributed).toBeFocused();
-  await expect(page.locator("#cache-ask")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#cache-ask")).not.toHaveAttribute("data-lf-question", "1");
 });
 
 test("a thread takes the digits of the questions it asks in turn", async ({
@@ -1927,6 +1990,39 @@ test("a thread takes the digits of the questions it asks in turn", async ({
   await expect(page.locator("lf-option[selected]")).toHaveCount(2);
   await expect(page.locator("#second-here")).toHaveAttribute("selected", "");
   await expect(page.locator("#third-now")).toHaveAttribute("selected", "");
+});
+
+test("the walk goes on from a widget's question in a thread that asks one in words too", async ({
+  page,
+  serve,
+}) => {
+  const said = { author: "agent" as const, agent: "Claude", revision: 1 };
+  const served = await serve(
+    leafPage("Two asks", '<h1>Two asks</h1><p id="trip">We leave on Friday.</p>'),
+    {
+      events: [
+        {
+          ...said,
+          kind: "comment",
+          id: "ask",
+          anchor: { element: "trip" },
+          question: true,
+          text: "Who is coming?",
+        },
+        {
+          ...said,
+          kind: "reply",
+          parent: "ask",
+          text: 'And how?\n\n<lf-options id="how"><lf-option id="how-train">Train</lf-option><lf-option id="how-car">Car</lf-option></lf-options>',
+        },
+      ],
+    },
+  );
+  await openPage(page, served.url);
+  for (const at of [1, 2, 1, 2]) {
+    await page.keyboard.press("q");
+    await expectWalkPosition(page, `Question ${at} of 2`);
+  }
 });
 
 test("a click on an answer in a thread leaves the user on the thread", async ({

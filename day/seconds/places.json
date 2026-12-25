@@ -1,0 +1,1154 @@
+[
+ {
+  "page": "bike-notes-plain-1",
+  "windows": 3.43,
+  "words": 850,
+  "words_folded": 0,
+  "answers": [
+   {
+    "question": "Is not knowing when the bike will be ready the thing most people brought up?",
+    "windows_down": 0.27,
+    "words_above": 7,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "That is the job for the January week. Of 13 notes from customers in December, 7 are about not knowing when to collect. They rang, or came down and found the bike wasn’t done. Booking itself mostly went fine."
+   },
+   {
+    "question": "Did most of the people ask for an app?",
+    "windows_down": 2.36,
+    "words_above": 600,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "2 people mentioned one. One said maybe, for the reminders. The other said no."
+   },
+   {
+    "question": "Did anybody have trouble telling which service to book?",
+    "windows_down": 1.46,
+    "words_above": 352,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Lad with the fixie. Did it on his phone on the bus, liked it. Didn't know what a \"level 2 service\" was so picked the cheapest, needed the big one, came back"
+   }
+  ],
+  "dollars": 0.057828000000000004
+ },
+ {
+  "page": "bike-notes-plain-2",
+  "windows": 3.52,
+  "words": 822,
+  "words_folded": 277,
+  "answers": [
+   {
+    "question": "Is not knowing when the bike will be ready the thing most people brought up?",
+    "windows_down": 0.33,
+    "words_above": 12,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Customers were asked about online booking while they waited in the shop, 2 to 19 December. Of the 13 notes, 7 are about the same thing: people didn’t know when to come and get their bike."
+   },
+   {
+    "question": "Did most of the people ask for an app?",
+    "windows_down": 2.52,
+    "words_above": 594,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Two people mentioned one. Mr Hollis wouldn’t use it. The nurse said maybe, for the reminders, and a text does that job without anything to install."
+   },
+   {
+    "question": "Did anybody have trouble telling which service to book?",
+    "windows_down": 1.71,
+    "words_above": 367,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Lad with the fixie. Did it on his phone on the bus, liked it. Didn't know what a \"level 2 service\" was so picked the cheapest, needed the big one, came back"
+   }
+  ],
+  "dollars": 0.065796
+ },
+ {
+  "page": "cabin-split-plain-1",
+  "windows": 2.05,
+  "words": 167,
+  "words_folded": 398,
+  "answers": [
+   {
+    "question": "Is Marcus's £50 about what he owes?",
+    "windows_down": 0.76,
+    "words_above": 62,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "£107"
+   },
+   {
+    "question": "Does somebody staying four nights with the hot tub owe more than £290?",
+    "windows_down": 0.26,
+    "words_above": 17,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "£302"
+   },
+   {
+    "question": "If somebody drops a night, does what the others owe for the cabin go up?",
+    "windows_down": null,
+    "words_above": null,
+    "folded": false,
+    "nowhere": true,
+    "at_top": false,
+    "says": null
+   }
+  ],
+  "dollars": 0.06522
+ },
+ {
+  "page": "cabin-split-plain-2",
+  "windows": 3.11,
+  "words": 251,
+  "words_folded": 35,
+  "answers": [
+   {
+    "question": "Is Marcus's £50 about what he owes?",
+    "windows_down": 1.17,
+    "words_above": 110,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "£107.00"
+   },
+   {
+    "question": "Does somebody staying four nights with the hot tub owe more than £290?",
+    "windows_down": null,
+    "words_above": null,
+    "folded": false,
+    "nowhere": true,
+    "at_top": false,
+    "says": null
+   },
+   {
+    "question": "If somebody drops a night, does what the others owe for the cabin go up?",
+    "windows_down": null,
+    "words_above": null,
+    "folded": false,
+    "nowhere": true,
+    "at_top": false,
+    "says": null
+   }
+  ],
+  "dollars": 0.058392
+ },
+ {
+  "page": "cubs-trip-plain-1",
+  "windows": 2.52,
+  "words": 406,
+  "words_folded": 0,
+  "answers": [
+   {
+    "question": "Would £20 a cub cover the trip after the £120 is put in?",
+    "windows_down": 0.21,
+    "words_above": 11,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "The trip costs £977.40. Take off the £120 bag packing money and 26 cubs have £857.40 to cover, which is £32.98 each. £20 won’t do it: you’d be £337.40 short."
+   },
+   {
+    "question": "Does everyone fit on the quoted coach?",
+    "windows_down": 0.4,
+    "words_above": 49,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "You have 31 people (26 cubs and 5 grown-ups) and the coach has 29 seats. Two people don’t have a seat."
+   },
+   {
+    "question": "On the figures given, is the break-even price £32.98 a cub?",
+    "windows_down": 0.21,
+    "words_above": 11,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "The trip costs £977.40. Take off the £120 bag packing money and 26 cubs have £857.40 to cover, which is £32.98 each. £20 won’t do it: you’d be £337.40 short."
+   }
+  ],
+  "dollars": 0.054504
+ },
+ {
+  "page": "cubs-trip-plain-2",
+  "windows": 4.03,
+  "words": 546,
+  "words_folded": 0,
+  "answers": [
+   {
+    "question": "Would £20 a cub cover the trip after the £120 is put in?",
+    "windows_down": 0.2,
+    "words_above": 11,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "That covers everything for 26 cubs and 5 grown-ups, after the £120 from the bag packing, with 60p left over. £20 won’t cover it: you’d be £337.40 short."
+   },
+   {
+    "question": "Does everyone fit on the quoted coach?",
+    "windows_down": 0.41,
+    "words_above": 39,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Sort this first: the coach is two seats short"
+   },
+   {
+    "question": "On the figures given, is the break-even price £32.98 a cub?",
+    "windows_down": 1.81,
+    "words_above": 227,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "£857.40 ÷ 26 = £32.98, rounded up"
+   }
+  ],
+  "dollars": 0.050989400000000004
+ },
+ {
+  "page": "dads-train-plain-1",
+  "windows": 3.85,
+  "words": 344,
+  "words_folded": 0,
+  "answers": [
+   {
+    "question": "Does he travel on a Friday?",
+    "windows_down": 0.07,
+    "words_above": 4,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Saturday 20 February"
+   },
+   {
+    "question": "Is there time for a sit-down lunch at Birmingham?",
+    "windows_down": 0.44,
+    "words_above": 33,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "There isn’t time for lunch at Birmingham. You have 11 minutes there, so bring lunch to eat on the train."
+   },
+   {
+    "question": "If the first train is late and he misses the second, can he get on the next one with the same ticket?",
+    "windows_down": 1.96,
+    "words_above": 178,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Don’t rush. If you miss the 13:03, you can get the next train to York on the same ticket."
+   }
+  ],
+  "dollars": 0.03762939999999999
+ },
+ {
+  "page": "dads-train-plain-2",
+  "windows": 3.62,
+  "words": 327,
+  "words_folded": 0,
+  "answers": [
+   {
+    "question": "Does he travel on a Friday?",
+    "windows_down": 0.08,
+    "words_above": 4,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Saturday 20 February 2027"
+   },
+   {
+    "question": "Is there time for a sit-down lunch at Birmingham?",
+    "windows_down": 0.39,
+    "words_above": 38,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "No lunch stop at Birmingham"
+   },
+   {
+    "question": "If the first train is late and he misses the second, can he get on the next one with the same ticket?",
+    "windows_down": 2.31,
+    "words_above": 224,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Don’t worry if you miss the 13:03. You can get the next one with the same ticket. Ask the staff which train to get, then ring me."
+   }
+  ],
+  "dollars": 0.038085400000000005
+ },
+ {
+  "page": "deposit-plain-1",
+  "windows": 5.32,
+  "words": 859,
+  "words_folded": 6,
+  "answers": [
+   {
+    "question": "Do Ray's six charges add up to the $640 he gives as the total?",
+    "windows_down": 1.2,
+    "words_above": 193,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "It doesn’t add up"
+   },
+   {
+    "question": "Was the back bedroom carpet stain already there when they moved in?",
+    "windows_down": 1.57,
+    "words_above": 262,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "The stain was there when you moved in. Ray signed for it."
+   },
+   {
+    "question": "Did the list of deductions arrive within the time the lease allows?",
+    "windows_down": 0.28,
+    "words_above": 26,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "The cleaning, the blind and the key are real, so those are the ones to talk about. You may still be able to get them back, because his whole list came four days late."
+   }
+  ],
+  "dollars": 0.0552294
+ },
+ {
+  "page": "deposit-plain-2",
+  "windows": 4.82,
+  "words": 856,
+  "words_folded": 38,
+  "answers": [
+   {
+    "question": "Do Ray's six charges add up to the $640 he gives as the total?",
+    "windows_down": 1.14,
+    "words_above": 239,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Ray’s lines add up to $765, not the $640 he wrote. The totals here use his lines, but never have him keeping more than $640. So the first $125 you knock off gains nothing. The reply doesn’t mention the slip, since he could answer by asking for the extra."
+   },
+   {
+    "question": "Was the back bedroom carpet stain already there when they moved in?",
+    "windows_down": 1.45,
+    "words_above": 305,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "stain by closet approx 8 in. across, worn at doorway"
+   },
+   {
+    "question": "Did the list of deductions arrive within the time the lease allows?",
+    "windows_down": 0.2,
+    "words_above": 20,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Fight those three and the refund goes from $810 to $1,240. His list also came four days late, and the lease says a late list means no deductions at all. That would be the full $1,450."
+   }
+  ],
+  "dollars": 0.0480774
+ },
+ {
+  "page": "dog-pills-plain-1",
+  "windows": 4.74,
+  "words": 388,
+  "words_folded": 4,
+  "answers": [
+   {
+    "question": "Is there enough Clavaseptin in the box for the full ten days?",
+    "windows_down": 3.37,
+    "words_above": 242,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "One box of 14 runs out on Tuesday 12th, and he needs to carry on after that. If there isn’t a second box, ring the vets for more."
+   },
+   {
+    "question": "Does the stitches appointment fall while the owners are away?",
+    "windows_down": 2.21,
+    "words_above": 140,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Friday 15th, 10.20am: he’s due at the vets to have his stitches out."
+   },
+   {
+    "question": "Is the last meloxicam dose on Tuesday 12 January?",
+    "windows_down": 3.82,
+    "words_above": 294,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Last one: breakfast on Tuesday 12th."
+   }
+  ],
+  "dollars": 0.0471694
+ },
+ {
+  "page": "dog-pills-plain-2",
+  "windows": 4.31,
+  "words": 423,
+  "words_folded": 5,
+  "answers": [
+   {
+    "question": "Is there enough Clavaseptin in the box for the full ten days?",
+    "windows_down": 2.65,
+    "words_above": 233,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "One box holds 14 and runs out on Tuesday 12th, so he needs a few from a second box. If there isn’t one with his things, ring the vets on Monday 11th for the rest."
+   },
+   {
+    "question": "Does the stitches appointment fall while the owners are away?",
+    "windows_down": 3.78,
+    "words_above": 371,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "On all the time, at night too, until his stitches are out on Friday 15th."
+   },
+   {
+    "question": "Is the last meloxicam dose on Tuesday 12 January?",
+    "windows_down": 3.0,
+    "words_above": 288,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Last one: breakfast on Tuesday 12th."
+   }
+  ],
+  "dollars": 0.0452214
+ },
+ {
+  "page": "friday-outage-plain-1",
+  "windows": 2.5,
+  "words": 428,
+  "words_folded": 0,
+  "answers": [
+   {
+    "question": "Was checkout failing for more than an hour?",
+    "windows_down": 0.09,
+    "words_above": 0,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Checkout was broken for 31 minutes on Friday"
+   },
+   {
+    "question": "Was anyone charged for an order that failed?",
+    "windows_down": 0.24,
+    "words_above": 8,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "On Friday 11 December, from 2:07pm to 2:38pm, about 7 in 10 card payments on our checkout failed. We caused it with an update to our payment system, and undoing the update fixed it. Nobody was charged for an order that failed. 212 people hit the error, and by 3:40pm that afternoon 81 of them had not"
+   },
+   {
+    "question": "Did more than half of the people who hit the error come back and buy the same day?",
+    "windows_down": 1.14,
+    "words_above": 182,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "131 came back and bought the same day."
+   }
+  ],
+  "dollars": 0.0403894
+ },
+ {
+  "page": "friday-outage-plain-2",
+  "windows": 3.0,
+  "words": 493,
+  "words_folded": 0,
+  "answers": [
+   {
+    "question": "Was checkout failing for more than an hour?",
+    "windows_down": 0.09,
+    "words_above": 0,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Checkout was partly down for 31 minutes on Friday"
+   },
+   {
+    "question": "Was anyone charged for an order that failed?",
+    "windows_down": 0.41,
+    "words_above": 45,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Nobody was charged for an order that failed. But 212 people hit the error, and when we counted at 3:40pm that day, 81 of them had not come back to buy."
+   },
+   {
+    "question": "Did more than half of the people who hit the error come back and buy the same day?",
+    "windows_down": 1.27,
+    "words_above": 198,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Some sales may still be lost. Of the 212 people who hit the error, 131 came back and bought the same day. The other 81 are the ones we may have lost."
+   }
+  ],
+  "dollars": 0.042337400000000004
+ },
+ {
+  "page": "kitchen-dates-plain-1",
+  "windows": 2.43,
+  "words": 529,
+  "words_folded": 4,
+  "answers": [
+   {
+    "question": "Will the sink and hob be working when his parents arrive on 10 April?",
+    "windows_down": 0.08,
+    "words_above": 12,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "No. They go in on Friday 16 April."
+   },
+   {
+    "question": "Are the units all in by the end of March?",
+    "windows_down": 1.94,
+    "words_above": 420,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Wed 24, Thu 25, Tue 30, Wed 31 March"
+   },
+   {
+    "question": "Will there be water in the kitchen when his parents arrive?",
+    "windows_down": 0.42,
+    "words_above": 80,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Mon 8 March to Fri 16 April"
+   }
+  ],
+  "dollars": 0.053285400000000004
+ },
+ {
+  "page": "kitchen-dates-plain-2",
+  "windows": 2.08,
+  "words": 762,
+  "words_folded": 0,
+  "answers": [
+   {
+    "question": "Will the sink and hob be working when his parents arrive on 10 April?",
+    "windows_down": 0.09,
+    "words_above": 12,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "No. They go in on Friday 16 April."
+   },
+   {
+    "question": "Are the units all in by the end of March?",
+    "windows_down": 0.98,
+    "words_above": 315,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Neil: fits the units"
+   },
+   {
+    "question": "Will there be water in the kitchen when his parents arrive?",
+    "windows_down": 0.36,
+    "words_above": 59,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Mon 8 March to Fri 16 April"
+   }
+  ],
+  "dollars": 0.0594974
+ },
+ {
+  "page": "night-jobs-plain-1",
+  "windows": 1.91,
+  "words": 358,
+  "words_folded": 68,
+  "answers": [
+   {
+    "question": "As the crontab stands, do more than two big jobs ever run at once on a weekday?",
+    "windows_down": 0.25,
+    "words_above": 61,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Every night 02:30–02:35: 3 big (backup_full, stock_recount, reindex_search)"
+   },
+   {
+    "question": "Does archive_year ever run?",
+    "windows_down": 0.4,
+    "words_above": 108,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "archive_year never runs: there is no 30 February"
+   },
+   {
+    "question": "On a Sunday, is everything finished by 6:00 in Gdansk?",
+    "windows_down": 0.25,
+    "words_above": 61,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Sunday: vacuum_tables ends 05:30 UTC. In Gdańsk this is 06:30 in winter and 07:30 in summer."
+   }
+  ],
+  "dollars": 0.0534934
+ },
+ {
+  "page": "night-jobs-plain-2",
+  "windows": 2.87,
+  "words": 502,
+  "words_folded": 30,
+  "answers": [
+   {
+    "question": "As the crontab stands, do more than two big jobs ever run at once on a weekday?",
+    "windows_down": 1.51,
+    "words_above": 182,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "02:30 to 02:35three big jobs run together: backup_full, stock_recount and reindex_search."
+   },
+   {
+    "question": "Does archive_year ever run?",
+    "windows_down": 0.39,
+    "words_above": 32,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "no next date"
+   },
+   {
+    "question": "On a Sunday, is everything finished by 6:00 in Gdansk?",
+    "windows_down": null,
+    "words_above": null,
+    "folded": false,
+    "nowhere": true,
+    "at_top": false,
+    "says": null
+   }
+  ],
+  "dollars": 0.0521214
+ },
+ {
+  "page": "pickup-board-plain-1",
+  "windows": 1.0,
+  "words": 224,
+  "words_folded": 0,
+  "answers": [
+   {
+    "question": "Is there a surname with more than one order this Saturday?",
+    "windows_down": 0.68,
+    "words_above": 171,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Same surname: Lindqvist 10.00, 1 sourdough"
+   },
+   {
+    "question": "Has the birthday cake been paid for?",
+    "windows_down": 0.2,
+    "words_above": 42,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Owes £48"
+   },
+   {
+    "question": "Are more than three orders still not paid for?",
+    "windows_down": null,
+    "words_above": null,
+    "folded": false,
+    "nowhere": true,
+    "at_top": false,
+    "says": null
+   }
+  ],
+  "dollars": 0.0407974
+ },
+ {
+  "page": "pickup-board-plain-2",
+  "windows": 2.88,
+  "words": 558,
+  "words_folded": 30,
+  "answers": [
+   {
+    "question": "Is there a surname with more than one order this Saturday?",
+    "windows_down": 0.46,
+    "words_above": 73,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Another Lindqvist at 10.00"
+   },
+   {
+    "question": "Has the birthday cake been paid for?",
+    "windows_down": 0.45,
+    "words_above": 68,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Owes £48"
+   },
+   {
+    "question": "Are more than three orders still not paid for?",
+    "windows_down": null,
+    "words_above": null,
+    "folded": false,
+    "nowhere": true,
+    "at_top": false,
+    "says": null
+   }
+  ],
+  "dollars": 0.0588654
+ },
+ {
+  "page": "raised-beds-plain-1",
+  "windows": 2.68,
+  "words": 344,
+  "words_folded": 86,
+  "answers": [
+   {
+    "question": "Are the beds 40 cm deep?",
+    "windows_down": 0.64,
+    "words_above": 71,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Check this with a tape. Two 15 cm boards make 30 cm, not 40, so this starts at 30. The full plan is £306.40 at 30 cm and £415.80 at 40."
+   },
+   {
+    "question": "Filled to 5 cm below the top of the boards, do all four beds take 2.7 cubic metres?",
+    "windows_down": 1.27,
+    "words_above": 143,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "10.8 m² of bed × 25 cm deep = 2,700 litres to fill."
+   },
+   {
+    "question": "As described, with all four beds and the 6-3-1 mix, does it come in under £300?",
+    "windows_down": 0.06,
+    "words_above": 6,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "£306.40"
+   }
+  ],
+  "dollars": 0.0457934
+ },
+ {
+  "page": "raised-beds-plain-2",
+  "windows": 2.81,
+  "words": 330,
+  "words_folded": 79,
+  "answers": [
+   {
+    "question": "Are the beds 40 cm deep?",
+    "windows_down": 0.24,
+    "words_above": 29,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Two 15cm boards make 30cm, not 40cm. This starts on 30cm. Which is it inside?"
+   },
+   {
+    "question": "Filled to 5 cm below the top of the boards, do all four beds take 2.7 cubic metres?",
+    "windows_down": 2.34,
+    "words_above": 257,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "2.70 m³ of mix, exactly to the depth you’ve set. Nothing is added for the soil settling."
+   },
+   {
+    "question": "As described, with all four beds and the 6-3-1 mix, does it come in under £300?",
+    "windows_down": 0.14,
+    "words_above": 20,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "£6.40 over £300"
+   }
+  ],
+  "dollars": 0.0492574
+ },
+ {
+  "page": "recipe-issues-plain-1",
+  "windows": 6.85,
+  "words": 1223,
+  "words_folded": 903,
+  "answers": [
+   {
+    "question": "Are #41 and #97 the same bug?",
+    "windows_down": 1.94,
+    "words_above": 406,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "½ and the like are dropped, so 1½ cups becomes 1. This is also why doubling goes wrong in #97, so one fix closes both. Recipes already imported stay wrong until they’re imported again."
+   },
+   {
+    "question": "Would finishing #52 also settle #79?",
+    "windows_down": 3.35,
+    "words_above": 646,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "You’ve already started: the search-fts branch is fast, and what’s left is keeping the index right after edits and deletes. It also fixes “creme brulee” (#79). Check part-words: “berry” finds strawberry today and may stop doing so."
+   },
+   {
+    "question": "Can #66 be done in about an hour, as its S label says?",
+    "windows_down": 6.4,
+    "words_above": 1170,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Marked S, but it isn’t. The app can’t tell people apart, so it needs user accounts (#12) first."
+   }
+  ],
+  "dollars": 0.0773974
+ },
+ {
+  "page": "recipe-issues-plain-2",
+  "windows": 5.42,
+  "words": 814,
+  "words_folded": 968,
+  "answers": [
+   {
+    "question": "Are #41 and #97 the same bug?",
+    "windows_down": 0.93,
+    "words_above": 206,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Also closes #97, the sponge that came out like soup. The servings buttons are fine: import had already turned 1½ cups into 1, and doubling that gave 2. Recipes already imported stay wrong until someone fixes or re-imports them."
+   },
+   {
+    "question": "Would finishing #52 also settle #79?",
+    "windows_down": 2.71,
+    "words_above": 469,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Also closes #79, creme brulee. You already have a branch; what’s left is keeping the index in step on edit and delete. Your half-day guess is from before that, so change the hours if you know better."
+   },
+   {
+    "question": "Can #66 be done in about an hour, as its S label says?",
+    "windows_down": 4.39,
+    "words_above": 719,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Own favourites for each person#66"
+   }
+  ],
+  "dollars": 0.0772654
+ },
+ {
+  "page": "refund-pr-plain-1",
+  "windows": 6.19,
+  "words": 1267,
+  "words_folded": 385,
+  "answers": [
+   {
+    "question": "Could an order be refunded for more than was paid for it?",
+    "windows_down": 0.7,
+    "words_above": 146,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "2. refunds.py line 17: the amount is checked against the order total, not what’s left. Two £30 refunds on a £50 order both go through, and so does £50 after a full refund. But £20 and then a blank box for the rest is refused."
+   },
+   {
+    "question": "If the card provider times out, is it still safe to try again, as the comment says?",
+    "windows_down": 0.58,
+    "words_above": 105,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "1. refunds.py line 20: the key is new on every attempt, so if the provider times out after doing the refund, the retry pays again. This hits full refunds too. Can the key stay the same until the refund is recorded?"
+   },
+   {
+    "question": "After a £20 refund on a £50 order, does the monthly report still count the other £30?",
+    "windows_down": 0.82,
+    "words_above": 191,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "3. refunds.py line 28: any partial refund marks the order “refunded”, and report.py only counts “paid” orders. Refund £20 of £50 and finance loses the £30 we kept."
+   }
+  ],
+  "dollars": 0.0790134
+ },
+ {
+  "page": "refund-pr-plain-2",
+  "windows": 5.81,
+  "words": 1219,
+  "words_folded": 341,
+  "answers": [
+   {
+    "question": "Could an order be refunded for more than was paid for it?",
+    "windows_down": 0.13,
+    "words_above": 6,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "It can pay customers more than they’re owed. It also breaks full refunds, which work correctly today: if the card provider is slow to answer, a £50 refund can go out two or three times."
+   },
+   {
+    "question": "If the card provider times out, is it still safe to try again, as the comment says?",
+    "windows_down": 0.13,
+    "words_above": 6,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "It can pay customers more than they’re owed. It also breaks full refunds, which work correctly today: if the card provider is slow to answer, a £50 refund can go out two or three times."
+   },
+   {
+    "question": "After a £20 refund on a £50 order, does the monthly report still count the other £30?",
+    "windows_down": 3.2,
+    "words_above": 751,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "3. Finance’s monthly report loses the money we kept"
+   }
+  ],
+  "dollars": 0.07065740000000001
+ },
+ {
+  "page": "retry-path-plain-1",
+  "windows": 4.73,
+  "words": 933,
+  "words_folded": 0,
+  "answers": [
+   {
+    "question": "In their example, does the call spend about 4 seconds waiting in all?",
+    "windows_down": 0.17,
+    "words_above": 15,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Your function runs three times, with a 2-second sleep after each of the two failures. You get the value back after about 4 seconds, and you never see the two exceptions."
+   },
+   {
+    "question": "Does iter() add steps to the list while it is looping over it?",
+    "windows_down": 0.25,
+    "words_above": 46,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "The list you got lost in grows while it is being looped over. It starts with two functions. One of them, when it runs, appends more functions to the same list, and one of those can append more again. A Python for loop over a list checks for a next item each time round, so it reaches the new ones too"
+   },
+   {
+    "question": "Is the call run by the same Retrying object that the decorator made?",
+    "windows_down": 4.09,
+    "words_above": 788,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Look at self, not fetch.retry. Each call to your function works on a fresh copy of the Retrying object (line 395). The list lives on that copy; fetch.retry.iter_state.actions stayed empty in my run."
+   }
+  ],
+  "dollars": 0.052301400000000005
+ },
+ {
+  "page": "retry-path-plain-2",
+  "windows": 4.32,
+  "words": 819,
+  "words_folded": 0,
+  "answers": [
+   {
+    "question": "In their example, does the call spend about 4 seconds waiting in all?",
+    "windows_down": 0.21,
+    "words_above": 6,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Your function runs three times, with a 2-second sleep after each failure. About 4 seconds after you call it, you get the third run’s value. You never see the first two exceptions."
+   },
+   {
+    "question": "Does iter() add steps to the list while it is looping over it?",
+    "windows_down": 0.34,
+    "words_above": 38,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "The list confused you because it is appended to while it’s being looped over. It starts with two actions. The second one looks at how the attempt went and appends whatever should happen next, and a Python for loop over a list picks up items added during the loop. After a failure, 2 becomes 8."
+   },
+   {
+    "question": "Is the call run by the same Retrying object that the decorator made?",
+    "windows_down": 1.27,
+    "words_above": 218,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Before this loop starts, the @retry wrapper makes a fresh copy of the retry settings for your call (line 395), then creates a RetryCallState with outcome set to None. outcome is where each attempt’s result or exception gets stored, and it’s the first thing iter() checks."
+   }
+  ],
+  "dollars": 0.0593814
+ },
+ {
+  "page": "v1-switchoff-plain-1",
+  "windows": 7.2,
+  "words": 1276,
+  "words_folded": 0,
+  "answers": [
+   {
+    "question": "To turn v1 off on 31 March with 90 days' notice, must the ordinary enterprise letters be out by 31 December?",
+    "windows_down": 0.33,
+    "words_above": 51,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "The other five enterprise accounts need written notice by Thursday 31 December. That is exactly 90 days, with none to spare, so send it today or tomorrow. After the 31st, their date slips a day for every day you wait."
+   },
+   {
+    "question": "Can Osterlund & Vik be switched off on 31 March under their contract?",
+    "windows_down": 0.07,
+    "words_above": 0,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "31 March still works for everyone except Osterlund & Vik"
+   },
+   {
+    "question": "Do exactly five of the rows use manifests, which v2 doesn't have yet?",
+    "windows_down": null,
+    "words_above": null,
+    "folded": false,
+    "nowhere": true,
+    "at_top": false,
+    "says": null
+   }
+  ],
+  "dollars": 0.0675334
+ },
+ {
+  "page": "v1-switchoff-plain-2",
+  "windows": 6.44,
+  "words": 1160,
+  "words_folded": 0,
+  "answers": [
+   {
+    "question": "To turn v1 off on 31 March with 90 days' notice, must the ordinary enterprise letters be out by 31 December?",
+    "windows_down": 0.25,
+    "words_above": 10,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Their contract asks for 180 days’ notice. If they’re told today, v1 can’t end for them before 21 June. The other five enterprise customers need written notice by Thursday 31 December, so those letters have to go out this week. Business and free customers have plenty of time."
+   },
+   {
+    "question": "Can Osterlund & Vik be switched off on 31 March under their contract?",
+    "windows_down": 0.08,
+    "words_above": 0,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "31 March still works for everyone except Osterlund & Vik"
+   },
+   {
+    "question": "Do exactly five of the rows use manifests, which v2 doesn't have yet?",
+    "windows_down": 1.64,
+    "words_above": 236,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "Manifests by the end of February is now a real deadline. Five customers use it and can’t leave v1 without it. Shipping on 28 February leaves them 31 days to move. If it slips, move 31 March for the four who aren’t Osterlund & Vik by the same amount."
+   }
+  ],
+  "dollars": 0.0712694
+ },
+ {
+  "page": "van-choice-plain-1",
+  "windows": 5.49,
+  "words": 965,
+  "words_folded": 0,
+  "answers": [
+   {
+    "question": "Is mending their own van the cheapest of the three over the two years?",
+    "windows_down": 0.05,
+    "words_above": 0,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Repair your van. It’s the cheapest by about £1,900 over two years."
+   },
+   {
+    "question": "Would buying the used van leave them at least £2,000 in savings?",
+    "windows_down": 0.67,
+    "words_above": 92,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Harlow’s takes you under £2,000 on day one"
+   },
+   {
+    "question": "Would they drive more miles than the lease allows?",
+    "windows_down": 1.65,
+    "words_above": 254,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "6,000 over the limit"
+   }
+  ],
+  "dollars": 0.0611094
+ },
+ {
+  "page": "van-choice-plain-2",
+  "windows": 6.19,
+  "words": 972,
+  "words_folded": 0,
+  "answers": [
+   {
+    "question": "Is mending their own van the cheapest of the three over the two years?",
+    "windows_down": 0.29,
+    "words_above": 13,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Over two years the repair costs £10,662, clutch included. Harlow’s comes to £12,546 and the lease to £16,577. The repair leaves £3,660 of your savings on day one. Harlow’s deal as offered takes you below £2,000."
+   },
+   {
+    "question": "Would buying the used van leave them at least £2,000 in savings?",
+    "windows_down": 0.29,
+    "words_above": 13,
+    "folded": false,
+    "nowhere": false,
+    "at_top": true,
+    "says": "Over two years the repair costs £10,662, clutch included. Harlow’s comes to £12,546 and the lease to £16,577. The repair leaves £3,660 of your savings on day one. Harlow’s deal as offered takes you below £2,000."
+   },
+   {
+    "question": "Would they drive more miles than the lease allows?",
+    "windows_down": 2.7,
+    "words_above": 377,
+    "folded": false,
+    "nowhere": false,
+    "at_top": false,
+    "says": "You’d go over the lease mileage"
+   }
+  ],
+  "dollars": 0.0594734
+ }
+]

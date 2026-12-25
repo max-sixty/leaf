@@ -1,0 +1,211 @@
+{
+ "request": "friday-outage",
+ "side": "plain",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "from 2:07pm to 2:38pm, about 7 in 10 card payments failed at checkout.",
+   "Nobody was charged for an order that failed.",
+   "Of the 212 people who hit the error, 131 came back and bought the same day."
+  ],
+  "left": "One message in the chat, as the page showed no controls or place for comments. It asked for the line \\\"This was due on Friday 11 December\\\" under \\\"Testing with realistic cards\\\" to say plainly whether the work is done or not yet confirmed, and said the rest can stay. The answer was \\\"Delivered to the assistant.\\\" I did not look at the page again afterwards, so I did not see any change to it.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "\"This was due on Friday 11 December.\" It doesn't say whether the work was finished, so I stopped to wonder and wrote a message about it."
+  ],
+  "finished": true
+ },
+ "chat": [
+  "This is clear and honest, thanks. One thing before I send it: under \"Testing with realistic cards\" it says \"This was due on Friday 11 December\", which leaves people wondering whether it got done. If the channel doesn't say, please put that plainly, e.g. \"This was due on Friday 11 December; we haven't confirmed yet that it's finished.\" The rest can stay as it is."
+ ],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 1444,
+  "api_ms": 19923,
+  "turns": 11
+ },
+ "dollars": 0.09644,
+ "load": 2.18310546875,
+ "started": 1798241006,
+ "opened": {
+  "page": "Checkout was partly down for 31 minutes on Friday On Friday 11 December, from 2:07pm to 2:38pm, about 7 in 10 card payments failed at checkout. PayPal kept working. A change we made to our payment software caused it, and undoing that change fixed it. Nobody was charged for an order that failed. But 212 people hit the error, and when we counted at 3:40pm that day, 81 of them had not come back to buy. Friday, 2pm to 4pm, office time Card payments failing, 2:07–2:38 31 min 2:58 Status page first tells customers 2pm 3pm 4pm Were we down for two hours, and did we lose everyone’s orders? No to both, but it’s easy to see why customers thought so. We said nothing publicly until 2:58pm, 20 minutes after the problem was fixed,",
+  "leaf": "",
+  "page_n": 134,
+  "leaf_n": 0
+ },
+ "height": 2399,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2399,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 134,
+   "t0": 1.825,
+   "t1": 2.065
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.137,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 2399,
+   "new": {
+    "page": "because nobody available had the login for our status page. At 3:20pm a customer was still telling sales that we’d been down since 2pm and had lost all the orders. The failed orders never went through and no money was taken. What customers had chosen stayed in their carts, which we keep for 7 days. For Friday’s customers, that means until Friday 18 December. Some sales may still be lost. Of the 212 people who hit the error, 131 came back and bought the same day. The other 81 are the ones we may have lost. What went wrong At 2:07pm we released an update to the software that takes card payments. The new version expected the customer’s postcode in a different place from where we were sending it, so any card with a postcode on file was refused. Cards without one went through. We had tested the update before releasing it, but the practice card we test with has no postcode on file. It went through, so the test looked fine. An automatic alert went off at 2:09pm. We were looking into it by 2:18pm, had found the cause by 2:24pm, and had the old version back at 2:38pm. A test order then went through.",
+    "leaf": "",
+    "page_n": 206,
+    "leaf_n": 0
+   },
+   "in_window": 236,
+   "t0": 4.397,
+   "t1": 4.778
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "no",
+    "yes"
+   ],
+   "t0": 6.634,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 704,
+   "height": 2399,
+   "in_window": 0,
+   "t1": 6.635
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 1.12,
+   "y": 1599,
+   "height": 2399,
+   "new": {
+    "page": "What we’re doing about it Contacting the 81 customers Priyanka is emailing each of them a link to their cart on Monday 14 December. Telling customers sooner Three more people now have the status page login. This was done on Friday. Testing with realistic cards Lena is adding practice cards that have postcodes. This was due on Friday 11 December. Stopping a bad release automatically Lena is making releases stop themselves if checkout errors jump. This is due by Friday 18 December. If a customer asks you about it “Most card payments on our site failed for about half an hour on Friday afternoon, from 2:07 to 2:38. It was our mistake, and we’re sorry. If your order failed, you weren’t charged. We keep carts for 7 days, so yours is saved until Friday 18 December.”\nAll times are office time. Taken from the incident channel, as exported on Monday 14 December 2026.",
+    "leaf": "",
+    "page_n": 153,
+    "leaf_n": 0
+   },
+   "in_window": 144,
+   "t0": 6.832,
+   "t1": 7.63
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.133,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 895,
+   "height": 2399,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 203,
+   "t0": 11.884,
+   "t1": 12.258
+  },
+  {
+   "do": "say",
+   "args": [
+    "This is clear and honest, thanks. One thing before I send it: under \"Testing with realistic cards\" it says \"This was due on Friday 11 December\", which leaves people wondering whether it got done. If the channel doesn't say, please put that plainly, e.g. \"This was due on Friday 11 December; we haven't confirmed yet that it's finished.\" The rest can stay as it is."
+   ],
+   "t0": 15.149,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 895,
+   "height": 2399,
+   "in_window": 0,
+   "t1": 15.15
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 17.228,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 895,
+   "height": 2399,
+   "in_window": 0,
+   "t1": 17.228
+  }
+ ]
+}

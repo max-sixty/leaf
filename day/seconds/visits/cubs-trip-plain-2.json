@@ -1,0 +1,526 @@
+{
+ "request": "cubs-trip",
+ "side": "plain",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "£20 won’t cover it: you’d be £337.40 short.",
+   "There are 31 of you and the coach has 29 seats.",
+   "£857.40 ÷ 26 = £32.98, rounded up"
+  ],
+  "left": "The price, £35 per cub (subject to Graham agreeing), sent in the chat, because the page has no place to send or confirm a price. In the same message I said two grown-ups will go by car and asked for both parent messages to be changed to £35. The chat showed 'Delivered to the assistant.' I also left 35 in the 'You charge (£)' calculator box, which then showed 'Charging £35.00 leaves you £52.60 over.' The two parent messages on the page still said £33.",
+  "wanted_to_and_could_not": [
+   "Get the two parent messages to say £35: putting 35 in 'You charge (£)' did not change them. The page says to 'change the price in both' yourself, and I saw only a 'Copy message' button under each, with no edit control (I did not try clicking into the text).",
+   "Confirm £35 as the chosen price on the page: 'You charge (£)' only does the sums, and there is no button to settle or send it."
+  ],
+  "misled": [
+   "'You charge (£)' with 35 typed in: when I scrolled down with the pointer still over the box, the page did not move and the price changed to 34.96, with 'Charging £34.96 leaves you £51.56 over.' I had to type 35 again."
+  ],
+  "slowed": [
+   "Retyping 35 and moving the pointer off the box before I could scroll on.",
+   "Scrolling down again to the parent messages to see whether they had picked up the £35; they had not."
+  ],
+  "finished": true
+ },
+ "chat": [
+  "I'm going for £35 per cub, as long as Graham agrees, so we've got a bit spare if a cub drops out. Two of the grown ups will go by car, and I'll check they don't want petrol money. Please can you change both parent messages to say £35 instead of £33? They still said £33 after I put 35 in the You charge box."
+ ],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 2273,
+  "api_ms": 26755,
+  "turns": 23
+ },
+ "dollars": 0.168049,
+ "load": 1.94384765625,
+ "started": 1798241201,
+ "opened": {
+  "page": "Cubs caves trip, Saturday 13 March 2027 Charge £33 per cub That covers everything for 26 cubs and 5 grown-ups, after the £120 from the bag packing, with 60p left over. £20 won’t cover it: you’d be £337.40 short. Sort this first: the coach is two seats short There are 31 of you and the coach has 29 seats. The £33 only holds if you fix that without spending more. No seat 26 cubs 5 grown-ups Simplest: two grown-ups go by car. The other three travel with the cubs and the price stays at £33. Check you’re happy with three adults on the coach, and that the drivers don’t need petrol money, because there’s none in the sums. Or ask for a bigger coach. Every extra £26 on the coach adds £1 per cub. Get",
+  "leaf": "",
+  "page_n": 135,
+  "leaf_n": 0
+ },
+ "height": 3224,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3224,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 135,
+   "t0": 2.223,
+   "t1": 2.488
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.126,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 3224,
+   "new": {
+    "page": "that quote before you tell the parents anything. Friday is Christmas Day, so ring the coach firm before then if you need them. The £465 is held until 10 January, which is a Sunday. The sums, for Graham Cost Working Amount Coach There and back £465.00 Caves, cubs 26 × £11.50 £299.00 Caves, grown-ups 5, less 2 free = 3 × £15.00 £45.00 Hard hats 31 × £1.50 £46.50 Packed lunches 31 × £2.80 £86.80 Badges 26 × £1.35 £35.10 Total cost £977.40 Bag packing money −£120.00 Parents need to cover £857.40 Per cub £857.40 ÷ 26 = £32.98, rounded up £33.00 Two adults go free because 26 cubs is two full tens. I’ve assumed they still pay",
+    "leaf": "",
+    "page_n": 118,
+    "leaf_n": 0
+   },
+   "in_window": 163,
+   "t0": 4.419,
+   "t1": 4.795
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "no",
+    "yes"
+   ],
+   "t0": 7.057,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 704,
+   "height": 3224,
+   "in_window": 0,
+   "t1": 7.057
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 3224,
+   "new": {
+    "page": "for a hard hat. The grown-ups’ caves entry, hats and lunches come to £66.50, and that is shared across the cubs’ price. £33 against the £20 you mentioned At £20 At £33 From 26 cubs £520.00 £858.00 Bag packing money £120.00 £120.00 Total cost −£977.40 −£977.40 Result £337.40 short £0.60 over £33 has no slack in it If one cub drops out and doesn’t pay, you’re £15.25 short, because the coach costs the same. If you’d rather build in some cover, £35 leaves £52.60 spare. That would cover two cubs dropping out, or a coach costing up to £517.60. Agree which it is with Graham before you tell anyone. Try different numbers Cubs 26 Grown-ups 5 Coach seats 29 Coach price (£) 465 You charge (£) 33",
+    "leaf": "",
+    "page_n": 127,
+    "leaf_n": 0
+   },
+   "in_window": 158,
+   "t0": 7.249,
+   "t1": 7.653
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.126,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 3224,
+   "new": {
+    "page": "You’d need to charge £33 per cub Total cost £977.40, less £120.00, leaves £857.40 between 26 cubs. Charging £33.00 leaves you £0.60 over. 31 people, 29 seats: 2 would need another way there. Back to the trip numbers What to tell the parents Send these once the two missing seats are sorted. If you settle on £35, change the price in both. To everyone Hi all, the caves trip on Saturday 13 March will be £33 per cub. That covers the coach there and back, entry to the caves, hard hat hire, a packed lunch and a badge. We’ve put £120 from the bag packing towards it to bring the price down. Copy message To the mums you told £20, before the main one",
+    "leaf": "",
+    "page_n": 124,
+    "leaf_n": 0
+   },
+   "in_window": 142,
+   "t0": 11.337,
+   "t1": 11.705
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.136,
+   "settled_s": 0.0,
+   "windows": 0.39,
+   "y": 2424,
+   "height": 3224,
+   "new": {
+    "page": "Hi, I told you £20 for the caves trip, but that was a guess before I’d added everything up. Sorry! It’s going to be £33 per cub, including the coach, caves, hard hat, lunch and badge. If that’s a problem, just let me know. Copy message",
+    "leaf": "",
+    "page_n": 46,
+    "leaf_n": 0
+   },
+   "in_window": 137,
+   "t0": 11.744,
+   "t1": 12.137
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.126,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1720,
+   "height": 3224,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 133,
+   "t0": 14.588,
+   "t1": 14.952
+  },
+  {
+   "do": "click",
+   "args": [
+    "You charge (£)"
+   ],
+   "target": {
+    "n": 5,
+    "x": 908.796875,
+    "y": 489.0546875,
+    "kind": "number box",
+    "name": "You charge (£)",
+    "leaf": false,
+    "state": "",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.051,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1720,
+   "height": 3224,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 133,
+   "t0": 15.134,
+   "t1": 15.434
+  },
+  {
+   "do": "press",
+   "args": [
+    "Control+a"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.005,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1720,
+   "height": 3224,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 133,
+   "t0": 15.469,
+   "t1": 15.704
+  },
+  {
+   "do": "type",
+   "args": [
+    "35"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.008,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1720,
+   "height": 3224,
+   "new": {
+    "page": "35 Charging £35.00 leaves you £52.60 over.",
+    "leaf": "",
+    "page_n": 7,
+    "leaf_n": 0
+   },
+   "in_window": 133,
+   "t0": 15.743,
+   "t1": 15.988
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.192,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1720,
+   "height": 3224,
+   "new": {
+    "page": "34.96 Charging £34.96 leaves you £51.56 over.",
+    "leaf": "",
+    "page_n": 7,
+    "leaf_n": 0
+   },
+   "in_window": 133,
+   "t0": 16.02,
+   "t1": 16.445
+  },
+  {
+   "do": "click",
+   "args": [
+    "5"
+   ],
+   "target": {
+    "n": 5,
+    "x": 908.796875,
+    "y": 489.0546875,
+    "kind": "number box",
+    "name": "You charge (£)",
+    "leaf": false,
+    "state": "",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.045,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1720,
+   "height": 3224,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 133,
+   "t0": 19.436,
+   "t1": 19.735
+  },
+  {
+   "do": "press",
+   "args": [
+    "Control+a"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.006,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1720,
+   "height": 3224,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 133,
+   "t0": 19.77,
+   "t1": 20.037
+  },
+  {
+   "do": "type",
+   "args": [
+    "35"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.02,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1720,
+   "height": 3224,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 133,
+   "t0": 20.228,
+   "t1": 20.526
+  },
+  {
+   "do": "press",
+   "args": [
+    "Tab"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.018,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1720,
+   "height": 3224,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 133,
+   "t0": 20.584,
+   "t1": 20.85
+  },
+  {
+   "do": "hover",
+   "args": [
+    "What to tell the parents"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "What to tell the parents",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.047,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1720,
+   "height": 3224,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 133,
+   "t0": 20.881,
+   "t1": 21.171
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.125,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2424,
+   "height": 3224,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 137,
+   "t0": 21.203,
+   "t1": 21.586
+  },
+  {
+   "do": "say",
+   "args": [
+    "I'm going for £35 per cub, as long as Graham agrees, so we've got a bit spare if a cub drops out. Two of the grown ups will go by car, and I'll check they don't want petrol money. Please can you change both parent messages to say £35 instead of £33? They still said £33 after I put 35 in the You charge box."
+   ],
+   "t0": 24.349,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2424,
+   "height": 3224,
+   "in_window": 0,
+   "t1": 24.349
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 24.54,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2424,
+   "height": 3224,
+   "in_window": 0,
+   "t1": 24.54
+  }
+ ]
+}

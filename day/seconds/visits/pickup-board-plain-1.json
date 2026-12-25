@@ -1,0 +1,293 @@
+{
+ "request": "pickup-board",
+ "side": "plain",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "Same surname: Lindqvist 10.00, 1 sourdough",
+   "Owes £48 / Tap when they’ve paid (Lindqvist, Birthday cake)",
+   "The Paid column of The whole sheet shows four amounts still owed: Lindqvist £48, T. Okafor £55.20, Novak £22.40, Doyle £19.60 (header: £145.20 owed)"
+  ],
+  "left": "My pick, sent in the chat: number 3, Boxing and till, with one change, to make the small \\\"Not boxed?\\\" link a proper button for floury fingers. The chat answered \\\"Delivered to the assistant.\\\" The page itself showed no record of the choice; design 3 was just the one open, with the Moreau order boxed and Lindqvist paid from my trying it out.",
+  "wanted_to_and_could_not": [
+   "Pick a design on the page: the 1, 2 and 3 buttons only switch the view, and I saw no control for choosing one, so I said it in the chat"
+  ],
+  "misled": [],
+  "slowed": [
+   "In design 1 the side list is cut off at Achebe, so Doyle's unpaid order wasn't visible; I opened design 2 to count who still owes"
+  ],
+  "finished": true
+ },
+ "chat": [
+  "I'll go with number 3, Boxing and till. One change: the \"Not boxed?\" link is too small for floury fingers, please make it a proper button."
+ ],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 1408,
+  "api_ms": 17723,
+  "turns": 13
+ },
+ "dollars": 0.14479,
+ "load": 1.93994140625,
+ "started": 1798241071,
+ "opened": {
+  "page": "Saturday orders, three ways 1. One at a time The next customer, very big. Everyone else down the side. Easiest to read from a step back. 2. The whole sheet Your paper list with boxes to tick. The full morning in one look, but the smallest writing. 3. Boxing and till Left side for whoever’s boxing, right side for whoever’s serving. Tap an order and it moves across. It’s pretending to be 08.20. The orders are yours. Which ones are boxed or collected is made up. Tap anything to try it. Fill the screen Start again 08.15 Next, due 5 min ago Lindqvist Birthday cake “Happy 40th Mia” Same surname: Lindqvist 10.00, 1 sourdough Boxed Ready to hand over Owes £48 Tap when they’ve paid Collected Take £48 first 11 to collect 08.20 08.15 Lindqvist Birthday cake Boxed Owes £48 08.30 Shah 12 cinnamon buns Boxed 08.30 Moreau 1 rye, 1 sourdough Not boxed 08.45 T. Okafor 24 croissants Not boxed Owes £55.20 09.00 Brandt 3 baguettes Not boxed 09.15 Haddad 2 sourdough Sliced Not boxed 09.30 Pereira Gluten free loaf Keep away from the rest!! Boxed 09.30 Novak 8 pain au chocolat Not boxed Owes £22.40 10.00 Lindqvist 1 sourdough Not boxed 10.30 Achebe Wedding cake 2 people to carry Boxed 1 collected",
+  "leaf": "",
+  "page_n": 214,
+  "leaf_n": 0
+ },
+ "height": 800,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 800,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 214,
+   "t0": 2.028,
+   "t1": 2.323
+  },
+  {
+   "do": "click",
+   "args": [
+    "3"
+   ],
+   "target": {
+    "n": 3,
+    "x": 154,
+    "y": 441.90625,
+    "kind": "button",
+    "name": "3. Boxing and till Left side for whoever’s boxing, right side for whoever’s serving. Tap an order and it moves across.",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.045,
+   "settled_s": 0.09,
+   "windows": 0.0,
+   "y": 0,
+   "height": 800,
+   "new": {
+    "page": "To box 7 Tap an order when it’s boxed 1 rye 1 sourdough 24 croissants Tap when paid 3 baguettes 2 sourdough 8 pain au chocolat Tap when paid 1 sourdough 11.00 Doyle 4 baguettes 2 rye Owes £19.60 Tap when paid On the shelf 4 Next Same surname at 10.00 Not boxed? Owes £48 Tap when paid Not boxed? Paid Not boxed? Paid Collected Not boxed? Paid Collected",
+    "leaf": "",
+    "page_n": 69,
+    "leaf_n": 0
+   },
+   "in_window": 217,
+   "t0": 4.972,
+   "t1": 5.381
+  },
+  {
+   "do": "click",
+   "args": [
+    "2. The whole sheet"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "2. The whole sheet",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.046,
+   "settled_s": 0.106,
+   "windows": 0.0,
+   "y": 0,
+   "height": 800,
+   "new": {
+    "page": "11 to collect to box £145.20 owed Time Name Order Same surname at 08.00 £55.20 £22.40 Same surname at 08.15 4 baguettes, 2 rye £19.60",
+    "leaf": "",
+    "page_n": 25,
+    "leaf_n": 0
+   },
+   "in_window": 196,
+   "t0": 5.421,
+   "t1": 5.849
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "t0": 7.773,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 800,
+   "in_window": 0,
+   "t1": 7.773
+  },
+  {
+   "do": "click",
+   "args": [
+    "3"
+   ],
+   "target": {
+    "n": 3,
+    "x": 154,
+    "y": 441.90625,
+    "kind": "button",
+    "name": "3. Boxing and till Left side for whoever’s boxing, right side for whoever’s serving. Tap an order and it moves across.",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.052,
+   "settled_s": 0.104,
+   "windows": 0.0,
+   "y": 0,
+   "height": 800,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 217,
+   "t0": 7.789,
+   "t1": 8.244
+  },
+  {
+   "do": "click",
+   "args": [
+    "6"
+   ],
+   "target": {
+    "n": 6,
+    "x": 452.0483093261719,
+    "y": 186.201904296875,
+    "kind": "button",
+    "name": "08.30 Moreau 1 rye 1 sourdough",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.057,
+   "settled_s": 0.256,
+   "windows": 0.0,
+   "y": 0,
+   "height": 800,
+   "new": {
+    "page": "6 Moreau: boxed Undo 5 Not boxed?",
+    "leaf": "",
+    "page_n": 7,
+    "leaf_n": 0
+   },
+   "in_window": 215,
+   "t0": 10.751,
+   "t1": 11.323
+  },
+  {
+   "do": "click",
+   "args": [
+    "£48"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "£48",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.055,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 800,
+   "new": {
+    "page": "Lindqvist: paid £48 Paid Collected",
+    "leaf": "",
+    "page_n": 5,
+    "leaf_n": 0
+   },
+   "in_window": 213,
+   "t0": 11.381,
+   "t1": 11.729
+  },
+  {
+   "do": "say",
+   "args": [
+    "I'll go with number 3, Boxing and till. One change: the \"Not boxed?\" link is too small for floury fingers, please make it a proper button."
+   ],
+   "t0": 14.003,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 800,
+   "in_window": 0,
+   "t1": 14.004
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 14.015,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 800,
+   "in_window": 0,
+   "t1": 14.016
+  }
+ ]
+}

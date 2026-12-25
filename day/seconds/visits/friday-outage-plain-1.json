@@ -1,0 +1,187 @@
+{
+ "request": "friday-outage",
+ "side": "plain",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "No, it was 31 minutes, and PayPal worked throughout.",
+   "Nobody was charged for an order that failed.",
+   "Of the 212 people who saw the error: 131 came back and bought the same day."
+  ],
+  "left": "One message in the chat, since the page has no place for comments. It said the write-up is clear and honest and I'm happy to send it, but that \\\"Test with cards that have postcodes\\\" is due Fri 11 Dec, the day of the outage, without saying whether it was done; put Done if the channel says so, otherwise tell me and I'll ask Lena. The command answered \\\"Delivered to the assistant.\\\" I did not look at the page again after sending.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "The table row \"Test with cards that have postcodes | Lena | Fri 11 Dec\": the due date is the day of the outage, while the next row says \"Done\", so I couldn't tell whether this one had been done."
+  ],
+  "finished": true
+ },
+ "chat": [
+  "This is clear and honest, and I'm happy to send it. One thing first: in the table, \"Test with cards that have postcodes\" is due Fri 11 Dec, the day of the outage, and it doesn't say whether it was done. If the channel says it was, put Done. If it doesn't, tell me and I'll ask Lena before it goes out."
+ ],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 1160,
+  "api_ms": 15840,
+  "turns": 10
+ },
+ "dollars": 0.082955,
+ "load": 2.81591796875,
+ "started": 1798240984,
+ "opened": {
+  "page": "Checkout was broken for 31 minutes on Friday On Friday 11 December, from 2:07pm to 2:38pm, about 7 in 10 card payments on our checkout failed. We caused it with an update to our payment system, and undoing the update fixed it. Nobody was charged for an order that failed. 212 people hit the error, and by 3:40pm that afternoon 81 of them had not come back to buy. Most cards failing 2:07 to 2:38 Status page updated 2:58 Working 2pm 3pm 4pm Friday afternoon, to scale. All times on this page are office time. Were we down for two hours? No, it was 31 minutes, and PayPal worked throughout. But we were slow to tell customers it was over. We didn’t update our public status page until 2:58pm, 20 minutes after the fix, because nobody on hand had the login. At 3:20pm a customer still thought we were down. Did we lose everyone’s orders?",
+  "leaf": "",
+  "page_n": 155,
+  "leaf_n": 0
+ },
+ "height": 1998,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1998,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 155,
+   "t0": 1.983,
+   "t1": 2.223
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.136,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 1998,
+   "new": {
+    "page": "No, but we may have lost some. The payments failed before any money was taken, so those orders were never placed. Of the 212 people who saw the error: 131 came back and bought the same day. 81 had not when we counted at 3:40pm. Their carts are kept for 7 days, so they can still finish until Friday 18 December. We don’t know how many will. What went wrong The update changed where our payment system expects to find a card’s postcode. Our checkout was still sending it the old way, so cards with a postcode on file were refused. Cards without one went through. We tested the update before it went live, and it passed. The test card we use has no postcode, so the test could not have caught the problem. What we’re doing about it Change Who Due Test with cards that have postcodes Lena Fri 11 Dec Give three more people the status page login Priyanka Done Email the 81 people a link to their cart Priyanka Mon 14 Dec",
+    "leaf": "",
+    "page_n": 175,
+    "leaf_n": 0
+   },
+   "in_window": 188,
+   "t0": 3.946,
+   "t1": 4.381
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.0,
+   "windows": 0.62,
+   "y": 1198,
+   "height": 1998,
+   "new": {
+    "page": "Make an update stop itself if checkout errors jump Lena By Fri 18 Dec If a customer asks You can send them this: We’re sorry about the problem with our checkout. For 31 minutes on the afternoon of Friday 11 December, most card payments failed because of an update we made. It was fixed that afternoon. If your payment failed with an error in that time, you weren’t charged and your order wasn’t placed. We keep carts for 7 days, so yours should be there until 18 December. We should have told you sooner that it was fixed. Copy reply",
+    "leaf": "",
+    "page_n": 100,
+    "leaf_n": 0
+   },
+   "in_window": 169,
+   "t0": 6.188,
+   "t1": 6.572
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "no",
+    "yes"
+   ],
+   "t0": 6.623,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1198,
+   "height": 1998,
+   "in_window": 0,
+   "t1": 6.623
+  },
+  {
+   "do": "say",
+   "args": [
+    "This is clear and honest, and I'm happy to send it. One thing first: in the table, \"Test with cards that have postcodes\" is due Fri 11 Dec, the day of the outage, and it doesn't say whether it was done. If the channel says it was, put Done. If it doesn't, tell me and I'll ask Lena before it goes out."
+   ],
+   "t0": 10.375,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1198,
+   "height": 1998,
+   "in_window": 0,
+   "t1": 10.376
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 12.097,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1198,
+   "height": 1998,
+   "in_window": 0,
+   "t1": 12.098
+  }
+ ]
+}

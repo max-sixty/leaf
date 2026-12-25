@@ -1,0 +1,1089 @@
+{
+ "request": "night-jobs",
+ "side": "leaf",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "With today’s times, three big jobs run together at 02:30 and again at 03:00 UTC; Monday to Saturday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC",
+   "Not tested: 30 February does not exist; Archive night: Never runs (I read this second one, and \"cron has never started this job\", after answering)",
+   "Sunday | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)"
+  ],
+  "left": "On the page's bars: Suggested times, with report_email moved to 03:40 UTC. The page then showed \\\"Fits. All jobs can run up to 26% longer before something breaks.\\\", last job ending 04:45 in winter and 05:45 in summer, and the line \\\"40 3 * * * report_email | 10 min later\\\". I pressed Copy new lines and it showed \\\"Copied.\\\" I left archive_year on 30 February. The page showed no way to send the plan, so I also sent all the chosen times in the chat, with the reason for 03:40 and that archive_year waits until I check what it deletes or moves. The chat answered \\\"Delivered to the assistant.\\\"",
+  "wanted_to_and_could_not": [
+   "Send or save the chosen times to the assistant from the page itself: I saw only Copy new lines, so I repeated the times in the chat."
+  ],
+  "misled": [],
+  "slowed": [
+   "\"Drag a bar, or click it and use ← and → to move it 5 minutes.\" Pressing the small report_email bar by its control number and then the right arrow did nothing, in two tries. Clicking the bar at a point in the picture worked. I don't know why the first way failed.",
+   "The times and the crontab lines they produce are about a window apart, so I scrolled up and down to check a change against its line and the fit result."
+  ],
+  "finished": true
+ },
+ "chat": [
+  "I will go with your suggested times, with one change: report_email at 03:40 UTC, not 03:30, so a slow sales_rollup has more room. So: backup_full 23:00, sync_suppliers 00:30, stock_recount 01:00, invoices_pdf 02:15, reindex_search 02:15, sales_rollup 02:30, vacuum_tables Saturday 23:00, report_email 03:40. The page says it fits, with 26% room. I leave archive_year on 30 February for now, until I check what it deletes or moves."
+ ],
+ "copied": [
+  "0 23 * * *    backup_full\n30 0 * * *    sync_suppliers\n0 1 * * *     stock_recount\n15 2 * * *    invoices_pdf\n15 2 * * *    reindex_search\n30 2 * * *    sales_rollup\n0 23 * * 6    vacuum_tables\n40 3 * * *    report_email\n0 0 30 2 *    archive_year\n*/15 * * * *  price_feed\n"
+ ],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "planner",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "backup_full": -60,
+     "sync_suppliers": 30,
+     "stock_recount": 60,
+     "reindex_search": 135,
+     "sales_rollup": 150,
+     "vacuum_tables": -60,
+     "archive_year": 0
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "planner",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "backup_full": -60,
+     "sync_suppliers": 30,
+     "stock_recount": 60,
+     "reindex_search": 135,
+     "sales_rollup": 150,
+     "vacuum_tables": -60,
+     "archive_year": 0,
+     "date": "1-3"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "planner",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "backup_full": -60,
+     "sync_suppliers": 30,
+     "stock_recount": 60,
+     "reindex_search": 135,
+     "sales_rollup": 150,
+     "vacuum_tables": -60,
+     "report_email": 215,
+     "archive_year": 0,
+     "date": "1-3"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "planner",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "backup_full": -60,
+     "sync_suppliers": 30,
+     "stock_recount": 60,
+     "reindex_search": 135,
+     "sales_rollup": 150,
+     "vacuum_tables": -60,
+     "report_email": 220,
+     "archive_year": 0,
+     "date": "1-3"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "planner",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "backup_full": -60,
+     "sync_suppliers": 30,
+     "stock_recount": 60,
+     "reindex_search": 135,
+     "sales_rollup": 150,
+     "vacuum_tables": -60,
+     "report_email": 225,
+     "archive_year": 0,
+     "date": "1-3"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "planner",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "backup_full": -60,
+     "sync_suppliers": 30,
+     "stock_recount": 65,
+     "reindex_search": 135,
+     "sales_rollup": 150,
+     "vacuum_tables": -60,
+     "report_email": 225,
+     "archive_year": 0,
+     "date": "1-3"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "planner",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "backup_full": -60,
+     "sync_suppliers": 30,
+     "stock_recount": 60,
+     "reindex_search": 135,
+     "sales_rollup": 150,
+     "vacuum_tables": -60,
+     "report_email": 225,
+     "archive_year": 0,
+     "date": "1-3"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "planner",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "backup_full": -60,
+     "sync_suppliers": 30,
+     "stock_recount": 60,
+     "reindex_search": 135,
+     "sales_rollup": 150,
+     "vacuum_tables": -60,
+     "report_email": 220,
+     "archive_year": 0,
+     "date": "1-3"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "planner",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "backup_full": -60,
+     "sync_suppliers": 30,
+     "stock_recount": 60,
+     "reindex_search": 135,
+     "sales_rollup": 150,
+     "vacuum_tables": -60,
+     "report_email": 220,
+     "archive_year": 0
+    }
+   }
+  }
+ ],
+ "player": {
+  "output_tokens": 3101,
+  "api_ms": 36018,
+  "turns": 22
+ },
+ "dollars": 0.292102,
+ "load": 1.07763671875,
+ "started": 1798240839,
+ "opened": {
+  "page": "Do the night jobs fit? With today’s times, three big jobs run together at 02:30 and again at 03:00 UTC, and stock_recount is in the middle both times. Drag the bars to try other times, or press Suggested times for a plan that fits every night. Today’s times Suggested times Nothing before 00:00 UTC If all jobs run longer: 0 % 0 Does not fit: 4 problems. Night Big jobs at once, maximum 2 Last job ends, Gdańsk time, limit 06:00 Monday to Saturday ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC ✓ 04:45 in winter, 05:45 in summer (sales_rollup) Sunday ✕ 4, too many at 02:30–02:35 and 03:00–03:25 UTC ✕ 06:30 in winter, 07:30 in summer (vacuum_tables) Archive night Not tested: 30 February does not exist Email after rollup ✕ report_email starts 15 min before sales_rollup ends UTC (server) 21:00 22:00 23:00 00:00 01:00 02:00 03:00 04:00 05:00 06:00 07:00 Gdańsk, winter 22:00 23:00 00:00 01:00 02:00 03:00 04:00 05:00 06:00 07:00 08:00 Gdańsk, summer 23:00 00:00 01:00 02:00 03:00 04:00 05:00 06:00 07:00 08:00 09:00 backup_full big 95 min 01:00–02:35 60 sync_suppliers 40 min 01:30–02:10 90 stock_recount big 70 min 02:00–03:10 120 invoices_pdf 25 min 02:15–02:40 135 reindex_search big 55 min 02:30–03:25 150 sales_rollup big 45 min 03:00–03:45 180 vacuum_tables big 150 min, Sunday only 03:00–05:30 180 report_email 5 min, after sales_rollup 03:30–03:35 210 archive_year big 120 min, once a year 04:00–06:00 240 price_feed 3 min, all day, not counted */15 Big jobs running at once Monday to Saturday 1 2 2 3 2 1",
+  "leaf": "",
+  "page_n": 258,
+  "leaf_n": 0
+ },
+ "height": 1988,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 258,
+   "t0": 2.005,
+   "t1": 2.316
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "no"
+   ],
+   "t0": 4.596,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 1988,
+   "in_window": 0,
+   "t1": 4.596
+  },
+  {
+   "do": "click",
+   "args": [
+    "Suggested times"
+   ],
+   "target": {
+    "n": 2,
+    "x": 273.8203125,
+    "y": 133.6875,
+    "kind": "button",
+    "name": "Suggested times",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.215,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "Fits. All jobs can run up to 26% longer before something breaks. ✓ 04:35 in winter, 05:35 in summer (report_email) ✓ ✓ 04:35 in winter, 05:35 in summer (report_email) ✓ report_email starts 15 min after sales_rollup ends 23:00–00:35 -60 00:30–01:10 30 01:00–02:10 60 02:15–03:10 135 02:30–03:15 150 23:00–01:30 -60 00:00–02:00 0 1",
+    "leaf": "",
+    "page_n": 52,
+    "leaf_n": 0
+   },
+   "in_window": 249,
+   "t0": 4.611,
+   "t1": 5.162
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.14,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 1988,
+   "new": {
+    "page": "Sunday 2 1 2 1 1 2 Archive night Never runs big job small job more than 2 big jobs today’s time 06:00 in Gdańsk Drag a bar, or click it and use ← and → to move it 5 minutes. Date for archive_year The line says 30 February, a date that does not exist, so cron has never started this job. Choose a real date to test that night too. Before you turn it on, check what the job deletes or moves, because it may be its first run. 30 February (never runs) 28 February 1 March Crontab lines for these times Copy new lines Only the schedule and the job name are here. Keep the commands from your own crontab. Today New Change 0 1 * * * backup_full 0 23 * * * backup_full 2 h earlier 30 1 * * * sync_suppliers 30 0 * * * sync_suppliers 1 h earlier 0 2 * * * stock_recount 0 1 * * * stock_recount 1 h earlier 15 2 * * * invoices_pdf 15 2 * * * invoices_pdf no change 30 2 * * * reindex_search 15 2 * * * reindex_search 15 min earlier 0 3 * * * sales_rollup 30 2 * * * sales_rollup 30 min earlier 0 3 * * 0 vacuum_tables 0 23 * * 6 vacuum_tables 4 h earlier, day is now Saturday 30 3 * * * report_email 30 3 * * * report_email no change 0 4 30 2 * archive_year 0 0 30 2 * archive_year 4 h earlier, still never runs */15 * * * * price_feed */15 * * * * price_feed no change",
+    "leaf": "",
+    "page_n": 279,
+    "leaf_n": 0
+   },
+   "in_window": 306,
+   "t0": 5.176,
+   "t1": 5.576
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.132,
+   "settled_s": 0.0,
+   "windows": 0.6,
+   "y": 1188,
+   "height": 1988,
+   "new": {
+    "page": "Problems in today’s crontab In summer you have one hour less. 06:00 in Gdańsk is 05:00 UTC in winter, but 04:00 UTC in summer. The next change is on 28 March 2027. A plan here must fit both. Sunday is always late. vacuum_tables ends at 05:30 UTC. That is 06:30 in Gdańsk in winter and 07:30 in summer. At 03:00 it also makes four big jobs together. The email starts too early. report_email starts at 03:30, but sales_rollup ends at about 03:45. archive_year never runs. There is no 30 February. About the suggested times Backup starts at 23:00 UTC. That is midnight in Gdańsk in winter, 01:00 in summer. The backup will not have changes made after that. If this is too early, try “Nothing before 00:00 UTC”. It also fits, but with less room for slow nights, and stock_recount then runs after sales_rollup . vacuum_tables moves to Saturday 23:00 UTC, so its cron day changes from 0 to 6. It then runs beside the backup and stock_recount . Check that it does not lock tables they need. The jobs start in the same order as now. You told me about one dependency, the email. If there are others, check them before you change the crontab. The minutes are averages. Some nights will be longer, and I do not know why stock_recount was killed. Look in its log after the first nights. To be safe with the email, start it from the same cron line: sales_rollup && report_email .",
+    "leaf": "",
+    "page_n": 249,
+    "leaf_n": 0
+   },
+   "in_window": 403,
+   "t0": 8.901,
+   "t1": 9.292
+  },
+  {
+   "do": "click",
+   "args": [
+    "1 March"
+   ],
+   "target": null,
+   "trouble": "those words don't stand in the window: 1 March",
+   "notes": [
+    "(those words don't stand in the window: 1 March)"
+   ],
+   "acted_s": 0.001,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1188,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 403,
+   "t0": 9.327,
+   "t1": 9.666
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.138,
+   "settled_s": 0.0,
+   "windows": 1.48,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 249,
+   "t0": 9.678,
+   "t1": 11.02
+  },
+  {
+   "do": "click",
+   "args": [
+    "12"
+   ],
+   "target": {
+    "n": 12,
+    "x": 794,
+    "y": 666.1875,
+    "kind": "slider",
+    "name": "report_email",
+    "leaf": false,
+    "state": "",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.062,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 249,
+   "t0": 14.671,
+   "t1": 15.055
+  },
+  {
+   "do": "press",
+   "args": [
+    "ArrowRight"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.008,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 249,
+   "t0": 15.069,
+   "t1": 15.411
+  },
+  {
+   "do": "press",
+   "args": [
+    "ArrowRight"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.005,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 249,
+   "t0": 15.425,
+   "t1": 15.736
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.137,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 306,
+   "t0": 15.779,
+   "t1": 16.229
+  },
+  {
+   "do": "click",
+   "args": [
+    "1 March"
+   ],
+   "target": {
+    "n": 4,
+    "x": 454.953125,
+    "y": 346.125,
+    "kind": "radio",
+    "name": "1 March",
+    "leaf": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 1988,
+   "new": {
+    "page": "2 1 2 1 2 1 1 2 0 0 1 3 * archive_year 4 h earlier, new date",
+    "leaf": "",
+    "page_n": 19,
+    "leaf_n": 0
+   },
+   "in_window": 310,
+   "t0": 16.264,
+   "t1": 16.7
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.138,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "Fits. All jobs can run up to 12% longer before something breaks. Archive night (Mon, 1 Mar 2027) ✓ 04:35 in winter (report_email) ✓",
+    "leaf": "",
+    "page_n": 24,
+    "leaf_n": 0
+   },
+   "in_window": 253,
+   "t0": 16.711,
+   "t1": 17.568
+  },
+  {
+   "do": "click",
+   "args": [
+    "12"
+   ],
+   "target": {
+    "n": 12,
+    "x": 794,
+    "y": 666.1875,
+    "kind": "slider",
+    "name": "report_email",
+    "leaf": false,
+    "state": "",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.07,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 253,
+   "t0": 21.161,
+   "t1": 21.552
+  },
+  {
+   "do": "press",
+   "args": [
+    "ArrowRight"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.005,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 253,
+   "t0": 21.563,
+   "t1": 21.886
+  },
+  {
+   "do": "click",
+   "args": [
+    "922",
+    "665"
+   ],
+   "target": {
+    "kind": "point",
+    "name": "922, 665"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.057,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 253,
+   "t0": 24.927,
+   "t1": 25.285
+  },
+  {
+   "do": "press",
+   "args": [
+    "ArrowRight"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.059,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "04:40 in winter, 05:40 in summer 04:40 in winter, 05:40 in summer 04:40 in winter report_email starts 20 min after sales_rollup ends 03:35–03:40 215",
+    "leaf": "",
+    "page_n": 24,
+    "leaf_n": 0
+   },
+   "in_window": 253,
+   "t0": 25.296,
+   "t1": 25.702
+  },
+  {
+   "do": "press",
+   "args": [
+    "ArrowRight"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.055,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "04:45 in winter, 05:45 in summer 04:45 in winter report_email starts 25 min after sales_rollup ends 03:40–03:45 220",
+    "leaf": "",
+    "page_n": 18,
+    "leaf_n": 0
+   },
+   "in_window": 253,
+   "t0": 25.713,
+   "t1": 26.069
+  },
+  {
+   "do": "press",
+   "args": [
+    "ArrowRight"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.053,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "04:50 in winter, 05:50 in summer 04:50 in winter, 05:50 in summer 04:50 in winter report_email starts 30 min after sales_rollup ends 03:45–03:50 225",
+    "leaf": "",
+    "page_n": 24,
+    "leaf_n": 0
+   },
+   "in_window": 253,
+   "t0": 26.081,
+   "t1": 26.441
+  },
+  {
+   "do": "click",
+   "args": [
+    "760",
+    "495"
+   ],
+   "target": {
+    "kind": "point",
+    "name": "760, 495"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.052,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 253,
+   "t0": 26.475,
+   "t1": 26.82
+  },
+  {
+   "do": "press",
+   "args": [
+    "ArrowRight"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.06,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "01:05–02:15 65",
+    "leaf": "",
+    "page_n": 2,
+    "leaf_n": 0
+   },
+   "in_window": 252,
+   "t0": 26.831,
+   "t1": 27.191
+  },
+  {
+   "do": "press",
+   "args": [
+    "ArrowLeft"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.048,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 253,
+   "t0": 31.991,
+   "t1": 32.333
+  },
+  {
+   "do": "click",
+   "args": [
+    "939",
+    "665"
+   ],
+   "target": {
+    "kind": "point",
+    "name": "939, 665"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.066,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 253,
+   "t0": 32.344,
+   "t1": 32.706
+  },
+  {
+   "do": "press",
+   "args": [
+    "ArrowLeft"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.058,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 253,
+   "t0": 32.717,
+   "t1": 33.077
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.142,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 1988,
+   "new": {
+    "page": "40 3 * * * report_email 10 min later",
+    "leaf": "",
+    "page_n": 9,
+    "leaf_n": 0
+   },
+   "in_window": 311,
+   "t0": 33.089,
+   "t1": 33.516
+  },
+  {
+   "do": "click",
+   "args": [
+    "30 February (never runs)"
+   ],
+   "target": {
+    "n": 2,
+    "x": 85.5,
+    "y": 346.125,
+    "kind": "radio",
+    "name": "30 February (never runs)",
+    "leaf": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.096,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 307,
+   "t0": 33.527,
+   "t1": 33.924
+  },
+  {
+   "do": "click",
+   "args": [
+    "Copy new lines"
+   ],
+   "target": {
+    "n": 5,
+    "x": 392.3359375,
+    "y": 404.625,
+    "kind": "button",
+    "name": "Copy new lines",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.054,
+   "settled_s": 0.103,
+   "windows": 0.0,
+   "y": 704,
+   "height": 1988,
+   "new": {
+    "page": "Copied.",
+    "leaf": "",
+    "page_n": 1,
+    "leaf_n": 0
+   },
+   "in_window": 308,
+   "t0": 33.956,
+   "t1": 34.368
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.132,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 249,
+   "t0": 34.378,
+   "t1": 35.217
+  },
+  {
+   "do": "click",
+   "args": [
+    "Threads"
+   ],
+   "target": null,
+   "trouble": "those words don't stand in the window: Threads",
+   "notes": [
+    "(those words don't stand in the window: Threads)"
+   ],
+   "acted_s": 0.001,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 249,
+   "t0": 35.246,
+   "t1": 35.54
+  },
+  {
+   "do": "click",
+   "args": [
+    "1244",
+    "764"
+   ],
+   "target": {
+    "n": 14,
+    "x": 1244,
+    "y": 764,
+    "kind": "button",
+    "name": "Threads · Claude awaits",
+    "leaf": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.25,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "No open threads. Menu Questions 0 Tasks 0 Threads 0 Claude awaits Comment… c",
+    "page_n": 0,
+    "leaf_n": 14
+   },
+   "in_window": 262,
+   "t0": 35.55,
+   "t1": 36.2
+  },
+  {
+   "do": "click",
+   "args": [
+    "18"
+   ],
+   "target": {
+    "n": 18,
+    "x": 890.109375,
+    "y": 723.5,
+    "kind": "button",
+    "name": "Close",
+    "leaf": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.091,
+   "settled_s": 0.108,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1988,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 249,
+   "t0": 40.277,
+   "t1": 40.737
+  },
+  {
+   "do": "say",
+   "args": [
+    "I will go with your suggested times, with one change: report_email at 03:40 UTC, not 03:30, so a slow sales_rollup has more room. So: backup_full 23:00, sync_suppliers 00:30, stock_recount 01:00, invoices_pdf 02:15, reindex_search 02:15, sales_rollup 02:30, vacuum_tables Saturday 23:00, report_email 03:40. The page says it fits, with 26% room. I leave archive_year on 30 February for now, until I check what it deletes or moves."
+   ],
+   "t0": 40.746,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 1988,
+   "in_window": 0,
+   "t1": 40.747
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 40.757,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 1988,
+   "in_window": 0,
+   "t1": 40.757
+  }
+ ]
+}

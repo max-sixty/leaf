@@ -1,0 +1,458 @@
+{
+ "request": "refund-pr",
+ "side": "plain",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "Two £30 refunds on a £50 order both go through, and so does £50 after a full refund.",
+   "the key is new on every attempt, so if the provider times out after doing the refund, the retry pays again.",
+   "Refund £20 of a £50 order and the report counts £0 for it, when we kept £30."
+  ],
+  "left": "In the chat: not approving as it stands; Kasia to be sent the drafted message (four fixes, a test for each, three questions), otherwise the deploy goes without the PR; I'll offer her the fix to review as her own code; and Copy message gave no sign of having copied. It answered \\\"Delivered to the assistant.\\\" On the page I only pressed Copy message, which looked unchanged afterwards, and opened the code changes.",
+  "wanted_to_and_could_not": [
+   "Confirm that \"Copy message\" had copied the message for Kasia: I pressed it twice and saw no change in the button or the page, so I don't know whether it worked",
+   "Record the decision or send the message to Kasia from the page: I saw no control for either, only Copy message, so I used the chat"
+  ],
+  "misled": [],
+  "slowed": [
+   "Pressing \"Copy message\" a second time and checking the picture, because the first press showed no visible result"
+  ],
+  "finished": true
+ },
+ "chat": [
+  "I'm not approving the partial refunds PR as it stands. What I'm asking Kasia is the message you drafted: fix the four things (new key on every retry, amount checked against the order total instead of what's left, partial refunds dropping out of the monthly report, and the amount box), add a test for each including a provider that times out after refunding, and answer the three questions. If that's not sorted before 3 the deploy goes without it. I'll offer her your fix as a starting point, for her to review as her own code. One thing: I pressed Copy message twice and the button never showed that it had copied, so I can't tell if it worked."
+ ],
+ "copied": [
+  "Hi Kasia, I’ve gone through the partial refunds PR and I can’t approve it as it is. Four things need fixing first:\n\n1. refunds.py line 20: the key is new on every attempt, so if the provider times out after doing the refund, the retry pays again. This hits full refunds too. Can the key stay the same until the refund is recorded?\n\n2. refunds.py line 17: the amount is checked against the order total, not what’s left. Two £30 refunds on a £50 order both go through, and so does £50 after a full refund. But £20 and then a blank box for the rest is refused.\n\n3. refunds.py line 28: any partial refund marks the order “refunded”, and report.py only counts “paid” orders. Refund £20 of £50 and finance loses the £30 we kept.\n\n4. support.py line 6: 19.99 becomes £19.98, 0 says “Refunded £50.00” when nothing was sent, −5 is accepted, and “£20” crashes.\n\nCould you add tests for each, including a gateway that times out after doing the refund?\n\nAlso, three questions:\n\n– Does the real provider reject refunds that go over the original charge?\n\n– If a refund times out three times and support then enters a different amount, what should happen?\n\n– Does anything outside this repo read the “refunded” status?\n\nIf that’s all sorted before 3 I’ll look again straight away. Otherwise let’s leave it out of today’s deploy.",
+  "Hi Kasia, I’ve gone through the partial refunds PR and I can’t approve it as it is. Four things need fixing first:\n\n1. refunds.py line 20: the key is new on every attempt, so if the provider times out after doing the refund, the retry pays again. This hits full refunds too. Can the key stay the same until the refund is recorded?\n\n2. refunds.py line 17: the amount is checked against the order total, not what’s left. Two £30 refunds on a £50 order both go through, and so does £50 after a full refund. But £20 and then a blank box for the rest is refused.\n\n3. refunds.py line 28: any partial refund marks the order “refunded”, and report.py only counts “paid” orders. Refund £20 of £50 and finance loses the £30 we kept.\n\n4. support.py line 6: 19.99 becomes £19.98, 0 says “Refunded £50.00” when nothing was sent, −5 is accepted, and “£20” crashes.\n\nCould you add tests for each, including a gateway that times out after doing the refund?\n\nAlso, three questions:\n\n– Does the real provider reject refunds that go over the original charge?\n\n– If a refund times out three times and support then enters a different amount, what should happen?\n\n– Does anything outside this repo read the “refunded” status?\n\nIf that’s all sorted before 3 I’ll look again straight away. Otherwise let’s leave it out of today’s deploy."
+ ],
+ "events": [],
+ "player": {
+  "output_tokens": 1963,
+  "api_ms": 23213,
+  "turns": 19
+ },
+ "dollars": 0.160201,
+ "load": 1.88525390625,
+ "started": 1798241236,
+ "opened": {
+  "page": "Don’t approve the partial refunds PR yet It can pay customers more than once, and that includes the ordinary full refunds that work today. Three more problems also need fixing before it ships. The four fixes are small, so 3pm may still be possible if Kasia can turn them round and the checks at the end pass. If not, the deploy should go without this PR. Support would wait longer, but nothing that works now would break. What to send Kasia Copy message Hi Kasia, I’ve gone through the partial refunds PR and I can’t approve it as it is. Four things need fixing first: 1. refunds.py line 20: the key is new on every attempt, so if the provider times out after doing the refund, the retry pays again. This hits full refunds too. Can the key stay the same until the refund is recorded? 2. refunds.py line 17: the amount is checked against the order total, not what’s left. Two £30 refunds on a £50 order both go through, and so does £50 after a full refund. But £20 and then a blank box for the rest is refused. 3. refunds.py line 28: any partial refund marks the order “refunded”, and report.py only counts “paid” orders. Refund £20 of £50 and finance loses the £30 we kept. 4. support.py line 6: 19.99 becomes £19.98, 0 says “Refunded £50.00” when nothing was sent, −5 is accepted, and “£20” crashes.",
+  "leaf": "",
+  "page_n": 240,
+  "leaf_n": 0
+ },
+ "height": 4952,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4952,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 240,
+   "t0": 2.058,
+   "t1": 2.409
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "no"
+   ],
+   "t0": 4.538,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 4952,
+   "in_window": 0,
+   "t1": 4.538
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 4952,
+   "new": {
+    "page": "Could you add tests for each, including a gateway that times out after doing the refund? Also, three questions: – Does the real provider reject refunds that go over the original charge? – If a refund times out three times and support then enters a different amount, what should happen? – Does anything outside this repo read the “refunded” status? If that’s all sorted before 3 I’ll look again straight away. Otherwise let’s leave it out of today’s deploy. The four things to fix I ran each of these on a £50 order, using the repo’s stand-in for the card provider. Her four tests do pass, but none of them covers these cases. 1. A slow card provider means the customer is paid again Each refund is sent with a reference, called a key. If the provider sees the same key twice, it ignores the second request. That matters because a timeout doesn’t tell you whether the refund happened, so the code retries, up to three times. The old key was the same every time. The new one is random on each attempt, so",
+    "leaf": "",
+    "page_n": 184,
+    "leaf_n": 0
+   },
+   "in_window": 208,
+   "t0": 4.552,
+   "t1": 4.941
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.132,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 4952,
+   "new": {
+    "page": "every retry looks like a new refund. - key = f\"refund-{order.id}\" for attempt in range(3): + key = f\"refund-{order.id}-{uuid.uuid4()}\" shop/refunds.py, line 20 A full £50 refund where the provider pays each time but its answer is lost After Customer has, before this PR Customer has, with this PR Attempt 1 £50 £50 Attempt 2 £50 £100 Attempt 3 £50 £150 Support tries again £50 £200 After attempt 3, support sees “The card provider isn’t answering. Try again later.” and the order shows no refund at all. Even after the last row, our records say £50. Kasia may have changed the key for a good reason: with the old one, a second partial refund on the same order would be ignored. It needs to differ between refunds, but not between retries of the same refund. 2. Refunds can add up to more than the order The check compares each amount with the full order total and ignores what has already gone back. The “already refunded” check is also skipped whenever an amount is entered.",
+    "leaf": "",
+    "page_n": 173,
+    "leaf_n": 0
+   },
+   "in_window": 216,
+   "t0": 6.732,
+   "t1": 7.139
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.141,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 4952,
+   "new": {
+    "page": "- if order.status == \"refunded\": + if order.status == \"refunded\" and amount is None: raise RefundError(\"This order has already been refunded.\") … + if amount > order.total: raise RefundError(\"That's more than the order cost.\") shop/refunds.py, lines 13–18 £30 and then £30 again: both go through, so £60 is sent. A full refund and then £50: both go through, so £100 is sent. Before this PR the second was refused. £20 and then a blank box for the rest: refused as “already refunded”, though £30 is left. The real provider may reject refunds over the original charge. That’s worth asking, but our code shouldn’t rely on it. 3. Finance’s monthly report will be too low A partial refund of any size marks the whole order as refunded. The report adds up only the orders marked paid, and this PR doesn’t touch it. return sum(order.total for order in orders if order.status == \"paid\") shop/report.py, line 3 (not in the diff) Refund £20 of a £50 order and the report counts £0 for it, when we kept £30. Nothing shows an error, so it would probably first be noticed when the numbers don’t match.",
+    "leaf": "",
+    "page_n": 191,
+    "leaf_n": 0
+   },
+   "in_window": 230,
+   "t0": 7.309,
+   "t1": 7.734
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.14,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 4952,
+   "new": {
+    "page": "4. The amount box gets some amounts wrong + amount = int(float(form[\"amount\"]) * 100) if form.get(\"amount\") else None shop/support.py, line 6 (the wrong “£50.00” message comes from line 11) Support types What happens 19.99 Sends £19.98. This penny loss affects 287 of the 5,000 amounts from £0.01 to £50.00. 0 Sends nothing, says “Refunded £50.00.” and marks the order refunded -5 Asks the provider for a refund of minus £5 and records it £20 or 1,000 Crashes instead of showing a message Why the three questions matter The code can’t answer these, and Kasia might be able to. Does the real provider reject refunds over the original charge? If it does, problems 1 and 2 have a ceiling. Repeats of small partial refunds would still get through: a £20 refund could go out twice on a £50 order. What if a refund times out three times, then support enters a different amount?",
+    "leaf": "",
+    "page_n": 152,
+    "leaf_n": 0
+   },
+   "in_window": 192,
+   "t0": 7.776,
+   "t1": 8.206
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.0,
+   "windows": 1.67,
+   "y": 4152,
+   "height": 4952,
+   "new": {
+    "page": "The first refund may have gone through without us knowing. With a fixed key the provider ignores the new amount, but we record it. With a new key, both might be paid. A good answer would be to check with the provider, or to save the unfinished refund and finish that one first. Does anything outside this repo read the “refunded” status? Customer emails, stock or accounting exports could treat a £5 refund as a cancelled order. This also tests the “no migration needed” line in her description. What’s fine Holding amounts in pence, making the amount optional, and keeping a list of refunds on each order are all sound. A single partial refund works when the provider answers first time, and a single amount over the order total is refused. When she sends a new version Ask her to show you a test for each row, all on a £50 order. If they all pass and you’re happy with her answers, you can approve. Try Now Should be Full refund, first answer lost £100 sent £50 sent £20, three answers lost, then £20 again £80 sent £20 sent\n£30, then £30 £60 sent Second one refused £20, then blank Second one refused Remaining £30 sent £20, then run the report £0 counted £30 counted 19.99 £19.98 sent £19.99 sent 0, -5 or “£20” False success, accepted, crash Clear message, nothing sent A fix you can offer her I wrote one to check that these can be fixed together. It gives the “should be” result in every row above, and passes her tests plus new ones. It isn’t applied to the repo. Download the fix with tests It has one gap: it doesn’t handle the second question. If support changes the amount after three timeouts, what we record can still differ from what was sent. It also hasn’t been run against the real provider, so Kasia should review it as her own code. Show the code changes",
+    "leaf": "",
+    "page_n": 327,
+    "leaf_n": 0
+   },
+   "in_window": 162,
+   "t0": 8.247,
+   "t1": 9.072
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 640,
+    "y": 694.8125,
+    "kind": "opener",
+    "name": "Show the code changes",
+    "leaf": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.065,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 4152,
+   "height": 6717,
+   "new": {
+    "page": "--- a/shop/refunds.py +++ b/shop/refunds.py @@ -1,5 +1,3 @@",
+    "leaf": "",
+    "page_n": 8,
+    "leaf_n": 0
+   },
+   "in_window": 170,
+   "t0": 11.593,
+   "t1": 11.919
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.0,
+   "windows": 1.76,
+   "y": 5560,
+   "height": 6717,
+   "new": {
+    "page": "-import uuid - from shop.gateway import Gateway, GatewayTimeout from shop.orders import Order @@ -10,14 +8,20 @@ def refund(order: Order, gateway: Gateway, amount: int | None = None) -> str: \"\"\"Refund the order, or `amount` pence of it. Safe to call again after a timeout.\"\"\" - if order.status == \"refunded\" and amount is None: + remaining = order.total - order.refunded + if remaining <= 0: raise RefundError(\"This order has already been refunded.\") if amount is None: - amount = order.total - if amount > order.total: - raise RefundError(\"That's more than the order cost.\") + amount = remaining + if amount <= 0: + raise RefundError(\"Enter an amount above zero.\") + if amount > remaining: + raise RefundError(f\"Only £{remaining / 100:.2f} is left to refund.\") + # Same key until this refund is recorded, so a retry can't pay twice. + key = f\"refund-{order.id}\" + if order.refunds: + key += f\"-{len(order.refunds) + 1}\" for attempt in range(3): - key = f\"refund-{order.id}-{uuid.uuid4()}\" try: sent = gateway.refund(order.charge_id, amount, key) break @@ -25,5 +29,6 @@ if attempt == 2:\nraise RefundError(\"The card provider isn't answering. Try again order.refunds.append(amount) - order.status = \"refunded\" + if order.refunded == order.total: + order.status = \"refunded\" return sent --- a/shop/report.py +++ b/shop/report.py @@ -1,3 +1,3 @@ def takings(orders) -> int: \"\"\"Pence kept, for the monthly report to finance.\"\"\" - return sum(order.total for order in orders if order.status == \"paid\") + return sum(order.total - order.refunded for order in orders if order.status --- a/shop/support.py +++ b/shop/support.py @@ -1,11 +1,25 @@ +from decimal import Decimal, InvalidOperation + from shop.refunds import RefundError, refund def refund_form(order, gateway, form: dict) -> str: \"\"\"What support sees after pressing Refund.\"\"\" - amount = int(float(form[\"amount\"]) * 100) if form.get(\"amount\") else None try: - refund(order, gateway, amount) + refund(order, gateway, to_pence(form.get(\"amount\"))) except RefundError as error: return str(error) - return f\"Refunded £{(amount or order.total) / 100:.2f}.\" + return f\"Refunded £{order.refunds[-1] / 100:.2f}.\" +",
+    "leaf": "",
+    "page_n": 312,
+    "leaf_n": 0
+   },
+   "in_window": 153,
+   "t0": 12.152,
+   "t1": 12.903
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.148,
+   "settled_s": 0.0,
+   "windows": 2.64,
+   "y": 3448,
+   "height": 6717,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 243,
+   "t0": 12.94,
+   "t1": 14.164
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "8"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.134,
+   "settled_s": 0.0,
+   "windows": 4.31,
+   "y": 0,
+   "height": 6717,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 240,
+   "t0": 14.206,
+   "t1": 16.446
+  },
+  {
+   "do": "click",
+   "args": [
+    "Copy message"
+   ],
+   "target": {
+    "n": 2,
+    "x": 911.0234375,
+    "y": 346.5625,
+    "kind": "button",
+    "name": "Copy message",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.049,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 6717,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 240,
+   "t0": 16.504,
+   "t1": 16.827
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 911.0234375,
+    "y": 346.5625,
+    "kind": "button",
+    "name": "Copy message",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.059,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 6717,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 240,
+   "t0": 19.742,
+   "t1": 20.086
+  },
+  {
+   "do": "wait",
+   "args": [
+    "1"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 1.005,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 6717,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 240,
+   "t0": 20.104,
+   "t1": 21.405
+  },
+  {
+   "do": "say",
+   "args": [
+    "I'm not approving the partial refunds PR as it stands. What I'm asking Kasia is the message you drafted: fix the four things (new key on every retry, amount checked against the order total instead of what's left, partial refunds dropping out of the monthly report, and the amount box), add a test for each including a provider that times out after refunding, and answer the three questions. If that's not sorted before 3 the deploy goes without it. I'll offer her your fix as a starting point, for her to review as her own code. One thing: I pressed Copy message twice and the button never showed that it had copied, so I can't tell if it worked."
+   ],
+   "t0": 26.084,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 6717,
+   "in_window": 0,
+   "t1": 26.084
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 26.239,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 6717,
+   "in_window": 0,
+   "t1": 26.239
+  }
+ ]
+}

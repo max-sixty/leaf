@@ -1,0 +1,614 @@
+{
+ "request": "refund-pr",
+ "side": "leaf",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "Refund £30, then £30 again | Second one refused | Customer gets £60",
+   "Refund £20; the provider’s first answer gets lost | Customer gets £20 | Customer gets £40",
+   "Refund £20, then run finance’s report | £30 kept | £0 kept"
+  ],
+  "left": "In the \\\"What to send Kasia\\\" draft box I pressed Edit and added a fourth question: \\\"You say no migration is needed. How are orders stored, and is the refunds list already saved with them?\\\" I pressed Save, and the box went back to normal with my line in it. I pressed Copy draft, and the page showed \\\"Draft copied\\\". The page had no control for approving or not, so I put that in the chat: not approving for 3pm, I'll post the message on the PR as Request changes, I added one question, and I'll bring back the new diff. The chat said \\\"Delivered to the assistant.\\\" Nothing has been posted on the PR itself yet; I still have to paste it there.",
+  "wanted_to_and_could_not": [
+   "Record my decision (not approving / request changes) on the page: I saw no control for it, so I said it in the chat"
+  ],
+  "misled": [],
+  "slowed": [
+   "After I typed in the draft, its Save, Discard and Copy buttons were gone. Scrolling up to the top of the box and clicking in the text didn't bring them back; they only showed once I moved the pointer to the box's top right corner.",
+   "The small Edit/Save/Copy buttons sit on top of the end of the draft's first line and cover the words \"a few\".",
+   "The floating \"Claude awaits\" bar at the bottom covered lines of the draft while I was reading and editing it, including the last question."
+  ],
+  "finished": true
+ },
+ "chat": [
+  "I'm not approving this for 3pm. I'll post your message to Kasia on the PR as Request changes. I added one question to it, about how orders are stored, since you couldn't confirm that no migration is needed. The edited version is saved on the page and I've copied it. When Kasia sends a new version I'll bring you the diff to run the same cases again."
+ ],
+ "copied": [
+  "Thanks for this, I can see why support want it. I don't think it can go out at 3 though: a few cases send or record the wrong money. All of these are from running the branch.\n\n1. **A timeout can refund the customer twice.** The key is now a new uuid on each attempt, so if the provider did the refund but we didn't hear back, the retry sends it again. A £20 refund with one timeout sent £40. It affects full refunds too, which were safe before. Can every attempt at one refund use the same key, including when support press Refund again later? Going back to `refund-{order.id}` won't do it: a second £20 refund on that order would be ignored by the provider but recorded by us.\n\n2. **Refunds can add up to more than the order.** `amount` is checked against `order.total`, not what's left. £30 twice on a £50 order sends £60, and a fully refunded order can be refunded again by typing an amount.\n\n3. **A partly refunded order is marked `refunded`.** `takings()` in `shop/report.py` only counts `paid` orders, so £20 back on a £50 order drops the whole £50 from finance's report. Leaving the box blank to refund the rest is also refused. Can it stay `paid` until it's all refunded, with `takings()` subtracting what went back?\n\n4. **The amount box.** 19.99 refunds £19.98. 0 says \"Refunded £50.00\" but sends nothing. -5 is accepted. \"£20\" crashes.\n\nCould you add a test for each? The current ones don't cover a timeout, a second refund, the report or the form.\n\nQuestions:\n- Does the real provider refuse refunds that go over the original charge? Our fake one doesn't.\n- Does anything outside `shop/` read the `refunded` status?\n- Blank still means refund everything. Does the form make that clear to support?\n- You say no migration is needed. How are orders stored, and is the refunds list already saved with them?"
+ ],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "kasia-message",
+   "verb": "edit",
+   "text": null,
+   "detail": {
+    "value": "Thanks for this, I can see why support want it. I don't think it can go out at 3 though: a few cases send or record the wrong money. All of these are from running the branch.\n\n1. **A timeout can refund the customer twice.** The key is now a new uuid on each attempt, so if the provider did the refund but we didn't hear back, the retry sends it again. A £20 refund with one timeout sent £40. It affects full refunds too, which were safe before. Can every attempt at one refund use the same key, including when support press Refund again later? Going back to `refund-{order.id}` won't do it: a second £20 refund on that order would be ignored by the provider but recorded by us.\n\n2. **Refunds can add up to more than the order.** `amount` is checked against `order.total`, not what's left. £30 twice on a £50 order sends £60, and a fully refunded order can be refunded again by typing an amount.\n\n3. **A partly refunded order is marked `refunded`.** `takings()` in `shop/report.py` only counts `paid` orders, so £20 back on a £50 order drops the whole £50 from finance's report. Leaving the box blank to refund the rest is also refused. Can it stay `paid` until it's all refunded, with `takings()` subtracting what went back?\n\n4. **The amount box.** 19.99 refunds £19.98. 0 says \"Refunded £50.00\" but sends nothing. -5 is accepted. \"£20\" crashes.\n\nCould you add a test for each? The current ones don't cover a timeout, a second refund, the report or the form.\n\nQuestions:\n- Does the real provider refuse refunds that go over the original charge? Our fake one doesn't.\n- Does anything outside `shop/` read the `refunded` status?\n- Blank still means refund everything. Does the form make that clear to support?\n- You say no migration is needed. How are orders stored, and is the refunds list already saved with them?"
+   }
+  }
+ ],
+ "player": {
+  "output_tokens": 3120,
+  "api_ms": 40971,
+  "turns": 35
+ },
+ "dollars": 0.345661,
+ "load": 1.138671875,
+ "started": 1798241430,
+ "opened": {
+  "page": "Review of Kasia’s partial refunds PR Don’t approve this for 3pm: it can refund a customer twice Support refunds £20, the card provider is slow to answer, and the customer gets £40. Our records say £20. The same fault affects full refunds, which are safe today. I ran her code on a £50 order and found four problems: On a £50 order Should happen With this PR Refund £20; the provider’s first answer gets lost Customer gets £20 Customer gets £40 Refund £30, then £30 again Second one refused Customer gets £60 Refund £20, then run finance’s report £30 kept £0 kept Type 19.99 in the amount box Customer gets £19.99 Customer gets £19.98 Any one of the first three is enough to hold it. If it waits, nothing gets worse: support can still give full refunds as they do now, but not partial ones. The fixes look small, but the first needs some thought and all four need tests, so I wouldn’t squeeze them in before 3. What to send Kasia Post this on the PR as “Request changes”. You can edit it here first, then copy it. I haven’t sent anything. Thanks for this, I can see why support want it. I don't think it can go out at 3 though: a cases send A timeout can refund the customer twice. The key is now a new uuid on each attempt,",
+  "leaf": "Claude awaits Comment… c",
+  "page_n": 233,
+  "leaf_n": 4
+ },
+ "height": 5782,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 5782,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 237,
+   "t0": 1.989,
+   "t1": 2.316
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "no"
+   ],
+   "t0": 4.807,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 5782,
+   "in_window": 0,
+   "t1": 4.807
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.155,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 5782,
+   "new": {
+    "page": "or record the wrong money. All of these are from running the branch. so if the provider did the refund but we didn't hear back, the retry sends it again. A £20 refund with one timeout sent £40. It affects full refunds too, which were safe before. Can every attempt at one refund use the same key, including when support press Refund again later? Going back to refund-{order.id} won't do it: a second £20 refund on that order would be ignored by the provider but recorded by us. Refunds can add up to more than the order. amount is checked against order.total , not what's left. £30 twice on a £50 order sends £60, and a fully refunded order can be refunded again by typing an amount. A partly refunded order is marked refunded . takings() in shop/report.py only counts paid orders, so £20 back on a £50 order drops the whole £50 from finance's report. Leaving the box blank to refund the rest is also refused. Can it stay paid until it's all refunded, with takings() subtracting what went back? The amount box. 19.99 refunds £19.98. 0 says \"Refunded £50.00\" but sends nothing. -5 is accepted. \"£20\" crashes. Could you add a test for each? The current ones don't cover a timeout, a second refund, the report or the form. Questions: Does the real provider refuse refunds that go over the original charge? Our fake one doesn't. Does anything outside shop/ read the refunded status? Blank",
+    "leaf": "",
+    "page_n": 247,
+    "leaf_n": 0
+   },
+   "in_window": 291,
+   "t0": 5.023,
+   "t1": 5.485
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.148,
+   "settled_s": 0.175,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 5782,
+   "new": {
+    "page": "still means refund everything. Does the form make that clear to support? 1. A slow answer from the provider sends the money again When we ask the card provider for a refund and hear nothing, the refund may still have gone through. So the code asks again, up to three times. What makes that safe is a key sent with each request: if the provider has already seen the key, it does nothing. The PR makes a new key for every attempt, so each one looks like a new refund. shop/ refunds.py 1 note +6 −2 14 unmodified lines 13 key = f \"refund- { order.id } \" 15 if amount is None : 16 amount = order.total 17 if amount > order.total: 18 raise RefundError( \"That's more than the order cost.\" ) 14 19 for attempt in range ( 3 ): 20 key = f \"refund- { order.id } - { uuid.uuid4() } \" Inside the loop, so every attempt gets a new random key. The old line, above, gave all attempts the same one. 15 21 try : 16 sent = gateway.refund(order.charge_id, order.total , key) 22 sent = gateway.refund(order.charge_id, amount , key) 17 23 break 18 24 except GatewayTimeout: The provider’s side of this is described in shop/gateway.py , which the PR doesn’t touch: class GatewayTimeout(Exception): \"\"\"No # … further",
+    "leaf": "",
+    "page_n": 222,
+    "leaf_n": 0
+   },
+   "in_window": 235,
+   "t0": 7.366,
+   "t1": 7.916
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.166,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 5782,
+   "new": {
+    "page": "answer in time. The provider may or may not have done it.\"\"\" down, in class Gateway: def refund(self, charge_id: str, pence: int, key: str) -> str: \"\"\"Send `pence` back. A key the provider has seen before does nothing new.\"\"\" Full refund of £50, where the provider pays but its answer gets lost Answers lost Today, customer gets With this PR None £50 £50 One £50 £100 Three, then support presses Refund again £50 £200 I ran this against the repo’s stand-in for the provider. The real one may refuse to pay back more than the original charge. That would stop the £100, but not £20 becoming £40. What a good fix does: uses one key for every attempt at the same refund, and a different key for the next refund on that order. Putting the old line back isn’t enough. I tried it: a second £20 refund was recorded, but the customer never got it. 2. Refunds can add up to more than the order cost Each refund is checked on its own against the £50 total. Two £30 refunds both pass. So does typing 50 on an order that has already been fully refunded, which sent £100 in all. shop/ refunds.py 2 notes +7 −2 10 unmodified lines 11 if order.status == \"refunded\" : 11 None ) -> str : 12 after a timeout.\"\"\" 13 if order.status == \"refunded\" and amount is None :",
+    "leaf": "",
+    "page_n": 235,
+    "leaf_n": 0
+   },
+   "in_window": 245,
+   "t0": 7.949,
+   "t1": 8.42
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.138,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 5782,
+   "new": {
+    "page": "def refund ( order : Order, gateway : Gateway, amount : int | None = \"\"\"Refund the order, or `amount` pence of it. Safe to call again Typing any amount skips this check, even on an order that is already fully refunded. 12 14 raise RefundError( \"This order has already been refunded.\" ) 13 key = f \"refund- { order.id } \" 15 if amount is None : 16 amount = order.total 17 if amount > order.total: Compares with the whole order, not with what is left of it. 18 raise RefundError( \"That's more than the order cost.\" ) What a good fix does: checks the amount against what is left to refund, and refuses if nothing is. 3. Finance’s report loses the whole order After a £20 refund on a £50 order, the shop has kept £30. But the PR marks the order refunded , the same as a full refund. shop/ refunds.py 1 note +1 −1 26 unmodified lines 21 order.refunds.append( order.total ) 27 order.refunds.append( amount ) 22 28 order.status = \"refunded\" Runs for a £1 refund as well as a full one. 23 29",
+    "leaf": "",
+    "page_n": 187,
+    "leaf_n": 0
+   },
+   "in_window": 217,
+   "t0": 8.458,
+   "t1": 8.916
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 2.64,
+   "y": 4928,
+   "height": 5782,
+   "new": {
+    "page": "return sent The monthly report skips every order that isn’t paid , so it counts £0. This file isn’t in the diff, so it’s easy to miss ( shop/report.py ): def takings(orders) -> int: \"\"\"Pence kept, for the monthly report to finance.\"\"\" return sum(order.total for order in orders if order.status == \"paid\") It also trips up support. If they leave the amount blank to refund the other £30, they’re told “This order has already been refunded.” What a good fix does: marks the order refunded only once all of it has gone back, and has the report subtract partial refunds. 4. The amount box gets some amounts wrong Support types 19.99 and the customer gets £19.98. Other entries go wrong in worse ways. shop/ support.py 2 notes +3 −2 5 unmodified lines 6 amount = int ( float (form[ \"amount\" ]) * 100 ) if form.get( \"amount\" ) else None int() cuts off the fraction: 19.99 × 100 comes out as 1998.99…, then 1998. 6 7 try : 7 refund(order, gateway) 8 refund(order, gateway , amount ) 8 9 except RefundError as error: 9 10 return str (error) 10 return f \"Refunded £ { order.total / 100 :.2f } .\" 11 Zero counts as “no amount” here, so the message falls back to the order total.\nreturn f \"Refunded £ { (amount or order.total ) / 100 :.2f } .\" Support types Support sees What happens 19.99 Refunded £19.98. 1p short 0 Refunded £50.00. Nothing sent; order marked refunded -5 Refunded £-5.00. Asks the provider to refund minus £5 £20 or 1,000 An error, not a message Crashes; nothing sent Left blank Refunded £50.00. Full refund, as designed The penny goes missing on 287 of the 5,000 amounts from £0.01 to £50.00. What a good fix does: converts pounds to pence exactly, and answers zero, negative or unreadable amounts with a message. How her description holds up The PR says What I found “Leave it out and you get the full refund as before” Not after a timeout (problem 1) “Checked against the order’s total” True, but that is the wrong limit (problem 2) “Marked 3) “Tests pass” True: all 4 pass. None covers a timeout, a second partial refund, the report or\nrefunded once a refund goes through” True, and it breaks the report (problem the form “No migration needed” I can’t confirm it: how orders are stored isn’t in the files I have When she sends the new version Look for a test for each row of the table at the top, plus one for two separate £20 refunds on the same order. Send me the new diff and I’ll run the same cases again. I couldn’t check the real card provider, the form support actually sees, or any code outside shop/ that uses the refunded status. Her answers to the three questions in the message cover those. The fix I tried, to see how big the job is The whole PR 3 files shop/ refunds.py +12 −6 shop/ support.py +3 −2 tests/ test_refunds.py +13 −0",
+    "leaf": "",
+    "page_n": 508,
+    "leaf_n": 0
+   },
+   "in_window": 172,
+   "t0": 8.951,
+   "t1": 10.218
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 4224,
+   "height": 5782,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 183,
+   "t0": 13.018,
+   "t1": 13.402
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.133,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 3520,
+   "height": 5782,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 228,
+   "t0": 13.631,
+   "t1": 14.068
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "4"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.158,
+   "settled_s": 0.0,
+   "windows": 3.52,
+   "y": 704,
+   "height": 5782,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 291,
+   "t0": 14.109,
+   "t1": 15.819
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 840,
+    "y": 23,
+    "kind": "button",
+    "name": "Edit",
+    "leaf": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.188,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 5782,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 2,
+   "t0": 18.411,
+   "t1": 18.887
+  },
+  {
+   "do": "press",
+   "args": [
+    "Enter"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.034,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 766,
+   "height": 5807,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 13,
+   "t0": 21.572,
+   "t1": 21.903
+  },
+  {
+   "do": "type",
+   "args": [
+    "You say no migration is needed. How are orders stored, and is the refunds list already saved with them?"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 2.665,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 791,
+   "height": 5832,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 13,
+   "t0": 21.946,
+   "t1": 24.867
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.131,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 87,
+   "height": 5832,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 195,
+   "t0": 27.247,
+   "t1": 27.682
+  },
+  {
+   "do": "hover",
+   "args": [
+    "cases send or record"
+   ],
+   "target": null,
+   "trouble": "those words don't stand in the window: cases send or record",
+   "notes": [
+    "(those words don't stand in the window: cases send or record)"
+   ],
+   "acted_s": 0.001,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 87,
+   "height": 5832,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 195,
+   "t0": 29.699,
+   "t1": 30.03
+  },
+  {
+   "do": "click",
+   "args": [
+    "500",
+    "666"
+   ],
+   "target": {
+    "kind": "point",
+    "name": "500, 666"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.071,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 87,
+   "height": 5832,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 195,
+   "t0": 31.804,
+   "t1": 32.163
+  },
+  {
+   "do": "hover",
+   "args": [
+    "850",
+    "645"
+   ],
+   "target": {
+    "kind": "point",
+    "name": "850, 645"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.051,
+   "settled_s": 0.302,
+   "windows": 0.0,
+   "y": 87,
+   "height": 5832,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 195,
+   "t0": 34.226,
+   "t1": 34.814
+  },
+  {
+   "do": "click",
+   "args": [
+    "5"
+   ],
+   "target": {
+    "n": 5,
+    "x": 816,
+    "y": 634.421875,
+    "kind": "button",
+    "name": "Save",
+    "leaf": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.236,
+   "windows": 0.0,
+   "y": 87,
+   "height": 5832,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 284,
+   "t0": 36.983,
+   "t1": 37.582
+  },
+  {
+   "do": "click",
+   "args": [
+    "6"
+   ],
+   "target": {
+    "n": 6,
+    "x": 864,
+    "y": 634.421875,
+    "kind": "button",
+    "name": "Copy draft",
+    "leaf": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.066,
+   "settled_s": 0.217,
+   "windows": 0.0,
+   "y": 87,
+   "height": 5832,
+   "new": {
+    "page": "",
+    "leaf": "Draft copied",
+    "page_n": 0,
+    "leaf_n": 2
+   },
+   "in_window": 285,
+   "t0": 39.654,
+   "t1": 40.204
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.136,
+   "settled_s": 0.189,
+   "windows": 0.88,
+   "y": 791,
+   "height": 5832,
+   "new": {
+    "page": "You say no migration is needed. How are orders stored, and is the refunds list already saved with them?",
+    "leaf": "",
+    "page_n": 19,
+    "leaf_n": 0
+   },
+   "in_window": 296,
+   "t0": 40.493,
+   "t1": 41.124
+  },
+  {
+   "do": "say",
+   "args": [
+    "I'm not approving this for 3pm. I'll post your message to Kasia on the PR as Request changes. I added one question to it, about how orders are stored, since you couldn't confirm that no migration is needed. The edited version is saved on the page and I've copied it. When Kasia sends a new version I'll bring you the diff to run the same cases again."
+   ],
+   "t0": 43.946,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 791,
+   "height": 5832,
+   "in_window": 0,
+   "t1": 43.946
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 44.191,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 791,
+   "height": 5832,
+   "in_window": 0,
+   "t1": 44.191
+  }
+ ]
+}

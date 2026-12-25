@@ -1,0 +1,523 @@
+{
+ "request": "dog-pills",
+ "side": "plain",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "yes",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "One box holds 14 and runs out on Tuesday 12th, so he needs a few from a second box. If there isn’t one with his things, ring the vets on Monday 11th for the rest.",
+   "Pam, this is everything for the days he’s with you, Friday 8 to Sunday 17 January. / Stitches out Friday 15th, 10.20am, at the vets.",
+   "Last one: breakfast on Tuesday 12th."
+  ],
+  "left": "",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "The answer about the box being short is well down the page, under \"Which one is which\", about two windows below the first day's list; the first day (Friday 8) does not mention it.",
+   "To check other days I had to scroll down past the day's list to \"See another day\" each time, because the day buttons sit below it.",
+   "My own slip: I tapped by number and hit the vets' daytime phone link instead of a day button; nothing visible changed on the page."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 1926,
+  "api_ms": 29054,
+  "turns": 20
+ },
+ "dollars": 0.136595,
+ "load": 2.14697265625,
+ "started": 1798241095,
+ "opened": {
+  "page": "Otto’s tablets Pam, this is everything for the days he’s with you, Friday 8 to Sunday 17 January. Ring the vets His first day with you Friday 8 January We leave today. Start with whatever is next due after we’ve gone. 7am with breakfast The box: Clavaseptin Give 1 tablet, in cheese The liquid: Meloxicam Syringe filled to the 24kg line The tub: Gabapentin Give 1, in cheese 3pm The tub: Gabapentin Give 1, in cheese 7pm with tea The box: Clavaseptin",
+  "leaf": "",
+  "page_n": 82,
+  "leaf_n": 0
+ },
+ "height": 3635,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3635,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 82,
+   "t0": 2.141,
+   "t1": 2.36
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.14,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 743,
+   "height": 3635,
+   "new": {
+    "page": "Give 1 tablet, in cheese 11pm The tub: Gabapentin Give 1, in cheese Through the day 4 walks on the lead, 5 minutes each Look at his leg, morning and night Cone on, all day and all night No stairs, no sofa See another day Fri 8 Sat 9 Sun 10 Mon 11 Tue 12 Wed 13 Thu 14 Fri 15 Sat 16 Sun 17 When to ring the vets He’s sick or gets the runs. Give him no more of the liquid (Meloxicam), then ring.",
+    "leaf": "",
+    "page_n": 86,
+    "leaf_n": 0
+   },
+   "in_window": 96,
+   "t0": 4.155,
+   "t1": 4.577
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.131,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1485,
+   "height": 3635,
+   "new": {
+    "page": "His leg is red, hot or weeping. A dose got missed, or you’re not sure. Don’t give extra to catch up. Ask them. Monday to Saturday, 8am to 7pm 01632 960118 Nights and Sundays 01632 960954 Ring this one now Which one is which The box: Clavaseptin 250mg Antibiotic 1 tablet with breakfast and 1 with tea, in cheese. Last one: breakfast on Friday 15th. One box holds 14 and runs out on Tuesday 12th, so he needs a few from a second box. If there isn’t one with his things, ring the",
+    "leaf": "",
+    "page_n": 93,
+    "leaf_n": 0
+   },
+   "in_window": 109,
+   "t0": 6.228,
+   "t1": 6.586
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.141,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2228,
+   "height": 3635,
+   "new": {
+    "page": "vets on Monday 11th for the rest. The liquid: Meloxicam For pain and swelling Once a day with breakfast. Fill the syringe up to the 24kg line. Last one: breakfast on Tuesday 12th. Stop it straight away if he’s sick or gets the runs, and ring the vets. The tub: Gabapentin 100mg For pain 1 every 8 hours, in cheese, up to and including Sunday 10th. From Monday 11th, only if he seems sore. Still just 1 at a time, with at least 8 hours between them. It has to be cheese. He hides tablets in his cheek, so check it’s really gone down.",
+    "leaf": "",
+    "page_n": 104,
+    "leaf_n": 0
+   },
+   "in_window": 132,
+   "t0": 6.619,
+   "t1": 6.971
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.157,
+   "settled_s": 0.0,
+   "windows": 0.67,
+   "y": 2791,
+   "height": 3635,
+   "new": {
+    "page": "The rest of the time Cone On all the time, at night too, until his stitches are out on Friday 15th. Walks 4 a day, 5 minutes each, always on the lead. Not allowed Stairs and the sofa. His leg Have a look at it every morning and every night. Stitches out Friday 15th, 10.20am, at the vets.",
+    "leaf": "",
+    "page_n": 58,
+    "leaf_n": 0
+   },
+   "in_window": 108,
+   "t0": 7.008,
+   "t1": 7.387
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "yes",
+    "yes"
+   ],
+   "t0": 10.916,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2791,
+   "height": 3635,
+   "in_window": 0,
+   "t1": 10.916
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 1.76,
+   "y": 1306,
+   "height": 3635,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 95,
+   "t0": 11.104,
+   "t1": 11.795
+  },
+  {
+   "do": "click",
+   "args": [
+    "8"
+   ],
+   "target": {
+    "n": 8,
+    "x": 194.9921875,
+    "y": 70.4453125,
+    "kind": "button",
+    "name": "Fri 15",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.011,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 181,
+   "height": 3298,
+   "new": {
+    "page": "Friday 15 January 10.20am: at the vets Otto’s stitches come out. Give him his breakfast tablet first. It’s the last one from the box. Only if he seems sore At least 8 hours between them. Cone on until the stitches are out",
+    "leaf": "",
+    "page_n": 42,
+    "leaf_n": 0
+   },
+   "in_window": 100,
+   "t0": 13.838,
+   "t1": 14.071
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 181,
+   "height": 3298,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 100,
+   "t0": 14.083,
+   "t1": 14.301
+  },
+  {
+   "do": "click",
+   "args": [
+    "5"
+   ],
+   "target": {
+    "n": 5,
+    "x": 338.828125,
+    "y": 789.8203125,
+    "kind": "button",
+    "name": "Tue 12",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.008,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 181,
+   "height": 3464,
+   "new": {
+    "page": "Tuesday 12 January Last day of the liquid. The first box of Clavaseptin runs out today, so go on to the second.",
+    "leaf": "",
+    "page_n": 22,
+    "leaf_n": 0
+   },
+   "in_window": 100,
+   "t0": 15.87,
+   "t1": 16.085
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 181,
+   "height": 3464,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 100,
+   "t0": 16.226,
+   "t1": 16.435
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.126,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 923,
+   "height": 3464,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 110,
+   "t0": 19.336,
+   "t1": 19.702
+  },
+  {
+   "do": "click",
+   "args": [
+    "17"
+   ],
+   "target": null,
+   "trouble": "no control 17 stands in the window",
+   "notes": [
+    "(no control 17 stands in the window)"
+   ],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 923,
+   "height": 3464,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 110,
+   "t0": 19.716,
+   "t1": 19.954
+  },
+  {
+   "do": "click",
+   "args": [
+    "11"
+   ],
+   "target": {
+    "n": 11,
+    "x": 195,
+    "y": 681.265625,
+    "kind": "link",
+    "name": "Monday to Saturday, 8am to 7pm 01632 960118",
+    "leaf": false,
+    "state": "",
+    "tag": "a"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.023,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 923,
+   "height": 3464,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 110,
+   "t0": 19.999,
+   "t1": 20.258
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "5"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.123,
+   "settled_s": 0.0,
+   "windows": 2.01,
+   "y": 2620,
+   "height": 3464,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 108,
+   "t0": 20.295,
+   "t1": 21.667
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2620,
+   "height": 3464,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 108,
+   "t0": 21.686,
+   "t1": 21.924
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.131,
+   "settled_s": 0.0,
+   "windows": 1.76,
+   "y": 1135,
+   "height": 3464,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 95,
+   "t0": 24.013,
+   "t1": 24.712
+  },
+  {
+   "do": "click",
+   "args": [
+    "10"
+   ],
+   "target": {
+    "n": 10,
+    "x": 338.828125,
+    "y": 70.4453125,
+    "kind": "button",
+    "name": "Sun 17",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.011,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 181,
+   "height": 3112,
+   "new": {
+    "page": "Sunday 17 January We’re back today. Just carry on until we’re home. No cone now the stitches are out",
+    "leaf": "",
+    "page_n": 19,
+    "leaf_n": 0
+   },
+   "in_window": 103,
+   "t0": 26.241,
+   "t1": 26.47
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 29.893,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 181,
+   "height": 3112,
+   "in_window": 0,
+   "t1": 29.893
+  }
+ ]
+}

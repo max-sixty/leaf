@@ -1,0 +1,269 @@
+{
+ "request": "friday-outage",
+ "side": "leaf",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "Most card payments failed for 31 minutes on Friday",
+   "No one was charged for an order that failed.",
+   "Of the 212 people, 131 came back and bought the same day."
+  ],
+  "left": "One comment, left in the page's own comment box attached to the marked words \\\"due Friday 11 December\\\" under \\\"What we're changing\\\": \\\"This is the same day as the outage, so by the time people read it, it's either done or overdue. Can you check the channel: if it says the test cards are in, say done; if not, just say Lena is adding them and drop the date.\\\" The page then showed it in a thread card beside the text, first \\\"Queued for Claude\\\", then \\\"Delivered\\\", with the bar at the bottom changing from \\\"Claude awaits\\\" to \\\"Working\\\". I sent nothing in the chat.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "\"due Friday 11 December\" for the test cards: it is the same date as the outage, so I stopped to work out whether it was a mistake, already done or overdue. The page doesn't say."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "comment",
+   "widget": null,
+   "verb": null,
+   "text": "This is the same day as the outage, so by the time people read it, it's either done or overdue. Can you check the channel: if it says the test cards are in, say done; if not, just say Lena is adding them and drop the date.",
+   "detail": null
+  }
+ ],
+ "player": {
+  "output_tokens": 1394,
+  "api_ms": 18816,
+  "turns": 14
+ },
+ "dollars": 0.122828,
+ "load": 2.451171875,
+ "started": 1798240974,
+ "opened": {
+  "page": "Most card payments failed for 31 minutes on Friday On Friday 11 December, from 2:07 to 2:38pm, most customers who tried to pay by card got a “something went wrong” message and couldn’t finish their order. We caused it, with an update to our payment software. 212 people hit the error. No one was charged for an order that failed. 2:07 to 2:38pm About 7 in 10 card payments fail. PayPal still works. 2:38 to 2:58pm Checkout is fixed, but we haven’t told customers. We didn’t lose everyone’s orders, but we may have lost some Of the 212 people, 131 came back and bought the same day. The other 81 hadn’t when we counted at 3:40pm on Friday, and some of them may never come back. What they had picked out isn’t gone. We keep carts for seven days, so a cart from Friday lasts until Friday 18 December. Priyanka is emailing those 81 people on Monday 14 December with a link to theirs. We were slow to tell customers Our public status page said nothing about the problem until 2:58pm, 20 minutes after it was fixed. Nobody working on it had the login. Until then, a customer had no way to find out from us what was wrong, or that it was over. Our testing missed the fault",
+  "leaf": "Claude awaits Comment… c",
+  "page_n": 219,
+  "leaf_n": 4
+ },
+ "height": 1502,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1502,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 223,
+   "t0": 1.792,
+   "t1": 2.113
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "no",
+    "yes"
+   ],
+   "t0": 3.845,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 1502,
+   "in_window": 0,
+   "t1": 3.845
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.146,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 702,
+   "height": 1502,
+   "new": {
+    "page": "The update expected a card’s postcode in a different place from where we were sending it, so any card with a postcode on file was refused. The one card we use for testing has no postcode, so our tests passed. An automatic alert went off at 2:09pm, and we were looking into it by 2:18pm. We found the cause at 2:24pm, and going back to the previous version fixed it at 2:38pm. What we’re changing Test with cards like our customers’. Lena is adding test cards that have postcodes, due Friday 11 December. Stop a bad update automatically. If errors jump after an update, it will halt without waiting for someone to notice. Lena is building this, due Friday 18 December. Tell customers sooner. Three more people now have the status page login. If a customer asks you You can tell them this: Most card payments failed on our site between 2:07 and 2:38pm on Friday 11 December. That was our fault, and we’re sorry. It’s fixed. If your order failed, you weren’t charged, and your cart is saved for seven days, so you can go back and finish it.",
+    "leaf": "",
+    "page_n": 190,
+    "leaf_n": 0
+   },
+   "in_window": 205,
+   "t0": 4.221,
+   "t1": 4.606
+  },
+  {
+   "do": "mark",
+   "args": [
+    "due Friday 11 December"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "due Friday 11 December"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.213,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 702,
+   "height": 1502,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 205,
+   "t0": 7.892,
+   "t1": 8.494
+  },
+  {
+   "do": "click",
+   "args": [
+    "Comment…"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Comment…",
+    "leaf": true
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.137,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 702,
+   "height": 1502,
+   "new": {
+    "page": "",
+    "leaf": "⏎",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 205,
+   "t0": 10.368,
+   "t1": 10.776
+  },
+  {
+   "do": "type",
+   "args": [
+    "This is the same day as the outage, so by the time people read it, it's either done or overdue. Can you check the channel: if it says the test cards are in, say done; if not, just say Lena is adding them and drop the date."
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.63,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 702,
+   "height": 1502,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 203,
+   "t0": 13.357,
+   "t1": 16.24
+  },
+  {
+   "do": "press",
+   "args": [
+    "Enter"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.265,
+   "settled_s": 0.241,
+   "windows": 0.0,
+   "y": 702,
+   "height": 1502,
+   "new": {
+    "page": "",
+    "leaf": "Naming thread… Me just now Queued for Claude This is the same day as the outage, so by the time people read it, it's either done or overdue. Can you check the channel: if it says the test cards are in, say done; if not, just say Lena is adding them and drop the date. Reply…",
+    "page_n": 0,
+    "leaf_n": 56
+   },
+   "in_window": 260,
+   "t0": 16.278,
+   "t1": 17.03
+  },
+  {
+   "do": "wait",
+   "args": [
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.001,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 702,
+   "height": 1502,
+   "new": {
+    "page": "",
+    "leaf": "Delivered Working",
+    "page_n": 0,
+    "leaf_n": 2
+   },
+   "in_window": 257,
+   "t0": 17.067,
+   "t1": 19.391
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 21.508,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 702,
+   "height": 1502,
+   "in_window": 0,
+   "t1": 21.508
+  }
+ ]
+}

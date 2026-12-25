@@ -1,0 +1,263 @@
+{
+ "request": "bike-notes",
+ "side": "plain",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "Of the 13 notes, 7 are about the same thing: people didn’t know when to come and get their bike.",
+   "Two people mentioned one. Mr Hollis wouldn’t use it. The nurse said maybe, for the reminders, and a text does that job without anything to install.",
+   "One person picked the wrong service and had to come back. Another couldn’t say what he’d booked."
+  ],
+  "left": "What to tell the nephew, sent in the chat because the page had no place to write it: leave the app for now; first the expected day in the email, a 'ready' button that texts, and a new text if the day changes; then plain service names; then more than one bike per booking if there's time; check mobile numbers and pick a texting service before he starts. The command answered 'Delivered to the assistant.' I did not look at the page again after sending.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [],
+  "finished": true
+ },
+ "chat": [
+  "This is what I'll tell my nephew: leave the app for now. Spend the January week on telling people when their bike is ready: the expected day in the confirmation email, a 'ready' button in the shop that texts them, and a new text if the day changes. 7 of the 13 notes are about that. Next, give the services plain names, with a 'Not sure, have a look at it' choice. If there's time left, let people book more than one bike at once. Only two people mentioned an app: one wouldn't use it, and the other said maybe, for the reminders, which a text does. Before he starts, we need to check that the booking form asks for a mobile number and pick a texting service. I'll write the service names. I'll show him the page with the notes on it."
+ ],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 1311,
+  "api_ms": 15196,
+  "turns": 12
+ },
+ "dollars": 0.092098,
+ "load": 1.076171875,
+ "started": 1798240925,
+ "opened": {
+  "page": "Text people when their bike is ready. Leave the app for now. Customers were asked about online booking while they waited in the shop, 2 to 19 December. Of the 13 notes, 7 are about the same thing: people didn’t know when to come and get their bike. Booking itself mostly works. Five people said it was fine or that they liked it, including one who books at 3 in the morning. The trouble starts after they’ve booked. The January week, in this order The notes are word for word. Highlighting has been added to show the part that matters. 1. Tell people when to come 7 of 13 notes, 6 different people Three rang to ask. Dev came down twice for a bike that wasn’t done. Mr Osei had the wrong day, and the nurse slept through the call. 2 Dec Woman, blue Dawes. booking fine, took a minute. Rang twice after to ask was it ready. \"I just want to know when to come\" 5 Dec Courier (Dev?). Came down on his lunch, bike wasn't done, lost half a day's work. Wants a text when it's",
+  "leaf": "",
+  "page_n": 188,
+  "leaf_n": 0
+ },
+ "height": 2816,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2816,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 188,
+   "t0": 1.777,
+   "t1": 2.07
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.131,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 2816,
+   "new": {
+    "page": "Put the expected day in the confirmation email. Give the shop a “ready” button that texts the customer. If the day changes, text them the new one. In the email, for example Your bike should be ready on Thursday 14 January. Please wait for our text before you come. The text, for example Hi Dev, your bike’s done. Come and get it any time we’re open. done 8 Dec Fran, tandem. Rang to see if ready , I was out the back, didn't hear. Came anyway. It was ready luckily 11 Dec Dev the courier again, different bike. Same again, turned up, not ready. \"just text me mate\" 12 Dec Older chap, Brompton. Booked fine. Wife rang to check when. Then he rang. 15 Dec Nurse, nights. Books at 3 in the morning, likes that she can. Would like an app maybe, for the reminders. Slept through my call to say it was done 19 Dec Mr Osei. Came at 4, I'd said Friday, he thought Thursday. Nothing in the email about when it'd be ready 2. Say what each service is 3 of 13 notes One person picked the wrong service and had to come back. Another couldn’t say what he’d booked. 2 Dec Lad with the fixie. Did it on his phone on the bus, liked it. Didn't know what a \"level 2 service\" was so picked the cheapest, needed the big one, came back 9 Dec Student, Trek. Wanted to pay when booking. Service names confusing, \"is silver better than level 2?\"",
+    "leaf": "",
+    "page_n": 255,
+    "leaf_n": 0
+   },
+   "in_window": 308,
+   "t0": 3.989,
+   "t1": 4.433
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.134,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 2816,
+   "new": {
+    "page": "Swap “silver” and “level 2” for plain names that say what gets done. Add “Not sure, have a look at it” as a choice. The shop writes the wording before the week starts, so this is just a matter of putting it in. 17 Dec Lad, BMX. No idea what service he booked. I just did the brakes 3. If there’s time, more than one bike per booking 2 of 13 notes It’s a nuisance, but both of them did get booked in. An “add another bike” button that keeps the name and address would do it. 5 Dec Mum + 2 kids bikes. Could only book one bike at a time so did it all twice, typed the address twice 16 Dec Triathlon woman. Two bikes, had to go through it twice. Otherwise good Why not the app Two people mentioned one. Mr Hollis wouldn’t use it. The nurse said maybe, for the reminders, and a text does that job without anything to install. An app would also need the “ready” button and clear service names, so none of this week’s work is wasted if there’s an app later. Keep taking notes once the texts are running. If people still ask for things a text 3 Dec Mr Hollis. Doesn't do online. Rang. Wouldn't use an app either he says 15 Dec Nurse, nights. Books at 3 in the morning, likes that she can. Would like an app maybe, for the reminders. Slept through my call to say it was done (also shown under 1)",
+    "leaf": "",
+    "page_n": 256,
+    "leaf_n": 0
+   },
+   "in_window": 314,
+   "t0": 4.603,
+   "t1": 5.024
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.123,
+   "settled_s": 0.0,
+   "windows": 0.76,
+   "y": 2016,
+   "height": 2816,
+   "new": {
+    "page": "can’t do, look at it again. Paying when you book can wait too. One person asked for it, the student with the Trek. Sort out before the week starts Mobile numbers. Does the booking form ask for one? If not, that’s the first thing to add. Sending texts. It normally means an account with a paid service. Pick one and agree the cost. The habit. Texts only go out if somebody in the shop sets the day and presses “ready”. It has to be quick to do from the workbench. These are 13 short chats with people who were already in the shop. Anyone who gave up on the booking page and went elsewhere isn’t in here. All 13 notes in the order they were written",
+    "leaf": "",
+    "page_n": 126,
+    "leaf_n": 0
+   },
+   "in_window": 228,
+   "t0": 5.063,
+   "t1": 5.472
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "t0": 7.73,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2016,
+   "height": 2816,
+   "in_window": 0,
+   "t1": 7.73
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 504,
+    "y": 715.109375,
+    "kind": "opener",
+    "name": "All 13 notes in the order they were written",
+    "leaf": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.052,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2016,
+   "height": 3741,
+   "new": {
+    "page": "2 Dec Woman, blue Dawes. booking fine, took a minute. Rang twice after to ask was it ready. \"I just want to know when to come\"",
+    "leaf": "",
+    "page_n": 26,
+    "leaf_n": 0
+   },
+   "in_window": 254,
+   "t0": 7.808,
+   "t1": 8.144
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2720,
+   "height": 3741,
+   "new": {
+    "page": "2 Dec Lad with the fixie. Did it on his phone on the bus, liked it. Didn't know what a \"level 2 service\" was so picked the cheapest, needed the big one, came back 3 Dec Mr Hollis. Doesn't do online. Rang. Wouldn't use an app either he says 5 Dec Courier (Dev?). Came down on his lunch, bike wasn't done, lost half a day's work. Wants a text when it's done 5 Dec Mum + 2 kids bikes. Could only book one bike at a time so did it all twice, typed the address twice 8 Dec Fran, tandem. Rang to see if ready , I was out the back, didn't hear. Came anyway. It was ready luckily 9 Dec Student, Trek. Wanted to pay when booking. Service names confusing, \"is silver better than level 2?\" 11 Dec Dev the courier again, different bike. Same again, turned up, not ready. \"just text me mate\" 12 Dec Older chap, Brompton. Booked fine. Wife rang to check when. Then he rang. 15 Dec Nurse, nights. Books at 3 in the morning, likes that she can. Would like an app maybe, for the reminders. Slept through my call to say it was done 16 Dec Triathlon woman. Two bikes, had to go through it twice. Otherwise good",
+    "leaf": "",
+    "page_n": 215,
+    "leaf_n": 0
+   },
+   "in_window": 250,
+   "t0": 8.174,
+   "t1": 8.544
+  },
+  {
+   "do": "say",
+   "args": [
+    "This is what I'll tell my nephew: leave the app for now. Spend the January week on telling people when their bike is ready: the expected day in the confirmation email, a 'ready' button in the shop that texts them, and a new text if the day changes. 7 of the 13 notes are about that. Next, give the services plain names, with a 'Not sure, have a look at it' choice. If there's time left, let people book more than one bike at once. Only two people mentioned an app: one wouldn't use it, and the other said maybe, for the reminders, which a text does. Before he starts, we need to check that the booking form asks for a mobile number and pick a texting service. I'll write the service names. I'll show him the page with the notes on it."
+   ],
+   "t0": 12.946,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2720,
+   "height": 3741,
+   "in_window": 0,
+   "t1": 12.946
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 13.14,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2720,
+   "height": 3741,
+   "in_window": 0,
+   "t1": 13.141
+  }
+ ]
+}

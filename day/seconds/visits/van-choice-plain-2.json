@@ -1,0 +1,428 @@
+{
+ "request": "van-choice",
+ "side": "plain",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "Repair the van. It’s about £1,900 cheaper than buying the one at Harlow’s. Over two years the repair costs £10,662, clutch included. Harlow’s comes to £12,546 and the lease to £16,577.",
+   "Harlow’s asks for £3,500 down and you’d pay £650 to move the bath and dryer. That leaves £1,850, which is £150 under your limit.",
+   "You’d go over the lease mileage. 11,000 miles a year is 3,000 over the limit. That’s £648 with VAT over two years."
+  ],
+  "left": "In the chat, because I saw no place on the page for the decision: \\\"We're going with repairing my van, as long as the garage puts the £2,340 in writing and doesn't expect other big work in the next two years. Not the lease. If they warn of another £1,900 or more we'll go back to Harlow's and ask for a smaller deposit.\\\" The command answered \\\"Delivered to the assistant.\\\" The page itself looked the same afterwards. I also ticked \\\"Also pay a full year’s insurance and road tax from savings\\\", only to see the figures. The page then showed repair £2,425 on day one and £1,645 (under) after the clutch, Harlow’s £485 (under) and lease £2,449.",
+  "wanted_to_and_could_not": [
+   "Record which van we chose on the page itself. I found no control for it, only the savings checkbox, the sliders, \"Back to your figures\" and the chart figures, so I used the chat."
+  ],
+  "misled": [],
+  "slowed": [
+   "Clicking the checkbox by part of its label, \"Also pay a full year\", failed with \"those words don't stand in the window\". I had to press it by its number instead.",
+   "The checkbox is a long way above the end of the page, so I had to scroll back up to try it after reading through."
+  ],
+  "finished": true
+ },
+ "chat": [
+  "We're going with repairing my van, as long as the garage puts the £2,340 in writing and doesn't expect other big work in the next two years. Not the lease. If they warn of another £1,900 or more we'll go back to Harlow's and ask for a smaller deposit."
+ ],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 1635,
+  "api_ms": 19703,
+  "turns": 12
+ },
+ "dollars": 0.125498,
+ "load": 1.564453125,
+ "started": 1798241172,
+ "opened": {
+  "page": "Repair the van. It’s about £1,900 cheaper than buying the one at Harlow’s. Over two years the repair costs £10,662, clutch included. Harlow’s comes to £12,546 and the lease to £16,577. The repair leaves £3,660 of your savings on day one. Harlow’s deal as offered takes you below £2,000. That holds as long as your van doesn’t need more than about £1,900 of other work in the two years. Get the garage’s view on that before you say yes. What each one costs over two years Everything you’d pay for 22,000 miles, less anything you’d get back for a van. The van itself, less money back Moving bath and dryer Insurance and road tax Diesel Repair £10,662 £3,120 £2,470 £5,072 Harlow’s £12,546 £5,616 £2,730 £3,550 Lease £16,577 £10,505 £3,381",
+  "leaf": "",
+  "page_n": 129,
+  "leaf_n": 0
+ },
+ "height": 4953,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4953,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 129,
+   "t0": 1.946,
+   "t1": 2.189
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.123,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 4953,
+   "new": {
+    "page": "Harlow’s assumes you sell it for £6,500 after two years and pay off the £4,308 still owed. Settling early normally earns an interest rebate, perhaps £350 here, which would bring it to about £12,200. It still comes second. What’s left of your £6,000 Harlow’s asks for £3,500 down and you’d pay £650 to move the bath and dryer. That leaves £1,850, which is £150 under your limit. Also pay a full year’s insurance and road tax from savings Repair, day one £3,660 Repair, once the clutch is done too £2,880 Harlow’s, day one £1,850 (under) Lease, day one £3,469 Your £2,000 limit This counts only the deal itself, with insurance, tax and diesel coming out of your earnings. If you change van you may need new insurance and tax straight away, so tick the box to see that.",
+    "leaf": "",
+    "page_n": 138,
+    "leaf_n": 0
+   },
+   "in_window": 145,
+   "t0": 4.126,
+   "t1": 4.511
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.14,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 4953,
+   "new": {
+    "page": "What you’d live with Repair Harlow’s Lease Average monthly bills Payments, diesel, insurance, tax £314 £441 £573 One-off bills later £780 clutch None known £648 extra miles After two years No van value, nothing owed £6,500 van, up to £4,308 owed Van goes back The repair’s weak spot is the end: you’ll need another van and have nothing to trade in. Putting the £127 a month you save against Harlow’s into a van fund would give you about £3,050 by then, on top of your savings. What you’re missing The lease is £346.80 a month, not £289 You can’t claim the VAT back. It adds £1,676 across the 29 payments. You’d go over the lease mileage 11,000 miles a year is 3,000 over the limit. That’s £648 with VAT over two years.",
+    "leaf": "",
+    "page_n": 132,
+    "leaf_n": 0
+   },
+   "in_window": 171,
+   "t0": 4.525,
+   "t1": 4.946
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.138,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 4953,
+   "new": {
+    "page": "A leased van may not allow a bath Fitting it could mean drilling the floor and sides. You’d need written permission, and could be charged for the holes when it goes back. The bath and dryer have to move again With the repair or the lease, you’re paying roughly another £650 when the two years are up. If you keep the Harlow’s van, you don’t. Count that and the repair’s lead drops to about £1,230. Days off the road cost you too None of the totals include lost bookings. Ask how long each option takes, including refitting the bath. A used van breaks down as well I’ve put nothing in for repairs, servicing or tyres on any van, beyond your quote and the clutch. Harlow’s van needs a warranty and a look at its MOT history. Tax relief could shrink the gaps Repairs, lease payments and a van purchase are treated differently for tax. Ask whoever does your return. These figures are all before tax. What would change the answer Move these to test the guesses.",
+    "leaf": "",
+    "page_n": 176,
+    "leaf_n": 0
+   },
+   "in_window": 202,
+   "t0": 4.96,
+   "t1": 5.366
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 4953,
+   "new": {
+    "page": "Extra repairs or lost bookings, your van £0 0 What Harlow’s van sells for in two years £6,500 6500 Miles a year 11,000 11000 Diesel, per litre £1.42 1.42 Back to your figures Repair is cheapest, by £1,884 Repair £10,662 Harlow’s £12,546 Lease £16,577 On their own, it takes £1,900 of extra repairs, or Harlow’s van selling for £8,400, to put Harlow’s in front. Before you decide on Thursday night Thursday is Christmas Eve, so ring in the morning in case they shut early. The garage Is £2,340 a fixed price in writing, with VAT and the retest included? What else is on the MOT sheet as an advisory, and what would you expect to go in the next two years? Is there serious rust?",
+    "leaf": "",
+    "page_n": 125,
+    "leaf_n": 0
+   },
+   "in_window": 136,
+   "t0": 5.405,
+   "t1": 5.775
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.145,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 3520,
+   "height": 4953,
+   "new": {
+    "page": "Is it cheaper to do the clutch now, while it’s in? And when would I get it back? Harlow’s, if you’re still tempted Can the deposit be £3,350? That keeps you at £2,000 and adds roughly £4 a month. Is my £600 on top of the £3,500, or part of it? I’ve taken it as on top. If it’s part of it, you’d pay £2,900 and be left with £2,450. Is there a final lump sum, and what would it cost to settle after two years? How to decide If the garage puts the price in writing and doesn’t expect other big work, repair it. If they warn of another £1,900 or more, go back to Harlow’s and get the deposit down. I’d drop the lease either way: it costs £4,030 more than Harlow’s and leaves you with no van. The sums Over two years Repair Harlow’s Lease Repair now £2,340 – – Clutch £780 – – Deposit – £3,500 – Payments – £4,308 £10,057",
+    "leaf": "",
+    "page_n": 165,
+    "leaf_n": 0
+   },
+   "in_window": 204,
+   "t0": 5.786,
+   "t1": 6.188
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.149,
+   "settled_s": 0.0,
+   "windows": 0.79,
+   "y": 4153,
+   "height": 4953,
+   "new": {
+    "page": "Harlow’s 24 × £179.50, lease 29 × £346.80 Finance still owed 24 × £179.50 – £4,308 – Extra miles 6,000 × 10.8p – – £648 Moving the bath and dryer – £650 £650 Insurance £1,780 £2,040 £2,040 Road tax £690 £690 Included Diesel At 28, 40 and 42 mpg £5,072 £3,550 £3,381 Money back for a van £0 −£6,500 −£200 Total £10,662 £12,546 £16,577 Lines are rounded to the nearest pound. The £600 for your van isn’t shown because it comes off Harlow’s price, so it’s already in the payments. Prices are held flat for both years. I’ve read “6 months up front then 23 more” as 29 payments in all.",
+    "leaf": "",
+    "page_n": 111,
+    "leaf_n": 0
+   },
+   "in_window": 128,
+   "t0": 6.201,
+   "t1": 6.577
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "t0": 8.796,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 4153,
+   "height": 4953,
+   "in_window": 0,
+   "t1": 8.796
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "4"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 3.52,
+   "y": 1337,
+   "height": 4953,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 153,
+   "t0": 8.812,
+   "t1": 10.235
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1337,
+   "height": 4953,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 153,
+   "t0": 10.247,
+   "t1": 10.501
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 633,
+   "height": 4953,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 114,
+   "t0": 12.779,
+   "t1": 13.15
+  },
+  {
+   "do": "click",
+   "args": [
+    "Also pay a full year"
+   ],
+   "target": null,
+   "trouble": "those words don't stand in the window: Also pay a full year",
+   "notes": [
+    "(those words don't stand in the window: Also pay a full year)"
+   ],
+   "acted_s": 0.001,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 633,
+   "height": 4953,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 114,
+   "t0": 13.164,
+   "t1": 13.402
+  },
+  {
+   "do": "say",
+   "args": [
+    "We're going with repairing my van, as long as the garage puts the £2,340 in writing and doesn't expect other big work in the next two years. Not the lease. If they warn of another £1,900 or more we'll go back to Harlow's and ask for a smaller deposit."
+   ],
+   "t0": 13.437,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 633,
+   "height": 4953,
+   "in_window": 0,
+   "t1": 13.437
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 633,
+   "height": 4953,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 114,
+   "t0": 13.471,
+   "t1": 13.705
+  },
+  {
+   "do": "click",
+   "args": [
+    "12"
+   ],
+   "target": {
+    "n": 12,
+    "x": 274,
+    "y": 436.40625,
+    "kind": "checkbox",
+    "name": "Also pay a full year’s insurance and road tax from savings",
+    "leaf": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.056,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 633,
+   "height": 4953,
+   "new": {
+    "page": "£2,425 £1,645 (under) £485 (under) £2,449",
+    "leaf": "",
+    "page_n": 6,
+    "leaf_n": 0
+   },
+   "in_window": 115,
+   "t0": 15.048,
+   "t1": 15.339
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 17.271,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 633,
+   "height": 4953,
+   "in_window": 0,
+   "t1": 17.271
+  }
+ ]
+}

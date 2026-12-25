@@ -1,0 +1,417 @@
+{
+ "request": "van-choice",
+ "side": "plain",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "Repair your van. It’s the cheapest by about £1,900 over two years.",
+   "Harlow’s takes you under £2,000 on day one. The £3,500 deposit plus £650 to move the kit is £4,150. You have £4,000 to spend before you hit your limit. (Harlow’s £1,850, £150 under)",
+   "Extra lease miles | 6,000 over the limit | – | – | £648"
+  ],
+  "left": "In the chat, not on the page: that we're going with the repair, provided the garage says £2,340 will get it through the MOT and no other big work is coming, and that I'll ask about VAT and further repairs first because with £1,000 more repairs and VAT added repair only wins by £260. The command answered 'Delivered to the assistant.' The page itself did not change; it still showed my trial figures and 'Repair is cheapest, by £260.'",
+  "wanted_to_and_could_not": [
+   "Record which van we chose on the page: I found no control for it, only the calculator boxes and 'Back to your figures', so I used the chat"
+  ],
+  "misled": [],
+  "slowed": [
+   "The calculator's results sit below its first boxes, so after typing in 'More repairs on your van over two years' I had to scroll down to see what changed"
+  ],
+  "finished": true
+ },
+ "chat": [
+  "We're going with the repair, as long as the garage says £2,340 will get it through the MOT and there's no other big work coming. I tried your boxes with £1,000 more repairs and VAT on the garage prices and repair only wins by £260, so I'll ask them about both before I say yes."
+ ],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 1401,
+  "api_ms": 18961,
+  "turns": 11
+ },
+ "dollars": 0.119814,
+ "load": 0.65185546875,
+ "started": 1798240896,
+ "opened": {
+  "page": "Repair your van. It’s the cheapest by about £1,900 over two years. It also leaves you the most savings. The risk is another big bill: if the garage expects more than about £1,500 of work on top of the repair and the clutch, Harlow’s is as good or better. The lease costs far more than either. Repair £10,662 cheapest Harlow’s £12,546 £1,884 more Lease £16,577 £5,914 more Everything over two years: the van, fuel, insurance, road tax and moving the bath and dryer, less what each van is worth at the end. Harlow’s takes you under £2,000 on day one The £3,500 deposit plus £650 to move the kit is £4,150. You have £4,000 to spend before you hit your limit. Left of your £6,000 after the day-one costs Repair £3,660 Harlow’s £1,850 £150 under",
+  "leaf": "",
+  "page_n": 135,
+  "leaf_n": 0
+ },
+ "height": 4391,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4391,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 135,
+   "t0": 1.913,
+   "t1": 2.17
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.131,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 4391,
+   "new": {
+    "page": "Lease £3,469 £2,000 limit If you go to Harlow’s, offer £3,000 down. That leaves you £2,350. At the same interest rate the payment goes up to about £192 a month, and the deal costs about £90 more in total. Pay insurance and road tax monthly if you can. Paying a full year of both up front would leave £2,425 with the repair, £485 with Harlow’s, or £2,449 with the lease. The clutch is another £780 on the repair, so a year’s bills and an early clutch together would take you to £1,645. Where the money goes Over two years Repair Harlow’s Lease The van less its value at the end £3,120 £5,616 £10,057 Extra lease miles 6,000 over the limit – – £648 Diesel 22,000 miles £5,072 £3,550 £3,381 Insurance £1,780 £2,040 £2,040 Road tax £690 £690 included",
+    "leaf": "",
+    "page_n": 138,
+    "leaf_n": 0
+   },
+   "in_window": 144,
+   "t0": 4.07,
+   "t1": 4.426
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "t0": 6.22,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 704,
+   "height": 4391,
+   "in_window": 0,
+   "t1": 6.221
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.14,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 4391,
+   "new": {
+    "page": "Moving the kit – £650 £650 Scrap for yours – in the deal −£200 Total £10,662 £12,546 £16,577 Typical month payment, diesel, insurance, tax £314 £441 £573 Rounded to the nearest pound, so a column can be £1 out. Repair: £2,340 + £780 clutch. Harlow’s: £3,500 down + 48 payments of £179.50 = £12,116, less the £6,500 it should fetch. Your £600 trade-in is already taken off the £11,400. Lease: £289 plus VAT is £346.80. Six up front and 23 more makes 29 payments. What you’re missing You’d still owe Harlow’s £4,308 after two years The finance runs for four years. If the van fetches £6,500, you keep about £2,200 once the rest is paid. I’ve counted all the remaining payments. Settling early would probably save around £350, which narrows the gap with the repair to about £1,500. The lease is £347 a month to you, not £289 You’re not VAT registered, so you can’t claim the VAT back. Your mileage adds £648 on top. You also need written permission to fit a bath and dryer, and could be charged for any holes or damage when it goes back.",
+    "leaf": "",
+    "page_n": 189,
+    "leaf_n": 0
+   },
+   "in_window": 198,
+   "t0": 6.232,
+   "t1": 6.62
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.132,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 4391,
+   "new": {
+    "page": "The repair leaves you with no van in two years The repair costs £127 a month less to run than Harlow’s. Put that aside and you’d have about £3,050 in two years. After the clutch, that’s about £2,250 towards the next van, on top of your savings. The kit may have to move again With the repair or the lease, you’ll pay to move it when you change vans in two years. With Harlow’s you only pay again if you sell. If you’d keep that van longer, it’s about £650 closer to the repair than the totals show. Days off the road cost you too You didn’t give me your daily takings, so lost work isn’t in the totals. If the repair keeps you off the road longer than moving the kit would, add those days to its cost. Ask these before you decide Thursday is Christmas Eve, so ring in the morning in case they close early. The garage Do the £2,340 and £780 include VAT? If not, they come to £624 more. Apart from the clutch, what else will it need in the next two years, including to pass its next MOT? Ask about rust, gearbox, timing belt and exhaust. Will £2,340 definitely get it through this MOT, and how many days will it take?",
+    "leaf": "",
+    "page_n": 217,
+    "leaf_n": 0
+   },
+   "in_window": 268,
+   "t0": 6.652,
+   "t1": 7.052
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 1.85,
+   "y": 3591,
+   "height": 4391,
+   "new": {
+    "page": "Is it cheaper to do the clutch at the same time? Doing both now would leave you £2,880. Harlow’s Does £11,400 include VAT? Vans are often priced without it. It would add £2,280 to the price. Will you take £3,000 down, and what would the monthly payment be? What would it cost to settle after two years, and are there any fees? What warranty and MOT does it come with? Will you collect mine? If its old MOT has run out, you can’t just drive it there. The lease company, only if you’re still tempted Can I fit a bath and dryer, and what would you charge me for when it goes back? What would it cost with 11,000 miles a year in the contract? Put their answers in This starts from your figures. Only the results in this section change. More repairs on your van over two years £ 0 What Harlow’s van fetches in two years £ 6500 Deposit at Harlow’s 3500 Miles a year 11000\n£ Garage prices need VAT adding Harlow’s price needs VAT adding Repair is cheapest, by £1,884. Repair Harlow’s Lease Two-year cost £10,662 £12,546 £16,577 Savings left on day one £3,660 £1,850 £3,469 Harlow’s would be £179.50 a month, assuming the same interest rate. Back to your figures What I haven’t counted Servicing, tyres and surprise repairs on any of the three. You gave no figures. Harlow’s van is used too, so it could also need work. Tax relief. Most of these costs should reduce your tax bill, but the timing differs. It’s unlikely to change the order. Price changes. Diesel, insurance and road tax are held at today’s figures. MPG is as you gave it, and a loaded van may do worse.",
+    "leaf": "",
+    "page_n": 290,
+    "leaf_n": 0
+   },
+   "in_window": 130,
+   "t0": 7.083,
+   "t1": 8.123
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.134,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2887,
+   "height": 4391,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 194,
+   "t0": 9.717,
+   "t1": 10.092
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 475.9921875,
+    "y": 655.875,
+    "kind": "number box",
+    "name": "More repairs on your van over two years £",
+    "leaf": false,
+    "state": "",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.043,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2887,
+   "height": 4391,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 194,
+   "t0": 13.162,
+   "t1": 13.458
+  },
+  {
+   "do": "press",
+   "args": [
+    "Control+a"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.015,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2887,
+   "height": 4391,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 194,
+   "t0": 13.472,
+   "t1": 13.749
+  },
+  {
+   "do": "type",
+   "args": [
+    "1000"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.027,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2887,
+   "height": 4391,
+   "new": {
+    "page": "1000",
+    "leaf": "",
+    "page_n": 1,
+    "leaf_n": 0
+   },
+   "in_window": 194,
+   "t0": 13.761,
+   "t1": 14.04
+  },
+  {
+   "do": "click",
+   "args": [
+    "Garage prices need VAT adding"
+   ],
+   "target": {
+    "n": 5,
+    "x": 318.3984375,
+    "y": 795.8984375,
+    "kind": "checkbox",
+    "name": "Garage prices need VAT adding",
+    "leaf": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.068,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2887,
+   "height": 4391,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 194,
+   "t0": 14.054,
+   "t1": 14.376
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.147,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 3591,
+   "height": 4391,
+   "new": {
+    "page": "Repair is cheapest, by £260. £12,286 £3,192",
+    "leaf": "",
+    "page_n": 7,
+    "leaf_n": 0
+   },
+   "in_window": 130,
+   "t0": 14.388,
+   "t1": 14.789
+  },
+  {
+   "do": "say",
+   "args": [
+    "We're going with the repair, as long as the garage says £2,340 will get it through the MOT and there's no other big work coming. I tried your boxes with £1,000 more repairs and VAT on the garage prices and repair only wins by £260, so I'll ask them about both before I say yes."
+   ],
+   "t0": 17.912,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 3591,
+   "height": 4391,
+   "in_window": 0,
+   "t1": 17.912
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3591,
+   "height": 4391,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 130,
+   "t0": 17.923,
+   "t1": 18.169
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 18.183,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 3591,
+   "height": 4391,
+   "in_window": 0,
+   "t1": 18.183
+  }
+ ]
+}

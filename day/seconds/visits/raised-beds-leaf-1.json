@@ -1,0 +1,575 @@
+{
+ "request": "raised-beds",
+ "side": "leaf",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "yes",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "Two 15 cm boards make 30 cm, not 40, so stopping 5 cm short means 25 cm of soil.",
+   "2.70 m³ fills 3 big beds and the long bed 25 cm deep.",
+   "£306.40 £6.40 over £300"
+  ],
+  "left": "In the chat, not on the page: the order. 2 bulk bags topsoil, 1 bulk bag compost, 1 delivery, 17 bags sharp sand that I fetch myself, £254.40 all in, for all four beds at 25 cm with a 5-4-1 mix and my own 6 barrows used. I also said I'd measure inside a bed before ordering. It answered \"Delivered to the assistant.\" I had already tapped \"Swap 1 part topsoil for compost\" on the page, which still showed £254.40, £45.60 under £300, 2 topsoil, 1 compost, 17 sand, 1 delivery.",
+  "wanted_to_and_could_not": [
+   "Record on the page that this is the order I've settled on. I saw no control for that, only the live totals and the Threads panel, so I put it in the chat."
+  ],
+  "misled": [],
+  "slowed": [
+   "I opened the Threads panel and then the 'Prices, bag sizes and your own compost' section looking for somewhere to leave the order, and found nowhere obvious in either.",
+   "The full list of what to ask for is near the bottom, so after tapping a change at the top I had to scroll about two windows down to check the bags and leftovers."
+  ],
+  "finished": true
+ },
+ "chat": [
+  "What I'm ordering: 2 bulk bags of topsoil, 1 bulk bag of compost, 1 delivery, and 17 bags of sharp sand that I'll fetch myself. £254.40 all in. That's all four beds filled 25cm deep, with the mix changed to 5 topsoil, 4 compost, 1 sand, and my own 6 barrows used up. You're right that two 15cm boards is 30 not 40, I'll measure inside a bed before I order."
+ ],
+ "copied": [],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "soil",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "top": 5,
+     "com": 4
+    }
+   }
+  }
+ ],
+ "player": {
+  "output_tokens": 1944,
+  "api_ms": 29071,
+  "turns": 15
+ },
+ "dollars": 0.153523,
+ "load": 1.8154296875,
+ "started": 1798241140,
+ "opened": {
+  "page": "Raised bed soil · yard shuts 12, Sat 9 Jan £306.40 £6.40 over £300 3 topsoil, 1 compost, 17 sand · 1 delivery Measure inside a bed before you order. Two 15 cm boards make 30 cm, not 40, so stopping 5 cm short means 25 cm of soil. That is what this starts from. They do measure 40: use 35 cm of soil, £415.80 One change from here Tap one to make it. The rest then work from there. Leave the long bed till spring 2 topsoil, 1 compost, 14 sand. Then about £96.60 in spring £244.80 £61.60 less now Fill to 21 cm, not 25 2 topsoil, 1 compost, 15 sand £248 saves £58.40 Swap 1 part topsoil for compost 2 topsoil, 1 compost, 17 sand £254.40 saves £52 1 part less topsoil, more of the rest 3 topsoil, 1 compost, 19 sand £312.80 £6.40 more Back to where it started",
+  "leaf": "",
+  "page_n": 153,
+  "leaf_n": 0
+ },
+ "height": 2534,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2534,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 153,
+   "t0": 2.14,
+   "t1": 2.398
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.128,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 743,
+   "height": 2534,
+   "new": {
+    "page": "Set it yourself Big beds to fill now 2.4 × 1.2 m each − 3 + Fill the long bed now 3.6 × 0.6 m. Untick to leave it till spring Soil depth, cm − 25 + 25 5 cm short of the top of two 15 cm boards. Mix, in parts Topsoil 60% of the bed − 6 + Compost 30% of the bed − 3 + Sharp sand 10% of the bed − 1 + Prices, bag sizes and your own What to ask for",
+    "leaf": "",
+    "page_n": 87,
+    "leaf_n": 0
+   },
+   "in_window": 100,
+   "t0": 4.427,
+   "t1": 4.812
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.147,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1485,
+   "height": 2534,
+   "new": {
+    "page": "2.70 m³ fills 3 big beds and the long bed 25 cm deep. The drawings show how much of each bag you use. 3 bulk bags topsoil £156 You need 1.62 m³. 0.48 m³ left over. 1 bulk bag compost £61 You need 0.81 m³. Yours covers 0.51 m³. 0.40 m³ left over. 1 delivery £35 4 bulk bags on board and no room left. One more means another £35. 17 bags sharp sand, 25 kg £54.40 425 kg to fetch. A lot for a car in one go: take the trailer or make two runs. All in £306.40 Worth knowing at the counter Topsoil has to come on the lorry. A bulk bag is about 900 kg and your trailer good for 500. Ask if the prices include VAT. This takes",
+    "leaf": "",
+    "page_n": 132,
+    "leaf_n": 0
+   },
+   "in_window": 149,
+   "t0": 4.824,
+   "t1": 5.211
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.146,
+   "settled_s": 0.0,
+   "windows": 0.24,
+   "y": 1690,
+   "height": 2534,
+   "new": {
+    "page": "is them as the full price. Nothing is added for the soil sinking as it settles. There is a box for it under prices.",
+    "leaf": "",
+    "page_n": 24,
+    "leaf_n": 0
+   },
+   "in_window": 141,
+   "t0": 5.225,
+   "t1": 5.615
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "yes",
+    "no"
+   ],
+   "t0": 8.712,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1690,
+   "height": 2534,
+   "in_window": 0,
+   "t1": 8.712
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.131,
+   "settled_s": 0.0,
+   "windows": 2.0,
+   "y": 0,
+   "height": 2534,
+   "new": {
+    "page": "compost",
+    "leaf": "",
+    "page_n": 1,
+    "leaf_n": 0
+   },
+   "in_window": 153,
+   "t0": 8.725,
+   "t1": 9.767
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2534,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 153,
+   "t0": 9.779,
+   "t1": 10.012
+  },
+  {
+   "do": "click",
+   "args": [
+    "4"
+   ],
+   "target": {
+    "n": 4,
+    "x": 195,
+    "y": 654.6875,
+    "kind": "button",
+    "name": "Swap 1 part topsoil for compost 2 topsoil, 1 compost, 17 sand £254.40 saves £52",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.111,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2534,
+   "new": {
+    "page": "£45.60 under £300 2 topsoil, 1 compost, 17 sand · 1 delivery They do measure 40: use 35 cm of soil, £424.80 2 topsoil, 1 compost, 14 sand. Then about £9.60 in spring £9.60 less now Fill to 12 cm, not 25 1 topsoil, 1 compost, 9 sand £176.80 saves £77.60 2 topsoil, 2 compost, 17 sand £315.40 £61 more 2 topsoil, 1 compost, 19 sand £260.80",
+    "leaf": "",
+    "page_n": 67,
+    "leaf_n": 0
+   },
+   "in_window": 153,
+   "t0": 12.117,
+   "t1": 12.48
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 1.76,
+   "y": 1485,
+   "height": 2534,
+   "new": {
+    "page": "50% of the bed 5 40% of the bed 4\n2 bulk bags topsoil £104 You need 1.35 m³. 0.05 m³ left over. You need 1.08 m³. Yours covers 0.51 m³. 0.13 m³ left over. 3 bulk bags, with room for 1 more at no extra delivery. £254.40",
+    "leaf": "",
+    "page_n": 48,
+    "leaf_n": 0
+   },
+   "in_window": 147,
+   "t0": 12.701,
+   "t1": 13.428
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.131,
+   "settled_s": 0.0,
+   "windows": 0.24,
+   "y": 1690,
+   "height": 2534,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 139,
+   "t0": 13.442,
+   "t1": 13.795
+  },
+  {
+   "do": "click",
+   "args": [
+    "Threads"
+   ],
+   "target": null,
+   "trouble": "those words don't stand in the window: Threads",
+   "notes": [
+    "(those words don't stand in the window: Threads)"
+   ],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1690,
+   "height": 2534,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 139,
+   "t0": 13.832,
+   "t1": 14.049
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1690,
+   "height": 2534,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 139,
+   "t0": 14.062,
+   "t1": 14.278
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 350,
+    "y": 806,
+    "kind": "button",
+    "name": "Threads · Claude awaits",
+    "leaf": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.079,
+   "settled_s": 0.109,
+   "windows": 0.0,
+   "y": 1690,
+   "height": 2534,
+   "new": {
+    "page": "",
+    "leaf": "No open threads. Menu Questions 0 Tasks 0 Threads 0 Claude awaits",
+    "page_n": 0,
+    "leaf_n": 12
+   },
+   "in_window": 142,
+   "t0": 16.898,
+   "t1": 17.314
+  },
+  {
+   "do": "click",
+   "args": [
+    "6"
+   ],
+   "target": {
+    "n": 6,
+    "x": 378.234375,
+    "y": 760,
+    "kind": "button",
+    "name": "Close",
+    "leaf": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.027,
+   "settled_s": 0.087,
+   "windows": 0.0,
+   "y": 1690,
+   "height": 2534,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 139,
+   "t0": 20.211,
+   "t1": 20.529
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 947,
+   "height": 2534,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 106,
+   "t0": 20.543,
+   "t1": 20.934
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 947,
+   "height": 2534,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 106,
+   "t0": 20.95,
+   "t1": 21.193
+  },
+  {
+   "do": "click",
+   "args": [
+    "Prices, bag sizes and your own"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Prices, bag sizes and your own",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.022,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 947,
+   "height": 3241,
+   "new": {
+    "page": "Barrows of your own compost 6 Litres in a barrow 85 Topsoil, £ a bulk bag 52 Compost, £ a bulk bag",
+    "leaf": "",
+    "page_n": 22,
+    "leaf_n": 0
+   },
+   "in_window": 88,
+   "t0": 21.225,
+   "t1": 21.533
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.143,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1690,
+   "height": 3241,
+   "new": {
+    "page": "61 Sharp sand, £ a 25 kg bag 3.2 Delivery, £ a go 35 Bulk bag, cubic metres 0.7 Litres in a sand bag 16 Bulk bags on a lorry 4 Extra for sinking, % Fresh soil settles. 0 adds nothing 0 Most you want to spend, £ 300",
+    "leaf": "",
+    "page_n": 49,
+    "leaf_n": 0
+   },
+   "in_window": 112,
+   "t0": 21.548,
+   "t1": 21.979
+  },
+  {
+   "do": "say",
+   "args": [
+    "What I'm ordering: 2 bulk bags of topsoil, 1 bulk bag of compost, 1 delivery, and 17 bags of sharp sand that I'll fetch myself. £254.40 all in. That's all four beds filled 25cm deep, with the mix changed to 5 topsoil, 4 compost, 1 sand, and my own 6 barrows used up. You're right that two 15cm boards is 30 not 40, I'll measure inside a bed before I order."
+   ],
+   "t0": 25.485,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1690,
+   "height": 3241,
+   "in_window": 0,
+   "t1": 25.485
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1690,
+   "height": 3241,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 112,
+   "t0": 25.497,
+   "t1": 25.726
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 27.427,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1690,
+   "height": 3241,
+   "in_window": 0,
+   "t1": 27.428
+  }
+ ]
+}

@@ -1,0 +1,183 @@
+{
+ "request": "dads-train",
+ "side": "plain",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "It’s Saturday, not Friday. I told you Friday the 19th. That was wrong. Your tickets are for Saturday the 20th.",
+   "No lunch stop at Birmingham. I got that wrong too. There are only 11 minutes between trains. Bring lunch to eat on the train.",
+   "Don’t worry if you miss the 13:03. You can get the next one with the same ticket. Ask the staff which train to get, then ring me."
+  ],
+  "left": "",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 847,
+  "api_ms": 12939,
+  "turns": 10
+ },
+ "dollars": 0.060196,
+ "load": 2.59033203125,
+ "started": 1798240995,
+ "opened": {
+  "page": "Your trains to York Saturday 20 February 2027 Today is Friday 25 December. You travel in 57 days. It’s Saturday, not Friday I told you Friday the 19th. That was wrong. Your tickets are for Saturday the 20th. No lunch stop at Birmingham I got that wrong too. There are only 11 minutes between trains. Bring lunch to eat on the train. Before you leave home Senior railcard. You must have it on you. Train ticket. It’s only for the 10:23 and the 13:03, so don’t get on an earlier train. Your lunch Phone, and the print of this page Ring me Ring Rob",
+  "leaf": "",
+  "page_n": 104,
+  "leaf_n": 0
+ },
+ "height": 3057,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3057,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 104,
+   "t0": 1.945,
+   "t1": 2.167
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.124,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 743,
+   "height": 3057,
+   "new": {
+    "page": "1. Exeter to Birmingham Leaves 10:23 Exeter St Davids Coach C Seat 41 window Get off at 12:52 Birmingham New Street Look for 10:23 on the board to find your platform. If you’re not sure, or you need the lift, ask the staff. 2. Changing at Birmingham New Street Someone is booked to help you. They’ll meet you at the door of coach C and take you to your next train.",
+    "leaf": "",
+    "page_n": 71,
+    "leaf_n": 0
+   },
+   "in_window": 82,
+   "t0": 3.951,
+   "t1": 4.283
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.137,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1485,
+   "height": 3057,
+   "new": {
+    "page": "Get off with your case and wait by that door. Tell them you need lifts, not stairs. Your help booking number 4471902 If nobody is there Ask any member of staff and show them that number. Then ring me if you need to. If your first train is late Don’t worry if you miss the 13:03. You can get the next one with the same ticket. Ask the staff which train to get, then ring me. 3. Birmingham to York Leaves 13:03 Birmingham New Street",
+    "leaf": "",
+    "page_n": 85,
+    "leaf_n": 0
+   },
+   "in_window": 97,
+   "t0": 5.905,
+   "t1": 6.273
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "no",
+    "yes"
+   ],
+   "t0": 8.062,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1485,
+   "height": 3057,
+   "in_window": 0,
+   "t1": 8.062
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.136,
+   "settled_s": 0.0,
+   "windows": 0.86,
+   "y": 2213,
+   "height": 3057,
+   "new": {
+    "page": "Coach F Seat 12 aisle Get off at 15:14 York The train will say Newcastle. That’s the right one. It stops at York on the way, and York is where you get off. 4. At York I’ll be by the ticket gates. Ask the staff for the lift if there are stairs. If you can’t see me, ring me. Phone numbers Me: 07700 900417 Rob: 07700 900862",
+    "leaf": "",
+    "page_n": 67,
+    "leaf_n": 0
+   },
+   "in_window": 75,
+   "t0": 8.839,
+   "t1": 9.25
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 11.205,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2213,
+   "height": 3057,
+   "in_window": 0,
+   "t1": 11.205
+  }
+ ]
+}

@@ -1,0 +1,412 @@
+{
+ "request": "v1-switchoff",
+ "side": "leaf",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "It holds only if the other five enterprise customers have written notice by Thursday 31 December.",
+   "Osterlund & Vik’s contract says 180 days, and that puts their earliest end date in late June.",
+   "Five customers use it: Osterlund & Vik, Maison Delorge, HALVARD OUTDOOR AS, Petrossa Wines and Kaneko Knives."
+  ],
+  "left": "In the question \\\"What happens to v1 for Osterlund & Vik after 31 March?\\\" I picked \\\"Keep v1 on for them until 30 June\\\"; it showed as selected with a green tick and the bar at the bottom went from \\\"Claude awaits\\\" to \\\"Working\\\". In the Comment box beside that option I sent: \\\"31 March stands for everyone except Osterlund & Vik. Write to Osterlund & Vik first, on Monday 28 December, then the other five enterprise customers the same day, Brennholt first, with Halvard Outdoor's business account alongside. Please draft those notices now. I'll ask Joost whether v1 can stay up for one customer only, and who has v1 access but didn't call.\\\" It showed in a thread as \\\"Queued for Claude\\\", then \\\"Delivered\\\". I sent nothing in the chat.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "The floating \"Claude awaits\" / \"Next question\" bar sat over the text at the bottom of the window, covering the \"What to tell Joost\" heading and parts of table rows until I scrolled on.",
+   "The question only asks about Osterlund & Vik, so who to write to first had no choice of its own; I put it in a comment on the option I picked."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "osterlund",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "value": [
+     "osterlund-keep"
+    ]
+   }
+  },
+  {
+   "kind": "comment",
+   "widget": null,
+   "verb": null,
+   "text": "31 March stands for everyone except Osterlund & Vik. Write to Osterlund & Vik first, on Monday 28 December, then the other five enterprise customers the same day, Brennholt first, with Halvard Outdoor's business account alongside. Please draft those notices now. I'll ask Joost whether v1 can stay up for one customer only, and who has v1 access but didn't call.",
+   "detail": null
+  }
+ ],
+ "player": {
+  "output_tokens": 2072,
+  "api_ms": 26324,
+  "turns": 19
+ },
+ "dollars": 0.218326,
+ "load": 1.64794921875,
+ "started": 1798241348,
+ "opened": {
+  "page": "31 March still works for everyone except Osterlund & Vik It holds only if the other five enterprise customers have written notice by Thursday 31 December . Today is Friday the 25th, so send on Monday. Osterlund & Vik’s contract says 180 days, and that puts their earliest end date in late June. So you do need to talk to Joost , but to ask for one exception, not to cancel the date. v1 off, 31 Mar Jan Feb Mar Apr May Jun Last day to send 1. Osterlund & Vik 180 days Send 28 Dec, notice ends 26 Jun Was 2 Oct 2. Other enterprise 5 customers, 90 days Send 28 Dec, notice ends 28 Mar Thu 31 Dec 3. Business 19 customers, 30 days Send 11 Jan, notice ends 10 Feb Mon 1 Mar 4. Free 20 customers, no notice owed Send 18 Jan No deadline Manifests in v2 5 of these customers need it Ready 28 Feb, 31 days to move Bars run from the day I’d send to the day the contract notice ends. Red is past 31 March. Your list of 46 is 45 customers: 6 enterprise, 19 business and 20 free. The other row, smoke-tests , is yours, and it is the biggest v1 caller of all at 412,880 calls. What to",
+  "leaf": "Claude awaits Next question q 1",
+  "page_n": 218,
+  "leaf_n": 6
+ },
+ "height": 4672,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4672,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 224,
+   "t0": 2.139,
+   "t1": 2.475
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "t0": 5.44,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 4672,
+   "in_window": 0,
+   "t1": 5.44
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 4672,
+   "new": {
+    "page": "tell Joost Osterlund & Vik need v1 after 31 March. Can v1 stay up for one customer and be refused to everyone else? I can’t tell from the list, and the plan depends on it. End of February for manifests has no slack left. Five customers use it: Osterlund & Vik, Maison Delorge, HALVARD OUTDOOR AS, Petrossa Wines and Kaneko Knives. On 28 February the last four get 31 days to build and test. If it slips, I’d keep v1 manifests on for them until v2 has had it for 30 days, and still switch off the rest on 31 March. Who has v1 access but didn’t call in those 30 days? Someone who ships only in spring won’t be on this list. Any enterprise customer among them also needs notice by 31 December, so ask for this first. Point the smoke tests at v2 , keeping only what checks v1 for as long as it runs. 1. Osterlund & Vik: call and write on Monday 28 December They are your second-biggest customer on v1, with 96,311 calls in 30 days across labels, track and manifests. For 31 March they needed notice by 2 October. Sent on Monday, 180 days ends on 26 June, and every day you wait moves that a day later. What happens to v1 for Osterlund & Vik after 31 March? They get their 180-day notice on Monday whichever you choose. I’d keep v1 running for them: asking them to hurry leaves them 31 days to rebuild manifests, and moving everyone gives up a date that 44 customers can still meet. Once you pick, I’ll draft the enterprise notices with the dates filled in, for you to check and send. Keep Everyone customer, if Joost can limit it to them.",
+    "leaf": "",
+    "page_n": 294,
+    "leaf_n": 0
+   },
+   "in_window": 317,
+   "t0": 5.453,
+   "t1": 5.901
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.149,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 4672,
+   "new": {
+    "page": "v1 on for them until 30 June else goes off on 31 March. You run v1 three more months for one Ask them to agree to 31 March v1 goes off for everyone at once if they sign. They can refuse, and then you are back to 30 June. Move everyone to 30 June One date for all, and four months with v2 manifests instead of one. All of v1 runs three months longer, and the other enterprise notices could wait until 1 April. 2. The other enterprise customers: write on Monday 28 December Sending on Monday leaves three days to spare. Before you send, check what each contract counts as “in writing” (email, post, a named person) and whether the 90 days start when you send or when they receive it. If it’s by post and on receipt, Thursday is too late to start. In the order I’d call them. All six notices go out the same day. Customer Uses Calls, 30 days Last call Brennholt Versand Your biggest caller. Call them as well as writing. labels, rates 188,204 21 Dec Maison Delorge Can’t finish until v2 has manifests. Say so in the notice. manifests 20 Dec",
+    "leaf": "",
+    "page_n": 198,
+    "leaf_n": 0
+   },
+   "in_window": 214,
+   "t0": 7.815,
+   "t1": 8.26
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 4672,
+   "new": {
+    "page": "labels, rates, 39,777 HALVARD OUTDOOR AS Can’t finish until v2 has manifests. Say so in the notice. labels, manifests 6,530 21 Dec Halvard Outdoor Business plan, but looks like the same company as the row above. Send both together with 90 days. labels, rates 9,860 21 Dec Sablier Watches No calls since 30 Nov. They may have moved already; they are still owed notice. rates 3,642 30 Nov Copperline Tools Moved labels to v2 in November, so only track is left. Probably the easiest call here. track 12,604 21 Dec 3. Business customers: write on Monday 11 January The contract lets you wait until 1 March, but 30 days is short for changing a live shipping integration. 11 January gives them 11 weeks. Call Parcelwright and Kestrel Yard, the two biggest; the rest can have an email. Write to Petrossa and Kaneko again the day manifests arrives. The two waiting on manifests first, then by number of calls. Customer Uses Calls, 30 days Last call Petrossa Wines Can’t finish until v2 has manifests. labels, manifests 11,417 18 Dec Kaneko Knives Can’t finish labels, manifests 455 9 Dec Parcelwright 21 Dec",
+    "leaf": "",
+    "page_n": 190,
+    "leaf_n": 0
+   },
+   "in_window": 228,
+   "t0": 10.187,
+   "t1": 10.605
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.125,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 4672,
+   "new": {
+    "page": "until v2 has manifests. labels, rates, track 71,950 Kestrel Yard labels 40,118 21 Dec Fjellpost Sport labels, track 31,006 21 Dec Quillon Books labels, rates 28,412 21 Dec Ludo & Fils labels 22,390 19 Dec Aldermoor Tea labels, track 19,874 21 Dec Wiesenthaler Fahrradteile labels, rates, track 18,222 21 Dec Norrgard Yarns labels 15,038 21 Dec Bramblecombe Toys labels 9,122 21 Dec Verhagen Pet Supply labels, track 6,904 21 Dec Teodora Shoes labels 5,511 20 Dec Pikkarainen Coffee labels, rates 4,876 21 Dec Loom & Ladder labels 4,208 17 Dec Grauwacke Mineralien labels 3,990 21 Dec Corvo Skate labels 1,987 14 Dec Zandstra Lighting labels 1,212 21 Dec 4. Free customers: write on Monday 18 January You owe them reminder on 1 March",
+    "leaf": "",
+    "page_n": 123,
+    "leaf_n": 0
+   },
+   "in_window": 141,
+   "t0": 10.639,
+   "t1": 11.022
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 1.32,
+   "y": 3872,
+   "height": 4672,
+   "new": {
+    "page": "no notice, so this is the decent version: ten weeks, a link to v2, and a to anyone still calling v1. Everything they use is already in v2. Studio Okkerse first, then by number of calls. Customer Uses Calls, 30 days Last call Studio Okkerse Over the free limit, and busier than eight of your business customers. Write personally, and talk about a paid plan. labels, rates 7,015 21 Dec Dunmarrow Seeds labels 2,871 21 Dec Ostrava Vinyl labels, track 2,204 21 Dec Hexham Model Rail labels 1,730 21 Dec Papeterie Voisin labels, rates 1,406 20 Dec Moth & Marrow labels 988 19 Dec Tiber Leather labels 871 21 Dec Oskar Lind Frames labels 640 16 Dec Bellwether Candles labels, track 602 21 Dec Rook Lane Games labels 391 21 Dec Sundby Kayaks rates 377 12 Dec Gwendraeth Honey labels 214 20 Dec Albrecht Orgelbau labels 163 10 Dec Three Rivers 120 21 Dec\nFly labels Marchetti Violins labels 77 8 Dec Pluimen Hats labels 51 15 Dec Inkwell & Daughters rates 38 19 Dec Foxhole Records labels 22 11 Dec Tamsin Rowe Ceramics labels 14 2 Dec Yarrow Apothecary No calls since 25 Nov. May have stopped. labels 9 25 Nov",
+    "leaf": "",
+    "page_n": 202,
+    "leaf_n": 0
+   },
+   "in_window": 125,
+   "t0": 11.061,
+   "t1": 12.173
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 688.5859375,
+    "y": 764,
+    "kind": "button",
+    "name": "Next question q",
+    "leaf": true,
+    "state": "",
+    "tag": "span"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.14,
+   "settled_s": 0.196,
+   "windows": 0.0,
+   "y": 1239,
+   "height": 4672,
+   "new": {
+    "page": "",
+    "leaf": "Comment… c",
+    "page_n": 0,
+    "leaf_n": 2
+   },
+   "in_window": 206,
+   "t0": 13.827,
+   "t1": 14.422
+  },
+  {
+   "do": "click",
+   "args": [
+    "Keep v1 on for them until 30 June"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Keep v1 on for them until 30 June",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.138,
+   "settled_s": 0.145,
+   "windows": 0.0,
+   "y": 1239,
+   "height": 4672,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 202,
+   "t0": 16.012,
+   "t1": 16.575
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 1056,
+    "y": 229.15625,
+    "kind": "button",
+    "name": "Comment… c",
+    "leaf": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.215,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1239,
+   "height": 4672,
+   "new": {
+    "page": "",
+    "leaf": "⏎ Working",
+    "page_n": 0,
+    "leaf_n": 2
+   },
+   "in_window": 201,
+   "t0": 18.797,
+   "t1": 19.369
+  },
+  {
+   "do": "type",
+   "args": [
+    "31 March stands for everyone except Osterlund & Vik. Write to Osterlund & Vik first, on Monday 28 December, then the other five enterprise customers the same day, Brennholt first, with Halvard Outdoor's business account alongside. Please draft those notices now. I'll ask Joost whether v1 can stay up for one customer only, and who has v1 access but didn't call."
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 5.037,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1239,
+   "height": 4672,
+   "new": {
+    "page": "",
+    "leaf": "Working",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 199,
+   "t0": 20.086,
+   "t1": 25.48
+  },
+  {
+   "do": "press",
+   "args": [
+    "Enter"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.259,
+   "settled_s": 0.308,
+   "windows": 0.0,
+   "y": 1239,
+   "height": 4672,
+   "new": {
+    "page": "",
+    "leaf": "Naming thread… Me just now Queued for Claude 31 March stands for everyone except Osterlund & Vik. Write to Osterlund & Vik first, on Monday 28 December, then the other five enterprise customers the same day, Brennholt first, with Halvard Outdoor's business account alongside. Please draft those notices now. I'll ask Joost whether v1 can stay up for one customer only, and who has v1 access but didn't call. Reply…",
+    "page_n": 0,
+    "leaf_n": 70
+   },
+   "in_window": 270,
+   "t0": 27.327,
+   "t1": 28.173
+  },
+  {
+   "do": "wait",
+   "args": [
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.001,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1239,
+   "height": 4672,
+   "new": {
+    "page": "",
+    "leaf": "Delivered",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 268,
+   "t0": 28.186,
+   "t1": 30.572
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 32.035,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1239,
+   "height": 4672,
+   "in_window": 0,
+   "t1": 32.035
+  }
+ ]
+}

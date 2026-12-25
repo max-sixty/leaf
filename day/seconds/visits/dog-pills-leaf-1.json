@@ -1,0 +1,297 @@
+{
+ "request": "dog-pills",
+ "side": "leaf",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "yes",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "The Clavaseptin box runs out on Tuesday, but he needs it until Friday morning. If you haven’t got a second box by Monday, ring the vets for more: 01632 960118.",
+   "Friday 8th to Sunday 17th January. [...] Fri 15th [...] 10.20am Stitches out, at the vets. [...] We’re back on Sunday.",
+   "Mon 11th Tue 12th [...] Meloxicam liquid, up to the 24kg line [...] Tuesday’s is the last one."
+  ],
+  "left": "",
+  "wanted_to_and_could_not": [],
+  "misled": [
+   "\"Threads · Claude awaits\": this made me think something was waiting for an answer from me. I opened it and found \"No open threads.\", with Questions 0 and Tasks 0."
+  ],
+  "slowed": [
+   "Opening the \"Threads · Claude awaits\" button to check whether it needed anything, then closing it again."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 1756,
+  "api_ms": 22384,
+  "turns": 15
+ },
+ "dollars": 0.104875,
+ "load": 0.91162109375,
+ "started": 1798240872,
+ "opened": {
+  "page": "Looking after Otto Friday 8th to Sunday 17th January. Find today’s date below for what he has and when. Hide every tablet in cheese. He tucks them in his cheek, so check it’s gone down. Fri 8th Sat 9th Sun 10th On Friday, if he’s already had his 7am ones with us, start at 3pm. 7am with breakfast Clavaseptin 1 tablet, from the box Meloxicam liquid, up to the 24kg line Not if he’s been sick or had the runs. Gabapentin 1, from the tub 3pm Gabapentin 1, from the tub Teatime with his tea Clavaseptin 1 tablet, from the",
+  "leaf": "",
+  "page_n": 100,
+  "leaf_n": 0
+ },
+ "height": 4456,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4456,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 100,
+   "t0": 1.987,
+   "t1": 2.199
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 743,
+   "height": 4456,
+   "new": {
+    "page": "box 11pm Gabapentin 1, from the tub Mon 11th Tue 12th Breakfast Clavaseptin 1 tablet, from the box Meloxicam liquid, up to the 24kg line Not if he’s been sick or had the runs. Tuesday’s is the last one. Teatime with his tea Clavaseptin 1 tablet, from the box Only if he’s sore Gabapentin 1, from the tub Leave at least 8 hours before giving",
+    "leaf": "",
+    "page_n": 65,
+    "leaf_n": 0
+   },
+   "in_window": 78,
+   "t0": 3.846,
+   "t1": 4.251
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.139,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1485,
+   "height": 4456,
+   "new": {
+    "page": "another. The Clavaseptin box runs out on Tuesday, but he needs it until Friday morning. If you haven’t got a second box by Monday, ring the vets for more: 01632 960118 . Wed 13th Thu 14th Breakfast Clavaseptin 1 tablet, from the box Teatime with his tea Clavaseptin 1 tablet, from the box Only if he’s sore Gabapentin 1, from the tub Leave at least 8 hours before giving another.",
+    "leaf": "",
+    "page_n": 70,
+    "leaf_n": 0
+   },
+   "in_window": 86,
+   "t0": 5.871,
+   "t1": 6.216
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.132,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2228,
+   "height": 4456,
+   "new": {
+    "page": "Fri 15th Breakfast Clavaseptin 1 tablet, from the box This is the last one. 10.20am Stitches out, at the vets. The cone can come off once they’re out. Only if he’s sore Gabapentin 1, from the tub Leave at least 8 hours before giving another. Sat 16th Sun 17th No regular tablets now. We’re back on Sunday. Only if he’s sore Gabapentin 1, from the tub Leave at least 8 hours before giving another.",
+    "leaf": "",
+    "page_n": 74,
+    "leaf_n": 0
+   },
+   "in_window": 78,
+   "t0": 8.645,
+   "t1": 9.05
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.132,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2971,
+   "height": 4456,
+   "new": {
+    "page": "Every day Walks 4 a day, 5 minutes each, always on the lead. Indoors No stairs and no sofa. Cone On all the time, at night too, until his stitches come out on Friday 15th. His leg Have a look at it morning and night. If it’s red, hot or weeping, ring the vets. Ring the vets if He’s sick or gets the runs. Don’t give him any more Meloxicam (the liquid). His leg is red, hot or weeping. You’re not sure about a tablet.",
+    "leaf": "",
+    "page_n": 85,
+    "leaf_n": 0
+   },
+   "in_window": 102,
+   "t0": 10.578,
+   "t1": 10.931
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.159,
+   "settled_s": 0.0,
+   "windows": 0.76,
+   "y": 3612,
+   "height": 4456,
+   "new": {
+    "page": "Monday to Saturday, 8am to 7pm 01632 960118 Nights and Sundays 01632 960954 Which one is which Clavaseptin 250mg tablets in a box His antibiotic. Give with food. Meloxicam liquid, with a syringe For pain and swelling. Fill to the 24kg line, once a day with breakfast. Gabapentin 100mg in a tub For pain.",
+    "leaf": "",
+    "page_n": 54,
+    "leaf_n": 0
+   },
+   "in_window": 81,
+   "t0": 10.967,
+   "t1": 11.401
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "yes",
+    "yes"
+   ],
+   "t0": 14.173,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 3612,
+   "height": 4456,
+   "in_window": 0,
+   "t1": 14.174
+  },
+  {
+   "do": "click",
+   "args": [
+    "3"
+   ],
+   "target": {
+    "n": 3,
+    "x": 350,
+    "y": 806,
+    "kind": "button",
+    "name": "Threads · Claude awaits",
+    "leaf": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.077,
+   "settled_s": 0.095,
+   "windows": 0.0,
+   "y": 3612,
+   "height": 4456,
+   "new": {
+    "page": "",
+    "leaf": "No open threads. Menu Questions 0 Tasks 0 Threads 0 Claude awaits",
+    "page_n": 0,
+    "leaf_n": 12
+   },
+   "in_window": 88,
+   "t0": 14.199,
+   "t1": 14.586
+  },
+  {
+   "do": "click",
+   "args": [
+    "8"
+   ],
+   "target": {
+    "n": 8,
+    "x": 378.234375,
+    "y": 760,
+    "kind": "button",
+    "name": "Close",
+    "leaf": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.026,
+   "settled_s": 0.078,
+   "windows": 0.0,
+   "y": 3612,
+   "height": 4456,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 81,
+   "t0": 20.183,
+   "t1": 20.502
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 20.571,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 3612,
+   "height": 4456,
+   "in_window": 0,
+   "t1": 20.578
+  }
+ ]
+}

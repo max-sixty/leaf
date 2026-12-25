@@ -1,0 +1,209 @@
+{
+ "request": "dads-train",
+ "side": "plain",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "You travel on Saturday the 20th, not Friday the 19th.",
+   "There isn’t time for lunch at Birmingham. You have 11 minutes there, so bring lunch to eat on the train.",
+   "Don’t rush. If you miss the 13:03, you can get the next train to York on the same ticket."
+  ],
+  "left": "",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "The fixed Ring me / Ring Rob bar covers the bottom of the window, so the card to show staff was cut off at \"please put me on the next train\" and I scrolled back up to read the rest of it."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 1098,
+  "api_ms": 17476,
+  "turns": 11
+ },
+ "dollars": 0.07151,
+ "load": 2.166015625,
+ "started": 1798240961,
+ "opened": {
+  "page": "Dad’s trains to York Saturday 20 February Today is Friday 25 December. You travel in 57 days. Two things I told you wrong You travel on Saturday the 20th , not Friday the 19th. There isn’t time for lunch at Birmingham . You have 11 minutes there, so bring lunch to eat on the train. Before you leave the house Your train ticket Your Senior Railcard . The ticket is no good without it. Your lunch, your phone and your suitcase Ring me 07700 900417 Ring Rob 07700 900862",
+  "leaf": "",
+  "page_n": 89,
+  "leaf_n": 0
+ },
+ "height": 3248,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3248,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 89,
+   "t0": 1.974,
+   "t1": 2.198
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 743,
+   "height": 3248,
+   "new": {
+    "page": "First train 10:23 from Exeter St Davids Find the 10:23 on the board. It will tell you the platform. Take the lift, not the stairs. Coach C Seat 41 window Get off at Birmingham New Street , at 12:52 . Your ticket is only for this train and the 13:03. If you miss this one, ring me before you get on another. Change trains 12:52 Birmingham New Street",
+    "leaf": "",
+    "page_n": 68,
+    "leaf_n": 0
+   },
+   "in_window": 76,
+   "t0": 3.791,
+   "t1": 4.128
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.131,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1485,
+   "height": 3248,
+   "new": {
+    "page": "Someone will meet you at the door of coach C. They will take you to your next train. It’s all booked. If your first train is late Don’t rush. If you miss the 13:03, you can get the next train to York on the same ticket. Tell the staff your first train was late and ask them which train to get. Then ring me . If nobody is there Get off with your case and wait beside the train. Show this to anyone in railway uniform: I have help booked here. Reference 4471902 Please take me to the 13:03 to Newcastle , coach F, seat 12. I’m going to York. If it has gone, please put me on the next train",
+    "leaf": "",
+    "page_n": 121,
+    "leaf_n": 0
+   },
+   "in_window": 129,
+   "t0": 6.156,
+   "t1": 6.505
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.133,
+   "settled_s": 0.0,
+   "windows": 1.09,
+   "y": 2404,
+   "height": 3248,
+   "new": {
+    "page": "to York. I have a bad knee and a suitcase. I need lifts, not stairs . Second train 13:03 from Birmingham New Street The train says Newcastle on it. That’s the right one. It stops at York on the way. Coach F Seat 12 aisle Get off at York , at 15:14 . 15:14\nYork I’ll be by the ticket gates. Take the lift, not the stairs. If you can’t see me, stay by the gates and ring.",
+    "leaf": "",
+    "page_n": 78,
+    "leaf_n": 0
+   },
+   "in_window": 70,
+   "t0": 8.241,
+   "t1": 8.954
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "no",
+    "yes"
+   ],
+   "t0": 8.989,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2404,
+   "height": 3248,
+   "in_window": 0,
+   "t1": 8.989
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.136,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1661,
+   "height": 3248,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 118,
+   "t0": 13.284,
+   "t1": 13.636
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 15.735,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1661,
+   "height": 3248,
+   "in_window": 0,
+   "t1": 15.735
+  }
+ ]
+}

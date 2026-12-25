@@ -316,7 +316,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `_write` in passages.py), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 91,
+    "protocol": 92,
     "draft": {
       "description": "The anchored comment box's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, numbers this payload's shape as `state.Record` numbers a record's (`layer-registry.md`, \"Page protocol\"); the anchored comment box reads only its current format.",
       "since": 54,
@@ -929,6 +929,11 @@
                   },
                   "required": ["tag", "name", "says"],
                   "additionalProperties": false
+                },
+                "markup": {
+                  "description": "On a drawing, a digest of the source of the element it was drawn on (`SourceDocument.markup`), which says which revisions show it. Absent where the page's author didn't write the element.",
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{16}$"
                 },
                 "unsent": {
                   "description": "The actions holding work the user hadn't sent, on the widgets their words are about, as they wrote (`event_contracts.unsent_work`).",
@@ -1796,6 +1801,11 @@
             "widget": { "type": "string", "minLength": 1 },
             "verb": { "type": "string", "minLength": 1 },
             "detail": { "type": "object" },
+            "says": {
+              "description": "What the user did, in the widget's own words, which Undo names it by.",
+              "type": "string",
+              "minLength": 1
+            },
             "facts": { "$ref": "leaf:event/comment#/properties/facts" },
             "meaning": {
               "type": "object",
@@ -1808,11 +1818,6 @@
                   "uniqueItems": true
                 },
                 "answer": { "type": ["string", "null"], "minLength": 1 },
-                "creates": {
-                  "description": "Nothing writes this. It goes when the protocol next moves.",
-                  "type": "string",
-                  "minLength": 1
-                },
                 "state": {
                   "type": "object",
                   "properties": {
@@ -1822,21 +1827,10 @@
                     },
                     "unit": { "type": "string", "minLength": 1 },
                     "record": { "type": ["object", "null"] },
-                    "creates": {
-                      "description": "Always null. It goes when the protocol next moves.",
-                      "type": ["object", "null"]
-                    },
                     "decides": { "type": "boolean" },
                     "detail": { "type": ["object", "boolean"] }
                   },
-                  "required": [
-                    "origin",
-                    "unit",
-                    "record",
-                    "creates",
-                    "decides",
-                    "detail"
-                  ],
+                  "required": ["origin", "unit", "record", "decides", "detail"],
                   "additionalProperties": false
                 }
               },
@@ -1973,21 +1967,10 @@
                     },
                     "unit": { "type": "string", "minLength": 1 },
                     "record": { "type": ["object", "null"] },
-                    "creates": {
-                      "description": "Always null. It goes when the protocol next moves.",
-                      "type": ["object", "null"]
-                    },
                     "decides": { "type": "boolean" },
                     "detail": { "type": ["object", "boolean"] }
                   },
-                  "required": [
-                    "origin",
-                    "unit",
-                    "record",
-                    "creates",
-                    "decides",
-                    "detail"
-                  ],
+                  "required": ["origin", "unit", "record", "decides", "detail"],
                   "additionalProperties": false
                 }
               },

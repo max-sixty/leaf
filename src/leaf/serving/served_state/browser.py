@@ -10,13 +10,13 @@ from leaf.log.events import (
     updates_to_answer,
 )
 from leaf.log.history import history
-from leaf.log.projection import ThreadMarkupReading, page_reading
+from leaf.log.projection import PageReading, ThreadMarkupReading, page_reading
 from leaf.records.activity import start_holds
 from leaf.records.document_reading import DocumentReading
 from leaf.records.work_state import WorkState
 from leaf.serving.served_state.context import PageRead
 from leaf.serving.served_state.document import browser_document, browser_undo_candidates
-from leaf.serving.served_state.thread import browser_thread
+from leaf.serving.served_state.thread import browser_thread, drawn_on
 from leaf.serving.served_state.wire import browser_projection
 from leaf.serving.served_state.work_lists import work_lists
 from leaf.source.reading import SourceReading
@@ -40,11 +40,12 @@ def _view_threads(
     threads: list[dict],
     raw_threads: dict[str, dict],
     workflows: list[dict],
-    revision: int,
+    versions: list[dict],
+    page: PageReading,
 ) -> list[dict]:
-    """Each served thread as the view of `revision` shows it: with the `anchor` it stands
-    on there (`events.anchor_at`), and `leading`, the browser's one reading of whose turn
-    it is and where it stands: the id of the open question or task that speaks for it
+    """Each served thread as the view of `page` shows it: with the `anchor` it stands on
+    there (`events.anchor_at`), the version to see its drawing on (`drawn_on`), and
+    `leading`, the browser's one reading of whose turn it is and where it stands: the id of the open question or task that speaks for it
     (`standing.leading`), or None where nobody owes a move there. A resolved thread
     reads None whatever the agent still owes in it: the user took it off their list,
     and the record stands on the agent's. A waiting update whose owed inputs are all
@@ -89,8 +90,9 @@ def _view_threads(
     return [
         {
             **thread,
-            "anchor": anchor_at(raw_threads[thread["id"]], revision),
+            "anchor": anchor_at(raw_threads[thread["id"]], page.revision),
             "leading": speaker(thread),
+            "drawn_on": drawn_on(raw_threads[thread["id"]], versions, page.document),
         }
         for thread in threads
     ]
@@ -143,6 +145,9 @@ def browser_state(
 
     rendered = browser_thread(durable, progress_holds)
     tasks = [{**record, "answered": answered(record)} for record in work.tasks]
+    versions = [
+        event for event in events if "activation" in event or event["kind"] == "version"
+    ]
     views = {}
     documents = {}
     for revision in sorted(view_revisions):
@@ -173,7 +178,7 @@ def browser_state(
                     viewed.thread.projection, scope="thread", within={}, floors={}
                 ),
                 "threads": _view_threads(
-                    records, rendered, threads, workflows, revision
+                    records, rendered, threads, workflows, versions, page
                 ),
             },
             "questions": questions,

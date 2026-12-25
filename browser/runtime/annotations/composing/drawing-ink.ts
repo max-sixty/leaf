@@ -11,6 +11,9 @@
  * keeps its width through a `viewBox`'s stretch (`vector-effect`) and not through a
  * transform's. Text that reflows moves under a mark and can leave its circle.
  *
+ * A sent drawing stands on the element it was drawn on, wherever its thread has moved
+ * since, in each version that writes that element as it was (`drawn_on`).
+ *
  * A draft whose element a revision took away stands parked in the section that held it,
  * where the element stood (the record's `at`). The thread or draft is the accessible
  * representation of its ink, so assistive technology never meets the layer. */
@@ -35,7 +38,6 @@ import { annotationMode } from "../../state/context.js";
 import { threadList } from "../../records/thread/state.js";
 import {
   pendingPlacement,
-  placedThread,
   savedDraftPlace,
 } from "../../records/thread/anchor-placement.js";
 import { anchoredCommentBoxCtx } from "../../records/drafts.js";
@@ -161,19 +163,14 @@ const inkAtom = Atom.make((get): readonly Mark[] => {
   const posted =
     annotationMode === "overlay" && !get(annotationsHiddenAtom)
       ? threadList(get).flatMap((thread) => {
-          if (thread.resolved || !thread.root.drawing) return [];
-          const target = exactTarget(placedThread(get, thread.id));
+          const { anchor, drawing } = thread.root;
+          if (thread.resolved || thread.drawn_on || !drawing || !anchor) return [];
+          const target = exactTarget(resolveAnchor(anchor));
           const sent =
             target &&
-            mark(
-              `posted ${thread.id}`,
-              "lf-drawing-posted",
-              thread.root.drawing,
-              target,
-              {
-                thread: thread.id,
-              },
-            );
+            mark(`posted ${thread.id}`, "lf-drawing-posted", drawing, target, {
+              thread: thread.id,
+            });
           return sent ? [sent] : [];
         })
       : [];

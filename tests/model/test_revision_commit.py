@@ -29,6 +29,7 @@ from leaf.records import revisioning as revisioning_model
 from leaf.records.revisioning import activate_source
 from leaf.records.stamping import cmd_stamp
 from leaf.serving.media import media_name
+from leaf.serving.samples import Samples
 from leaf.serving.served_state.service import LivePage, PageStateService
 from leaf.source import revision_artifact as artifact_model
 from leaf.source.revision_artifact import read_artifact, read_revision
@@ -315,3 +316,100 @@ def test_a_reply_that_brings_a_version_serves_each_move_as_its_threads_place(pag
     served = {thread["id"]: thread for thread in shown["thread"]["threads"]}
     assert served[threads[1]]["anchor"] is None
     assert not any("moved" in m for t in served.values() for m in t["msgs"])
+
+
+def _drawn(page_dir, revision=1, element="alpha") -> str:
+    """The user's drawing on `element`, the first paragraph, sent from `revision`."""
+    drawing = {
+        "strokes": [[[0, 0], [40, 0]]],
+        "box": [200, 20],
+        "viewport": [1200, 800],
+        "scheme": "light",
+    }
+    return append_command(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": revision,
+            "anchor": {"element": element},
+            "drawing": drawing,
+        },
+    )["id"]
+
+
+def _save(page_dir, source) -> dict:
+    (page_dir / "index.html").write_text(source)
+    assert activate_source(page_dir).created
+    return read_events(page_dir)[-1]
+
+
+def _drawn_on(page_dir, revision) -> dict | None:
+    state = PageStateService(page_dir, source=LivePage(page_dir)).page_state(revision)
+    [thread] = state["browser"]["views"][str(revision)]["thread"]["threads"]
+    return thread["drawn_on"]
+
+
+def test_a_drawing_shows_on_each_version_that_writes_its_element_as_it_was(page_dir):
+    """A version that changes another element, or moves the drawing's whole, leaves the
+    drawing on the page. One that changes its element takes it off, and one that puts
+    the element back shows it again. A view that doesn't show it names the version it
+    was drawn on."""
+    _save(page_dir, REVISED)
+    (page_dir / "index.html").write_text(ORIGINAL)
+    cmd_stamp(page_dir, "Second")
+    _drawn(page_dir, 2)
+    alpha = '<p id="alpha">Alpha</p>'
+    _save(page_dir, ORIGINAL.replace("Gamma", "Other"))
+    _save(
+        page_dir, ORIGINAL.replace(alpha, "").replace("Gamma</p>", f"Gamma</p>{alpha}")
+    )
+    _save(page_dir, REVISED)
+    _save(page_dir, ORIGINAL.replace(alpha, ""))
+    _save(page_dir, ORIGINAL)
+    url = f"/revisions/{read_revision(page_dir, 2).name}.html"
+    seen = {"url": url, "version": 1}
+    assert [_drawn_on(page_dir, revision) for revision in range(1, 8)] == [
+        *(seen, None, None, None),
+        *(seen, seen, None),
+    ]
+
+
+def test_a_drawing_sent_after_its_element_changed_shows_only_where_it_was_drawn(
+    page_dir,
+):
+    """The user draws on one version while the agent's next arrives, and sends it from
+    the one they drew on."""
+    _save(page_dir, ORIGINAL)
+    _save(page_dir, REVISED)
+    _drawn(page_dir)
+    assert [bool(_drawn_on(page_dir, revision)) for revision in (1, 2)] == [False, True]
+
+
+def test_a_drawing_on_an_element_the_page_does_not_author_stays(page_dir):
+    _save(page_dir, ORIGINAL)
+    _drawn(page_dir, element="made-by-a-script")
+    _save(page_dir, REVISED)
+    assert _drawn_on(page_dir, 2) is None
+
+
+@pytest.mark.parametrize("words", ["Alpha", "Beta"])
+def test_a_sample_shows_a_copied_drawing_only_on_the_element_it_was_drawn_on(
+    page_dir, words
+):
+    _save(page_dir, ORIGINAL)
+    drawing = _drawn(page_dir)
+    sample = f'<template id="try" data-sample data-sample-threads="{drawing}">'
+    sample += f'<h1>Try</h1><p id="alpha">{words}</p></template>'
+    _save(page_dir, ORIGINAL.replace("</main>", f"{sample}</main>"))
+    samples = Samples()
+    child = samples.create(
+        page_dir,
+        read_artifact(page_dir, 2),
+        read_revision(page_dir, 2).document,
+        read_events(page_dir),
+        {"sources": {}},
+        *("try", None, None),
+    )
+    shown = _drawn_on(samples.pages[child].directory, 1)
+    assert (shown is None) == (words == "Alpha")

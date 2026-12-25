@@ -1453,6 +1453,21 @@
             { "type": "null" }
           ]
         },
+        "drawn_on": {
+          "description": "The version the thread's drawing was made on, where this view doesn't show it (`served_state.thread.drawn_on`); else null.",
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "url": { "type": "string" },
+                "version": { "type": ["integer", "null"] }
+              },
+              "required": ["url", "version"],
+              "additionalProperties": false
+            },
+            { "type": "null" }
+          ]
+        },
         "msgs": {
           "description": "The thread's messages in log order, the first the comment that opened it, whose id is the thread's.",
           "type": "array",
@@ -1511,6 +1526,7 @@
         "title",
         "anchor",
         "gone_element",
+        "drawn_on",
         "msgs",
         "resolved",
         "outlet",

@@ -162,6 +162,7 @@ import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 
 
 import {
+  DrawingLink,
   MissingLinks,
   missingReference,
   pageLink,
@@ -1209,6 +1210,13 @@ function wordsView(h          , message                , missing                
   ];
 }
 
+const drawingView = (h          , link                                        ) =>
+  link &&
+  h.div
+    .key("drawing")
+    .class("lf-drawing-reference")
+    .children(h.a.attr("href", link.href).children(link.words));
+
 const RewriteDrafts = UiAtom.family(draftAtom, { name: "ThreadMessage.rewrite" });
 const editSelectKey = (
   _model                                                           ,
@@ -1256,6 +1264,7 @@ const ThreadMessageNoDeps = Html.component({
       provider: MissingLinks,
       select: (_model, { message }) => messageLinks(message),
     },
+    drawing: { provider: DrawingLink, select: (_model, { message }) => message.id },
   },
 }).make({
   init: () => ({
@@ -1507,12 +1516,7 @@ const ThreadMessageNoDeps = Html.component({
                     slots: { trailing: h.span.class("lf-msg-edit-foot") },
                   }),
                 ),
-              message.body.drawing
-                ? h.span
-                    .key("drawing")
-                    .class("lf-drawing-reference")
-                    .children("Drawing comment")
-                : null,
+              drawingView(h, h.reads.drawing),
             ]
           : [
               ...(authoredNodes
@@ -1530,12 +1534,7 @@ const ThreadMessageNoDeps = Html.component({
                     }),
                   ]
                 : wordsView(h, message, h.reads.missing)),
-              message.body.drawing && !authoredNodes
-                ? h.span
-                    .key("drawing")
-                    .class("lf-drawing-reference")
-                    .children("Drawing comment")
-                : null,
+              drawingView(h, h.reads.drawing),
             ],
       );
     return h.div

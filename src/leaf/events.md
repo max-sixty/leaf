@@ -145,6 +145,9 @@ A comment may carry a freehand `drawing`, with or without words. Its strokes are
 coordinates of the anchor's element, or of a picture inside it that `drawing.frame`
 names by structural path. Adding or removing a sibling of that picture detaches the
 drawing rather than moving it to another (`annotations/composing/drawing-record.js`).
+Its `facts.markup` is a digest of the source of the anchor's element on the revision it
+was drawn on, and its ink shows on each revision that writes the element the same way,
+wherever the element stands there.
 
 ## Revisions
 

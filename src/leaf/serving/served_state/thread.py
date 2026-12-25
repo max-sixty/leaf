@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 
+from leaf.base.files import stamped_version
 from leaf.base.schema import agent_name
 from leaf.log.action_words import about_element, thread_element
 from leaf.log.events import (
@@ -13,6 +14,7 @@ from leaf.log.events import (
 )
 from leaf.records.read_state import content_version, unread_content
 from leaf.serving.served_state.wire import served_event
+from leaf.source.structure import SourceDocument
 
 
 def _named(event: dict) -> dict:
@@ -76,6 +78,26 @@ def gone_element(thread: dict, held: dict) -> dict | None:
     if about_element(thread) in held:
         return None
     return thread_element(thread)
+
+
+def drawn_on(thread: dict, versions: list, document: SourceDocument) -> dict | None:
+    """The version a thread's drawing was made on, where `document`, a view's, writes the
+    element it was drawn on another way (`markup`) or not at all, so the view doesn't show
+    it. `versions` are the events that put a revision live or stamp one."""
+    root = thread["root"]
+    markup = root.get("facts", {}).get("markup")
+    if markup is None or markup == document.markup(root["anchor"]["element"]):
+        return None
+    drawn = root["revision"]
+    name = next(
+        event["activation"]
+        for event in versions
+        if "activation" in event and event["revision"] == drawn
+    )
+    return {
+        "url": f"/revisions/{name}.html",
+        "version": stamped_version(versions, drawn),
+    }
 
 
 def browser_thread(work, runs: Callable[[dict], bool]) -> list[dict]:

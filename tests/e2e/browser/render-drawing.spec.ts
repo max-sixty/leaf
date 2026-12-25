@@ -30,6 +30,7 @@ import {
   resized,
   sending,
   told,
+  waitForRevision,
   waitUntilReady,
   wordBox,
 } from "../harness/waits.ts";
@@ -83,6 +84,13 @@ const NATIVE_FRAME_PAGE = leafPage(
     head: "<style>#visuals {width:80vw;margin:0} #visuals svg {display:block;width:100%;height:auto}</style>",
   },
 );
+const cutList = (part: string, other = "Side panel", lead = "") =>
+  leafPage(
+    "cut list",
+    `<h1 id="title">Cut list</h1>${lead}<table id="cuts">` +
+      `<tr id="side"><td>${other}</td><td>720 mm</td></tr>` +
+      `<tr id="plinth"><td>${part}</td><td>560 mm</td></tr></table><p id="end">End.</p>`,
+  );
 const FILLER = Array.from(
   { length: 12 },
   (_, i) => `<p id='filler-${i}'>Paragraph ${i}. ${"Filler. ".repeat(20)}</p>`,
@@ -1214,6 +1222,91 @@ test("a posted drawing stands down without a false page reference", async ({
   );
   await expect(refs.first()).toHaveText("Drawing comment");
   expect([...new Set(await refs.allTextContents())]).toEqual(["Drawing comment"]);
+});
+
+test("a drawing leaves with the version that changes its row, and its thread opens the one it was on", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(cutList("Plinth rail"));
+  await openPage(page, served.baseUrl);
+  await drawOver(page, page.locator("#plinth"));
+  await sendDrawing(page, "the struck row");
+  const id = String((await lastEvent(served))["id"]);
+  await modeExit(page).click();
+  const link = (await openPanelThread(page, id)).locator(".lf-drawing-reference a");
+  await expect(link).toHaveText("Drawing comment");
+  await link.click();
+  await expect(page).toHaveURL(/#plinth$/);
+  await rendered(page);
+  const before = await markRelation(page, POSTED, "#plinth");
+
+  await served.publish(2, cutList("Plinth rail", "Side panel, oak"), "another row");
+  await waitForRevision(page, 2);
+  await expect(page.locator(POSTED)).toHaveCount(1);
+  const lead = '<p id="lead">Cut these first.</p>';
+  await served.publish(3, cutList("Plinth rail", "Side panel, oak", lead), "move it");
+  await waitForRevision(page, 3);
+  await rendered(page);
+  expectNearArray(await markRelation(page, POSTED, "#plinth"), before, 1);
+
+  await served.publish(4, cutList("Leg", "Side panel, oak", lead), "swap the row");
+  await waitForRevision(page, 4);
+  await expect(page.locator(POSTED)).toHaveCount(0);
+  await expect(page.locator(".lf-margin-cluster")).toBeVisible();
+  const thread = await openPanelThread(page, id);
+  const old = thread.getByRole("link", { name: "See it on version 1" });
+  await expect(old).toBeVisible();
+  for (let i = 0; i < 20 && !(await old.evaluate((el) => el.matches(":focus"))); i++)
+    await page.keyboard.press("Tab");
+  await expect(old).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/revisions\/r1-.*pin/);
+  await waitUntilReady(page);
+  await rendered(page);
+  await expect(page.locator("#plinth")).toContainText("Plinth rail");
+  expectNearArray(await markRelation(page, POSTED, "#plinth"), before, 1);
+});
+
+test("an older version leaves out a drawing made on a later one", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(cutList("Plinth rail"));
+  await served.publish(2, cutList("Leg"), "swap the row");
+  await openPage(page, served.baseUrl);
+  await drawOver(page, page.locator("#plinth"));
+  await sendDrawing(page, "the struck leg");
+  await expect(page.locator(POSTED)).toHaveCount(1);
+  const id = String((await lastEvent(served))["id"]);
+  await openPage(page, served.versionUrl(1));
+  const link = (await openPanelThread(page, id)).locator(".lf-drawing-reference a");
+  await expect(link).toHaveText("See it on version 2");
+  await expect(page.locator(POSTED)).toHaveCount(0);
+});
+
+test("a drawing stays on its element when a reply moves its thread to another", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(cutList("Plinth rail"));
+  await openPage(page, served.baseUrl);
+  await drawOver(page, page.locator("#plinth"));
+  await sendDrawing(page, "the struck row");
+  await modeExit(page).click();
+  const before = await markBox(page, POSTED);
+  const id = String((await lastEvent(served))["id"]);
+  served.appendEvent({
+    kind: "reply",
+    author: "agent",
+    parent: id,
+    revision: 1,
+    text: "Here instead.",
+    anchor: { element: "end" },
+  });
+  await told(page);
+  await rendered(page);
+  expect(await markBox(page, POSTED)).toEqual(before);
 });
 
 test("page mode keeps visible native ink and exact drawing comment", async ({

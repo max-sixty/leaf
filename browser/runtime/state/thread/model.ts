@@ -296,6 +296,7 @@ export function foldThreads(
         title: null,
         anchor: gesture.anchor ?? null,
         gone_element: null,
+        drawn_on: null,
         msgs: [gesture],
         resolved: null,
         outlet: outletOf(gesture),
@@ -617,6 +618,7 @@ const threadRecord =
       unread: Object.freeze(unread),
       anchor: thread.anchor,
       gone_element: thread.gone_element,
+      drawn_on: thread.drawn_on,
       resolved: thread.resolved,
       // The record that speaks for the thread, one of those standing in it: whose
       // turn it is and where it stands.

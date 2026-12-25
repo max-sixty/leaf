@@ -102,6 +102,9 @@ export const defineRecord = <
   options: DefineRecordOptions<A, I>,
 ) => {
   const { kind, mode: defaultMode, schema, since } = options;
+  if (DECLARED_RECORDS.has(kind)) {
+    throw new Error(`record kind ${JSON.stringify(kind)} is already declared`);
+  }
   DECLARED_RECORDS.set(kind, { kind, since, schema });
   const format = `leaf-${kind}/${since}`;
   const decode = Schema.decodeUnknownEffect(schema);

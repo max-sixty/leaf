@@ -63,9 +63,7 @@ export const LAYER_RECORD_SCHEMA = Schema.Struct({
   packages: Schema.UniqueArray(Schema.NonEmptyString),
 });
 
-export interface LayerRecord {
-  readonly packages: ReadonlyArray<string>;
-}
+export type LayerRecord = typeof LAYER_RECORD_SCHEMA.Type;
 
 /**
  * Validated package inventory recording present relative paths in deterministic

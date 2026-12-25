@@ -401,9 +401,6 @@ export interface ServingRuntimeService {
   readonly source: ReadonlyMap<string, ServingResource>;
   readonly probes: ReadonlyMap<string, Uint8Array>;
   readonly publicModules: ReadonlySet<string>;
-  readonly resources: (
-    layerFiles: ReadonlyMap<string, ServingResource>,
-  ) => ReadonlyMap<string, ServingResource>;
   readonly executing: (
     artifact: RevisionArtifact,
     pageDir: string,
@@ -508,8 +505,8 @@ export class ServingRuntime extends Context.Service<
 
       const selectResources = (
         layerFiles: ReadonlyMap<string, ServingResource>,
-        browserRegistryBytes?: Uint8Array,
-        captured?: ReadonlyMap<string, CapturedResource>,
+        browserRegistryBytes: Uint8Array,
+        captured: ReadonlyMap<string, CapturedResource>,
       ): ReadonlyMap<string, ServingResource> => {
         const replaced = new Set<string>();
         for (const logical of layerFiles.keys()) {
@@ -528,17 +525,13 @@ export class ServingRuntime extends Context.Service<
             merged.set(logical, resource);
           }
         }
-        if (browserRegistryBytes !== undefined) {
-          merged.set("/registry.json", {
-            data: browserRegistryBytes,
-            mime: "application/json",
-          });
-        }
-        if (captured !== undefined) {
-          for (const [logical, resource] of captured) {
-            if (!base.has(logical)) {
-              merged.set(logical, { data: resource.data, mime: resource.mime });
-            }
+        merged.set("/registry.json", {
+          data: browserRegistryBytes,
+          mime: "application/json",
+        });
+        for (const [logical, resource] of captured) {
+          if (!base.has(logical)) {
+            merged.set(logical, { data: resource.data, mime: resource.mime });
           }
         }
         return merged;
@@ -751,7 +744,6 @@ export class ServingRuntime extends Context.Service<
         source,
         probes,
         publicModules,
-        resources: (layerFiles) => selectResources(layerFiles),
         executing,
         executingByIdentity,
         layerMetadata,

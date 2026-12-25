@@ -221,7 +221,6 @@ function serverSchemas(root) {
         "--no-install",
         "--no-env-file",
         "--config=/dev/null",
-        `--tsconfig-override=${path.join(rootDir, "server/vendor/tsconfig.json")}`,
         path.join(rootDir, "build/browser/server-schemas.mjs"),
       ],
       {
@@ -238,13 +237,13 @@ function serverSchemas(root) {
 export async function protocolSchemas(root) {
   const read = async (file) => JSON.parse(await readFile(new URL(file, root), "utf8"));
   const { $events, $authored } = await read("browser/runtime/kernel-registry.json");
-  const { references, records, widget } = serverSchemas(root);
+  const { references, verb, records, widget } = serverSchemas(root);
   return {
     protocol: $events.protocol,
     events: { ownership: $events.ownership, kinds: $events.kinds },
     authored: $authored,
     served: await read("server/serving/state.schema.json"),
-    verb: references["leaf:verb"],
+    verb,
     widget,
     // The anchored comment box's draft (`$events.draft`) beside the server's records.
     records: {

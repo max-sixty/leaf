@@ -6,7 +6,7 @@ a page's neighbours, `leaf page list`, and the `pages` events of a tab's news st
 
 A listing is one JSON object, in a file its page's key names: the directory of its
 `page`, the `server_id` of the server that published it, and the page's `LivePage`
-(`served_state/state.schema.json`), its address included, so a neighbour reads no other
+(`server/serving/state.schema.json`), its address included, so a neighbour reads no other
 record of the page. Any Leaf on the machine may have written it, so its file carries no
 `since`, and any change may be made to it. A neighbour running another Leaf shows the
 fields it can read and the schema's `default` for each other one, and leaves the page

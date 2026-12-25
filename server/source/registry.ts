@@ -303,8 +303,8 @@ const VerbDetailSpecSchema = Schema.Struct({
 type VerbDetailSpec = typeof VerbDetailSpecSchema.Type;
 
 export const VerbSpecSchema = Schema.Struct({
-  detail: Schema.optionalKey(VerbDetailSpecSchema),
   unit: Schema.NonEmptyString,
+  detail: Schema.optionalKey(VerbDetailSpecSchema),
   record: Schema.optionalKey(RecordSpecSchema),
   writer: Schema.optionalKey(Schema.Literal("agent")),
   attention: OptTrue,
@@ -350,30 +350,28 @@ export const VerbSpecSchema = Schema.Struct({
 );
 export type VerbSpec = typeof VerbSpecSchema.Type;
 
-const InputPropertySchema = Schema.optionalKey(
-  PropertyIdent.pipe(
-    Schema.check(
-      Schema.makeFilter((p) =>
-        p === "state" ? '`property` cannot be `"state"`' : undefined,
+const InputSpecSchema = Schema.Struct({
+  contract: DataContractName,
+  source: OptHtml,
+  reference: OptHtml,
+  property: Schema.optionalKey(
+    PropertyIdent.pipe(
+      Schema.check(
+        Schema.makeFilter((p) =>
+          p === "state" ? '`property` cannot be `"state"`' : undefined,
+        ),
       ),
     ),
   ),
+}).pipe(
+  Schema.check(
+    Schema.makeFilter((s) =>
+      s.source !== undefined || s.reference !== undefined
+        ? undefined
+        : "input must declare `source` or `reference`",
+    ),
+  ),
 );
-
-const InputSpecSchema = Schema.Union([
-  Schema.Struct({
-    contract: DataContractName,
-    source: HtmlName,
-    reference: OptHtml,
-    property: InputPropertySchema,
-  }),
-  Schema.Struct({
-    contract: DataContractName,
-    source: OptHtml,
-    reference: HtmlName,
-    property: InputPropertySchema,
-  }),
-]).annotate({ expected: "an input declaring `source` or `reference`" });
 export type InputSpec = typeof InputSpecSchema.Type;
 
 const AttributesSchemaDef = Schema.StructWithRest(

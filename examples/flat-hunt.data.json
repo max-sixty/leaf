@@ -1,0 +1,4644 @@
+{
+  "hunt": {
+    "looked": "2026-09-24T07:00",
+    "viewing": "2026-09-26",
+    "keys": "2026-11-01",
+    "people": [
+      {
+        "id": "yusuf",
+        "name": "Yusuf",
+        "works": "Seaport",
+        "at": [42.3513, -71.0442],
+        "limit": 40,
+        "by": "train",
+        "days": [1, 2, 3, 4, 5]
+      },
+      {
+        "id": "annika",
+        "name": "Annika",
+        "works": "the lab",
+        "at": [42.3782, -71.1165],
+        "limit": 30,
+        "by": "train",
+        "days": [1, 2, 4]
+      }
+    ],
+    "money": 3700,
+    "pace": 20,
+    "heat": {
+      "gas": [75, 100, 130],
+      "electric": [130, 190, 250],
+      "oil": [120, 170, 220]
+    },
+    "places": [
+      {
+        "id": "orchard",
+        "street": "Orchard St",
+        "block": "between Beech and Russell",
+        "hood": "Porter Square",
+        "at": [42.3915, -71.1222],
+        "beds": 2,
+        "rent": 3250,
+        "came": "2026-09-24T06:12",
+        "via": "alert",
+        "agent": {
+          "name": "Colm Haverty",
+          "office": "Tarrow Lane Homes",
+          "reach": "colm@tarrowlane.example"
+        },
+        "ad": [
+          "Second floor of a well-kept three-family on one of the quietest streets in North Cambridge. ",
+          {
+            "text": "Second floor",
+            "key": "floor",
+            "value": "2"
+          },
+          ", two real bedrooms plus a small study off the kitchen. ",
+          {
+            "text": "Heat and hot water are included",
+            "key": "heat",
+            "value": "included"
+          },
+          ", which on a street of drafty Victorians is worth having. The owners live downstairs and have a cat of their own, so ",
+          {
+            "text": "a cat is welcome, a dog is not",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "Washer and dryer in the basement",
+            "key": "laundry",
+            "value": "building"
+          },
+          ", no coins. ",
+          {
+            "text": "About 880 square feet",
+            "key": "size",
+            "value": "880"
+          },
+          ". ",
+          {
+            "text": "Available November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ", a little earlier if you need to move in stages. ",
+          {
+            "text": "Six minutes on foot to Porter",
+            "key": "walk",
+            "value": "Porter:6"
+          },
+          ". ",
+          {
+            "text": "Open house Saturday, 11 to 12:30",
+            "key": "open",
+            "value": "11:00-12:30"
+          },
+          "."
+        ],
+        "said": [],
+        "why": "Heat's in the rent, cat's fine"
+      },
+      {
+        "id": "inman",
+        "street": "Hampshire St",
+        "block": "near Inman Square",
+        "hood": "Inman Square",
+        "at": [42.3728, -71.0995],
+        "beds": 2,
+        "rent": 3100,
+        "came": "2026-09-24T06:40",
+        "via": "alert",
+        "agent": {
+          "name": "Priscilla Okonjo",
+          "office": "Quill and Orchard",
+          "reach": "text 617-555-0119"
+        },
+        "ad": [
+          "Sunny corner two-bed over a bookbinder's shop, steps from everything Inman has going for it. ",
+          {
+            "text": "Up two flights",
+            "key": "floor",
+            "value": "3"
+          },
+          " on the third floor, with treetops out of the front windows and a fire escape you will absolutely put basil on. Living room faces Hampshire Street so yes, you'll hear the 7 a.m. bakery van; ",
+          {
+            "text": "both bedrooms are at the back",
+            "key": "faces",
+            "value": "back"
+          },
+          ". Gas stove, new fridge, original floors, decent closets. ",
+          {
+            "text": "Gas heat, tenant pays",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Laundromat across the street",
+            "key": "laundry",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Ready October 15",
+            "key": "from",
+            "value": "2026-10-15"
+          },
+          ", flexible to November. The neighbors are lovely and one of them repairs clocks. ",
+          {
+            "text": "Cats considered case by case",
+            "key": "cat",
+            "value": "yes",
+            "guess": true
+          },
+          ". Text is quickest."
+        ],
+        "said": [],
+        "why": "A walk from the lab, $3,100 rent"
+      },
+      {
+        "id": "dover",
+        "street": "Dover St",
+        "block": "between Orchard and Meacham",
+        "hood": "Davis Square",
+        "at": [42.3948, -71.1236],
+        "beds": 2,
+        "rent": 3400,
+        "came": "2026-09-24T06:55",
+        "via": "alert",
+        "agent": {
+          "name": "Marguerite Solano",
+          "office": "Pell Street Rentals",
+          "reach": "marguerite@pellstreet.example"
+        },
+        "ad": [
+          "DAVIS SQUARE!! Top-to-bottom renovated two bedroom, stunning quartz kitchen, recessed lighting, stainless everything, in-unit laundry, the works. ",
+          {
+            "text": "Washer/dryer IN UNIT",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "Walk-up building",
+            "key": "lift",
+            "value": "no"
+          },
+          ". ",
+          {
+            "text": "FOUR minutes to the Red Line",
+            "key": "walk",
+            "value": "Davis:4"
+          },
+          ", restaurants, movie theater, bike path. ",
+          {
+            "text": "High-efficiency climate control in every room",
+            "key": "heat",
+            "value": "electric",
+            "guess": true
+          },
+          ". ",
+          {
+            "text": "790 sq ft",
+            "key": "size",
+            "value": "790"
+          },
+          " of perfectly planned space. Hardwood floors throughout. Sorry, no smokers and no undergrads. ",
+          {
+            "text": "Nov 1 move-in",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". This one will be gone by the weekend so please have your documents ready: ",
+          {
+            "text": "first, last and security",
+            "key": "upfront",
+            "value": "3"
+          },
+          ". Showings start Friday, message me with a time that suits."
+        ],
+        "said": [],
+        "why": "Four minutes from the train"
+      },
+      {
+        "id": "pearl",
+        "street": "Pearl St",
+        "block": "between Auburn and Franklin",
+        "hood": "Cambridgeport",
+        "at": [42.3628, -71.1052],
+        "beds": 2,
+        "rent": 3300,
+        "came": "2026-09-21T08:05",
+        "via": "alert",
+        "agent": {
+          "name": "Dana Whitlock",
+          "office": "Marrow Bridge Realty",
+          "reach": "dana@marrowbridge.example"
+        },
+        "ad": [
+          "A genuinely lovely two-bedroom on a tree-lined block of Cambridgeport, second floor of three, ",
+          {
+            "text": "one flight up",
+            "key": "floor",
+            "value": "2"
+          },
+          ". The kitchen is the heart of it: a deep sink under a south window, room for a table for six, and open shelves the last tenants built and left behind. ",
+          {
+            "text": "Both bedrooms look over the back gardens",
+            "key": "faces",
+            "value": "back"
+          },
+          ". Wide pine floors, high ceilings, a bathtub with feet. ",
+          {
+            "text": "Pets negotiable, cats always fine",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "Shared laundry in the basement",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "Six minutes to Central Square",
+            "key": "walk",
+            "value": "Central:6"
+          },
+          ". ",
+          {
+            "text": "Free from November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". Photos don't do it justice, so do come and see it."
+        ],
+        "said": [
+          {
+            "who": "Annika",
+            "on": "2026-09-21",
+            "text": "This is the one. Look at that kitchen window."
+          },
+          {
+            "who": "Yusuf",
+            "on": "2026-09-21",
+            "text": "27 minutes for me. I'd take it from the photos."
+          },
+          {
+            "who": "Annika",
+            "on": "2026-09-23",
+            "text": "Electric baseboard in a building from 1890. My sister paid $340 last January. I'm out, sadly."
+          }
+        ],
+        "asked": {
+          "on": "2026-09-21",
+          "about": ["heat", "fee", "size"]
+        },
+        "answer": {
+          "at": "2026-09-23T16:40",
+          "text": "Hi Annika, thanks for your note. Heat isn't included. It's electric baseboard and the tenants pay the electric company direct. The last people never complained about it. There is no fee to you, the owner pays us. No plan, sorry. Dana",
+          "says": [
+            ["heat", "electric"],
+            ["fee", "none"]
+          ]
+        }
+      },
+      {
+        "id": "magazine",
+        "street": "Magazine St",
+        "block": "between Cottage and Perry",
+        "hood": "Cambridgeport",
+        "at": [42.3607, -71.1082],
+        "beds": 2,
+        "rent": 3350,
+        "came": "2026-09-22T07:15",
+        "via": "alert",
+        "agent": {
+          "name": "Dana Whitlock",
+          "office": "Marrow Bridge Realty",
+          "reach": "dana@marrowbridge.example"
+        },
+        "ad": [
+          "Solid two-bedroom in a brick building of twelve, professionally managed, with a superintendent who picks up the phone. ",
+          {
+            "text": "Third floor",
+            "key": "floor",
+            "value": "3"
+          },
+          ", ",
+          {
+            "text": "elevator",
+            "key": "lift",
+            "value": "yes"
+          },
+          ", plenty of storage. The second bedroom is a proper room and takes a double bed with space for a desk. ",
+          {
+            "text": "Rent includes heat and hot water",
+            "key": "heat",
+            "value": "included"
+          },
+          ". ",
+          {
+            "text": "Card laundry on the ground floor",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". Kitchen redone about five years ago, dishwasher, gas range. ",
+          {
+            "text": "910 square feet by the assessor's record",
+            "key": "size",
+            "value": "910"
+          },
+          ". ",
+          {
+            "text": "About ten minutes to Central",
+            "key": "walk",
+            "value": "Central:10"
+          },
+          ", less to the river and Magazine Beach. ",
+          {
+            "text": "No broker fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Available November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". ",
+          {
+            "text": "Showing Saturday 10 to 11",
+            "key": "open",
+            "value": "10:00-11:00"
+          },
+          "."
+        ],
+        "said": [
+          {
+            "who": "Yusuf",
+            "on": "2026-09-22",
+            "text": "Fine. Boring in a good way."
+          },
+          {
+            "who": "Annika",
+            "on": "2026-09-22",
+            "text": "Boring is a second bedroom that fits a desk"
+          }
+        ],
+        "asked": {
+          "on": "2026-09-22",
+          "about": ["cat", "faces"]
+        },
+        "answer": {
+          "at": "2026-09-23T17:05",
+          "text": "Hello again. One cat is fine with the owner, he asks for no extra deposit. It's the back of the building, over the parking spaces. Dana",
+          "says": [
+            ["cat", "yes"],
+            ["faces", "back"]
+          ]
+        }
+      },
+      {
+        "id": "prospect",
+        "street": "Prospect St",
+        "block": "between Harvard and Broadway",
+        "hood": "Central Square",
+        "at": [42.3682, -71.1022],
+        "beds": 2,
+        "rent": 2950,
+        "came": "2026-09-19T11:30",
+        "via": "alert",
+        "agent": {
+          "name": "Priscilla Okonjo",
+          "office": "Quill and Orchard",
+          "reach": "text 617-555-0119"
+        },
+        "ad": [
+          "Great value two-bed, ",
+          {
+            "text": "five minutes from Central",
+            "key": "walk",
+            "value": "Central:5"
+          },
+          " and even less from three supermarkets. ",
+          {
+            "text": "Street level",
+            "key": "floor",
+            "value": "1"
+          },
+          ", so no stairs with the shopping, and ",
+          {
+            "text": "big front windows on Prospect Street",
+            "key": "faces",
+            "value": "street"
+          },
+          " let the light pour in. Bedrooms are equal in size, which roommates tell us they love. Updated bath, tile kitchen, plenty of cabinets. ",
+          {
+            "text": "Gas forced air, separate meter",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Coin-op laundry downstairs",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "Cat friendly",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "Half-month fee",
+            "key": "fee",
+            "value": "half"
+          },
+          ". ",
+          {
+            "text": "Available October 15 or November 1",
+            "key": "from",
+            "value": "2026-10-15"
+          },
+          ". Priced to move, ",
+          {
+            "text": "first, last and security",
+            "key": "upfront",
+            "value": "3"
+          },
+          ", no applications held without a full set of papers from everybody on the lease."
+        ],
+        "said": [
+          {
+            "who": "Annika",
+            "on": "2026-09-19",
+            "text": "Cheap for a reason?"
+          },
+          {
+            "who": "Yusuf",
+            "on": "2026-09-20",
+            "text": "The reason is the bus. The 91 stops right outside."
+          }
+        ]
+      },
+      {
+        "id": "lee",
+        "street": "Lee St",
+        "block": "between Harvard and Broadway",
+        "hood": "Mid-Cambridge",
+        "at": [42.3697, -71.1068],
+        "beds": 2,
+        "rent": 3550,
+        "came": "2026-09-18T07:20",
+        "via": "alert",
+        "agent": {
+          "name": "Thaddeus Broom",
+          "office": "Broom and Daughter",
+          "reach": "telephone 617-555-0162"
+        },
+        "ad": [
+          "To let, the upper part of a clapboard house of 1868, in the same family since the war. ",
+          {
+            "text": "First flight up",
+            "key": "floor",
+            "value": "2"
+          },
+          ", with its own front door. Two good bedrooms, a parlor with a working fireplace (the flue was swept in May) and a kitchen of the older kind. ",
+          {
+            "text": "Oil heat, at the tenants' expense",
+            "key": "heat",
+            "value": "oil"
+          },
+          "; we fill the tank at the start and you leave it full. ",
+          {
+            "text": "A quiet cat would be no trouble",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "There is a washing machine in the kitchen",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ", no dryer, but a line. ",
+          {
+            "text": "We let it ourselves and charge nobody a fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "From the first of November",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". Please telephone."
+        ],
+        "said": [
+          {
+            "who": "Annika",
+            "on": "2026-09-18",
+            "text": "Eighteen minutes' walk. I could have lunch at home."
+          },
+          {
+            "who": "Yusuf",
+            "on": "2026-09-18",
+            "text": "$3,550 before anything. We said we'd stop at 3,700 all in"
+          }
+        ]
+      },
+      {
+        "id": "trowbridge",
+        "street": "Trowbridge St",
+        "block": "between Kirkland and Cambridge",
+        "hood": "Mid-Cambridge",
+        "at": [42.3745, -71.1118],
+        "beds": 1,
+        "rent": 3150,
+        "came": "2026-09-17T07:02",
+        "via": "alert",
+        "agent": {
+          "name": "Ines Valderrama",
+          "office": "Fenwick Oar",
+          "reach": "ines@fenwickoar.example"
+        },
+        "ad": [
+          "Rarely available one-bedroom plus alcove in a sought-after prewar building a short stroll from Harvard Yard. ",
+          {
+            "text": "Fourth floor",
+            "key": "floor",
+            "value": "4"
+          },
+          ", ",
+          {
+            "text": "original birdcage elevator, serviced this year",
+            "key": "lift",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "Steam heat and hot water included",
+            "key": "heat",
+            "value": "included"
+          },
+          ". Built-in bookcases, picture rails, casement windows, ",
+          {
+            "text": "quiet courtyard side",
+            "key": "faces",
+            "value": "back"
+          },
+          ". ",
+          {
+            "text": "Laundry and bike room in the basement",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "640 square feet",
+            "key": "size",
+            "value": "640"
+          },
+          ". ",
+          {
+            "text": "The building does not permit animals",
+            "key": "cat",
+            "value": "no"
+          },
+          ". ",
+          {
+            "text": "No fee to the tenant",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". References, proof of income and ",
+          {
+            "text": "first, last and one month's security",
+            "key": "upfront",
+            "value": "3"
+          },
+          " required. Please do not contact the superintendent directly."
+        ],
+        "said": [
+          {
+            "who": "Yusuf",
+            "on": "2026-09-17",
+            "text": "One bedroom. Where do I go when you're on a call with Uppsala"
+          }
+        ]
+      },
+      {
+        "id": "fayette",
+        "street": "Fayette St",
+        "block": "near Broadway",
+        "hood": "Mid-Cambridge",
+        "at": [42.3706, -71.1003],
+        "beds": 2,
+        "rent": 3200,
+        "came": "2026-09-23T07:30",
+        "via": "alert",
+        "agent": {
+          "name": "Colm Haverty",
+          "office": "Tarrow Lane Homes",
+          "reach": "colm@tarrowlane.example"
+        },
+        "ad": [
+          "Two-bedroom in a small mansard on a street that's mostly families and lilacs. ",
+          {
+            "text": "Second floor",
+            "key": "floor",
+            "value": "2"
+          },
+          ", eat-in kitchen, a back porch big enough for two chairs and a tomato plant. The bedrooms are not huge but they're ",
+          {
+            "text": "both on the garden side",
+            "key": "faces",
+            "value": "back"
+          },
+          " and you'd sleep. Closets in each. Painted last spring in colors a grown-up chose. ",
+          {
+            "text": "Happy to have a cat",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "760 square feet or thereabouts",
+            "key": "size",
+            "value": "760"
+          },
+          ". ",
+          {
+            "text": "Ten minutes to Central",
+            "key": "walk",
+            "value": "Central:10"
+          },
+          ", seven to Inman. ",
+          {
+            "text": "Owner pays our fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Available from November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". ",
+          {
+            "text": "Open Saturday 1 to 2",
+            "key": "open",
+            "value": "13:00-14:00"
+          },
+          ". Bring shoes you can slip off."
+        ],
+        "said": [
+          {
+            "who": "Annika",
+            "on": "2026-09-23",
+            "text": "Oh I like this. Ask about the heat before I like it more"
+          }
+        ],
+        "asked": {
+          "on": "2026-09-23",
+          "about": ["heat", "laundry"]
+        }
+      },
+      {
+        "id": "kinnaird",
+        "street": "Kinnaird St",
+        "block": "between Western and River",
+        "hood": "Riverside",
+        "at": [42.3665, -71.1105],
+        "beds": 2,
+        "rent": 3300,
+        "came": "2026-09-16T18:20",
+        "via": "Yusuf",
+        "agent": {
+          "name": "Rosalind Teague",
+          "office": "Teague Homes",
+          "reach": "text 617-555-0138"
+        },
+        "ad": [
+          "Top-floor two-bed with a skyline view, between Central and Harvard and an easy walk to both. ",
+          {
+            "text": "Fourth floor",
+            "key": "floor",
+            "value": "4"
+          },
+          ", ",
+          {
+            "text": "no elevator, sixty-two stairs, we counted",
+            "key": "lift",
+            "value": "no"
+          },
+          ". In exchange you get light from three sides, nobody's feet overhead and a hatch to a roof you're allowed to sit on. ",
+          {
+            "text": "Gas heat, about $95 a month averaged over last year",
+            "key": "heat",
+            "value": "gas:95"
+          },
+          ". ",
+          {
+            "text": "No laundry in the building",
+            "key": "laundry",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Cats OK",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "820 sq ft",
+            "key": "size",
+            "value": "820"
+          },
+          ". ",
+          {
+            "text": "No fee, I'm the owner's daughter",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ", or mid-October if you're quick. Ladder to the roof is steep, please be sensible."
+        ],
+        "said": [
+          {
+            "who": "Yusuf",
+            "on": "2026-09-16",
+            "text": "Saw this taped up in the coffee place, called the number"
+          },
+          {
+            "who": "Annika",
+            "on": "2026-09-17",
+            "text": "Fourth floor!!"
+          },
+          {
+            "who": "Yusuf",
+            "on": "2026-09-17",
+            "text": "It's a gym we don't pay for"
+          }
+        ]
+      },
+      {
+        "id": "green",
+        "street": "Green St",
+        "block": "between Pleasant and Magazine",
+        "hood": "Central Square",
+        "at": [42.3643, -71.1058],
+        "beds": 2,
+        "rent": 3450,
+        "came": "2026-09-20T06:50",
+        "via": "alert",
+        "agent": {
+          "name": "Marguerite Solano",
+          "office": "Pell Street Rentals",
+          "reach": "marguerite@pellstreet.example"
+        },
+        "ad": [
+          "LUXURY LIVING in the heart of CENTRAL!! Brand new building, floor-to-ceiling windows, keyless entry, package room, rooftop deck with grills, ",
+          {
+            "text": "elevator",
+            "key": "lift",
+            "value": "yes"
+          },
+          ", gym. ",
+          {
+            "text": "Fifth floor corner",
+            "key": "floor",
+            "value": "5"
+          },
+          ". ",
+          {
+            "text": "In-unit washer and dryer",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "All-electric heat pumps, resident pays",
+            "key": "heat",
+            "value": "electric"
+          },
+          ". ",
+          {
+            "text": "Two minutes to the Red Line",
+            "key": "walk",
+            "value": "Central:2"
+          },
+          ". ",
+          {
+            "text": "Pet friendly, $50 a month per pet",
+            "key": "cat",
+            "value": "yes:50"
+          },
+          ". ",
+          {
+            "text": "735 sq ft",
+            "key": "size",
+            "value": "735"
+          },
+          " two bed, two bath. ",
+          {
+            "text": "NO FEE",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Immediate move-in",
+            "key": "from",
+            "value": "2026-10-01"
+          },
+          ", or lock in today's price for November. Ask about our look-and-lease special! Prices change daily and are not held without a deposit."
+        ],
+        "said": []
+      },
+      {
+        "id": "willow",
+        "street": "Willow Ave",
+        "block": "between Highland and Kidder",
+        "hood": "Davis Square",
+        "at": [42.3936, -71.1171],
+        "beds": 2,
+        "rent": 3050,
+        "came": "2026-09-22T19:45",
+        "via": "Annika",
+        "agent": {
+          "name": "Gil Montressor",
+          "office": "owner",
+          "reach": "text 617-555-0105"
+        },
+        "ad": [
+          "Hi, I own a two-family near Davis and the upstairs is coming free. ",
+          {
+            "text": "Upstairs",
+            "key": "floor",
+            "value": "2"
+          },
+          " means second floor. Two bedrooms, one is small, my last tenant used it for a rowing machine. ",
+          {
+            "text": "Gas heat and hot water, you pay, it runs $70 to $160",
+            "key": "heat",
+            "value": "gas:115"
+          },
+          ". ",
+          {
+            "text": "You can use the washer in the basement",
+            "key": "laundry",
+            "value": "building"
+          },
+          " Tuesdays and weekends. ",
+          {
+            "text": "I like cats",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "Front room is on Willow",
+            "key": "faces",
+            "value": "street"
+          },
+          " which is fine except on trash day. ",
+          {
+            "text": "No agent so no fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". It's not fancy. The porch is great. I'd rather talk to people than fill in forms, come by ",
+          {
+            "text": "Saturday between 2:30 and 4",
+            "key": "open",
+            "value": "14:30-16:00"
+          },
+          "."
+        ],
+        "said": [
+          {
+            "who": "Annika",
+            "on": "2026-09-22",
+            "text": "From the lab's notice board. The guy seems nice, wrote back in ten minutes"
+          },
+          {
+            "who": "Yusuf",
+            "on": "2026-09-23",
+            "text": "38 minutes, a bit over an hour and a quarter a day. The porch though"
+          }
+        ]
+      },
+      {
+        "id": "elm",
+        "street": "Elm St",
+        "block": "between Cherry and Cedar",
+        "hood": "Porter Square",
+        "at": [42.3903, -71.1172],
+        "beds": 2,
+        "rent": 3150,
+        "came": "2026-09-21T07:44",
+        "via": "alert",
+        "agent": {
+          "name": "Priscilla Okonjo",
+          "office": "Quill and Orchard",
+          "reach": "text 617-555-0119"
+        },
+        "ad": [
+          "Two beds, one bath, a dining room with a bay window and more character than you can shake a stick at. ",
+          {
+            "text": "Five minutes to Porter",
+            "key": "walk",
+            "value": "Porter:5"
+          },
+          ", ten to Davis, grocery on the corner. ",
+          {
+            "text": "First floor",
+            "key": "floor",
+            "value": "1"
+          },
+          ", ",
+          {
+            "text": "bay window right on Elm Street",
+            "key": "faces",
+            "value": "street"
+          },
+          ", porch swing included. Original woodwork that has somehow never been painted. ",
+          {
+            "text": "Tenant pays gas for heat and cooking",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Free laundry in basement",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "Cats welcome",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "850 square feet",
+            "key": "size",
+            "value": "850"
+          },
+          ". ",
+          {
+            "text": "One month's fee applies",
+            "key": "fee",
+            "value": "month"
+          },
+          ". ",
+          {
+            "text": "Nov 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". The previous tenants stayed nine years and cried when they left, which we think says it all."
+        ],
+        "said": []
+      },
+      {
+        "id": "upland",
+        "street": "Upland Rd",
+        "block": "between Huron and Raymond",
+        "hood": "Avon Hill",
+        "at": [42.3849, -71.1235],
+        "beds": 2,
+        "rent": 3600,
+        "came": "2026-09-15T07:10",
+        "via": "alert",
+        "agent": {
+          "name": "Thaddeus Broom",
+          "office": "Broom and Daughter",
+          "reach": "telephone 617-555-0162"
+        },
+        "ad": [
+          "Garden apartment in a fine shingle house on Avon Hill, with its own entrance by the side path. ",
+          {
+            "text": "Garden level",
+            "key": "floor",
+            "value": "0"
+          },
+          ", so cool in summer; the windows are at the height of the hydrangeas. Two bedrooms, one of them off the other. ",
+          {
+            "text": "It gives on to the back garden",
+            "key": "faces",
+            "value": "back"
+          },
+          ", which you may use, and which our gardener keeps. ",
+          {
+            "text": "Heat, hot water and electricity are included in the rent",
+            "key": "heat",
+            "value": "included"
+          },
+          ". ",
+          {
+            "text": "Cats by arrangement",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "Use of the laundry on Mondays",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "From November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ", for a year at least. Quiet people preferred."
+        ],
+        "said": [
+          {
+            "who": "Annika",
+            "on": "2026-09-15",
+            "text": "A garden!"
+          },
+          {
+            "who": "Yusuf",
+            "on": "2026-09-16",
+            "text": "A garden we'd be under"
+          }
+        ]
+      },
+      {
+        "id": "putnam",
+        "street": "Putnam Ave",
+        "block": "between Magazine and Pleasant",
+        "hood": "Cambridgeport",
+        "at": [42.3604, -71.1106],
+        "beds": 1,
+        "rent": 2700,
+        "came": "2026-09-20T09:12",
+        "via": "alert",
+        "agent": {
+          "name": "Dana Whitlock",
+          "office": "Marrow Bridge Realty",
+          "reach": "dana@marrowbridge.example"
+        },
+        "ad": [
+          "Neat one-bedroom with a separate office, ",
+          {
+            "text": "third floor rear",
+            "key": "floor",
+            "value": "3"
+          },
+          " of a brick walk-up, ",
+          {
+            "text": "no elevator",
+            "key": "lift",
+            "value": "no"
+          },
+          ". The office has a door and a window and is the size of a large rug. ",
+          {
+            "text": "Heat and hot water included",
+            "key": "heat",
+            "value": "included"
+          },
+          ". Galley kitchen, good water pressure, lots of afternoon sun. ",
+          {
+            "text": "Overlooks the yard",
+            "key": "faces",
+            "value": "back"
+          },
+          ". ",
+          {
+            "text": "Laundry in basement",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "610 square feet",
+            "key": "size",
+            "value": "610"
+          },
+          ". Short walk to the river path, two supermarkets; ",
+          {
+            "text": "twelve minutes to Central Square",
+            "key": "walk",
+            "value": "Central:12"
+          },
+          ". ",
+          {
+            "text": "No tenant fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Available October 15",
+            "key": "from",
+            "value": "2026-10-15"
+          },
+          ". Sorry, the insurance on this building means ",
+          {
+            "text": "no pets of any kind",
+            "key": "cat",
+            "value": "no"
+          },
+          "."
+        ],
+        "said": []
+      },
+      {
+        "id": "harvardst",
+        "street": "Harvard St",
+        "block": "between Ellery and Dana",
+        "hood": "Mid-Cambridge",
+        "at": [42.3693, -71.1085],
+        "beds": 2,
+        "rent": 3500,
+        "came": "2026-09-23T06:58",
+        "via": "alert",
+        "agent": {
+          "name": "Ines Valderrama",
+          "office": "Fenwick Oar",
+          "reach": "ines@fenwickoar.example"
+        },
+        "ad": [
+          "Gracious prewar two-bedroom between Harvard and Central, offered for the first time in six years. ",
+          {
+            "text": "Third floor",
+            "key": "floor",
+            "value": "3"
+          },
+          ", ",
+          {
+            "text": "elevator building",
+            "key": "lift",
+            "value": "yes"
+          },
+          ", live-in superintendent. Formal dining room, ten-foot ceilings, a wall of built-in china cabinets. ",
+          {
+            "text": "Heat and hot water included",
+            "key": "heat",
+            "value": "included"
+          },
+          ". ",
+          {
+            "text": "Laundry on every other floor",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "1,020 square feet",
+            "key": "size",
+            "value": "1020"
+          },
+          ". ",
+          {
+            "text": "Broker's fee of one month's rent",
+            "key": "fee",
+            "value": "month"
+          },
+          ". ",
+          {
+            "text": "Twelve minutes to Harvard Square station",
+            "key": "walk",
+            "value": "Harvard:12"
+          },
+          ". ",
+          {
+            "text": "November 1 occupancy",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". ",
+          {
+            "text": "Shown Saturday noon to one",
+            "key": "open",
+            "value": "12:00-13:00"
+          },
+          " by the superintendent. Kindly bring photo identification. ",
+          {
+            "text": "First month and security at signing",
+            "key": "upfront",
+            "value": "2"
+          },
+          ". Guarantors accepted. The owner reads every application personally."
+        ],
+        "said": []
+      },
+      {
+        "id": "third",
+        "street": "Third St",
+        "block": "between Binney and Bent",
+        "hood": "Kendall Square",
+        "at": [42.3668, -71.0822],
+        "beds": 1,
+        "rent": 3400,
+        "came": "2026-09-18T06:30",
+        "via": "alert",
+        "agent": {
+          "name": "Marguerite Solano",
+          "office": "Pell Street Rentals",
+          "reach": "marguerite@pellstreet.example"
+        },
+        "ad": [
+          "KENDALL!! One bedroom PLUS DEN in the building everyone asks about. ",
+          {
+            "text": "Sixth floor",
+            "key": "floor",
+            "value": "6"
+          },
+          ", ",
+          {
+            "text": "two elevators",
+            "key": "lift",
+            "value": "yes"
+          },
+          ", concierge, co-working lounge, dog spa, golf simulator. ",
+          {
+            "text": "Full-size washer and dryer in unit",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "Electric heat and AC, individually metered",
+            "key": "heat",
+            "value": "electric"
+          },
+          ". ",
+          {
+            "text": "Seven minutes to Kendall/MIT",
+            "key": "walk",
+            "value": "Kendall:7"
+          },
+          ". ",
+          {
+            "text": "Pets welcome with monthly pet rent",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "705 sq ft",
+            "key": "size",
+            "value": "705"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Move in October 1",
+            "key": "from",
+            "value": "2026-10-01"
+          },
+          ". Reflects one month free on a thirteen-month lease; you pay the full rate and the credit comes at the end. Tour today and we'll waive the amenity fee for the first month!"
+        ],
+        "said": []
+      },
+      {
+        "id": "charles",
+        "street": "Charles St",
+        "block": "between Pinckney and Revere",
+        "hood": "Beacon Hill",
+        "at": [42.3591, -71.0707],
+        "beds": 1,
+        "rent": 3300,
+        "came": "2026-09-14T07:25",
+        "via": "alert",
+        "agent": {
+          "name": "Ines Valderrama",
+          "office": "Fenwick Oar",
+          "reach": "ines@fenwickoar.example"
+        },
+        "ad": [
+          "Classic Beacon Hill one-bedroom with brick, beams and gaslight, on the flat of the Hill beside the antique shops. ",
+          {
+            "text": "Second floor",
+            "key": "floor",
+            "value": "2"
+          },
+          ", ",
+          {
+            "text": "two tall windows on Charles Street",
+            "key": "faces",
+            "value": "street"
+          },
+          ". Exposed brick wall, decorative fireplace, a Murphy desk. ",
+          {
+            "text": "Heat and hot water included",
+            "key": "heat",
+            "value": "included"
+          },
+          ". ",
+          {
+            "text": "480 square feet",
+            "key": "size",
+            "value": "480"
+          },
+          ", thoughtfully used. ",
+          {
+            "text": "Laundry service collects from the door",
+            "key": "laundry",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "No pets",
+            "key": "cat",
+            "value": "no"
+          },
+          ". ",
+          {
+            "text": "One month's fee",
+            "key": "fee",
+            "value": "month"
+          },
+          ". ",
+          {
+            "text": "Three minutes to Charles/MGH",
+            "key": "walk",
+            "value": "Charles:3"
+          },
+          ". ",
+          {
+            "text": "Available November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". Viewings by appointment only, and never on a Sunday. Please note the closet is in the hall."
+        ],
+        "said": [
+          {
+            "who": "Annika",
+            "on": "2026-09-14",
+            "text": "Pretty. Smaller than my office"
+          }
+        ]
+      },
+      {
+        "id": "broadway",
+        "street": "West Broadway",
+        "block": "between A and B",
+        "hood": "South Boston",
+        "at": [42.3417, -71.0538],
+        "beds": 2,
+        "rent": 3500,
+        "came": "2026-09-21T06:35",
+        "via": "alert",
+        "agent": {
+          "name": "Brendan Ostrowski",
+          "office": "Ninth Wave Homes",
+          "reach": "brendan@ninthwave.example"
+        },
+        "ad": [
+          "Two-bed, two-bath, a block from Broadway station and a stone's throw from the Seaport. ",
+          {
+            "text": "Third floor",
+            "key": "floor",
+            "value": "3"
+          },
+          ", ",
+          {
+            "text": "elevator",
+            "key": "lift",
+            "value": "yes"
+          },
+          ", balcony that fits a grill (gas only, building rules). ",
+          {
+            "text": "Gas heat paid by tenant",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Laundry in unit",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "980 sq ft",
+            "key": "size",
+            "value": "980"
+          },
+          ". ",
+          {
+            "text": "Windows on Broadway",
+            "key": "faces",
+            "value": "street"
+          },
+          ", double glazed. ",
+          {
+            "text": "Pets considered, cats no problem",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "Four minutes to the T",
+            "key": "walk",
+            "value": "Broadway:4"
+          },
+          ". ",
+          {
+            "text": "11/1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". Garage parking available at $300. The place downstairs is a neighborhood spot, closes at 1 on weekends, and we've not had a complaint about it that we couldn't resolve."
+        ],
+        "said": [
+          {
+            "who": "Yusuf",
+            "on": "2026-09-21",
+            "text": "19 minutes for me! 33 for you, I know, I know"
+          },
+          {
+            "who": "Annika",
+            "on": "2026-09-21",
+            "text": "Above a bar, though"
+          }
+        ]
+      },
+      {
+        "id": "athens",
+        "street": "Athens St",
+        "block": "between A and B",
+        "hood": "South Boston",
+        "at": [42.3409, -71.0521],
+        "beds": 2,
+        "rent": 3150,
+        "came": "2026-09-19T08:22",
+        "via": "alert",
+        "agent": {
+          "name": "Brendan Ostrowski",
+          "office": "Ninth Wave Homes",
+          "reach": "brendan@ninthwave.example"
+        },
+        "ad": [
+          "Tucked away on one of Southie's little back streets, a cozy two-level place that lives like a tiny house. ",
+          {
+            "text": "Ground floor",
+            "key": "floor",
+            "value": "1"
+          },
+          ", ",
+          {
+            "text": "front door straight on to Athens Street",
+            "key": "faces",
+            "value": "street"
+          },
+          ", then a second level up a spiral stair. Two bedrooms, exposed brick, a skylight in the bath. ",
+          {
+            "text": "Gas heat",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Stacked laundry in the hall closet",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "740 sq ft",
+            "key": "size",
+            "value": "740"
+          },
+          ". ",
+          {
+            "text": "Six minutes to Broadway station",
+            "key": "walk",
+            "value": "Broadway:6"
+          },
+          ". ",
+          {
+            "text": "Fee is one month",
+            "key": "fee",
+            "value": "month"
+          },
+          ". ",
+          {
+            "text": "Available mid-October",
+            "key": "from",
+            "value": "2026-10-15"
+          },
+          ". Street parking with a resident sticker. Perfect for a couple who like each other. Cats? Ask, the owner's allergic but reasonable."
+        ],
+        "said": [
+          {
+            "who": "Yusuf",
+            "on": "2026-09-22",
+            "text": "Door opens on to the sidewalk. Someone will leave a coffee cup on the step every day of our lives"
+          }
+        ]
+      },
+      {
+        "id": "dorchave",
+        "street": "Dorchester Ave",
+        "block": "between West 4th and West Broadway",
+        "hood": "South Boston",
+        "at": [42.3411, -71.0567],
+        "beds": 2,
+        "rent": 3300,
+        "came": "2026-09-22T07:02",
+        "via": "alert",
+        "agent": {
+          "name": "Lucille Farnham",
+          "office": "Oxbow Street Rentals",
+          "reach": "text 617-555-0177"
+        },
+        "ad": [
+          "Loft-style two bedroom by Broadway station. High ceilings, polished concrete, freight ",
+          {
+            "text": "elevator",
+            "key": "lift",
+            "value": "yes"
+          },
+          ", huge windows. The second bedroom is an interior room with a sliding door and a transom, so tell me if you need a window in there. ",
+          {
+            "text": "4th floor",
+            "key": "floor",
+            "value": "4"
+          },
+          ". ",
+          {
+            "text": "Laundry room on 2",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "940 sf",
+            "key": "size",
+            "value": "940"
+          },
+          ". ",
+          {
+            "text": "3 min to Red Line",
+            "key": "walk",
+            "value": "Broadway:3"
+          },
+          ". ",
+          {
+            "text": "Cats fine",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "Avail 11/1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". Trains are audible, I won't pretend otherwise, most people stop hearing them in a week. Heat situation: building is on a central system, ask me and I'll get you last year's numbers."
+        ],
+        "said": [],
+        "asked": {
+          "on": "2026-09-22",
+          "about": ["heat", "faces"]
+        }
+      },
+      {
+        "id": "summer",
+        "street": "Summer St",
+        "block": "near Dewey Square",
+        "hood": "Leather District",
+        "at": [42.3508, -71.0572],
+        "beds": 1,
+        "rent": 3600,
+        "came": "2026-09-13T07:11",
+        "via": "alert",
+        "agent": {
+          "name": "Marguerite Solano",
+          "office": "Pell Street Rentals",
+          "reach": "marguerite@pellstreet.example"
+        },
+        "ad": [
+          "DOWNTOWN LOFT ALERT!! Soaring ceilings, original columns, oversized windows, ",
+          {
+            "text": "fifth floor",
+            "key": "floor",
+            "value": "5"
+          },
+          ", ",
+          {
+            "text": "elevator",
+            "key": "lift",
+            "value": "yes"
+          },
+          ", in the heart of the historic Leather District. ",
+          {
+            "text": "South Station at your door",
+            "key": "walk",
+            "value": "South:2"
+          },
+          ": Red Line, Silver Line, commuter rail, buses to New York. ",
+          {
+            "text": "690 sq ft",
+            "key": "size",
+            "value": "690"
+          },
+          " open plan with a sleeping area that is separated by a bookcase. ",
+          {
+            "text": "Heat included",
+            "key": "heat",
+            "value": "included"
+          },
+          ". ",
+          {
+            "text": "W/D in unit",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "Pets OK",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "Full fee",
+            "key": "fee",
+            "value": "month"
+          },
+          ". ",
+          {
+            "text": "Available NOW",
+            "key": "from",
+            "value": "2026-10-01"
+          },
+          ". ",
+          {
+            "text": "First and security to hold it",
+            "key": "upfront",
+            "value": "2"
+          },
+          ". Don't wait on this one, I have shown it eleven times this week and I am not exaggerating."
+        ],
+        "said": []
+      },
+      {
+        "id": "columbia",
+        "street": "Columbia St",
+        "block": "between Hampshire and Broadway",
+        "hood": "The Port",
+        "at": [42.3677, -71.0972],
+        "beds": 3,
+        "rent": 3650,
+        "came": "2026-09-22T06:18",
+        "via": "alert",
+        "agent": {
+          "name": "Colm Haverty",
+          "office": "Tarrow Lane Homes",
+          "reach": "colm@tarrowlane.example"
+        },
+        "ad": [
+          "Three bedrooms for not much more than two. Honest, slightly scruffy triple-decker ",
+          {
+            "text": "third floor",
+            "key": "floor",
+            "value": "3"
+          },
+          " with front and back porches and a pantry. ",
+          {
+            "text": "No elevator",
+            "key": "lift",
+            "value": "no"
+          },
+          ". The third bedroom is small enough that I'd call it an office if I were being straight with you, which I am. ",
+          {
+            "text": "Gas heat, separate meter",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Hookups in the basement and one shared washer",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "1,080 square feet",
+            "key": "size",
+            "value": "1080"
+          },
+          ". ",
+          {
+            "text": "Living room to the street, bedrooms behind",
+            "key": "faces",
+            "value": "street"
+          },
+          ". ",
+          {
+            "text": "Cat OK",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No fee for you",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". ",
+          {
+            "text": "Ten minutes to Central",
+            "key": "walk",
+            "value": "Central:10"
+          },
+          ", eleven to Kendall."
+        ],
+        "said": []
+      },
+      {
+        "id": "cherry",
+        "street": "Cherry St",
+        "block": "between Elm and Willow",
+        "hood": "Davis Square",
+        "at": [42.3918, -71.1148],
+        "beds": 2,
+        "rent": 2990,
+        "came": "2026-09-19T06:44",
+        "via": "alert",
+        "agent": {
+          "name": "Lucille Farnham",
+          "office": "Oxbow Street Rentals",
+          "reach": "text 617-555-0177"
+        },
+        "ad": [
+          "Sweet two bedroom on Cherry St, under 3k and it won't stay that way. ",
+          {
+            "text": "2nd floor",
+            "key": "floor",
+            "value": "2"
+          },
+          " of a two family. ",
+          {
+            "text": "Heat included",
+            "key": "heat",
+            "value": "included"
+          },
+          ", really. Yard shared with the owner's two kids and one rabbit. ",
+          {
+            "text": "Laundry in basement",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "800 sf",
+            "key": "size",
+            "value": "800"
+          },
+          ". ",
+          {
+            "text": "Bedrooms on the yard",
+            "key": "faces",
+            "value": "back"
+          },
+          ". ",
+          {
+            "text": "Cat ok if it's kind to rabbits",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "12 min to Davis",
+            "key": "walk",
+            "value": "Davis:12"
+          },
+          ", same to Porter. ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "11/1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". No showings before Sunday please, owner is away. ",
+          {
+            "text": "Just the first month up front",
+            "key": "upfront",
+            "value": "1"
+          },
+          ". I'll take the first good application, I don't do bidding wars."
+        ],
+        "said": [
+          {
+            "who": "Annika",
+            "on": "2026-09-19",
+            "text": "Yes to this one"
+          },
+          {
+            "who": "Yusuf",
+            "on": "2026-09-20",
+            "text": "We should have gone Sunday"
+          }
+        ],
+        "gone": "2026-09-23T09:15"
+      },
+      {
+        "id": "banks",
+        "street": "Banks St",
+        "block": "between Mt Auburn and Grant",
+        "hood": "Riverside",
+        "at": [42.3697, -71.1138],
+        "beds": 2,
+        "rent": 3450,
+        "came": "2026-09-17T20:03",
+        "via": "Annika",
+        "agent": {
+          "name": "Rosalind Teague",
+          "office": "Teague Homes",
+          "reach": "text 617-555-0138"
+        },
+        "ad": [
+          "Pretty cottage-style two-bed a few minutes from the river and Harvard Square. ",
+          {
+            "text": "Whole of the second floor",
+            "key": "floor",
+            "value": "2"
+          },
+          ", with a bow window you'll want to put a chair in. ",
+          {
+            "text": "Bow window over Banks Street",
+            "key": "faces",
+            "value": "street"
+          },
+          ", which is one-way and mostly bicycles. ",
+          {
+            "text": "Gas heating, tenants' bill",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Washer and dryer shared with downstairs",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "770 sq ft",
+            "key": "size",
+            "value": "770"
+          },
+          ". ",
+          {
+            "text": "A cat is fine",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". ",
+          {
+            "text": "Nine minutes to Harvard station",
+            "key": "walk",
+            "value": "Harvard:9"
+          },
+          ". ",
+          {
+            "text": "I'll be there Saturday 11:30 to 12:30",
+            "key": "open",
+            "value": "11:30-12:30"
+          },
+          ", just knock."
+        ],
+        "said": [
+          {
+            "who": "Annika",
+            "on": "2026-09-17",
+            "text": "Two streets from Bettina. She says the basement floods"
+          },
+          {
+            "who": "Yusuf",
+            "on": "2026-09-18",
+            "text": "We wouldn't be in the basement"
+          }
+        ]
+      },
+      {
+        "id": "chauncy",
+        "street": "Chauncy St",
+        "block": "between Mass Ave and Garden",
+        "hood": "Harvard Square",
+        "at": [42.3807, -71.1207],
+        "beds": 1,
+        "rent": 2850,
+        "came": "2026-09-16T07:00",
+        "via": "alert",
+        "agent": {
+          "name": "Ines Valderrama",
+          "office": "Fenwick Oar",
+          "reach": "ines@fenwickoar.example"
+        },
+        "ad": [
+          "One-bedroom in a well-regarded brick building between Harvard and Porter. ",
+          {
+            "text": "First floor",
+            "key": "floor",
+            "value": "1"
+          },
+          ", ",
+          {
+            "text": "rear, facing the court",
+            "key": "faces",
+            "value": "back"
+          },
+          ". Murphy bed in the living room for guests, original tiled bath, pantry with a window. ",
+          {
+            "text": "Heat and hot water included",
+            "key": "heat",
+            "value": "included"
+          },
+          ". ",
+          {
+            "text": "Laundry in the basement",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "Elevator",
+            "key": "lift",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "590 square feet",
+            "key": "size",
+            "value": "590"
+          },
+          ". ",
+          {
+            "text": "One cat permitted with written consent",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "One month's fee payable by tenant",
+            "key": "fee",
+            "value": "month"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". ",
+          {
+            "text": "Twelve minutes to Porter",
+            "key": "walk",
+            "value": "Porter:12"
+          },
+          ". Applications in person or by mail. The board interviews all prospective tenants, usually within the week."
+        ],
+        "said": []
+      },
+      {
+        "id": "somer",
+        "street": "Somerville Ave",
+        "block": "between Park and Beacon",
+        "hood": "Union Square",
+        "at": [42.3843, -71.1086],
+        "beds": 2,
+        "rent": 2900,
+        "came": "2026-09-22T06:29",
+        "via": "alert",
+        "agent": {
+          "name": "Lucille Farnham",
+          "office": "Oxbow Street Rentals",
+          "reach": "text 617-555-0177"
+        },
+        "ad": [
+          "2 bed over a tile showroom, very quiet after 5 because it's all businesses on this stretch. ",
+          {
+            "text": "2nd floor",
+            "key": "floor",
+            "value": "2"
+          },
+          ". New windows last year. ",
+          {
+            "text": "Electric heat, mini splits",
+            "key": "heat",
+            "value": "electric"
+          },
+          ", they work well, budget for February. ",
+          {
+            "text": "Washer dryer in unit",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "830 sf",
+            "key": "size",
+            "value": "830"
+          },
+          ". ",
+          {
+            "text": "Faces Somerville Ave",
+            "key": "faces",
+            "value": "street"
+          },
+          ". ",
+          {
+            "text": "Cats ok",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "Half fee",
+            "key": "fee",
+            "value": "half"
+          },
+          ". ",
+          {
+            "text": "14 min to Porter",
+            "key": "walk",
+            "value": "Porter:14"
+          },
+          ". ",
+          {
+            "text": "11/1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". One off-street parking spot is yours, no charge. Tile showroom will sell you a bathroom at cost if you ask nicely, not that you're allowed to install it."
+        ],
+        "said": []
+      },
+      {
+        "id": "beacon",
+        "street": "Beacon St",
+        "block": "between Kent and Park",
+        "hood": "Spring Hill",
+        "at": [42.3822, -71.1101],
+        "beds": 2,
+        "rent": 3000,
+        "came": "2026-09-24T05:58",
+        "via": "alert",
+        "agent": {
+          "name": "Priscilla Okonjo",
+          "office": "Quill and Orchard",
+          "reach": "text 617-555-0119"
+        },
+        "ad": [
+          "Classic Beacon Street two-bed on the protected bike lane, handy for Harvard, Porter and Inman all at once. ",
+          {
+            "text": "First floor",
+            "key": "floor",
+            "value": "1"
+          },
+          ", ",
+          {
+            "text": "living room on Beacon Street",
+            "key": "faces",
+            "value": "street"
+          },
+          ", bedrooms behind. Nice big kitchen, back deck, somewhere for two bikes under the stairs. ",
+          {
+            "text": "Gas heat, tenants pay",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Coin laundry in the building",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "Cats welcome",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "780 square feet",
+            "key": "size",
+            "value": "780"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". Been with the same landlord for thirty years, he'll fix things himself, slowly but properly. We'd suggest seeing it on a weekday morning so you can judge the traffic."
+        ],
+        "said": []
+      },
+      {
+        "id": "summit",
+        "street": "Summit Ave",
+        "block": "between Highland and Central",
+        "hood": "Spring Hill",
+        "at": [42.3857, -71.1016],
+        "beds": 2,
+        "rent": 2950,
+        "came": "2026-09-20T07:21",
+        "via": "alert",
+        "agent": {
+          "name": "Lucille Farnham",
+          "office": "Oxbow Street Rentals",
+          "reach": "text 617-555-0177"
+        },
+        "ad": [
+          "Top of the hill, top of the house, best sunset in Somerville and I will argue about it. ",
+          {
+            "text": "3rd floor",
+            "key": "floor",
+            "value": "3"
+          },
+          ", ",
+          {
+            "text": "no elevator",
+            "key": "lift",
+            "value": "no"
+          },
+          ", 2 beds, kitchen with a breakfast nook. ",
+          {
+            "text": "Gas heat, 110 a month on the budget plan",
+            "key": "heat",
+            "value": "gas:110"
+          },
+          ". ",
+          {
+            "text": "Laundry in basement",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "810 sf",
+            "key": "size",
+            "value": "810"
+          },
+          ". ",
+          {
+            "text": "Cats ok",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Back porch and both bedrooms on the garden",
+            "key": "faces",
+            "value": "back"
+          },
+          ". ",
+          {
+            "text": "11/1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". Close to transit, by which I mean the 88 bus at the bottom of the hill. The hill is real, but you come down it in the morning."
+        ],
+        "said": []
+      },
+      {
+        "id": "highland",
+        "street": "Highland Ave",
+        "block": "between Lowell and Belmont",
+        "hood": "Spring Hill",
+        "at": [42.3899, -71.1078],
+        "beds": 2,
+        "rent": 2850,
+        "came": "2026-09-18T07:33",
+        "via": "alert",
+        "agent": {
+          "name": "Priscilla Okonjo",
+          "office": "Quill and Orchard",
+          "reach": "text 617-555-0119"
+        },
+        "ad": [
+          "Roomy two-bed near the community path. ",
+          {
+            "text": "Second floor",
+            "key": "floor",
+            "value": "2"
+          },
+          " with a sun porch that makes a fine study from April to October. ",
+          {
+            "text": "Porch over Highland Avenue",
+            "key": "faces",
+            "value": "street"
+          },
+          ". ",
+          {
+            "text": "Oil heat, tenant's account",
+            "key": "heat",
+            "value": "oil"
+          },
+          ". ",
+          {
+            "text": "No laundry on site",
+            "key": "laundry",
+            "value": "none"
+          },
+          ", coin laundry two blocks down. ",
+          {
+            "text": "900 square feet",
+            "key": "size",
+            "value": "900"
+          },
+          ". ",
+          {
+            "text": "Cats fine",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "Half-month fee",
+            "key": "fee",
+            "value": "half"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". ",
+          {
+            "text": "Six minutes to the Green Line at Magoun",
+            "key": "walk",
+            "value": "Magoun:6"
+          },
+          ". Some furniture could stay if you like it. It's a brown sofa, we should say, and it's heavier than it looks, which is rather why it is still there."
+        ],
+        "said": []
+      },
+      {
+        "id": "pearson",
+        "street": "Pearson Rd",
+        "block": "between Broadway and Warner",
+        "hood": "Ball Square",
+        "at": [42.3999, -71.1133],
+        "beds": 2,
+        "rent": 2800,
+        "came": "2026-09-17T06:41",
+        "via": "alert",
+        "agent": {
+          "name": "Colm Haverty",
+          "office": "Tarrow Lane Homes",
+          "reach": "colm@tarrowlane.example"
+        },
+        "ad": [
+          "Good plain two-bedroom near Ball Square, new to the market. ",
+          {
+            "text": "First floor",
+            "key": "floor",
+            "value": "1"
+          },
+          ", ",
+          {
+            "text": "bedrooms and deck at the back",
+            "key": "faces",
+            "value": "back"
+          },
+          ". Driveway spot for one car. ",
+          {
+            "text": "Gas heat, separate",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Shared laundry",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "870 square feet",
+            "key": "size",
+            "value": "870"
+          },
+          ". ",
+          {
+            "text": "Cat friendly",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Four minutes to the Green Line",
+            "key": "walk",
+            "value": "Ball:4"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". The brunch line at the corner starts at nine on Sundays and you will be able to see whether it's worth joining from your own front step. Landlord is local, retired, and mows the lawn more than it needs."
+        ],
+        "said": []
+      },
+      {
+        "id": "boston-ave",
+        "street": "Boston Ave",
+        "block": "between Winthrop and College",
+        "hood": "Medford",
+        "at": [42.4069, -71.1177],
+        "beds": 3,
+        "rent": 3200,
+        "came": "2026-09-15T09:30",
+        "via": "alert",
+        "agent": {
+          "name": "Colm Haverty",
+          "office": "Tarrow Lane Homes",
+          "reach": "colm@tarrowlane.example"
+        },
+        "ad": [
+          "Three-bed near Tufts, ",
+          {
+            "text": "second floor",
+            "key": "floor",
+            "value": "2"
+          },
+          ", big rooms, the kind of kitchen where eight people end up. Usually let to students but the owner has had enough of that and would like some grown-ups. ",
+          {
+            "text": "Gas heat paid by tenants",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Laundry in basement",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "1,150 square feet",
+            "key": "size",
+            "value": "1150"
+          },
+          ". ",
+          {
+            "text": "Front room on Boston Avenue",
+            "key": "faces",
+            "value": "street"
+          },
+          ". ",
+          {
+            "text": "Cats are fine",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No tenant fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Two minutes to Medford/Tufts",
+            "key": "walk",
+            "value": "Medford:2"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ", or sooner, since it's empty and being painted. You can choose the color of one room."
+        ],
+        "said": []
+      },
+      {
+        "id": "bow",
+        "street": "Bow St",
+        "block": "near Union Square",
+        "hood": "Union Square",
+        "at": [42.3812, -71.0975],
+        "beds": 2,
+        "rent": 3100,
+        "came": "2026-09-21T18:10",
+        "via": "Yusuf",
+        "agent": {
+          "name": "Gwendolyn Achterberg",
+          "office": "Slate Hill Homes",
+          "reach": "gwendolyn@slatehill.example"
+        },
+        "ad": [
+          "A bright two-bed in the curve of Bow Street, right in Union Square. ",
+          {
+            "text": "Third floor",
+            "key": "floor",
+            "value": "3"
+          },
+          ", ",
+          {
+            "text": "walk-up",
+            "key": "lift",
+            "value": "no"
+          },
+          ". The kitchen's been opened to the living room and there are windows on both sides. ",
+          {
+            "text": "Gas heat, you pay",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Washer and dryer in the unit",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "760 sq ft",
+            "key": "size",
+            "value": "760"
+          },
+          ". ",
+          {
+            "text": "One cat OK",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Six minutes to the Green Line at Union Square",
+            "key": "walk",
+            "value": "Union:6"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". Farmers' market outside on Saturdays until Thanksgiving, so viewings that day are best before nine or after two. You'll smell doughnuts at 5 a.m. Some people pay extra for that."
+        ],
+        "said": [
+          {
+            "who": "Yusuf",
+            "on": "2026-09-21",
+            "text": "Above the doughnut place. I'm only saying"
+          }
+        ]
+      },
+      {
+        "id": "prospecthill",
+        "street": "Prospect Hill Ave",
+        "block": "near Munroe",
+        "hood": "Union Square",
+        "at": [42.3816, -71.092],
+        "beds": 2,
+        "rent": 3050,
+        "came": "2026-09-14T07:49",
+        "via": "alert",
+        "agent": {
+          "name": "Gwendolyn Achterberg",
+          "office": "Slate Hill Homes",
+          "reach": "gwendolyn@slatehill.example"
+        },
+        "ad": [
+          "Two-bedroom with a view of the whole Boston skyline from the kitchen sink. ",
+          {
+            "text": "Second floor",
+            "key": "floor",
+            "value": "2"
+          },
+          " of an old brick row on the hill below the castle. ",
+          {
+            "text": "Bedrooms face the back",
+            "key": "faces",
+            "value": "back"
+          },
+          ". ",
+          {
+            "text": "Gas hot-water heat, tenant pays",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Shared laundry in the cellar",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "790 sq ft",
+            "key": "size",
+            "value": "790"
+          },
+          ". ",
+          {
+            "text": "Cats yes, dogs no",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "One month fee",
+            "key": "fee",
+            "value": "month"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". ",
+          {
+            "text": "Seven minutes to Union Square station",
+            "key": "walk",
+            "value": "Union:7"
+          },
+          ", and ten back up. The steps in front are granite, steep, and get salted by a rota you'd be joining."
+        ],
+        "said": []
+      },
+      {
+        "id": "cross",
+        "street": "Cross St",
+        "block": "between Pearl and Broadway",
+        "hood": "East Somerville",
+        "at": [42.3866, -71.0833],
+        "beds": 2,
+        "rent": 2600,
+        "came": "2026-09-16T06:15",
+        "via": "alert",
+        "agent": {
+          "name": "Lucille Farnham",
+          "office": "Oxbow Street Rentals",
+          "reach": "text 617-555-0177"
+        },
+        "ad": [
+          "2 bed in East Somerville, walk to Assembly, walk to the Green Line. ",
+          {
+            "text": "1st floor",
+            "key": "floor",
+            "value": "1"
+          },
+          ", ",
+          {
+            "text": "front windows on Cross St",
+            "key": "faces",
+            "value": "street"
+          },
+          ". Clean, recently painted, tile bath. ",
+          {
+            "text": "Gas heat, tenant",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "No laundry",
+            "key": "laundry",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "720 sf",
+            "key": "size",
+            "value": "720"
+          },
+          ". ",
+          {
+            "text": "No pets sorry",
+            "key": "cat",
+            "value": "no"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "8 min to East Somerville station",
+            "key": "walk",
+            "value": "East:8"
+          },
+          ". ",
+          {
+            "text": "10/15",
+            "key": "from",
+            "value": "2026-10-15"
+          },
+          ". Close to 93, which is good for getting out of town and less good for hanging washing. Priced for what it is. Owner wants a two year lease and will hold the rent for both years in writing."
+        ],
+        "said": []
+      },
+      {
+        "id": "lexington",
+        "street": "Lexington Ave",
+        "block": "between Huron and Brattle",
+        "hood": "Huron Village",
+        "at": [42.3787, -71.138],
+        "beds": 2,
+        "rent": 3300,
+        "came": "2026-09-19T07:03",
+        "via": "alert",
+        "agent": {
+          "name": "Thaddeus Broom",
+          "office": "Broom and Daughter",
+          "reach": "telephone 617-555-0162"
+        },
+        "ad": [
+          "A sunny apartment on a wide, leafy avenue in Huron Village, ",
+          {
+            "text": "one flight up",
+            "key": "floor",
+            "value": "2"
+          },
+          ". Two bedrooms and a sewing room, a pantry, and a back stair to the garden. ",
+          {
+            "text": "The bedrooms are at the rear",
+            "key": "faces",
+            "value": "back"
+          },
+          ". ",
+          {
+            "text": "Heat is included",
+            "key": "heat",
+            "value": "included"
+          },
+          ". ",
+          {
+            "text": "Laundry in the cellar",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "We have always allowed cats",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No fee is charged to tenants",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "From November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". The bookshop, the butcher and a good hardware store are within five minutes. The nearest subway is Harvard, and we should be honest and say that it's a fair walk, though the 72 bus passes the end of the road."
+        ],
+        "said": [
+          {
+            "who": "Annika",
+            "on": "2026-09-19",
+            "text": "Lovely if you drive a horse"
+          }
+        ]
+      },
+      {
+        "id": "fawcett",
+        "street": "Fawcett St",
+        "block": "near Concord Ave",
+        "hood": "Cambridge Highlands",
+        "at": [42.3912, -71.1487],
+        "beds": 2,
+        "rent": 3350,
+        "came": "2026-09-13T06:20",
+        "via": "alert",
+        "agent": {
+          "name": "Marguerite Solano",
+          "office": "Pell Street Rentals",
+          "reach": "marguerite@pellstreet.example"
+        },
+        "ad": [
+          "RESORT-STYLE LIVING by Fresh Pond!! Pool, gym, theater room, bike workshop, ",
+          {
+            "text": "elevators",
+            "key": "lift",
+            "value": "yes"
+          },
+          ", garage. Two bed two bath, ",
+          {
+            "text": "third floor",
+            "key": "floor",
+            "value": "3"
+          },
+          ". ",
+          {
+            "text": "In-unit washer and dryer",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "Electric heat pump, resident responsible for utilities",
+            "key": "heat",
+            "value": "electric"
+          },
+          ". ",
+          {
+            "text": "990 sq ft",
+            "key": "size",
+            "value": "990"
+          },
+          ". ",
+          {
+            "text": "We LOVE pets ($60 a month each)",
+            "key": "cat",
+            "value": "yes:60"
+          },
+          ". ",
+          {
+            "text": "Close to transit, 11 minutes to Alewife",
+            "key": "walk",
+            "value": "Alewife:11"
+          },
+          ". ",
+          {
+            "text": "NO FEE",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Available now",
+            "key": "from",
+            "value": "2026-10-01"
+          },
+          ". Six weeks free on select homes, ask which ones are select. Dog run, car wash, seasonal events including our famous chili cook-off."
+        ],
+        "said": []
+      },
+      {
+        "id": "rindge",
+        "street": "Rindge Ave",
+        "block": "between Mass Ave and Sherman",
+        "hood": "North Cambridge",
+        "at": [42.3939, -71.13],
+        "beds": 2,
+        "rent": 2900,
+        "came": "2026-09-23T06:47",
+        "via": "alert",
+        "agent": {
+          "name": "Colm Haverty",
+          "office": "Tarrow Lane Homes",
+          "reach": "colm@tarrowlane.example"
+        },
+        "ad": [
+          "Neat two-bed on Rindge Avenue with off-street parking. ",
+          {
+            "text": "First floor",
+            "key": "floor",
+            "value": "1"
+          },
+          ", ",
+          {
+            "text": "living room and one bedroom on the avenue",
+            "key": "faces",
+            "value": "street"
+          },
+          ". Kitchen has a dishwasher and room for a small table. ",
+          {
+            "text": "Gas heat, tenant pays",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Laundry in the basement",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "800 square feet",
+            "key": "size",
+            "value": "800"
+          },
+          ". ",
+          {
+            "text": "One cat OK",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Eleven minutes to Davis",
+            "key": "walk",
+            "value": "Davis:11"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". It's a busy street at school time, and I'd rather you heard that from me than found it out. Storm windows go on in October and they do help."
+        ],
+        "said": []
+      },
+      {
+        "id": "concord",
+        "street": "Concord Ave",
+        "block": "between Walden and Huron",
+        "hood": "Huron Village",
+        "at": [42.3839, -71.133],
+        "beds": 1,
+        "rent": 2550,
+        "came": "2026-09-20T06:05",
+        "via": "alert",
+        "agent": {
+          "name": "Ines Valderrama",
+          "office": "Fenwick Oar",
+          "reach": "ines@fenwickoar.example"
+        },
+        "ad": [
+          "Bright one-bedroom near the Observatory in a garden complex of the 1920s. ",
+          {
+            "text": "Second floor",
+            "key": "floor",
+            "value": "2"
+          },
+          ", ",
+          {
+            "text": "over the central lawn",
+            "key": "faces",
+            "value": "back"
+          },
+          ". Parquet floors, arched doorways, eat-in kitchen. ",
+          {
+            "text": "Heat and hot water included",
+            "key": "heat",
+            "value": "included"
+          },
+          ". ",
+          {
+            "text": "Laundry on the premises",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "620 square feet",
+            "key": "size",
+            "value": "620"
+          },
+          ". ",
+          {
+            "text": "Cats accepted with a pet agreement",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". The bus to Harvard Square stops outside and takes about six minutes when it comes. The complex has a waiting list for garage spaces that currently stands at four years, and we mention it only so you don't ask."
+        ],
+        "said": []
+      },
+      {
+        "id": "brighton",
+        "street": "Brighton Ave",
+        "block": "between Linden and Harvard",
+        "hood": "Allston",
+        "at": [42.3531, -71.1297],
+        "beds": 2,
+        "rent": 2700,
+        "came": "2026-09-18T06:52",
+        "via": "alert",
+        "agent": {
+          "name": "Terrence Pike",
+          "office": "Pike and Pike",
+          "reach": "text 617-555-0143"
+        },
+        "ad": [
+          "Allston two bed!! ",
+          {
+            "text": "2nd fl",
+            "key": "floor",
+            "value": "2"
+          },
+          " above a noodle shop, eat like a king for $11. ",
+          {
+            "text": "Windows on Brighton Ave",
+            "key": "faces",
+            "value": "street"
+          },
+          " so you're in the middle of everything. ",
+          {
+            "text": "Heat + hot water included",
+            "key": "heat",
+            "value": "included"
+          },
+          ". ",
+          {
+            "text": "Coin laundry",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "700 sq ft",
+            "key": "size",
+            "value": "700"
+          },
+          ". ",
+          {
+            "text": "Cats OK",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "Half fee",
+            "key": "fee",
+            "value": "half"
+          },
+          ". ",
+          {
+            "text": "6 min to the B line",
+            "key": "walk",
+            "value": "Harvard Avenue:6"
+          },
+          ". ",
+          {
+            "text": "Nov 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". Hardwood floors. Bars, music, bikes, all that. The B line gets you downtown and if it doesn't the 57 bus does. Good for people who sleep well. Show anytime, tenants are easygoing and there may be a drum kit."
+        ],
+        "said": [
+          {
+            "who": "Yusuf",
+            "on": "2026-09-18",
+            "text": "55 minutes. No."
+          }
+        ]
+      },
+      {
+        "id": "gardner",
+        "street": "Gardner St",
+        "block": "between Linden and Chester",
+        "hood": "Allston",
+        "at": [42.3547, -71.127],
+        "beds": 2,
+        "rent": 2450,
+        "came": "2026-09-14T18:33",
+        "via": "alert",
+        "agent": {
+          "name": "Terrence Pike",
+          "office": "Pike and Pike",
+          "reach": "text 617-555-0143"
+        },
+        "ad": [
+          "Cheapest two bed you'll see this side of the river that has a door on both bedrooms. ",
+          {
+            "text": "Garden level",
+            "key": "floor",
+            "value": "0"
+          },
+          ", ",
+          {
+            "text": "windows at sidewalk height",
+            "key": "faces",
+            "value": "street"
+          },
+          ", own entrance. ",
+          {
+            "text": "Electric heat",
+            "key": "heat",
+            "value": "electric"
+          },
+          ". ",
+          {
+            "text": "No laundry",
+            "key": "laundry",
+            "value": "none"
+          },
+          ", there's one round the corner. ",
+          {
+            "text": "640 sq ft",
+            "key": "size",
+            "value": "640"
+          },
+          ". ",
+          {
+            "text": "Cats fine",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "1 month fee",
+            "key": "fee",
+            "value": "month"
+          },
+          ". ",
+          {
+            "text": "Now",
+            "key": "from",
+            "value": "2026-10-01"
+          },
+          ". New vinyl plank floors, new bath, new paint, new locks. It's a basement, I'm not going to call it a garden apartment on the phone, but the listing site makes me pick from a menu. Dry, though. Dehumidifier stays."
+        ],
+        "said": []
+      },
+      {
+        "id": "washington-br",
+        "street": "Washington St",
+        "block": "between Fairbanks and Corey",
+        "hood": "Brighton",
+        "at": [42.3427, -71.142],
+        "beds": 2,
+        "rent": 2750,
+        "came": "2026-09-22T06:02",
+        "via": "alert",
+        "agent": {
+          "name": "Terrence Pike",
+          "office": "Pike and Pike",
+          "reach": "text 617-555-0143"
+        },
+        "ad": [
+          "Two bed in Brighton close to Washington Square and the C line. ",
+          {
+            "text": "3rd floor",
+            "key": "floor",
+            "value": "3"
+          },
+          ", ",
+          {
+            "text": "elevator",
+            "key": "lift",
+            "value": "yes"
+          },
+          ", brick building, super on site. ",
+          {
+            "text": "Heat and hot water included",
+            "key": "heat",
+            "value": "included"
+          },
+          ". ",
+          {
+            "text": "Laundry in building",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "780 sq ft",
+            "key": "size",
+            "value": "780"
+          },
+          ". ",
+          {
+            "text": "No pets",
+            "key": "cat",
+            "value": "no"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "10 min to Washington Square T",
+            "key": "walk",
+            "value": "Washington Square:10"
+          },
+          ". ",
+          {
+            "text": "Quiet side of the building",
+            "key": "faces",
+            "value": "back"
+          },
+          ". ",
+          {
+            "text": "Nov 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". Trees outside every window. The building's from 1925 and has the good radiators, by which I mean you'll be opening windows in January and that's just how it is."
+        ],
+        "said": []
+      },
+      {
+        "id": "harvard-bk",
+        "street": "Harvard St",
+        "block": "near Coolidge Corner",
+        "hood": "Brookline",
+        "at": [42.3432, -71.1229],
+        "beds": 2,
+        "rent": 3500,
+        "came": "2026-09-17T06:28",
+        "via": "alert",
+        "agent": {
+          "name": "Gwendolyn Achterberg",
+          "office": "Slate Hill Homes",
+          "reach": "gwendolyn@slatehill.example"
+        },
+        "ad": [
+          "Coolidge Corner two-bedroom, the sort that goes to somebody's cousin before it ever gets listed. ",
+          {
+            "text": "Second floor",
+            "key": "floor",
+            "value": "2"
+          },
+          ", ",
+          {
+            "text": "elevator",
+            "key": "lift",
+            "value": "yes"
+          },
+          ", ",
+          {
+            "text": "bay over Harvard Street",
+            "key": "faces",
+            "value": "street"
+          },
+          ". ",
+          {
+            "text": "Heat and hot water included",
+            "key": "heat",
+            "value": "included"
+          },
+          ". ",
+          {
+            "text": "Laundry in building",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "950 sq ft",
+            "key": "size",
+            "value": "950"
+          },
+          ". ",
+          {
+            "text": "Cats are OK",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "One month's fee",
+            "key": "fee",
+            "value": "month"
+          },
+          ". ",
+          {
+            "text": "Three minutes to the C line",
+            "key": "walk",
+            "value": "Coolidge:3"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". Cinema, bagels, bookshop, all on the same block. No overnight street parking in Brookline, which surprises people every single time, so if you've got a car then ask me about the garage."
+        ],
+        "said": []
+      },
+      {
+        "id": "longwood",
+        "street": "Longwood Ave",
+        "block": "between Kent and St Paul",
+        "hood": "Brookline",
+        "at": [42.3422, -71.1148],
+        "beds": 1,
+        "rent": 2900,
+        "came": "2026-09-21T06:11",
+        "via": "alert",
+        "agent": {
+          "name": "Ines Valderrama",
+          "office": "Fenwick Oar",
+          "reach": "ines@fenwickoar.example"
+        },
+        "ad": [
+          "Elegant one-bedroom on Longwood Avenue, convenient for the medical area. ",
+          {
+            "text": "Fourth floor",
+            "key": "floor",
+            "value": "4"
+          },
+          ", ",
+          {
+            "text": "elevator",
+            "key": "lift",
+            "value": "yes"
+          },
+          ". Oversized living room, ",
+          {
+            "text": "treetop views to the rear",
+            "key": "faces",
+            "value": "back"
+          },
+          ". ",
+          {
+            "text": "Heat and hot water included",
+            "key": "heat",
+            "value": "included"
+          },
+          ". ",
+          {
+            "text": "Laundry facilities",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "700 square feet",
+            "key": "size",
+            "value": "700"
+          },
+          ". ",
+          {
+            "text": "No animals",
+            "key": "cat",
+            "value": "no"
+          },
+          ". ",
+          {
+            "text": "Fee paid by the owner",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Six minutes to Longwood station",
+            "key": "walk",
+            "value": "Longwood:6"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". The lobby was restored in 2019 and has won an award for it, a small one, framed, by the mailboxes. Deliveries to the side door, please, before six in the evening, and no bicycles through the lobby."
+        ],
+        "said": []
+      },
+      {
+        "id": "peterborough",
+        "street": "Peterborough St",
+        "block": "near Kilmarnock",
+        "hood": "Fenway",
+        "at": [42.3432, -71.0992],
+        "beds": 1,
+        "rent": 2750,
+        "came": "2026-09-19T06:19",
+        "via": "alert",
+        "agent": {
+          "name": "Terrence Pike",
+          "office": "Pike and Pike",
+          "reach": "text 617-555-0143"
+        },
+        "ad": [
+          "One bed split, meaning living room makes a second bedroom, which everyone in the Fens does. ",
+          {
+            "text": "3rd floor",
+            "key": "floor",
+            "value": "3"
+          },
+          ", ",
+          {
+            "text": "walkup",
+            "key": "lift",
+            "value": "no"
+          },
+          ". ",
+          {
+            "text": "Heat hot water included",
+            "key": "heat",
+            "value": "included"
+          },
+          ". ",
+          {
+            "text": "Laundry in basement",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "520 sq ft",
+            "key": "size",
+            "value": "520"
+          },
+          ". ",
+          {
+            "text": "Rear facing",
+            "key": "faces",
+            "value": "back"
+          },
+          ". ",
+          {
+            "text": "Cat ok",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "1 month fee",
+            "key": "fee",
+            "value": "month"
+          },
+          ". ",
+          {
+            "text": "7 min to the D line",
+            "key": "walk",
+            "value": "Fenway:7"
+          },
+          ". ",
+          {
+            "text": "11/1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". Restaurants along the street, ballpark round the corner. On game nights you'll hear the crowd before your TV shows you why, which is either the best thing about living here or the reason you'll move out."
+        ],
+        "said": []
+      },
+      {
+        "id": "tremont",
+        "street": "Tremont St",
+        "block": "between Clarendon and Dartmouth",
+        "hood": "South End",
+        "at": [42.3448, -71.0737],
+        "beds": 1,
+        "rent": 3400,
+        "came": "2026-09-15T06:55",
+        "via": "alert",
+        "agent": {
+          "name": "Gwendolyn Achterberg",
+          "office": "Slate Hill Homes",
+          "reach": "gwendolyn@slatehill.example"
+        },
+        "ad": [
+          "Parlor-floor one-bedroom in a brick row house, with the ceiling rose, the marble mantel and the tall shutters all still there. ",
+          {
+            "text": "Parlor floor, up the front stoop",
+            "key": "floor",
+            "value": "1"
+          },
+          ", ",
+          {
+            "text": "three windows on Tremont",
+            "key": "faces",
+            "value": "street"
+          },
+          ". ",
+          {
+            "text": "Heat included",
+            "key": "heat",
+            "value": "included"
+          },
+          ". ",
+          {
+            "text": "Laundry in unit",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "680 sq ft",
+            "key": "size",
+            "value": "680"
+          },
+          ". ",
+          {
+            "text": "Pet friendly",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "One month's fee",
+            "key": "fee",
+            "value": "month"
+          },
+          ". ",
+          {
+            "text": "Five minutes to Back Bay station",
+            "key": "walk",
+            "value": "Back Bay:5"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". More good restaurants on this block than most towns have. Trash goes out Tuesdays and Fridays, and the neighbors do notice if yours goes out on a Monday night."
+        ],
+        "said": []
+      },
+      {
+        "id": "rutland",
+        "street": "Rutland Sq",
+        "block": "between Tremont and Columbus",
+        "hood": "South End",
+        "at": [42.3425, -71.0784],
+        "beds": 2,
+        "rent": 3650,
+        "came": "2026-09-23T06:33",
+        "via": "alert",
+        "agent": {
+          "name": "Gwendolyn Achterberg",
+          "office": "Slate Hill Homes",
+          "reach": "gwendolyn@slatehill.example"
+        },
+        "ad": [
+          "Two-bedroom duplex on one of the South End's garden squares. ",
+          {
+            "text": "Garden and parlor levels",
+            "key": "floor",
+            "value": "0"
+          },
+          ", ",
+          {
+            "text": "patio at the back",
+            "key": "faces",
+            "value": "back"
+          },
+          ". Two real bedrooms downstairs, living above, so guests never see your laundry. ",
+          {
+            "text": "Washer and dryer in the unit",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "Gas heat, tenant's",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "1,010 sq ft",
+            "key": "size",
+            "value": "1010"
+          },
+          ". ",
+          {
+            "text": "Cats fine",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No fee, owner pays",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Seven minutes to Mass Ave on the Orange Line",
+            "key": "walk",
+            "value": "Massachusetts:7"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". The square is locked at night and you get a key, which is a good deal more satisfying than it ought to be."
+        ],
+        "said": []
+      },
+      {
+        "id": "harrison",
+        "street": "Harrison Ave",
+        "block": "between East Berkeley and Traveler",
+        "hood": "South End",
+        "at": [42.3447, -71.0638],
+        "beds": 1,
+        "rent": 3500,
+        "came": "2026-09-20T06:14",
+        "via": "alert",
+        "agent": {
+          "name": "Marguerite Solano",
+          "office": "Pell Street Rentals",
+          "reach": "marguerite@pellstreet.example"
+        },
+        "ad": [
+          "SOUTH END SKY LIVING!! Gorgeous one-bed-plus-den, ",
+          {
+            "text": "seventh floor",
+            "key": "floor",
+            "value": "7"
+          },
+          ", ",
+          {
+            "text": "elevator",
+            "key": "lift",
+            "value": "yes"
+          },
+          ", skyline views, pool deck, 24h concierge. ",
+          {
+            "text": "In-unit laundry",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "Electric heat, billed to resident",
+            "key": "heat",
+            "value": "electric"
+          },
+          ". ",
+          {
+            "text": "760 sq ft",
+            "key": "size",
+            "value": "760"
+          },
+          ". ",
+          {
+            "text": "Pets welcome",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "9 min to Broadway",
+            "key": "walk",
+            "value": "Broadway:9"
+          },
+          ". ",
+          {
+            "text": "Available immediately",
+            "key": "from",
+            "value": "2026-10-01"
+          },
+          ". Groceries literally downstairs. Two months free on an eighteen-month lease if you apply this week, terms and conditions apply, and please ask me for the terms and conditions because they are actually quite long this time."
+        ],
+        "said": []
+      },
+      {
+        "id": "east-seventh",
+        "street": "East 7th St",
+        "block": "between L and M",
+        "hood": "South Boston",
+        "at": [42.3323, -71.0338],
+        "beds": 2,
+        "rent": 3100,
+        "came": "2026-09-22T07:52",
+        "via": "alert",
+        "agent": {
+          "name": "Brendan Ostrowski",
+          "office": "Ninth Wave Homes",
+          "reach": "brendan@ninthwave.example"
+        },
+        "ad": [
+          "Two beds, one block from the beach, and yes, Boston has a beach. ",
+          {
+            "text": "Second floor",
+            "key": "floor",
+            "value": "2"
+          },
+          " of a three-family, ",
+          {
+            "text": "deck and bedrooms at the back",
+            "key": "faces",
+            "value": "back"
+          },
+          ". ",
+          {
+            "text": "Gas heat, tenant pays",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Laundry in unit",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "860 sq ft",
+            "key": "size",
+            "value": "860"
+          },
+          ". ",
+          {
+            "text": "Cat ok",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "Half fee",
+            "key": "fee",
+            "value": "half"
+          },
+          ". ",
+          {
+            "text": "11/1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". The number 9 bus runs to Broadway and Copley. Roof deck shared with one other apartment, fireworks view on the Fourth. Parking's easier down here than people say, except in snow, when your neighbors will put out a chair and you must respect the chair."
+        ],
+        "said": []
+      },
+      {
+        "id": "east-broadway",
+        "street": "East Broadway",
+        "block": "between H and I",
+        "hood": "South Boston",
+        "at": [42.336, -71.04],
+        "beds": 2,
+        "rent": 3350,
+        "came": "2026-09-16T06:36",
+        "via": "alert",
+        "agent": {
+          "name": "Brendan Ostrowski",
+          "office": "Ninth Wave Homes",
+          "reach": "brendan@ninthwave.example"
+        },
+        "ad": [
+          "Floor-through two-bed on East Broadway with a deck off the kitchen. ",
+          {
+            "text": "Top floor of three",
+            "key": "floor",
+            "value": "3"
+          },
+          ", ",
+          {
+            "text": "no elevator",
+            "key": "lift",
+            "value": "no"
+          },
+          ". ",
+          {
+            "text": "Forced hot air by gas",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "W/D in unit",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "920 sq ft",
+            "key": "size",
+            "value": "920"
+          },
+          ". ",
+          {
+            "text": "Bay window over East Broadway",
+            "key": "faces",
+            "value": "street"
+          },
+          ". ",
+          {
+            "text": "Cats OK",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "One month's fee",
+            "key": "fee",
+            "value": "month"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". Two minutes to the good coffee, four to the other good coffee. Easy walk to the Seaport if you like walking, and I'd say half an hour, though I'm told I walk slowly on account of talking to people."
+        ],
+        "said": []
+      },
+      {
+        "id": "savin",
+        "street": "Savin Hill Ave",
+        "block": "near Grampian Way",
+        "hood": "Savin Hill",
+        "at": [42.3113, -71.05],
+        "beds": 2,
+        "rent": 2700,
+        "came": "2026-09-17T07:46",
+        "via": "alert",
+        "agent": {
+          "name": "Rosalind Teague",
+          "office": "Teague Homes",
+          "reach": "text 617-555-0138"
+        },
+        "ad": [
+          "Over the bridge in the part of Savin Hill that feels like a seaside village. ",
+          {
+            "text": "Second floor",
+            "key": "floor",
+            "value": "2"
+          },
+          ", two bedrooms, sun room with a slice of water in it. ",
+          {
+            "text": "Sun room and deck at the rear",
+            "key": "faces",
+            "value": "back"
+          },
+          ". ",
+          {
+            "text": "Gas heat, paid by you",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Laundry in the basement",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "890 sq ft",
+            "key": "size",
+            "value": "890"
+          },
+          ". ",
+          {
+            "text": "Cats fine",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Four minutes to Savin Hill station",
+            "key": "walk",
+            "value": "Savin Hill:4"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". There's a small beach at the end of the road where the neighbors swim at high tide in all weathers, and they will ask you to join them."
+        ],
+        "said": [
+          {
+            "who": "Annika",
+            "on": "2026-09-17",
+            "text": "A beach AND a train. 42 minutes though"
+          }
+        ]
+      },
+      {
+        "id": "adams",
+        "street": "Adams St",
+        "block": "near Fields Corner",
+        "hood": "Dorchester",
+        "at": [42.2996, -71.0588],
+        "beds": 3,
+        "rent": 2900,
+        "came": "2026-09-13T07:37",
+        "via": "alert",
+        "agent": {
+          "name": "Lucille Farnham",
+          "office": "Oxbow Street Rentals",
+          "reach": "text 617-555-0177"
+        },
+        "ad": [
+          "Big 3 bed in a real triple decker, porches front and back. ",
+          {
+            "text": "2nd floor",
+            "key": "floor",
+            "value": "2"
+          },
+          ". ",
+          {
+            "text": "Porch over Adams St",
+            "key": "faces",
+            "value": "street"
+          },
+          ". ",
+          {
+            "text": "Gas heat, tenant",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Hookups in basement",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "1,200 sf",
+            "key": "size",
+            "value": "1200"
+          },
+          ". ",
+          {
+            "text": "Cats ok",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "5 min to Fields Corner on the Red Line",
+            "key": "walk",
+            "value": "Fields:5"
+          },
+          ". ",
+          {
+            "text": "11/1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". Best pho in the city is a ten minute walk and I will not say which one because people get upset. Landlord lives on the first floor, has done for forty years, likes baseball, quiet by ten."
+        ],
+        "said": []
+      },
+      {
+        "id": "green-jp",
+        "street": "Green St",
+        "block": "between Chestnut and Lamartine",
+        "hood": "Jamaica Plain",
+        "at": [42.3106, -71.1086],
+        "beds": 2,
+        "rent": 2650,
+        "came": "2026-09-18T19:12",
+        "via": "Annika",
+        "agent": {
+          "name": "Hattie Brandvold",
+          "office": "owner",
+          "reach": "hattie@brandvold.example"
+        },
+        "ad": [
+          "We're moving to Maine and would like nice people in our apartment. ",
+          {
+            "text": "Third floor",
+            "key": "floor",
+            "value": "3"
+          },
+          ", ",
+          {
+            "text": "walk-up",
+            "key": "lift",
+            "value": "no"
+          },
+          ", two bedrooms, back porch, a pear tree that belongs to next door but leans our way. ",
+          {
+            "text": "Gas heat, we averaged $102 a month",
+            "key": "heat",
+            "value": "gas:102"
+          },
+          ". ",
+          {
+            "text": "Laundry in basement, free",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "About 840 square feet",
+            "key": "size",
+            "value": "840"
+          },
+          ". ",
+          {
+            "text": "Our cat has loved it here",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "Bedrooms at the back",
+            "key": "faces",
+            "value": "back"
+          },
+          ". ",
+          {
+            "text": "No fee, it's just us",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Two minutes to Green Street on the Orange Line",
+            "key": "walk",
+            "value": "Green:2"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". We're leaving the bookshelves because they won't come down the stairs."
+        ],
+        "said": [
+          {
+            "who": "Annika",
+            "on": "2026-09-18",
+            "text": "I'd live in JP in a heartbeat. 44 minutes"
+          },
+          {
+            "who": "Yusuf",
+            "on": "2026-09-18",
+            "text": "Every day?"
+          }
+        ]
+      },
+      {
+        "id": "centre-jp",
+        "street": "Centre St",
+        "block": "between Burroughs and Myrtle",
+        "hood": "Jamaica Plain",
+        "at": [42.3125, -71.1143],
+        "beds": 1,
+        "rent": 2300,
+        "came": "2026-09-15T06:44",
+        "via": "alert",
+        "agent": {
+          "name": "Hollis Grantley",
+          "office": "Pond Road Homes",
+          "reach": "hollis@pondroad.example"
+        },
+        "ad": [
+          "One-bedroom over the shops on Centre Street. ",
+          {
+            "text": "Second floor",
+            "key": "floor",
+            "value": "2"
+          },
+          ", ",
+          {
+            "text": "front windows on Centre Street",
+            "key": "faces",
+            "value": "street"
+          },
+          ". High tin ceiling, big closet, tiny kitchen. ",
+          {
+            "text": "Heat included",
+            "key": "heat",
+            "value": "included"
+          },
+          ". ",
+          {
+            "text": "Laundromat next door but one",
+            "key": "laundry",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "560 sq ft",
+            "key": "size",
+            "value": "560"
+          },
+          ". ",
+          {
+            "text": "Cat OK",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "Half month's fee",
+            "key": "fee",
+            "value": "half"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". ",
+          {
+            "text": "Ten minutes to the Orange Line",
+            "key": "walk",
+            "value": "Green:10"
+          },
+          ", and the 39 bus stops outside. Jamaica Pond is eight minutes the other way and is the actual reason to live here. Ice cream shop is closer than either, plan accordingly."
+        ],
+        "said": []
+      },
+      {
+        "id": "meridian",
+        "street": "Meridian St",
+        "block": "between Princeton and Lexington",
+        "hood": "East Boston",
+        "at": [42.3788, -71.039],
+        "beds": 2,
+        "rent": 2700,
+        "came": "2026-09-20T07:08",
+        "via": "alert",
+        "agent": {
+          "name": "Hollis Grantley",
+          "office": "Pond Road Homes",
+          "reach": "hollis@pondroad.example"
+        },
+        "ad": [
+          "Eagle Hill two-bed with a harbor glimpse. ",
+          {
+            "text": "Third floor",
+            "key": "floor",
+            "value": "3"
+          },
+          ", ",
+          {
+            "text": "no elevator",
+            "key": "lift",
+            "value": "no"
+          },
+          ". ",
+          {
+            "text": "Gas heat, tenant pays",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Washer/dryer in unit",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "800 sq ft",
+            "key": "size",
+            "value": "800"
+          },
+          ". ",
+          {
+            "text": "Cats fine",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Living room on Meridian",
+            "key": "faces",
+            "value": "street"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". ",
+          {
+            "text": "Sixteen minutes to Maverick",
+            "key": "walk",
+            "value": "Maverick:16"
+          },
+          ", or three buses do it in five. Renovated down to the studs in 2023. The planes: on some winds they come over, on most they don't, and I'll send you the noise map if you ask for it."
+        ],
+        "said": []
+      },
+      {
+        "id": "sumner",
+        "street": "Sumner St",
+        "block": "between Orleans and Cottage",
+        "hood": "Jeffries Point",
+        "at": [42.3656, -71.037],
+        "beds": 2,
+        "rent": 3000,
+        "came": "2026-09-23T07:18",
+        "via": "alert",
+        "agent": {
+          "name": "Hollis Grantley",
+          "office": "Pond Road Homes",
+          "reach": "hollis@pondroad.example"
+        },
+        "ad": [
+          "Jeffries Point two-bedroom, steps to Piers Park, the best skyline view anywhere in Boston and it's free. ",
+          {
+            "text": "Second floor",
+            "key": "floor",
+            "value": "2"
+          },
+          ", ",
+          {
+            "text": "bedrooms at the back",
+            "key": "faces",
+            "value": "back"
+          },
+          ". ",
+          {
+            "text": "Gas heat paid by tenant",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Shared laundry",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "820 sq ft",
+            "key": "size",
+            "value": "820"
+          },
+          ". ",
+          {
+            "text": "One cat OK",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Seven minutes to Maverick on the Blue Line",
+            "key": "walk",
+            "value": "Maverick:7"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". A ferry goes over to the Seaport side in season, check the timetable since it changes. Neighbors know each other by name here and will know yours by the end of the week."
+        ],
+        "said": [
+          {
+            "who": "Yusuf",
+            "on": "2026-09-23",
+            "text": "There's a FERRY"
+          },
+          {
+            "who": "Annika",
+            "on": "2026-09-23",
+            "text": "There's a ferry for you"
+          }
+        ]
+      },
+      {
+        "id": "bunker",
+        "street": "Bunker Hill St",
+        "block": "between Elm and Polk",
+        "hood": "Charlestown",
+        "at": [42.3797, -71.0597],
+        "beds": 2,
+        "rent": 3300,
+        "came": "2026-09-14T06:23",
+        "via": "alert",
+        "agent": {
+          "name": "Hollis Grantley",
+          "office": "Pond Road Homes",
+          "reach": "hollis@pondroad.example"
+        },
+        "ad": [
+          "Charlestown two-bedroom near the Monument. ",
+          {
+            "text": "Second floor",
+            "key": "floor",
+            "value": "2"
+          },
+          ", brick house from 1850, floors that slope just enough to roll a marble. ",
+          {
+            "text": "Front rooms on Bunker Hill Street",
+            "key": "faces",
+            "value": "street"
+          },
+          ". ",
+          {
+            "text": "Gas heat, tenant",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Laundry in unit",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "850 sq ft",
+            "key": "size",
+            "value": "850"
+          },
+          ". ",
+          {
+            "text": "Cat friendly",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "One month's fee",
+            "key": "fee",
+            "value": "month"
+          },
+          ". ",
+          {
+            "text": "Sixteen minutes to Community College station",
+            "key": "walk",
+            "value": "Community:16"
+          },
+          ", or take the 93 bus. ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". The Navy Yard ferry goes to Long Wharf in ten minutes and it's the nicest commute in the city, in the months when your coffee stays warm."
+        ],
+        "said": []
+      },
+      {
+        "id": "salem",
+        "street": "Salem St",
+        "block": "between Cooper and Parmenter",
+        "hood": "North End",
+        "at": [42.364, -71.0557],
+        "beds": 1,
+        "rent": 2800,
+        "came": "2026-09-16T06:58",
+        "via": "alert",
+        "agent": {
+          "name": "Hollis Grantley",
+          "office": "Pond Road Homes",
+          "reach": "hollis@pondroad.example"
+        },
+        "ad": [
+          "North End one-bed over a bakery, and I don't need to tell you what that's like at six in the morning, in both senses. ",
+          {
+            "text": "Fourth floor",
+            "key": "floor",
+            "value": "4"
+          },
+          ", ",
+          {
+            "text": "walk-up",
+            "key": "lift",
+            "value": "no"
+          },
+          ". ",
+          {
+            "text": "Windows on Salem Street",
+            "key": "faces",
+            "value": "street"
+          },
+          ". ",
+          {
+            "text": "Electric heat",
+            "key": "heat",
+            "value": "electric"
+          },
+          ". ",
+          {
+            "text": "No laundry in building",
+            "key": "laundry",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "450 sq ft",
+            "key": "size",
+            "value": "450"
+          },
+          ". ",
+          {
+            "text": "Cats OK",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "One month's fee",
+            "key": "fee",
+            "value": "month"
+          },
+          ". ",
+          {
+            "text": "Four minutes to Haymarket",
+            "key": "walk",
+            "value": "Haymarket:4"
+          },
+          ". ",
+          {
+            "text": "October 15",
+            "key": "from",
+            "value": "2026-10-15"
+          },
+          ". Shared roof with a view of the Custom House clock. The feast processions come right under the window in August and they do have a brass band."
+        ],
+        "said": []
+      },
+      {
+        "id": "fourth-camb",
+        "street": "Fourth St",
+        "block": "between Thorndike and Otis",
+        "hood": "East Cambridge",
+        "at": [42.371, -71.0815],
+        "beds": 2,
+        "rent": 3400,
+        "came": "2026-09-19T07:55",
+        "via": "alert",
+        "agent": {
+          "name": "Rosalind Teague",
+          "office": "Teague Homes",
+          "reach": "text 617-555-0138"
+        },
+        "ad": [
+          "Brick-and-frame row house apartment in the old, low, pretty part of East Cambridge. ",
+          {
+            "text": "Second floor",
+            "key": "floor",
+            "value": "2"
+          },
+          ", two bedrooms, home office nook. ",
+          {
+            "text": "Bedrooms and deck on the yard",
+            "key": "faces",
+            "value": "back"
+          },
+          ". ",
+          {
+            "text": "Gas heat, tenant",
+            "key": "heat",
+            "value": "gas"
+          },
+          ". ",
+          {
+            "text": "Laundry in unit",
+            "key": "laundry",
+            "value": "unit"
+          },
+          ". ",
+          {
+            "text": "870 sq ft",
+            "key": "size",
+            "value": "870"
+          },
+          ". ",
+          {
+            "text": "Cats fine",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Seven minutes to Lechmere",
+            "key": "walk",
+            "value": "Lechmere:7"
+          },
+          ", twelve or so to Kendall. ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". ",
+          {
+            "text": "Open Saturday 3 to 4",
+            "key": "open",
+            "value": "15:00-16:00"
+          },
+          ". The Portuguese bakery two streets over sells out of sweet bread by ten on Saturdays, so come to that first and to us after."
+        ],
+        "said": []
+      },
+      {
+        "id": "broadway-ch",
+        "street": "Broadway",
+        "block": "near Bellingham Square",
+        "hood": "Chelsea",
+        "at": [42.3925, -71.0335],
+        "beds": 2,
+        "rent": 2350,
+        "came": "2026-09-13T18:51",
+        "via": "alert",
+        "agent": {
+          "name": "Hollis Grantley",
+          "office": "Pond Road Homes",
+          "reach": "hollis@pondroad.example"
+        },
+        "ad": [
+          "Two bedrooms for the price of a studio across the bridge. ",
+          {
+            "text": "Second floor",
+            "key": "floor",
+            "value": "2"
+          },
+          ", ",
+          {
+            "text": "front windows on Broadway",
+            "key": "faces",
+            "value": "street"
+          },
+          ". ",
+          {
+            "text": "Heat included",
+            "key": "heat",
+            "value": "included"
+          },
+          ". ",
+          {
+            "text": "Coin laundry in basement",
+            "key": "laundry",
+            "value": "building"
+          },
+          ". ",
+          {
+            "text": "850 sq ft",
+            "key": "size",
+            "value": "850"
+          },
+          ". ",
+          {
+            "text": "Cats OK",
+            "key": "cat",
+            "value": "yes"
+          },
+          ". ",
+          {
+            "text": "No fee",
+            "key": "fee",
+            "value": "none"
+          },
+          ". ",
+          {
+            "text": "Six minutes to the Silver Line at Bellingham Square",
+            "key": "walk",
+            "value": "Bellingham:6"
+          },
+          ". ",
+          {
+            "text": "November 1",
+            "key": "from",
+            "value": "2026-11-01"
+          },
+          ". The Silver Line runs straight through to the Seaport and South Station when the bridge is down. The bridge is a drawbridge. You'll learn the tides, or anyway you'll learn to leave ten minutes early."
+        ],
+        "said": []
+      }
+    ]
+  }
+}

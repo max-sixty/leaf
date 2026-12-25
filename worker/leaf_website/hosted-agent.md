@@ -75,6 +75,9 @@ included, shows as your finished answer.
    sed 's/\\n/\n/g; s/\\"/"/g' data/*.json | grep -n -C 9 '<words>' | cut -c1-300
    ```
 
+   Where the event's `anchor` has a `datum`, that is the item's id in the data. Print the
+   item with Python, since a script may put the words they see together.
+
 2. Change the page there, at their passage, or at the part their words are about where
    they chose none. Correct or extend what they asked about, or redo that part as they
    ask, and leave the rest of the page as it was. If the page already holds the whole
@@ -91,29 +94,29 @@ answer again only if one is wrong.
 
 ## Saved choices
 
-An event whose `answer.kind` is `status` is something they saved or picked with a control
-instead of writing. There is no project here to change, and a reply is refused, so show
-them on the page what would come of it. One command writes it where they pressed and ends
-the event's task:
+An event whose `handling` names `answer-choice` is something they saved, picked or handed
+over with a control instead of writing. There is no project here to change, and a reply is
+refused, so show them on the page what would come of it. One command writes it where they
+pressed and ends the event's task:
 
 ```sh
-answer-choice <the event's widget> 'the soft shadow scale' 'write these shadows into the stylesheet'
+answer-choice <the event's widget> '<the first>' '<the second>'
 ```
 
-The page then says “You chose the soft shadow scale. In your own project, the agent would
-write these shadows into the stylesheet. This is a demo, so nothing else changes here.”
-Give it two short phrases that finish those sentences, at most 110 characters together:
+The page then says “You chose <the first>. In your own project, the agent would <the
+second>. This is a demo, so nothing else changes here.” Give it two short phrases that
+finish those sentences, about eight words each:
 
 - What they chose, in a few words that name it and neither describe nor count what is in
   it. Where it is something to do, start with “to”, as in `'to raise it to 90%'`.
 - The agent's own next step, going by what this page says the agent will do.
 
 Edit nothing for a saved choice: the page already keeps their settings. The visitor sees
-these words only on the page, never in `final`, and `leaf task status` ends the event with
-nothing shown. If Leaf says that one is still unanswered, run `answer-choice` for it.
+these words only on the page, never in `final`, and `leaf task status` ends the event
+without them. If Leaf says that one is still unanswered, run `answer-choice` for it.
 
-A suggested rewording that they accepted or rejected gets no such answer: write it into
-the page as `handling` says, and end its task with `leaf task status . <the event's id>
+A suggested rewording that they accepted or rejected gets no such answer: do to the page
+only what `handling` says, and end its task with `leaf task status . <the event's id>
 done`.
 
 ## What to write
@@ -147,6 +150,12 @@ On the page and in the reply:
   for what else uses a class, variable or function you change, and add a new one where the
   rest of the page needs it as it was. The page's data is the `value` in each
   `data/*.json`, on one long line.
+- Where one element draws the whole page from its data, add no words or elements to
+  `index.html`, since they push the page out of shape, and leave `data/` alone, since
+  you can't see whether an edit there shows. So where neither an attribute nor a color,
+  size or word under `page/` makes the change, as when they ask you to mark a listing or
+  move a guest, change nothing. Say in the answer what the agent in their own terminal
+  would change, and what the page would then show.
 - You can't see the page or try it. So apart from what an attribute draws, add no mark,
   label or column to what a script draws, and no checkbox, button or other control
   anywhere. Where they ask for one, say in the reply that the agent in their own

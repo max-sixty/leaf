@@ -6,7 +6,8 @@
    `ago`), so a reader follows the clock only as far as those words. */
 import { capitalized, counted } from "../lib/words.js";
 import { ago } from "./clock.js";
-
+import { LOOPBACK } from "../base/embed-host.js";
+import { eventInvalidation,               } from "../base/state-atom.js";
 import { itemNoun } from "./work-lists.js";
 import { inSample } from "../base/sample-port.js";
 import { agentSays, leafSays, wordsText } from "../base/voice.js";
@@ -234,6 +235,15 @@ function statusWords({
     : ["Away", `Away. ${saved}`, saved];
 }
 
+// Whether the browser has no network to reach a page on another machine by.
+const networkMoves = ["online", "offline"].map((type) =>
+  eventInvalidation(window, type),
+);
+function cutOff(get          ) {
+  for (const move of networkMoves) get(move);
+  return navigator.onLine === false && !LOOPBACK.has(location.hostname);
+}
+
 // The page's status from the server's latest answer: `state` is the reading the page
 // adopted, and `reach` how the latest read was answered (the publication's `reach`):
 // with that reading, with nothing (`unreachable`, or `refused` where the server refused
@@ -291,18 +301,23 @@ export function pageStatus(
   }
   // An unreachable server is reported, not asked about: the page retries on its own, the
   // words being written are kept as drafts, and a change the user sends meanwhile says
-  // itself that it is waiting. A tab can't tell a session that ended while the tab was
-  // hidden from a dropped network, so a local page's words are true of both. No session
-  // of the user's can bring back a hosted copy (`publication`). The Leaf icon turns red
-  // and the words stay a report (floating-panel.css), except where the last reading had
-  // already said that no session holds the page.
+  // itself that it is waiting. Unless the browser says it has no network (`cutOff`), a tab
+  // can't tell a session that ended while the tab was hidden from a dropped network, so a
+  // local page's words are true of both. No session of the user's can bring back a hosted
+  // copy (`publication`). The Leaf icon turns red and the words stay a report
+  // (floating-panel.css), except where the last reading had already said that no session
+  // holds the page.
   if (reach !== "reached") {
     const local = state && !state.publication;
     const agent = state?.agent ?? "the agent";
-    const summary = local
-      ? `Page offline — ask ${agent} for it`
-      : "Lost the connection — reconnecting";
-    const adds = local ? `If ${agent} has quit, start it and ask for this page.` : "";
+    const [summary, adds] = !local
+      ? ["Lost the connection — reconnecting", ""]
+      : cutOff(get)
+        ? ["You’re offline", "This page catches up once you’re back online."]
+        : [
+            `Page offline — ask ${agent} for it`,
+            `If ${agent} has quit, start it and ask for this page.`,
+          ];
     return {
       kind: "unreachable",
       tone: isUnheld(state) ? "" : "blocked",

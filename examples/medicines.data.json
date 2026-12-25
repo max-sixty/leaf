@@ -1,0 +1,1337 @@
+{
+  "medicines": {
+    "today": "2026-12-20",
+    "week": "2026-12-21",
+    "patient": {
+      "name": "Leon Kessler",
+      "first": "Leon",
+      "born": "1945-03-14",
+      "home": "2026-12-15",
+      "allergies": ["Penicillin (rash, 1988)"],
+      "conditions": "High blood pressure, underactive thyroid, thin bones, enlarged prostate, nerve pain in the feet, glaucoma. Weight 58.4 kg",
+      "appointment": {
+        "at": "2026-12-29",
+        "time": "10:40 am",
+        "with": "doctor",
+        "also": "with a blood test for his kidneys"
+      },
+      "stay": "Home December 15 after nine days in hospital: pneumonia, new atrial fibrillation, reduced kidney function (creatinine 2.1 mg/dL, then 1.5)",
+      "daily": [
+        {
+          "id": "weigh",
+          "what": "Weigh Leon",
+          "detail": "Same scales, and write it down. The ward note asks for it",
+          "sheet": "Weight",
+          "how": "Every morning, same scales"
+        }
+      ],
+      "admitted": "2026-12-06"
+    },
+    "family": [
+      {
+        "id": "ruth",
+        "name": "Ruth",
+        "full": "Ruth Kessler-Amadi",
+        "phone": "(413) 555-0118",
+        "note": "daughter, nearby"
+      },
+      {
+        "id": "daniel",
+        "name": "Daniel",
+        "full": "Daniel Kessler",
+        "phone": "(303) 555-0164",
+        "note": "son, in Denver",
+        "away": "Denver"
+      }
+    ],
+    "contacts": [
+      {
+        "id": "ward",
+        "name": "4 Birch",
+        "full": "4 Birch, Wexcombe General Hospital",
+        "person": "whoever answers",
+        "phone": "(413) 555-0170",
+        "opens": "at any hour",
+        "always": true,
+        "days": [0, 1, 2, 3, 4, 5, 6]
+      },
+      {
+        "id": "doctor",
+        "name": "Dr. Lindqvist’s office",
+        "full": "Dr. Anneke Lindqvist, Millrace Family Medicine",
+        "person": "the front desk",
+        "phone": "(413) 555-0127",
+        "opens": "8:30 am",
+        "days": [1, 2, 3, 4, 5]
+      },
+      {
+        "id": "penrose",
+        "name": "Penrose Street",
+        "full": "Penrose Street Pharmacy",
+        "person": "Tom Oyelaran",
+        "pharmacist": true,
+        "phone": "(413) 555-0142",
+        "opens": "9 am",
+        "days": [1, 2, 3, 4, 5, 6]
+      },
+      {
+        "id": "marlow",
+        "name": "Marlow & Finch",
+        "full": "Marlow & Finch Drugs",
+        "person": "the counter",
+        "phone": "(413) 555-0189",
+        "opens": "9 am",
+        "days": [1, 2, 3, 4, 5]
+      }
+    ],
+    "closed": {
+      "2026-12-25": "Christmas Day",
+      "2027-01-01": "New Year’s Day"
+    },
+    "times": [
+      {
+        "id": "morning",
+        "name": "Morning"
+      },
+      {
+        "id": "noon",
+        "name": "Noon"
+      },
+      {
+        "id": "evening",
+        "name": "Evening"
+      },
+      {
+        "id": "bedtime",
+        "name": "Bedtime"
+      }
+    ],
+    "medicines": [
+      {
+        "id": "levothyroxine",
+        "sign": "Le",
+        "name": "Levothyroxine",
+        "strength": "50 mcg",
+        "unit": "tablet",
+        "for": "Thyroid",
+        "how": "Before breakfast, with water",
+        "places": [
+          {
+            "time": "morning"
+          }
+        ]
+      },
+      {
+        "id": "amlodipine",
+        "sign": "Am",
+        "name": "Amlodipine",
+        "strength": "5 mg",
+        "unit": "tablet",
+        "for": "Blood pressure",
+        "places": [
+          {
+            "time": "morning"
+          }
+        ]
+      },
+      {
+        "id": "metoprolol",
+        "sign": "Me",
+        "name": "Metoprolol ER",
+        "strength": "25 mg",
+        "unit": "tablet",
+        "for": "Heart rate",
+        "how": "Swallow whole",
+        "new": true,
+        "places": [
+          {
+            "time": "morning"
+          }
+        ]
+      },
+      {
+        "id": "apixaban",
+        "sign": "Px",
+        "name": "Apixaban",
+        "strength": "2.5 mg",
+        "unit": "tablet",
+        "for": "Blood thinner",
+        "new": true,
+        "places": [
+          {
+            "time": "morning"
+          },
+          {
+            "time": "evening"
+          }
+        ],
+        "first": "Blood thinner"
+      },
+      {
+        "id": "furosemide",
+        "sign": "Fu",
+        "name": "Furosemide",
+        "strength": "40 mg",
+        "unit": "tablet",
+        "for": "Swollen ankles (the water tablet)",
+        "places": [
+          {
+            "time": "morning",
+            "days": [2, 4, 6]
+          }
+        ]
+      },
+      {
+        "id": "alendronate",
+        "sign": "Ln",
+        "name": "Alendronate",
+        "strength": "70 mg",
+        "unit": "tablet",
+        "for": "Bones",
+        "places": [
+          {
+            "time": "morning",
+            "days": [0]
+          }
+        ],
+        "apart": true,
+        "often": "once a week"
+      },
+      {
+        "id": "calcium",
+        "sign": "Ca",
+        "name": "Calcium + D",
+        "strength": "600 mg",
+        "unit": "tablet",
+        "for": "Bones",
+        "how": "With food",
+        "places": [
+          {
+            "time": "noon"
+          },
+          {
+            "time": "evening"
+          }
+        ]
+      },
+      {
+        "id": "tamsulosin",
+        "sign": "Ta",
+        "name": "Tamsulosin",
+        "strength": "0.4 mg",
+        "unit": "capsule",
+        "for": "Prostate",
+        "how": "Half an hour after supper",
+        "places": [
+          {
+            "time": "evening"
+          }
+        ]
+      },
+      {
+        "id": "atorvastatin",
+        "sign": "St",
+        "name": "Atorvastatin",
+        "strength": "40 mg",
+        "unit": "tablet",
+        "for": "Cholesterol",
+        "places": [
+          {
+            "time": "bedtime"
+          }
+        ]
+      },
+      {
+        "id": "gabapentin",
+        "sign": "Gb",
+        "name": "Gabapentin",
+        "strength": "300 mg",
+        "unit": "capsule",
+        "for": "Nerve pain in the feet",
+        "places": [
+          {
+            "time": "bedtime"
+          }
+        ]
+      },
+      {
+        "id": "famotidine",
+        "sign": "Fm",
+        "name": "Famotidine",
+        "strength": "20 mg",
+        "unit": "tablet",
+        "for": "Heartburn",
+        "places": [
+          {
+            "time": "bedtime"
+          }
+        ]
+      },
+      {
+        "id": "latanoprost",
+        "sign": "La",
+        "name": "Latanoprost drops",
+        "strength": "0.005%",
+        "unit": "drop",
+        "for": "Glaucoma",
+        "how": "One drop in each eye at bedtime",
+        "beside": true,
+        "at": ["bedtime"],
+        "dose": "1 drop in each eye"
+      },
+      {
+        "id": "acetaminophen",
+        "sign": "Ac",
+        "name": "Acetaminophen",
+        "strength": "500 mg",
+        "unit": "tablet",
+        "for": "Pain",
+        "how": "Only when needed: 1 or 2, no more than 6 in a day",
+        "beside": true
+      },
+      {
+        "id": "aspirin",
+        "sign": "As",
+        "name": "Aspirin",
+        "strength": "81 mg",
+        "unit": "tablet",
+        "for": "Heart",
+        "how": "Once a day",
+        "beside": true
+      }
+    ],
+    "boxes": [
+      {
+        "id": "b-amlodipine",
+        "medicine": "amlodipine",
+        "from": "marlow",
+        "rx": "2207741",
+        "drug": "AMLODIPINE BESYLATE 5 MG TAB",
+        "sig": "TAKE 1 TABLET BY MOUTH EVERY MORNING",
+        "strength": "5 mg",
+        "qty": 30,
+        "refills": 0,
+        "filled": "2026-11-18",
+        "discard": "2027-11-18",
+        "left": 7
+      },
+      {
+        "id": "b-tamsulosin",
+        "medicine": "tamsulosin",
+        "from": "marlow",
+        "rx": "2207755",
+        "drug": "TAMSULOSIN HCL 0.4 MG CAP",
+        "sig": "TAKE 1 CAPSULE BY MOUTH DAILY 30 MINUTES AFTER SUPPER",
+        "strength": "0.4 mg",
+        "qty": 30,
+        "refills": 3,
+        "filled": "2026-11-24",
+        "discard": "2027-11-24",
+        "left": 13
+      },
+      {
+        "id": "b-famotidine",
+        "medicine": "famotidine",
+        "from": "marlow",
+        "rx": "2199310",
+        "drug": "FAMOTIDINE 20 MG TAB",
+        "sig": "TAKE 1 TABLET BY MOUTH AT BEDTIME",
+        "strength": "20 mg",
+        "qty": 60,
+        "refills": 0,
+        "filled": "2026-08-12",
+        "discard": "2027-08-12",
+        "left": 4
+      },
+      {
+        "id": "b-lipitor",
+        "medicine": "atorvastatin",
+        "from": "marlow",
+        "rx": "2160482",
+        "drug": "LIPITOR 40 MG TAB",
+        "sig": "TAKE 1 TABLET BY MOUTH AT BEDTIME",
+        "strength": "40 mg",
+        "qty": 90,
+        "refills": 0,
+        "filled": "2025-08-05",
+        "discard": "2026-08-05",
+        "left": 22,
+        "aside": true
+      },
+      {
+        "id": "b-gabapentin",
+        "medicine": "gabapentin",
+        "from": "penrose",
+        "rx": "7714093",
+        "drug": "GABAPENTIN 300 MG CAP",
+        "sig": "TAKE 1 CAPSULE BY MOUTH AT BEDTIME",
+        "strength": "300 mg",
+        "qty": 30,
+        "refills": 2,
+        "filled": "2026-11-20",
+        "discard": "2027-11-20",
+        "left": 9
+      },
+      {
+        "id": "b-alendronate",
+        "medicine": "alendronate",
+        "from": "penrose",
+        "rx": "7714077",
+        "drug": "ALENDRONATE SODIUM 70 MG TAB",
+        "sig": "TAKE 1 TABLET BY MOUTH ONCE A WEEK ON SUNDAY WITH A FULL GLASS OF PLAIN WATER",
+        "strength": "70 mg",
+        "qty": 4,
+        "refills": 5,
+        "filled": "2026-11-27",
+        "discard": "2027-11-27",
+        "left": 2
+      },
+      {
+        "id": "b-atorvastatin",
+        "medicine": "atorvastatin",
+        "from": "penrose",
+        "rx": "7715218",
+        "drug": "ATORVASTATIN CALCIUM 40 MG TAB",
+        "generic": "GENERIC FOR: LIPITOR",
+        "sig": "TAKE 1 TABLET BY MOUTH AT BEDTIME",
+        "strength": "40 mg",
+        "qty": 30,
+        "refills": 3,
+        "filled": "2026-11-30",
+        "discard": "2027-11-30",
+        "left": 19
+      },
+      {
+        "id": "b-furosemide",
+        "medicine": "furosemide",
+        "from": "penrose",
+        "rx": "7698850",
+        "drug": "FUROSEMIDE 40 MG TAB",
+        "sig": "TAKE 1 TABLET BY MOUTH TUE, THU AND SAT IN THE MORNING",
+        "strength": "40 mg",
+        "qty": 36,
+        "refills": 1,
+        "filled": "2026-10-02",
+        "discard": "2027-10-02",
+        "left": 8
+      },
+      {
+        "id": "b-apixaban",
+        "medicine": "apixaban",
+        "from": "penrose",
+        "rx": "7718806",
+        "drug": "APIXABAN 2.5 MG TAB",
+        "sig": "TAKE 1 TABLET BY MOUTH TWICE A DAY",
+        "strength": "2.5 mg",
+        "qty": 60,
+        "refills": 2,
+        "filled": "2026-12-15",
+        "discard": "2027-12-15",
+        "left": 50
+      },
+      {
+        "id": "b-metoprolol",
+        "medicine": "metoprolol",
+        "from": "penrose",
+        "rx": "7718807",
+        "drug": "METOPROLOL SUCC ER 25 MG TAB",
+        "sig": "TAKE 1 TABLET BY MOUTH EVERY MORNING. DO NOT CRUSH OR CHEW",
+        "strength": "25 mg",
+        "qty": 30,
+        "refills": 2,
+        "filled": "2026-12-15",
+        "discard": "2027-12-15",
+        "left": 25
+      },
+      {
+        "id": "b-levothyroxine",
+        "medicine": "levothyroxine",
+        "from": "penrose",
+        "rx": "7702164",
+        "drug": "LEVOTHYROXINE SODIUM 50 MCG TAB",
+        "sig": "TAKE 1 TABLET BY MOUTH EVERY MORNING BEFORE BREAKFAST",
+        "strength": "50 mcg",
+        "qty": 90,
+        "refills": 2,
+        "filled": "2026-10-16",
+        "discard": "2027-10-16",
+        "left": 34
+      },
+      {
+        "id": "b-calcium",
+        "medicine": "calcium",
+        "from": null,
+        "drug": "Calcium carbonate 600 mg with vitamin D 400 IU",
+        "strength": "600 mg",
+        "left": 38
+      },
+      {
+        "id": "b-latanoprost",
+        "medicine": "latanoprost",
+        "from": null,
+        "drug": "Latanoprost drops",
+        "strength": "0.005%",
+        "missing": true,
+        "askAt": "penrose"
+      }
+    ],
+    "papers": {
+      "discharge": {
+        "title": "Discharge sheet",
+        "from": "Wexcombe General Hospital",
+        "about": [
+          ["Patient", "KESSLER, Leon   81 M   DOB 03/14/1945"],
+          ["Admitted", "Sunday 12/06/2026, by ambulance"],
+          ["Discharged", "Tuesday 12/15/2026, home with daughter"],
+          ["Ward", "4 Birch   Attending: P. Achterberg, MD"],
+          ["Main problem", "Pneumonia, right lower lobe"],
+          [
+            "Also found",
+            "Atrial fibrillation, new. Kidney function reduced on admission, improving at discharge (creatinine 2.1, then 1.5 mg/dL)."
+          ],
+          [
+            "In hospital",
+            "IV antibiotics for 7 days, course completed. Oxygen until 12/11. Heart rate settled on metoprolol. Two units of IV fluid on 12/06 and 12/07."
+          ],
+          [
+            "At discharge",
+            "Walking with a frame. Eating well. Weight 58.4 kg. Blood pressure 128/70. Pulse 72."
+          ],
+          ["Allergy", "PENICILLIN (rash)"],
+          [
+            "Follow-up",
+            "Dr. A. Lindqvist, Tuesday 12/29/2026, 10:40 am, with a blood test for kidney function. Bring all medicines."
+          ],
+          [
+            "Questions",
+            "Ring 4 Birch at any hour in the first 14 days: (413) 555-0170."
+          ]
+        ],
+        "groups": [
+          {
+            "name": "NEW",
+            "lines": [
+              {
+                "id": "apixaban",
+                "text": "Apixaban 5 mg tablet, 1 by mouth twice a day, morning and evening. Blood thinner."
+              },
+              {
+                "id": "metoprolol",
+                "text": "Metoprolol succinate ER 25 mg tablet, 1 by mouth every morning. Heart rate."
+              }
+            ]
+          },
+          {
+            "name": "CHANGED",
+            "lines": [
+              {
+                "id": "none",
+                "text": "None recorded."
+              }
+            ]
+          },
+          {
+            "name": "CONTINUE",
+            "lines": [
+              {
+                "id": "levothyroxine",
+                "text": "Levothyroxine 50 mcg tablet, 1 by mouth every morning before breakfast."
+              },
+              {
+                "id": "amlodipine",
+                "text": "Amlodipine 5 mg tablet, 1 by mouth every morning."
+              },
+              {
+                "id": "furosemide",
+                "text": "Furosemide 40 mg tablet, 1 by mouth Tue, Thu, Sat mornings."
+              },
+              {
+                "id": "alendronate",
+                "text": "Alendronate 70 mg tablet, 1 by mouth once a week, Mondays."
+              },
+              {
+                "id": "calcium",
+                "text": "Calcium carbonate 600 mg with vitamin D 400 IU, 1 with lunch and 1 with supper."
+              },
+              {
+                "id": "tamsulosin",
+                "text": "Tamsulosin 0.4 mg capsule, 1 by mouth daily after supper."
+              },
+              {
+                "id": "atorvastatin",
+                "text": "Atorvastatin 40 mg tablet, 1 by mouth at bedtime."
+              },
+              {
+                "id": "gabapentin",
+                "text": "Gabapentin 100 mg capsule, 1 by mouth at bedtime."
+              },
+              {
+                "id": "latanoprost",
+                "text": "Latanoprost 0.005% eye drops, 1 drop in each eye at bedtime."
+              },
+              {
+                "id": "acetaminophen",
+                "text": "Acetaminophen 500 mg, 1 or 2 when needed for pain, no more than 6 in 24 hours."
+              }
+            ]
+          },
+          {
+            "name": "STOPPED",
+            "lines": [
+              {
+                "id": "stopped",
+                "text": "None recorded."
+              }
+            ]
+          }
+        ]
+      },
+      "doctor": {
+        "title": "Family doctor’s list",
+        "from": "Millrace Family Medicine",
+        "printed": "2026-12-16",
+        "lines": [
+          {
+            "id": "acetaminophen",
+            "drug": "Acetaminophen 500 mg",
+            "sig": "1-2 PRN pain, max 6/day",
+            "since": "2017",
+            "last": "OTC"
+          },
+          {
+            "id": "alendronate",
+            "drug": "Alendronate 70 mg",
+            "sig": "1 PO weekly",
+            "since": "2022",
+            "last": "11/27/2026"
+          },
+          {
+            "id": "amlodipine",
+            "drug": "Amlodipine 5 mg",
+            "sig": "1 PO QAM",
+            "since": "2015",
+            "last": "11/18/2026"
+          },
+          {
+            "id": "aspirin",
+            "drug": "Aspirin 81 mg",
+            "sig": "1 PO daily",
+            "since": "2012",
+            "last": "06/2021",
+            "old": true
+          },
+          {
+            "id": "calcium",
+            "drug": "Calcium carb 600 mg/D 400 IU",
+            "sig": "1 PO BID w/ meals",
+            "since": "2022",
+            "last": "OTC"
+          },
+          {
+            "id": "famotidine",
+            "drug": "Famotidine 20 mg",
+            "sig": "1 PO QHS",
+            "since": "2026",
+            "last": "08/12/2026"
+          },
+          {
+            "id": "furosemide",
+            "drug": "Furosemide 40 mg",
+            "sig": "1 PO QAM T/Th/Sat",
+            "since": "2024",
+            "last": "10/02/2026"
+          },
+          {
+            "id": "gabapentin",
+            "drug": "Gabapentin 300 mg",
+            "sig": "1 PO QHS",
+            "since": "2023",
+            "last": "11/20/2026"
+          },
+          {
+            "id": "latanoprost",
+            "drug": "Latanoprost 0.005% ophth",
+            "sig": "1 gtt OU QHS",
+            "since": "2019",
+            "last": "10/20/2026"
+          },
+          {
+            "id": "levothyroxine",
+            "drug": "Levothyroxine 50 mcg",
+            "sig": "1 PO QAM",
+            "since": "2009",
+            "last": "10/16/2026"
+          },
+          {
+            "id": "atorvastatin",
+            "drug": "Lipitor 40 mg",
+            "sig": "1 PO QHS",
+            "since": "2020",
+            "last": "11/30/2026"
+          },
+          {
+            "id": "simvastatin",
+            "drug": "Simvastatin 20 mg",
+            "sig": "1 PO QHS",
+            "since": "2014",
+            "last": "02/2020",
+            "old": true
+          },
+          {
+            "id": "tamsulosin",
+            "drug": "Tamsulosin 0.4 mg",
+            "sig": "1 PO daily pc",
+            "since": "2018",
+            "last": "11/24/2026"
+          }
+        ]
+      },
+      "note": {
+        "title": "Ward note, in the bag",
+        "text": "Leon, stop the water tablet till {seen}. Weigh him every morning, same scales. Marisol, 4 Birch",
+        "read": {
+          "id": "note-seen",
+          "as": "seen",
+          "or": "Sun"
+        }
+      }
+    },
+    "leaflets": [
+      {
+        "medicine": "alendronate",
+        "quote": "at least one-half hour before the first food, beverage, or medication of the day with plain water only",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=00b5de12-6ee7-400f-92da-dcdc17249328"
+      },
+      {
+        "medicine": "levothyroxine",
+        "quote": "on an empty stomach, one-half to one hour before breakfast",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=3053e6ce-8533-4bc2-8386-a4140c272a10"
+      },
+      {
+        "medicine": "alendronate",
+        "about": "kidneys",
+        "section": "2.8",
+        "quote": "not recommended for patients with creatinine clearance < 35 mL/min",
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=00b5de12-6ee7-400f-92da-dcdc17249328",
+        "text": "Alendronate sodium tablets USP are not recommended for patients with creatinine clearance < 35 mL/min due to lack of experience in this population."
+      }
+    ],
+    "questions": [
+      {
+        "id": "gabapentin",
+        "medicine": "gabapentin",
+        "title": "100 mg or 300 mg?",
+        "brief": "100 or 300 mg?",
+        "ask": "penrose",
+        "opens": [
+          {
+            "time": "bedtime"
+          }
+        ],
+        "papers": [
+          {
+            "paper": "discharge",
+            "line": "gabapentin",
+            "mark": "100 mg"
+          },
+          {
+            "paper": "doctor",
+            "line": "gabapentin",
+            "mark": "300 mg"
+          },
+          {
+            "paper": "box",
+            "line": "b-gabapentin",
+            "mark": "300 MG"
+          }
+        ],
+        "script": "The hospital’s discharge sheet says gabapentin 100 mg at bedtime. It’s listed under Continue, and nothing is listed as changed. Dr. Lindqvist’s list and your label both say 300 mg. {count} His creatinine was 1.5 when he left, and he weighs 58.4 kg. Which should he take, and if it’s 100, can you fill it today?",
+        "says": [],
+        "hears": [
+          {
+            "id": "100",
+            "button": "100 mg at bedtime",
+            "effect": {
+              "places": [
+                {
+                  "time": "bedtime"
+                }
+              ],
+              "strength": "100 mg"
+            }
+          },
+          {
+            "id": "300",
+            "button": "300 mg at bedtime",
+            "effect": {
+              "places": [
+                {
+                  "time": "bedtime"
+                }
+              ],
+              "strength": "300 mg"
+            }
+          },
+          {
+            "id": "none",
+            "button": "Leave it out for now",
+            "effect": {
+              "places": []
+            }
+          }
+        ],
+        "differ": "The discharge sheet says 100 mg at bedtime. Your list and the box say 300 mg.",
+        "tonight": {
+          "script": "Your discharge sheet says gabapentin 100 mg at bedtime. His doctor’s list and the only box we have say 300 mg. {count} What should he have tonight?",
+          "hears": [
+            {
+              "id": "300",
+              "button": "300 mg tonight"
+            },
+            {
+              "id": "none",
+              "button": "Leave it out tonight"
+            }
+          ]
+        }
+      },
+      {
+        "id": "kidneys",
+        "subject": "His kidneys",
+        "title": "Do they change the list?",
+        "brief": "Kidneys first",
+        "ask": "penrose",
+        "also": ["doctor"],
+        "opens": [],
+        "papers": [
+          {
+            "paper": "discharge",
+            "about": ["Also found", "At discharge", "Follow-up"],
+            "marks": [
+              "creatinine 2.1, then 1.5 mg/dL",
+              "Weight 58.4 kg",
+              "blood test for kidney function"
+            ]
+          },
+          {
+            "paper": "leaflet",
+            "about": "kidneys"
+          }
+        ],
+        "script": "The discharge sheet gives Leon’s creatinine as 2.1 when he went in and 1.5 when he left, and his weight as 58.4 kg. He takes {list}. Does that change any of these? The alendronate leaflet says it’s “{kidneys}”. Would you work his out? His next blood test is on December 29.",
+        "differ": "The discharge sheet gives his creatinine as 2.1, then 1.5, and his weight as 58.4 kg.",
+        "says": [],
+        "hears": [
+          {
+            "id": "same",
+            "button": "They change nothing on the list",
+            "effect": {
+              "settles": true
+            }
+          },
+          {
+            "id": "hold",
+            "button": "Alendronate on hold until the blood test, the rest as they are",
+            "effect": {
+              "settles": true,
+              "holds": ["alendronate"]
+            }
+          }
+        ]
+      },
+      {
+        "id": "furosemide",
+        "medicine": "furosemide",
+        "title": "Stopped, or carry on?",
+        "brief": "Stopped?",
+        "ask": "doctor",
+        "opens": [
+          {
+            "time": "morning",
+            "days": [2, 4, 6]
+          }
+        ],
+        "papers": [
+          {
+            "paper": "discharge",
+            "line": "furosemide",
+            "mark": "CONTINUE"
+          },
+          {
+            "paper": "note",
+            "mark": "stop"
+          },
+          {
+            "paper": "doctor",
+            "line": "furosemide",
+            "mark": "T/Th/Sat"
+          },
+          {
+            "paper": "box",
+            "line": "b-furosemide",
+            "mark": "TUE, THU AND SAT"
+          }
+        ],
+        "script": "He came home with two instructions about furosemide, his water tablet. The discharge sheet says continue 40 mg Tuesday, Thursday and Saturday. A handwritten note from the ward says “{note}”. Is it stopped, and until when? The same note asks us to weigh him every morning. How big a change should we ring you about?",
+        "says": [],
+        "hears": [
+          {
+            "id": "stopped",
+            "button": "Stopped until he’s seen on the 29th",
+            "effect": {
+              "places": []
+            }
+          },
+          {
+            "id": "carry-on",
+            "button": "Carry on: 40 mg Tue, Thu, Sat",
+            "effect": {
+              "places": [
+                {
+                  "time": "morning",
+                  "days": [2, 4, 6]
+                }
+              ],
+              "strength": "40 mg"
+            }
+          }
+        ],
+        "differ": "The discharge sheet says continue, 40 mg Tuesday, Thursday and Saturday. The ward’s note says stop."
+      },
+      {
+        "id": "alendronate",
+        "medicine": "alendronate",
+        "title": "Sunday or Monday?",
+        "brief": "Sun or Mon?",
+        "ask": "penrose",
+        "opens": [
+          {
+            "time": "morning",
+            "days": [0, 1]
+          }
+        ],
+        "papers": [
+          {
+            "paper": "discharge",
+            "line": "alendronate",
+            "mark": "Mondays"
+          },
+          {
+            "paper": "doctor",
+            "line": "alendronate",
+            "mark": "weekly"
+          },
+          {
+            "paper": "box",
+            "line": "b-alendronate",
+            "mark": "ON SUNDAY"
+          }
+        ],
+        "script": "Alendronate, once a week. The discharge sheet says Mondays and your label says Sunday. Which day? Its leaflet says to take it “{alendronate}”, and the one for levothyroxine says “{levothyroxine}”. Which goes first that morning, and how long between them?",
+        "says": [
+          {
+            "id": "sunday-had",
+            "button": "Sundays, and he had it this morning",
+            "effect": {
+              "opens": [
+                {
+                  "time": "morning",
+                  "days": [0]
+                }
+              ]
+            },
+            "left": "Sundays it is. One thing is left for that morning: both leaflets want to go first.",
+            "script": "He takes alendronate on Sunday mornings and had one on the 20th. He takes levothyroxine every morning. The alendronate leaflet says “{alendronate}”, and the levothyroxine one says “{levothyroxine}”. Which goes first on a Sunday, and how long between them?",
+            "hears": ["sunday-first", "sunday-second"],
+            "title": "Sundays, but which goes first?",
+            "brief": "Which first?"
+          },
+          {
+            "id": "sunday-missed",
+            "button": "Sundays, but not since he went in",
+            "effect": {
+              "opens": [
+                {
+                  "time": "morning",
+                  "days": [0]
+                }
+              ]
+            },
+            "left": "Sundays it is. One thing is left for that morning: both leaflets want to go first.",
+            "script": "He takes alendronate on Sunday mornings but hasn’t had one since he went into hospital on December 6. Should he wait for the 27th? He takes levothyroxine every morning. The alendronate leaflet says “{alendronate}”, and the levothyroxine one says “{levothyroxine}”. Which goes first on a Sunday, and how long between them?",
+            "hears": ["sunday-first", "sunday-second"],
+            "title": "Sundays, but which goes first?",
+            "brief": "Which first?"
+          },
+          {
+            "id": "monday",
+            "button": "Mondays suit him now",
+            "effect": {
+              "opens": [
+                {
+                  "time": "morning",
+                  "days": [1]
+                }
+              ]
+            },
+            "left": "Mondays, then. One thing is left for that morning: both leaflets want to go first.",
+            "script": "The hospital put his weekly alendronate on Mondays, and he takes levothyroxine every morning. The alendronate leaflet says “{alendronate}”, and the levothyroxine one says “{levothyroxine}”. Is Monday all right, which goes first, and how long between them?",
+            "hears": ["monday-first", "monday-second"],
+            "title": "Mondays, but which goes first?",
+            "brief": "Which first?"
+          }
+        ],
+        "hears": [
+          {
+            "id": "sunday-first",
+            "button": "Sundays, before the levothyroxine",
+            "effect": {
+              "places": [
+                {
+                  "time": "morning",
+                  "days": [0]
+                }
+              ],
+              "strength": "70 mg",
+              "how": "First, on its own, with plain water. Then the levothyroxine"
+            }
+          },
+          {
+            "id": "sunday-second",
+            "button": "Sundays, after the levothyroxine",
+            "effect": {
+              "places": [
+                {
+                  "time": "morning",
+                  "days": [0]
+                }
+              ],
+              "strength": "70 mg",
+              "how": "After the levothyroxine, with plain water"
+            }
+          },
+          {
+            "id": "monday-first",
+            "button": "Mondays, before the levothyroxine",
+            "effect": {
+              "places": [
+                {
+                  "time": "morning",
+                  "days": [1]
+                }
+              ],
+              "strength": "70 mg",
+              "how": "First, on its own, with plain water. Then the levothyroxine"
+            }
+          },
+          {
+            "id": "monday-second",
+            "button": "Mondays, after the levothyroxine",
+            "effect": {
+              "places": [
+                {
+                  "time": "morning",
+                  "days": [1]
+                }
+              ],
+              "strength": "70 mg",
+              "how": "After the levothyroxine, with plain water"
+            }
+          }
+        ],
+        "differ": "The discharge sheet says Mondays. The label says Sunday."
+      },
+      {
+        "id": "famotidine",
+        "medicine": "famotidine",
+        "title": "Still taking it?",
+        "brief": "Still taking it?",
+        "ask": "doctor",
+        "opens": [
+          {
+            "time": "bedtime"
+          }
+        ],
+        "papers": [
+          {
+            "paper": "discharge",
+            "absent": true
+          },
+          {
+            "paper": "doctor",
+            "line": "famotidine",
+            "mark": "08/12/2026"
+          },
+          {
+            "paper": "box",
+            "line": "b-famotidine",
+            "mark": "08/12/26"
+          }
+        ],
+        "script": "Famotidine 20 mg at bedtime is on your list and there’s a box here from August, but the hospital’s discharge sheet doesn’t mention it. His creatinine was 1.5 when he left. Should he be taking it?",
+        "says": [
+          {
+            "id": "finished",
+            "button": "He finished it in October",
+            "effect": {
+              "places": []
+            },
+            "letter": "Leon finished famotidine in October. Please take it off his list."
+          }
+        ],
+        "hears": [
+          {
+            "id": "none",
+            "button": "No, he’s done with it",
+            "effect": {
+              "places": []
+            }
+          },
+          {
+            "id": "yes",
+            "button": "Yes, 20 mg at bedtime",
+            "effect": {
+              "places": [
+                {
+                  "time": "bedtime"
+                }
+              ],
+              "strength": "20 mg"
+            }
+          }
+        ],
+        "differ": "It’s on your list, but not on the discharge sheet.",
+        "tonight": {
+          "script": "Famotidine 20 mg at bedtime is on his doctor’s list, but not on your discharge sheet. Should he have one tonight?",
+          "hears": [
+            {
+              "id": "yes",
+              "button": "One 20 mg tonight"
+            },
+            {
+              "id": "none",
+              "button": "Leave it out tonight"
+            }
+          ]
+        }
+      },
+      {
+        "id": "atorvastatin",
+        "medicine": "atorvastatin",
+        "title": "Two boxes of one medicine",
+        "brief": "Two boxes",
+        "ask": "penrose",
+        "opens": [
+          {
+            "time": "bedtime"
+          }
+        ],
+        "papers": [
+          {
+            "paper": "discharge",
+            "line": "atorvastatin",
+            "mark": "Atorvastatin 40 mg"
+          },
+          {
+            "paper": "doctor",
+            "line": "atorvastatin",
+            "mark": "Lipitor 40 mg"
+          },
+          {
+            "paper": "box",
+            "line": "b-atorvastatin",
+            "mark": "GENERIC FOR: LIPITOR"
+          },
+          {
+            "paper": "box",
+            "line": "b-lipitor",
+            "mark": "08/05/26"
+          }
+        ],
+        "script": "There are two boxes in the cupboard: atorvastatin 40 mg from you, which your label says is generic for Lipitor, and an older Lipitor 40 mg from Marlow & Finch, past its date. The hospital’s sheet has one line, atorvastatin 40 mg at bedtime. Is one tablet from your box all he should have?",
+        "says": [
+          {
+            "id": "one",
+            "button": "One a night, from the atorvastatin box",
+            "effect": {
+              "places": [
+                {
+                  "time": "bedtime"
+                }
+              ],
+              "strength": "40 mg"
+            },
+            "letter": "Leon’s Lipitor is now atorvastatin 40 mg, one at bedtime. It’s one medicine, not two."
+          },
+          {
+            "id": "both",
+            "button": "He’s been having one from each",
+            "effect": {},
+            "left": "Then it’s one for Tom to know about. The sheet now says so.",
+            "script": "Until now he’s been taking one from each of two boxes: atorvastatin 40 mg from you, which your label says is generic for Lipitor, and an older Lipitor 40 mg from Marlow & Finch, past its date. The hospital’s sheet has one line, atorvastatin 40 mg at bedtime. What should he take from tomorrow night?"
+          }
+        ],
+        "hears": [
+          {
+            "id": "one",
+            "button": "One a night, from the atorvastatin box",
+            "effect": {
+              "places": [
+                {
+                  "time": "bedtime"
+                }
+              ],
+              "strength": "40 mg"
+            }
+          },
+          {
+            "id": "none",
+            "button": "Leave it out for now",
+            "effect": {
+              "places": []
+            }
+          }
+        ],
+        "differ": "The discharge sheet says atorvastatin 40 mg. Your list says Lipitor 40 mg. There was a box of each.",
+        "tonight": {
+          "script": "Your sheet says atorvastatin 40 mg at bedtime. We have a box of atorvastatin 40 mg and an older one of Lipitor 40 mg. What should he have tonight?",
+          "hears": [
+            {
+              "id": "one",
+              "button": "One 40 mg atorvastatin tonight"
+            },
+            {
+              "id": "none",
+              "button": "Leave it out tonight"
+            }
+          ]
+        }
+      },
+      {
+        "id": "aspirin",
+        "medicine": "aspirin",
+        "title": "Still taking it?",
+        "brief": "Still taking it?",
+        "ask": "penrose",
+        "opens": [],
+        "papers": [
+          {
+            "paper": "doctor",
+            "line": "aspirin",
+            "mark": "06/2021"
+          },
+          {
+            "paper": "discharge",
+            "line": "apixaban",
+            "mark": "Blood thinner"
+          }
+        ],
+        "script": "Aspirin 81 mg is still on Dr. Lindqvist’s list, last filled in June 2021. It isn’t on the discharge sheet, which has a new blood thinner, apixaban. Should he be taking aspirin?",
+        "differ": "It’s on your list, last filled in June 2021, but not on the discharge sheet, which has a new blood thinner.",
+        "says": [
+          {
+            "id": "no",
+            "button": "He doesn’t take it",
+            "effect": {
+              "places": []
+            },
+            "letter": "Leon no longer takes aspirin. Please take it off his list."
+          },
+          {
+            "id": "yes",
+            "button": "He still takes one",
+            "effect": {},
+            "left": "Then it’s one for Tom to know about.",
+            "script": "He still takes aspirin 81 mg, bought without a prescription. It’s on Dr. Lindqvist’s list but not on the discharge sheet, which has a new blood thinner, apixaban. Should he go on with the aspirin?"
+          }
+        ],
+        "hears": [
+          {
+            "id": "no",
+            "button": "No aspirin",
+            "effect": {
+              "places": []
+            }
+          },
+          {
+            "id": "yes",
+            "button": "Carry on, 81 mg once a day",
+            "effect": {
+              "settles": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "apixaban",
+        "medicine": "apixaban",
+        "title": "5 mg or 2.5 mg?",
+        "brief": "5 or 2.5 mg?",
+        "ask": "penrose",
+        "opens": [
+          {
+            "time": "morning"
+          },
+          {
+            "time": "evening"
+          }
+        ],
+        "papers": [
+          {
+            "paper": "discharge",
+            "line": "apixaban",
+            "mark": "5 mg"
+          },
+          {
+            "paper": "doctor",
+            "absent": true
+          },
+          {
+            "paper": "box",
+            "line": "b-apixaban",
+            "mark": "2.5 MG"
+          }
+        ],
+        "script": "The hospital’s discharge sheet says apixaban 5 mg twice a day. The box you filled on Tuesday says 2.5 mg twice a day. Which is right?",
+        "says": [],
+        "hears": [
+          {
+            "id": "2.5",
+            "button": "2.5 mg, morning and evening",
+            "effect": {
+              "places": [
+                {
+                  "time": "morning"
+                },
+                {
+                  "time": "evening"
+                }
+              ],
+              "strength": "2.5 mg"
+            }
+          },
+          {
+            "id": "5",
+            "button": "5 mg, morning and evening",
+            "effect": {
+              "places": [
+                {
+                  "time": "morning"
+                },
+                {
+                  "time": "evening"
+                }
+              ],
+              "strength": "5 mg"
+            }
+          }
+        ],
+        "differ": "The discharge sheet says 5 mg twice a day. The box says 2.5 mg twice a day."
+      }
+    ],
+    "tonight": {
+      "times": ["bedtime"],
+      "ask": "ward"
+    }
+  }
+}

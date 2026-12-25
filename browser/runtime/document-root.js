@@ -103,12 +103,9 @@ import { PageKeys } from "./panel/page-keys/page.js";
 import { capturedKeys } from "./panel/page-keys/controller.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
 import { BlockControls } from "./records/block-controls.js";
-import {
-  GoToHints,
-  GoToJumps,
-  GoToKeys,
-  goToWords,
-} from "./panel/page-keys/go-to-sequence.js";
+import { GoToJumps } from "./panel/page-keys/go-to-jumps.js";
+import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
+import { goToWords } from "./panel/page-keys/go-to-state.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
 import { readAtom } from "./base/state-atom.js";
 import { contents } from "./lib/effect-helpers.js";
@@ -340,7 +337,7 @@ export const ChromeRoot = Html.component({
         LiveRegion(h, {}),
         // A live page's status, which paints the tab (panel/page-status.js), and the
         // page's jumps to its top and bottom, ahead of Go-to's chips, which name them
-        // (panel/page-keys/go-to-sequence.js). An export has neither.
+        // (panel/page-keys/go-to-jumps.js). An export has neither.
         offlineInteractive ? null : PageStatus(h, {}),
         offlineInteractive ? null : GoToJumps(h, {}),
         // Capture area's way in and the capture standing

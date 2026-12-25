@@ -97,6 +97,38 @@ test("words a finger selects are offered before it lifts", async ({ page, serve 
   );
 });
 
+// Playwright's WebKit holds no finger. Safari's long press selects a word unless its used
+// `user-select` is `none`, and WebKit leaves such words out of a selection's text.
+test("a page's button gives its words to a selection and still takes a tap", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Flats",
+      `<h1 id="t">Flats</h1><p><button id="flat">Hampshire St, two rooms</button></p>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const flat = page.locator("#flat");
+  await flat.evaluate((button) => {
+    button.addEventListener("click", () => button.toggleAttribute("data-pressed"));
+  });
+  await flat.tap();
+  await expect(flat).toHaveAttribute("data-pressed", "");
+  const words = await flat.evaluate((button) => {
+    getSelection()!.setBaseAndExtent(button.firstChild!, 0, button.firstChild!, 9);
+    return String(getSelection());
+  });
+  expect(words).toBe("Hampshire");
+  await expect(selectionField(page)).toHaveAttribute(
+    "placeholder",
+    "Comment on “Hampshire”",
+  );
+  await flat.tap({ position: { x: 40, y: 10 } });
+  await expect(flat).not.toHaveAttribute("data-pressed");
+});
+
 test("words a finger selects are offered over a standing error", async ({
   page,
   serve,

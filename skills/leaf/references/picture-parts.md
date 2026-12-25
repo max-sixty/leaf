@@ -74,7 +74,15 @@ Then, in the page:
 
 Leaf calls `at` as the user aims a comment, with the board itself when it has focus. It
 calls `find` for each comment it shows and each part the keys rest on, and `focus` to put
-the keys on a comment's part. `at` and `find` may return null:
+the keys on a comment's part. Listen for the pointer on the window in the capture
+phase, the `true` here. Leaf keeps a press in Select mode from every other listener, and
+after a tap `at` would then name no cell, or the last one.
+
+`at` and `find` may return null. Where `find` does, as for a part drawn only on another
+day, the comment's mark stands at the picture's top under the name that `label(id)`
+gives, until `reveal(id)` draws the part as the user opens the comment.
+
+A part's record holds:
 
 - **`id`** is all you are told, so have it say which part, without spaces: `cell:12-40`,
   or a place such as `at:-0.7436,0.1318` where the user can zoom. Leaf ignores one whose

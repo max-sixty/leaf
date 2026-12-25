@@ -14,7 +14,7 @@
  * Once nothing that takes typing holds focus the keyboard goes, and the window grows back
  * a moment later. What Leaf places in that moment, such as the thread a sent comment
  * opens, stands where it will without the keyboard. Pinch zoom shrinks the visible
- * viewport too, so while the user has zoomed, what was stated before it holds. */
+ * viewport too, which moves nothing: what stands on the keyboard is zoomed with the page. */
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
 import { registered } from "../lib/effect-helpers.js";
@@ -29,7 +29,7 @@ import { clickOwed } from "./press.js";
 import {
   fixedInWindow,
   layoutWindow,
-  setAboveKeyboard,
+  setKeyboardGoing,
   stuckBox,
   visualViewport,
 } from "./geometry.js";
@@ -46,9 +46,8 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     let frame = 0;
-    // The height above the keyboard, and how far down the window that reaches.
-    let height = Infinity;
-    let foot = Infinity;
+    // How far Safari has panned the window up, less what pinch zoom pans.
+    let panned = 0;
     let up = false;
     let stands = false;
     const stated = new Map                       ();
@@ -67,19 +66,17 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
     // `scroll` on the visible viewport can take this loop's place.
     const follow = () => {
       const { right, bottom } = layoutWindow();
-      if (visualViewport.width > right - 1) {
-        height = windowHeight();
-        foot = height + visualViewport.offsetTop;
-        up = height < bottom;
-      }
+      const height = windowHeight();
+      up = height < bottom;
+      if (visualViewport.width > right - 1) panned = visualViewport.offsetTop;
       // A tap on a control moves focus to it before its click, which has to find it where
       // it was. A press as the keyboard goes brings nothing back.
       stands =
         up && (registry.get(typingAtom) || (stands && registry.get(clickOwedAtom)));
       cancelAnimation(frame);
       if (stands) frame = nextAnimation(follow);
-      setAboveKeyboard(stands ? height : Infinity, up && !stands);
-      state("--lf-keyboard", stands ? Math.round(foot) : null);
+      setKeyboardGoing(up && !stands);
+      state("--lf-keyboard", stands ? Math.round(height + panned) : null);
       state("--lf-keyboard-height", stands ? Math.round(height) : null);
     };
     yield* registered(() => {

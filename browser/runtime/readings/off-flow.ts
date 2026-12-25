@@ -214,7 +214,8 @@ function caretIn(box: Element) {
  *  on-screen keyboard makes it do (lib/scroll-range.js, `windowHeight`), leaving it outside
  *  the window or covered by the floating panel, or when a phone is turned. A box in the
  *  page's flow can reach past the keyboard, as a file or a draft does, so there it is the
- *  caret that is revealed, or the box where the browser keeps its caret to itself. */
+ *  caret that is revealed, or the box where the browser keeps its caret to itself: the
+ *  browser reveals the one a tap focused, but not one a script did. */
 export const revealOnShrink = Layer.effectDiscard(
   Effect.gen(function* () {
     const atoms = yield* AtomRegistry.AtomRegistry;
@@ -261,8 +262,7 @@ export const revealOnShrink = Layer.effectDiscard(
           // A box beside its words stands where it stood before the shrink until a later
           // frame places it again, so a text box, or a caret, outside the window the
           // shrink started from is one the shrink didn't cover.
-          const stood = offFlow(active) ? active : caretIn(active);
-          if (!stood) return;
+          const stood = (!offFlow(active) && caretIn(active)) || active;
           const { top, bottom } = stood.getBoundingClientRect();
           if (bottom > 0 && top < height) reveal(active);
         },

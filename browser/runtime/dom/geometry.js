@@ -68,17 +68,15 @@ const nativeViewport = window.visualViewport;
 if (!nativeViewport) throw new Error("Leaf requires an active visual viewport");
 export const visualViewport = nativeViewport;
 
-// The height above an on-screen keyboard, infinite with none up, and whether the keyboard
-// is on its way out (dom/on-screen-keyboard.ts).
-const keyboard = { above: Infinity, going: false };
-export const setAboveKeyboard = (height        , going         ) => {
-  keyboard.above = height;
+// Whether an on-screen keyboard is on its way out (dom/on-screen-keyboard.ts).
+const keyboard = { going: false };
+export const setKeyboardGoing = (going         ) => {
   keyboard.going = going;
 };
-// Of a window `height` tall, what the keyboard leaves: all of it once the keyboard is
-// going, since what is placed then stands there without it.
+// Of a window that shows `height`, what the keyboard leaves: all of it once the keyboard
+// is going, since what is placed then stands there without it.
 const aboveKeyboard = (height        ) =>
-  keyboard.going ? layoutWindow().bottom : Math.min(height, keyboard.above);
+  keyboard.going ? layoutWindow().bottom : height;
 
 /* Shared readings of the boxes the page actually shows.
 

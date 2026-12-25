@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { covered, declareCover, setAboveKeyboard, shownWindow } =
+const { covered, declareCover, setKeyboardGoing, shownWindow } =
   await import("/runtime/dom/geometry.js");
 
 test("a layout reading takes a cover's side from the layout viewport", (t) => {
@@ -68,7 +68,7 @@ test("a keyboard on its way out takes no room, however the window is panned", (t
   const { clientHeight } = document.documentElement;
   const restore = Object.getOwnPropertyDescriptors(visualViewport);
   t.after(() => {
-    setAboveKeyboard(Infinity, false);
+    setKeyboardGoing(false);
     for (const name of ["pageTop", "height"])
       Object.defineProperty(visualViewport, name, restore[name]);
   });
@@ -83,9 +83,8 @@ test("a keyboard on its way out takes no room, however the window is panned", (t
     const { top, bottom } = shownWindow({ viewport });
     return [top, bottom];
   };
-  setAboveKeyboard(shown.height, false);
   assert.deepEqual(span("visual"), [120, clientHeight - 180]);
-  setAboveKeyboard(Infinity, true);
+  setKeyboardGoing(true);
   for (const viewport of ["visual", "layout"])
     assert.deepEqual(span(viewport), [0, clientHeight]);
 });

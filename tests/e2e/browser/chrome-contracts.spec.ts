@@ -2064,36 +2064,6 @@ test(
   },
 );
 
-test(
-  "turning a phone leaves a page's own text box in view",
-  { tag: "@webkit" },
-  async ({ browser, serve }) => {
-    const words = `<p>${"The roof was felted in 2009 and patched twice since. ".repeat(3)}</p>`;
-    const served = await serve(
-      leafPage(
-        "Roof",
-        `<h1>Roof</h1>${words.repeat(12)}<textarea id="own" rows="2"></textarea>${words.repeat(12)}`,
-      ),
-    );
-    const page = await openIphoneWithKeyboard(browser, served.url);
-    const field = page.locator("#own");
-    await field.evaluate((node) =>
-      scrollBy(0, node.getBoundingClientRect().top - 250),
-    );
-    await rendered(page);
-    await field.tap();
-    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
-    await page.setViewportSize({ width: 874, height: 402 });
-    await page.evaluate(() => (window as ChromeTestWindow).__cover!(284));
-    await expect
-      .poll(async () => {
-        const { y, height } = (await field.boundingBox())!;
-        return y >= 0 && y + height <= 118;
-      })
-      .toBe(true);
-  },
-);
-
 for (const keyboard of ["shortens the window", "stands over the page"] as const) {
   test(
     `shrinking a phone viewport reveals a covered anchored comment box (${keyboard})`,
@@ -2240,6 +2210,10 @@ test(
     await page.evaluate(() => (window as ChromeTestWindow).__pinch!(1.7));
     await rendered(page);
     await standsOn(384);
+    await cover(385);
+    await standsOn(329);
+    await cover(330);
+    await standsOn(384);
     await page.evaluate(() => (window as ChromeTestWindow).__pinch!(1));
     await page.setViewportSize({ width: 874, height: 402 });
     await cover(230);
@@ -2297,6 +2271,38 @@ test(
 );
 
 test(
+  "a page's own text box a script focused stands above the keyboard",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const words = `<p>${"The roof was felted in 2009 and patched twice since. ".repeat(3)}</p>`;
+    const served = await serve(
+      leafPage(
+        "Roof",
+        `<h1>Roof</h1>${words.repeat(12)}<textarea id="own" rows="2"></textarea>${words.repeat(12)}`,
+      ),
+    );
+    const page = await openIphoneWithKeyboard(browser, served.url);
+    const field = page.locator("#own");
+    const inSight = (foot: number) =>
+      expect
+        .poll(async () => {
+          const { y, height } = (await field.boundingBox())!;
+          return y >= 0 && y + height <= foot;
+        })
+        .toBe(true);
+    await field.evaluate((node) => {
+      scrollBy(0, node.getBoundingClientRect().top - 500);
+      (node as HTMLElement).focus({ preventScroll: true });
+    });
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+    await inSight(384);
+    await page.setViewportSize({ width: 874, height: 402 });
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(284));
+    await inSight(118);
+  },
+);
+
+test(
   "a phone on its side shows the words being typed in a thread",
   { tag: "@webkit" },
   async ({ browser, serve }) => {
@@ -2347,7 +2353,12 @@ test(
     await expect(rewrite).toBeFocused();
     await turnOver();
     await expect.poll(() => inSight(rewrite)).toBe(true);
-    await expect(message.locator(".lf-msg-edit-save")).toBeInViewport({ ratio: 1 });
+    await writeField(rewrite, "It ran once.");
+    const save = message.locator(".lf-msg-edit-save");
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await sending(page, "the edit", () => save.tap());
+    await expect(rewrite).toHaveCount(0);
+    await expect(message).toContainText("It ran once.");
   },
 );
 

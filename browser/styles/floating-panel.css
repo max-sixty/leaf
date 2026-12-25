@@ -198,17 +198,6 @@
   .lf-fp-inner > :not(.lf-fp-opened) {
     flex-shrink: 0;
   }
-  /* On a phone held sideways the keyboard leaves about 120px, which a message being
-     edited needs for its words and Save. */
-  @media (height <= 30rem) and (pointer: coarse) {
-    .lf-floating-panel:has(.lf-msg-editor:focus-within) {
-      --lf-fp-gap: 4px;
-      .lf-fp-head,
-      .lf-fp-row {
-        display: none;
-      }
-    }
-  }
   /* The panel's presses wear their roles' faces (controls.css), as every surface's
      do, and the panel sets only their density: a word stands a press tall
      (`--lf-line`, below, where words stand) and a symbol in a view the same
@@ -2589,6 +2578,21 @@
       justify-self: auto;
       margin: 0;
       max-height: calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap));
+    }
+  }
+  /* On a phone held sideways the keyboard leaves about 120px, which a message being
+     edited needs for its words and Save. */
+  @media (height <= 30rem) {
+    @container style(--lf-keyboard) {
+      .lf-floating-panel:has(.lf-msg:is(:focus-within, :active) .lf-msg-editor) {
+        --lf-fp-gap: 4px;
+        --lf-fp-edit-alone: 1;
+      }
+    }
+    @container style(--lf-fp-edit-alone: 1) {
+      .lf-floating-panel[data-lf-open] :is(.lf-fp-head, .lf-fp-row) {
+        display: none;
+      }
     }
   }
   @media (forced-colors: active) {

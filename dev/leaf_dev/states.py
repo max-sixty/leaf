@@ -3829,13 +3829,6 @@ def playground_option_tip(page: Page) -> None:
     rest_past_dwell(page)
 
 
-def playground_instruction(page: Page) -> None:
-    """The playground's instruction opened under its preview."""
-    page.get_by_text("Instruction to agent", exact=True).click()
-    expect(page.locator("lf-playground-output")).to_be_visible()
-    page.mouse.move(0, 0)
-
-
 def playground_sent(page: Page) -> None:
     """A playground's form sent, its button and instruction in the look of a choice.
 
@@ -4803,7 +4796,6 @@ STATES = (
         region="#rotation-contents",
     ),
     State("playground-controls", "notification-playground", playground_controls),
-    State("playground-instruction", "notification-playground", playground_instruction),
     State("playground-explanation", "notification-playground", playground_explanation),
     State("playground-option-tip", "playground", playground_option_tip),
     State("playground-inline-end", "motion-playground", page_end),

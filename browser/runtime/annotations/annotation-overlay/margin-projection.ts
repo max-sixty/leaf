@@ -818,8 +818,10 @@ export function createMarginProjection({
   // A generated reading control has one exact meaning even when its target holds other
   // readings behind More: its marker's primary reading, or its option's own, in its
   // entry as the inventory holds it now, which the row registers again only once the
-  // rail draws it. Contributed action controls stand for no reading.
-  function marginEntryReading(control: Element | null) {
+  // rail draws it. Contributed action controls stand for no reading, and neither does the
+  // group of options, which holds the user while the reactions stand (margin-rail.js).
+  function marginEntryReading(node: Element | null) {
+    const control = closestAcross(node, ".lf-margin-entry");
     const row = rowOf(control);
     if (!row || !control) return null;
     const { key } = contributionEntryRecord(control);
@@ -1439,7 +1441,7 @@ export function createMarginProjection({
   // The thread the margin control holding `node` opens, its option's or the one its
   // marker's press opens, or null: none for an action beside it.
   const marginThread = (node: Element | null) => {
-    const reading = marginEntryReading(closestAcross(node, ".lf-margin-entry"));
+    const reading = marginEntryReading(node);
     return reading?.kind === "comment" ? threadIdOf(reading) : null;
   };
   // Only a widget's own placement takes the thread's page position. The same card DOM

@@ -521,6 +521,25 @@ test("delayed work gives way to any input since its gesture", () => {
   assert.equal(typed(), false);
 });
 
+// Firefox closes a menu's popover, handing focus back to its opener, before the work its
+// item's press started has run, so the hand-back must not supersede that work.
+test("delayed work outlasts a closing layer's hand-back from where it began", () => {
+  const { box, first, other } = scene();
+  const menu = document.createElement("dialog");
+  const item = document.createElement("button");
+  menu.append(item);
+  box.append(menu);
+  menu.show();
+  focusDestination(item, "move");
+  const opened = retainUserIntent();
+  menu.close();
+  first.focus();
+  assert.equal(focused(readAtom), first);
+  assert.equal(opened(), true, "the hand-back leaves the press's work standing");
+  other.focus();
+  assert.equal(opened(), false, "focus moving on from there supersedes it");
+});
+
 // A completion hands the user on only while its gesture stands, and the gesture goes on
 // from where the handoff left them: a later check asks about that place, and an input
 // since the gesture runs no move.

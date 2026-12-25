@@ -1,15 +1,16 @@
 /* Compiled from user-intent.ts by build/typescript.mjs; edit that file. */ /* A delayed completion may move the user only while the gesture that started it
    remains their latest intent. Runtime-owned repaint and focus changes do not supersede
    that intent, including a repaint dropping focus on a container of the surface that
-   began the work; a later user input, leaving the window, or focus moving anywhere else
-   does.
+   began the work, or a layer that held it handing focus back as it closes, as a menu's
+   popover does when the press on its item closes it; a later user input, leaving the
+   window, or focus moving anywhere else does.
 
    Intent is captured at the gesture and handed to what the work later does: `reveal`
    takes it as a required argument, so no delayed caller can take a fresh one after its
    wait. Which inputs supersede it is the root's input count (user-inputs.js,
    `inputCount`), the one reading of the user's inputs. */
 import { carriedFrom } from "./focus-holds.js";
-import { focused } from "./focus.js";
+import { focused, lastPlace } from "./focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { inputCount } from "./user-inputs.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
@@ -28,8 +29,12 @@ const displaced = (source                  , at                ) => {
   if (!(source instanceof Node) || !at) return false;
   const via = passed.get(at);
   const carry = carriedFrom(at);
+  const place = lastPlace();
   return (
     renderedUnder(source, at) ||
+    (place.cause === "return" &&
+      place.node === at &&
+      renderedUnder(place.from, source)) ||
     (via?.intent === inputCount() && renderedUnder(source, via.container)) ||
     (carry?.inputs === inputCount() &&
       (carry.from === source || renderedUnder(carry.from, source)))

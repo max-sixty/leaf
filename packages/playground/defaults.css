@@ -124,11 +124,9 @@ lf-playground[controls] {
   & > form > fieldset:has(> button[command="--set"]) {
     --lf-playground-part: "Presets" / "";
 
-    /* Over the heading of the form's own settings, which takes no width in the gutter and
-     * would fit at the end of a row that was only just full. */
+    /* Over the heading of the form's own settings. */
     &:first-child {
       order: -1;
-      flex-basis: calc(100% + 1px);
     }
   }
   &
@@ -372,6 +370,11 @@ lf-playground[controls="rail"] {
       align-self: start;
       inline-size: var(--lf-playground-gutter);
       margin: 0 -14px 0 calc(-1 * var(--lf-playground-gutter));
+    }
+    /* The settings' heading takes no width here, and would fit at the end of a row that was
+     * only just full. */
+    & > fieldset:has(> button[command="--set"]):first-child {
+      flex-basis: calc(100% + 1px);
     }
     /* Beside the one row of buttons rather than at its top. */
     & > fieldset:has(> button[command="--set"])::before {

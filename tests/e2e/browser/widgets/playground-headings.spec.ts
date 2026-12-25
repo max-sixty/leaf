@@ -129,3 +129,24 @@ test("in a wide bar the settings stand beside their heading", async ({
     await hidden.evaluate((style) => (style as Element).remove());
   }
 });
+
+// In a workspace the column is as tall as the window, which the presets must not take up.
+test("a tall rail keeps its presets just over its choices", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage(
+      "Rail",
+      `<header><h1>Rail</h1></header><lf-playground id="pg" label="Which?" controls="rail">
+<form>${PRESETS}<fieldset id="settings">${SIZE}</fieldset>${FOOTER}</form><div>The preview.</div></lf-playground>`,
+      { layout: "workspace" },
+    ),
+  );
+  await openPage(page, served.url);
+  const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
+  const [form, presets, loud] = [
+    await box("#pg > form"),
+    await box("#presets"),
+    await box("#loud"),
+  ];
+  expect(form.height).toBeGreaterThan(400);
+  expect(presets.height).toBeLessThan(3 * loud.height);
+});

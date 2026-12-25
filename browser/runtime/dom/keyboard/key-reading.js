@@ -71,8 +71,8 @@ export const KeyRow = Schema.Struct({
   // In a scope that claims every key, it runs for any key no row of the scope binds,
   // other than a modifier alone or a key the focused control answers itself (keyboard.ts,
   // `KeyListener`). A printed key runs nothing else, and its press names the key, as Go-to
-  // says that no target answers the letter. Any other key keeps the browser's answer, as
-  // ⌘C copies, and its press names no binding.
+  // says that no target answers the letter. Enter runs nothing else either, and any other
+  // key keeps the browser's answer, as ⌘C copies; the press of neither names a binding.
   misses: Schema.optional(Schema.Boolean),
   // The words of its row among the page's controls, which the menu lists for a finger
   // that no key reaches (panel/page-keys/touch-controls.ts), and the part of the menu it

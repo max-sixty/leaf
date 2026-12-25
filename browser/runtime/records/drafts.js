@@ -1086,6 +1086,7 @@ export function threadDraft(
     : null;
 }
 export const isReply = (ctx        ) => threadDraft(ctx)?.part === "reply";
+export const isRewrite = (ctx        ) => threadDraft(ctx)?.part === "rewrite";
 
 // The generations this document has sent and not heard back on, by attempt, each with
 // its words and the draft it was sent from (draft-delivery.js, `standGesture`). The

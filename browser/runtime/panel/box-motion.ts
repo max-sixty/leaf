@@ -63,6 +63,7 @@ import { atLayoutPrecision } from "../lib/keeps.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { drawnNow } from "../records/thread/destination.js";
+import { inRewrite } from "../records/thread/message-edit.js";
 import { holdPlaceOf } from "../readings/user-place.js";
 
 // The height a view holds in its own layout pixels (`elementBorderFrame`). When CSS
@@ -92,9 +93,6 @@ const holding = (view: HTMLElement): number =>
       (child) => contentTop(child, view) + child.getBoundingClientRect().height,
     ),
   );
-
-const inRewrite = (node: Node | null): boolean =>
-  Boolean(node && closestAcross(node, ".lf-msg:has(> .lf-msg-body > .lf-msg-editor)"));
 
 // What the box reads of its nodes: whether CSS Anchor Positioning flipped an open anchored
 // panel below its seat, where the pointer is over the box, and whether the draft in the

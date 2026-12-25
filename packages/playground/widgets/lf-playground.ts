@@ -238,6 +238,11 @@ function holdsInstead({ options, input }: Field, value: Json) {
 }
 
 const enabled = (control: Element) => !control.matches(":disabled");
+/** Whether an option holds its value when selected: one that can be picked in its own
+ *  right, or an empty one, as a disabled “Choose…” is. Chromium matches `:disabled` on
+ *  every option of a disabled select, whose value stands all the same. */
+const offered = (option: HTMLOptionElement) =>
+  !option.value || (!option.disabled && !option.closest("optgroup")?.disabled);
 
 /** What a field's controls hold, typed, as the browser would send them: a disabled one
  *  holds nothing unless all are. */
@@ -245,7 +250,7 @@ function read(kind: Field["kind"], all: readonly FieldControl[]): Json {
   const controls = all.some(enabled) ? all.filter(enabled) : all;
   const picked = () =>
     optionsOf(controls)
-      .filter((option) => option.selected && enabled(option))
+      .filter((option) => option.selected && offered(option))
       .map((option) => option.value);
   switch (kind) {
     case "radios":
@@ -265,7 +270,7 @@ function read(kind: Field["kind"], all: readonly FieldControl[]): Json {
     case "multiple":
       return Object.freeze(picked());
     case "select":
-      return picked()[0] ?? "";
+      return picked()[0] ?? null;
     case "texts":
       return Object.freeze(controls.map((control) => control.value));
     default:
@@ -331,6 +336,7 @@ function holds(field: Field, value: unknown) {
   const listed = () => field.options.some((option) => option === value);
   switch (field.kind) {
     case "radios":
+    case "select":
       return value === null || listed();
     case "checkbox":
       return typeof value === "boolean";
@@ -349,8 +355,6 @@ function holds(field: Field, value: unknown) {
         Array.isArray(value) &&
         value.every((item) => typeof item === "string" && field.options.includes(item))
       );
-    case "select":
-      return typeof value === "string" && listed();
     case "texts":
       return Array.isArray(value) && value.every((item) => typeof item === "string");
     default:
@@ -362,7 +366,8 @@ function holds(field: Field, value: unknown) {
 }
 
 /** What a field holds of a value: all it can, the picks a list still has, or else what it
- *  starts on. */
+ *  starts on. Every value `read` gives must hold here: a field put back on a start it
+ *  can't read as would have the form and the model go round without end. */
 function fitted(field: Field, value: unknown): Json {
   if (holds(field, value)) return value as Json;
   const { kind, options, initial } = field;
@@ -391,6 +396,14 @@ function write(field: Field, controls: readonly FieldControl[], value: Json) {
         const selected = picked.includes(option.value);
         if (option.selected !== selected) option.selected = selected;
       }
+      return;
+    }
+    case "select": {
+      const [select] = controls;
+      if (select instanceof HTMLSelectElement)
+        select.selectedIndex = optionsOf(controls).findIndex(
+          (option) => option.value === value,
+        );
       return;
     }
     case "texts":

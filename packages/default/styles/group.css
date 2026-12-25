@@ -8,6 +8,13 @@ lf-group {
 lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
   anchor-name: --lf-group-head;
 }
+/* Where every block fills its region, as in a workspace, the heading does too, so the
+ * button stands in the group's own corner rather than at the end of a line of prose. */
+@container not style(--lf-allocates-space: 1) {
+  lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
+    max-inline-size: none;
+  }
+}
 .lf-group-controls {
   position: absolute;
   position-anchor: --lf-group-head;

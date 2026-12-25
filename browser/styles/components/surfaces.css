@@ -1267,9 +1267,8 @@ summary {
     opacity var(--lf-motion-disclosure) linear,
     visibility var(--lf-motion-disclosure);
 }
-/* Under a finger or with no hover, each reply's Copy link and Edit/React stay shown in
-   the inline-end control column (controls.css), so the jumps centre over the messages'
-   words, as New reply does above, and leave that column clear. */
+/* Under a finger, each message's Copy link stays shown in that column (controls.css), so
+   the jumps stand in the middle, as New reply does. */
 @media (pointer: coarse), (hover: none) {
   .lf-thread-jump[data-lf-jump] {
     margin-inline-end: auto;

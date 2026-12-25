@@ -457,44 +457,60 @@ test("change pips and mode transitions behave cleanly with threads and Draw mode
   await expect(insBlocks(page)).toHaveCount(0);
 });
 
-test("a comparison's bar fits a phone", async ({ page, serve }) => {
-  const lines = (way: string) =>
-    Array.from(
-      { length: 8 },
-      (_, n) => `<p id="p${n}">Part ${n} reads ${way} way.</p><p>Part ${n} stays.</p>`,
-    ).join("");
-  const served = await serve(leafPage("Plan", `<h1>Plan</h1>${lines("one")}`));
-  await openPage(page, served.baseUrl);
-  await served.publish(
-    2,
-    leafPage("Plan", `<h1>Plan</h1>${lines("another")}`),
-    "rewrote each part",
-  );
-  await waitForRevision(page, 2);
-  await compareWith(page, 1);
-  await expect(insBlocks(page)).toHaveCount(8);
-  for (const width of [360, 402, 440]) {
-    await resized(page, width, 800);
-    const [marks, next, exit] = await Promise.all(
-      [".lf-stops", ".lf-compose-press", ".lf-fp-exit"].map(
-        async (part) =>
-          (await page.locator(`.lf-floating-panel ${part}`).boundingBox())!,
-      ),
+for (const count of [8, 20])
+  test(`a phone's bar fits a comparison of ${count} changes`, async ({
+    page,
+    serve,
+  }) => {
+    const lines = (way: string) =>
+      Array.from(
+        { length: count },
+        (_, n) =>
+          `<p id="p${n}">Part ${n} reads ${way} way.</p><p>Part ${n} stays.</p>`,
+      ).join("");
+    const served = await serve(leafPage("Plan", `<h1>Plan</h1>${lines("one")}`));
+    commentOn(served, "p0", "Say why.");
+    await openPage(page, served.baseUrl);
+    await served.publish(
+      2,
+      leafPage("Plan", `<h1>Plan</h1>${lines("another")}`),
+      "rewrote each part",
     );
-    const said = await page.evaluate(() => {
-      const words = document.querySelector(
-        ".lf-floating-panel .lf-compose-placeholder-words",
-      )!;
-      return words.getBoundingClientRect().width;
-    });
-    expect(marks!.x + marks!.width, `${width}`).toBeLessThan(next!.x);
-    expect(next!.x + next!.width, `${width}`).toBeLessThan(exit!.x);
-    expect(said, `${width}`).toBeGreaterThan(16);
-    await expect(page.locator(".lf-fp-mode")).toBeHidden();
-  }
-  await resized(page, 1200, 800);
-  await expect(page.locator(".lf-fp-mode")).toHaveText("Changes");
-});
+    await waitForRevision(page, 2);
+    await compareWith(page, 1);
+    await expect(insBlocks(page)).toHaveCount(count);
+    await page.keyboard.press("Shift+h");
+    await expect(page.locator(".lf-fp-field .lf-stops")).toHaveAttribute(
+      "aria-label",
+      `Change ${count} of ${count} since v1`,
+    );
+    for (const width of [360, 402, 440]) {
+      await resized(page, width, 800);
+      const [marks, next, exit] = await Promise.all(
+        [".lf-stops", ".lf-compose-press", ".lf-fp-exit"].map(
+          async (part) =>
+            (await page.locator(`.lf-floating-panel ${part}`).boundingBox())!,
+        ),
+      );
+      const said = await page.evaluate(() => {
+        const words = document.querySelector(
+          ".lf-floating-panel .lf-compose-placeholder-words",
+        )!;
+        return words.getBoundingClientRect().width;
+      });
+      expect(marks!.x + marks!.width, `${width}`).toBeLessThan(next!.x);
+      expect(next!.x + next!.width, `${width}`).toBeLessThan(exit!.x);
+      expect(said, `${width}`).toBeGreaterThan(16);
+      await expect(page.locator(".lf-fp-mode")).toBeHidden();
+    }
+    await page.keyboard.press("t");
+    await expect(page.locator(".lf-fp-field .lf-stops")).toHaveAttribute(
+      "aria-label",
+      "Thread 1 of 1",
+    );
+    await expect(page.locator(".lf-fp-mode")).toBeVisible();
+    await expect(page.locator(".lf-fp-mode")).toHaveText("Changes");
+  });
 
 test("open latest shows context keys on pinned versions and announces only unseen updates", async ({
   page,

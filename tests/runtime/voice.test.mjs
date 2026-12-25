@@ -89,6 +89,7 @@ test("an age in a run draws as Leaf's ticking age and stays out of its one line"
 
 test("a walk's pips draw a mark per stop, named by the walk's words", async (t) => {
   const pips = {
+    walk: "thread",
     stops: [
       { mark: "user", unread: true, working: false },
       { mark: "thread", unread: false, working: true },

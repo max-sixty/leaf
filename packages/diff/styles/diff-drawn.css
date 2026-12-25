@@ -134,6 +134,11 @@
   .lf-diff-head > .lf-diff-stat {
     flex: none;
   }
+  .lf-diff-head > .lf-diff-noted {
+    flex: none;
+    color: var(--lf-accent);
+    font: var(--lf-font-small);
+  }
   /* Reached by the keyboard, the row holds its whole path as it does on paper (below),
      where a resting pointer reads it in the row's title (lf-diff.js, `Connect`). The
      row stands taller only while it holds the keyboard. */

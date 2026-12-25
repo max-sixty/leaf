@@ -112,6 +112,7 @@ POINTER_CASES = {
 CASE_SCALES = {
     "picked": "y: {domain: [0, 10]}, ",
     "picked-share": "x: {percent: true, domain: [0, 100]}, ",
+    "same-values": 'color: {label: "Team"}, ',
 }
 MOVED = (
     'Plot.dot([{id: "p", x: 2, y: 2}, {id: "q", x: 5, y: 3}, {id: "r", x: 7, y: 6}],'

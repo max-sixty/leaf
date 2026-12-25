@@ -28,11 +28,14 @@ from leaf_dev import ROOT
 from leaf_dev.browser import Window, headless_shell, load, screenshot, tab
 from leaf_dev.commands.site import _build as site_build
 from leaf_dev.commands.site._demo import capture_demo
+from leaf_dev.corpus import whole_document
 from leaf_dev.example_data import catalog_sources
 from leaf_dev.leaf_assets import pinned_assets, publish, stage
 from leaf_dev.website import SITE, logged, ready_origin, serve_site, serving
 
 WINDOW = Window((1120, 700))
+# A page that draws the whole window lays itself out for a laptop's.
+WHOLE_WINDOW = Window((1440, 900))
 # docs/index.html and docs/examples.html reserve this 8:5 box before a preview loads.
 OUTPUT_SIZE = (896, 560)
 REQUIRED_FONTS = {"Charter": "Charter", "system-ui": ".SF NS"}
@@ -125,6 +128,10 @@ def refresh_previews() -> None:
             collect_page_exceptions(page, errors)
             for source in catalog_sources():
                 errors.clear()
+                width, height = (
+                    WHOLE_WINDOW if whole_document(source) else WINDOW
+                ).size
+                page.set_viewport_size({"width": width, "height": height})
                 load(page, f"{origin}/examples/{source.stem}/")
                 png = screenshot(page)
                 image = Image.open(io.BytesIO(png)).convert("RGB")

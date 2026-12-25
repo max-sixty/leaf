@@ -135,10 +135,12 @@ import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
 // The box a control stands at, where a rule names one, as a hidden stand-in stands where
 // what it stands for is (features/details-shelf.js). The first rule matching the node that
-// names a box decides.
-const standing: [string, (node: Element) => Element | null][] = [];
+// names a box decides. The undo takes the rule back.
+const standing = new Set<readonly [string, (node: Element) => Element | null]>();
 export function standsAt(selector: string, at: (node: Element) => Element | null) {
-  standing.push([selector, at]);
+  const rule = [selector, at] as const;
+  standing.add(rule);
+  return () => void standing.delete(rule);
 }
 const boxStoodAt = (node: Element) => {
   for (const [selector, at] of standing) {

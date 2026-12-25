@@ -653,16 +653,18 @@ export function datumPoint(reading: Reading, datum: string) {
   return reading.named.get(datum) ?? null;
 }
 
-/** A datum's token in words, each value after its axis or the author's name for it, for
- * a datum the chart no longer draws: "frontend, x 2026-05-11, y 26". */
+/** A datum's token in words, for a datum the chart no longer draws: its title where it
+ * has one, as its tooltip said it, and otherwise each value after its axis or the
+ * author's name for it: "frontend, x 2026-05-11, y 26". */
 export const datumWords = (datum: string) => {
-  const words = datum
+  const entries = datum
     .split(";")
     .slice(1)
-    .map((entry) => {
-      const [key = "", value = ""] = entry.split("=");
-      return `${readerName(unwritten(key))} ${unwritten(value)}`.trim();
-    });
+    .map((entry) => entry.split("=").map(unwritten) as [string, string?]);
+  const title = entries.find(([key]) => key === "title")?.[1];
+  const words = title
+    ? title.split("\n")
+    : entries.map(([key, value = ""]) => `${readerName(key)} ${value}`.trim());
   return [...new Set(words)].filter(Boolean).join(", ");
 };
 

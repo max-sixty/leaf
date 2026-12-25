@@ -305,10 +305,10 @@ export const selectedPanel = (node                            ) =>
 // `selectableAttributes("button", className, "row")`.
 //
 // Some page words also act as controls: a tab name, a chosen mark, or the title of a
-// settled decision. Chromium and Firefox begin a selection inside a button styled
-// `user-select: text`, but WebKit, so Safari and every iOS browser, begins none inside a
-// form control whatever its style (browser/browser-support.md, "Selecting words inside a
-// button in WebKit"), so those few controls deliberately remain spans, focusable, with
+// settled decision. A mouse begins a selection inside a button styled
+// `user-select: text` in Chromium and Firefox, but not in WebKit, whatever the style
+// (browser/browser-support.md, "Selecting words inside a button by mouse in WebKit"), so
+// those few controls deliberately remain spans, focusable, with
 // the role. One with a button's role takes a button's Enter and Space below
 // (`ROLE_BUTTON_OFFER`), with Leaf or without, and any other role's widget, such as a
 // tab's, supplies its own keys. Keeping this constructor separate makes selectable

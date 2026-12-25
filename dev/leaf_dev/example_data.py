@@ -12,7 +12,7 @@ from jsonschema import Draft202012Validator
 
 from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT
-from leaf_dev.leaf_assets import pinned_copy
+from leaf_dev.leaf_assets import assets_checkout, pinned_assets, pinned_copy
 
 # Captures are live authored inputs: an intermediate JSON save must fail through
 # the preview's refusal path, rather than a missing key stopping its watcher.
@@ -144,6 +144,18 @@ def data_file(source: Path) -> Path:
 
 def page_files(source: Path) -> Path:
     return source.with_suffix(".page")
+
+
+def page_file_trees(source: Path, assets: Path | None = None) -> list[Path]:
+    """The directories a source's page-owned files come from, in the order a builder
+    copies them: its `.page/` in the pinned assets, or in a build's draft `assets`,
+    which holds what the tree can't, such as a typeface, then the one beside it."""
+    companion = page_files(source)
+    checkout = assets_checkout(companion)
+    stored = checkout and (
+        (assets or pinned_assets(checkout)) / companion.relative_to(checkout)
+    )
+    return [tree for tree in (stored, companion) if tree is not None and tree.is_dir()]
 
 
 def bound_files(source: Path) -> Path:
@@ -281,7 +293,7 @@ def data_companion(source: Path) -> dict:
 def capture_file(source: Path, spec: dict) -> Path:
     """Where one `$captures` entry's bytes are. `file` names a tracked file beside the
     source; `asset` names one the same way whose bytes are pinned in leaf-assets
-    (`leaf_dev.leaf_assets`), for evidence too large for the tree, such as an imported
+    (`leaf_dev.leaf_assets`), for data too large for the tree, such as an imported
     Playwright trace."""
     if "asset" in spec:
         path = pinned_copy(source.parent / spec["asset"])

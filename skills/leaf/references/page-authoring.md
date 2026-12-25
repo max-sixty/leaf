@@ -90,11 +90,11 @@ beginning with `$` describe the layer as a whole.
 
 ## Style the page
 
-Write a complete HTML document with a `<title>`, a meta description for link
-previews, an explicit `<head>` and an explicit `<body>`. Keep the `<title>` to a few
-words, about 24 characters, so a browser tab shows it whole, and put the full headline
-or question in `<h1>`. Leaf supplies the viewport, runtime and selected themes. Close
-custom tags explicitly.
+Write a complete HTML document with a `<title>`, `<meta name="description" content="…">`
+for link previews, an explicit `<head>` and an explicit `<body>`. Keep the `<title>` to
+a few words, about 24 characters, so a browser tab shows it whole, and put the full
+headline or question in `<h1>`. Leaf supplies the viewport, runtime and selected themes.
+Close custom tags explicitly.
 
 Write CSS in `<style>`, or in `page/` linked from `<head>` as
 `<link rel="stylesheet" href="/page/styles.css">`. Linked `page/` stylesheets are
@@ -107,13 +107,14 @@ Where the page has no theme, choose the type, colours and spacing that suit this
 in the page's own CSS. Leaf adds none of its own there, so what you leave unstyled shows
 in the browser's black Times, and a picture shows at its own size however narrow its box.
 A theme gives ordinary HTML a look that page styles override. Leaf’s widgets, classes
-and panel keep their styling either way: an unlayered page rule for a bare control
-(`button`, `a`, `summary`) stops at those Leaf draws, in a widget as in its panel and
-thread cards. A heavier selector
-(`button:hover`, `.card button`) or an `!important` reaches them, so give your own
-controls a class and name it (`.card .action`), or name a widget’s id to restyle that
-widget (`#triage button`). A rule for your drawings, such as `svg` or `.story svg`,
-leaves Leaf’s icons in the page as they are. Set
+and panel keep their styling either way: an unlayered page rule for a bare control,
+disclosure or code block (`button`, `details`, `pre`) stops at Leaf’s panel and thread
+cards, and in a widget at the elements that wear a class of Leaf’s, as its buttons,
+disclosures and code blocks do. It still reaches a widget’s few plain links, labels and
+inline `code`. A heavier selector (`button:hover`, `.card button`) or an `!important`
+reaches them, so give your own controls a class and name it (`.card .action`), or name a
+widget’s id to restyle that widget (`#triage button`). A rule for your drawings, such as
+`svg` or `.story svg`, leaves Leaf’s icons in the page as they are. Set
 `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette
 through to Leaf’s controls. A page with light colours only opens white for someone who
 keeps their browser dark. To follow the browser, set `color-scheme: light dark` on

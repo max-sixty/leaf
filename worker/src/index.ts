@@ -506,17 +506,17 @@ export class VisitorSession extends DurableObject<Env> {
     if (!/\/api\/(news|reader|state)$/.test(new URL(request.url).pathname))
       await this.stay();
     // A connection lost while the container starts or restarts says nothing about
-    // the request, so a request Python answers the same way twice gets one more
+    // the request, so a request Leaf answers the same way twice gets one more
     // attempt, once the container answers its health route again or a new one has
-    // started, rather than showing the visitor a 500: a read, or a reader snapshot,
-    // which atomically replaces the page's `reader.json` (`leaf.serving.reader`).
-    // Any other write may already have reached Python, so its loss reaches the
-    // caller instead.
+    // started, rather than showing the visitor a 500: a read, a reader snapshot,
+    // which atomically replaces the page's `reader.json` (`server/records/reader.ts`),
+    // or a draft, which names its generation (`server/serving/drafts.ts`). Any other
+    // write may already have reached Leaf, so its loss reaches the caller instead.
     const replay =
       request.method === "GET" || request.method === "HEAD"
         ? request
         : request.method === "POST" &&
-            new URL(request.url).pathname.endsWith("/api/reader")
+            /\/api\/(draft|reader)$/.test(new URL(request.url).pathname)
           ? request.clone()
           : null;
     const first = await this.attempt(request);

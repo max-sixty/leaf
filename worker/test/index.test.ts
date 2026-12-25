@@ -2617,7 +2617,7 @@ describe("website page agent", () => {
     }
   });
 
-  it("resends a read or a reader snapshot once when the container connection drops, but no other write", async () => {
+  it("resends a read, a reader snapshot or a draft once when the container connection drops, but no other write", async () => {
     const { storage, close } = sqliteStorage();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
@@ -2669,33 +2669,42 @@ describe("website page agent", () => {
         retried: false,
       });
 
-      // A reader snapshot replaces `reader.json` atomically, so resending it on
-      // a lost connection is safe.
-      forwardedContainerFetch.mockClear();
-      forwardedContainerFetch
-        .mockRejectedValueOnce(new Error(lost))
-        .mockResolvedValueOnce(new Response(null, { status: 204 }));
-      const view = await session.fetch(
-        new Request("https://leaf.page/examples/triage-board/api/reader", {
+      // A reader snapshot replaces `reader.json` atomically, and a draft names its
+      // generation, so resending either on a lost connection is safe.
+      for (const [path, body] of [
+        [
+          "reader",
+          '{"viewport":{"width":1280,"height":800},"color_scheme":"light","user_agent":"Chrome"}',
+        ],
+        [
+          "draft",
+          '{"context":"new","expect":[],"record":{"attempt":"a1","text":"Bread"}}',
+        ],
+      ]) {
+        forwardedContainerFetch.mockClear();
+        forwardedContainerFetch
+          .mockRejectedValueOnce(new Error(lost))
+          .mockResolvedValueOnce(new Response(null, { status: 204 }));
+        const sent = await session.fetch(
+          new Request(`https://leaf.page/examples/triage-board/api/${path}`, {
+            method: "POST",
+            body,
+          }),
+        );
+        expect(sent.status).toBe(204);
+        expect(forwardedContainerFetch).toHaveBeenCalledTimes(2);
+        const resent = forwardedContainerFetch.mock.calls[1][0] as Request;
+        expect(await resent.text()).toBe(body);
+        expect(log).toHaveBeenLastCalledWith({
+          component: "leaf-container",
+          event: "http_error",
           method: "POST",
-          body: '{"viewport":{"width":1280,"height":800},"color_scheme":"light","user_agent":"Chrome"}',
-        }),
-      );
-      expect(view.status).toBe(204);
-      expect(forwardedContainerFetch).toHaveBeenCalledTimes(2);
-      const resent = forwardedContainerFetch.mock.calls[1][0] as Request;
-      expect(await resent.text()).toBe(
-        '{"viewport":{"width":1280,"height":800},"color_scheme":"light","user_agent":"Chrome"}',
-      );
-      expect(log).toHaveBeenLastCalledWith({
-        component: "leaf-container",
-        event: "http_error",
-        method: "POST",
-        status: 500,
-        source: "disconnected",
-        detail: lost,
-        retried: true,
-      });
+          status: 500,
+          source: "disconnected",
+          detail: lost,
+          retried: true,
+        });
+      }
       expect(JSON.stringify(log.mock.calls)).not.toMatch(/private|secret/);
     } finally {
       log.mockRestore();

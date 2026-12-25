@@ -45,7 +45,6 @@
   border-radius: var(--lf-r);
   color: var(--lf-muted);
   cursor: pointer;
-  user-select: none;
   white-space: inherit;
   background-color: #0000;
   border: 1px solid #0000;

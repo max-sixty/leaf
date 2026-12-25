@@ -1,7 +1,9 @@
 /** Playwright `test.extend` fixtures wiring isolated session env, worker-scoped
  *  template caching, temporary Leaf servers, and watched `context` / `page`
  *  defaults with strict teardown ordering (watches drain before servers stop). */
+import path from "node:path";
 import { test as base, expect } from "playwright/test";
+import { type LeafHost, startLeafHost } from "./leaf-host.ts";
 import {
   createPageTemplateCache,
   createServeFixture,
@@ -29,6 +31,8 @@ interface LeafTestFixtures {
 }
 
 interface LeafWorkerFixtures {
+  workerSession: IsolatedSession;
+  leafHost: LeafHost;
   pageTemplates: PageTemplateCache;
 }
 
@@ -46,14 +50,33 @@ export const test = base.extend<LeafTestOptions & LeafTestFixtures, LeafWorkerFi
       { scope: "worker" },
     ],
 
-    pageTemplates: [
+    workerSession: [
       async ({}, use) => {
-        const cache = createPageTemplateCache();
+        const session = createIsolatedSession();
         try {
-          await use(cache);
+          await use(session);
         } finally {
-          cache.dispose();
+          session.cleanup();
         }
+      },
+      { scope: "worker" },
+    ],
+
+    leafHost: [
+      async ({ workerSession }, use) => {
+        const host = startLeafHost(workerSession.env);
+        try {
+          await use(host);
+        } finally {
+          host.dispose();
+        }
+      },
+      { scope: "worker" },
+    ],
+
+    pageTemplates: [
+      async ({ leafHost, workerSession }, use) => {
+        await use(createPageTemplateCache(leafHost, workerSession));
       },
       { scope: "worker" },
     ],
@@ -67,16 +90,25 @@ export const test = base.extend<LeafTestOptions & LeafTestFixtures, LeafWorkerFi
       }
     },
 
-    serve: async ({ isolatedSession, pageTemplates }, use) => {
+    serve: async ({ isolatedSession, pageTemplates, leafHost }, use, testInfo) => {
       const fixture = createServeFixture(
         isolatedSession.dir,
         isolatedSession.env,
         pageTemplates,
+        leafHost,
       );
       try {
         await use(fixture);
       } finally {
+        const pages = fixture.servers.map(({ pageDir }) => pageDir);
         await fixture.stopAll();
+        if (testInfo.status !== testInfo.expectedStatus) {
+          for (const page of pages) {
+            await testInfo.attach(`${path.basename(page)}-events.jsonl`, {
+              path: path.join(page, "events.jsonl"),
+            });
+          }
+        }
       }
     },
 

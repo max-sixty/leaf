@@ -6,7 +6,7 @@
  * (presses.js), those that act on the panel's parts provided from them (`commands`);
  * the panel's work on its box runs as the box's
  * Mount (`PanelHost`), around each draw of the root among it (`bind`); and the page's
- * search is select mode's (annotations/composing/select-mode.js), whose state the view
+ * search is page search's (annotations/composing/page-search.js), whose state the view
  * reads and whose words it finds, so the panel takes no part in it. It
  * presents what other owners hold, so it reads their readings and calls their commands:
  * the status (page-status.js), the page's controls (`pageControls`,
@@ -388,10 +388,11 @@ import type {
   createThreadDestinations,
   ShowElement,
 } from "../records/thread/destination.js";
+import type { PageModesService } from "../dom/page-modes.js";
 import type { createReadTracking } from "../records/thread/read.js";
 import type { createWritingResume } from "../records/draft-resume.js";
 import { questionsCountAtom, workListsAtom } from "../state/work-list-api.js";
-import { noticeWords } from "../transport/notifications.js";
+import { noticeReadingAtom, noticeWords } from "../transport/notifications.js";
 import {
   focusDestination,
   lastPlace,
@@ -409,6 +410,7 @@ import { nativeModalAdmits } from "../dom/layer-stack.js";
 // A thread's row in Threads, which names the thread by its key.
 
 export type PanelOptions = {
+  modes: PageModesService;
   threadActions: ReturnType<typeof createThreadActions>;
   registerChromeThreadPresentation: RegisterChromeThreadPresentation;
   workListActions: ReturnType<typeof createWorkListActions>;
@@ -468,6 +470,7 @@ export type PanelDrawing = ReturnType<typeof panelCore>["drawing"];
 const modeOwnsExit = (search: SearchMode) => !search || search === "menu";
 
 function panelCore({
+  modes,
   threadActions,
   registerChromeThreadPresentation,
   read: { firstUnread },
@@ -481,8 +484,9 @@ function panelCore({
   messageCommands,
 }: PanelOptions) {
   const menu = createMenu();
-  const threads = createThreads(resumeDraft);
+  const threads = createThreads(modes, resumeDraft);
   const thread = createPanelThread({
+    modes,
     threadActions,
     registerChromeThreadPresentation,
     threadOpening,
@@ -496,6 +500,7 @@ function panelCore({
     hasPrimaryReader: thread.hasPrimaryReader,
   });
   const field = createField({
+    modes,
     threadActions,
     resumeDraft,
     showThread: thread.showThread,
@@ -698,7 +703,11 @@ function panelCore({
     const notice = passing(get) ?? field.pageWaits(get);
     if (!notice) return null;
     const words = noticeWords(notice);
-    return { kind: "notice" as const, words: Array.isArray(words) ? words : [words] };
+    return {
+      kind: "notice" as const,
+      words: Array.isArray(words) ? words : [words],
+      opens: get(noticeReadingAtom).opens !== null,
+    };
   }
   // Where the user goes, while the box stands (`bind`), and where they stood on the Leaf
   // icon (`focusedLeaf`).
@@ -761,7 +770,7 @@ function panelCore({
   const leaf = createLeaf(field);
   const keys = createPanelKeys(leaf, workLists);
   // Giving way to a page mode as it enters, unless the mode keeps an open view
-  // (dom/page-modes.js, `PageModeSurfaces`): an anchored panel rests at its mark, and the
+  // (dom/page-modes.js, `onYield`): an anchored panel rests at its mark, and the
   // views open go away.
   function yieldToMode() {
     if (isPanelAnchored()) restSeated("mark");

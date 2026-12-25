@@ -73,6 +73,7 @@ import {
   threadNames,
   threadWidgets,
 } from "../records/threads";
+import { requireLayerRecord } from "../records/source-checks";
 import type { DuplicateEventIdError } from "../records/transaction";
 import {
   type StoredData,
@@ -87,7 +88,7 @@ import {
   grantedFiles,
 } from "../source/file-bindings";
 import type { LfElementRecord } from "../source/html";
-import { type LayerRecord, readLayerRecord, readPageCandidate } from "../source/layer";
+import { type LayerRecord, readPageCandidate } from "../source/layer";
 import { pagePassages } from "../source/passages";
 import {
   type ComposedRegistry,
@@ -647,18 +648,6 @@ interface LoadedPageContext {
   readonly threadsList: ReadonlyArray<ThreadSummaryEntry>;
   readonly workflows: ReadonlyArray<ServedWorkflow>;
 }
-
-const requireLayerRecord = Effect.fnUntraced(function* (pageDir: string) {
-  const layer = yield* readLayerRecord(pageDir);
-  if (layer === null) {
-    const finding = makeCheckFinding("no-layer", "", { page: pageDir });
-    return yield* new RefusedError({
-      reason: finding.text,
-      findings: [finding],
-    });
-  }
-  return layer;
-});
 
 const loadActiveRevision = Effect.fnUntraced(function* (
   pageDir: string,

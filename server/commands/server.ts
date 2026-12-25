@@ -27,6 +27,8 @@ import { withAnswering } from "../platform/detached";
 import { writeFdLine } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
+import { activateSource } from "../records/activation";
+import { refusingWrites } from "../records/transaction";
 import { resolvePageDir } from "../storage/files";
 import { renewForCommand } from "../pages/renewal";
 import { LoadedCopyLayer } from "../storage/loaded-copy";
@@ -117,14 +119,15 @@ const serverStartCommand = resultCommand(
         const handoff = yield* handoffPage(pageDir);
         return { ...started, ...handoff };
       }
-      return started;
+      const { error } = yield* activateSource(pageDir).pipe(refusingWrites);
+      return { ...started, source_error: error };
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   Command.withShortDescription("Start a page's server and print its URL."),
   Command.withDescription(
     "Start a page's server in the background and print its `url`.\n\n" +
       "A page already served keeps its URL unless --host or --port changes it. Its server restarts only where one of those or --lifetime persistent changes how it serves, or where another Leaf started it.\n\n" +
-      "Refuses to take a page from another live session, which `leaf page claim` does. Otherwise this session claims the page, and the counts and `source_error` that `leaf page claim` prints are printed. With --lifetime persistent it takes no claim, so also run `leaf page claim` for the page's updates to reach you. A claim it already has stands until `leaf page release`.",
+      "Refuses to take a page from another live session, which `leaf page claim` does. Otherwise this session claims the page and prints the counts that `leaf page claim` does. With --lifetime persistent it takes no claim, so also run `leaf page claim` for the page's updates to reach you. A claim it already has stands until `leaf page release`. Either way `source_error` says why the saved page isn't live, or is null.",
   ),
 );
 

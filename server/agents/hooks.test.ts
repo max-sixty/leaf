@@ -967,4 +967,49 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live(
+    "gives a resumed session to its new process while another has the old one's id",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const stateHome = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-resume-" });
+
+        yield* Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          const reconnect = yield* Reconnect;
+          const harness = {
+            name: "claude-code",
+            session: "sess-pid-reused",
+            agent: "Claude",
+          } as const;
+          const left = yield* sessions.ensure(harness.session, {
+            kind: "pid",
+            pid: process.ppid,
+          });
+
+          yield* reconnect.serveResumed(harness);
+          const resumed = yield* sessions.readLifecycle(harness.session);
+          assert.strictEqual(resumed?.generation, left.generation);
+          assert.deepStrictEqual(resumed?.owner, { kind: "pid", pid: process.pid });
+          assert.isTrue(isTurnClosed(resumed));
+
+          const prompted = yield* sessions.promptTurn(harness.session, "p-1");
+          yield* reconnect.serveResumed(harness);
+          assert.deepStrictEqual(
+            yield* sessions.readLifecycle(harness.session),
+            prompted,
+          );
+        }).pipe(
+          Effect.provide(
+            makeHooksLayer({
+              XDG_STATE_HOME: stateHome,
+              CLAUDE_CODE_SESSION_ID: "sess-pid-reused",
+              CLAUDE_PID: String(process.pid),
+              LEAF_DELIVERS: String(process.pid),
+            }),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

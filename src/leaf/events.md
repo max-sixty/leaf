@@ -117,10 +117,14 @@ An anchor on something other than authored words uses other fields:
 - **`from`** and `datum` are the first and last items of a selection across several,
   such as a drag over a diff's lines.
 - **`part`** names a declared part of a picture.
-- **`name`** is the accessible name of what a design comment landed on. It describes the
-  target without identifying it, so unless the target has an id of its own or a quote
-  places it, the comment is on the whole `element`. What a user has typed into a native
-  input or `textarea` never goes into a `name` or a quote.
+- **`name`** says what inside `element` the user pressed. In a design comment it is the
+  accessible name of a control, region or picture. In any other it names a mark that has
+  no id: its own words, `title` or `data-` values, or, where those don't tell it from
+  the rest, its place among the elements of its tag in `element`, as `circle 14 of 62`,
+  as the page stood when the user pressed. It describes the target without identifying
+  it, so unless the target has an id of its own or a quote places it, the comment is on
+  the whole `element`. What a user has typed into a native input or `textarea` never
+  goes into a `name` or a quote.
 - **`detached: true`** keeps the words of a selection that the browser couldn't tell
   from an identical passage, and claims no place for them.
 
@@ -214,7 +218,9 @@ later replies and revisions don't change it, and every consumer reads the stamp 
   changes a question, an owed answer, work the agent has in hand or that work's inputs
   (`workflows.attention_reading`).
 - An `undo` has it whenever the event it withdraws did, since the agent was told of that
-  event.
+  event. It also has it when it withdraws an action the user sent on a widget whose data
+  was written after the action (`admission.writtenSince`). That data may hold what the
+  action said, and then only the agent can take it back.
 - The agent's messages, the user's `read` and `seen`, and a render reading with no
   failure never have it.
 

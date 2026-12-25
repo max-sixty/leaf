@@ -47,6 +47,7 @@ import { Delivery } from "./host/delivery.js";
 import { StateApplication } from "./host/state-application.js";
 import { StateFeed } from "./host/state-feed.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
+import { leftDraftTeller } from "./panel/left-drafts.js";
 import { refuseData, seatLayer } from "./host/widget-seat.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { projectionStamp } from "./records/projection/presentation.js";
@@ -664,6 +665,7 @@ export function applicationLayer({
           markSeen: (revision) =>
             delivery.deliverBookkeeping({ kind: "seen", revision }, receiveState),
           versionsShown: (get) => panelShows("versions", get),
+          leftDraftTeller: leftDraftTeller(writingResume.resumeDraft),
         }),
         openThreadLayer,
         pressMapItemLayer(actOn),

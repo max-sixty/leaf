@@ -243,10 +243,7 @@ const makeView = (overrides?: Parameters<typeof createMemoryPageView>[0]) =>
   createMemoryPageView({
     document: BASE_DOC,
     registry: TEST_REGISTRY,
-    contracts: new Map([
-      ["sales", "metrics"],
-      ["broken", "metrics"],
-    ]),
+    supplied: new Set(["sales", "broken"]),
     sources: new Map([
       [
         "sales",
@@ -766,7 +763,7 @@ describe("Event admission refusal classes & enrichment", () => {
       "datum-unbound-source",
     );
 
-    const unsuppliedView = makeView({ contracts: new Map(), sources: new Map() });
+    const unsuppliedView = makeView({ supplied: new Set(), sources: new Map() });
     expectRefused(
       admit(unsuppliedView, [], {
         kind: "comment",
@@ -1341,6 +1338,10 @@ describe("Event admission refusal classes & enrichment", () => {
             }),
           );
           yield* fs.writeFileString(
+            path.join(resolvedPageDir, "data", "torn@16.json"),
+            '{"format": "leaf-data-sou',
+          );
+          yield* fs.writeFileString(
             path.join(resolvedPageDir, "files@50.json"),
             JSON.stringify({
               format: "leaf-file-bindings/50",
@@ -1368,6 +1369,7 @@ describe("Event admission refusal classes & enrichment", () => {
             `<main>` +
               `<lf-chart id="chart1" data="sales"></lf-chart>` +
               `<lf-chart id="badchart" data="broken"></lf-chart>` +
+              `<lf-chart id="tornchart" data="torn"></lf-chart>` +
               `<lf-text-document id="doc1" source="notes"></lf-text-document>` +
               `<lf-text-document id="doc2" source="outside"></lf-text-document>` +
               `<lf-text-document id="doc3" source="denied"></lf-text-document>` +
@@ -1377,7 +1379,7 @@ describe("Event admission refusal classes & enrichment", () => {
           const snap = yield* loadPageSnapshotView(
             resolvedPageDir,
             [],
-            [{ anchor: { source: "sales" } }, { anchor: { source: "broken" } }],
+            ["sales", "broken", "torn"].map((source) => ({ anchor: { source } })),
             {
               candidate: { revision: 1, reading: candidateReading },
             },
@@ -1424,9 +1426,36 @@ describe("Event admission refusal classes & enrichment", () => {
           );
 
           // Bound in-page file & host-granted external file are admitted; ungranted external file is refused
-          expect(snap.contracts.get("notes")).toBe("text-document");
-          expect(snap.contracts.get("outside")).toBe("text-document");
-          expect(snap.contracts.has("denied")).toBe(false);
+          expect([...snap.supplied].sort()).toEqual([
+            "broken",
+            "notes",
+            "outside",
+            "sales",
+            "torn",
+          ]);
+
+          // A comment on a source whose file is torn just now is kept
+          expect(
+            Result.isSuccess(
+              admitEvent(
+                snap,
+                [],
+                {
+                  kind: "comment",
+                  author: "user",
+                  revision: 1,
+                  text: "Comment while the file was torn",
+                  anchor: {
+                    element: "tornchart",
+                    datum: "count",
+                    source: "torn",
+                    source_revision: "0000000000000000",
+                  },
+                },
+                { now: NOW },
+              ),
+            ),
+          ).toBe(true);
           expect(snap.source("notes", TEST_REGISTRY)).toBeNull();
           expect(snap.source("outside", TEST_REGISTRY)).toBeNull();
 

@@ -36,6 +36,7 @@ import { readObservations } from "../records/observations";
 import { readReader } from "../records/reader";
 import { Inference, InferenceError } from "../agents/inference/index";
 import { withPageTransaction } from "../records/transaction";
+import { writeData } from "../source/data";
 import {
   FILE_BINDINGS_RECORD,
   grantedFiles,
@@ -1359,6 +1360,55 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
     );
   });
 
+  it("opens a preview's sample on the data the preview took, once the page's is gone", async () => {
+    const seed = {
+      kind: "comment",
+      text: "This row",
+      anchor: { element: "log", datum: "1", source: "feed" },
+    };
+    const html = `<!doctype html><html><head><title>Feed</title></head><body>
+<script type="application/json" id="feed-events">${JSON.stringify([seed])}</script>
+<template data-sample id="live" data-sample-events="feed-events"><lf-text-document id="log" source="feed"></lf-text-document></template>
+</body></html>`;
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { pageDir } = yield* setupLivePage;
+          yield* writeData(pageDir, {
+            feed: { contract: "text-document", run: "a", updated: "", value: "one" },
+          });
+          yield* fs.writeFileString(pathService.join(pageDir, "index.html"), html);
+          const { revision } = yield* activateSource(pageDir);
+          const captured = yield* capturePageSnapshot(
+            pageDir,
+            parseSourceDocument(html),
+            revision!,
+            { url: "/", process: false },
+          );
+          yield* fs.remove(pathService.join(pageDir, "data"), { recursive: true });
+
+          const preview = yield* startPageServer({
+            mode: "preview",
+            snapshot: captured.sourceInput,
+          });
+          const opened = yield* Effect.promise(() =>
+            fetch(`${preview.origin}${preview.pageRoot}/api/samples`, {
+              method: "POST",
+              headers: {
+                Cookie: `${preview.cookieName}=${preview.token}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({ template: "live" }),
+            }),
+          );
+          expect(opened.status).toBe(200);
+        }),
+      ).pipe(Effect.provide(makeTestLayer())),
+    );
+  });
+
   it("runs mode: 'preview' (including r2 samples!) on the SAME PageServer", async () => {
     const layer = makeTestLayer();
 
@@ -1643,6 +1693,40 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           expect(yield* reading).toBe(before);
           yield* tab.close;
           yield* sessions.endSession(session);
+        }),
+      ).pipe(Effect.provide(makeTestLayer())),
+    );
+  });
+
+  it("shows an open tab a data file somebody changes by hand", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { pageDir } = yield* setupLivePage;
+          const data = (value: string) => ({
+            feed: { contract: "text-document", run: "r", updated: "", value },
+          });
+          yield* writeData(pageDir, data("as set"));
+          const server = yield* startPageServer({ mode: "live", pageDir });
+          const tab = yield* openSseReader(
+            `${server.origin}${server.pageRoot}/api/news`,
+            { Cookie: `${server.cookieName}=${server.token}` },
+          );
+          const shown = server.source
+            .stateFor(undefined)
+            .pipe(Effect.map((state) => state.data.sources?.["feed"]?.value));
+          expect(yield* shown).toBe("as set");
+          const first = (yield* tab.nextEvent("news")).data;
+
+          const file = pathService.join(pageDir, "data", "feed@16.json");
+          const saved = yield* fs.readFileString(file);
+          yield* fs.writeFileString(file, saved.replace("as set", "by hand"));
+          let told = first;
+          while (told === first) told = (yield* tab.nextEvent("news", 60_000)).data;
+          expect(yield* shown).toBe("by hand");
+          yield* tab.close;
         }),
       ).pipe(Effect.provide(makeTestLayer())),
     );

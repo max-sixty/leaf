@@ -1596,4 +1596,21 @@ describe("what a live page's server answers", () => {
           yield* fs.writeFile(`${tempRoot}/clip.mov`, CLIP);
         }),
     ));
+
+  it("says why it refuses an upload of any size", () =>
+    onLivePage(({ ask }) =>
+      Effect.gen(function* () {
+        const body = new Uint8Array(130 * 1024 * 1024);
+        body.set(MINIMAL_PNG);
+        const refused = yield* ask("/api/media", {
+          method: "POST",
+          headers: { "Content-Type": "image/png" },
+          body,
+        });
+        expect(refused.status).toBe(400);
+        expect(yield* json(refused)).toEqual({
+          error: "image exceeds the 10 MiB limit",
+        });
+      }),
+    ));
 });

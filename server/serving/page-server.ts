@@ -229,7 +229,12 @@ export const makePageRouteDispatcher =
     );
 
 export const bindBunServer = (hostname: string, port: number) =>
-  BunHttpServer.make({ hostname, port }).pipe(
+  BunHttpServer.make({
+    hostname,
+    port,
+    // Bun would refuse a body past 128 MiB without a word; `readBoundedBody` says why.
+    maxRequestBodySize: Number.MAX_SAFE_INTEGER,
+  }).pipe(
     Effect.catchDefect((cause) =>
       Effect.fail(new HttpServerError.ServeError({ cause })),
     ),

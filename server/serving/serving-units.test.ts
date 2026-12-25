@@ -483,6 +483,9 @@ describe("server/serving/listing-publisher & lifetime", () => {
           const presence = yield* Presence;
           const neighbors = yield* presence.otherPages(canonB);
           expect(neighbors.some((n) => n["title"] === "Alpha Page")).toBe(true);
+          expect(neighbors.every((n) => !("page" in n) && !("server_id" in n))).toBe(
+            true,
+          );
           expect(pagesReading(neighbors)).toMatch(/^[0-9a-f]{16}$/);
 
           // Lifetime supervision exits cleanly when service@15.json changes serverId

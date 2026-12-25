@@ -30,7 +30,7 @@ import {
   HttpServerResponse,
 } from "effect/http";
 import { FileLock } from "../platform/file-lock";
-import { RefusedError, errorMessage } from "../platform/refusals";
+import { RefusedError } from "../platform/refusals";
 import { appendObservations } from "../records/observations";
 import { readLayerPackages, readLayerRecord } from "../source/layer";
 import { RevisionCache, latestRevision, revisionEvents } from "../source/revisions";
@@ -40,6 +40,7 @@ import { StateHome } from "../storage/state-home";
 import {
   PageRequest,
   type PageRequestContext,
+  browserFault,
   jsonError,
   notFound,
   requestedViewRevision,
@@ -208,7 +209,7 @@ const handleServerCause = (
   if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;
   const error = Cause.squash(cause);
   return recordRequestFault(error, info).pipe(
-    Effect.andThen(jsonError(errorMessage(error), 500)),
+    Effect.andThen(jsonError(browserFault(error, info.pageDir), 500)),
   );
 };
 

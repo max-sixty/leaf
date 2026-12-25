@@ -4,7 +4,8 @@
  */
 import { Context, type Deferred, Effect, Result, Schema } from "effect";
 import { type Headers, type HttpServerRequest, HttpServerResponse } from "effect/http";
-import { RefusedError } from "../platform/refusals";
+import { homeDir } from "../platform/fs-ops";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import type { PageSource, PageSourceError } from "./page-source";
 import type { ServingRuntimeService } from "./runtime";
 import type { SampleRegistry } from "./samples";
@@ -111,13 +112,27 @@ export const notFound: Effect.Effect<HttpServerResponse.HttpServerResponse> = js
   404,
 );
 
+/** An error's words as a browser reads them, which name no folder of the machine's. */
+export const browserWords = (text: string, pageDir: string): string =>
+  text
+    .replaceAll(`${pageDir}/`, "")
+    .replaceAll(pageDir, "this page")
+    .replaceAll(`${homeDir()}/`, "~/");
+
+/** What failed, as a browser reads it. */
+export const browserFault = (error: unknown, pageDir: string): string =>
+  browserWords(errorMessage(error), pageDir);
+
 export const catchRefused =
   (status = 400) =>
   <E, R>(effect: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
     Effect.catchIf(
       effect,
       (err): err is Extract<E, RefusedError> => err instanceof RefusedError,
-      (err) => jsonError(err.reason, status),
+      (err) =>
+        PageRequest.use(({ source }) =>
+          jsonError(browserWords(err.reason, source.pageDir), status),
+        ),
       (other) => Effect.fail(other),
     );
 

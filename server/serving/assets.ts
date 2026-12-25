@@ -4,7 +4,6 @@
  */
 import { Effect, FileSystem, Path, PlatformError } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
-import { errorMessage } from "../platform/refusals";
 import { MEDIA_DIR, MEDIA_TYPES, leafType, resourceType } from "../source/urls";
 import {
   canonicalPath,
@@ -15,6 +14,7 @@ import {
 import {
   PageRequest,
   type PageRequestContext,
+  browserFault,
   catchRefused,
   notFound,
 } from "./context";
@@ -241,7 +241,7 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
             yield* ctx.onFault(stateRes.failure);
           }
           status = 500;
-          body = { error: errorMessage(stateRes.failure) };
+          body = { error: browserFault(stateRes.failure, ctx.source.pageDir) };
         }
       }
       answerBlock = {

@@ -3,7 +3,7 @@ import { Effect, Option, type PlatformError, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import type { DeliveryRefusedError } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import { ANSWER_REF_RE, taskFields } from "../agents/page-ops";
+import { ANSWER_REF_RE, parseAnswerRef, taskFields } from "../agents/page-ops";
 import { type OwedAnswerError, Thread } from "../agents/thread";
 import { writablePageDir } from "../pages/renewal";
 import { resultCommand } from "../platform/command-result";
@@ -11,8 +11,8 @@ import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
-import type { DuplicateEventIdError } from "../records/transaction";
-import { collapse } from "../source/passages";
+import { collapse, drawnMarkup } from "../source/passages";
+import { refusingWrites, type DuplicateEventIdError } from "../records/transaction";
 import type { RecordCorruptError } from "../storage/records";
 import { readBodyInput } from "./body-input";
 
@@ -38,17 +38,23 @@ const mapThreadErrors = <A, R>(
   | LockTimeoutError,
   R
 > =>
-  eff.pipe(
+  refusingWrites(eff).pipe(
     Effect.catchTags({
       DeliveryRefusedError: (err) =>
         Effect.fail(new RefusedError({ reason: err.reason })),
       OwedAnswerError: (err) => Effect.fail(new RefusedError({ reason: err.reason })),
-      EventRefusedError: (err) =>
-        Effect.fail(new RefusedError({ reason: err.message })),
-      DuplicateEventIdError: (err) =>
-        Effect.fail(new RefusedError({ reason: err.message })),
     }),
   );
+
+const checkDraws = Effect.fnUntraced(function* (
+  pageDir: string,
+  kind: string,
+  body: string | undefined,
+) {
+  if (body === undefined || drawnMarkup(body) === "") return;
+  const { checkMessageDraws } = yield* Effect.promise(() => import("../pages/drawing"));
+  yield* checkMessageDraws(pageDir, kind, body);
+});
 
 const threadCreateCommand = resultCommand(
   "create",
@@ -112,13 +118,8 @@ const threadCreateCommand = resultCommand(
         });
       }
       const pageDir = yield* writablePageDir(page);
-      const body = yield* readBodyInput(text, file);
-      if (body === undefined) {
-        return yield* new RefusedError({
-          reason: "comment requires text via --text, --file, or stdin",
-          exitCode: 2,
-        });
-      }
+      const body = (yield* readBodyInput(text, file)) ?? "";
+      yield* checkDraws(pageDir, "comment", body);
       const thread = yield* Thread;
       return yield* mapThreadErrors(
         thread.cmdComment(pageDir, body, {
@@ -147,6 +148,11 @@ const REPLY_CONFLICTS: ReadonlyArray<ReadonlyArray<ReadonlyArray<string>>> = [
   [["--quote", "--element", "--part"], ["--detach"], ["--no-reply"], ["--ephemeral"]],
 ];
 
+const WHO_ACTS =
+  ". Give the one that says who acts next: --question for the user, --task for you," +
+  " --done for nobody; --ephemeral answers nothing. An asking widget in the text," +
+  " such as <lf-options>, asks by itself";
+
 const checkReplyOptionConflicts = (
   given: ReadonlySet<string>,
 ): Effect.Effect<void, RefusedError> => {
@@ -159,7 +165,9 @@ const checkReplyOptionConflicts = (
     if (met.length > 1) {
       return Effect.fail(
         new RefusedError({
-          reason: `${met.join(" and ")} cannot be used together`,
+          reason:
+            `${met.join(" and ")} cannot be used together` +
+            (slots[0]!.includes("--done") ? WHO_ACTS : ""),
           exitCode: 2,
         }),
       );
@@ -383,15 +391,22 @@ const threadReplyCommand = resultCommand(
 
       const thread = yield* Thread;
       if (Option.isSome(args.message)) {
-        if (ANSWER_REF_RE.test(args.destination)) {
-          return yield* new RefusedError({
-            reason: `${args.destination} is the whole address of an answer, so leave out ${JSON.stringify(args.message.value)}`,
-            exitCode: 2,
-          });
+        const { value: message } = args.message;
+        for (const [reference, extra] of [
+          [args.destination, message],
+          [message, args.destination],
+        ] as const) {
+          if (ANSWER_REF_RE.test(reference)) {
+            return yield* new RefusedError({
+              reason: `${reference} is the whole address of an answer, so leave out ${JSON.stringify(extra)}`,
+              exitCode: 2,
+            });
+          }
         }
         const pageDir = yield* writablePageDir(args.destination);
+        yield* checkDraws(pageDir, "reply", said);
         return yield* mapThreadErrors(
-          thread.postReply(pageDir, { parent: args.message.value }, replyOpts),
+          thread.postReply(pageDir, { parent: message }, replyOpts),
         );
       }
 
@@ -408,6 +423,8 @@ const threadReplyCommand = resultCommand(
           exitCode: 2,
         });
       }
+      const answered = parseAnswerRef(args.destination);
+      if (answered !== undefined) yield* checkDraws(answered.pageDir, "reply", said);
       return yield* mapThreadErrors(thread.postAnswer(args.destination, replyOpts));
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
@@ -455,6 +472,7 @@ const threadEditCommand = resultCommand(
       const renamesOnly =
         Option.isSome(title) && Option.isNone(text) && Option.isNone(file);
       const body = renamesOnly ? undefined : yield* readBodyInput(text, file);
+      yield* checkDraws(pageDir, "edit", body);
       const thread = yield* Thread;
       const records = yield* mapThreadErrors(
         thread.cmdEdit(pageDir, message, body, {
@@ -507,7 +525,7 @@ const threadSummarizeCommand = resultCommand(
   ({ file, fromMessage, label, page, text, throughMessage }) =>
     Effect.gen(function* () {
       const pageDir = yield* writablePageDir(page);
-      const body = (yield* readBodyInput(text, file)) ?? "";
+      const body = yield* readBodyInput(text, file);
       const thread = yield* Thread;
       const record = yield* mapThreadErrors(
         thread.cmdSummarize(pageDir, fromMessage, throughMessage, body, {

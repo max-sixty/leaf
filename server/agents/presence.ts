@@ -603,7 +603,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         | FileLockError
         | LockTimeoutError
       > {
-        const held = yield* claims.list(sessionId);
+        const held = yield* claims.held(sessionId);
         if (held.length === 0) return false;
         const now = yield* DateTime.now;
         for (const resolved of held) {

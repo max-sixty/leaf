@@ -28,7 +28,7 @@ import { sandboxRemedy } from "../platform/sandbox";
 import { randomHex, shellQuote } from "../platform/util";
 import { RefusedError } from "../platform/refusals";
 import { PageServices } from "../serving/service-record";
-import { canonicalPath, isAbsentError, launcher } from "../storage/files";
+import { canonicalPath, initialized, isAbsentError, launcher } from "../storage/files";
 import { pageStands, type RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
@@ -74,8 +74,13 @@ export interface ClaimsService {
     ResolvedClaim | null,
     RecordCorruptError | PlatformError.PlatformError
   >;
+  /** Every claim on a page still here, including one its session no longer holds by. */
   readonly list: (
     sessionId?: string,
+  ) => Effect.Effect<ReadonlyArray<ResolvedClaim>, ClaimsError>;
+  /** The claims by which `sessionId` holds its pages now, in the order of their paths. */
+  readonly held: (
+    sessionId: string,
   ) => Effect.Effect<ReadonlyArray<ResolvedClaim>, ClaimsError>;
   readonly isActive: (
     resolved: ResolvedClaim | null | undefined,
@@ -338,6 +343,21 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         return resolved;
       });
 
+      const held = Effect.fn("Claims.held")(function* (
+        sessionId: string,
+      ): Effect.fn.Return<ReadonlyArray<ResolvedClaim>, ClaimsError> {
+        const active = yield* Effect.filter(yield* list(sessionId), (resolved) =>
+          isActive(resolved).pipe(
+            Effect.flatMap((live) =>
+              live
+                ? withFsPath(initialized(resolved.claim.page))
+                : Effect.succeed(false),
+            ),
+          ),
+        );
+        return active.sort((a, b) => (a.claim.page < b.claim.page ? -1 : 1));
+      });
+
       const namesSession = Effect.fn("Claims.namesSession")(function* (
         claim: PageClaim | null | undefined,
         sessionId: string,
@@ -392,6 +412,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         remove,
         read,
         list,
+        held,
         isActive,
         namesSession,
         holder,

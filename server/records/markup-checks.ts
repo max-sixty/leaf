@@ -380,7 +380,7 @@ export const fragmentStyleErrors = (document: SourceDocument): Array<CheckFindin
 // Message-HTML AST checks (`split_preformatted`, `message_script_bodies`)
 // ============================================================================
 
-const walkParse5Elements = (
+export const walkParse5Elements = (
   root: parse5.DefaultTreeAdapterTypes.ParentNode,
   visit: (el: parse5.DefaultTreeAdapterTypes.Element) => void,
 ): void => {

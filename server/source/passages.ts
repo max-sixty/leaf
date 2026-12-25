@@ -131,6 +131,24 @@ const messageMd = (() => {
   return parser;
 })();
 
+/**
+ * How many times the data `value` holds the collapsed `words`, each text in it read as
+ * written or as a Markdown file shows it, whichever holds more, since a document draws
+ * its text as either.
+ */
+export const valueCopies = (value: unknown, words: string): number => {
+  if (Predicate.isString(value)) {
+    const times = (text: string) => text.split(words).length - 1;
+    return Math.max(times(collapse(value)), times(fileWords(value)));
+  }
+  return Predicate.isObject(value) || Array.isArray(value)
+    ? Object.values(value).reduce<number>(
+        (total, held) => total + valueCopies(held, words),
+        0,
+      )
+    : 0;
+};
+
 export const JOINS_WORDS_TAGS: ReadonlySet<string> = JOINS;
 
 /** Render a Leaf Markdown body through the shared dialect (HTML string). */
@@ -146,6 +164,7 @@ export const parseMarkdownTokens = (text: string, html = false) =>
 export const parseInlineMarkdown = (text: string) =>
   md.parseInline(text, {})[0]?.children ?? [];
 
+/** The words a Markdown file's preview shows, collapsed. */
 export const fileWords = (text: string): string =>
   collapse(renderedWords(fileMd.render(text, {})));
 

@@ -22,6 +22,7 @@ import type { Harnesses } from "../agents/harnesses/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { mayAnswer } from "../agents/page-ops";
 import { type PagePresence, Presence } from "../agents/presence";
+import { drawVisuals } from "../pages/drawing";
 import { resultCommand } from "../platform/command-result";
 import {
   FileLock,
@@ -619,7 +620,10 @@ const toWorkflows = (
 type VisualsDrawer = (
   pageDir: string,
   revision: number,
-) => Effect.Effect<Readonly<Record<string, DrawnVisual>>>;
+) => Effect.Effect<
+  Readonly<Record<string, DrawnVisual>>,
+  Effect.Error<ReturnType<typeof drawVisuals>>
+>;
 
 interface LoadedPageContext {
   readonly pageDir: string;
@@ -1220,7 +1224,8 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
   | RecordCorruptError
   | LockTimeoutError
   | FileLockError
-  | PlatformError.PlatformError,
+  | PlatformError.PlatformError
+  | Effect.Error<ReturnType<VisualsDrawer>>,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -1230,7 +1235,7 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
   | Harnesses
   | Claims
 > {
-  const { after, limit, nowIso, drawVisuals } = options;
+  const { after, limit, nowIso, drawVisuals: draw } = options;
   const includeFinished = options.includeFinished ?? false;
 
   if (target === undefined && (after !== undefined || limit !== undefined)) {
@@ -1340,12 +1345,12 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
   let result: PageStateResult = state;
 
   if (
-    drawVisuals !== undefined &&
+    draw !== undefined &&
     undrawnVisualRevision !== null &&
     "widget" in result &&
     result.widget.id !== null
   ) {
-    const drawn = yield* drawVisuals(resolvedPageDir, undrawnVisualRevision);
+    const drawn = yield* draw(resolvedPageDir, undrawnVisualRevision);
     const visual = drawn[result.widget.id];
     if (visual !== undefined) {
       result = {
@@ -1416,7 +1421,11 @@ export const pageStateCommand = resultCommand(
   ({ page, target, after, limit, all }) =>
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
+      const services =
+        yield* Effect.context<Effect.Services<ReturnType<typeof drawVisuals>>>();
       return yield* cmdPageState(pageDir, Option.getOrUndefined(target), {
+        drawVisuals: (dir, revision) =>
+          drawVisuals(dir, revision).pipe(Effect.provideContext(services)),
         after: Option.getOrUndefined(after),
         limit: Option.getOrUndefined(limit),
         includeFinished: all,

@@ -14,6 +14,7 @@ import {
   Result,
 } from "effect";
 import { RefusedError, localNowIso, toStructuredFinding } from "../platform/refusals";
+import { NO_BODY } from "../platform/util";
 import {
   type AnchorCaptureError,
   captureAnchor,
@@ -205,6 +206,31 @@ export const textMediaErrors = Effect.fn("sourceChecks.textMediaErrors")(functio
   }
   if (refs.size === 0) return [];
   return yield* unansweredMedia(refs, pageDir);
+});
+
+/** The text an agent wrote, refused where it is empty or names media the page lacks. */
+export const checkedText = Effect.fn("sourceChecks.checkedText")(function* (
+  pageDir: string,
+  text: string | undefined,
+  options: { readonly allowEmpty?: boolean; readonly html?: boolean } = {},
+): Effect.fn.Return<
+  string,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const allowEmpty = options.allowEmpty === true;
+  if (text === undefined || (!allowEmpty && text.trim() === "")) {
+    const hint = allowEmpty ? "; pass --text '' to fold without summary prose" : "";
+    return yield* new RefusedError({ reason: `empty text (${NO_BODY}${hint})` });
+  }
+  const findings = yield* textMediaErrors(text, pageDir, options.html);
+  if (findings.length > 0) {
+    return yield* new RefusedError({
+      reason: `text names media the page won't show:\n${findings.map((f) => `  - ${f.text}`).join("\n")}`,
+      findings: [...findings],
+    });
+  }
+  return text;
 });
 
 const uncapturedSampleErrors = Effect.fn("sourceChecks.uncapturedSampleErrors")(

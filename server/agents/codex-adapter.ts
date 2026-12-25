@@ -6,28 +6,31 @@ import {
   Clock,
   Duration,
   Effect,
+  Exit,
   FileSystem,
   Option,
   Path,
   type PlatformError,
   Schema,
-  type Scope,
+  Scope,
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { startDetached } from "../platform/detached";
+import { formatFailureReason, startDetached } from "../platform/detached";
 import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
   type StartLock,
 } from "../platform/file-lock";
-import { isDarwin } from "../platform/fs-ops";
+import { isDarwin, writeFdLine } from "../platform/fs-ops";
 import { findExecutable, readEnv, retryDelaySeconds } from "../platform/util";
 import { Leases } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { withPageTransaction } from "../records/transaction";
-import { KERNEL_PROTOCOL, launcher } from "../storage/files";
+import { launcher } from "../storage/files";
+import { PageServices } from "../serving/service-record";
+import { isRunningLeaf, payloadProvenance } from "../source/layer";
 import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
@@ -40,12 +43,18 @@ import {
   type HarnessInstance,
   serializeHarnessArg,
 } from "./harnesses/index";
+import { agentFindings } from "./page-ops";
 import { Presence } from "./presence";
 import { sameSessionStamp } from "./schemas";
+import { ServerControl } from "./server-control";
 import { Sessions, isTurnOpen, turnIdOf } from "./sessions";
+import { checkServerState, type ServerStatus } from "./watch";
 
 const QUEUE_TIMEOUT: Duration.Duration = Duration.seconds(20);
 const POINTER_WINDOW_MS = 60_000;
+
+/** Say on stderr, which is the task's `codex.log`, what went wrong. */
+const note = (line: string) => writeFdLine(2, line).pipe(Effect.ignore);
 
 const runCodexCommand = Effect.fn("codexAdapter.runCodex")(function* (
   codexPath: string,
@@ -118,7 +127,12 @@ const wakeDesktopQueue = Effect.fn("codexAdapter.wakeDesktopQueue")(function* (
       );
       yield* handle.exitCode;
     }),
-  ).pipe(Effect.timeoutOption(QUEUE_TIMEOUT), Effect.ignore);
+  ).pipe(
+    Effect.timeout(QUEUE_TIMEOUT),
+    Effect.catch((error) =>
+      note(`Codex queue wake failed; input remains queued: ${error.message}`),
+    ),
+  );
 });
 
 export interface OffersHandle {
@@ -178,7 +192,7 @@ const makeOffers = (codexPath: string, harness: HarnessInstance): OffersHandle =
     if (!waits) return false;
 
     const state = yield* sessions.readState(sessionId);
-    const hooksHaveRun = state?.hookRoot !== undefined;
+    const hooksHaveRun = state?.hooksRan === true;
     const transcript = observed?.transcriptPath;
     if (hooksHaveRun || transcript !== undefined) {
       const nowMs = yield* Clock.currentTimeMillis;
@@ -321,15 +335,9 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
     );
 
   const runningLeaf = yield* leases.readAdapterLeaf(adapterLeasePath);
-  const runningProtocol =
-    runningLeaf !== undefined && typeof runningLeaf["protocol"] === "number"
-      ? runningLeaf["protocol"]
-      : undefined;
-  if (runningLeaf !== undefined && runningProtocol === KERNEL_PROTOCOL) {
-    return;
-  }
+  if (runningLeaf !== undefined && (yield* isRunningLeaf(runningLeaf))) return;
 
-  const held = yield* claims.list(harness.session);
+  const held = yield* claims.held(harness.session);
   if (held.length === 0) {
     const owner = yield* harnesses.owner(harness);
     yield* sessions.ensure(harness.session, owner);
@@ -353,7 +361,6 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   codexPath: string,
   options?: {
     readonly onReady?: (() => Effect.Effect<void>) | undefined;
-    readonly maxPasses?: number | undefined;
   },
 ): Effect.fn.Return<
   number,
@@ -371,6 +378,8 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   | Claims
   | Presence
   | Delivery
+  | PageServices
+  | ServerControl
   | ChildProcessSpawner.ChildProcessSpawner
 > {
   const fs = yield* FileSystem.FileSystem;
@@ -381,7 +390,10 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   const claims = yield* Claims;
   const presence = yield* Presence;
   const delivery = yield* Delivery;
+  const pageServices = yield* PageServices;
+  const serverControl = yield* ServerControl;
 
+  const provenance = yield* payloadProvenance({ includePath: true });
   yield* checkQueueCommand(codexPath);
 
   return yield* Effect.scoped(
@@ -390,11 +402,16 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
       const adapterPath = home.sessionLeasePath(harness.session, "adapter");
       const startLockPath = home.sessionStartLockPath(harness.session);
 
-      const waitLease = yield* leases.takeLease(waitPath, { supersede: true });
+      const watch = yield* Scope.fork(yield* Scope.Scope);
+      const waitLease = yield* leases
+        .takeLease(waitPath, { supersede: true })
+        .pipe(Scope.provide(watch));
       if (Option.isNone(waitLease)) return 0;
 
-      const provenance = { protocol: KERNEL_PROTOCOL };
-      let adapterLease = yield* leases.takeLease(adapterPath, { content: provenance });
+      const takeAdapterLease = leases
+        .takeLease(adapterPath, { content: { ...provenance } })
+        .pipe(Scope.provide(watch));
+      let adapterLease = yield* takeAdapterLease;
       const dialog = yield* makeCodexDialog(harness.session);
 
       if (options?.onReady !== undefined) {
@@ -407,16 +424,15 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         );
         if (!stillHolds) return 0;
         yield* Effect.sleep(Duration.millis(50));
-        adapterLease = yield* leases.takeLease(adapterPath, { content: provenance });
+        adapterLease = yield* takeAdapterLease;
       }
       const heldAdapter = adapterLease.value;
 
       const offers = makeOffers(codexPath, harness);
+      const servers = new Map<string, ServerStatus>();
       let failures = 0;
-      let passes = 0;
 
-      while (options?.maxPasses === undefined || passes < options.maxPasses) {
-        passes += 1;
+      while (true) {
         const waitStillNamed = yield* waitLease.value.stillNamed.pipe(
           Effect.orElseSucceed(() => false),
         );
@@ -426,43 +442,64 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         if (!waitStillNamed || !adapterStillNamed) {
           return 0;
         }
-        const shouldRetire = yield* fileLock.withLock(startLockPath, () =>
-          claims.list(harness.session).pipe(Effect.map((list) => list.length === 0)),
-        );
-        if (shouldRetire) {
-          yield* fs
-            .remove(home.sessionCodexLogPath(harness.session), { force: true })
-            .pipe(Effect.ignore);
-          return 0;
-        }
-
-        const passOutcome = yield* Effect.gen(function* () {
-          const held = yield* claims.list(harness.session);
+        const pass = yield* Effect.gen(function* () {
+          const held = yield* fileLock.withLock(startLockPath, () =>
+            claims.held(harness.session).pipe(
+              Effect.tap((pages) =>
+                // A claim that takes this lock next must find no adapter to join.
+                pages.length > 0
+                  ? Effect.void
+                  : Scope.close(watch, Exit.void).pipe(
+                      Effect.andThen(
+                        fs.remove(home.sessionCodexLogPath(harness.session), {
+                          force: true,
+                        }),
+                      ),
+                      Effect.ignore,
+                    ),
+              ),
+            ),
+          );
+          if (held.length === 0) return "retired" as const;
           let waits = false;
-          for (const resolved of held) {
-            const pageWaits = yield* withPageTransaction(
-              resolved.claim.page,
-              {},
-              (txn) =>
-                Effect.gen(function* () {
-                  const reading = yield* presence.readWork(txn.pageDir, txn.events);
-                  const batch = yield* delivery.deliverable(txn, { reading });
-                  return needsTurn(txn.events, batch, reading.work, harness.session);
-                }),
+          for (const { claim } of held) {
+            const { revive } = yield* checkServerState(
+              claim.page,
+              servers,
+              pageServices,
+            );
+            if (revive) {
+              yield* serverControl
+                .revive(claim.page, harness)
+                .pipe(
+                  Effect.catch((refused) =>
+                    note(agentFindings.reviveRefused(claim.page, refused.reason).text),
+                  ),
+                );
+            }
+            const pageWaits = yield* withPageTransaction(claim.page, {}, (txn) =>
+              Effect.gen(function* () {
+                const reading = yield* presence.readWork(txn.pageDir, txn.events);
+                const batch = yield* delivery.deliverable(txn, { reading });
+                return needsTurn(txn.events, batch, reading.work, harness.session);
+              }),
             ).pipe(Effect.orElseSucceed(() => false));
             if (pageWaits) waits = true;
           }
-          return yield* offers.step(waits);
-        }).pipe(
-          Effect.map((offered) => ({ ok: true as const, offered })),
-          Effect.catch((error) => Effect.succeed({ ok: false as const, error })),
-        );
+          return (yield* offers.step(waits))
+            ? ("offered" as const)
+            : ("quiet" as const);
+        }).pipe(Effect.exit);
 
-        if (!passOutcome.ok) {
+        if (Exit.isFailure(pass)) {
           failures += 1;
+          if (failures === 1) {
+            yield* note(`Codex delivery retry: ${formatFailureReason(pass.cause)}`);
+          }
           yield* Effect.sleep(Duration.seconds(retryDelaySeconds(failures)));
           continue;
         }
+        if (pass.value === "retired") return 0;
         failures = 0;
 
         const lifecycle = yield* sessions.readLifecycle(harness.session);
@@ -473,14 +510,8 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
           yield* sessions.noteDialog(harness.session, false);
         }
 
-        if (
-          !passOutcome.offered &&
-          (options?.maxPasses === undefined || passes < options.maxPasses)
-        ) {
-          yield* Effect.sleep(Duration.seconds(1));
-        }
+        if (pass.value === "quiet") yield* Effect.sleep(Duration.seconds(1));
       }
-      return 0;
     }),
   );
 });

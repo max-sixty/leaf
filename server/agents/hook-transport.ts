@@ -205,7 +205,7 @@ export class HookTransport extends Context.Service<
       const newInput: HookTransportService["newInput"] = Effect.fn(
         "HookTransport.newInput",
       )(function* (sessionId) {
-        const held = yield* claims.list(sessionId).pipe(Effect.orElseSucceed(() => []));
+        const held = yield* claims.held(sessionId).pipe(Effect.orElseSucceed(() => []));
         for (const resolved of held) {
           const has = yield* provide(
             withPageTransaction(resolved.claim.page, {}, (txn) =>
@@ -269,7 +269,7 @@ export class HookTransport extends Context.Service<
       const readPlans: HookTransportService["readPlans"] = Effect.fn(
         "HookTransport.readPlans",
       )(function* (sessionId, options) {
-        const held = yield* claims.list(sessionId).pipe(Effect.orElseSucceed(() => []));
+        const held = yield* claims.held(sessionId).pipe(Effect.orElseSucceed(() => []));
         const plans: Array<PagePlan> = [];
         const unreadable = [...(options?.renewal?.unreadable.values() ?? [])];
 

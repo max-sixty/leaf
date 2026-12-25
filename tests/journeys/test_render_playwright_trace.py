@@ -1412,6 +1412,14 @@ def test_trace_pointer_drag_pans_and_touch_pinch_zooms_without_jump(browser, ser
             },
         )
 
+    # A finger's swipe leaves a picture that shows whole where it is, since the next
+    # scroll from it would move the picture and not the page.
+    for dx in range(0, 121, 20):
+        touch("touchMove" if dx else "touchStart", (1, x + dx, y))
+    touch("touchEnd")
+    rendered(phone)
+    assert picture.bounding_box() == first
+
     for half in (40, 50, 60, 70, 80):
         kind = "touchStart" if half == 40 else "touchMove"
         touch(kind, (1, x - half, y), (2, x + half, y))

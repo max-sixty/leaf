@@ -45,8 +45,8 @@ export const formatFindingText = (said: string, keeps?: string): string =>
 export const findingToJson = (
   finding: StructuredFinding | SourceFinding,
   options?: { readonly text?: boolean },
-): Record<string, unknown> => {
-  const out: Record<string, unknown> = {
+): Record<string, unknown> & { readonly code: string } => {
+  const out: Record<string, unknown> & { readonly code: string } = {
     code: finding.code,
     severity: finding.severity,
   };

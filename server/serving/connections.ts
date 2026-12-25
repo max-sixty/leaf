@@ -4,7 +4,7 @@
  * Grants live under `<state-home>/http-connections/<page-key>@19.json` (`0600`),
  * outside page files, revisions, exports, and the event log. Allowance is
  * debited under a cross-process lock before I/O, redirects are refused,
- * responses are capped at 1 MiB, and requests time out after 15 seconds.
+ * responses are capped at 1 MiB, and a request ends once its upstream sends nothing for 15 seconds.
  */
 import {
   Bytes,
@@ -19,6 +19,7 @@ import {
   Predicate,
   Result,
   Schema,
+  Stream,
 } from "effect";
 import {
   FileLock,
@@ -31,7 +32,8 @@ import { type RecordCorruptError, defineRecord } from "../storage/records";
 import { pageKeyOfCanonical, stateHomeRoot } from "../storage/state-home";
 
 const MAX_RESPONSE_BYTES = 1024 * 1024;
-const REQUEST_TIMEOUT = Duration.seconds(15);
+/** How long an upstream may send nothing; a slow answer that keeps arriving is read whole. */
+const SILENCE_LIMIT = Duration.seconds(15);
 const NAME_RE = /^[A-Za-z][A-Za-z0-9_-]*$/;
 const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const HEADER_NAME_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
@@ -314,30 +316,36 @@ export interface ConnectionFetchResult {
   readonly body: string;
 }
 
-const readBoundedResponse = async (
-  response: Response,
-  limit: number,
-): Promise<Uint8Array | null> => {
-  if (response.body === null) return new Uint8Array(0);
-  const reader = response.body.getReader();
-  const chunks: Array<Uint8Array> = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > limit) {
-        await reader.cancel();
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return Bytes.concat(chunks);
-};
+const readFailed = () =>
+  new ConnectionError({ reason: "The upstream HTTPS read failed.", status: 502 });
+
+/** The body's bytes, failing past the size limit or once the upstream goes silent. */
+const readBody = (
+  body: ReadableStream<Uint8Array>,
+): Effect.Effect<Uint8Array, ConnectionError> =>
+  Stream.fromReadableStream({ evaluate: () => body, onError: readFailed }).pipe(
+    Stream.timeoutOrElse({
+      duration: SILENCE_LIMIT,
+      orElse: () => Stream.fail(readFailed()),
+    }),
+    Stream.runFoldEffect(
+      () => ({ chunks: [] as Array<Uint8Array>, total: 0 }),
+      (read, chunk) => {
+        read.total += chunk.byteLength;
+        if (read.total > MAX_RESPONSE_BYTES) {
+          return Effect.fail(
+            new ConnectionError({
+              reason: "The upstream response exceeds 1 MiB.",
+              status: 502,
+            }),
+          );
+        }
+        read.chunks.push(chunk);
+        return Effect.succeed(read);
+      },
+    ),
+    Effect.map(({ chunks }) => Bytes.concat(chunks)),
+  );
 
 /**
  * Perform one granted authenticated HTTPS GET.
@@ -406,9 +414,9 @@ export const fetchConnection = Effect.fn("connections.fetchConnection")(function
     }),
   );
 
-  const { upstream, bodyBytes } = yield* Effect.tryPromise({
-    try: async (signal) => {
-      const response = await fetch(`${grant.origin}${relative}`, {
+  const upstream = yield* Effect.tryPromise({
+    try: (signal) =>
+      fetch(`${grant.origin}${relative}`, {
         method: "GET",
         redirect: "manual",
         headers: {
@@ -416,55 +424,27 @@ export const fetchConnection = Effect.fn("connections.fetchConnection")(function
           Accept: "application/json",
         },
         signal,
-      });
-      if (response.status >= 300 && response.status < 400) {
-        await response.body?.cancel().catch(() => {});
-        return { upstream: response, bodyBytes: new Uint8Array(0) };
-      }
-      const bytes = await readBoundedResponse(response, MAX_RESPONSE_BYTES);
-      return { upstream: response, bodyBytes: bytes };
-    },
-    catch: () =>
-      new ConnectionError({
-        reason: "The upstream HTTPS read failed.",
-        status: 502,
       }),
+    catch: readFailed,
   }).pipe(
-    Effect.timeoutOption(REQUEST_TIMEOUT),
-    Effect.flatMap(
-      Option.match({
-        onNone: () =>
-          Effect.fail(
-            new ConnectionError({
-              reason: "The upstream HTTPS read failed.",
-              status: 502,
-            }),
-          ),
-        onSome: Effect.succeed,
-      }),
-    ),
+    Effect.timeoutOrElse({
+      duration: SILENCE_LIMIT,
+      orElse: () => Effect.fail(readFailed()),
+    }),
   );
 
   if (upstream.status >= 300 && upstream.status < 400) {
+    yield* Effect.promise(async () => upstream.body?.cancel().catch(() => {}));
     return yield* new ConnectionError({
       reason: "The upstream response redirects; redirects are not allowed.",
       status: 502,
     });
   }
 
-  if (bodyBytes === null) {
-    return yield* new ConnectionError({
-      reason: "The upstream response exceeds 1 MiB.",
-      status: 502,
-    });
-  }
+  const bodyBytes =
+    upstream.body === null ? new Uint8Array(0) : yield* readBody(upstream.body);
   const decoded = decodeUtf8Strict(bodyBytes);
-  if (Result.isFailure(decoded)) {
-    return yield* new ConnectionError({
-      reason: "The upstream HTTPS read failed.",
-      status: 502,
-    });
-  }
+  if (Result.isFailure(decoded)) return yield* readFailed();
 
   const headers: Record<string, string> = {};
   upstream.headers.forEach((value, key) => {

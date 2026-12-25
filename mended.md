@@ -7,4 +7,4 @@ read 8 (export onto a folder): mended in 937a48dde
 make 4: mended in d2a424ccc
 make 5: left to `claude/bun-mend-advice`
 make 6, 7: left to the agents who have the modes of written files and `leaf_command` rows
-make 8: taken
+make 8: mended in 69181f433

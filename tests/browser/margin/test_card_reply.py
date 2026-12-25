@@ -2964,9 +2964,13 @@ def test_a_press_on_a_cards_news_leaves_the_caret_in_its_reply(browser, serve):
 def test_a_card_offers_next_unread_for_a_reply_its_opening_left_unread(browser, serve):
     """A card that opens on a reply too long to show whole leaves it unread, so Next
     unread stands on its head line, drawn by the thread as in the floating panel's view
-    (records/thread/card.js, `hasUnread`). A press on it, or a key, lands on that reply;
-    once every reply reads a card draws nothing for it, since nothing on its line moves
+    (records/thread/card.js, `hasUnread`). A press on it, or a key, lands on that reply
+    and shows more of it; once every reply reads a card draws nothing for it, since nothing on its line moves
     for the press."""
+    long_reply = {
+        **LONG_THREAD[1],
+        "text": "\n\n".join([LONG_THREAD[1]["text"]] * 3),
+    }
     short_reply = {
         **LONG_THREAD[1],
         "text": "Landed: the first two now close to the page.",
@@ -2975,7 +2979,7 @@ def test_a_card_offers_next_unread_for_a_reply_its_opening_left_unread(browser, 
     }
     page = open_page(
         browser,
-        serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT, LONG_THREAD[1], short_reply]),
+        serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT, long_reply, short_reply]),
     )
     resized(page, 1440, 700)
     page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
@@ -2985,14 +2989,21 @@ def test_a_card_offers_next_unread_for_a_reply_its_opening_left_unread(browser, 
     expect(press).to_have_text("Next unread")
     reply = transcript.locator(".lf-msg").nth(1)
 
+    top = "list => list.scrollTop"
+    opened = transcript.evaluate(top)
     press.click()
     expect(reply).to_be_focused()
     expect(reply).to_be_in_viewport()
+    rendered(page)
+    pressed = transcript.evaluate(top)
+    assert pressed > opened
 
     preview.locator(".lf-thread-reply leaf-text").click()
     press.focus()
     page.keyboard.press("Enter")
     expect(reply).to_be_focused()
+    rendered(page)
+    assert transcript.evaluate(top) > pressed
 
     transcript.hover()
     for _ in range(40):

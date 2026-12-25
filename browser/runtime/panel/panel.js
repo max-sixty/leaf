@@ -905,7 +905,7 @@ function panelCore({
           Effect.sync(() => thread.openRow(key, reply)),
         ),
         NextUnread.toLayer(({ thread: id }) =>
-          Effect.sync(() => thread.nextUnread(id)),
+          Effect.sync(() => void thread.nextUnread(id)),
         ),
         ShowNews.toLayer(({ thread: id }) => Effect.sync(() => thread.showNews(id))),
         ShowThreadOnPage.toLayer(() => Effect.sync(thread.showOpenOnPage)),

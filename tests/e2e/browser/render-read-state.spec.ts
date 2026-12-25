@@ -631,6 +631,61 @@ test("oversized message needs contiguous traversal", async ({ page, serve }) => 
   expect(await latestReadMessages(served)).toEqual([{ message: root, version: root }]);
 });
 
+for (const begun of ["at its start", "half way"])
+  test(
+    `Next unread shows a long answer read ${begun} on from there, then the answer after it`,
+    { tag: ["@webkit", "@firefox"] },
+    async ({ page, serve }) => {
+      const served = await serve(PANEL_PAGE);
+      const root = seedComment(served, "What changed?");
+      const answers = [1, 2].map(
+        (n) =>
+          served.appendEvent({
+            kind: "reply",
+            author: "agent",
+            agent: "Claude",
+            parent: root,
+            revision: 1,
+            text: Array.from(
+              { length: 8 },
+              (_, at) => `Answer ${n}.${at}. ${"The plot changed. ".repeat(20)}`,
+            ).join("\n\n"),
+          }).id,
+      );
+      await openPage(page, served.url);
+      await openPanelThread(page, root);
+      const view = page.locator(PANEL_THREAD);
+      const top = () => view.evaluate((el) => el.scrollTop);
+      await rendered(page);
+      if (begun === "half way") {
+        await view.evaluate((el) => {
+          el.scrollTop += el.clientHeight / 2;
+        });
+        await rendered(page);
+      }
+      // A message counts as read only once shown whole, without a gap, so the presses
+      // alone reading both leave no line out.
+      const press = page.locator(".lf-fp-head .lf-next-unread");
+      const unread = view.locator(".lf-msg-new");
+      await expect(unread).toHaveCount(2);
+      let presses = 0;
+      for (; (await unread.count()) > 0; presses += 1) {
+        expect(presses).toBeLessThan(20);
+        const before = await top();
+        await press.click();
+        await expect.poll(top).toBeGreaterThan(before);
+        await rendered(page);
+      }
+      expect(presses).toBeGreaterThan(2);
+      await roundTrip(page);
+      expect(
+        (await readEvents(served)).flatMap((event) =>
+          (event["messages"] as { message: string }[]).map(({ message }) => message),
+        ),
+      ).toEqual(answers);
+    },
+  );
+
 test("edited replies reopen only their new version and stay in unread order", async ({
   browser,
   isolatedSession,
@@ -652,7 +707,7 @@ test("edited replies reopen only their new version and stay in unread order", as
       served,
       isolatedSession.env,
       first,
-      "The plot changed. ".repeat(200),
+      "The plot changed. ".repeat(600),
     );
 
     const page = await openPage(await browser.newPage(), served.url);

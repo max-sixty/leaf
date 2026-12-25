@@ -32,7 +32,8 @@
 
    Go to first unread (`g u`) runs while the page has unread messages. It and a
    thread's Next unread open the exact message `firstUnreadIn` selects, even inside a
-   fold. Ordinary `u` stays paired with `d` in the current reading region.
+   fold, and a message shown in part at the first part not yet shown, so each press shows
+   something new. Ordinary `u` stays paired with `d` in the current reading region.
 
    Its Layers hold what it hears in the document's scope: `layer` the first unread's
    row, which every page offers, and `watching` the passes' watches, which a live page
@@ -41,6 +42,8 @@ import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
 
 import { readAtom } from "../../base/state-atom.js";
 import { layoutWindow, presented, seenRect, watchRoom } from "../../dom/geometry.js";
+import { moveScrollerBy } from "../../dom/scrolling.js";
+import { scrollerFor } from "../../readings/reading-regions.js";
 import { intersect, hasArea } from "../../lib/rect.js";
 import { InteractionLog } from "../../transport/interaction-log.js";
 import { personIsReading } from "../../transport/person-reading.js";
@@ -216,14 +219,41 @@ export function createReadTracking({
     return first;
   }
 
-  function firstUnread(thread                = null) {
+  async function firstUnread(thread                = null) {
     const state = readAtom(threadStateAtom);
     const target = firstUnreadIn(
       thread === null
         ? longestWaiting(state.collection.threads)
         : threadNamed(thread, state),
     );
-    return target ? openThread(target.id, { part: "message" }) : Promise.resolve();
+    if (!target) return;
+    const begun = [...renderedBodies.values()].flatMap(({ body, items }) =>
+      items.some(({ message }) => message === target.id) && presented(body)
+        ? { body, from: unseenFrom(body) }
+        : [],
+    );
+    const landed = await openThread(target.id, { part: "message" });
+    const on = begun.find(({ body }) => landed?.contains(body));
+    if (on && on.from !== null) showFrom(on.body, on.from);
+  }
+
+  // How far down `body` the first part of it not yet shown starts, or null where none of
+  // it has been, or all of it has.
+  function unseenFrom(body         ) {
+    const seen = coverage.get(body);
+    if (!seen) return null;
+    const [start, end] = seen.intervals[0] ;
+    if (start > EPSILON) return 0;
+    return end < seen.height - EPSILON ? end : null;
+  }
+
+  // Scrolls the part of `body` that starts `from` pixels down it to where its box starts
+  // showing it, under the line before it, which its box's foot may have cut short.
+  function showFrom(body         , from        ) {
+    const shown = visibleInterval(body, new Map(), layoutWindow());
+    if (!shown) return;
+    const line = parseFloat(getComputedStyle(body).lineHeight);
+    moveScrollerBy(scrollerFor(body), Math.max(from - line, 0) - shown.interval[0]);
   }
 
   // The first unread's row, for as long as the document's root stands.

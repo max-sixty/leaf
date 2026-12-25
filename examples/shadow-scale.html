@@ -523,6 +523,11 @@
             <footer>
               <button>Save scale</button>
               <button type="reset">Reset</button>
+              <!-- The agent is sent the numbers and these words, which name what was picked. -->
+              <output name="summary"
+                >Use <span id="scale-words">the Soft scale</span> for the card’s three
+                shadows.</output
+              >
             </footer>
           </form>
           <div class="ws-stage" id="shadow-stage">
@@ -581,6 +586,8 @@
       const playground = () => byId("shadow-playground");
       const scaleNow = () =>
         JSON.parse(playground().getAttribute("data-lf-playground-field-scale"));
+      const sameScale = (json, scale) =>
+        JSON.stringify(JSON.parse(json)) === JSON.stringify(scale);
       // The level and layer the inspector shows: a view of the scale, not part of it.
       let level = "resting";
       let layer = 0;
@@ -657,6 +664,15 @@
         });
         byId("colour").value = scale.colour;
         say(byId("colour-value"), scale.colour);
+        const preset = [...playground().querySelectorAll("[command='--set']")].find(
+          ({ value }) => sameScale(new URLSearchParams(value).get("scale"), scale),
+        );
+        say(
+          byId("scale-words"),
+          preset
+            ? `the ${preset.textContent.trim()} scale`
+            : "my own scale, which I set by hand,",
+        );
       }
 
       document.body.addEventListener("input", ({ target }) => {

@@ -2347,6 +2347,39 @@ test(
 );
 
 test(
+  "a keyboard that shortens the window covers the panel only while the page is typed in",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const page = await openIphoneWithKeyboard(
+      browser,
+      (await serve(leafPage("Phone", '<h1>Phone</h1><textarea id="own"></textarea>')))
+        .url,
+    );
+    const panel = page.locator(PANEL);
+    const top = async () => (await panel.boundingBox())!.y;
+    const stood = await top();
+    const keyboard = async (up: boolean) => {
+      await page.setViewportSize({ width: 402, height: up ? 384 : 714 });
+      await rendered(page);
+    };
+    await page.locator("#own").tap();
+    await keyboard(true);
+    expect(await top()).toBeGreaterThanOrEqual(384);
+    await page.locator("h1").tap();
+    await rendered(page);
+    expect(await top()).toBeGreaterThanOrEqual(384);
+    await keyboard(false);
+    expect(await top()).toBe(stood);
+
+    const field = panel.locator("leaf-text").filter({ visible: true });
+    await field.tap();
+    await expect(field).toBeFocused();
+    await keyboard(true);
+    expect(await top()).toBeLessThan(384 - 40);
+  },
+);
+
+test(
   "a box stays above the keyboard at any Page Zoom",
   { tag: "@webkit" },
   async ({ browser, serve }) => {

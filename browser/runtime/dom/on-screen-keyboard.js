@@ -3,12 +3,13 @@
  * (browser-support.md). `--lf-keyboard` states it on the root, and `--lf-safe-bottom`
  * (tokens.css) counts it, so what Leaf fixes at the window's foot stands above the
  * keyboard, and a comment box keeps to the room that leaves (dom/geometry.js,
- * `shownWindow`). A browser that shortens the window instead leaves nothing to state.
+ * `shownWindow`). A browser that shortens the window instead has it stand there already.
  *
- * Safari can also pan the window up behind the keyboard, as when the user scrolls, which
- * brings that much of the window's foot back into view. `--lf-keyboard-height` states the
- * keyboard's height wherever the window is panned, by which the panel stays behind it
- * (floating-panel.css).
+ * `--lf-keyboard-height` states the keyboard's height, by which the panel stays behind it
+ * while the user types on the page (floating-panel.css). Safari can pan the window up
+ * behind the keyboard, as when the user scrolls, which brings that much of the window's
+ * foot back into view, and it states the height wherever the window is panned. Where the
+ * browser shortens the window, the keyboard's height is what the window lost.
  *
  * Once nothing that takes typing holds focus the keyboard goes, and the window grows back
  * a moment later. What Leaf places in that moment, such as the thread a sent comment
@@ -56,6 +57,10 @@ export function watchOnScreenKeyboard() {
   };
   let least = Infinity;
   let across = 0;
+  // The window's height before a keyboard shortened it.
+  let whole = 0;
+  // No browser's own bars take a quarter of a window as they unfold.
+  const shortened = (bottom        ) => coarsePointer.matches && bottom < 0.75 * whole;
   // Safari can move the window behind the keyboard after the last event it sends, so while
   // one is up each frame reads where it stands. Seen on iOS 27.2 in the simulator, where
   // the panel's row came to rest 100px low. Once Safari sends an event for that move, its
@@ -74,13 +79,19 @@ export function watchOnScreenKeyboard() {
     // if the bar Safari draws over the page there covered nothing. So the least height
     // since the keyboard came up holds until it goes or the window turns.
     least = up && right === across ? Math.min(least, height) : height;
+    const typing = registry.get(typingAtom);
+    whole =
+      right === across && (typing || shortened(bottom))
+        ? Math.max(whole, bottom)
+        : bottom;
     across = right;
     setAboveKeyboard(stands ? least : Infinity, up && !stands);
     state(
       "--lf-keyboard",
       stands ? Math.round(least + visualViewport.offsetTop) : null,
     );
-    state("--lf-keyboard-height", stands ? Math.round(least) : null);
+    const lost = shortened(bottom) ? bottom - (whole - bottom) : null;
+    state("--lf-keyboard-height", stands ? Math.round(least) : lost);
   };
   visualViewport.addEventListener("resize", follow);
   registry.subscribe(typingAtom, () => up && follow());

@@ -1,6 +1,6 @@
-**Yes, they'd use Leaf again tomorrow:** they argued with a sentence and the plan changed under it in 7 seconds. But their request reached Leaf in only 5 of 9 fresh homes.
+**Yes, they'd use Leaf again tomorrow:** they argued with a sentence and the plan changed under it in 7 seconds. But only 5 of 9 fresh homes used Leaf at all.
 
-The request was "Plan a search box… Put the plan on a page so I can comment on it before you build anything", in `serve-index`. I played one full run and three more builds. Lines are at the installed commit, `74c0866380`. No change below has been built.
+The request was "Plan a search box… Put the plan on a page so I can comment on it before you build anything", in `serve-index`. I played one full run and three more builds. Lines are at the installed commit, `74c0866380`. No change below is built.
 
 ## Minutes
 
@@ -25,13 +25,13 @@ Reading time excluded; default auto mode.
 2. **The finished answer is held back.** The open thread still shimmers "Adding the comment…" beside a small "1 new", for the 20 to 60 seconds I watched. This happened in 4 of 4 threads where Claude first posted a promise: one build, and three where I asked for one. [Picture](pictures/2-answer-held-back.jpg).
    *Change:* `browser/runtime/records/thread/held-news.ts:359` counts an answer as owed only for `update` tasks. The promise ends that and opens a `task`; count those too.
 
-3. **The answer closes before it's read: 2 of 2** approval threads Claude opened. Claude replies "Built…" and resolves in the same second, so the card vanishes. One reply reported a browser freeze it had fixed. [Picture](pictures/3-answer-closed-unseen.jpg).
+3. **The answer closes before it's read: 2 of 2** approval threads Claude opened. Claude replies "Built…" and resolves in the same second, so the card vanishes. One reply reported a fixed browser freeze. [Picture](pictures/3-answer-closed-unseen.jpg).
    *Change:* `browser/runtime/records/thread/destination.ts:405` should keep a thread open when the agent, not the user, resolved it.
 
 4. **The open card jumps mid-read: 3 of 4 builds.** When its passage is rewritten, it leaves the margin and covers the new text. Once it scrolled back to "Nothing in the repo has changed yet", by then false. [Picture](pictures/4-card-jumps-false-toast.jpg).
    *Change:* keep the card's place when its words go: `browser/runtime/annotations/annotation-overlay/margin-card.ts:692` falls back to the element, `destination.ts:335` to the panel.
 
-5. **"14 changes since your last visit", though they never left: 2 of 4 builds.** Leaf had reloaded the page itself. Picture 4.
+5. **"14 changes since your last visit" while they stayed: 2 of 4 builds.** Leaf had reloaded the page itself. Picture 4.
    *Change:* `browser/runtime/host/since-seen.ts:127` should not start as an arrival after Leaf's own reload.
 
 6. **The terminal says "no questions left on the page" above "Questions 1": once, in the full run.** Leaf's turn-end check had made Claude's offer to push a question. [Picture](pictures/5-terminal-contradicts-page.jpg).
@@ -47,5 +47,5 @@ The finished page was true for a colleague, with [real before/after pictures](pi
 
 ## This machine's fault
 
-uv's and Bun's sites were refused, so I installed both from PyPI and npm, off the clock. "Auto-update failed" showed throughout. No browser opened by itself. The project's tests couldn't be rerun.
+uv and Bun came from PyPI and npm, off the clock, since their sites were refused. "Auto-update failed" showed throughout. No browser opened by itself. The project's tests couldn't be rerun.
 The stray "c" in pictures 3 and 4 is my tool's.

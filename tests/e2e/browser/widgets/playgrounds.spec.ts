@@ -4604,6 +4604,37 @@ test("words selected in the preview stay selected as the reader aims at an optio
   expect(await page.evaluate(() => getSelection()!.toString())).toBe("calm");
 });
 
+test("words typed in the preview stay as the reader aims at an option", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    lookPage(
+      '<div id="said"></div>',
+      `const draw = () => {
+        document.querySelector("#said").innerHTML = "<input aria-label=Name>" + tone.value;
+      };
+      form.addEventListener("input", draw);
+      draw();`,
+      GOLD,
+    ),
+  );
+  await page.clock.install();
+  await openPage(page, served.url);
+  await page.locator("#loud").hover();
+  await dwelt(page);
+  await expect(page.locator(PICTURES)).toHaveCount(3);
+  await page.getByLabel("Name").fill("Ada");
+  await page.keyboard.press("Tab");
+  await page.locator("h1").hover();
+  await dwelt(page);
+  await page.locator("#loud").hover();
+  await dwelt(page);
+  await expect(page.locator(PREVIEW)).toHaveText("loud means this");
+  await expect(page.locator(PICTURES)).toHaveCount(0);
+  await expect(page.getByLabel("Name")).toHaveValue("Ada");
+});
+
 const WORDS_CASES = {
   "that runs a whole Leaf page": lookPage(
     '<lf-sample id="page" label="A page"><template data-sample id="inner"><h1>A page</h1></template></lf-sample>',

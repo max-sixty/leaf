@@ -461,9 +461,14 @@ const reading = (
       // page's scripts draw it and it is copied, and the form is put back, so none of it
       // is painted or recorded.
       const picture = (outcomes                   )          => {
-        // A script may redraw what the user is in: what has focus, or words they selected.
+        // A script may redraw what the user is in or has filled in: what has focus, words
+        // they selected, or a field of the preview's own.
         const at = getSelection() ;
-        const theirs = [document.activeElement, at.isCollapsed ? null : at.focusNode];
+        const theirs = [
+          document.activeElement,
+          at.isCollapsed ? null : at.focusNode,
+          ...host.querySelectorAll(":user-valid, :user-invalid"),
+        ];
         if (
           theirs.some(
             (node) =>

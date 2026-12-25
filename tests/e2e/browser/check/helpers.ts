@@ -20,7 +20,7 @@ import { evaluateProbe, openPage } from "../../harness/waits.ts";
 
 const execFileAsync = promisify(execFile);
 
-export interface Finding {
+interface Finding {
   readonly code: string;
   readonly at: string;
   readonly values: Readonly<Record<string, unknown>>;
@@ -31,10 +31,16 @@ export interface Finding {
   readonly text: string;
 }
 
+interface RawFinding {
+  readonly code: string;
+  readonly at?: string;
+  readonly values?: Readonly<Record<string, unknown>>;
+}
+
 interface GateResult {
-  readonly page_code?: readonly object[] | null;
+  readonly page_code?: readonly RawFinding[] | null;
   readonly render?: {
-    readonly findings: readonly object[];
+    readonly findings: readonly RawFinding[];
     readonly complete: boolean;
   } | null;
   readonly no_browser?: string;
@@ -66,9 +72,29 @@ export async function worded(
   return JSON.parse(stdout) as Finding[];
 }
 
+interface GateOptions {
+  readonly desktop?: { readonly width: number; readonly height: number };
+  readonly servedTimeoutMs?: number;
+  readonly render?: boolean;
+}
+
 /** One answer from `leaf page _render-check` in the project's browser. Its stdin
  *  stays open until it answers, since closing it cancels the check. */
-async function askGate(request: object, env: NodeJS.ProcessEnv): Promise<GateResult> {
+export async function askGate(
+  url: string,
+  env: NodeJS.ProcessEnv,
+  options: GateOptions = {},
+): Promise<GateResult> {
+  const request = {
+    mode: "page",
+    url,
+    pageDir: "",
+    render: true,
+    screens: false,
+    scheme: "light",
+    desktop: { width: 1280, height: 720 },
+    ...options,
+  };
   const engine = test.info().project.use.browserName ?? "chromium";
   const child = spawn(
     path.join(REPO_ROOT, "bin", "leaf"),
@@ -99,32 +125,14 @@ async function askGate(request: object, env: NodeJS.ProcessEnv): Promise<GateRes
   return result;
 }
 
-interface GateOptions {
-  readonly desktop?: { readonly width: number; readonly height: number };
-  readonly servedTimeoutMs?: number;
-}
-
-function request(url: string, render: boolean, options: GateOptions): object {
-  return {
-    mode: "page",
-    url,
-    pageDir: "",
-    render,
-    screens: false,
-    scheme: "light",
-    desktop: { width: 1280, height: 720 },
-    ...options,
-  };
-}
-
 /** Every finding of the render gate on the page at `url`, its page-code run included,
  *  and whether the gate read the whole page. */
 export async function renderRevision(
   url: string,
   env: NodeJS.ProcessEnv,
-  options: GateOptions = {},
+  options: Omit<GateOptions, "render"> = {},
 ): Promise<{ readonly findings: Finding[]; readonly complete: boolean }> {
-  const result = await askGate(request(url, true, options), env);
+  const result = await askGate(url, env, { ...options, render: true });
   return {
     findings: await worded(
       [...(result.page_code ?? []), ...(result.render?.findings ?? [])],
@@ -133,22 +141,6 @@ export async function renderRevision(
     complete: result.render?.complete ?? false,
   };
 }
-
-/** What the page's own scripts and console say as the page loads at `url`. */
-export async function runPageCode(
-  url: string,
-  env: NodeJS.ProcessEnv,
-): Promise<Finding[]> {
-  const result = await askGate(request(url, false, {}), env);
-  return worded(result.page_code ?? [], env);
-}
-
-/** The desktop window these specs open their own pages in. */
-export const WINDOW = { width: 1200, height: 900 };
-
-/** The deadline of a wait expected to expire, on a page refused on purpose: long enough
- *  for the page to reach the stall on a busy machine, and well short of the suite's. */
-export const EXPECTED_STALL_MS = 5_000;
 
 export const REPLAY_THROWS_PAGE = leafPage(
   "Replay throws",

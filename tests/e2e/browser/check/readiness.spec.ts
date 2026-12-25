@@ -102,10 +102,13 @@ ${change("sug-delete", "Retries are logged at debug level.", "")}`,
     },
     { times: 1 },
   );
-  await (await panelControl(page, "blanket:accept")).click();
-  await answered.promise;
-  await page.goto(served.url, { waitUntil: "load" });
-  release.resolve();
+  try {
+    await (await panelControl(page, "blanket:accept")).click();
+    await answered.promise;
+    await page.goto(served.url, { waitUntil: "load" });
+  } finally {
+    release.resolve();
+  }
   await waitUntilReady(page);
 
   // Accept-all answers one question a trip. The new document's first trip is home once
@@ -159,7 +162,7 @@ test("a shadow stage withholds its package's transitions until the page presents
     await page.waitForFunction(() =>
       document.querySelector("#staged")?.shadowRoot?.querySelector("details"),
     );
-    await expect(page.locator("body")).not.toHaveAttribute("data-lf-presented");
+    expect(await page.locator("body").getAttribute("data-lf-presented")).toBeNull();
     expect(await transition()).toBe("none");
   });
   await waitUntilReady(page);
@@ -341,7 +344,7 @@ for (const [where, holder] of [
       /\/api\/samples\/[^/]+\/revisions\/[^/]+\/registry\.json$/,
       async (route) => {
         await asked.promise;
-        await route.continue();
+        await route.continue().catch(() => {});
       },
     );
     let waited = false;
@@ -353,18 +356,21 @@ for (const [where, holder] of [
         return wait(...args);
       }) as typeof frame.waitForFunction;
     });
-    await page.goto(served.url);
-    const { startNearWork } = (await import(SERVER_PROBES)) as ServerProbes;
-    await Effect.runPromise(
-      startNearWork(page).pipe(Effect.provide(NodeServices.layer)),
-    );
+    try {
+      await page.goto(served.url);
+      const { startNearWork } = (await import(SERVER_PROBES)) as ServerProbes;
+      await Effect.runPromise(
+        startNearWork(page).pipe(Effect.provide(NodeServices.layer)),
+      );
+    } finally {
+      asked.resolve();
+    }
     expect(waited, "the check never waited for the sample's page").toBe(true);
-    await expect(page.locator("#practice")).toHaveAttribute(
-      "data-lf-load-state",
+    expect(await page.locator("#practice").getAttribute("data-lf-load-state")).toBe(
       "ready",
     );
-    await expect(page.locator("#practice iframe")).not.toHaveAttribute(
-      "data-lf-unseen",
-    );
+    expect(
+      await page.locator("#practice iframe").getAttribute("data-lf-unseen"),
+    ).toBeNull();
   });
 }

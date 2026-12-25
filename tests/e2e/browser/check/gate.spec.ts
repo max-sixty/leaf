@@ -1,33 +1,28 @@
 /** What the render gate behind `leaf page check --render` finds on a page. */
 import http from "node:http";
 import path from "node:path";
-import type { IsolatedSession } from "../../harness/session.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { addTestWidgetPackage, leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
-  EXPECTED_STALL_MS,
+  askGate,
   REPLAY_THROWS_PAGE,
   replayThrowsPackages,
   renderRevision,
-  runPageCode,
-  WINDOW,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
-function togglePackages(session: IsolatedSession): string[] {
-  const pkg = path.join(session.dir, "toggle-package");
-  addTestWidgetPackage(pkg, "lf-widget-toggle", {
-    moduleFixture: "registered-view-toggle.js",
-    declaration: { verbatim: undefined },
-  });
-  return [pkg];
-}
+/** The desktop window these specs open their own pages in. */
+const WINDOW = { width: 1200, height: 900 };
+
+/** The deadline of a wait expected to expire, on a page refused on purpose: long enough
+ *  for the page to reach the stall on a busy machine, and well short of the suite's. */
+const EXPECTED_STALL_MS = 5_000;
 
 /** Every bar in PREVIEW_SHIFTS_PAGE whose controls move, with what the advice measures
- *  (a `px` pair is a range) and words it says. Each other bar there holds still, or
- *  moves in a way the page may: below its controls, under scroll anchoring, in a
- *  dialog, a hidden panel, a submission form or a widget's own view. */
+ *  (a `px` pair is a half-open `[min, below]` range) and words it says. Each other bar
+ *  there holds still, or moves in a way the page may: below its controls, under scroll
+ *  anchoring, in a dialog, a hidden panel, a submission form or a widget's own view. */
 const SHIFTS: Readonly<
   Record<
     string,
@@ -63,7 +58,7 @@ const SHIFTS: Readonly<
     words: ["keep control sizes constant"],
   },
   "<form id=bold-shift-form>": {
-    px: [1, 3.99],
+    px: [1, 4],
     in_bar: true,
     words: ["keep control sizes constant"],
   },
@@ -534,8 +529,13 @@ test("preview controls that move under the user are advised about", async ({
   isolatedSession,
   serve,
 }) => {
+  const togglePkg = path.join(isolatedSession.dir, "toggle-package");
+  addTestWidgetPackage(togglePkg, "lf-widget-toggle", {
+    moduleFixture: "registered-view-toggle.js",
+    declaration: { verbatim: undefined },
+  });
   const served = await serve(PREVIEW_SHIFTS_PAGE, {
-    packages: ["playground", ...togglePackages(isolatedSession)],
+    packages: ["playground", togglePkg],
   });
   const { findings, complete } = await renderRevision(served.url, isolatedSession.env, {
     desktop: WINDOW,
@@ -551,7 +551,7 @@ test("preview controls that move under the user are advised about", async ({
     if (typeof px === "number") expect.soft(values["px"], at).toBe(px);
     else if (px) {
       expect.soft(values["px"], at).toBeGreaterThanOrEqual(px[0]);
-      expect.soft(values["px"], at).toBeLessThanOrEqual(px[1]);
+      expect.soft(values["px"], at).toBeLessThan(px[1]);
     }
     for (const said of words) expect.soft(text, at).toContain(said);
   }
@@ -696,9 +696,12 @@ for (const [name, turns] of [
   }) => {
     const { url } = await serve(resizedBoxPage(turns));
     const page = await watchedBrowser.unwatched.newPage();
-    await page.goto(url);
-    await page.waitForFunction(() => (window as { lfNotices?: number }).lfNotices);
-    await page.close();
+    try {
+      await page.goto(url);
+      await page.waitForFunction(() => (window as { lfNotices?: number }).lfNotices);
+    } finally {
+      await page.close();
+    }
 
     const { findings } = await renderRevision(url, isolatedSession.env);
     if (turns === "1") expect(findings).toEqual([]);
@@ -765,9 +768,12 @@ test("what an inline classic script throws reaches the check with its throw site
         " parseTimeFault();</script>",
     ),
   );
-  const reports = (await runPageCode(served.url, isolatedSession.env))
+  const { page_code } = await askGate(served.url, isolatedSession.env, {
+    render: false,
+  });
+  const reports = (page_code ?? [])
     .filter((f) => f.code === "page-report")
-    .map((f) => String(f.values["text"]));
+    .map((f) => String(f.values?.["text"]));
   expect(
     reports.filter(
       (text) =>

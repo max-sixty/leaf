@@ -258,6 +258,9 @@ then, or its rows aren't data. Then:
   `user-select: all`, with `-webkit-user-select` for Safari, makes a selection take the
   whole part, but then the user can't copy less.
 - Put the marks before your own `aria-description`, which their `label` would replace.
+- Give a row that isn't a control `tabindex: "-1"`. `c` comments on what has focus, so
+  after a press on a row that can't take it, `c` comments on whatever holds the row, or
+  on the whole page.
 
 An input's reading is `{ value, origin }`, where `value` is `null` until there is data.
 Declare its prop as `Schema.optional(InputReading())`, since it is `undefined` where the
@@ -351,14 +354,17 @@ edit from the scopes around it, so for Enter or such a key put the scope on the 
 a Mount, set `keys.field`'s attributes on it. In an editor of existing content, `Mod+s`
 saves.
 
+Those keys work only while focus is in that part. Where the widget is the page's one tool,
+use `at: "host"` and write `<lf-name autofocus tabindex="-1">`, so that they work as the page
+opens and after a press on the widget's own words. Escape or a press outside it ends that.
+
 In a widget that asks, mark each answer's row `decision: true`, with `recommended`,
 `chosen` and `commits` from the Model. Leaf then offers the answers in Questions and in the
 question's thread, where the row's `contextKeys` work too.
 
-Leaf gives a click to the innermost handler, and a control with a tooltip has one of its
-own. So put a press on the control itself, not on a box around it. For a part of a
-drawing, such as a chart's point, draw `placedTip` from `/runtime/lib/tooltip.js` while
-the pointer is on it.
+Put a press on the control itself, since its tooltip would keep a click from a box around
+it. For a part of a drawing, such as a chart's point, draw `placedTip` from
+`/runtime/lib/tooltip.js` while the pointer is on it.
 
 ### Focus, step landings, and popovers
 
@@ -530,21 +536,11 @@ controls".
 
 ## Framing other Leaf pages (`?focus=` and `leaf-embed`)
 
-A workspace package that embeds other served Leaf pages on the same host uses
-`/runtime/lib/embed-stage.js` (`createEmbedStagePool`) for the warm iframe pool and
-cross-port handshake with `browser/runtime/base/embed-host.ts`:
-
-- Append `?focus=<target>` to a served page URL to isolate one decision (an `<lf-group>`,
-  its enclosing `<section>`/`<article>`/pane when it is the sole asking group there, or
-  `thread:<id>` for an anchored thread) without detaching page scripts or reloading.
-- After an iframe loads, post `{ type: "leaf-embed", kind: "hello" }` to its exact origin
-  (never `"*"`). The framed page accepts messages only from an ancestor on the same
-  hostname or loopback.
-- Once connected, the host may post
-  `{ type: "leaf-embed", kind: "focus", target, expanded?, land? }` to switch targets,
-  toggle full-page view (`expanded: true`), or land keyboard focus on the slice's asking
-  control (`land: true`) without reloading, and listens for
-  `{ type: "leaf-embed", kind: "return" }` when Escape reaches the framed page's floor.
+A workspace package that embeds other served Leaf pages on the same host shows one
+question or thread of a page with `?focus=<target>` in its URL
+(`browser/runtime/features/focus-mode.ts`). It takes its frames from
+`createEmbedStagePool` in `/runtime/lib/embed-stage.js`, whose header says how the two
+pages talk, as `lf-inbox.ts` does.
 
 ## Pages without Leaf
 

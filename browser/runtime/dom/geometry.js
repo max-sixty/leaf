@@ -810,7 +810,8 @@ export function shownBox(el         )          {
 //
 // Area, where shownBox asks only for a box, because the two want different things of
 // one: bounds are bounds whichever dimension is flat, while a ring is only worth hanging
-// where it can be seen.
+// where it can be seen. A level or upright line is seen by its stroke, so it is a part
+// though its box has no area.
 //
 // The runtime's own chrome leaves by name rather than on that test. Area only seems to
 // do the job, by luck: a suggestion hangs its controls off
@@ -887,9 +888,16 @@ function drawnFrame(part         )                 {
 }
 // The box an element's shown parts cover together: a mark hung on the element stands at
 // its corner, so a comment on one shape of a drawing stands on that shape rather than at
-// the drawing's edge. An element with no shown part has none.
+// the drawing's edge. An element with no shown part has none. A level or upright line's
+// box has no height or no width, and is a pixel there, since a clip leaves nothing of a
+// box without area (`clippedRect`).
 export const shownExtent = (el         ) =>
-  union(shownParts(el).map((part) => part.getBoundingClientRect()));
+  union(
+    shownParts(el).map((part) => {
+      const { x, y, width, height } = part.getBoundingClientRect();
+      return new DOMRect(x, y, Math.max(width, 1), Math.max(height, 1));
+    }),
+  );
 // How far what Leaf draws round `box` reaches past its left and right edges to take in
 // a list marker beside it, in CSS pixels. The browser draws an outside marker beyond
 // its item's border box, in the column the list keeps for it, and gives the marker no

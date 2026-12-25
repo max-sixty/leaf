@@ -77,6 +77,7 @@ import {
 import { objectIds } from "../../base/ids.js";
 import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { getService } from "../../base/document-context.js";
+import { coarsePointer } from "../../base/pointer.js";
 import {
   Notifications,
   type FieldPress,
@@ -187,14 +188,17 @@ const pickerHints = hintState<PickerCandidate>({
 class PickerMeasure extends Context.Service<PickerMeasure, HintMeasure>()(
   "leaf/PickerMeasure",
 ) {}
-/** The picker's chips, which the chrome draws (document-root.js), and none while page
- *  search stands over the picker, which hides them. */
+// Whether a finger opened the picker from the menu, which has no key to type a chip's
+// letters with. A key that opened it types them, on a phone's own keyboard too.
+const openedByFinger = createStateAtom(false);
+/** The picker's chips, which the chrome draws (document-root.js), and none where a
+ *  finger opened the picker or while page search stands over it. */
 export const PickerHints = hintChips(
   "PickerHints",
   pickerHints,
   "lf-ui lf-key-chips lf-select-mode-hints",
   PickerMeasure,
-  (get) => pageSearchOpen(get),
+  (get) => pageSearchOpen(get) || get(openedByFinger.atom),
 );
 
 const canChoose = (get: AtomRead) => anchoringIsReady(get);
@@ -1301,6 +1305,7 @@ function pressRow(command: string, binding: string | null, say: NotificationsSer
   };
   switch (command) {
     case "select.mode.open":
+      openedByFinger.set(binding === null && coarsePointer.matches);
       openSelectMode();
       break;
     case "page.search.open":

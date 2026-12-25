@@ -454,17 +454,6 @@
       calc(-1 * var(--lf-grip-out))
       calc(var(--lf-comment-frame-bottom) - var(--lf-grip-out));
   }
-  .lf-margin-preview-nav {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 0;
-    color: var(--lf-muted);
-    font: var(--lf-font-fine);
-  }
-  .lf-margin-preview-position {
-    white-space: nowrap;
-  }
   .lf-margin-thread-controls .lf-next-unread {
     min-height: max(var(--lf-line), var(--lf-aim-floor));
     padding-inline: 4px;
@@ -483,13 +472,6 @@
     @media (pointer: coarse) {
       display: none;
     }
-  }
-  .lf-margin-preview-step:first-child > .lf-action-icon {
-    inset-inline-start: 4px;
-  }
-  .lf-margin-preview-step:nth-last-child(1 of .lf-margin-preview-step)
-    > .lf-action-icon {
-    inset-inline-end: 4px;
   }
   /* Only the turns scroll, each with its head: the actions and reply keep their own
      places, so the scrollbar describes the content it moves. The card grows to its

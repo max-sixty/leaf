@@ -245,7 +245,7 @@ def batch_data(
     from leaf.log.thread_context import batch_threads
     from leaf.records.event_facts import event_facts
     from leaf.records.tasks import answer_ref
-    from leaf.source.registry.contract import event_spec
+    from leaf.source.registry.contract import asks_agent
     from leaf.source.vocabulary import active_registry
 
     events = transaction.events
@@ -293,13 +293,12 @@ def batch_data(
         # What admission recorded for Leaf's readers reaches the agent as the fields
         # `event_facts` reads from it and the thread's `about`.
         entry.pop("facts", None)
+        if asks_agent(registry, event):
+            commands.add(event["id"])
         # `meaning.state` holds the verb's recorded state contract (`origin`, `unit`,
         # `record`, `decides`, `detail`) for log projection; delivery handling clauses
         # and agents never read it.
         if (meaning := event.get("meaning")) is not None and "state" in meaning:
-            declaration = (registry or {}).get(meaning["state"]["origin"], {})
-            if (event_spec(declaration, event) or {}).get("attention"):
-                commands.add(event["id"])
             entry["meaning"] = {
                 key: value for key, value in meaning.items() if key != "state"
             }

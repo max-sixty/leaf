@@ -2235,6 +2235,7 @@ function yours(h, model, letter, post, diary) {
   const also = alsoOf(letter, state, parts, reply);
   const look = doubtsOf(letter, state, reply, also);
   const behind = leftBehind(letter, state, parts, reply);
+  const { over: typed } = retyped(letter, state, reply);
   const key = `${letter.id}/reply`;
   const marks = datumMarks(key, null, {
     identity: key,
@@ -2366,6 +2367,7 @@ function yours(h, model, letter, post, diary) {
                       !own && plan.fact && letter.facts[plan.fact] !== undefined;
                     const wasDate =
                       editable &&
+                      !typed[plan.fact] &&
                       !detailOf(state, "correct", `${letter.id}/${plan.fact}`) &&
                       letter.wasFacts?.[plan.fact];
                     return h.span.children(
@@ -2380,7 +2382,9 @@ function yours(h, model, letter, post, diary) {
                               wasDate ? " " : null,
                               h.span
                                 .key("fact")
-                                .children(facts(h, model, letter, `{${plan.fact}}`)),
+                                .children(
+                                  facts(h, model, letter, `{${plan.fact}}`, typed),
+                                ),
                               ".",
                             )
                         : own

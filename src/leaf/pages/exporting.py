@@ -555,8 +555,8 @@ def export_document(
     # wrapper: authored noscript elements keep native semantics in both parser modes.
     body = SourceDocument(fallback).authoring.wrapper_tags["body"][1]
     note = (
-        '<noscript><p role="note">This file needs JavaScript to display embedded '
-        "images, fonts, and recordings. The captured text is shown below.</p></noscript>"
+        '<noscript><p role="note">Shown without scripts, so pictures and some controls '
+        "may be missing.</p></noscript>"
     )
     # The bootstrap opens the body, after the head's stylesheets, so the parser runs it
     # once they have loaded: Firefox lays out a document whose stylesheets are still

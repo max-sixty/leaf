@@ -1368,28 +1368,28 @@ test(
       root,
       Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
     );
-      const mine = appendUserReply(served, root, "Now the south one.").id;
-      await openPage(page, served.url);
-      const thread = await openPanelThread(page, root);
-      const message = byEvent(thread, mine);
-      await message.locator(".lf-msg-edit").click();
-      await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
-      await page.keyboard.type(" And its bolts.");
-      appendAgentReply(
-        served,
-        mine,
-        "Both brackets are fitted.\n\nThe bolts are in too.",
-      );
-      await told(page);
-      await rendered(page);
-      await message.getByRole("button", { name: ended, exact: true }).click();
-      await roundTrip(page);
-      const next = thread.locator(".lf-new-reply");
-      await expect(next).toBeInViewport({ ratio: 1 });
-      await next.click();
-      await expect(thread.getByText("Both brackets are fitted.")).toBeInViewport();
-    },
-  );
+    const mine = appendUserReply(served, root, "Now the south one.").id;
+    await openPage(page, served.url);
+    const thread = await openPanelThread(page, root);
+    const message = byEvent(thread, mine);
+    await message.locator(".lf-msg-edit").click();
+    await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+    await page.keyboard.type(" And its bolts.");
+    appendAgentReply(
+      served,
+      mine,
+      "Both brackets are fitted.\n\nThe bolts are in too.",
+    );
+    await told(page);
+    await rendered(page);
+    await message.getByRole("button", { name: "Discard", exact: true }).click();
+    await roundTrip(page);
+    const next = thread.locator(".lf-new-reply");
+    await expect(next).toBeInViewport({ ratio: 1 });
+    await next.click();
+    await expect(thread.getByText("Both brackets are fitted.")).toBeInViewport();
+  },
+);
 
 test(
   "a press on Resolve finds it where it was as an answer waits in a margin card",

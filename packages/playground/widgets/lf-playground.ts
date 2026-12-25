@@ -808,10 +808,11 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
         const measure = () => {
           // Safari leaves the field typed in where it was as the form shrinks for the
           // keyboard, which can put it behind the buttons.
-          deck?.querySelector(":read-write:focus")?.scrollIntoView({
-            block: "nearest",
-            inline: "nearest",
-          });
+          if (deck && getComputedStyle(deck).getPropertyValue("--lf-keyboard"))
+            deck.querySelector(":read-write:focus")?.scrollIntoView({
+              block: "nearest",
+              inline: "nearest",
+            });
           send(
             Message.MeasuredDeck({
               height:

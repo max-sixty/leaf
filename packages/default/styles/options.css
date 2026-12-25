@@ -339,6 +339,17 @@ lf-option > [part~="ref"] {
 lf-option:not([data-lf-gen]):has(> [part~="press"][aria-disabled="false"]) {
   cursor: pointer;
 }
+/* A press on a picture looks at it: the same pictures as `worksInside` finds
+ * (dom/widget-elements.js). */
+lf-option
+  :is(figure, canvas, video, svg, img:not([alt=""], [data-lf-media-zoom])):not(
+    [aria-hidden="true"],
+    [role="presentation"],
+    [role="none"],
+    :is(a[href], button) *
+  ) {
+  cursor: auto;
+}
 lf-option > [part~="press"] {
   cursor: inherit;
   &:hover {

@@ -1746,7 +1746,18 @@ test(
     const page = await openPage(await browser.newPage({ hasTouch: true }), served.url);
     const editor = await openEdit(page, "note");
     await writeField(editor, "We meet at ten.");
-    await draftControl(page, "cancel", "note").tap();
+    // Safari gives a pressed mark no focus and takes it from the editor all the same.
+    const discard = draftControl(page, "cancel", "note");
+    await discard.evaluate((mark) =>
+      mark.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        document.querySelector<HTMLElement>("#note leaf-text")!.blur();
+      }),
+    );
+    await discard.hover();
+    await page.mouse.down();
+    await page.evaluate(() => new Promise((done) => setTimeout(done)));
+    await page.mouse.up();
     await expect(editor).toHaveCount(0);
 
     await openEdit(page, "note");

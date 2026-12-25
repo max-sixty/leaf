@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4749
-      handling_bytes: 3357
+      total_bytes: 4792
+      handling_bytes: 3400
       threads_bytes: 454
       events_bytes: 517
     reply_with_dead_progress_and_summary:
-      total_bytes: 5497
-      handling_bytes: 3476
+      total_bytes: 5540
+      handling_bytes: 3519
       threads_bytes: 1033
       events_bytes: 486
     resolve_only:
@@ -23,15 +23,15 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 35
-  delivery_clauses_distinct_total_chars: 14767
+  delivery_clauses_distinct_total_chars: 14810
   typical_event_clause_chars:
-    comment_untitled: 3302
-    reply_titled: 3410
-    reaction_on_reply: 4013
+    comment_untitled: 3345
+    reply_titled: 3453
+    reaction_on_reply: 4056
     action_page_question: 1769
-    action_in_thread: 3461
+    action_in_thread: 3504
     resolve: 476
-    edit_rewrite: 3707
+    edit_rewrite: 3750
   delivery_framing_chars:
     inline_opening: 79
     pointer_context_one: 205
@@ -245,7 +245,7 @@ delivery_clauses_index:
     when: [always]
     opening: Leaf's render check read the revision you handed over,
   c30:
-    chars: 2748
+    chars: 2791
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its

@@ -2288,7 +2288,7 @@ test(
     );
     await expect(draftControl(page, "cancel", "first-draft")).toBeVisible();
     expect(await boxOf(page.locator("#following"))).toEqual(before);
-    await expectErrorWaitsInMenu(page, "Update not saved — refused first edit");
+    await expectErrorWaitsInMenu(page, "Not saved — refused first edit");
     await consumeBrowserErrors(page, httpErrorConsole(400));
   },
 );

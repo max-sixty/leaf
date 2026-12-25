@@ -2425,6 +2425,24 @@ test(
 );
 
 test(
+  "a tap on the panel lands while the user types in it over the keyboard",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"));
+    const root = appendComment(served, "Which run was that?");
+    const page = await openIphoneWithKeyboard(browser, served.url);
+    const panel = page.locator(PANEL);
+    const thread = await openPanelThread(page, root);
+    await panel.locator(".lf-thread-reply leaf-text").tap();
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+    await rendered(page);
+    // The tap takes focus from the box before its click, in WebKit for the page's body.
+    await panel.locator(".lf-fp-back").tap();
+    await expect(thread).toBeHidden();
+  },
+);
+
+test(
   "a box stays above the keyboard at any Page Zoom",
   { tag: "@webkit" },
   async ({ browser, serve }) => {

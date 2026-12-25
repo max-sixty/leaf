@@ -120,9 +120,10 @@
      behind the keyboard, however far Safari pans the window up. A press on one of its
      controls takes focus from its words before the click, which has to find the control
      where it was. A press that puts focus in a box on the page lifts nothing, though
-     Chromium keeps `:active` for a while after a tap. */
+     Chromium keeps `:active` for a while after a tap; WebKit gives a tap on a button's
+     focus to the page's body, which is no box. */
   .lf-floating-panel:not(:focus-within, :active),
-  :root:focus-within & .lf-floating-panel:not(:focus-within) {
+  body:focus-within:not(:focus) & .lf-floating-panel:not(:focus-within) {
     --lf-safe-bottom: env(safe-area-inset-bottom, 0px);
     --lf-fp-shown: 100dvh;
     bottom: calc(

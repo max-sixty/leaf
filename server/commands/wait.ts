@@ -13,7 +13,9 @@ export const waitCommand = Command.make(
   {
     page: Argument.optional(
       Argument.String("page").pipe(
-        Argument.withDescription("Optional page directory to watch alone."),
+        Argument.withDescription(
+          "The one page to wait on, of those this session holds.",
+        ),
       ),
     ),
   },
@@ -47,7 +49,8 @@ export const waitCommand = Command.make(
 ).pipe(
   printsItself,
   Command.withDescription(
-    "Wait for the user's next updates on the pages this session holds, or on PAGE alone.",
+    "Wait for the user's next updates on the pages this session holds, or on PAGE alone. Prints one page's updates, as a delivery.\n\n" +
+      "Its `acknowledge` says how to confirm it; `leaf delivery read <id>` prints it again. Exits 2 without a delivery where the wait can't go on, with the reason in `findings`, as for a PAGE this session doesn't hold. `leaf page events PAGE --follow` watches one another session holds.",
   ),
   Command.withShortDescription("Wait for the user's next updates."),
 );

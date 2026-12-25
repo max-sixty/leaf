@@ -88,7 +88,8 @@ const dataSetCommand = resultCommand(
 ).pipe(
   Command.withShortDescription("Store a JSON or text value, kept until set again."),
   Command.withDescription(
-    "Replace the value of SOURCE, the name elements on the page read their data by. A value that does not fit the source's contract is refused.",
+    'Replace the value of SOURCE, the name elements on the page read their data by, as in `source="SOURCE"`.\n\n' +
+      "A value that doesn't fit the source's contract is refused, saying where. The contract's shape is under `$data.contracts` in `leaf page reference`. The page keeps this copy whatever becomes of the file it came from.",
   ),
 );
 

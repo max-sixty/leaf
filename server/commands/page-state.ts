@@ -1371,7 +1371,9 @@ export const pageStateCommand = resultCommand(
     ),
     target: Argument.optional(
       Argument.String("target").pipe(
-        Argument.withDescription("Optional thread/message or widget id."),
+        Argument.withDescription(
+          "The id of a message, whose thread is printed, or of a widget.",
+        ),
       ),
     ),
     after: Flag.optional(
@@ -1386,7 +1388,7 @@ export const pageStateCommand = resultCommand(
         Flag.withMetavar("N"),
         Flag.withSchema(LimitInt),
         Flag.withDescription(
-          "how many of the thread's messages to print (default: 50)",
+          "how many of the thread's messages to print, at most 100 (default: 50)",
         ),
       ),
     ),
@@ -1416,6 +1418,8 @@ export const pageStateCommand = resultCommand(
 ).pipe(
   Command.withShortDescription("Print where the page, a thread, or a widget stands."),
   Command.withDescription(
-    "Print where the page, a thread, or a widget stands. First activates the saved source, so a valid save goes live even on a page nothing serves. Passing a message id prints its whole thread; passing a widget id prints its element, actions, reports, questions, and tasks.",
+    "Print where the page, a thread, or a widget stands. This first activates the saved source, so a valid save goes live even on a page nothing serves; `leaf page events` reads a page without doing so.\n\n" +
+      "`active` names the live revision and its HTML `file`; `source` has the saved source's `digest`, and its `error` where it can't go live. `state` holds the widget actions in force and `reports` the workers' reports. `work_lists`, `questions` and `tasks` say what waits on the user and on you, and `activity.answers` the answers you owe, each with the `answer.ref` that `leaf thread reply` takes once its update has been delivered. `threads` lists the open threads, each with the ids of your messages the user hasn't read (`unread`). `data_bindings` gives each data source's contract and the elements that read it. `viewed` is when a browser last showed the user the page, in epoch seconds. `omitted` counts the ended questions and tasks and the resolved threads that only --all prints.\n\n" +
+      "A message id prints its thread, with the messages in it; a widget id prints its element, actions, reports, questions and tasks.",
   ),
 );

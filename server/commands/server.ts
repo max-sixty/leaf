@@ -56,24 +56,28 @@ const ServePayloadSchema = Schema.fromJsonString(
   }),
 );
 
+const HOST_HELP =
+  "Put this name in the URL and listen on every network, for a user the default address can't reach; localhost or a loopback address listens on this machine alone; kept for later starts. The default is `host` in ~/.config/leaf/config.toml, else the address an SSH session arrived at, else loopback.";
+const PORT_HELP =
+  "Listen on this port instead of one the system picks; kept for later starts.";
+const LIFETIME_HELP =
+  "session (the default): this session claims the page, and the server stops once no live session holds it (persistent from a shell outside any session); persistent: claims nothing; only `leaf server stop` ends it, and every later start of the page is persistent too";
+
 const serverStartCommand = resultCommand(
   "start",
   {
     page: Argument.String("page").pipe(
       Argument.withDescription("Page directory or PAGE/index.html."),
     ),
-    host: Flag.String("host").pipe(
-      Flag.optional,
-      Flag.withDescription("Hostname or IP address advertised in the page URL."),
-    ),
+    host: Flag.String("host").pipe(Flag.optional, Flag.withDescription(HOST_HELP)),
     port: Flag.Int("port").pipe(
       Flag.withSchema(PositiveInt),
       Flag.optional,
-      Flag.withDescription("Fixed TCP port to bind."),
+      Flag.withDescription(PORT_HELP),
     ),
     lifetime: Flag.Literals("lifetime", ["session", "persistent"] as const).pipe(
       Flag.withDefault("session" as const),
-      Flag.withDescription("Server lifetime policy (`session` or `persistent`)."),
+      Flag.withDescription(LIFETIME_HELP),
     ),
     alongside: Flag.Boolean("alongside").pipe(
       Flag.withDefault(false),
@@ -109,7 +113,14 @@ const serverStartCommand = resultCommand(
       }
       return started;
     }).pipe(Effect.provide(LiveLayer)),
-).pipe(Command.withDescription("Start a page's server and print its URL."));
+).pipe(
+  Command.withShortDescription("Start a page's server and print its URL."),
+  Command.withDescription(
+    "Start a page's server in the background and print its `url`.\n\n" +
+      "A page already served keeps its URL unless --host or --port changes it. Its server restarts only where one of those or --lifetime persistent changes how it serves, or where another Leaf started it.\n\n" +
+      "Refuses to take a page from another live session, which `leaf page claim` does. Otherwise this session claims the page, and the counts and `source_error` that `leaf page claim` prints are printed. With --lifetime persistent it takes no claim, so also run `leaf page claim` for the page's updates to reach you. A claim it already has stands until `leaf page release`.",
+  ),
+);
 
 const serverRunCommand = Command.make(
   "run",
@@ -117,14 +128,11 @@ const serverRunCommand = Command.make(
     page: Argument.String("page").pipe(
       Argument.withDescription("Page directory or PAGE/index.html."),
     ),
-    host: Flag.String("host").pipe(
-      Flag.optional,
-      Flag.withDescription("Hostname or IP address advertised in the page URL."),
-    ),
+    host: Flag.String("host").pipe(Flag.optional, Flag.withDescription(HOST_HELP)),
     port: Flag.Int("port").pipe(
       Flag.withSchema(PositiveInt),
       Flag.optional,
-      Flag.withDescription("Fixed TCP port to bind."),
+      Flag.withDescription(PORT_HELP),
     ),
     lifetime: Flag.Literals("lifetime", [
       "session",
@@ -133,7 +141,7 @@ const serverRunCommand = Command.make(
     ] as const).pipe(
       Flag.withDefault("session" as const),
       Flag.withDescription(
-        "Server lifetime (`session`, `persistent`, or loopback-only `temporary`).",
+        `${LIFETIME_HELP}; temporary: a server of its own on loopback, claiming nothing, until interrupted or until the process that ran this command exits`,
       ),
     ),
   },
@@ -201,7 +209,11 @@ const serverRunCommand = Command.make(
     ).pipe(Effect.provide(LiveServingLayer)),
 ).pipe(
   printsItself,
-  Command.withDescription("Serve a page in the foreground until stopped."),
+  Command.withShortDescription("Serve a page in the foreground until stopped."),
+  Command.withDescription(
+    "Serve a page in the foreground, printing its URL and running until stopped.\n\n" +
+      "This blocks, so an agent serving a page to its user runs `leaf server start`. Except with --lifetime temporary, a page already served prints that server's URL and exits, or replaces that server where `leaf server start` would.",
+  ),
 );
 
 const serverServeCommand = Command.make(
@@ -275,7 +287,12 @@ const serverStopCommand = resultCommand(
       const stopped = yield* cmdStop(pageDir);
       return { stopped };
     }).pipe(Effect.provide(LiveLayer)),
-).pipe(Command.withDescription("Stop a page's server."));
+).pipe(
+  Command.withShortDescription("Stop a page's server."),
+  Command.withDescription(
+    "Stop a page's server, leaving any claim on the page. `stopped` is false where none ran. `leaf server start` serves it again at the same URL.",
+  ),
+);
 
 export const serverCommand = Command.make("server").pipe(
   Command.withDescription("Start, run, or stop the local server."),

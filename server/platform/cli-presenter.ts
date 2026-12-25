@@ -324,7 +324,12 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
     const sayApart = options.stderrApart ?? false;
     const formatter = CliOutput.defaultFormatter({ colors: false });
     const formatHelp = (doc: HelpDoc.HelpDoc) =>
-      formatter.formatHelpDoc(doc).trimEnd() + resultHelp(doc.annotations);
+      formatter
+        .formatHelpDoc({
+          ...doc,
+          description: doc.description.replaceAll("\n", "\n  "),
+        })
+        .trimEnd() + resultHelp(doc.annotations);
     const capturedHelpRef = yield* Ref.make<Option.Option<HelpDoc.HelpDoc>>(
       Option.none(),
     );

@@ -54,7 +54,8 @@ const deliveryReadCommand = resultCommand(
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Print DELIVERY_ID as its page now stands, and acknowledge it unless --no-ack is given.",
+    "Print DELIVERY_ID as its page now stands, and acknowledge it unless --no-ack is given.\n\n" +
+      "Each update comes with the `answer` it still owes, if any, and its thread. `replaced` lists the updates that no longer stand, since the user or a revision changed them. If your harness cuts a long one short, `leaf page state PAGE MESSAGE` prints one thread.",
   ),
   Command.withShortDescription("Print a delivery, acknowledging it."),
 );
@@ -81,14 +82,14 @@ const deliveryAckCommand = resultCommand(
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Acknowledge DELIVERY_ID once it has reached you, even where your harness cut it short.",
+    "Acknowledge DELIVERY_ID once it has reached you, even where your harness cut it short. Run it where a delivery's `acknowledge` names it.",
   ),
   Command.withShortDescription("Acknowledge a delivery explicitly."),
 );
 
 export const deliveryCommand = Command.make("delivery").pipe(
   Command.withDescription(
-    "Read or acknowledge a delivery: user updates that Leaf named by an id, as in a `<leaf-delivery>` pointer.",
+    "Read or acknowledge a delivery: user updates that Leaf named by an id, as in a `<leaf-delivery>` pointer. Acknowledging one marks its updates Delivered for the user.",
   ),
   Command.withShortDescription("Read a delivery by its id, or confirm one explicitly."),
   Command.withSubcommands([deliveryReadCommand, deliveryAckCommand]),

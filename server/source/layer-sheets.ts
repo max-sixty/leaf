@@ -35,7 +35,6 @@ import {
   composeRegistry,
   findingsToRefusedError,
   MODULES,
-  quoteSingle,
   type RegistryObject,
   WIDGET_NAME,
 } from "./registry";
@@ -513,8 +512,8 @@ const browserModules = (pkg: PackageSnapshot): Array<string> =>
   pkg.files.filter((rel) => /^(widgets|vendor)\//.test(rel)).map((rel) => `/${rel}`);
 
 /**
- * Refuse a module of `pkg` that imports what no page would give it, and one
- * named as a widget's that nothing loads.
+ * Refuse a module of `pkg` that doesn't parse, and one named as a widget's that
+ * nothing loads.
  */
 const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(function* (
   pkg: PackageBytes,
@@ -526,26 +525,8 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
-  const root = yield* pluginRoot();
-  const publicModules = yield* readPublicModules();
-  const sourceFiles = yield* readPackageFiles(
-    pathService.join(root, "browser"),
-    ["leaf.js"],
-    ["runtime", "vendor"],
-  );
-  const compiledFiles = yield* readPackageFiles(
-    pathService.join(root, "dist", "kernel"),
-    ["leaf.js"],
-    ["runtime"],
-  );
-  const vendor = sourceFiles
-    .filter((rel) => rel.startsWith("vendor/"))
-    .map((rel) => `/${rel}`);
-  const privateModules = new Set(
-    [...sourceFiles, ...compiledFiles].map((rel) => `/${rel}`),
-  ).difference(new Set([...vendor, ...publicModules]));
   // The kernel leads the layer, and a page's modules can't import its widgets.
-  const earlier: Array<string> = [];
+  const imported = new Set<string>();
   for (const each of layer.slice(1, -1)) {
     const assetFiles =
       each.bytes !== undefined
@@ -555,21 +536,14 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
             ...(yield* readPackageFiles(each.root, [], PACKAGE_ASSET_DIRS)),
           ];
     for (const rel of assetFiles) {
-      if (/^(widgets|vendor)\//.test(rel)) earlier.push(`/${rel}`);
+      if (/^(widgets|vendor)\//.test(rel)) imported.add(`/${rel}`);
     }
   }
-  const available = new Set([
-    ...publicModules,
-    ...vendor,
-    ...earlier,
-    ...browserModules(pkg),
-  ]);
-  const imported = new Set(earlier);
+  const own = new Set(browserModules(pkg));
 
   for (const [rel, data] of pkg.bytes) {
     const logical = `/${rel}`;
-    if (!available.has(logical) || !JAVASCRIPT_SUFFIXES.has(posixExtname(rel)))
-      continue;
+    if (!own.has(logical) || !JAVASCRIPT_SUFFIXES.has(posixExtname(rel))) continue;
     const modulePath = pathService.join(pkg.root, rel);
     const decoded = decodeUtf8Strict(data);
     if (Result.isFailure(decoded)) {
@@ -598,21 +572,6 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
       ).pipe(Effect.mapError(refuseFinding));
       if (target === null) continue;
       imported.add(target);
-      if (privateModules.has(target)) {
-        return yield* new RefusedError({
-          reason: `${modulePath} imports private kernel module ${quoteSingle(specifier)}; use /runtime/widget-api.js`,
-        });
-      }
-      if (!available.has(target)) {
-        const { paths, prefixes } = kernelRegistry["$public-modules"];
-        const allowed = [...paths, ...prefixes.map((prefix) => `${prefix}*.js`)];
-        return yield* new RefusedError({
-          reason:
-            `${modulePath} imports ${quoteSingle(specifier)}, which is not provided by ` +
-            `this package, any earlier composed package, or the kernel ` +
-            `(public modules: ${allowed.join(", ")})`,
-        });
-      }
     }
   }
 

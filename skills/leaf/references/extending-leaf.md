@@ -23,6 +23,11 @@ tells you. The rest is in the code under `leaf --root`:
 - **Widgets to copy from**, in `packages/`: `lf-options.ts` for a choice and typed
   words, `lf-metric.ts` for live data, `lf-diff.ts` for many rows that take comments.
 
+Import only the modules that `$public-modules` in
+`browser/runtime/kernel-registry.json` lists, and your own package's or an earlier one's.
+Any other file of Leaf's, such as a vendored bundle that list doesn't name, can change
+or go in any Leaf update. No check refuses an import of one.
+
 ## Interface goals
 
 [SOUL.md](../SOUL.md) holds for widgets too. In a widget it means:

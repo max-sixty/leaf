@@ -5,7 +5,6 @@ import shutil
 
 import pytest
 
-from leaf.base.refusals import Refused
 from leaf.base.schema import KERNEL_FILES
 from leaf.source import layer as layer_model
 from leaf.source import runtime_selection
@@ -170,18 +169,3 @@ def test_runtime_identity_follows_package_browser_contributions(tmp_path):
         changed = identity()
         assert changed != restyled, contribution
         restyled = changed
-
-
-@pytest.mark.parametrize("directory", ["widgets", "vendor"])
-@pytest.mark.parametrize("suffix", [".js", ".mjs"])
-def test_package_private_imports_are_refused(directory, suffix, tmp_path):
-    """Every package browser directory shares the public kernel boundary."""
-    from leaf.source.layer import compose_layer, package_layer
-
-    custom = tmp_path / "custom"
-    (custom / directory).mkdir(parents=True)
-    (custom / directory / f"helper{suffix}").write_text(
-        'export { runtime } from "/runtime/state/context.js";\n'
-    )
-    with pytest.raises(Refused, match="imports private kernel module"):
-        compose_layer(package_layer(read_package(custom)))

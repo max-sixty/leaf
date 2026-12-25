@@ -21,14 +21,16 @@ import {
   isSessionLive,
   isTurnClosed,
   isTurnOpen,
-  parseCodexTranscript,
   pointedPages,
   sessionPhase,
   Sessions,
   unansweredWake,
 } from "./sessions";
 
-const makeLayer = (env: Record<string, string | undefined>) => {
+const makeLayer = (
+  env: Record<string, string | undefined>,
+  platform: typeof BunServices.layer = BunServices.layer,
+) => {
   const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
   const infra = Layer.mergeAll(
     StateHome.layer.pipe(Layer.provide(envLayer)),
@@ -36,14 +38,11 @@ const makeLayer = (env: Record<string, string | undefined>) => {
     Leases.layer,
     envLayer,
   );
-  return Sessions.layer.pipe(
-    Layer.provideMerge(infra),
-    Layer.provideMerge(BunServices.layer),
-  );
+  return Sessions.layer.pipe(Layer.provideMerge(infra), Layer.provideMerge(platform));
 };
 
 describe("agents/sessions", () => {
-  it("computes pure phase, wake, pointed-pages, CAS stamp, and Codex transcript parsing", () => {
+  it("computes pure phase, wake, pointed-pages, and CAS stamp", () => {
     assert.isUndefined(sessionPhase(null));
     assert.strictEqual(
       sessionPhase({
@@ -122,35 +121,6 @@ describe("agents/sessions", () => {
       pointedPages(wakeState, "t1", DateTime.makeUnsafe("2026-12-24T00:09:00Z")),
       {},
     );
-
-    const parsed = parseCodexTranscript(
-      [
-        JSON.stringify({ type: "session_meta", payload: { id: "cx-1" } }),
-        JSON.stringify({
-          type: "event_msg",
-          timestamp: "2026-12-24T00:01:00Z",
-          payload: { type: "task_started", turn_id: "turn-1" },
-        }),
-        JSON.stringify({
-          type: "event_msg",
-          timestamp: "2026-12-24T00:02:00Z",
-          payload: { type: "task_complete", turn_id: "turn-1" },
-        }),
-        '{"type":"event_msg","partial',
-      ].join("\n"),
-    );
-    assert.isDefined(parsed);
-    assert.strictEqual(parsed!.sessionId, "cx-1");
-    assert.strictEqual(parsed!.turn, "turn-1");
-    assert.strictEqual(
-      DateTime.formatIso(parsed!.openedAt!),
-      "2026-12-24T00:01:00.000Z",
-    );
-    assert.strictEqual(
-      DateTime.formatIso(parsed!.closedAt!),
-      "2026-12-24T00:02:00.000Z",
-    );
-    assert.isTrue(parsed!.started.has("turn-1"));
   });
 
   it.live(
@@ -497,6 +467,109 @@ describe("agents/sessions", () => {
           });
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("follows a long Codex transcript without reading it whole", () =>
+    Effect.gen(function* () {
+      const disk = yield* FileSystem.FileSystem;
+      const dir = yield* disk.makeTempDirectoryScoped({ prefix: "leaf-long-codex-" });
+      const path = `${dir}/rollout-cx-long.jsonl`;
+      let bytesRead = 0;
+      const counted = FileSystem.make({
+        ...disk,
+        readFile: (target) =>
+          Effect.tap(disk.readFile(target), (bytes) =>
+            Effect.sync(() => {
+              if (target === path) bytesRead += bytes.length;
+            }),
+          ),
+        open: (target, options) =>
+          Effect.map(disk.open(target, options), (file) =>
+            target !== path
+              ? file
+              : new Proxy(file, {
+                  get: (held, name) =>
+                    name === "read"
+                      ? (buffer: Uint8Array) =>
+                          Effect.tap(held.read(buffer), (size) =>
+                            Effect.sync(() => {
+                              bytesRead += Number(size);
+                            }),
+                          )
+                      : Reflect.get(held, name, held),
+                }),
+          ),
+      });
+
+      const meta = `${JSON.stringify({ type: "session_meta", payload: { id: "cx-long" } })}\n`;
+      const event = (type: string, turn: string) =>
+        `${JSON.stringify({
+          type: "event_msg",
+          timestamp: "2026-12-24T01:00:00Z",
+          payload: { type, turn_id: turn },
+        })}\n`;
+      const output = `${JSON.stringify({
+        type: "response_item",
+        payload: { type: "function_call_output", output: "seed ".repeat(20_000) },
+      })}\n`;
+      const append = (text: string) => disk.writeFileString(path, text, { flag: "a" });
+      const before = event("task_started", "t-1") + output.repeat(200);
+      yield* append(meta + before + event("task_started", "t-2") + output.repeat(5));
+
+      yield* Effect.gen(function* () {
+        const running = yield* Sessions;
+        /** What a process that has read nothing yet makes of the transcript. */
+        const hook = Effect.gen(function* () {
+          return yield* (yield* Sessions).syncTranscriptTurn("cx-long", path);
+        }).pipe(Effect.provide(Sessions.layer, { local: true }));
+        const sync = running.syncTranscriptTurn("cx-long");
+
+        yield* running.promptTurn("cx-long", "t-1");
+        assert.isTrue(isTurnOpen(yield* hook, "t-2"));
+        bytesRead = 0;
+        assert.isTrue(isTurnOpen(yield* hook, "t-2"));
+        assert.isBelow(bytesRead, 2_000_000);
+
+        yield* sync;
+        bytesRead = 0;
+        const ending = event("task_complete", "t-2");
+        yield* append(ending.slice(0, 40));
+        assert.isTrue(isTurnOpen(yield* sync, "t-2"));
+        yield* append(ending.slice(40));
+        assert.isTrue(isTurnClosed(yield* sync, "t-2"));
+        yield* append(event("task_started", "t-3"));
+        assert.isTrue(isTurnOpen(yield* sync, "t-3"));
+        assert.isBelow(bytesRead, 500_000);
+
+        yield* running.promptTurn("cx-long", "t-4");
+        assert.isTrue(isTurnOpen(yield* sync, "t-4"));
+        bytesRead = 0;
+        assert.isTrue(isTurnOpen(yield* sync, "t-4"));
+        assert.isBelow(bytesRead, 500_000);
+        yield* append(event("task_started", "t-4") + event("turn_aborted", "t-4"));
+        assert.isTrue(isTurnClosed(yield* sync, "t-4"));
+
+        const rewritten = meta + event("task_started", "t-4");
+        yield* disk.writeFileString(path, rewritten + event("task_started", "t-5"));
+        assert.isTrue(isTurnOpen(yield* sync, "t-5"));
+        yield* disk.writeFileString(
+          `${path}.next`,
+          meta + event("task_started", "t-5") + event("task_started", "t-6"),
+        );
+        yield* disk.rename(`${path}.next`, path);
+        assert.isTrue(isTurnOpen(yield* sync, "t-6"));
+      }).pipe(
+        Effect.provide(
+          makeLayer(
+            { XDG_STATE_HOME: dir },
+            Layer.merge(
+              BunServices.layer,
+              Layer.succeed(FileSystem.FileSystem, counted),
+            ),
+          ),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(

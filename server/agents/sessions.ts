@@ -17,7 +17,6 @@ import {
   Option,
   Path,
   type PlatformError,
-  Schema,
 } from "effect";
 import {
   FileLock,
@@ -34,6 +33,7 @@ import {
 } from "../storage/files";
 import { pageStands, type RecordCorruptError } from "../storage/records";
 import { sessionKey, StateHome } from "../storage/state-home";
+import { makeCodexTranscripts } from "./codex-transcript";
 import {
   LIFECYCLE_SUFFIX,
   type LiveTurn,
@@ -178,85 +178,6 @@ const hasStateFields = (state: SessionState): boolean =>
     if (Array.isArray(value)) return value.length > 0;
     return true;
   });
-
-const CodexTranscriptMetaSchema = Schema.fromJsonString(
-  Schema.Struct({
-    type: Schema.Literal("session_meta"),
-    payload: Schema.Struct({
-      id: Schema.NonEmptyString,
-    }),
-  }),
-);
-const decodeCodexMeta = Schema.decodeUnknownOption(CodexTranscriptMetaSchema);
-
-const CodexTranscriptEventSchema = Schema.fromJsonString(
-  Schema.Struct({
-    type: Schema.Literal("event_msg"),
-    timestamp: Schema.NonEmptyString,
-    payload: Schema.Struct({
-      type: Schema.Literals(["task_started", "task_complete", "turn_aborted"]),
-      turn_id: Schema.NonEmptyString,
-    }),
-  }),
-);
-const decodeCodexEvent = Schema.decodeUnknownOption(CodexTranscriptEventSchema);
-
-interface ParsedCodexTranscript {
-  readonly sessionId: string;
-  readonly started: ReadonlySet<string>;
-  readonly turn: string | null;
-  readonly openedAt: DateTime.Utc | null;
-  readonly closedAt: DateTime.Utc | null;
-}
-
-/**
- * Pure parser for complete newline-terminated lines of a Codex native rollout
- * transcript. Ignores any unterminated trailing fragment.
- */
-export const parseCodexTranscript = (
-  text: string,
-): ParsedCodexTranscript | undefined => {
-  const firstNl = text.indexOf("\n");
-  if (firstNl === -1) return undefined;
-  const meta = decodeCodexMeta(text.slice(0, firstNl));
-  if (Option.isNone(meta)) return undefined;
-
-  const lastNl = text.lastIndexOf("\n");
-  const started = new Set<string>();
-  let turn: string | null = null;
-  let openedAt: DateTime.Utc | null = null;
-  let closedAt: DateTime.Utc | null = null;
-
-  let pos = firstNl + 1;
-  while (pos < lastNl) {
-    const nextNl = text.indexOf("\n", pos);
-    const end = nextNl === -1 ? lastNl : nextNl;
-    const line = text.slice(pos, end);
-    pos = end + 1;
-    if (!line.includes('"event_msg"')) continue;
-    const event = decodeCodexEvent(line);
-    if (Option.isNone(event)) continue;
-    const stamp = parseAwareInstant(event.value.timestamp);
-    if (Option.isNone(stamp)) continue;
-    const { type, turn_id } = event.value.payload;
-    if (type === "task_started") {
-      started.add(turn_id);
-      turn = turn_id;
-      openedAt = stamp.value;
-      closedAt = null;
-    } else if (turn_id === turn) {
-      closedAt = stamp.value;
-    }
-  }
-
-  return {
-    sessionId: meta.value.payload.id,
-    started,
-    turn,
-    openedAt,
-    closedAt,
-  };
-};
 
 type SessionError =
   | RecordCorruptError
@@ -1136,6 +1057,8 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         return found;
       }).pipe(Effect.withSpan("Sessions.listChanges"));
 
+      const readCodexTurns = makeCodexTranscripts(fs);
+
       const syncTranscriptTurn = Effect.fn("Sessions.syncTranscriptTurn")(function* (
         sessionId: string,
         transcriptPath?: string,
@@ -1153,20 +1076,12 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           return expected;
         }
         const resolvedPath = pathService.resolve(source);
-        const text = yield* fs
-          .readFileString(resolvedPath)
-          .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-        if (text === undefined) return expected;
-
-        const parsed = parseCodexTranscript(text);
+        const named = expected?.providerNamedTurns === true ? turnIdOf(expected) : null;
+        const parsed = yield* readCodexTurns(resolvedPath, named);
         if (parsed === undefined || parsed.sessionId !== sessionId) {
           return expected;
         }
-        const expectedTurnId =
-          expected !== null && expected.turn.kind !== "unstarted"
-            ? expected.turn.id
-            : null;
-        const ordered = expectedTurnId !== null && parsed.started.has(expectedTurnId);
+        const ordered = named !== null && parsed.started.has(named);
 
         return yield* withSessionLock(sessionId, () =>
           Effect.gen(function* () {

@@ -3853,19 +3853,25 @@ def playground_sent(page: Page) -> None:
 
 
 def taken_in(page: Page, shown: Locator) -> None:
-    """A session that holds the page has taken in what the user sent, the pointer leaves
-    the page, and `shown` stands in the middle of the window."""
+    """A session that holds the page has taken in what the user sent, in the turn it is
+    on. The pointer leaves the page, and `shown` stands in the middle of the window."""
     page.mouse.move(0, 0)
     served = served_page.get()
-    run_leaf(
-        served.arm,
-        served.state,
-        *("page", "claim", "--alongside", str(served.directory)),
-        env=environment(
-            CLAUDE_CODE_SESSION_ID="stills-agent", CLAUDE_PID=str(os.getpid())
-        ),
-        check=True,
-    )
+    agent = {"CLAUDE_CODE_SESSION_ID": "stills-agent", "CLAUDE_PID": str(os.getpid())}
+    turn = {"session_id": "stills-agent", "hook_event_name": "PreToolUse"}
+    for command, said in (
+        (("hook", "--harness", "claude-code"), json.dumps(turn)),
+        (("page", "claim", "--alongside", str(served.directory)), None),
+    ):
+        run_leaf(
+            served.arm,
+            served.state,
+            *command,
+            env=environment(**agent),
+            check=True,
+            input_text=said,
+        )
+    held = PageClient(served.address).state()
     log = served.directory / "events.jsonl"
     events = [json.loads(line) for line in log.read_text().splitlines()]
     pickup = {
@@ -3880,8 +3886,8 @@ def taken_in(page: Page, shown: Locator) -> None:
             for event in events
             if event["kind"] == "action" and event["author"] == "user"
         ],
-        "session": "stills-agent",
-        "turn": None,
+        "session": held["claim_session"],
+        "turn": held["turn"],
     }
     with log.open("a") as out:
         out.write(json.dumps(pickup) + "\n")
@@ -3921,9 +3927,18 @@ def table_delivered(page: Page) -> None:
 
 
 def suggestion_delivered(page: Page) -> None:
-    """An accepted suggestion once the agent has it: its margin entry says so, since no
-    pressed control is left to."""
-    page.locator(MARGIN_SUGGESTION).get_by_role("button", name="Accept").first.click()
+    """An accepted suggestion once the agent has it. Accepting leaves no pressed control
+    to hold the ticks."""
+    PageClient(served_page.get().address).post(
+        {
+            "kind": "action",
+            "attempt": "stills-suggestion-accepted",
+            "widget": "rn-sug-dry",
+            "verb": "decide",
+            "detail": {"outcome": "accept"},
+            "answered": True,
+        }
+    )
     taken_in(page, page.locator("#rn-sug-dry"))
 
 

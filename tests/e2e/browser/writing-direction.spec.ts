@@ -417,13 +417,10 @@ test(
         [false, true],
       ]);
       expect(
-        await thread.locator(".lf-quote-label").evaluate((node) => {
-          const [label, head] = [node, node.parentElement!].map((each) =>
-            each.getBoundingClientRect(),
-          );
-          return head!.right - label!.right;
-        }),
-      ).toBeLessThan(1);
+        await panel
+          .locator(".lf-fp-title", { hasText: heading })
+          .evaluate(startsAtItsRight),
+      ).toBe(true);
       // The day, then the time, read from the right.
       expect(
         await thread

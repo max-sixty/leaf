@@ -5,13 +5,12 @@
    again once the route opening the thread has landed, since only some routes move the
    page, and each lands the subject by the room the thread leaves it. And it is taken
    again as the window's height changes: a keyboard up for words typed in the panel
-   leaves about half of it, and so does a phone turned on its side. A message the user
-   edits under a keyboard takes all of that half, over the subject: its Save stands on the
-   line above its words, and what the subject leaves is too short for both.
-   floating-panel.css
-   gives the panel its edge and its room (`data-lf-flipped`, `--lf-thread-reach`). A wider
-   window opens a thread beside its words, and one the user chose to read in the panel
-   there stands at the window's foot. */
+   leaves about half of it, and so does a phone turned on its side. While the user edits a
+   message under a keyboard, the thread takes all of that half, over the subject: Save
+   stands on the line above the message's words, and what the subject leaves can be too
+   short for both. floating-panel.css gives the panel its edge and its room
+   (`data-lf-flipped`, `--lf-thread-reach`). A wider window opens a thread beside its
+   words, and one the user chose to read in the panel there stands at the window's foot. */
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { eventInvalidation, readAtom } from "../base/state-atom.js";
 import { layoutWindow, placeBox, visualViewport } from "../dom/geometry.js";
@@ -42,14 +41,16 @@ import { panelAtom, panelThread } from "./panel-state.js";
 
 
 /** The end a thread about `subject` stands at, and its reach, in the `height` that shows
- *  of the window from `start`, before the route opening it has landed (`landing`) or
- *  after. Lengths count down from the top of the window the page is laid out in, as those
- *  of what is fixed there do. */
+ *  of the window from `start`: before the route opening it has landed (`landing`) or
+ *  after, and while the user edits a message in it (`editing`) or doesn't. Lengths count
+ *  down from the top of the window the page is laid out in, as those of what is fixed
+ *  there do. */
 function placeFor(
   subject                 ,
   start        ,
   height        ,
   landing         ,
+  editing         ,
 ) {
   const box = placeBox(subject);
   const { offsetTop, pageTop } = visualViewport;
@@ -65,6 +66,7 @@ function placeFor(
     Math.max(top - start, start + height - bottom) < height * 0.44 ||
     (landing && (top < start || top >= start + height));
   const atTop = !above && (top + bottom) / 2 > middle;
+  if (editing) return { atTop, reach: layoutPx(atTop ? start + height : start) };
   const edge = above ? middle : atTop ? top : bottom;
   return { atTop, reach: layoutPx(edge) };
 }
@@ -92,7 +94,6 @@ export const threadPlaceAtom = Atom.make((get)                     => {
     (last.editing || !editing)
   )
     return last;
-  if (editing) return { opening, height, landing, editing, atTop: false, reach: "0px" };
   const thread = panelThread(readAtom);
   const subject = thread && threadDestination(thread.id);
   // What a message in the panel shows is nothing the panel covers.
@@ -102,5 +103,11 @@ export const threadPlaceAtom = Atom.make((get)                     => {
   )
     return null;
   const start = above === null ? 0 : visualViewport.offsetTop;
-  return { opening, height, landing, editing, ...placeFor(subject, start, height, landing) };
+  return {
+    opening,
+    height,
+    landing,
+    editing,
+    ...placeFor(subject, start, height, landing, editing),
+  };
 });

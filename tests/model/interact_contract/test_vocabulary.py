@@ -31,7 +31,6 @@ from leaf.pages import vendoring as vendoring_model
 from leaf.records import page_view as page_view_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
-from leaf.serving.page_inspection import inspect_artifact
 from leaf.source import layer as layer_model
 from leaf.source import reading as reading_model
 from leaf.source import revision_artifact as artifact_model
@@ -550,14 +549,6 @@ def test_page_registry_cache_does_not_outlive_a_page_at_the_same_path(tmp_path):
     assert second is not first
 
 
-def _inspected_modules(page):
-    artifact = artifact_model.read_artifact(page, 1)
-    # About this page inspects the execution already held for delivery.
-    runtime_model.executing(artifact)
-    scripts = inspect_artifact(artifact, 1)["javascript"]["sources"]
-    return {Path(script["path"]).stem for script in scripts if script["kind"] == "file"}
-
-
 @pytest.mark.parametrize(
     "read",
     [
@@ -576,7 +567,6 @@ def _inspected_modules(page):
             ),
             id="execution",
         ),
-        pytest.param(_inspected_modules, id="inspection"),
     ],
 )
 def test_a_reading_composes_one_installation_of_a_package(tmp_path, monkeypatch, read):

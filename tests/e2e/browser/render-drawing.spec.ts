@@ -42,7 +42,7 @@ import {
   solidPng,
 } from "./drafts/helpers.ts";
 import { expectNear } from "./margin/helpers.ts";
-import { PANEL } from "./navigation/helpers.ts";
+import { PANEL, TARGETS_PAGE } from "./navigation/helpers.ts";
 import { THREAD_DIFF_PAGE } from "./threads/support.ts";
 import { boxOf } from "./widgets/helpers.ts";
 
@@ -73,12 +73,6 @@ const STROKE: readonly [Point, Point, Point] = [
   [0.5, 0.25],
   [0.78, 0.62],
 ];
-const TARGETS_PAGE = leafPage(
-  "targets",
-  `<h1 id="t">Targets</h1><p id="prose">A paragraph with enough words in it to select by dragging across, which is what raises the button the key then presses.</p>` +
-    `<figure id="fig"><svg viewBox="0 0 240 60" width="240" height="60" role="img" aria-label="sample">` +
-    `<rect x="2" y="2" width="236" height="56" fill="none" stroke="currentColor"></rect></svg><figcaption>A sample.</figcaption></figure>`,
-);
 const NATIVE_FRAME_PAGE = leafPage(
   "anonymous visual frames",
   '<h1 id="title">Sketches</h1><figure id="visuals">' +

@@ -1878,6 +1878,77 @@ test("a revision under an armed go to keeps its letters and walk", async ({
   await expect(page.locator(".lf-live")).toContainText("Destination 4");
 });
 
+test("a version that takes a control away leaves every other letter where it was read", async ({
+  page,
+  serve,
+}) => {
+  const question = (id: string, title: string) =>
+    `<lf-group id="${id}"><h2>${title}</h2><lf-options id="${id}-pick">` +
+    ["one", "two"]
+      .map((n) => `<lf-option id="${id}-${n}" label="${n}"></lf-option>`)
+      .join("") +
+    "</lf-options></lf-group>";
+  const passing =
+    '<p>See <a id="gone" href="#top">the old note</a> and ' +
+    '<a id="went" href="#top">an older one</a>.</p>';
+  const coming =
+    '<p>See <a id="come" href="#top">the new note</a>' +
+    '<a id="went" href="#top" hidden>an older one</a>.</p>';
+  const source = leafPage(
+    "Letters stay",
+    `<h1 id="top">Letters stay</h1>${passing}` +
+      question("first", "Which engine?") +
+      question("second", "Which port?"),
+  );
+  const served = await serve(source);
+  await openPage(page, served.baseUrl);
+  await armGoTo(page);
+  // A control's chip names no id, so each chip is read by the box its seat is anchored to.
+  const codes = () =>
+    page.locator(CHIPS).evaluateAll((chips) => {
+      const anchored = new Map(
+        [
+          ...document.querySelectorAll(
+            "#gone, #went, #come, lf-option [role=checkbox]",
+          ),
+        ].map((target) => [
+          getComputedStyle(target).anchorName,
+          target.closest("[id]")!.id,
+        ]),
+      );
+      return Object.fromEntries(
+        chips.flatMap((chip) => {
+          const seat = getComputedStyle(chip.parentElement!).positionAnchor;
+          const target = anchored.get(seat);
+          return target ? [[target, (chip as HTMLElement).dataset["lfHintCode"]!]] : [];
+        }),
+      );
+    });
+  const { gone, went, ...read } = await codes();
+  expect(gone).toBeDefined();
+  expect(went).toBeDefined();
+  expect(Object.keys(read).sort()).toEqual([
+    "first-one",
+    "first-two",
+    "second-one",
+    "second-two",
+  ]);
+
+  // One control goes, one is hidden and one comes, so letters dealt afresh would each
+  // move by one.
+  await saveSource(served, page, source.replace(passing, coming));
+  await expect(page.locator("#gone")).toHaveCount(0);
+  await expect(chipFor(page, "come")).toBeVisible();
+  const { come, ...now } = await codes();
+  expect(now).toEqual(read);
+  expect([...Object.values(read), gone, went]).not.toContain(come);
+  await page.keyboard.type(read["first-two"]!);
+  await expect(page.locator("#first-two [role=checkbox]")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+});
+
 test("taking a hint leaves a pressed chip afterimage without delay", async ({
   page,
   serve,

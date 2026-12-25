@@ -319,11 +319,13 @@ the user's decisions:
 2. **A rewrite retracts only what it restates.** A revision that adds `restated` to an
    element removes it from the decisions resting on it that were made on earlier
    revisions (`events.restated_reading`). A pick, which records a set, loses that member
-   and keeps the rest, the user's own words beside it (`$verbs.words`) included.
-   Restating the whole widget leaves the pick whole, along with whatever they have
-   changed on it since they last sent it (`unsent`), which the revision's author was
-   never told of. Any other decision resting on it stops applying. No decision the user
-   had already replaced comes back. An action from a tab still showing the old revision
+   and keeps the rest, the user's own words beside it (`$verbs.words`) included. A pick
+   that loses every member and holds no such words stops applying, so what the revision
+   marks `selected` shows. One the user emptied themselves still stands. Restating the
+   whole widget leaves the pick whole, along with whatever they have changed on it since
+   they last sent it (`unsent`), which the revision's author was never told of. Any
+   other decision resting on it stops applying. No decision the user had already
+   replaced comes back. An action from a tab still showing the old revision
    is read the same way when it arrives. One that would stop applying at once is refused
    (`event_contracts.stale_decision_error`), so the tab gives the user back what they
    did, and so is an edit of a widget's words that the live revision no longer holds.

@@ -4,7 +4,13 @@ import { openPanelThread, undo, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { tokenColour } from "../harness/rings.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
-import { compareWith, openPage, select, sending } from "../harness/waits.ts";
+import {
+  compareWith,
+  openPage,
+  select,
+  sending,
+  waitForRevision,
+} from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
 
@@ -271,6 +277,27 @@ test("a settled question folds an answer in words with its options", async ({
   await row.click();
   await undo(page);
   await expect(own).toHaveCount(0);
+});
+
+test("a settled question names the option chosen in words over the pick it replaced", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_SHAPES_PAGE);
+  await openPage(page, served.baseUrl);
+  await sending(page, "the pick", () => page.locator("#c-redis .lf-pick").click());
+  await expect(page.locator("#cards lf-option[selected]")).toHaveId("c-redis");
+
+  await served.publish(
+    2,
+    QUESTION_SHAPES_PAGE.replace('id="cards"', 'id="cards" settled')
+      .replace('id="c-redis"', 'id="c-redis" restated')
+      .replace('id="c-pg"', 'id="c-pg" selected'),
+    "Took Postgres, as you said in chat",
+  );
+  await waitForRevision(page, 2);
+  await expect(page.locator("#cards .lf-settled")).toHaveText("Settled: Postgres");
+  await expect(page.locator("#cards lf-option[selected]")).toHaveId("c-pg");
 });
 
 test("a printed page says which option carries the pick", async ({ page, serve }) => {

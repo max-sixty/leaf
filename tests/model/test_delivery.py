@@ -3204,10 +3204,8 @@ def test_a_late_reading_shows_the_pick_as_it_stands(changed_page):
     )
     stamp_version(p.dir)
     batch = late_reading(p.dir, delivery)
-    [event] = batch["events"]
-    assert (event["id"], event["detail"]) == (third["id"], {"value": []})
-    assert "answer" not in event
-    assert batch["replaced"] == ids(saved)
+    assert batch["events"] == []
+    assert batch["replaced"] == ids(third, saved)
 
 
 def test_a_late_reading_leaves_other_new_input_to_its_own_delivery(changed_page):

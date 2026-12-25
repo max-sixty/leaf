@@ -106,6 +106,7 @@ import {
   restatedReading,
   restatedUnder,
   retractions,
+  saysNothing,
   spokenMessages,
   threadNames,
   threadStructure,
@@ -1173,10 +1174,11 @@ const staleDecisionError = (
     });
   }
   const restated = restatedUnder(action, retractions(events), contents(view.within));
+  const reading = restatedReading(action, new Set(restated));
   if (
     restated.length === 0 ||
     (unsent(action) && restated.length === 1 && restated[0] === action.widget) ||
-    restatedReading(action, new Set(restated)) !== null
+    (reading !== null && !saysNothing(reading))
   ) {
     return null;
   }

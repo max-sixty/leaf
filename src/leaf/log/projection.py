@@ -646,7 +646,7 @@ def folded_value(e: dict, spec: dict):
     if not record:
         return NO_RECORD
     value = e["detail"]["value"]
-    if record["kind"] == "attribute":
+    if record["kind"] == "attribute" and value is not None:
         return sorted(value)
     return value
 

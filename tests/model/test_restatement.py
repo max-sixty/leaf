@@ -119,7 +119,7 @@ def test_a_rewritten_option_leaves_a_single_choice_unpicked():
     documents = {1: group(), 2: group(restated=("b",))}
     events = [picked("a", answered=True), picked("b", answered=True), rewrote("b")]
     state = model.reading(documents, events)
-    assert standing(state, CHOOSE) == []
+    assert standing(state, CHOOSE) is None
     assert asks(state)
     head = state["views"]["2"]["undo"][0]
     assert (head["event"]["id"], head.get("newest")) == ("e2", True)
@@ -235,6 +235,24 @@ def test_a_rewritten_part_takes_back_an_approval_of_the_whole(answers):
     assert approved(rewrote("budget"), {**approval, "revision": 2})
 
 
+def test_a_pick_a_version_rewrote_whole_leaves_what_the_markup_selects():
+    """The user picked a, said in words to take b, and a version marked a `restated` and
+    b `selected`: b is the answer. Their own words beside the pick, and a pick they
+    emptied themselves, are still answers, which the markup doesn't replace."""
+    marked = group(multiple=True, restated=("a",)).replace('id="b"', 'id="b" selected')
+    documents = {1: group(multiple=True), 2: marked}
+
+    def reads(*picks):
+        state = model.reading(documents, [*picks, rewrote("a")])
+        return standing(state, CHOOSE), question(state)["answer"]["value"]
+
+    pick = picked("a", answered=True)
+    worded = {**pick, "detail": {"value": ["a"], "words": ["Slate"]}}
+    assert reads(pick) == (None, ["b"])
+    assert reads(worded) == ([], [])
+    assert reads(pick, picked(answered=False)) == ([], [])
+
+
 def test_a_rewritten_option_never_brings_back_an_option_the_user_unpicked():
     """The user picked a, then a and b, then unpicked a, and a version rewrote b.
     Nothing is picked: the pick of a, which the user withdrew, does not come back."""
@@ -248,7 +266,7 @@ def test_a_rewritten_option_never_brings_back_an_option_the_user_unpicked():
             rewrote("b"),
         ],
     )
-    assert standing(state, CHOOSE) == []
+    assert standing(state, CHOOSE) is None
     assert asks(state)
     assert [entry["event"]["id"] for entry in state["views"]["2"]["undo"]][:1] == ["e3"]
 

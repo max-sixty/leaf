@@ -39,6 +39,7 @@ import {
 import { type EventRecord, toEventRecord } from "./events";
 import type { EventRefusedError } from "./findings";
 import { attributeSlotErrors } from "./markup-checks";
+import { pageReading } from "./projection";
 
 const NOW = "2026-12-24T12:00:00.000Z";
 
@@ -81,6 +82,7 @@ const TEST_REGISTRY: ComposedRegistry = {
       choose: {
         unit: "widget",
         record: { kind: "attribute", attr: "selected" },
+        words: true,
         detail: {
           type: "object",
           properties: {
@@ -674,6 +676,60 @@ describe("Event admission refusal classes & enrichment", () => {
         detail: { value: "edited" },
       }),
       "left-out-widget",
+    );
+  });
+
+  test("a pick whose every option a revision restated gives way to the markup", () => {
+    const page = (felt = "", steel = "") =>
+      parseSourceDocument(
+        `<main><lf-options id="roof"><lf-option id="felt"${felt}>Felt</lf-option><lf-option id="steel"${steel}>Steel</lf-option></lf-options></main>`,
+      );
+    const documents = [page(), page(" restated", " selected")];
+    const view = createMemoryPageView({
+      revisions: new Map(
+        documents.map((document, at) => [
+          at + 1,
+          { document, registry: TEST_REGISTRY },
+        ]),
+      ),
+    });
+    const pick = {
+      kind: "action",
+      author: "user",
+      revision: 1,
+      widget: "roof",
+      verb: "choose",
+      answered: true,
+    } as const;
+    const rewritten = ev({
+      kind: "activation",
+      id: "r2",
+      seq: 2,
+      ts: NOW,
+      author: "page",
+      revision: 2,
+      restated: ["felt"],
+      activation: "r2-0000000000000000",
+    });
+    const reads = (detail: { value: Array<string>; words?: Array<string> }) => {
+      const logged = admit(view, [], { ...pick, detail });
+      if (Result.isFailure(logged)) throw logged.failure;
+      const { projection } = pageReading(
+        createSourceReading(documents[1]!, TEST_REGISTRY),
+        [logged.success, rewritten],
+        2,
+      );
+      return [...projection.actions.values()].map(({ event }) => event.detail);
+    };
+    expect(reads({ value: ["felt"] })).toEqual([]);
+    expect(reads({ value: ["felt", "steel"] })).toEqual([{ value: ["steel"] }]);
+    expect(reads({ value: ["felt"], words: ["Slate"] })).toEqual([
+      { value: [], words: ["Slate"] },
+    ]);
+    // From a tab still showing the revision it was rewritten on.
+    expectRefused(
+      admit(view, [rewritten], { ...pick, detail: { value: ["felt"] } }),
+      "stale-decision",
     );
   });
 

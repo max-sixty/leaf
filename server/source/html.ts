@@ -1131,6 +1131,7 @@ export const parseSourceDocument = (
           }
         }
         for (const child of node.childNodes) walkUnclosed(child);
+        if (isHtmlTemplate(node)) walkUnclosed(node.content);
       } else if ("childNodes" in node) {
         for (const child of node.childNodes) walkUnclosed(child);
       }

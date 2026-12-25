@@ -152,6 +152,14 @@ describe("records/markup-checks & records/source-checks", () => {
         expect(
           (unclosedErr?.values as Record<string, unknown> | undefined)?.["elements"],
         ).toEqual([{ tag: "b", line: 1 }]);
+
+        const templatePage = yield* makeTempPage(
+          "<!doctype html><html><head><title>Row</title></head><body><template id='row'><div><span><b>one</span></div></template></body></html>",
+        );
+        const templateChecked = yield* checkSource(templatePage, []);
+        expect(
+          templateChecked.errors.find((f) => f.code === "unclosed")?.values,
+        ).toEqual({ elements: [{ tag: "b", line: 1 }] });
       }),
     );
   });

@@ -3,7 +3,7 @@
     "answering": {
       "reply": [
         {
-          "text": "Post one line of progress first, then change the page and answer, each as your instructions say under “Answers”."
+          "text": "Say in `commentary` what you will change, then change the page, and send your answer last, each as your instructions say under “Answers”."
         },
         {
           "when": {
@@ -36,7 +36,7 @@
       ],
       "status": [
         {
-          "text": "What they chose is in `detail`; an option's words are in `names`. Before you end its task, write what would come of it into the page, as your instructions say under “Saved choices”. A suggested rewording gets only its own words in the page, with no paragraph about it."
+          "text": "Where they accepted or rejected a suggested rewording, write it into the page and end its task with `leaf task status . <id> done`. Answer any other choice with `answer-choice` and change nothing else on the page, as your instructions say under “Saved choices”. What they chose is in `detail`; an option's words are in `names`."
         },
         {
           "when": {

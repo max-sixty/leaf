@@ -32,8 +32,8 @@ from pathlib import Path
 
 AGENT_PROMPT = """\
 You are the agent behind Fleet, the Leaf page at `{page}`, which lists this machine's \
-live Leaf pages. Using the leaf skill, take the page over as its "Resuming a \
-persistent or foreign page" says, read Fleet's own instructions in `{instructions}`, \
+live Leaf pages. Using the leaf skill, take the page over as its "Taking up a \
+page from another session" says, read Fleet's own instructions in `{instructions}`, \
 and answer what the user does on the page as both say. Leaf wakes you with each input, \
 so end your turn once the page is yours.
 """

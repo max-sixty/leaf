@@ -472,7 +472,7 @@ def test_a_row_keeps_its_menu_as_its_session_gains_and_loses_a_page(browser, ser
 
     # Fleet's keys answer once the menu closes.
     page.keyboard.press("Escape")
-    expect(actions).to_be_hidden()
+    expect(row).to_have_attribute("data-lf-popover-open", "0")
     page.keyboard.press("j")
     expect(page.locator('lf-fleet .lf-fleet-row[aria-current="page"]')).to_have_text(
         re.compile(r"^Survey notes")

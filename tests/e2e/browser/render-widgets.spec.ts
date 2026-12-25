@@ -6,22 +6,9 @@ import { NESTED_PROPOSAL_PAGE } from "../harness/pages.ts";
 import { leafPage } from "../harness/serve.ts";
 import { openPage, roundTrip, told } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
+import { BOARD_PAGE } from "./navigation/helpers.ts";
 
 test.use({ watchShifts: false });
-
-const BOARD_PAGE = leafPage(
-  "board",
-  `
-<h1 id="h">Sprint</h1>
-<lf-board id="sprint">
-  <lf-column id="col-todo" label="Todo">
-    <lf-card id="card-heater" label="Heated perch"><strong>Heated perch</strong></lf-card>
-    <lf-card id="card-baffle" label="Squirrel baffle"><strong>Squirrel baffle</strong></lf-card>
-  </lf-column>
-  <lf-column id="col-done" label="Done"></lf-column>
-</lf-board>
-`,
-);
 
 const BAD_CHARTS: Readonly<Record<string, string>> = {
   "bad-syntax": '{ariaLabel: "merged", marks: [}',
@@ -36,6 +23,9 @@ const BAD_CHARTS: Readonly<Record<string, string>> = {
   "bad-column":
     '{ariaLabel: "merged", marks: [Plot.barY([{week: 1, hours: 3}, {week: 2, hours: 5}], ' +
     'Plot.groupX({y: "sum"}, {x: "week", y: "hour"}))]}',
+  "bad-interval":
+    '{ariaLabel: "merged", x: {type: "utc"}, marks: [Plot.ruleY([0]), ' +
+    'Plot.rectY([{day: "2026-03-02", n: 3}], {x: "day", y: "n", interval: "day", title: (d) => d.day})]}',
 };
 
 test("a moved card keeps its title its sentence and its open detail", async ({
@@ -141,6 +131,7 @@ test("a body the module cannot draw says why beside its source", async ({
     "bad-offset": "marks[0] (text): dy is not a number",
     "bad-inset": "marks[0] (bar): insetTop is not a number",
     "bad-column": 'a mark reads "hour", a column no row has. The rows have week, hours',
+    "bad-interval": `an interval reads "2026-03-02", a string where it takes a date`,
   };
   // Each refusal is the chart's own, so every bad body stands on one page.
   const source = leafPage(

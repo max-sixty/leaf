@@ -103,7 +103,7 @@ test("A card moves only when an answer settles its wait", () =>
     assert.equal(s.model.settling, true);
     s.shared(DeckReading, { ...reading(answered), count: "2" });
     assert.equal(s.model.move.id, id);
-    s.send(Msg.EndedSettling({ id }));
+    s.send(Msg.Cooled({ id }));
     assert.equal(s.model.settling, false);
     s.send(Msg.FocusReady({ id }));
     const [{ command }] = s.pending;
@@ -125,7 +125,7 @@ test("A native reveal supersedes a move without starting motion for the reveal",
     assert.equal(command.args.route, "revealed");
     s.resolve(command, Component.noop);
     s.send(Msg.FocusReady({ id }));
-    s.send(Msg.EndedSettling({ id }));
+    s.send(Msg.Cooled({ id }));
     assert.equal(s.model.open, at(2));
   }));
 

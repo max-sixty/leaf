@@ -438,6 +438,13 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
     lf-tabs[list="side"][data-lf-views] > .lf-tabstrip[popover]:popover-open::backdrop {
       background: var(--lf-shade);
     }
+    /* A backdrop of a popover takes no press, so a tap on the shaded page would close the
+     * list and answer the question under the finger too. */
+    .lf-tabstrip-shade {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+    }
     lf-tabs[list="side"][data-lf-views] > .lf-tabstrip {
       grid-column: 1;
       grid-row: 1;

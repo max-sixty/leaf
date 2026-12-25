@@ -20,19 +20,15 @@ import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
 import {
   addressCode,
-  goToVersions,
   oneFrame,
   openPage,
-  panelControl,
-  panelSettled,
-  pressVisible,
   rendered,
   resized,
   scrollSettled,
   sending,
   told,
 } from "../../harness/waits.ts";
-import { appendComment, widgetFiles } from "./support.ts";
+import { appendComment, drawOver, openCaptureArea, widgetFiles } from "./support.ts";
 
 test.use({ watchShifts: false });
 
@@ -200,28 +196,6 @@ async function pasteSolid(
   await expect(field).not.toHaveAttribute("aria-busy", "true");
 }
 
-async function drawOver(page: Page, target: Locator): Promise<void> {
-  await target.scrollIntoViewIfNeeded();
-  const box = (await target.boundingBox())!;
-  const pts = [
-    [0.22, 0.62],
-    [0.5, 0.25],
-    [0.78, 0.62],
-  ].map(
-    ([x, y]) =>
-      [
-        Math.round(box.x + box.width * x!),
-        Math.round(box.y + box.height * y!),
-      ] as const,
-  );
-  await page.mouse.move(...pts[0]!);
-  await page.keyboard.press("w");
-  await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
-  await page.mouse.down();
-  for (const pt of pts.slice(1)) await page.mouse.move(...pt, { steps: 8 });
-  await page.mouse.up();
-}
-
 const openSized = async (
   browser: Browser,
   url: string,
@@ -253,22 +227,6 @@ async function openCapturePage(browser: Browser, serve: ServeFixture) {
   await scrollSettled(page);
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
   return page;
-}
-
-async function openCaptureArea(page: Page, nested = false): Promise<Locator> {
-  if (nested) {
-    await goToVersions(page);
-    await page.keyboard.press("Escape");
-  }
-  await pressVisible(
-    page,
-    await panelControl(page, "command:capture.area.open", "annotate"),
-  );
-  const surface = page.getByRole("region", { name: "Capture area", exact: true });
-  await expect(surface).toBeVisible();
-  await expect(surface.locator(".lf-region-selection")).toBeHidden();
-  await panelSettled(page, false);
-  return surface;
 }
 
 async function openReplyDraft(

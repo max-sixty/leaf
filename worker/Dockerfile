@@ -55,10 +55,11 @@ WORKDIR $LEAF_INSTALL
 RUN uv sync --frozen --no-dev --no-cache --package leaf-website --compile-bytecode \
     && .venv/bin/python -m compileall -q -j0 src/leaf worker/leaf_website \
         "$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')" \
-    && ln -s "$LEAF_INSTALL/bin/leaf" /usr/local/bin/leaf \
+    && ln -s "$LEAF_INSTALL/bin/leaf" "$LEAF_INSTALL/.venv/bin/answer-choice" /usr/local/bin/ \
     && test "$(leaf --root)" = "$LEAF_INSTALL" \
     && test "$(/usr/local/bin/leaf --root)" = "$LEAF_INSTALL" \
-    && leaf --version
+    && leaf --version \
+    && bash -lc 'answer-choice --help'
 
 WORKDIR /app
 COPY .tmp/site ./site

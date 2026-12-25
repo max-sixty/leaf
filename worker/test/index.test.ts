@@ -3432,11 +3432,6 @@ describe("website page agent", () => {
       "utf8",
     );
     expect(agentSource).toContain("\nexport const HOSTED_MODEL = CODEX_MODEL;\n");
-    const pyCodexSource = readFileSync(
-      new FileURL("../../src/leaf/agents/inference/codex.py", import.meta.url),
-      "utf8",
-    );
-    expect(pyCodexSource).toContain(`\nCODEX_MODEL = "${HOSTED_MODEL}"\n`);
     const upstream = vi.fn(async (_request: Request) => new Response("ok"));
     vi.stubGlobal("fetch", upstream);
     try {

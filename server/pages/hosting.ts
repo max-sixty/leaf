@@ -316,9 +316,8 @@ const refuseOtherOwned = Effect.fn("hosting.refuseOtherOwned")(function* (
 > {
   const claims = yield* Claims;
   const canonicalDir = yield* canonicalPath(pageDir);
-  const held = yield* claims.list(harness.session);
-  const active = yield* Effect.filter(held, (item) => claims.isActive(item));
-  if (active.length === 0 || active.some((item) => item.claim.page === canonicalDir)) {
+  const held = yield* claims.held(harness.session);
+  if (held.length === 0 || held.some((item) => item.claim.page === canonicalDir)) {
     return;
   }
   const optionsText = [
@@ -331,7 +330,7 @@ const refuseOtherOwned = Effect.fn("hosting.refuseOtherOwned")(function* (
     "for a second page the user will use, `--alongside`",
     "close each finished page with `leaf page close <page>`",
   ];
-  const pagesText = active.map((item) => item.claim.page).join(", ");
+  const pagesText = held.map((item) => item.claim.page).join(", ");
   return yield* new RefusedError({
     reason:
       `this session already holds ${pagesText}; ` +

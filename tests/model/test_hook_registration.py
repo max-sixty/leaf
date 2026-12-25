@@ -249,6 +249,15 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     assert (woke.returncode, woke.stdout) == (2, ""), woke.stderr
     assert woke.stderr.startswith(f"{claimed} has new input")
 
+    # The wake quotes the user whole, past what a pipe holds at once.
+    pasted = "seed " * 40_000 + "but not on Sunday"
+    append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": pasted}
+    )
+    woke = run(env)
+    assert woke.returncode == 2
+    assert pasted in woke.stderr
+
     # Where Claude Code didn't load the module, or the module paused its launches,
     # nothing says that it delivers, and the watch stands down, as it does in a session
     # started inside one whose module does.

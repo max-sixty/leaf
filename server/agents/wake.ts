@@ -652,7 +652,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
 
       const wakeSession: WakeService["wakeSession"] = Effect.fn("Wake.wakeSession")(
         function* (sessionId) {
-          const held = yield* claims.list(sessionId);
+          const held = yield* claims.held(sessionId);
           for (const resolved of held) {
             yield* wakePendingPage(resolved.claim.page).pipe(
               Effect.catchIf(isAbsentError, () => Effect.void),

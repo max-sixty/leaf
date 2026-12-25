@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Duration, Effect, Fiber, FileSystem, Layer, Path } from "effect";
+import { Clock, Duration, Effect, Fiber, FileSystem, Layer, Path } from "effect";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { answerRef } from "../records/tasks-workflows";
@@ -151,6 +151,73 @@ const codes = (result: {
 }) => (result.findings ?? []).map((finding) => finding.code);
 
 describe("commands/agents CLI (session, delivery, thread, task, wait, hook, session-end)", () => {
+  it.live("work a reply starts waits on a dialog open in the terminal", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({
+        prefix: "leaf-cli-dialog-",
+      });
+      const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+      const configDir = pathService.join(dir, "claude");
+      const env = {
+        XDG_STATE_HOME: pathService.join(dir, "state"),
+        CLAUDE_CONFIG_DIR: configDir,
+        CLAUDE_CODE_SESSION_ID: "s1",
+        CLAUDE_PID: String(process.pid),
+      };
+      const run = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
+        const ran = yield* runMainCli(args, { env });
+        assert.strictEqual(ran.exitCode, 0, ran.stderr || ran.stdout);
+        return JSON.parse(ran.stdout);
+      });
+      yield* run(["page", "init", pageDir]);
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "index.html"),
+        "<!doctype html><html><head><title>Seeds</title></head><body><p>Thistle</p></body></html>",
+      );
+      yield* run(["page", "claim", pageDir]);
+      const prompted = yield* runMainCliWithStdin(
+        ["hook", "--harness", "claude-code"],
+        JSON.stringify({
+          session_id: "s1",
+          hook_event_name: "UserPromptSubmit",
+          prompt_id: "p1",
+        }),
+        { env },
+      );
+      assert.strictEqual(prompted.exitCode, 0, prompted.stderr);
+      const thread = yield* run([
+        ...["thread", "create", pageDir],
+        ...["--title", "Seeds", "--text", "Which first?"],
+      ]);
+      const reply = yield* run([
+        ...["thread", "reply", pageDir, thread.id, "--text", "Looking."],
+        ...["--task", "Look", "--running", "Reading"],
+      ]);
+
+      yield* fs.makeDirectory(pathService.join(configDir, "sessions"), {
+        recursive: true,
+      });
+      yield* fs.writeFileString(
+        pathService.join(configDir, "sessions", "s1.json"),
+        JSON.stringify({
+          sessionId: "s1",
+          pid: process.pid,
+          status: "waiting",
+          statusUpdatedAt: (yield* Clock.currentTimeMillis) + 1000,
+        }),
+      );
+      const state = yield* run(["page", "state", pageDir]);
+      assert.strictEqual(state.activity.intervention, "terminal");
+      const [task] = state.tasks;
+      assert.deepStrictEqual(
+        [task.id, task.state, task.reason],
+        [reply.id, "running", "terminal"],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live(
     "executes thread, task, delivery, session, wait, and hook commands end-to-end via server/main.ts",
     () =>
@@ -999,7 +1066,8 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         ]) {
           const refused = yield* runMainCli(["delivery", ...args], { env });
           assert.strictEqual(refused.exitCode, 1, refused.stderr);
-          assert.isString(JSON.parse(refused.stdout).error);
+          assert.include(refused.stdout, moved);
+          if (args.includes("--no-ack")) assert.include(refused.stdout, kept);
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -1108,6 +1176,153 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.include(JSON.parse(ended.stdout).error, deliveries);
       }
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("refuses a claim for a session whose process has gone", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-dead-" });
+      const page = yield* canonicalPath(pathService.join(dir, "page"));
+      const env = {
+        XDG_STATE_HOME: pathService.join(dir, "state"),
+        CLAUDE_CODE_SESSION_ID: "cli-dead",
+        CLAUDE_PID: "999999999",
+      };
+      const made = yield* runMainCli(["page", "init", page], { env });
+      assert.strictEqual(made.exitCode, 0, made.stderr);
+      const claimed = yield* runMainCli(["page", "claim", page], { env });
+      assert.strictEqual(claimed.exitCode, 1, claimed.stdout);
+      assert.include(claimed.stdout, "no longer has a live session");
+      const listed = yield* runMainCli(["page", "list"], { env });
+      assert.strictEqual(JSON.parse(listed.stdout).pages?.[0]?.session ?? null, null);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  /** A page a session holds, with a user's comment waiting on it. */
+  const heldPage = Effect.fnUntraced(function* (session: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-held-" });
+    const page = yield* canonicalPath(pathService.join(dir, "page"));
+    const env = {
+      XDG_STATE_HOME: pathService.join(dir, "state"),
+      CLAUDE_CODE_SESSION_ID: session,
+      CLAUDE_PID: String(process.pid),
+    };
+    const run = (...args: ReadonlyArray<string>) =>
+      runMainCli(args, { env }).pipe(
+        Effect.tap((out) =>
+          Effect.sync(() => assert.strictEqual(out.exitCode, 0, out.stdout)),
+        ),
+      );
+    const hook = (event: string, payload: Record<string, unknown> = {}) =>
+      runMainCliWithStdin(
+        ["hook", "--harness", "claude-code", "--if-claimed"],
+        JSON.stringify({ hook_event_name: event, session_id: session, ...payload }),
+        { env },
+      ).pipe(
+        Effect.map(({ stdout }) =>
+          stdout === ""
+            ? ""
+            : String(JSON.parse(stdout).hookSpecificOutput.additionalContext),
+        ),
+      );
+    yield* run("page", "init", page, "--no-packages");
+    yield* fs.writeFileString(
+      pathService.join(page, "index.html"),
+      '<!doctype html><html lang="en"><head><title>T</title></head><body><main class="layout-column"><h1 id="top">T</h1></main></body></html>',
+    );
+    yield* run("page", "stamp", page, "--text", "First");
+    yield* run("page", "claim", page);
+    const { record } = yield* withPageTransaction(page, {}, (txn) =>
+      txn.appendAdmitted({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "Is the kettle on?",
+      }),
+    );
+    return { page, run, hook, comment: record.id };
+  });
+  const pageLayer = Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
+    Layer.provideMerge(BunServices.layer),
+  );
+
+  it.live(
+    "renews a page left at an earlier protocol before its session acts on it",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { hook, page, run } = yield* heldPage("cli-renew");
+        const layer = `${page}/layer.json`;
+        const renewed = <E, R>(act: Effect.Effect<string, E, R>) =>
+          Effect.gen(function* () {
+            yield* fs.writeFileString(
+              layer,
+              JSON.stringify({
+                format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+                packages: [],
+              }),
+            );
+            const out = yield* act;
+            assert.strictEqual(
+              JSON.parse(yield* fs.readFileString(layer)).format,
+              `leaf-layer/${KERNEL_PROTOCOL}`,
+            );
+            return out;
+          });
+
+        const told = yield* renewed(hook("UserPromptSubmit", { prompt: "go" }));
+        assert.include(told, "Is the kettle on?");
+        assert.notInclude(told, "page protocol");
+        yield* renewed(Effect.as(run("page", "claim", page), ""));
+        yield* renewed(
+          Effect.as(
+            run("thread", "create", page, "--title", "Tea", "--text", "Which tea?"),
+            "",
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live("tells a prompt what the agent left marked running, and for how long", () =>
+    Effect.gen(function* () {
+      const { comment, hook, page, run } = yield* heldPage("cli-running");
+      yield* hook("UserPromptSubmit", { prompt: "go" });
+      yield* run("task", "status", page, comment, "running", "--text", "Boiling it");
+      const told = yield* hook("UserPromptSubmit", { prompt: "and?" });
+      assert.include(
+        told,
+        "1 item you marked running reads On it until you answer or settle it: " +
+          `${comment} (“Boiling it”, for 0 min)`,
+      );
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live(
+    "sends the agent back to the skill at a path it can open after a compaction",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { hook } = yield* heldPage("cli-compact");
+        const told = yield* hook("SessionStart", { source: "compact" });
+        const skill = /reread (\S+SKILL\.md)/.exec(told)?.[1] ?? "";
+        assert.isTrue(skill.startsWith("/"), told);
+        assert.isTrue(yield* fs.exists(skill), told);
+      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live("names no update as owed before the agent has been shown it", () =>
+    Effect.gen(function* () {
+      const { hook } = yield* heldPage("cli-unshown");
+      yield* hook("UserPromptSubmit", { prompt: "go", prompt_id: "p1" });
+      const typed = yield* hook("UserPromptSubmit", {
+        prompt: "wait",
+        prompt_id: "p1",
+      });
+      assert.notInclude(typed, "no answer");
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
   it.live("a message whose diagram doesn't draw is refused before it posts", () =>
@@ -1345,152 +1560,5 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const reopened = yield* leaf("task", "status", pageDir, task.id, "later");
       assert.deepStrictEqual([reopened.exitCode, codes(reopened)], [1, ["ended-task"]]);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live("refuses a claim for a session whose process has gone", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-dead-" });
-      const page = yield* canonicalPath(pathService.join(dir, "page"));
-      const env = {
-        XDG_STATE_HOME: pathService.join(dir, "state"),
-        CLAUDE_CODE_SESSION_ID: "cli-dead",
-        CLAUDE_PID: "999999999",
-      };
-      const made = yield* runMainCli(["page", "init", page], { env });
-      assert.strictEqual(made.exitCode, 0, made.stderr);
-      const claimed = yield* runMainCli(["page", "claim", page], { env });
-      assert.strictEqual(claimed.exitCode, 1, claimed.stdout);
-      assert.include(claimed.stdout, "no longer has a live session");
-      const listed = yield* runMainCli(["page", "list"], { env });
-      assert.strictEqual(JSON.parse(listed.stdout).pages?.[0]?.session ?? null, null);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  /** A page a session holds, with a user's comment waiting on it. */
-  const heldPage = Effect.fnUntraced(function* (session: string) {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-held-" });
-    const page = yield* canonicalPath(pathService.join(dir, "page"));
-    const env = {
-      XDG_STATE_HOME: pathService.join(dir, "state"),
-      CLAUDE_CODE_SESSION_ID: session,
-      CLAUDE_PID: String(process.pid),
-    };
-    const run = (...args: ReadonlyArray<string>) =>
-      runMainCli(args, { env }).pipe(
-        Effect.tap((out) =>
-          Effect.sync(() => assert.strictEqual(out.exitCode, 0, out.stdout)),
-        ),
-      );
-    const hook = (event: string, payload: Record<string, unknown> = {}) =>
-      runMainCliWithStdin(
-        ["hook", "--harness", "claude-code", "--if-claimed"],
-        JSON.stringify({ hook_event_name: event, session_id: session, ...payload }),
-        { env },
-      ).pipe(
-        Effect.map(({ stdout }) =>
-          stdout === ""
-            ? ""
-            : String(JSON.parse(stdout).hookSpecificOutput.additionalContext),
-        ),
-      );
-    yield* run("page", "init", page, "--no-packages");
-    yield* fs.writeFileString(
-      pathService.join(page, "index.html"),
-      '<!doctype html><html lang="en"><head><title>T</title></head><body><main class="layout-column"><h1 id="top">T</h1></main></body></html>',
-    );
-    yield* run("page", "stamp", page, "--text", "First");
-    yield* run("page", "claim", page);
-    const { record } = yield* withPageTransaction(page, {}, (txn) =>
-      txn.appendAdmitted({
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        text: "Is the kettle on?",
-      }),
-    );
-    return { page, run, hook, comment: record.id };
-  });
-  const pageLayer = Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
-    Layer.provideMerge(BunServices.layer),
-  );
-
-  it.live(
-    "renews a page left at an earlier protocol before its session acts on it",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const { hook, page, run } = yield* heldPage("cli-renew");
-        const layer = `${page}/layer.json`;
-        const renewed = <E, R>(act: Effect.Effect<string, E, R>) =>
-          Effect.gen(function* () {
-            yield* fs.writeFileString(
-              layer,
-              JSON.stringify({
-                format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
-                packages: [],
-              }),
-            );
-            const out = yield* act;
-            assert.strictEqual(
-              JSON.parse(yield* fs.readFileString(layer)).format,
-              `leaf-layer/${KERNEL_PROTOCOL}`,
-            );
-            return out;
-          });
-
-        const told = yield* renewed(hook("UserPromptSubmit", { prompt: "go" }));
-        assert.include(told, "Is the kettle on?");
-        assert.notInclude(told, "page protocol");
-        yield* renewed(Effect.as(run("page", "claim", page), ""));
-        yield* renewed(
-          Effect.as(
-            run("thread", "create", page, "--title", "Tea", "--text", "Which tea?"),
-            "",
-          ),
-        );
-      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
-  );
-
-  it.live("tells a prompt what the agent left marked running, and for how long", () =>
-    Effect.gen(function* () {
-      const { comment, hook, page, run } = yield* heldPage("cli-running");
-      yield* hook("UserPromptSubmit", { prompt: "go" });
-      yield* run("task", "status", page, comment, "running", "--text", "Boiling it");
-      const told = yield* hook("UserPromptSubmit", { prompt: "and?" });
-      assert.include(
-        told,
-        "1 item you marked running reads On it until you answer or settle it: " +
-          `${comment} (“Boiling it”, for 0 min)`,
-      );
-    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
-  );
-
-  it.live(
-    "sends the agent back to the skill at a path it can open after a compaction",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const { hook } = yield* heldPage("cli-compact");
-        const told = yield* hook("SessionStart", { source: "compact" });
-        const skill = /reread (\S+SKILL\.md)/.exec(told)?.[1] ?? "";
-        assert.isTrue(skill.startsWith("/"), told);
-        assert.isTrue(yield* fs.exists(skill), told);
-      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
-  );
-
-  it.live("names no update as owed before the agent has been shown it", () =>
-    Effect.gen(function* () {
-      const { hook } = yield* heldPage("cli-unshown");
-      yield* hook("UserPromptSubmit", { prompt: "go", prompt_id: "p1" });
-      const typed = yield* hook("UserPromptSubmit", {
-        prompt: "wait",
-        prompt_id: "p1",
-      });
-      assert.notInclude(typed, "no answer");
-    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 });

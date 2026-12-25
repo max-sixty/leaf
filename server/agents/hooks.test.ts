@@ -695,6 +695,32 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           );
           assert.strictEqual(adapterExit, 0);
 
+          // An adapter with no page left lets its lease go before a claim can look.
+          const fileLock = yield* FileLock;
+          const leftHeld: Array<boolean> = [];
+          yield* runAdapter(
+            { name: "codex", session: "cx-no-page", agent: "Codex" },
+            fakeCodex,
+          ).pipe(
+            Effect.provideService(FileLock, {
+              ...fileLock,
+              withLock: (path, use, lockOptions) =>
+                fileLock.withLock(
+                  path,
+                  (lock) =>
+                    use(lock).pipe(
+                      Effect.tap(() =>
+                        fileLock
+                          .probeHeld(home.sessionLeasePath("cx-no-page", "adapter"))
+                          .pipe(Effect.map((held) => leftHeld.push(held))),
+                      ),
+                    ),
+                  lockOptions,
+                ),
+            }),
+          );
+          assert.deepStrictEqual(leftHeld, [false]);
+
           // Hold 2: `cmdPages` follower cache includes `events.jsonl` so a newly
           // appended user comment (with index.html/layer.json untouched) triggers a line fork!
           const cachePage = yield* canonicalPath(pathService.join(dir, "cache-page"));

@@ -43,6 +43,16 @@ export class DuplicateEventIdError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
+/** The harness's details of a session, stored as `context` beside what it writes. */
+export const SessionContext = Context.Reference<
+  (
+    pageDir: string,
+    session: string,
+  ) => Effect.Effect<Readonly<Record<string, unknown>> | null>
+>("leaf/server/records/SessionContext", {
+  defaultValue: () => () => Effect.succeed(null),
+});
+
 /** Turn a write that admission or the log refused into the command's refusal. */
 export const refusingWrites = <A, E, R>(
   write: Effect.Effect<A, E | EventRefusedError | DuplicateEventIdError, R>,
@@ -54,16 +64,6 @@ export const refusingWrites = <A, E, R>(
         ? new RefusedError({ reason: err.message })
         : err,
   );
-
-/** The harness's details of a session, stored as `context` beside what it writes. */
-export const SessionContext = Context.Reference<
-  (
-    pageDir: string,
-    session: string,
-  ) => Effect.Effect<Readonly<Record<string, unknown>> | null>
->("leaf/server/records/SessionContext", {
-  defaultValue: () => () => Effect.succeed(null),
-});
 
 export interface PageTransactionOptions {
   /** Maximum duration to wait for `events.jsonl`'s lock. `<= 0` fails immediately. */

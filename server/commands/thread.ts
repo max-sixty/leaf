@@ -11,8 +11,8 @@ import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
-import { type DuplicateEventIdError, refusingWrites } from "../records/transaction";
 import { collapse, drawnMarkup } from "../source/passages";
+import { refusingWrites, type DuplicateEventIdError } from "../records/transaction";
 import type { RecordCorruptError } from "../storage/records";
 import { readBodyInput } from "./body-input";
 

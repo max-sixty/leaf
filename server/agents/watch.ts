@@ -130,7 +130,7 @@ const waitAcknowledgement = (
   );
 };
 
-interface ServerStatus {
+export interface ServerStatus {
   readonly dueMs: number;
   readonly state: "up" | "revived" | "lost";
 }
@@ -176,7 +176,7 @@ const checkLeasesHeld = (held: ReadonlyArray<HeldLock>): Effect.Effect<boolean> 
     return true;
   });
 
-const checkServerState = (
+export const checkServerState = (
   pageDir: string,
   servers: Map<string, ServerStatus>,
   pageServices: PageServices["Service"],
@@ -294,7 +294,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         const ownedList =
           harness !== null
             ? (yield* claims
-                .list(harness.session)
+                .held(harness.session)
                 .pipe(Effect.orElseSucceed(() => []))).map((r) => r.claim.page)
             : [];
         const pages = [...new Set([...explicit, ...ownedList])];
@@ -560,7 +560,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
         passes += 1;
         yield* feed.reset;
         const held = yield* claims
-          .list(harness.session)
+          .held(harness.session)
           .pipe(Effect.orElseSucceed(() => []));
         watchedPages = held.map((r) => r.claim.page);
         yield* feed.sync({

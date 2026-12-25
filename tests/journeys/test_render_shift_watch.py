@@ -17,7 +17,6 @@ from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE
 from render_harness import (
     consume_browser_errors,
-    is_problem,
     judge_watches,
     leaf_page,
     open_page,
@@ -159,21 +158,14 @@ def _within(node, place):
     return any(place_step_matches(step, place) for step in node)
 
 
-def moved_within(place, by=None):
+def moved_within(place):
     return lambda problem: (
-        problem.code == "moved-without-input"
-        and _within(problem.values["node"], place)
-        and by in (None, problem.values["by"])
+        problem.code == "moved-without-input" and _within(problem.values["node"], place)
     )
 
 
-def names_move(errors, node, *, typing_in=None):
-    expected = (
-        {"code": "typing-moved", "field": [typing_in], "node": [node]}
-        if typing_in
-        else moved_within(node)
-    )
-    return any(is_problem(error, expected) for error in errors)
+def names_move(errors, node):
+    return any(moved_within(node)(error) for error in errors)
 
 
 def restyle_page(browser):

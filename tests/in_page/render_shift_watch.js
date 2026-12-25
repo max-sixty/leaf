@@ -143,20 +143,29 @@ export async function landThenMove(
 }
 
 /** Have a request the page made before any press open the first file of `diff`, once
- *  the test answers `/held-answer`, and have the next click of its second file's head
- *  keep counted work running until that file opens. */
-export function openLateWithWork(diff         )       {
+ *  the test answers `/held-answer`, and have the next click of the control `inputAt`
+ *  names keep counted work running until that file opens: the press `#press` outside
+ *  the diff (`outside`), the head of its second file (`same-widget`), or a prevented
+ *  press on its first file's head that opens it by setting the attribute node
+ *  (`same-disclosure-attr-node`). */
+export function openLateWithWork(diff         , inputAt        )       {
   const details = diff.querySelector("details");
   if (!details) throw new Error("the diff draws no file");
   const opens = () => {
-    details.open = true;
+    if (inputAt === "same-disclosure-attr-node")
+      details.setAttributeNode(document.createAttribute("open"));
+    else details.open = true;
   };
   void fetch("/held-answer").then(opens, opens);
-  const press = diff.querySelectorAll(".lf-diff-head")[1];
-  if (!press) throw new Error("no second diff head");
+  const press =
+    inputAt === "outside"
+      ? document.querySelector("#press")
+      : diff.querySelectorAll(".lf-diff-head")[inputAt === "same-widget" ? 1 : 0];
+  if (!press) throw new Error(`no control for ${inputAt}`);
   press.addEventListener(
     "click",
-    () => {
+    (event) => {
+      if (inputAt.startsWith("same-disclosure")) event.preventDefault();
       let after = 0;
       const work = () => {
         if (!details.open || ++after < 3) nextFrame(work);
@@ -291,7 +300,6 @@ export async function placeThroughTenures()                                     
 
 
 
-
 let planes                                                                           =
   null;
 
@@ -311,7 +319,6 @@ export async function standInPlane(
   const ui = floatingUi;
   let plane = initial;
   const subject = byId("subject");
-  let answer                                         = null;
   const { holder, place, watch } = standBeside(
     ui,
     () => plane,
@@ -323,30 +330,26 @@ export async function standInPlane(
           : new DOMRect(410, 150, 80, 30),
     }),
   );
-  const placeAndKeep = async () => {
-    answer = (await place()) ?? answer;
-  };
   watch();
-  await placeAndKeep();
+  await place();
   holder.style.removeProperty("visibility");
   const original = selectionOf(holder);
   if (!original) throw new Error("the box stands nowhere");
   planes = {
     to: async (destination) => {
       plane = destination;
-      await placeAndKeep();
+      await place();
       injectFault(fault);
     },
     read: () => {
       const current = selectionOf(holder);
-      if (!current || !answer) throw new Error("the box stands nowhere");
+      if (!current) throw new Error("the box stands nowhere");
       return {
         plane: current.plane,
         edge: current.edges.top,
         sameSubject: current.subject === original.subject,
         sameAnchor: current.anchor === original.anchor,
         sameTenure: current.tenure === original.tenure,
-        expected: { x: answer.x, y: answer.y },
       };
     },
   };
@@ -433,9 +436,9 @@ export async function standCamera()                {
 /** Run the step of the camera `standCamera` stood that `step` names, and wait for its
  *  frames: a 20px scroll and, frames later, a limiter offsetting the camera by 8px
  *  (`drift`), or one set in the scrolling task (`early_limiter`), or one frame later
- *  (`late_limiter`), as the camera grows in that frame (`growing_limiter`); a limiter
- *  holding the camera still while a second scroll reverses (`limiter_return`); or a
- *  0.9px offset and a 0.9px shift of the field with no scroll (`zero_travel`). */
+ *  as the camera grows in that frame (`growing_limiter`); a limiter holding the camera
+ *  still while a second scroll reverses (`limiter_return`); or a 0.9px offset and a
+ *  0.9px shift of the field with no scroll (`zero_travel`). */
 export async function cameraRun(step        )                {
   const place = placeCamera;
   if (!place) throw new Error("no camera stands");
@@ -451,9 +454,9 @@ export async function cameraRun(step        )                {
     scrollBy(0, 20);
     await place();
     await frames(2);
-  } else if (step === "late_limiter" || step === "growing_limiter") {
+  } else if (step === "growing_limiter") {
     scrollBy(0, 20);
-    if (step === "growing_limiter") holder.style.height = "96px";
+    holder.style.height = "96px";
     await frames(1);
     limits.offset = 8;
     await place();

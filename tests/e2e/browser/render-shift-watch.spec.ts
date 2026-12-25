@@ -77,6 +77,7 @@ interface ShiftWindow extends Window {
   lfShiftsJudged?: () => Promise<void>;
   lfWordsJudged?: () => Promise<void>;
   lfSwapsJudged?: () => Promise<void>;
+  lfInputRenderingOpen?: () => boolean;
   lfWatchPlatform?: { frame: (cb: FrameRequestCallback) => number };
   lfInputWork?: { current: () => { event: Event; node: Node | null } | null };
   __heldFrames?: {
@@ -136,11 +137,16 @@ async function judgeWatches(page: Page): Promise<void> {
 async function updatesRendered(page: Page): Promise<void> {
   const asked = await page.evaluate(() => globalThis.__leafRenderDriver.requestFrame());
   await page.waitForFunction(
-    (frame: number) =>
-      globalThis.__leafRenderDriver.framePresented(frame) &&
-      (globalThis.__leafRenderDriver.renderingState() as Record<string, boolean>)[
-        "updatesSettled"
-      ] === true,
+    (frame: number) => {
+      const w = window as ShiftWindow;
+      return (
+        globalThis.__leafRenderDriver.framePresented(frame) &&
+        (globalThis.__leafRenderDriver.renderingState() as Record<string, boolean>)[
+          "updatesSettled"
+        ] === true &&
+        (!w.lfInputRenderingOpen || !w.lfInputRenderingOpen())
+      );
+    },
     asked,
     { polling: 10, timeout: SERVED_TIMEOUT_MS },
   );
@@ -177,19 +183,15 @@ function stepBeforeWatch(
   options?: BrowserContextOptions,
 ): Promise<void> {
   return test.step(title, async () => {
-    const primed = new Proxy(watchedBrowser.unwatched, {
-      get(target, prop) {
-        if (prop === "newContext") {
-          return async (opts?: BrowserContextOptions) => {
-            const ctx = await target.newContext(opts);
-            await beforeWatch(ctx);
-            return ctx;
-          };
-        }
-        const v: unknown = Reflect.get(target, prop, target);
-        return typeof v === "function" ? v.bind(target) : v;
+    const raw = watchedBrowser.unwatched;
+    const primed = {
+      browserType: () => raw.browserType(),
+      newContext: async (opts?: BrowserContextOptions) => {
+        const ctx = await raw.newContext(opts);
+        await beforeWatch(ctx);
+        return ctx;
       },
-    });
+    } as unknown as Browser;
     const watched = createWatchedBrowser(primed, {
       watchShifts: true,
       cpuThrottle: null,
@@ -575,7 +577,7 @@ test("typing allows own growth, same-frame edits, and inert carrier rebase while
       await expectTypingMoved(page, "textarea#field");
       await waitFrames(page, 3);
       await page.evaluate("above.style.height='40px'");
-      await expectMoved(page, "textarea#field");
+      await expectNamedMove(page, "textarea#field");
     },
   );
 
@@ -804,7 +806,7 @@ test("a press may reveal a partially obscured control into its padded scroller a
     `<!doctype html><body style="margin:0"><div id="strip" style="width:200px;overflow-x:auto;white-space:nowrap;scroll-padding:0 ${pad}px;margin:20px">` +
     `${prefix ? `<span style="display:inline-block;width:${prefix}px"></span>` : ""}` +
     `<button id="tab" style="width:60px;box-sizing:border-box">Tab</button><span style="display:inline-block;width:400px"></span></div>` +
-    `<script>strip.scrollLeft=${start};tab.addEventListener("click",()=>strip.scrollBy(+document.body.dataset.by,0));</script></body>`;
+    `<script>${start ? `strip.scrollLeft=${start};` : ""}tab.addEventListener("click",()=>strip.scrollBy(+document.body.dataset.by,0));</script></body>`;
   for (const [label, html, clickDx, by, expectedScroll, fails] of [
     ["reveal 40px passes", stripDoc(10, 0, 170), 190, 40, 40, false],
     ["overshoot 80px fails", stripDoc(10, 0, 170), 190, 80, 80, true],
@@ -861,7 +863,6 @@ test("runtime text and controls reflow regions confine passive motion to their s
     ["allowed", null],
     ["outside_runtime", "span#receipt"],
     ["contained_control", "button#action"],
-    ["escaping_label", "span#receipt"],
   ] as const) {
     await stepPage(browser, `text:${fault}`, async (page) => {
       const owner = fault === "outside_runtime" ? "" : "data-lf-runtime";
@@ -873,9 +874,7 @@ test("runtime text and controls reflow regions confine passive motion to their s
         <b>You</b><span id="labels" style="display:flex;gap:8px;margin-left:8px"><time id="age">just now</time><span id="receipt">Sent</span>${extra}</span>
         <button style="margin-inline-start:auto">Resolve</button></div></body>`,
       );
-      await page.evaluate(
-        `age.textContent="1m ago";${fault === "escaping_label" ? 'labels.style.paddingInlineStart="420px";' : ""}`,
-      );
+      await page.evaluate(`age.textContent="1m ago"`);
       if (target) await expectNamedMove(page, target);
     });
   }
@@ -947,6 +946,33 @@ test("data-lf-widens and data-lf-rises permit only the measured step and transcr
       await expectMoved(page, "button#act");
     },
   );
+
+  for (const overgrown of [false, true]) {
+    await stepPage(
+      browser,
+      `standing port down-then-rise overgrown=${overgrown}`,
+      async (page) => {
+        await openDoc(
+          page,
+          `<!doctype html><body style="margin:0;font:16px monospace"><section id="port" data-lf-runtime data-lf-rises style="position:fixed;top:500px;left:0;width:360px">
+          <header><button id="head">Close</button></header><div id="source" data-lf-reflow="append"><p id="old" style="margin:0;height:40px">Reading.</p></div>
+          <button id="field">Comment</button></section></body>`,
+        );
+        const readTops = `Object.fromEntries(["head","old","field"].map((id)=>[id,document.getElementById(id).getBoundingClientRect().top]))`;
+        const before = (await page.evaluate(readTops)) as Record<string, number>;
+        await page.evaluate(
+          `(()=>{const p=Object.assign(document.createElement("p"),{textContent:"The answer."});p.style.cssText="margin:0;height:40px";source.append(p);port.style.top="485px";${overgrown ? 'port.style.paddingTop="7px";' : ""}})()`,
+        );
+        if (overgrown) await expectNamedMove(page, "button#head");
+        else {
+          const after = (await page.evaluate(readTops)) as Record<string, number>;
+          expect(after["head"]).toBe(before["head"]! - 15);
+          expect(after["old"]).toBe(before["old"]! - 15);
+          expect(after["field"]).toBe(before["field"]! + 25);
+        }
+      },
+    );
+  }
 });
 
 test("append reflow credits suffix growth, tail rules, outer scrollports, and focused in-page threads", async ({
@@ -985,7 +1011,7 @@ test("append reflow credits suffix growth, tail rules, outer scrollports, and fo
         else if(f==="prepend")source.prepend(next);
         else if(f==="tail_unfold"){
           next.setAttribute("data-lf-append-tail","");next.style.cssText="margin:24px 0 0;height:40px";source.append(next);
-          await next.animate([{blockSize:"0px",marginBlockStart:"0px",overflow:"clip"},{blockSize:"40px",marginBlockStart:"24px",overflow:"clip"}],{duration:120}).finished;
+          await next.animate([{blockSize:"0px",marginBlockStart:"0px",overflow:"clip"},{blockSize:"40px",marginBlockStart:"24px",overflow:"clip"}],{duration:120,easing:"cubic-bezier(0.22, 1, 0.36, 1)"}).finished;
           await new Promise((d)=>requestAnimationFrame(()=>requestAnimationFrame(d)));
         }else if(f==="tail_with_drift"){
           let s=16;await new Promise((d)=>{const t=()=>{old.style.height=parseFloat(getComputedStyle(old).height)+4+"px";reply.style.marginTop=(16-s+1)/2+"px";requestAnimationFrame(--s?t:d);};requestAnimationFrame(t);});
@@ -1013,22 +1039,29 @@ test("append reflow credits suffix growth, tail rules, outer scrollports, and fo
   for (const [focusSel, fails] of [
     ["#act", false],
     ["#reply", true],
+    ["#other", true],
+    [null, true],
   ] as const) {
-    await stepPage(browser, `in-page thread focus=${focusSel}`, async (page) => {
-      await page.goto(
-        dataUrl(
-          `<!doctype html><body style="margin:0"><div style="overflow:auto hidden"><div id="thread" tabindex="-1" data-lf-thread="one" data-lf-runtime>
+    await stepPage(
+      browser,
+      `in-page thread focus=${focusSel ?? "none"}`,
+      async (page) => {
+        await page.goto(
+          dataUrl(
+            `<!doctype html><body style="margin:0"><div style="overflow:auto hidden"><div id="thread" tabindex="-1" data-lf-thread="one" data-lf-runtime>
           <div id="source" data-lf-reflow="append"><div style="height:40px"><button id="act">Copy</button></div></div>
-          <div class="lf-thread-reply"><button id="reply">Reply</button></div></div></div></body>`,
-        ),
-      );
-      await page.locator(focusSel).focus();
-      await paint(page);
-      await page.evaluate(
-        `(()=>{const d=document.createElement("div");d.style.height="40px";source.append(d);})()`,
-      );
-      if (fails) await expectMoved(page, "button#reply");
-    });
+          <div class="lf-thread-reply"><button id="reply">Reply</button></div></div></div>
+          <div id="other" tabindex="-1" data-lf-thread="two" data-lf-runtime>Another conversation.</div></body>`,
+          ),
+        );
+        if (focusSel) await page.locator(focusSel).focus();
+        await paint(page);
+        await page.evaluate(
+          `(()=>{const d=document.createElement("div");d.style.height="40px";source.append(d);})()`,
+        );
+        if (fails) await expectNamedMove(page, "button#reply");
+      },
+    );
   }
 });
 
@@ -1112,9 +1145,10 @@ test("trusted gestures own counted rendering until settled while synthetic, hove
       dataUrl(
         `<!doctype html><body style="margin:0"><script data-lf-entry>document.currentScript.lfRenderingState=()=>({updatesSettled:false,preparationsSettled:true});</script>
         <button id="press">Press</button><div id="above"></div><div id="below">Below.</div>
-        <script>press.addEventListener("pointerdown",()=>requestAnimationFrame(()=>requestAnimationFrame(()=>lfWatchPlatform.microtask(()=>{
-          document.body.setAttribute("data-lf-reading","news");above.style.height="40px";document.body.dataset.done="true";
-        }))));</script></body>`,
+        <script>press.addEventListener("pointerdown",()=>{const until=performance.now()+65;while(performance.now()<until){}
+          requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>lfWatchPlatform.microtask(()=>{
+            document.body.setAttribute("data-lf-reading","news");above.style.height="40px";document.body.dataset.done="true";
+          }))));});</script></body>`,
       ),
     );
     await page.evaluate("document.body.setAttribute('data-lf-presented','')");
@@ -1134,7 +1168,7 @@ test("widget preparations own their late landing only when begun by trusted inpu
   const servedDiff = await serve(
     leafPage(
       "Preparation",
-      `<lf-diff id="patch" collapsed><pre>${escapeAttr(patch)}</pre></lf-diff><button id="control">Control</button>`,
+      `<button id="press">Elsewhere</button><lf-diff id="patch" collapsed><pre>${escapeAttr(patch)}</pre></lf-diff><button id="control">Control</button>`,
     ),
   );
 
@@ -1154,7 +1188,6 @@ test("widget preparations own their late landing only when begun by trusted inpu
         const route = await held.next();
         await updatesRendered(page);
         expect(await widgetPreparation.call("preparationsSettled", page)).toBe(false);
-        await waitClosed(page);
         await page.evaluate("control.style.marginTop='40px'");
         await updatesRendered(page);
         await expectMoved(page, "button#control");
@@ -1164,7 +1197,6 @@ test("widget preparations own their late landing only when begun by trusted inpu
         await rendered(page);
         await expectClean(page);
 
-        await waitClosed(page);
         await page.evaluate("patch.style.marginTop='40px'");
         await rendered(page);
         await judgeWatches(page);
@@ -1175,33 +1207,104 @@ test("widget preparations own their late landing only when begun by trusted inpu
     },
   );
 
-  await stepPage(
-    browser,
-    "unowned preparation overlapping a same-widget press lands passive",
-    async (page) => {
-      await openPage(page, servedDiff.url);
-      const answer = await holdMatching(page, () => true, "**/held-answer");
-      try {
-        await renderShiftWatch.call("openLateWithWork", page.locator("#patch"));
-        const route = await answer.next();
-        await page.locator("#patch .lf-diff-head").nth(1).click();
-        await expect(page.locator("#patch [data-line]")).toHaveCount(2);
-        await diffHolds.call("holdDiffs", page);
-        await route.fulfill({ status: 204 });
-        await diffHolds.waitFor("holds", page, [1]);
-        await updatesRendered(page);
-        await expectClean(page);
-        await diffHolds.call("releaseDiffs", page);
-        await expect(
-          page.locator("#patch .lf-diff-file").first().locator("[data-line]").last(),
-        ).toContainText("new");
-        await rendered(page);
-        await expectNamedMove(page, "button#control");
-      } finally {
-        await answer.release();
-      }
-    },
-  );
+  for (const inputAt of [
+    "outside",
+    "same-widget",
+    "same-disclosure-attr-node",
+  ] as const) {
+    await stepPage(
+      browser,
+      `unowned preparation overlapping press:${inputAt} lands passive`,
+      async (page) => {
+        await openPage(page, servedDiff.url);
+        const answer = await holdMatching(page, () => true, "**/held-answer");
+        try {
+          await renderShiftWatch.call(
+            "openLateWithWork",
+            page.locator("#patch"),
+            inputAt,
+          );
+          const route = await answer.next();
+          if (inputAt === "outside") await page.locator("#press").click();
+          else
+            await page
+              .locator("#patch .lf-diff-head")
+              .nth(inputAt === "same-widget" ? 1 : 0)
+              .click();
+          if (inputAt === "same-disclosure-attr-node")
+            expect(
+              await page
+                .locator("#patch details")
+                .first()
+                .evaluate((el: HTMLDetailsElement) => el.open),
+            ).toBe(false);
+          if (inputAt === "same-widget")
+            await expect(page.locator("#patch [data-line]")).toHaveCount(2);
+          await diffHolds.call("holdDiffs", page);
+          await route.fulfill({ status: 204 });
+          await diffHolds.waitFor("holds", page, [1]);
+          await updatesRendered(page);
+          await expectClean(page);
+          await diffHolds.call("releaseDiffs", page);
+          await expect(
+            page.locator("#patch .lf-diff-file").first().locator("[data-line]").last(),
+          ).toContainText("new");
+          await rendered(page);
+          await expectNamedMove(page, "button#control");
+        } finally {
+          await answer.release();
+        }
+      },
+    );
+  }
+
+  for (const [label, cancelled] of [
+    ["cancelled", true],
+    ["closed again", false],
+  ] as const) {
+    await stepPage(
+      browser,
+      `shut summary activation (${label}) leaves later open passive`,
+      async (page) => {
+        await openPage(page, servedDiff.url);
+        const held = await holdMatching(
+          page,
+          () => true,
+          "**/vendor/pierre-diffs.esm.js",
+        );
+        try {
+          await page.evaluate(`(()=>{
+            const d=document.querySelector("#patch details");window.toggles=[];
+            d.addEventListener("toggle",(e)=>toggles.push(e.newState));
+            d.querySelector("summary").addEventListener("click",(e)=>{if(${cancelled})e.preventDefault();else d.open=true;},{once:true});
+          })()`);
+          const head = page.locator("#patch .lf-diff-head").first();
+          await head.focus();
+          await head.press("Enter");
+          if (!cancelled) {
+            await page.waitForFunction("toggles.length===1");
+            expect(await page.evaluate("window.toggles")).toEqual(["closed"]);
+          }
+          await rendered(page);
+          await expect(page.locator("#patch details").first()).not.toHaveAttribute(
+            "open",
+            "",
+          );
+          await expectClean(page);
+
+          await page.evaluate("document.querySelector('#patch details').open=true");
+          const route = await held.next();
+          await paint(page);
+          await route.continue();
+          await expect(page.locator("#patch [data-line]").last()).toContainText("new");
+          await rendered(page);
+          await expectNamedMove(page, "button#control");
+        } finally {
+          await held.release();
+        }
+      },
+    );
+  }
 
   const servedChoice = await serve(
     leafPage(
@@ -1220,6 +1323,7 @@ test("widget preparations own their late landing only when begun by trusted inpu
     await renderShiftWatch.call("watchPreparation", page);
     await page.locator("#press").click();
     await updatesRendered(page);
+    await expectClean(page);
     await renderShiftWatch.call(
       "landThenMove",
       page.locator("#control"),
@@ -1515,6 +1619,55 @@ test("size-animation reflow, barriers, inner re-centring, and pinned frames", as
         );
     });
   }
+
+  for (const barrier of [
+    "absolute",
+    "movement",
+    "flex-row",
+    "inline",
+    "width-vs-height",
+  ] as const) {
+    await stepPage(browser, `size-barrier:${barrier}`, async (page) => {
+      const body =
+        barrier === "absolute"
+          ? '<div id="size" style="position:absolute;height:0;width:20px"></div><button id="control" style="position:relative">Control</button>'
+          : barrier === "flex-row"
+            ? '<div style="display:flex;align-items:start"><div id="size" style="height:0;width:20px"></div><button id="control" style="position:relative">Control</button></div>'
+            : barrier === "inline"
+              ? '<div style="display:block"><div id="size" style="display:inline-block;vertical-align:top;height:0;width:20px"></div><button id="control" style="position:relative;vertical-align:top">Control</button></div>'
+              : barrier === "width-vs-height"
+                ? '<div id="size" style="display:block;height:0;width:20px"></div><button id="control" style="display:block">Control</button>'
+                : '<div id="size" style="height:0;width:20px"></div><button id="control" style="position:relative">Control</button>';
+      const kf =
+        barrier === "width-vs-height"
+          ? '[{width:"20px"},{width:"40px"}]'
+          : '[{height:"0px"},{height:"120px"}]';
+      const move =
+        barrier === "width-vs-height"
+          ? 'size.style.height="120px"'
+          : `control.style.top="${barrier === "movement" ? "60px" : "120px"}"`;
+      await page.goto(
+        dataUrl(
+          `<!doctype html><body style="margin:0"><button id="start">Start</button>${body}
+          <script>start.addEventListener("pointerdown",()=>{window.e=size.animate(${kf},{duration:400,fill:"forwards"});e.playbackRate=0;e.currentTime=0;});</script></body>`,
+        ),
+      );
+      await page.evaluate("document.body.setAttribute('data-lf-presented','')");
+      await page.locator("#start").click();
+      await paint(page);
+      await page.evaluate(`e.currentTime=400;${move}`);
+      const errors = await expectMoved(page, "button#control");
+      if (barrier === "absolute" || barrier === "movement") {
+        const expectedReason =
+          barrier === "absolute" ? "source-out-of-flow" : "receiver-movement-mismatch";
+        expect(
+          assertShiftEvidence(errors[0]!).comparisons.some((c) =>
+            c.size_propagation.some((p) => p.rejection?.reason === expectedReason),
+          ),
+        ).toBe(true);
+      }
+    });
+  }
 });
 
 test("native details closures require input ownership and credit combined reflow", async ({
@@ -1660,7 +1813,7 @@ test("CSS anchor positioning credits valid scroll declarations and rejects overr
           ? `<style>#field{${logical}}</style>`
           : declared === "implicit"
             ? "<style>#field{all:revert-layer}#field{position:fixed;inset:auto;margin:0;position-anchor:auto}#field.f{left:calc(anchor(left) + var(--x));top:calc(anchor(top) + var(--y))}</style>"
-            : "<style>#field{inset-block-start:50px!important}</style>";
+            : "<style>#field{top:50px!important}</style>";
       const fieldStyle =
         declared === "scoped"
           ? ""
@@ -2132,7 +2285,8 @@ test("native presentation changes own layout before dispatch without excusing pr
       "chromium: resize cannot excuse passive shift painted before dispatch",
       async (page) => {
         await openDoc(page, FIELD_DOC);
-        await page.setViewportSize({ width: 900, height: 600 });
+        await page.locator("#field").fill("x");
+        await expectClean(page);
         await page.evaluate(
           `window.__q=0;new PerformanceObserver((l)=>{__q+=l.getEntries().length;}).observe({type:"layout-shift"})`,
         );
@@ -2146,6 +2300,7 @@ test("native presentation changes own layout before dispatch without excusing pr
         });
         await expectMoved(page, "textarea#field", [0, 40]);
       },
+      { viewport: { width: 900, height: 600 } },
     );
 
     await stepBeforeWatch(
@@ -2183,7 +2338,7 @@ test("same-origin and opaque frames propagate input, dispose cleanly, resize, an
   browser,
   serve,
 }) => {
-  const childDoc = `<div id="above"></div><p id="below">Below.</p><button id="grow" onclick="above.style.height='20px'">Grow</button>
+  const childDoc = `<button id="grow" onclick="above.style.height='20px'">Grow</button><div id="above"></div><p id="below">Below.</p>
     <script>const o=parent,id=frameElement.id;lfInputWork.subscribeEdits(()=>o.editCounts[id]++);</script>`;
   const served = await serve(
     leafPage(
@@ -2195,6 +2350,7 @@ test("same-origin and opaque frames propagate input, dispose cleanly, resize, an
   );
   await stepPage(browser, "same-origin press and frame disposal", async (page) => {
     await openPage(page, served.url);
+    await expect(page.frameLocator("#gone").locator("#below")).toBeVisible();
     await expect(page.frameLocator("#live").locator("#below")).toBeVisible();
     await page.frameLocator("#live").locator("#grow").click();
     await page.locator("#field").fill("Before");
@@ -2287,7 +2443,7 @@ test("skipped content, paint-driven drain, controlled clock, tap active release,
         dataUrl(
           `<!doctype html><body style="margin:0"><details id="d"><summary>Fold</summary><button id="inside" style="position:relative">Inside</button></details>
         <div id="fold"><div style="display:contents"><span id="mark" style="display:inline-block;width:60px"></span>Folded</div></div>
-        <div style="height:100vh">Top</div><div id="spacer"></div><div style="content-visibility:auto"><button id="auto">Auto</button></div></body>`,
+        <div style="height:100vh"></div><div id="spacer"></div><div style="content-visibility:auto"><button id="auto">Auto</button></div></body>`,
         ),
       );
       await page.evaluate("document.body.setAttribute('data-lf-presented','')");

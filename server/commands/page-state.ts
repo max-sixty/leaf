@@ -22,6 +22,7 @@ import type { Harnesses } from "../agents/harnesses/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { mayAnswer } from "../agents/page-ops";
 import { type PagePresence, Presence } from "../agents/presence";
+import { drawVisuals } from "../pages/drawing";
 import { resultCommand } from "../platform/command-result";
 import {
   FileLock,
@@ -619,7 +620,10 @@ const toWorkflows = (
 type VisualsDrawer = (
   pageDir: string,
   revision: number,
-) => Effect.Effect<Readonly<Record<string, DrawnVisual>>>;
+) => Effect.Effect<
+  Readonly<Record<string, DrawnVisual>>,
+  Effect.Error<ReturnType<typeof drawVisuals>>
+>;
 
 interface LoadedPageContext {
   readonly pageDir: string;
@@ -1220,7 +1224,8 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
   | RecordCorruptError
   | LockTimeoutError
   | FileLockError
-  | PlatformError.PlatformError,
+  | PlatformError.PlatformError
+  | Effect.Error<ReturnType<VisualsDrawer>>,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -1230,7 +1235,7 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
   | Harnesses
   | Claims
 > {
-  const { after, limit, nowIso, drawVisuals } = options;
+  const { after, limit, nowIso, drawVisuals: draw } = options;
   const includeFinished = options.includeFinished ?? false;
 
   if (target === undefined && (after !== undefined || limit !== undefined)) {
@@ -1340,12 +1345,12 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
   let result: PageStateResult = state;
 
   if (
-    drawVisuals !== undefined &&
+    draw !== undefined &&
     undrawnVisualRevision !== null &&
     "widget" in result &&
     result.widget.id !== null
   ) {
-    const drawn = yield* drawVisuals(resolvedPageDir, undrawnVisualRevision);
+    const drawn = yield* draw(resolvedPageDir, undrawnVisualRevision);
     const visual = drawn[result.widget.id];
     if (visual !== undefined) {
       result = {
@@ -1386,7 +1391,9 @@ export const pageStateCommand = resultCommand(
     ),
     target: Argument.optional(
       Argument.String("target").pipe(
-        Argument.withDescription("Optional thread/message or widget id."),
+        Argument.withDescription(
+          "The id of a message, whose thread is printed, or of a widget.",
+        ),
       ),
     ),
     after: Flag.optional(
@@ -1401,7 +1408,7 @@ export const pageStateCommand = resultCommand(
         Flag.withMetavar("N"),
         Flag.withSchema(LimitInt),
         Flag.withDescription(
-          "how many of the thread's messages to print (default: 50)",
+          "how many of the thread's messages to print, at most 100 (default: 50)",
         ),
       ),
     ),
@@ -1414,7 +1421,11 @@ export const pageStateCommand = resultCommand(
   ({ page, target, after, limit, all }) =>
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
+      const services =
+        yield* Effect.context<Effect.Services<ReturnType<typeof drawVisuals>>>();
       return yield* cmdPageState(pageDir, Option.getOrUndefined(target), {
+        drawVisuals: (dir, revision) =>
+          drawVisuals(dir, revision).pipe(Effect.provideContext(services)),
         after: Option.getOrUndefined(after),
         limit: Option.getOrUndefined(limit),
         includeFinished: all,
@@ -1431,6 +1442,8 @@ export const pageStateCommand = resultCommand(
 ).pipe(
   Command.withShortDescription("Print where the page, a thread, or a widget stands."),
   Command.withDescription(
-    "Print where the page, a thread, or a widget stands. First activates the saved source, so a valid save goes live even on a page nothing serves. Passing a message id prints its whole thread; passing a widget id prints its element, actions, reports, questions, and tasks.",
+    "Print where the page, a thread, or a widget stands. This first activates the saved source, so a valid save goes live even on a page nothing serves; `leaf page events` reads a page without doing so.\n\n" +
+      "`active` names the live revision and its HTML `file`; `source` has the saved source's `digest`, and its `error` where it can't go live. `state` holds the widget actions in force and `reports` the workers' reports. `work_lists`, `questions` and `tasks` say what waits on the user and on you, and `activity.answers` the answers you owe, each with the `answer.ref` that `leaf thread reply` takes once its update has been delivered. `threads` lists the open threads, each with the ids of your messages the user hasn't read (`unread`). `data_bindings` gives each data source's contract and the elements that read it. `viewed` is when a browser last showed the user the page, in epoch seconds. `omitted` counts the ended questions and tasks and the resolved threads that only --all prints.\n\n" +
+      "A message id prints its thread, with the messages in it; a widget id prints its element, actions, reports, questions and tasks.",
   ),
 );

@@ -29,6 +29,7 @@ import { Claims } from "../agents/claims";
 import { Delivery, inlineDelivery } from "../agents/delivery";
 import { Harnesses } from "../agents/harnesses/index";
 import { Hooks } from "../agents/hooks";
+import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import { Thread } from "../agents/thread";
 import { threadCommand } from "../commands/thread";
@@ -48,7 +49,8 @@ import { SignalExit } from "../platform/run-main";
 import { activateSource } from "../records/activation";
 import { readObservations } from "../records/observations";
 import { PageServices } from "../serving/service-record";
-import { canonicalPath } from "../storage/files";
+import { EVENTS_FILE, canonicalPath } from "../storage/files";
+import { StateHome } from "../storage/state-home";
 
 interface SseFrame {
   readonly event: string;
@@ -545,6 +547,30 @@ describe("integration/live-lifecycle", () => {
               "SSE stream should notify after agent reply",
             );
 
+            // Each event the session wrote, by a command, a hook or an answer, is stored
+            // with what the harness says of the session, and the user's comment isn't.
+            const stored = (yield* fs.readFileString(
+              pathService.join(canonDir, EVENTS_FILE),
+            ))
+              .trim()
+              .split("\n")
+              .map((line) => JSON.parse(line) as Readonly<Record<string, unknown>>);
+            const bySession = stored.filter((event) => event["session"] === sessionId);
+            assert.includeMembers(
+              bySession.map((event) => event["kind"]),
+              ["comment", "pickup", "reply"],
+            );
+            for (const { context, kind } of bySession) {
+              assert.isTrue(Predicate.isObject(context), String(kind));
+              assert.include(context, { harness: "claude-code", cwd: process.cwd() });
+            }
+            assert.isString(
+              (bySession.at(-1)!["context"] as { readonly turn?: unknown }).turn,
+            );
+            assert.isUndefined(
+              stored.find((event) => event["id"] === commentId)!["context"],
+            );
+
             // 8. Interrupting `waitUntilEnded` (SIGTERM path) records a `server_exit` observation with reason `"signal"`.
             yield* Fiber.interrupt(endFiber);
             const exitObs = yield* readObservations(canonDir, {
@@ -693,7 +719,10 @@ describe("integration/live-lifecycle", () => {
           // #1: Stale inactive claims (e.g. from a prior session generation after
           // release/restart) MUST NOT block claiming a new page without `--alongside`.
           const claimAStored = (yield* claims.read(canonA))!.claim;
-          yield* claims.publish(canonA, { ...claimAStored, generation: "stale-gen-0" });
+          yield* PAGE_CLAIM.write((yield* StateHome).claimPath(canonA), {
+            ...claimAStored,
+            generation: "stale-gen-0",
+          });
           yield* claims.remove(canonB);
           const claimedC = yield* cmdClaim(canonC);
           assert.strictEqual(claimedC.session, session1);

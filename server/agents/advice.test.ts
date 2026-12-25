@@ -1,0 +1,321 @@
+import { BunServices } from "@effect/platform-bun";
+import { assert, describe, it } from "@effect/vitest";
+import { Effect, FileSystem, Layer, Path, type Scope } from "effect";
+import { runMainCli } from "../commands/cli-test-helpers";
+import { FileLock } from "../platform/file-lock";
+import { withPageTransaction } from "../records/transaction";
+import { SERVICE, SERVICE_FILE } from "../serving/service-record";
+import { sourceReading } from "../source/data";
+import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
+import { RevisionCache } from "../source/revisions";
+import { canonicalPath } from "../storage/files";
+
+interface Told {
+  readonly id: string;
+  readonly findings?: ReadonlyArray<{
+    readonly code: string;
+    readonly at?: string;
+    readonly text?: string;
+    readonly values: Readonly<Record<string, unknown>>;
+  }>;
+}
+
+const document = (main: string, head = "") =>
+  `<!doctype html><html lang="en"><head><title>Plan</title>${head}</head><body>${main}</body></html>`;
+
+/** A page the CLI made, with the CLI and the user's side of its log. */
+const makePage = (main: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const dir = yield* canonicalPath(
+      yield* fs.makeTempDirectoryScoped({ prefix: "leaf-advice-" }),
+    );
+    const page = pathService.join(dir, "page");
+    const run = (...args: ReadonlyArray<string>) =>
+      runMainCli(args, {
+        env: {
+          XDG_STATE_HOME: pathService.join(dir, "state"),
+          CLAUDE_CODE_SESSION_ID: "advice-1",
+          CLAUDE_PID: String(process.pid),
+        },
+      }).pipe(
+        Effect.map(({ exitCode, stdout, stderr }): Told => {
+          assert.strictEqual(exitCode, 0, stderr || stdout);
+          return JSON.parse(stdout);
+        }),
+        Effect.scoped,
+      );
+    const write = (html: string) =>
+      fs.writeFileString(pathService.join(page, "index.html"), html);
+    const heard = (told: Told) =>
+      (told.findings ?? []).map(({ code, values }) => [
+        code,
+        values["thread"] ?? values["element"],
+      ]);
+    const user = (event: Readonly<Record<string, unknown>>) =>
+      withPageTransaction(page, {}, (txn) =>
+        txn.appendAdmitted({ author: "user", ...event }),
+      ).pipe(
+        Effect.map(({ record }) => record.id),
+        Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)),
+      );
+    yield* run("page", "init", page);
+    yield* write(document(main));
+    yield* run("page", "stamp", page, "--text", "First");
+    return { page, run, write, heard, user };
+  });
+
+const scoped = <A, E>(
+  effect: Effect.Effect<A, E, Layer.Success<typeof BunServices.layer> | Scope.Scope>,
+) => effect.pipe(Effect.scoped, Effect.provide(BunServices.layer));
+
+describe("agents/advice", () => {
+  it.live(
+    "names a thread the change moved and words the user's edit hides, in the check and the first reply",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const main = (part: string, day: string, attrs = "") =>
+            `<p id="intro">The feeder needs a ${part}.</p>` +
+            `<lf-draft id="note"${attrs}><pre>It moves on ${day}.</pre></lf-draft>`;
+          const { page, run, write, heard, user } = yield* makePage(
+            main("steel bracket", "Monday"),
+          );
+          const thread = (...args: ReadonlyArray<string>) =>
+            run("thread", "create", page, "--title", "T", "--text", "x", ...args);
+          const reply = (id: string, ...args: ReadonlyArray<string>) =>
+            run("thread", "reply", page, id, "--text", "Done.", ...args);
+          const check = run("page", "check", page).pipe(Effect.map(heard));
+          const quoted = (yield* thread("--quote", "steel bracket")).id;
+          const other = (yield* thread()).id;
+          yield* user({
+            kind: "action",
+            revision: 1,
+            widget: "note",
+            verb: "edit",
+            detail: { value: "It moves on Tuesday." },
+            answered: true,
+          });
+
+          yield* write(document(main("copper hinge", "Friday")));
+          const moved = ["relocated-anchor", quoted];
+          const covered = ["covered-rewrite", "note"];
+          assert.deepStrictEqual(yield* check, [moved, covered]);
+          assert.deepStrictEqual(heard(yield* reply(other)), [moved, covered]);
+          assert.deepStrictEqual(heard(yield* reply(other)), []);
+          assert.deepStrictEqual(yield* check, [moved, covered]);
+
+          yield* write(document(main("brass hinge", "Friday", " restated")));
+          const placed = yield* reply(quoted, "--quote", "brass hinge");
+          assert.deepStrictEqual(heard(placed), []);
+          assert.deepStrictEqual(yield* check, []);
+        }),
+      ),
+    60_000,
+  );
+
+  it.live(
+    "names a thread whose selected words a data write dropped, until a reply places it",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const { page, run, write, heard, user } = yield* makePage("<p>Soon.</p>");
+          const save = (text: string) =>
+            run(
+              ...[
+                "data",
+                "set",
+                page,
+                "essay",
+                "--contract",
+                "text-document",
+                "--text",
+              ],
+              JSON.stringify({ key: "essay", name: "essay.md", text, revision: "1" }),
+            );
+          yield* save("Tasks *compact early*, and debugging pays.");
+          yield* write(
+            document(
+              '<section id="essay"><h2 id="h">Essay</h2><lf-text-document id="doc"' +
+                ' source="essay" preview="markdown"></lf-text-document></section>',
+            ),
+          );
+          yield* run("page", "stamp", page, "--text", "Essay");
+          const shown = yield* sourceReading(page, "essay", EMPTY_COMPOSED_REGISTRY);
+          const select = (quote: string) =>
+            user({
+              kind: "comment",
+              revision: 2,
+              text: "Is this right?",
+              anchor: {
+                element: "doc",
+                datum: "preview",
+                source: "essay",
+                source_revision: shown!.revision,
+                identity: "preview:essay",
+                quote,
+              },
+            });
+          yield* select("Tasks compact early");
+          const pays = yield* select("debugging pays");
+          const check = run("page", "check", page).pipe(Effect.map(heard));
+          assert.deepStrictEqual(yield* check, []);
+          yield* save("Tasks *compact early*, and debugging costs.");
+          assert.deepStrictEqual(yield* check, [["dropped-quote", pays]]);
+          const reply = (...args: ReadonlyArray<string>) =>
+            run("thread", "reply", page, pays, "--text", "Reworded.", ...args);
+          assert.deepInclude(heard(yield* reply()), ["dropped-quote", pays]);
+          assert.notDeepInclude(heard(yield* reply("--element", "essay")), [
+            "dropped-quote",
+            pays,
+          ]);
+          assert.deepStrictEqual(yield* check, []);
+        }),
+      ),
+    60_000,
+  );
+
+  it.live(
+    "advises on what the source does that its author may not have meant",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const { page, run, write } = yield* makePage("<p>Soon.</p>");
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          yield* fs.makeDirectory(pathService.join(page, "page"), { recursive: true });
+          yield* fs.writeFileString(
+            pathService.join(page, "page", "own.css"),
+            "p { color: red } q { colour }",
+          );
+          yield* write(
+            document(
+              '<main data-width="wide"><h1 id="top">Use `test` on <code>`main`</code></h1>\n' +
+                "<p>See [it](https://example.com) or https://example.com, *.py.</p>\n" +
+                "<section><h2>Loose</h2></section><pre>make</pre>\n" +
+                '<figure><img src="data:," alt="Drawn"></figure><img src="data:," alt="">\n' +
+                '<section id="two"><svg></svg><p>and</p><svg><g id="in"/></svg></section>\n' +
+                '<section id="one"><header><h3>One</h3></header><pre>x</pre></section>' +
+                '<table id="kept" data-width="wide"><tr><td>1</td></tr></table></main>',
+            ),
+          );
+          const { findings } = yield* run("page", "check", page);
+          const blocks = (code: string) =>
+            findings!
+              .filter((finding) => finding.code === code)
+              .flatMap(
+                ({ values }) =>
+                  values["elements"] as ReadonlyArray<
+                    Readonly<Record<string, unknown>>
+                  >,
+              );
+          assert.deepStrictEqual(blocks("literal-markdown"), [
+            { tag: "h1", line: 1 },
+            { tag: "p", line: 2 },
+          ]);
+          assert.deepStrictEqual(blocks("unpointable-section"), [
+            { tag: "section", line: 3 },
+          ]);
+          assert.deepStrictEqual(blocks("unpointable"), [
+            { tag: "pre", line: 3 },
+            { tag: "img", line: 4 },
+          ]);
+          assert.deepStrictEqual(blocks("unpointable-wide"), [
+            { tag: "svg", line: 5, enclosing: "two" },
+            { tag: "svg", line: 5, enclosing: "two" },
+          ]);
+          assert.deepStrictEqual(
+            findings!
+              .filter(({ code }) => code === "inert-allocation")
+              .map(({ at, values }) => [at, values["holds"]]),
+            [["<main>", "content"]],
+          );
+          assert.deepStrictEqual(
+            findings!
+              .filter(({ code }) => code === "css-dropped")
+              .map(({ values }) => values["sheet"]),
+            ["/page/own.css"],
+          );
+        }),
+      ),
+    60_000,
+  );
+
+  it.live(
+    "says when the page's server runs another Leaf",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const { page, run, heard } = yield* makePage("<p>Soon.</p>");
+          const pathService = yield* Path.Path;
+          yield* Effect.acquireRelease(
+            run("server", "start", "--lifetime", "persistent", page),
+            () => run("server", "stop", page).pipe(Effect.orDie),
+          );
+          assert.deepStrictEqual(heard(yield* run("page", "check", page)), []);
+          const file = pathService.join(page, SERVICE_FILE);
+          const service = (yield* SERVICE.read(file))!;
+          yield* SERVICE.write(file, {
+            ...service,
+            runtime: { ...service.runtime, commit: "0123456789ab" },
+          });
+          const { findings } = yield* run("page", "check", page);
+          assert.deepStrictEqual(
+            findings!.map(({ code }) => code),
+            ["another-leaf-serving"],
+          );
+          assert.include(findings![0]!.text, `leaf server start ${page}`);
+        }),
+      ),
+    60_000,
+  );
+
+  it.live("advises on a message's HTML as it posts", () =>
+    scoped(
+      Effect.gen(function* () {
+        const { page, run } = yield* makePage("<p>Soon.</p>");
+        const posted = yield* run(
+          ...["thread", "create", page, "--title", "T"],
+          ...["--text", "<p>Set `test` first.</p>"],
+        );
+        assert.deepStrictEqual(
+          posted.findings?.map(({ code }) => code),
+          ["literal-markdown"],
+        );
+      }),
+    ),
+  );
+
+  it.live("advises on the declarations of a package `page init` selects", () =>
+    scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const { page, run } = yield* makePage("<p>Soon.</p>");
+        const chip = pathService.join(pathService.dirname(page), "chip");
+        yield* run("package", "init", chip, "--widget", "lf-chip");
+        const file = pathService.join(chip, "registry.json");
+        const declared = JSON.parse(yield* fs.readFileString(file));
+        yield* fs.writeFileString(
+          file,
+          JSON.stringify({
+            ...declared,
+            $events: { handling: { whisper: [{ text: "Say what you did." }] } },
+          }),
+        );
+        const { findings } = yield* run(
+          "page",
+          "init",
+          "--package",
+          pathService.relative(process.cwd(), chip),
+          page,
+        );
+        assert.deepStrictEqual(
+          findings?.map(({ code, values }) => [code, values["registry"]]),
+          [["undeclared-event-kind", file]],
+        );
+      }),
+    ),
+  );
+});

@@ -13,6 +13,7 @@ import {
   Result,
 } from "effect";
 import { type CommandObservationSummary } from "../platform/cli-presenter";
+import { noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
 import {
@@ -25,30 +26,21 @@ import {
   type PresenceReading,
   type ServedAnswer,
   type WorkState,
+  startHolds,
   answerCommand,
   workState,
 } from "../records/activity";
-import {
-  type EventMap,
-  type EventRecord,
-  type ServedAnchor,
-  loggedIds,
-} from "../records/events";
+import { type EventMap, type EventRecord, loggedIds } from "../records/events";
+import { PLACEMENTS } from "../records/findings";
 import { noteObservation } from "../records/observations";
+import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
 import { loggedWords, pageReading } from "../records/projection";
-import {
-  type SourceCheck,
-  loggedId,
-  messageMarkupFindings,
-  revisionMoves,
-  textMediaErrors,
-} from "../records/source-checks";
+import { checkedText, loggedId, messageMarkupFindings } from "../records/source-checks";
 import { answered, isOpen } from "../records/standing";
 import type { OwnTaskRecord } from "../records/tasks-workflows";
 import {
   type FoldedThread,
   InForce,
-  buildThreads,
   exchange,
   idSubject,
   settle,
@@ -56,9 +48,16 @@ import {
   unsent,
 } from "../records/threads";
 import { captureAnchor } from "../source/anchor-capture";
+import { drawnReadings, readContracts, readData } from "../source/data";
 import { type SourceDocument, parseSourceDocument, shownIn } from "../source/html";
 import { readPageCandidate } from "../source/layer";
-import { type Passages, collapse, drawnMarkup, pagePassages } from "../source/passages";
+import {
+  type Passages,
+  collapse,
+  drawnMarkup,
+  pagePassages,
+  valueCopies,
+} from "../source/passages";
 import { type SourceReading, asks } from "../source/reading";
 import { type ComposedRegistry, EMPTY_COMPOSED_REGISTRY } from "../source/registry";
 
@@ -79,6 +78,7 @@ import {
 import type { RecordCorruptError } from "../storage/records";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
+import { sessionContext } from "./session-context";
 import { Sessions } from "./sessions";
 
 export const PAGE_SUBJECT = "page";
@@ -124,6 +124,21 @@ export const newEventId = (events: ReadonlyArray<EventRecord>): string => {
   }
 };
 
+/** The event that starts `item`, in the turn its session acts in. */
+export const startEvent = (
+  item: string,
+  text: string,
+  identity: Readonly<{ readonly agent: string; readonly session?: string }> | undefined,
+  turn: string | null,
+): Readonly<Record<string, unknown>> => ({
+  kind: "start",
+  author: "agent",
+  ...(identity ?? {}),
+  ...(turn !== null ? { turn } : {}),
+  item,
+  text: collapse(text),
+});
+
 /** Build shared `task` / `task_status` / `reply.task` fields. */
 export const taskFields = (
   state: string | undefined,
@@ -158,8 +173,6 @@ const KEEPS_IN_THREAD = "each thread event carries only what its kind allows";
 const KEEPS_HELD = "a thread opened from a widget stays on the widget it was sent from";
 const KEEPS_OWED = "a resolved thread holds no unanswered question";
 const KEEPS_PLACED = "a thread moved by a rewrite lands on the passage the agent names";
-const PLACEMENTS =
-  '`--quote "<words>"` for a passage, `--element <id>` for an element, or `--detach` to leave it in Threads';
 
 const makeStructuredFinding = (
   code: string,
@@ -269,6 +282,24 @@ export const agentFindings = {
       `can't anchor in revision r${revision}: ${error}${held ? `; ${held}, while \`--element\` takes an element id the page's markup declares` : ""}`,
       { revision, error, held },
       { refuses: true, keeps: KEEPS_PASSAGE },
+    ),
+  uncheckedPart: (element: string, part: string): StructuredFinding =>
+    makeStructuredFinding(
+      "unchecked-part",
+      "advice",
+      `nothing has drawn #${element} as the page now stands, so Leaf didn't check part ${formatQuoted(part)}; \`leaf page state <page> ${element}\` draws it and lists its parts`,
+      { element, part },
+    ),
+  partOnWhole: (
+    element: string,
+    part: string,
+    drew: ReadonlyArray<string>,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "part-on-whole",
+      "advice",
+      `#${element} drew no part ${formatQuoted(part)} when the page was last drawn, so the thread stands on the whole visual until the visual draws that part; it drew ${drew.join(", ")}`,
+      { element, part, drew },
     ),
   unplacedQuote: (
     quote: string,
@@ -430,6 +461,21 @@ export const agentFindings = {
       `${page}: server was down and did not start again: ${error}`,
       { page, error },
     ),
+  unreadyReinit: (page: string, errors: ReadonlyArray<string>): StructuredFinding =>
+    makeStructuredFinding(
+      "unready-reinit",
+      "advice",
+      `re-initialized ${page}, but index.html will not activate until \`leaf page check\` passes:\n` +
+        errors.map((error) => `  - ${error}`).join("\n"),
+      { page, errors },
+    ),
+  renewalRefused: (page: string, error: string): StructuredFinding =>
+    makeStructuredFinding(
+      "renewal-refused",
+      "advice",
+      `${page} is at an older page protocol, and this Leaf could not take it to its own: ${error}`,
+      { page, error },
+    ),
   serverStaysDown: (page: string): StructuredFinding =>
     makeStructuredFinding(
       "server-stays-down",
@@ -463,13 +509,53 @@ export const agentFindings = {
 
 export const refusedFromFindings = (
   findings: ReadonlyArray<StructuredFinding>,
-  exitCode?: number,
+  heading?: string,
 ): RefusedError =>
   new RefusedError({
-    reason: findings.map((f) => f.text).join("; "),
+    reason:
+      heading === undefined
+        ? findings.map((f) => f.text).join("; ")
+        : `${heading}:\n${findings.map((f) => `  - ${f.text}`).join("\n")}`,
     findings: [...findings],
-    ...(exitCode !== undefined ? { exitCode } : {}),
   });
+
+/** Each `line` that a finding's values name, at any depth. */
+const linesNamed = (value: unknown): ReadonlyArray<number> =>
+  Predicate.isObject(value)
+    ? Object.entries(value).flatMap(([key, held]) =>
+        key === "line" && Predicate.isNumber(held) ? [held] : linesNamed(held),
+      )
+    : Array.isArray(value)
+      ? value.flatMap(linesNamed)
+      : [];
+
+/**
+ * The lines `findings` name, with one either side, of the HTML that a message's
+ * Markdown draws. Its writer never sees that HTML, which is often the cause, as where
+ * Markdown puts a paragraph around a widget.
+ */
+const drawnLines = (
+  markup: string,
+  findings: ReadonlyArray<StructuredFinding>,
+): string => {
+  const lines = markup.trimEnd().split("\n");
+  const near = new Set(
+    findings
+      .flatMap(({ values }) => linesNamed(values))
+      .flatMap((line) => [line - 1, line, line + 1]),
+  );
+  const rows = lines.flatMap((text, index) =>
+    near.has(index + 1)
+      ? [`${String(index + 1).padStart(4)}  ${text}`]
+      : near.has(index)
+        ? ["     \u2026"]
+        : [],
+  );
+  if (rows.at(-1) === "     \u2026") rows.pop();
+  return rows.length === 0
+    ? ""
+    : `. Its Markdown draws this HTML, where the findings count lines:\n${rows.join("\n")}\nFindings`;
+};
 
 // ============================================================================
 // Registry `$events.handling` / `$events.answering` clause selection
@@ -543,7 +629,6 @@ export const recordCommandObservation = Effect.fn("pageOps.recordCommandObservat
     if (summary.pages.length === 0) return;
     const pathService = yield* Path.Path;
     const harnesses = yield* Harnesses;
-    const sessions = yield* Sessions;
 
     const writable: Array<string> = [];
     for (const pageDir of summary.pages) {
@@ -558,22 +643,7 @@ export const recordCommandObservation = Effect.fn("pageOps.recordCommandObservat
 
     const harness = yield* harnesses.fromEnv.pipe(Effect.orElseSucceed(() => null));
     const session = harness?.session ?? null;
-    let context: Readonly<Record<string, unknown>> | null = null;
-    if (session !== null) {
-      const lifecycle = yield* sessions
-        .readLifecycle(session)
-        .pipe(Effect.orElseSucceed(() => null));
-      context = {
-        harness: harness?.name ?? null,
-        cwd: null,
-        transcript_path: lifecycle?.transcriptPath ?? null,
-        turn:
-          lifecycle === null || lifecycle.turn.kind === "unstarted"
-            ? null
-            : lifecycle.turn.id,
-        provider: lifecycle?.providerNamedTurns ?? null,
-      };
-    }
+    const context = session === null ? null : yield* sessionContext(session, null);
 
     const durationMs =
       Math.round(Math.max(0, summary.endedMs - summary.startedMs) * 10) / 10;
@@ -714,6 +784,7 @@ export const widgetAsks = (
  */
 export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(function* (
   pageDir: string,
+  kind: "comment" | "reply" | "edit",
   body: string,
   events: ReadonlyArray<EventRecord>,
   options?: {
@@ -768,25 +839,29 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
     pageDoc = parseSourceDocument(rawHtml);
   }
 
-  const frag = parseSourceDocument(drawnMarkup(body), { fragment: true });
-  const mediaErrs = yield* textMediaErrors(body, canonical);
+  yield* checkedText(canonical, body, { html: true });
+  const markup = drawnMarkup(body);
+  const frag = parseSourceDocument(markup);
   const markupErrs = yield* messageMarkupFindings({
     pageDir: canonical,
     frag,
     events,
     registry,
     page: pageDoc,
-    priorIds: new Set(),
-    contracts: new Map(),
+    priorIds: new Set(events.flatMap((event) => event.replaced?.ids ?? [])),
+    contracts: yield* readContracts(canonical),
     threadId: options?.threadId ?? null,
     replacing: options?.replacing ?? null,
   });
 
-  const allFindings = [...mediaErrs, ...markupErrs];
-  const errors = allFindings.filter((f) => f.severity === "error");
+  const errors = markupErrs.filter((f) => f.refuses);
   if (errors.length > 0) {
-    return yield* refusedFromFindings(errors);
+    return yield* refusedFromFindings(
+      errors,
+      `the HTML in the ${kind} doesn't validate${drawnLines(markup, errors)}`,
+    );
   }
+  yield* noteFindings(...markupErrs);
 
   return {
     hasAskingWidget: widgetAsks(frag, registry),
@@ -802,6 +877,34 @@ export const mayAnswer = Effect.fn("pageOps.mayAnswer")(function* (pageDir: stri
 });
 
 /**
+ * What the page's last drawing of the visual `element` says of a thread on `part`: a
+ * note to give beside it, or a refusal where the page would show the thread nowhere.
+ */
+const drawnPart = (
+  element: string,
+  part: string,
+  visual: DrawnVisual | undefined,
+): Result.Result<StructuredFinding | null, string> => {
+  if (visual === undefined) {
+    return Result.succeed(agentFindings.uncheckedPart(element, part));
+  }
+  const drew = visual.parts.map(({ id }) => id);
+  if (drew.includes(part) || (visual.whole && drew.length === 0)) {
+    return Result.succeed(null);
+  }
+  if (visual.whole) {
+    return Result.succeed(agentFindings.partOnWhole(element, part, drew));
+  }
+  const named =
+    drew.length > 0
+      ? `it drew ${drew.join(", ")}. Name one of those, or leave`
+      : "it drew no part at all. Leave";
+  return Result.fail(
+    `#${element} drew no part ${formatQuoted(part)} when the page was last drawn; ${named} out --part to put the thread on the whole visual`,
+  );
+};
+
+/**
  * Capture an anchor against the active or candidate revision's `SourceDocument`
  * and `ComposedRegistry` (with retired/rewritten passages applied).
  */
@@ -813,10 +916,7 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     readonly element?: string | undefined;
     readonly part?: string | undefined;
   },
-  source?:
-    | LoadedRevision
-    | { readonly reading: SourceReading; readonly revision: number }
-    | null,
+  source?: Pick<LoadedRevision, "reading" | "revision" | "artifact"> | null,
   work?: WorkState,
 ): Effect.fn.Return<
   {
@@ -827,14 +927,7 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
   FileSystem.FileSystem | Path.Path | RevisionCache | Harnesses | Claims
 > {
   const canonical = yield* canonicalPath(pageDir);
-  const active =
-    source !== undefined && source !== null && "reading" in source
-      ? source
-      : yield* loadActiveRevision(
-          canonical,
-          events,
-          source as LoadedRevision | null | undefined,
-        );
+  const active = source ?? (yield* loadActiveRevision(canonical, events, undefined));
   if (active === null) {
     const anchor: Record<string, unknown> = { element: target.element ?? null };
     if (target.quote) anchor["quote"] = collapse(target.quote);
@@ -851,23 +944,40 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     target.element ?? null,
     { decided, rewrites, part: target.part ?? null },
   );
-  if (Result.isFailure(result)) {
+  const unanchorable = Effect.fnUntraced(function* (error: string) {
     const held =
       target.element && work !== undefined
         ? loggedId(canonical, work, target.element, yield* mayAnswer(canonical))
         : null;
     return yield* refusedFromFindings([
-      agentFindings.unanchorable(active.revision, result.failure.message, held),
+      agentFindings.unanchorable(active.revision, error, held),
     ]);
-  }
+  });
+  if (Result.isFailure(result)) return yield* unanchorable(result.failure.message);
   const findings: Array<StructuredFinding> = [];
+  const { element, part } = result.success.anchor;
+  if (element !== null && part !== undefined) {
+    const { version } = yield* readData(canonical, active.reading.registry);
+    const drawn = yield* drawnVisuals(canonical, active.artifact.digest, version);
+    const checked = drawnPart(element, part, drawn[element]);
+    if (Result.isFailure(checked)) return yield* unanchorable(checked.failure);
+    if (checked.success !== null) findings.push(checked.success);
+  }
   if (result.success.note !== null) {
-    const note = result.success.note;
-    const foundCount =
-      typeof note.values["found"] === "number" ? note.values["found"] : 0;
-    const el =
-      typeof note.values["element"] === "string" ? note.values["element"] : null;
-    findings.push(agentFindings.unplacedQuote(target.quote ?? "", foundCount, el));
+    const { element: on, found, quote } = result.success.note.values;
+    let copies = found;
+    if (on !== null) {
+      const { document, registry } = active.reading;
+      const shown = active.reading.decidedPassages(decided, rewrites);
+      for (const [id, record] of document.byId) {
+        if (!shown.enclosing.get(id)?.includes(on) || shown.retired.has(id)) continue;
+        const drawn = yield* drawnReadings(canonical, record, registry);
+        for (const { value } of drawn.values()) copies += valueCopies(value, quote);
+      }
+    }
+    if (copies !== 1) {
+      findings.push(agentFindings.unplacedQuote(target.quote ?? "", copies, on));
+    }
   }
   return {
     anchor: { ...result.success.anchor },
@@ -924,70 +1034,6 @@ export const newestInputPlace = (
   }
   return { places: walked.places, newest: maxPlace };
 };
-
-/**
- * Open threads relocated by revisions after `after` (or by activating `checked`)
- * that still stand where the move left them (`source.moved_threads`).
- */
-export const movedThreadEntries = Effect.fn("pageOps.movedThreadEntries")(function* (
-  pageDir: string,
-  events: ReadonlyArray<EventRecord>,
-  after: number,
-  checked: SourceCheck,
-): Effect.fn.Return<
-  ReadonlyArray<{ readonly thread: string; readonly element: string | null }>,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | RevisionCache
-> {
-  const names = threadNames(events);
-  const placed = new Map<
-    string,
-    { readonly event: EventRecord; readonly anchor: ServedAnchor | null }
-  >();
-  for (const event of events) {
-    if (event.kind === "comment" && event.anchor !== undefined) {
-      placed.set(event.id, { event, anchor: event.anchor });
-    } else if (event.kind === "reply" && Object.hasOwn(event, "anchor")) {
-      const tid = names.get(event.id);
-      if (tid !== undefined) placed.set(tid, { event, anchor: event.anchor ?? null });
-    }
-    if (event.moved !== undefined) {
-      for (const [tid, anchor] of Object.entries(event.moved)) {
-        placed.set(tid, { event, anchor });
-      }
-    }
-  }
-  const checkedMoves = yield* revisionMoves(
-    pageDir,
-    events,
-    checked.reading,
-    checked.revision,
-  );
-  const threads = buildThreads(events, new Map());
-  const combined = new Map<string, ServedAnchor | null>();
-  for (const [tid, { event, anchor }] of placed) {
-    const rev = event.revision ?? 0;
-    const thread = threads.get(tid);
-    if (
-      rev > after &&
-      event.moved !== undefined &&
-      Object.hasOwn(event.moved, tid) &&
-      !Object.hasOwn(checkedMoves, tid) &&
-      thread !== undefined &&
-      thread.resolved === null
-    ) {
-      combined.set(tid, anchor);
-    }
-  }
-  for (const [tid, anchor] of Object.entries(checkedMoves)) {
-    combined.set(tid, anchor);
-  }
-  return [...combined.entries()].map(([thread, anchor]) => ({
-    thread,
-    element:
-      anchor !== null && Predicate.isString(anchor.element) ? anchor.element : null,
-  }));
-});
 
 /** Render `passages` with one block per line using UTF-16 `passages.breaks` (`page_repair.lines`). */
 export const passagesLines = (passages: Passages): string => {
@@ -1217,49 +1263,52 @@ export const formatOwnTaskChoices = (
   );
 };
 
-/** Format running items for wake messages. */
-export const formatRunningList = (
-  items: ReadonlyArray<Readonly<{ readonly item: string; readonly label: string }>>,
-): string => items.map((r) => `${r.item} (${r.label})`).join(", ");
-
-/** Extract currently running items from `WorkState` (answers + own tasks in state `"running"`). */
-export const runningWorkItems = (
-  work: WorkState,
-): ReadonlyArray<{
+export interface RunningItem {
   readonly item: string;
-  readonly label: string;
   readonly text: string;
-}> => {
-  const out: Array<{
-    readonly item: string;
-    readonly label: string;
-    readonly text: string;
-  }> = [];
-  const seen = new Set<string>();
-  const startByItem = work.durable.log.starts;
+  readonly ts: string;
+}
 
-  for (const item of work.answers) {
-    if (item.state !== "running" || seen.has(item.input)) continue;
-    seen.add(item.input);
-    const start = startByItem.get(item.input);
-    out.push({
-      item: item.input,
-      label: item.subject.id ?? item.input,
-      text:
-        start !== undefined && Predicate.isString(start["text"]) ? start["text"] : "",
-    });
+/** The items the page still shows as "On it" by the agent's word, with their ages. */
+export const formatRunningList = (
+  items: ReadonlyArray<RunningItem>,
+  nowMs: number,
+): string => {
+  const one = items.length === 1;
+  const named = items
+    .map(({ item, text, ts }) => {
+      const minutes = Math.floor((nowMs - Date.parse(ts)) / 60_000);
+      return `${item} (“${text}”, for ${minutes} min)`;
+    })
+    .join("; ");
+  return (
+    `${items.length} item${one ? "" : "s"} you marked running read${one ? "s" : ""} ` +
+    `On it until you answer or settle ${one ? "it" : "each"}: ${named}`
+  );
+};
+
+/**
+ * The items the claimant's session has marked running and still holds, by the id its
+ * start named: updates owed an answer, then its own open tasks.
+ */
+export const runningWorkItems = (work: WorkState): ReadonlyArray<RunningItem> => {
+  const session = work.presence.claim_session;
+  const found = new Map<string, RunningItem>();
+  for (const owed of work.answers) {
+    const start = owed.started_by.find(
+      (entry) =>
+        entry.session === session &&
+        entry.seq >= (owed.handed_seq ?? owed.seq) &&
+        startHolds(entry, work.presence),
+    );
+    if (start !== undefined) {
+      found.set(start.item, { item: start.item, text: start.text, ts: start.ts });
+    }
   }
-  for (const task of work.durable.log.openOwnTasks) {
-    const stood = work.activity.own_tasks.find((t) => t.id === task.id) ?? task;
-    if (stood.state !== "running" || seen.has(task.id)) continue;
-    seen.add(task.id);
-    const start = startByItem.get(task.id);
-    out.push({
-      item: task.id,
-      label: task.prompt.text ?? task.id,
-      text:
-        start !== undefined && Predicate.isString(start["text"]) ? start["text"] : "",
-    });
+  for (const { id, start, state } of work.activity.own_tasks) {
+    if (state !== "running" || start === null || start.session !== session) continue;
+    if (found.has(id)) continue;
+    found.set(id, { item: id, text: start.text, ts: start.ts });
   }
-  return out;
+  return [...found.values()];
 };

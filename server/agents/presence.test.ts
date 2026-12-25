@@ -17,7 +17,7 @@ import { ProcessInfo } from "../platform/process-info";
 import { PageServices } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
 import type { PresenceReading } from "../records/activity";
-import { canonicalPath, EVENTS_FILE } from "../storage/files";
+import { canonicalPath, EVENTS_FILE, startLog } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
   markAgentLinesHeard,
@@ -37,6 +37,7 @@ import {
   takesInput,
   turnEnding,
 } from "./presence";
+import { CHANGES_SUFFIX, SESSION_CHANGES } from "./schemas";
 import { cmdSessionList, cmdSessionSet } from "./session-changes";
 import { Sessions } from "./sessions";
 
@@ -357,10 +358,22 @@ describe("agents/presence, agent-queue, session-changes", () => {
           assert.strictEqual(listed.sessions.length, 1);
           assert.strictEqual(listed.sessions[0]!.session, "sess-queue");
 
+          // Another copy of Leaf reads the list from this file.
+          const changesFile = SESSION_CHANGES.file(
+            (yield* StateHome).sessionFile("sess-queue", CHANGES_SUFFIX),
+            pathService,
+          );
+          assert.isTrue(changesFile.endsWith("@1.changes"));
+          assert.strictEqual(
+            JSON.parse(yield* fs.readFileString(changesFile)).format,
+            "leaf-session-changes/1",
+          );
+
           // tellAgent queues findings when hooks ran for a claimed session.
           const harnesses = yield* Harnesses;
           const claims = yield* Claims;
           const harness = (yield* harnesses.fromEnv)!;
+          yield* startLog(pageDir);
           const claim = yield* claims.prepare(harness, pageDir, dir);
           yield* claims.publish(pageDir, claim);
           yield* sessions.recordHookSeen("sess-queue");

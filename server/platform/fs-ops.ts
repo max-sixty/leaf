@@ -18,7 +18,7 @@ import * as net from "node:net";
 import * as os from "node:os";
 import * as tty from "node:tty";
 import * as util from "node:util";
-import { STDIN_PIPED_ENV, readEnv, readStdin } from "./util";
+import { STDIN_PIPED_ENV, readEnv, readStdinBytes } from "./util";
 
 export class BrokenPipeError extends Schema.TaggedError<
   BrokenPipeError,
@@ -301,15 +301,15 @@ export const stdinIsPipeOrFile: Effect.Effect<boolean> = Effect.sync(() => {
  * returns `undefined` on empty or non-piped input.
  */
 export const readPipedStdin: Effect.Effect<
-  string | undefined,
+  Uint8Array | undefined,
   PlatformError.PlatformError,
   Stdio.Stdio
 > = Effect.gen(function* () {
   const relayed = yield* readEnv(STDIN_PIPED_ENV);
   const piped = relayed !== undefined ? relayed === "1" : yield* stdinIsPipeOrFile;
   if (!piped) return undefined;
-  const text = yield* readStdin;
-  return text.length > 0 ? text : undefined;
+  const bytes = yield* readStdinBytes;
+  return bytes.length > 0 ? bytes : undefined;
 });
 
 /** Raise this process's nice value (lower scheduling priority); ignores OS denials. */

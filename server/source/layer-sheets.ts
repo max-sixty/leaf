@@ -53,7 +53,7 @@ import {
 const JAVASCRIPT_SUFFIXES: ReadonlySet<string> = new Set([".js", ".mjs"]);
 const WIDGET_MODULE_RE = new RegExp(`^widgets/${WIDGET_NAME}\\.js$`);
 
-export const PACKAGE_ASSET_FILES = [
+const PACKAGE_ASSET_FILES = [
   "theme.css",
   "widget-shadow.css",
   "defaults.css",
@@ -657,19 +657,29 @@ export interface PackageLayerComposition {
   readonly files: ReadonlyMap<string, LayerFileResource>;
 }
 
-/** Validate one package on the layer a page selecting it alone composes. */
-export const checkPackageLayer = Effect.fn("layerSheets.checkPackageLayer")(function* (
-  pkg: PackageBytes,
+/** Validate a whole layer, and the modules of the packages of it in `checked`. */
+export const checkLayer = Effect.fn("layerSheets.checkLayer")(function* (
+  layer: ReadonlyArray<PackageSnapshot>,
+  checked: ReadonlyArray<PackageBytes>,
 ): Effect.fn.Return<
   PackageLayerComposition,
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const layer = yield* packageLayer(pkg);
   const registry = yield* composeLayerRegistry(layer);
-  yield* checkPackageModules(pkg, layer, registry);
+  for (const pkg of checked) {
+    const upTo = layer.findIndex((each) => each.root === pkg.root) + 1;
+    yield* checkPackageModules(pkg, layer.slice(0, upTo), registry);
+  }
   const files = yield* composeLayerFiles(layer);
   return { registry, files };
+});
+
+/** Validate one package on the layer a page selecting it alone composes. */
+export const checkPackageLayer = Effect.fn("layerSheets.checkPackageLayer")(function* (
+  pkg: PackageBytes,
+) {
+  return yield* checkLayer(yield* packageLayer(pkg), [pkg]);
 });
 
 /** Public module paths declared in `$public-modules`. */

@@ -1,17 +1,26 @@
 /**
  * Page initialization, layer package selection/vendoring into `package-copies/`,
- * and protocol renewal.
+ * and protocol renewal (`renewal.ts`).
  *
  * Validates selections before writing anything, refuses directories inside a
  * selected package or with stray symlinks, clears stale host grants/readings on
  * fresh creation, restarts any running server across re-initialization, and
  * re-activates valid saved source under the new layer.
  */
-import { Effect, Equal, FileSystem, Path, type PlatformError } from "effect";
+import {
+  Effect,
+  Equal,
+  FileSystem,
+  Path,
+  Result,
+  type Duration,
+  type PlatformError,
+} from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { Claims, claimantMatches } from "../agents/claims";
-import { Harnesses } from "../agents/harnesses/index";
-import { actingOn } from "../platform/command-result";
+import { Harnesses, type HarnessInstance } from "../agents/harnesses/index";
+import { agentFindings } from "../agents/page-ops";
+import { actingOn, noteFindings } from "../platform/command-result";
 import {
   FileLock,
   type FileLockError,
@@ -19,7 +28,7 @@ import {
 } from "../platform/file-lock";
 import { homeDir } from "../platform/fs-ops";
 import { Leases, type ServerChangingError } from "../platform/leases";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, toStructuredFinding } from "../platform/refusals";
 import { activateCheckedEvent } from "../records/activation";
 import { readEvents } from "../records/events";
 import { clearRenderReading } from "../records/render-reading";
@@ -30,17 +39,20 @@ import { PageServices } from "../serving/service-record";
 import { clearBindings } from "../source/file-bindings";
 import {
   type PackageSnapshot,
-  composePageFromSnapshots,
+  isShippedPackage,
   layerRoots,
   readLayerPackages,
   readLayerPackagesRaw,
   readLayerRecord,
-  readPackageFiles,
   userInstructions,
   writeLayerRecord,
 } from "../source/layer";
-import { composeLayerFiles } from "../source/layer-sheets";
-import { kernelEventKinds } from "../source/registry";
+import { checkLayer, readPackageBytes } from "../source/layer-sheets";
+import {
+  declarationAdvice,
+  kernelEventKinds,
+  parseRegistryDeclarations,
+} from "../source/registry";
 import {
   type RevisionCache,
   manifestPath,
@@ -53,12 +65,13 @@ import {
   initialized,
   isAbsentError,
   isWithinDir,
+  refuseStrayLink,
   startLog,
   statIfExists,
-  strayLink,
 } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { hideFromGit, withRestartingServer } from "./hosting";
+import { canRenew } from "./renewal";
 
 const PACKAGE_NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -74,27 +87,6 @@ interface PageInitPlan {
   readonly changed: boolean;
   readonly dropped: ReadonlyArray<string>;
 }
-
-const readPackageAllBytes = Effect.fnUntraced(function* (
-  pkgRoot: string,
-): Effect.fn.Return<
-  ReadonlyMap<string, Uint8Array>,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const rels = yield* readPackageFiles(
-    pkgRoot,
-    ["theme.css", "shadow.css", "chrome.css", "registry.json", "icon.svg"],
-    ["widgets", "vendor"],
-  );
-  const out = new Map<string, Uint8Array>();
-  for (const rel of rels) {
-    out.set(rel, yield* fs.readFile(pathService.join(pkgRoot, rel)));
-  }
-  return out;
-});
 
 const mapsBytesEqual = (
   a: ReadonlyMap<string, Uint8Array>,
@@ -191,25 +183,24 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
-  const badLink = yield* strayLink(pageDir);
-  if (badLink !== undefined) {
-    return yield* new RefusedError({ reason: badLink });
-  }
+  yield* refuseStrayLink(pageDir);
 
+  const named = selectedInput !== undefined;
   let previousPackages: ReadonlyArray<string> | null = null;
   if (!fresh) {
     const layerRec = yield* readLayerRecord(pageDir).pipe(
       Effect.catchTag("RefusedError", (err) => {
-        if ((err.findings ?? []).some((f) => f.code === "newer-layer")) {
-          return Effect.fail(err);
-        }
-        return Effect.succeed(null);
+        const codes = (err.findings ?? []).map((f) => f.code);
+        // Naming the packages afresh replaces a record that can't be read.
+        const replaces = named || codes.includes("foreign-layer");
+        return codes.includes("newer-layer") || !replaces
+          ? Effect.fail(err)
+          : Effect.succeed(null);
       }),
     );
     previousPackages = layerRec?.packages ?? null;
   }
   const held = fresh ? [] : ((yield* readLayerPackagesRaw(pageDir)) ?? []);
-  const named = selectedInput !== undefined;
   const selected = named ? selectedInput : held;
 
   const baseDir = named ? process.cwd() : pageDir;
@@ -220,15 +211,22 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
     { packages: selected },
     baseDir,
   );
-  // Validate composition (registry + sheets) before committing anything.
-  yield* composePageFromSnapshots({
+  const unshipped = yield* Effect.filter(packages, ({ root }) =>
+    Effect.map(isShippedPackage(root), (shipped) => !shipped),
+  );
+  const { registry } = yield* checkLayer(
     packages,
-    packageNames: selected,
-    pageRegistryPath: "page/registry.json",
-    pageWidgets: [],
-    layerPath: pathService.join(pageDir, "layer.json"),
-  });
-  yield* composeLayerFiles(packages);
+    yield* Effect.forEach(unshipped, ({ root }) => readPackageBytes(root)),
+  );
+  for (const pkg of packages) {
+    const path = pathService.join(pkg.root, "registry.json");
+    const declared = parseRegistryDeclarations(pkg.registryText ?? "{}", path);
+    if (Result.isSuccess(declared)) {
+      yield* noteFindings(
+        ...declarationAdvice(declared.success, registry, path).map(toStructuredFinding),
+      );
+    }
+  }
 
   // Build local copies map for path-selected packages.
   const copiesBySelector = new Map<string, LocalPackageCopy>();
@@ -249,7 +247,7 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
             `a page keeps each package it selects by path under ${PACKAGES_DIR}/ by that name`,
         });
       }
-      const files = yield* readPackageAllBytes(resolvedRoot);
+      const { bytes: files } = yield* readPackageBytes(resolvedRoot);
       const copy: LocalPackageCopy = {
         name: dirName,
         root: resolvedRoot,
@@ -260,10 +258,14 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
     }
   }
 
-  const nextPackages = selected.map((sel) => {
-    const copy = copiesBySelector.get(sel);
-    return copy !== undefined ? `./${PACKAGES_DIR}/${copy.name}` : sel;
-  });
+  const nextPackages = [
+    ...new Set(
+      selected.map((sel) => {
+        const copy = copiesBySelector.get(sel);
+        return copy !== undefined ? `./${PACKAGES_DIR}/${copy.name}` : sel;
+      }),
+    ),
+  ];
   const dropped = held.filter((pkg) => !nextPackages.includes(pkg));
 
   let changed =
@@ -271,7 +273,8 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
   if (!changed && copiesByName.size > 0) {
     for (const [name, copy] of copiesByName) {
       const existingDir = pathService.join(pageDir, PACKAGES_DIR, name);
-      const existingBytes = yield* readPackageAllBytes(existingDir).pipe(
+      const existingBytes = yield* readPackageBytes(existingDir).pipe(
+        Effect.map(({ bytes }) => bytes),
         Effect.orElseSucceed(() => new Map<string, Uint8Array>()),
       );
       if (!mapsBytesEqual(existingBytes, copy.files)) {
@@ -375,6 +378,44 @@ const initOrReinitUnlocked = Effect.fn("vendoring.initOrReinit")(function* (
         errors: checked.errors.map((e) => e.text),
       };
     }),
+  );
+});
+
+/** What `renewLayer` (`renewal.ts`) does to a page it may renew. */
+export const renewPage = Effect.fn("vendoring.renewPage")(function* (
+  pageDir: string,
+  harness: HarnessInstance | null,
+  options?: { readonly deadline?: Duration.Input | undefined },
+) {
+  const claims = yield* Claims;
+  const fileLock = yield* FileLock;
+  const leases = yield* Leases;
+  if (
+    harness !== null &&
+    claimantMatches((yield* claims.read(pageDir))?.claim, harness)
+  ) {
+    yield* claims.refusePastHooks(pageDir, harness);
+  }
+  yield* refuseUnreadable(pageDir);
+  return yield* Effect.scoped(
+    Effect.gen(function* () {
+      yield* planPage(pageDir, undefined, false);
+      const lock = yield* leases.acquireServing(pageDir, options);
+      if (!(yield* canRenew(pageDir, harness))) return null;
+      const { errors } = yield* withRestartingServer(
+        pageDir,
+        lock,
+        fileLock.withLock(pageDir, () => initOrReinitUnlocked(pageDir, undefined), {
+          directory: true,
+        }),
+        options,
+      );
+      return errors.length > 0 ? agentFindings.unreadyReinit(pageDir, errors) : null;
+    }),
+  ).pipe(
+    Effect.catch((error) =>
+      Effect.succeed(agentFindings.renewalRefused(pageDir, error.message)),
+    ),
   );
 });
 

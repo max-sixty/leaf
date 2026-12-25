@@ -3,7 +3,16 @@
  * down servers at prompt/start hooks, and migrating running servers to the
  * active Leaf copy.
  */
-import { Clock, Context, Duration, Effect, FileSystem, Layer, Path } from "effect";
+import {
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  Result,
+} from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
@@ -11,14 +20,11 @@ import { RefusedError, type SourceFinding } from "../platform/refusals";
 import { writeRefusal } from "../records/admission";
 import { readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
+import { renewLayer } from "../pages/renewal";
 import { PageServices } from "../serving/service-record";
+import { isRunningLeaf } from "../source/layer";
 import type { RevisionCache } from "../source/revisions";
-import {
-  EVENTS_FILE,
-  KERNEL_PROTOCOL,
-  canonicalPath,
-  pluginRoot,
-} from "../storage/files";
+import { EVENTS_FILE, canonicalPath, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { Claims, claimantMatches } from "./claims";
 import { preparingAdapter } from "./codex-adapter";
@@ -103,6 +109,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
         | Sessions
         | Harnesses
         | Claims
+        | PageServices
         | ChildProcessSpawner.ChildProcessSpawner
       >();
       const provide = Effect.provideContext(ctx);
@@ -178,7 +185,10 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             .pipe(Effect.orElseSucceed(() => undefined));
           if (running === undefined) return false;
 
-          const runtimeProto = running.runtime["protocol"];
+          const current = yield* provide(isRunningLeaf(running.runtime)).pipe(
+            Effect.orElseSucceed(() => true),
+          );
+          if (current) return false;
           const runtimePath =
             typeof running.runtime["path"] === "string"
               ? running.runtime["path"]
@@ -186,9 +196,6 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           const root = yield* provide(pluginRoot()).pipe(
             Effect.orElseSucceed(() => ""),
           );
-          if (runtimeProto === KERNEL_PROTOCOL && runtimePath === root) {
-            return false;
-          }
           if (
             runtimePath !== undefined &&
             runtimePath !== root &&
@@ -322,6 +329,12 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           const nowMs = yield* Clock.currentTimeMillis;
           const deadline = remainingFrom(startedMs, nowMs);
           yield* Effect.gen(function* () {
+            const renewal = yield* Effect.result(
+              provide(renewLayer(pageDir, harness, { deadline })),
+            );
+            // The hook names a page this Leaf can't read (`HookTransport.carryTurn`).
+            if (Result.isFailure(renewal)) return;
+            if (renewal.success !== null) found.push(renewal.success);
             yield* provide(readEvents(pageDir));
             yield* serverControl.revive(pageDir, harness, { deadline });
           }).pipe(

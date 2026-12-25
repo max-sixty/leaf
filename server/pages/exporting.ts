@@ -25,7 +25,7 @@ import { launchBrowser } from "../platform/playwright";
 import { RefusedError } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import type { EventRecord } from "../records/events";
-import { withPageTransaction } from "../records/transaction";
+import { refusingWrites, withPageTransaction } from "../records/transaction";
 import {
   RENDER_VIEWPORT,
   scopedRenderPage,
@@ -69,7 +69,7 @@ import {
   quotePath,
   safeUnquote,
 } from "../source/urls";
-import { canonicalPath, pluginRoot } from "../storage/files";
+import { canonicalPath, pluginRoot, statIfExists } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { capturePageSnapshot } from "./snapshot";
 
@@ -999,6 +999,12 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   const draft = options?.draft === true;
   let version: number | null = options?.version ?? null;
 
+  if ((yield* statIfExists(outPath))?.type === "Directory") {
+    return yield* new RefusedError({
+      reason: `${outPath} is a directory; name the file to write`,
+      exitCode: 2,
+    });
+  }
   if (draft && version !== null) {
     return yield* new RefusedError({
       reason: "--draft and --version cannot be used together",
@@ -1010,14 +1016,7 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   let rawEvents: ReadonlyArray<EventRecord>;
 
   if (draft) {
-    const activated = yield* activateSource(canonicalDir).pipe(
-      Effect.catchTags({
-        EventRefusedError: (err) =>
-          Effect.fail(new RefusedError({ reason: err.message })),
-        DuplicateEventIdError: (err) =>
-          Effect.fail(new RefusedError({ reason: err.message })),
-      }),
-    );
+    const activated = yield* activateSource(canonicalDir).pipe(refusingWrites);
     if (activated.error !== null) {
       return yield* new RefusedError({ reason: activated.error });
     }

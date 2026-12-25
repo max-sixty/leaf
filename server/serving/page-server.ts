@@ -25,7 +25,6 @@ import {
   HttpEffect,
   HttpMiddleware,
   type HttpPlatform,
-  HttpRouter,
   HttpServerError,
   HttpServerRequest,
   HttpServerResponse,
@@ -64,7 +63,7 @@ import {
 import { Inference } from "../agents/inference/index";
 import { Presence } from "../agents/presence";
 import { randomHex } from "../platform/util";
-import { PageRoutesLayer } from "./routes";
+import { PageRoutesLayer, exactRouter } from "./routes";
 import { ServingRuntime, type ServingRuntimeService } from "./runtime";
 import { type SampleRegistry, makeSampleRegistry } from "./samples";
 import {
@@ -85,6 +84,7 @@ import { WakeNotifier } from "./services";
 
 const PAGE_ROOT_PREFIX_RE = /^\/[0-9a-f]{16}(?=\/|$)/;
 const SAMPLE_ROUTE_RE = /^\/api\/samples\/([a-f0-9]{32}(?:~[a-f0-9]{64})?)(\/.*)?$/;
+const SAMPLE_ROOTS_RE = /^(?:\/api\/samples\/[a-f0-9]{32}(?:~[a-f0-9]{64})?(?=\/|$))+/;
 const BESIDE_ROUTE_RE = /^\/api\/files\/[^/]+\/beside$/;
 
 export type PageRouteServices =
@@ -119,7 +119,8 @@ const compressNonLoopback = HttpMiddleware.compression({
 });
 
 /** Whether a `< 400` response on `(method, path)` is housekeeping omitted from request observations. */
-export const isHousekeepingRoute = (method: string, path: string): boolean => {
+export const isHousekeepingRoute = (method: string, address: string): boolean => {
+  const path = address.replace(SAMPLE_ROOTS_RE, "") || "/";
   if (method === "POST") {
     return path === "/api/reader" || path === "/api/interaction";
   }
@@ -262,7 +263,12 @@ export const makePageRouteDispatcher =
   };
 
 export const bindBunServer = (hostname: string, port: number) =>
-  BunHttpServer.make({ hostname, port }).pipe(
+  BunHttpServer.make({
+    hostname,
+    port,
+    // Bun would refuse a body past 128 MiB without a word; `readBoundedBody` says why.
+    maxRequestBodySize: Number.MAX_SAFE_INTEGER,
+  }).pipe(
     Effect.catchDefect((cause) =>
       Effect.fail(new HttpServerError.ServeError({ cause })),
     ),
@@ -414,11 +420,7 @@ const pageMiddleware =
             });
           }
 
-          if (
-            options.source.writable &&
-            !isSample &&
-            !(housekeeping && out.status < 400)
-          ) {
+          if (options.source.writable && !(housekeeping && out.status < 400)) {
             const durationMs = Math.max(
               0,
               (yield* Clock.currentTimeMillis) - startedMs,
@@ -671,7 +673,7 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
   const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port;
   const origin = pageOrigin(advertisedHost, port);
 
-  const routerEffect = yield* HttpRouter.toHttpEffect(PageRoutesLayer);
+  const routerEffect = yield* exactRouter(PageRoutesLayer);
   const httpApp = pageMiddleware({
     source,
     mode,

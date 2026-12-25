@@ -1037,3 +1037,26 @@ test("names stand along an axis in the order the data gives them", () => {
   // A name keeps one color across a page's charts, whatever order each lists it in.
   assert.deepEqual(domain(["dogs", "cats"], "color"), ["cats", "dogs"]);
 });
+
+// A row with no name still has its place: a bar the chart left out would go unsaid.
+test("rows with no name stand after the names", () => {
+  for (const missing of [null, undefined, NaN]) {
+    const rows = [
+      { name: missing, n: 2 },
+      { name: "b", n: 1 },
+      { name: "a", n: 3 },
+    ];
+    /** @type {[string, any][]} */
+    const charts = [
+      ["x", Plot.barY(rows, { x: "name", y: "n" })],
+      ["y", Plot.barX(rows, { y: "name", x: "n" })],
+      ["fx", Plot.barY(rows, { fx: "name", y: "n" })],
+      ["fy", Plot.barX(rows, { fy: "name", x: "n" })],
+    ];
+    for (const [scale, mark] of charts) {
+      const svg = /** @type {any} */ (drawn({ marks: [mark] }).svg);
+      assert.deepEqual(svg.scale(scale).domain, ["b", "a", missing], scale);
+      assert.equal(svg.querySelectorAll("[aria-label=bar] rect").length, 3, scale);
+    }
+  }
+});

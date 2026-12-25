@@ -1028,11 +1028,12 @@ function maybeIntervalK(`,
           // Plot sorts an axis of names by spelling, so months written January to
           // December stand April, August, December, and a line through them doubles
           // back, without a word to the author. Names stand in the order the data first
-          // gives them, and numbers and dates written as strings keep their own order. A
-          // color scale stays sorted, so a name has one color in every chart of a page.
+          // gives them, with rows that have none last, as Plot puts them, and numbers and
+          // dates written as strings keep their own order. A color scale stays sorted, so
+          // a name has one color in every chart of a page.
           [
             "  return sort$1(values, ascendingDefined);\n}\n\n// If all channels",
-            `  const written = [...values].filter(defined);
+            `  const written = [...values].sort((a, b) => defined(b) - defined(a));
   const named = typeof written[0] === "string" && !isNumericString(written) && !isTemporalString(written);
   return named && registry.get(key) === position$1 ? written : sort$1(values, ascendingDefined);
 }

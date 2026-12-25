@@ -363,7 +363,8 @@ def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
 
 @pytest.mark.parametrize("width", (390, 1280))
 def test_an_example_leads_to_the_front_page_and_to_its_own_card(hosted, browser, width):
-    """The gallery is long, and an app's own browser has no Back."""
+    """The gallery is long, and an app's own browser has no Back. The links cover none of
+    the example's controls."""
     page = browser.new_page(viewport={"width": width, "height": 664})
     example = "/examples/notification-playground/"
     for name, route, arrives_at in (
@@ -377,6 +378,9 @@ def test_an_example_leads_to_the_front_page_and_to_its_own_card(hosted, browser,
         page.goto(f"{hosted}{example}")
         wait_until_ready(page)
         routes = page.locator("body > .example-nav")
+        foot = routes.evaluate("(node) => node.getBoundingClientRect().bottom")
+        comment = page.locator("#notification-ask").get_by_role("button").first
+        assert comment.bounding_box()["y"] >= foot
         routes.get_by_role("link", name=name, exact=True).click()
         page.wait_for_url(f"{hosted}{route}")
         wait_until_ready(page)

@@ -36,6 +36,11 @@ nav.example-nav .brand {
   nav.example-nav a {
     padding-block: 0;
   }
+  /* A workspace starts at the window's top, and one with no header has its first
+   * block's controls in this corner. */
+  body > main.layout-workspace > :first-child:not(header) {
+    margin-block-start: var(--lf-sp-4);
+  }
 }
 
 /* The demo agent's answer to a playground is about the settings that were sent, so it

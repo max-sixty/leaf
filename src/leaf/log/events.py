@@ -980,9 +980,8 @@ def restated_reading(action: dict, restated: set) -> dict | None:
 
     A decision recording a set of the widget's members (an `attribute` record, as an
     `lf-options` pick is) keeps every member the revision left alone, so a rewritten
-    option leaves the rest of the pick, and restating the widget itself leaves the set
-    whole. One left with no member and no words of the user's own no longer applies,
-    while one the user emptied themselves still stands.
+    option leaves the rest of the pick, an emptied set still stands (what the user
+    unpicked stays unpicked), and restating the widget itself leaves the set whole.
     The reading is the action without the rewritten members in its value, dependencies
     and `facts`, and without the answer it gave as a whole. Any other decision is of
     what the revision rewrote, as a draft's words or a suggestion's outcome are of the
@@ -993,13 +992,10 @@ def restated_reading(action: dict, restated: set) -> dict | None:
     value = action["detail"]["value"]
     if not restated & set(value):
         return action
-    kept = [member for member in value if member not in restated]
-    if not (kept or action["detail"].get("words")):
-        return None
     reading = {key: field for key, field in action.items() if key != "meaning"}
     reading["detail"] = {
         **action["detail"],
-        "value": kept,
+        "value": [member for member in value if member not in restated],
     }
     reading["meaning"] = {
         **{key: field for key, field in meaning.items() if key != "answer"},
@@ -1087,11 +1083,10 @@ class InForce:
     answering nothing included. A revision that restates an id reaches each action made
     on an earlier revision that rests on it, and each stands as the revision
     reads it (`restated_reading`): a set of members without the rewritten ones, or
-    nowhere. An action left standing nowhere takes with it the ones before it at its
-    coordinate, so a coordinate never falls back to a decision the user replaced: a
-    revision taking back a pick of b that replaced a pick of a leaves no pick, rather
-    than a again. An undo of a decision still in force brings back the one before it, as
-    the revision reads that one.
+    nowhere. The revision takes back only what it rewrote, so a coordinate never falls
+    back to a decision the user replaced: a revision taking back a pick of b that
+    replaced a pick of a leaves no pick, rather than a again. An undo of a decision
+    still in force brings back the one before it, as the revision reads that one.
 
     The revision's floor reaches an action made on an earlier revision that arrives
     after it, as from a tab still showing that revision, the same way, though admission
@@ -1224,17 +1219,13 @@ class InForce:
         changes = []
         for coordinate, reached in hit.items():
             before = self.winner(coordinate)
-            standing = self._at[coordinate]
             for action_id, ids in reached.items():
-                if action_id not in standing:
-                    continue
-                action = standing[action_id]
+                action = self._at[coordinate][action_id]
                 reading = self._reading(action, ids)
                 if reading is None:
-                    while action_id in standing:
-                        self._remove(next(iter(standing)))
+                    self._remove(action_id)
                 elif reading is not action:
-                    standing[action_id] = reading
+                    self._at[coordinate][action_id] = reading
                     for identity in ids.difference(
                         action_rests_on(reading, self.inside)
                     ):

@@ -711,21 +711,30 @@ describe("Event admission refusal classes & enrichment", () => {
       restated: ["felt"],
       activation: "r2-0000000000000000",
     });
-    const reads = (detail: { value: Array<string>; words?: Array<string> }) => {
-      const logged = admit(view, [], { ...pick, detail });
-      if (Result.isFailure(logged)) throw logged.failure;
+    const reads = (
+      ...picks: Array<{ value: Array<string>; words?: Array<string> }>
+    ) => {
+      const log: Array<EventRecord> = [];
+      for (const detail of picks) {
+        const logged = admit(view, log, { ...pick, detail });
+        if (Result.isFailure(logged)) throw logged.failure;
+        log.push(logged.success);
+      }
       const { projection } = pageReading(
         createSourceReading(documents[1]!, TEST_REGISTRY),
-        [logged.success, rewritten],
+        [...log, { ...rewritten, seq: log.length + 1 }],
         2,
       );
       return [...projection.actions.values()].map(({ event }) => event.detail);
     };
     expect(reads({ value: ["felt"] })).toEqual([]);
+    expect(reads({ value: ["steel"] }, { value: ["felt"] })).toEqual([]);
     expect(reads({ value: ["felt", "steel"] })).toEqual([{ value: ["steel"] }]);
     expect(reads({ value: ["felt"], words: ["Slate"] })).toEqual([
       { value: [], words: ["Slate"] },
     ]);
+    // A pick the user emptied themselves is still their answer.
+    expect(reads({ value: ["felt"] }, { value: [] })).toEqual([{ value: [] }]);
     // From a tab still showing the revision it was rewritten on.
     expectRefused(
       admit(view, [rewritten], { ...pick, detail: { value: ["felt"] } }),

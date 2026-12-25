@@ -294,6 +294,9 @@ describe("server/serving/served-page", () => {
       log.push(activation(2, log.length + 1));
       const markup = { standing: [], undo: [], answer: ["steel"] };
       expect(reads()).toEqual(markup);
+      // An undo sent from a tab that hadn't seen the revision.
+      user({ kind: "undo", id: "crossing", undoes: "felt" });
+      expect(reads()).toEqual(markup);
 
       pick("cedar", 2, "later");
       expect(reads()).toEqual({

@@ -217,7 +217,8 @@ const anchorsWithAgent = (
 
 const NARROW_ANCHOR_KEYS = ["quote", "datum", "part", "name"] as const;
 
-const discussedBy = <T extends WorkRecord>(
+/** The questions among `records` that a thread at a given anchor is about. */
+export const discussedBy = <T extends WorkRecord>(
   records: ReadonlyArray<T>,
   within: ReadonlyMap<string, ReadonlyArray<string>>,
 ): ((anchor: LiveAnchor) => Array<T>) => {
@@ -266,12 +267,33 @@ const discussedBy = <T extends WorkRecord>(
   };
 };
 
-export const threadTopics = <T extends WorkRecord>(
-  threads: ReadonlyMap<string, FoldedThread>,
+/**
+ * The questions among `records` that a thread at a given anchor keeps with the agent
+ * while the agent owes it an answer: those it is about (`discussedBy`), except the
+ * question of a widget that itself draws the one `datum` or `part` the anchor names,
+ * since the widget's other items still wait on the user.
+ */
+export const heldBy = <T extends WorkRecord>(
   records: ReadonlyArray<T>,
   within: ReadonlyMap<string, ReadonlyArray<string>>,
-): Map<string, Array<T>> => {
+): ((anchor: LiveAnchor) => Array<T>) => {
   const about = discussedBy(records, within);
+  return (anchor) => {
+    const one = Object.hasOwn(anchor, "datum") || Object.hasOwn(anchor, "part");
+    return about(anchor).filter(
+      (record) => !(one && record.source.id === anchor.element),
+    );
+  };
+};
+
+/**
+ * Each thread's id and the questions that `about` (`discussedBy` or `heldBy`) reads from
+ * its anchor; a thread with no element has none.
+ */
+export const threadTopics = <T extends WorkRecord>(
+  threads: ReadonlyMap<string, FoldedThread>,
+  about: (anchor: LiveAnchor) => Array<T>,
+): Map<string, Array<T>> => {
   const out = new Map<string, Array<T>>();
   for (const [identity, thread] of threads) {
     out.set(
@@ -287,14 +309,15 @@ export const threadTopics = <T extends WorkRecord>(
 export const answeredInWords = (record: WorkRecord): boolean =>
   record.source.kind === "message";
 
+/** Hand each open question that a thread at one of `anchors` holds to the agent. */
 const markDiscussed = (
   records: ReadonlyArray<MutableQuestionRecord>,
   anchors: ReadonlyArray<LiveAnchor>,
   within: ReadonlyMap<string, ReadonlyArray<string>>,
 ): void => {
-  const about = discussedBy(records, within);
+  const held = heldBy(records, within);
   for (const anchor of anchors) {
-    for (const record of about(anchor)) {
+    for (const record of held(anchor)) {
       if (record.next_actor === "user") record.next_actor = "agent";
     }
   }

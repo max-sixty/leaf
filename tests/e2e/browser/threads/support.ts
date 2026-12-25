@@ -424,17 +424,21 @@ export async function longDiffThread(
   return { served, root };
 }
 
-/** First non-empty text box's `[left, top]` inside `locator` (walking an open shadow root). */
+/** First drawn text box's `[left, top]` in `locator`. An editor's words are read where
+ * the page opened with `MARGIN_EDITOR_ROOTS` (drafts/helpers.ts). */
 export function readFirstLine(locator: Locator): Promise<readonly [number, number]> {
   return locator.evaluate((n) => {
-    const root = n.shadowRoot ?? n;
+    const { marginEditorRoots } = window as Window & {
+      marginEditorRoots?: WeakMap<Element, ShadowRoot>;
+    };
+    const root = n.shadowRoot ?? marginEditorRoots?.get(n) ?? n;
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let t = walk.nextNode(); t; t = walk.nextNode()) {
       if (!(t as Text).data.trim()) continue;
       const range = document.createRange();
       range.selectNodeContents(t);
-      const box = range.getClientRects()[0]!;
-      return [box.left, box.top] as const;
+      const [box] = range.getClientRects();
+      if (box) return [box.left, box.top] as const;
     }
     throw new Error("no drawn text in locator");
   });

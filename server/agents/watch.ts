@@ -35,6 +35,7 @@ import { PageServices } from "../serving/service-record";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
+import { tellAgent } from "./agent-queue";
 import { Claims, claimantMatches } from "./claims";
 import { Delivery, presented, wakeInputs } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
@@ -268,6 +269,13 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   const leasePaths = leasePathsFor(harness, explicit, home, pathService);
   yield* flushCommandObservation("wait");
   let findings: Array<StructuredFinding> = [];
+  const say = (finding: StructuredFinding): Effect.Effect<void> => {
+    findings.push(finding);
+    return writeFdLine(2, finding.text).pipe(
+      Effect.catchTag("BrokenPipeError", () => Effect.void),
+      Effect.orDie,
+    );
+  };
   const servers = new Map<string, ServerStatus>();
   let handedOver = false;
   let passes = 0;
@@ -278,7 +286,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
       const maybeHeld = yield* acquireWatchLeases(leasePaths, false);
       if (Option.isNone(maybeHeld)) {
         const target = harness !== null ? "this session" : explicit.join(", ");
-        findings.push(agentFindings.waitActive(target));
+        yield* say(agentFindings.waitActive(target));
         return { exitCode: 2, findings };
       }
       const heldLeases = maybeHeld.value;
@@ -290,7 +298,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
       while (options?.maxPasses === undefined || passes < options.maxPasses) {
         passes += 1;
         if (!(yield* checkLeasesHeld(heldLeases))) {
-          findings.push(agentFindings.watchTakenOver());
+          yield* say(agentFindings.watchTakenOver());
           return { exitCode: 2, findings };
         }
 
@@ -376,11 +384,14 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 }),
               ),
             );
-            if (finding !== undefined) {
-              findings = [
-                ...findings.filter((earlier) => earlier.values["page"] !== candidate),
-                finding,
-              ];
+            if (
+              finding !== undefined &&
+              !findings.some((earlier) => earlier.text === finding.text)
+            ) {
+              findings = findings.filter(
+                (earlier) => earlier.values["page"] !== candidate,
+              );
+              yield* say(finding);
             }
             readStep = yield* readPage;
           }
@@ -398,7 +409,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 readStep.holder !== null
                   ? `session ${readStep.holder.claim.id}`
                   : "another session";
-              findings.push(
+              yield* say(
                 harness === null
                   ? agentFindings.heldForSession(candidate, holderName)
                   : agentFindings.notOwned([candidate]),
@@ -409,12 +420,17 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
           }
           if (readStep.kind === "deliver") {
             if (!(yield* checkLeasesHeld(heldLeases))) {
-              findings.push(agentFindings.watchTakenOver());
+              yield* say(agentFindings.watchTakenOver());
               return { exitCode: 2, findings };
             }
+            const queued = yield* tellAgent(
+              "wait",
+              { id: readStep.presented.id },
+              findings,
+            ).pipe(Effect.orElseSucceed(() => false));
             const out: Readonly<Record<string, unknown>> = {
               ...readStep.presented,
-              ...(findings.length > 0
+              ...(findings.length > 0 && !queued
                 ? { findings: findings.map((f) => findingToJson(f, { text: true })) }
                 : {}),
             };
@@ -434,7 +450,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
           if (readStep.lost) {
             lostPages.push(candidate);
             if (explicit.includes(candidate)) {
-              findings.push(agentFindings.serverDown(candidate));
+              yield* say(agentFindings.serverDown(candidate));
               return { exitCode: 2, findings };
             }
           } else {
@@ -445,14 +461,14 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         if (livePages.length === 0) {
           if (lostPages.length > 0) {
             for (const p of lostPages) {
-              findings.push(agentFindings.serverDown(p));
+              yield* say(agentFindings.serverDown(p));
             }
           } else if (unreadable !== undefined) {
             return yield* unreadable;
           } else if (unownedPages.length > 0) {
-            findings.push(agentFindings.notOwned(unownedPages));
+            yield* say(agentFindings.notOwned(unownedPages));
           } else {
-            findings.push(agentFindings.nothingToWatch(explicit[0] ?? null));
+            yield* say(agentFindings.nothingToWatch(explicit[0] ?? null));
           }
           return { exitCode: 2, findings };
         }

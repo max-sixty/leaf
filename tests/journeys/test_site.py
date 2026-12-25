@@ -398,6 +398,20 @@ def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
         expect(routes).to_have_text(["leaf", "Examples"] if width == 390 else [])
 
 
+def test_an_example_on_a_phone_leads_back_to_its_own_card(hosted, browser):
+    """The front page and the gallery are long, and an app's own browser has no Back."""
+    page = browser.new_page(viewport={"width": 390, "height": 664})
+    example = "/examples/notification-playground/"
+    for name, route in (("leaf", "/"), ("Examples", "/examples/")):
+        page.goto(f"{hosted}{example}")
+        wait_until_ready(page)
+        routes = page.locator("body > .example-nav")
+        routes.get_by_role("link", name=name, exact=True).click()
+        page.wait_for_url(f"{hosted}{route}#example-notification-playground")
+        wait_until_ready(page)
+        expect(page.locator(f'a[href="{example}"]')).to_be_in_viewport()
+
+
 def test_product_pages_are_published_as_complete_page_records(site):
     """Each page retains its layer selection, history, and every captured media
     input."""
@@ -641,7 +655,8 @@ def test_every_published_page_keeps_its_canonical_page_record(site):
         contracts = data_model.read_contracts(page_dir)
 
         published = [
-            site_build.with_site_nav(authored.read_text()) for authored in versions
+            site_build.with_site_nav(source.stem, authored.read_text())
+            for authored in versions
         ]
         assert (page_dir / "index.html").read_text() == published[-1]
         assert list(mappings) == list(range(1, len(versions) + 1))

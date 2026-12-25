@@ -16,7 +16,8 @@
  * is dropped. Both sides hold the session's completions lock, so a late reply can't
  * write the record back.
  *
- * `ask` watches the record, and looks at it every second in case a change is missed.
+ * `ask` watches the record, and looks at it every `WATCH_FALLBACK_INTERVAL` in case a
+ * change is missed.
  */
 import {
   Context,

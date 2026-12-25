@@ -493,11 +493,10 @@ export class StateFeed extends Context.Service                             ()(
           // replay or repaint the page. A hidden tab ends its stream and opens another
           // once shown, since six streams leave a seventh tab of the page no connection
           // to load over. Meanwhile it asks for state every `HIDDEN_LOOK_MS`, so that
-          // its title counts what comes to wait on the user. A page in a frame can't
-          // tell its frame is hidden (base/frame-visibility.js), so it keeps its
-          // stream, and reads each change while hidden. A sample holds none: it changes
-          // only through its own gestures, whose answers carry its state, and a stream
-          // in each would hold its host's connections.
+          // its title counts what comes to wait on the user. A page in a hidden frame keeps
+          // its stream, and reads each change while hidden, so its host shows it current. A
+          // sample holds none: it changes only through its own gestures, whose answers
+          // carry its state, and a stream in each would hold its host's connections.
           const pageIsVisible = () => document.visibilityState !== "hidden";
           let ear           = { phase: "booting" };
           const stopListening = () => {

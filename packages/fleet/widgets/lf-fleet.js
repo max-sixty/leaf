@@ -1615,13 +1615,10 @@ function pageMenuItems(
             .attr("data-lf-tone", "ok")
             .children("Questions"),
           waitsTerminal
-            ? item(
-                "terminal",
-                ">_",
-                page.standing.text,
-                null,
-                { target: null, thread: null },
-              )
+            ? item("terminal", ">_", page.standing.text, null, {
+                target: null,
+                thread: null,
+              })
             : null,
           page.questions.map(({ id, title, kind, target, thread }) =>
             item(

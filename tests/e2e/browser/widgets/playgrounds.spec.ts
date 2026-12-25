@@ -2460,13 +2460,15 @@ test("a preset sets data a page script draws as one gesture", async ({
   // A layer added below a soft one stops where its sliders do.
   await deep.click();
   await btn(playground, "Raised").click();
-  await add.click();
+  await btn(playground, "Layer 3").click();
   const blur = playground.getByRole("slider", { name: "Blur" });
-  await expect(blur).toHaveValue("48");
+  await blur.fill("60");
+  await add.click();
+  await expect(blur).toHaveValue("80");
   const parsed = JSON.parse(await scale.inputValue()) as {
     raised: number[][];
   };
-  expect(parsed.raised.at(-1)?.[2]).toBe(48);
+  expect(parsed.raised.at(-1)?.[2]).toBe(80);
 
   // The scale is numbers alone, so the words sent with it say which one was picked.
   const says = async () =>

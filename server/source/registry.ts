@@ -1387,7 +1387,7 @@ export const matchesWhen = (
   return true;
 };
 
-const holdsFor = (
+export const holdsFor = (
   attrs: Readonly<Record<string, string>>,
   rule: true | { readonly when: AwaitingCondition } | undefined,
 ): boolean =>

@@ -64,8 +64,6 @@ import { watchBetweenTurns } from "./watch";
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */
 const EX_TEMPFAIL = 75;
 
-const SKILL_FILE = "skills/leaf/SKILL.md";
-
 interface DispatchHookOptions {
   readonly ifClaimed?: boolean | undefined;
   readonly watch?: boolean | undefined;
@@ -181,13 +179,17 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
       const reloadSkill: HooksService["reloadSkill"] = Effect.fn("Hooks.reloadSkill")(
         function* (sessionId) {
           const held = yield* claims
-            .list(sessionId)
+            .held(sessionId)
             .pipe(Effect.orElseSucceed(() => []));
           if (held.length === 0) return null;
           const pages = held.map((r) => r.claim.page).join(", ");
+          const skill = pathService.join(
+            yield* provide(pluginRoot()).pipe(Effect.orDie),
+            "skills/leaf/SKILL.md",
+          );
           let notice =
             `This session holds the Leaf page ${pages}. Before your next \`leaf\` command, ` +
-            `reread ${SKILL_FILE} if its full text isn't in context, and reread any of ` +
+            `reread ${skill} if its full text isn't in context, and reread any of ` +
             "the skill's `references/` files or `leaf page reference` your work needs " +
             "(compaction drops those).";
           const settings = yield* pageServices
@@ -339,22 +341,21 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             return;
           }
 
-          const heldClaims = yield* claims
-            .list(sid)
-            .pipe(Effect.orElseSucceed(() => []));
+          const standing = yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []));
           if (
             (event === "UserPromptSubmit" ||
               event === "PostToolBatch" ||
               event === "PostToolUse" ||
               event === "Stop") &&
             spec.deliveryAck === "transcript" &&
-            heldClaims.length > 0
+            standing.length > 0
           ) {
             yield* delivery.confirmEntered(hooked, payload).pipe(Effect.ignore);
           }
 
+          const held = yield* claims.held(sid).pipe(Effect.orElseSucceed(() => []));
           const closes = event === "Stop" && !spec.stopContinues;
-          if (closes || (unserved.length === 0 && heldClaims.length === 0)) {
+          if (closes || (unserved.length === 0 && held.length === 0)) {
             if (event === "Stop") {
               yield* sessions.closeTurn(sid, {
                 turnId,
@@ -398,7 +399,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const sid =
             typeof payload["session_id"] === "string" ? payload["session_id"] : "";
           if (sid.length === 0) return null;
-          const held = yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []));
+          const held = yield* claims.held(sid).pipe(Effect.orElseSucceed(() => []));
           if (held.length === 0) return null;
           const watching = yield* harnesses.fromHook(harnessName, sid);
           if (!(yield* harnesses.watchesBetweenTurns(watching))) return null;
@@ -481,7 +482,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
         const initialHeld =
           sid.length > 0
-            ? yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []))
+            ? yield* claims.held(sid).pipe(Effect.orElseSucceed(() => []))
             : [];
         if (initialHeld.length === 0) {
           const empty = yield* formatPagesListing(sid, claude, [], [], true, false);
@@ -528,7 +529,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               if (changed) {
                 yield* feed.reset;
                 const heldList = yield* claims
-                  .list(sid)
+                  .held(sid)
                   .pipe(Effect.orElseSucceed(() => []));
                 heldSet = new Set<string>();
                 for (const r of heldList) {
@@ -646,7 +647,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           if (sid.length === 0) return null;
 
           if (payload["turn_end"]) {
-            const held = yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []));
+            const held = yield* claims.held(sid).pipe(Effect.orElseSucceed(() => []));
             const facts: Array<PageFacts> = [];
             for (const resolved of held) {
               const pageDir = resolved.claim.page;

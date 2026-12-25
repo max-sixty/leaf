@@ -99,6 +99,57 @@ const deliveryOverTwo = Effect.fnUntraced(function* (dir: string) {
   return { env, stateHome, moved: first.page, kept: second.page, delivery: second.id };
 });
 
+const madePage = Effect.fn("test.madePage")(function* (
+  body: string,
+  packages: ReadonlyArray<string> = ["default"],
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-page-" });
+  const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+  yield* fs.makeDirectory(pageDir);
+  yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+  yield* fs.writeFileString(
+    pathService.join(pageDir, "layer.json"),
+    JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages }) + "\n",
+  );
+  const write = (markup: string) =>
+    fs.writeFileString(
+      pathService.join(pageDir, "index.html"),
+      `<!doctype html><html lang="en"><head><title>Plan</title></head><body><main>${markup}</main></body></html>`,
+    );
+  yield* write(body);
+  const env = sessionEnv(pathService.join(dir, "state"), "cli-page");
+  const leaf = (...args: ReadonlyArray<string>) =>
+    runMainCli(args, { env }).pipe(
+      Effect.map(({ exitCode, stderr, stdout }) => {
+        assert.notStrictEqual(stdout, "", stderr);
+        return {
+          exitCode,
+          ...(JSON.parse(stdout) as {
+            readonly id: string;
+            readonly error: string;
+            readonly turn?: string;
+            readonly records?: ReadonlyArray<{ readonly revision?: number }>;
+            readonly widget?: {
+              readonly parts?: ReadonlyArray<{ readonly id: string }>;
+            };
+            readonly findings?: ReadonlyArray<{
+              readonly code: string;
+              readonly text: string;
+              readonly values: Readonly<Record<string, unknown>>;
+            }>;
+          }),
+        };
+      }),
+    );
+  return { env, pageDir, write, leaf };
+});
+
+const codes = (result: {
+  readonly findings?: ReadonlyArray<{ readonly code: string }>;
+}) => (result.findings ?? []).map((finding) => finding.code);
+
 describe("commands/agents CLI (session, delivery, thread, task, wait, hook, session-end)", () => {
   it.live("work a reply starts waits on a dialog open in the terminal", () =>
     Effect.gen(function* () {
@@ -1015,7 +1066,8 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         ]) {
           const refused = yield* runMainCli(["delivery", ...args], { env });
           assert.strictEqual(refused.exitCode, 1, refused.stderr);
-          assert.isString(JSON.parse(refused.stdout).error);
+          assert.include(refused.stdout, moved);
+          if (args.includes("--no-ack")) assert.include(refused.stdout, kept);
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -1123,6 +1175,390 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual(ended.exitCode, 1, ended.stdout);
         assert.include(JSON.parse(ended.stdout).error, deliveries);
       }
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("refuses a claim for a session whose process has gone", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-dead-" });
+      const page = yield* canonicalPath(pathService.join(dir, "page"));
+      const env = {
+        XDG_STATE_HOME: pathService.join(dir, "state"),
+        CLAUDE_CODE_SESSION_ID: "cli-dead",
+        CLAUDE_PID: "999999999",
+      };
+      const made = yield* runMainCli(["page", "init", page], { env });
+      assert.strictEqual(made.exitCode, 0, made.stderr);
+      const claimed = yield* runMainCli(["page", "claim", page], { env });
+      assert.strictEqual(claimed.exitCode, 1, claimed.stdout);
+      assert.include(claimed.stdout, "no longer has a live session");
+      const listed = yield* runMainCli(["page", "list"], { env });
+      assert.strictEqual(JSON.parse(listed.stdout).pages?.[0]?.session ?? null, null);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  /** A page a session holds, with a user's comment waiting on it. */
+  const heldPage = Effect.fnUntraced(function* (session: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-held-" });
+    const page = yield* canonicalPath(pathService.join(dir, "page"));
+    const env = {
+      XDG_STATE_HOME: pathService.join(dir, "state"),
+      CLAUDE_CODE_SESSION_ID: session,
+      CLAUDE_PID: String(process.pid),
+    };
+    const run = (...args: ReadonlyArray<string>) =>
+      runMainCli(args, { env }).pipe(
+        Effect.tap((out) =>
+          Effect.sync(() => assert.strictEqual(out.exitCode, 0, out.stdout)),
+        ),
+      );
+    const hook = (event: string, payload: Record<string, unknown> = {}) =>
+      runMainCliWithStdin(
+        ["hook", "--harness", "claude-code", "--if-claimed"],
+        JSON.stringify({ hook_event_name: event, session_id: session, ...payload }),
+        { env },
+      ).pipe(
+        Effect.map(({ stdout }) =>
+          stdout === ""
+            ? ""
+            : String(JSON.parse(stdout).hookSpecificOutput.additionalContext),
+        ),
+      );
+    yield* run("page", "init", page, "--no-packages");
+    yield* fs.writeFileString(
+      pathService.join(page, "index.html"),
+      '<!doctype html><html lang="en"><head><title>T</title></head><body><main class="layout-column"><h1 id="top">T</h1></main></body></html>',
+    );
+    yield* run("page", "stamp", page, "--text", "First");
+    yield* run("page", "claim", page);
+    const { record } = yield* withPageTransaction(page, {}, (txn) =>
+      txn.appendAdmitted({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "Is the kettle on?",
+      }),
+    );
+    return { page, run, hook, comment: record.id };
+  });
+  const pageLayer = Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
+    Layer.provideMerge(BunServices.layer),
+  );
+
+  it.live(
+    "renews a page left at an earlier protocol before its session acts on it",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { hook, page, run } = yield* heldPage("cli-renew");
+        const layer = `${page}/layer.json`;
+        const renewed = <E, R>(act: Effect.Effect<string, E, R>) =>
+          Effect.gen(function* () {
+            yield* fs.writeFileString(
+              layer,
+              JSON.stringify({
+                format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+                packages: [],
+              }),
+            );
+            const out = yield* act;
+            assert.strictEqual(
+              JSON.parse(yield* fs.readFileString(layer)).format,
+              `leaf-layer/${KERNEL_PROTOCOL}`,
+            );
+            return out;
+          });
+
+        const told = yield* renewed(hook("UserPromptSubmit", { prompt: "go" }));
+        assert.include(told, "Is the kettle on?");
+        assert.notInclude(told, "page protocol");
+        yield* renewed(Effect.as(run("page", "claim", page), ""));
+        yield* renewed(
+          Effect.as(
+            run("thread", "create", page, "--title", "Tea", "--text", "Which tea?"),
+            "",
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live("tells a prompt what the agent left marked running, and for how long", () =>
+    Effect.gen(function* () {
+      const { comment, hook, page, run } = yield* heldPage("cli-running");
+      yield* hook("UserPromptSubmit", { prompt: "go" });
+      yield* run("task", "status", page, comment, "running", "--text", "Boiling it");
+      const told = yield* hook("UserPromptSubmit", { prompt: "and?" });
+      assert.include(
+        told,
+        "1 item you marked running reads On it until you answer or settle it: " +
+          `${comment} (“Boiling it”, for 0 min)`,
+      );
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live(
+    "sends the agent back to the skill at a path it can open after a compaction",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { hook } = yield* heldPage("cli-compact");
+        const told = yield* hook("SessionStart", { source: "compact" });
+        const skill = /reread (\S+SKILL\.md)/.exec(told)?.[1] ?? "";
+        assert.isTrue(skill.startsWith("/"), told);
+        assert.isTrue(yield* fs.exists(skill), told);
+      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live("names no update as owed before the agent has been shown it", () =>
+    Effect.gen(function* () {
+      const { hook } = yield* heldPage("cli-unshown");
+      yield* hook("UserPromptSubmit", { prompt: "go", prompt_id: "p1" });
+      const typed = yield* hook("UserPromptSubmit", {
+        prompt: "wait",
+        prompt_id: "p1",
+      });
+      assert.notInclude(typed, "no answer");
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live("a message whose diagram doesn't draw is refused before it posts", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage("<p>Hello</p>", ["default", "diagram"]);
+      const diagram = (edge: string) =>
+        `--text=<lf-diagram id="flow">\n<pre>\nflowchart TD\n  accTitle: t\n  accDescr: d\n  A ${edge} B\n</pre>\n</lf-diagram>`;
+      const posted = yield* leaf(
+        ...["thread", "create", pageDir, "--title=T", diagram("-->")],
+      );
+      assert.strictEqual(posted.exitCode, 0, posted.error);
+      const refused = yield* Effect.all(
+        [
+          leaf("thread", "create", pageDir, "--title=T", diagram("--> -->")),
+          leaf("thread", "reply", pageDir, posted.id, diagram("--> -->")),
+          leaf("thread", "edit", pageDir, posted.id, diagram("--> -->")),
+        ],
+        { concurrency: "unbounded" },
+      );
+      assert.deepStrictEqual(
+        refused.map(({ error, exitCode }) => [exitCode, error.split(":\n")[0]]),
+        ["comment", "reply", "edit"].map((kind) => [
+          1,
+          `the HTML in the ${kind} doesn't draw`,
+        ]),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a thread goes on a part only where its picture drew it", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage(
+        '<lf-diagram id="flow"><pre>\nflowchart TD\n  accTitle: t\n  accDescr: d\n  Seed([Seed]) --> Hopper{Full?}\n</pre></lf-diagram>',
+        ["default", "diagram"],
+      );
+      const on = (part: string) =>
+        leaf(
+          ...["thread", "create", pageDir, "--element=flow", `--part=${part}`],
+          ...["--title=T", "--text=x"],
+        );
+      const unchecked = yield* on("node:Seed");
+      assert.deepStrictEqual(
+        [unchecked.exitCode, codes(unchecked)],
+        [0, ["unchecked-part"]],
+      );
+
+      const { widget } = yield* leaf("page", "state", pageDir, "flow");
+      assert.includeMembers(
+        (widget?.parts ?? []).map(({ id }) => id),
+        ["node:Seed", "node:Hopper"],
+      );
+
+      const drawn = yield* on("node:Seed");
+      assert.deepStrictEqual([drawn.exitCode, codes(drawn)], [0, []]);
+      const wrong = yield* on("node:Nope");
+      assert.deepStrictEqual([wrong.exitCode, codes(wrong)], [1, ["unanchorable"]]);
+      assert.include(wrong.error, "it drew node:Seed, node:Hopper");
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a comment on a chart's point doesn't fail the page's render check", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage(
+        '<h1 id="top">Plan</h1><lf-chart id="ch"><pre>\n{ariaLabel: "Bar", marks: [Plot.barY([{x: "a", y: 1}], {x: "x", y: "y"})]}\n</pre></lf-chart>',
+      );
+      const { exitCode } = yield* leaf(
+        ...["thread", "create", pageDir, "--element=ch", "--part=point:0;x=a;y=1"],
+        ...["--title=T", "--text=x"],
+      );
+      assert.strictEqual(exitCode, 0);
+      const report = yield* leaf("page", "check", "--render", pageDir);
+      assert.notInclude(codes(report), "undrawn-part");
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "a message whose HTML doesn't validate shows the HTML its Markdown drew",
+    () =>
+      Effect.gen(function* () {
+        const { leaf, pageDir } = yield* madePage("<p>Hello</p>", [
+          "default",
+          "diagram",
+        ]);
+        const refused = yield* leaf(
+          ...["thread", "create", pageDir, "--title=T"],
+          '--text=Here:\n\n<lf-diagram id="d"><pre>\nflowchart TD\n  A --> B\n</pre></lf-diagram>',
+        );
+        assert.strictEqual(refused.exitCode, 1);
+        assert.include(
+          refused.error,
+          "the HTML in the comment doesn't validate. Its Markdown draws this HTML, where the findings count lines:",
+        );
+        assert.include(refused.error, '   2  <p><lf-diagram id="d"><pre>');
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a refused message or summary says how to give its text", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      const run = ["--from", id, "--through", id];
+      const answers = yield* Effect.all(
+        [
+          leaf("thread", "create", pageDir, "--title=T"),
+          leaf("thread", "reply", pageDir, id),
+          leaf("thread", "edit", pageDir, id),
+          leaf("thread", "summarize", pageDir, ...run),
+          leaf(
+            ...["thread", "summarize", pageDir, ...run],
+            "--text=![x](/media/0000000000000000.png)",
+          ),
+          leaf("thread", "reply", pageDir, id, "--done", "--task=x", "--text=y"),
+          leaf("thread", "reply", pageDir, `${id}:00000000:%2Fp`, "--text=y"),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const says = [
+        "empty text (pass --text, --file PATH or a pipe on stdin",
+        "empty text (pass --text, --file PATH or a pipe on stdin",
+        "empty text (pass --text, --file PATH or a pipe on stdin",
+        "pass --text '' to fold without summary prose",
+        "text names media the page won't show",
+        "Give the one that says who acts next",
+        `is the whole address of an answer, so leave out "${pageDir}"`,
+      ];
+      for (const [index, said] of says.entries()) {
+        assert.notStrictEqual(answers[index]!.exitCode, 0);
+        assert.include(answers[index]!.error, said);
+      }
+      const folded = yield* leaf("thread", "summarize", pageDir, ...run, "--text=");
+      assert.strictEqual(folded.exitCode, 0, folded.error);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a message can't take an id that an earlier version of the page held", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir, write } = yield* madePage('<p id="gone">Hello</p>');
+      yield* leaf("page", "stamp", pageDir, "--text=First");
+      yield* write('<p id="kept">Hello</p>');
+      yield* leaf("page", "stamp", pageDir, "--text=Second");
+      const refused = yield* leaf(
+        ...["thread", "create", pageDir, "--title=T"],
+        '--text=<b id="gone">x</b>',
+      );
+      assert.deepStrictEqual([refused.exitCode, codes(refused)], [1, ["ids-taken"]]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a quote of a file the page shows is found in the file", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { leaf, pageDir } = yield* madePage(
+        '<section id="shown"><lf-text-document id="notes" label="notes.md" source="notes"></lf-text-document></section>',
+      );
+      const file = `${pageDir}-notes.md`;
+      yield* fs.writeFileString(file, "Alpha *line* here.\n\nBeta twice, Beta.\n");
+      const bound = yield* leaf("file", "bind", pageDir, "notes", file);
+      assert.strictEqual(bound.exitCode, 0, bound.error);
+      const quoted = (element: string, words: string) =>
+        leaf(
+          ...["thread", "create", pageDir, `--element=${element}`, `--quote=${words}`],
+          ...["--title=T", "--text=x"],
+        );
+      for (const element of ["notes", "shown"]) {
+        assert.deepStrictEqual(codes(yield* quoted(element, "Alpha line")), []);
+      }
+      const twice = yield* quoted("notes", "Beta");
+      assert.deepStrictEqual(
+        twice.findings?.map(({ code, values }) => [code, values["found"]]),
+        [["unplaced-quote", 2]],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a reply that starts a task names its turn, and an edit its revision", () =>
+    Effect.gen(function* () {
+      const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      yield* runMainCliWithStdin(
+        ["hook", "--harness", "claude-code"],
+        JSON.stringify({
+          session_id: "cli-page",
+          hook_event_name: "UserPromptSubmit",
+          prompt: "go",
+          prompt_id: "turn-1",
+        }),
+        { env },
+      );
+      const reply = yield* leaf(
+        ...["thread", "reply", pageDir, id, "--text=On it."],
+        ...["--task=Do it", "--running=Doing it"],
+      );
+      assert.isString(reply.turn, reply.error);
+      const started = yield* withPageTransaction(pageDir, {}, ({ events }) =>
+        Effect.succeed(events.find((event) => event.kind === "start")),
+      ).pipe(Effect.provide(FileLock.layer));
+      assert.strictEqual(started?.turn, reply.turn);
+
+      const edit = yield* leaf("thread", "edit", pageDir, id, "--text=<b>y</b>");
+      assert.strictEqual(edit.records?.[0]?.revision, 1);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a message may hold a table inside another element on one line", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const posted = yield* leaf(
+        ...["thread", "create", pageDir, "--title=T"],
+        "--text=Results: <span><table><tr><td>1</td></tr></table></span>",
+      );
+      assert.strictEqual(posted.exitCode, 0, posted.error);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a thread on a page with no revision yet is told to write one", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage("<lf-nothing></lf-nothing>");
+      const refused = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      assert.deepStrictEqual(
+        [refused.exitCode, refused.error],
+        [1, `no active revision; write ${pageDir}/index.html first`],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a write that admission refuses answers with its finding", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage('<p id="intro">Hello</p>');
+      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      const edited = yield* leaf("thread", "edit", pageDir, id, "--text=x");
+      assert.deepStrictEqual([edited.exitCode, codes(edited)], [1, ["unchanged-edit"]]);
+
+      const task = yield* leaf("task", "create", pageDir, "page", "--title=Do it");
+      yield* leaf("task", "status", pageDir, task.id, "done");
+      const reopened = yield* leaf("task", "status", pageDir, task.id, "later");
+      assert.deepStrictEqual([reopened.exitCode, codes(reopened)], [1, ["ended-task"]]);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

@@ -238,17 +238,17 @@ describe("agents/sessions", () => {
 
           // Queue lines + record changes + ephemeral wake/dialog before endSession on a claimed session.
           yield* sessions.queueLines("s1", ["queued-before-end"]);
+          yield* sessions.updateChanges("s1", () => ({
+            session: "s1",
+            worktrees: ["/wt/s1"],
+            branches: [{ repository: "/repo", branch: "feat-1" }],
+            seen: null,
+          }));
           yield* sessions.noteDialog("s1", true);
           yield* sessions.updateState("s1", (cur) =>
             Effect.succeed([
               {
                 ...cur,
-                changes: {
-                  session: "s1",
-                  worktrees: ["/wt/s1"],
-                  branches: [{ repository: "/repo", branch: "feat-1" }],
-                  seen: "2026-12-24T00:05:00Z",
-                },
                 lastWake: {
                   at: DateTime.makeUnsafe("2026-12-24T00:05:00Z"),
                   ending: "ev-9",
@@ -280,7 +280,8 @@ describe("agents/sessions", () => {
           const afterEndState = yield* sessions.readState("s1");
           assert.isNotNull(afterEndState);
           assert.deepStrictEqual(afterEndState!.queuedLines, ["queued-before-end"]);
-          assert.strictEqual(afterEndState!.changes?.branches[0]?.branch, "feat-1");
+          const kept = yield* sessions.readChanges("s1");
+          assert.strictEqual(kept?.branches[0]?.branch, "feat-1");
           assert.isUndefined(afterEndState!.dialogSince);
           assert.isUndefined(afterEndState!.lastWake);
           assert.isUndefined(afterEndState!.pointed);
@@ -297,7 +298,7 @@ describe("agents/sessions", () => {
           assert.deepStrictEqual(yield* sessions.takeQueuedLines("s1"), [
             "queued-before-end",
           ]);
-          assert.strictEqual((yield* sessions.readState("s1"))?.changes?.session, "s1");
+          assert.strictEqual((yield* sessions.readChanges("s1"))?.session, "s1");
 
           // Re-running takeUp with stale ended stamp returns null.
           assert.isNull(
@@ -349,17 +350,11 @@ describe("agents/sessions", () => {
             "note 3",
           ]);
 
-          // Direct updateState sets changes, Antigravity endpoint, and wake fields; setting undefined clears them.
+          // Direct updateState sets Antigravity endpoint, and wake fields; setting undefined clears them.
           yield* sessions.updateState("s-job", (cur) =>
             Effect.succeed([
               {
                 ...cur,
-                changes: {
-                  session: "s-job",
-                  worktrees: ["/wt/a"],
-                  branches: [{ repository: "/repo", branch: "main" }],
-                  seen: null,
-                },
                 antigravityEndpoint: {
                   address: "127.0.0.1:45678",
                   token: "secret-tok",
@@ -374,6 +369,12 @@ describe("agents/sessions", () => {
               undefined,
             ] as const),
           );
+          yield* sessions.updateChanges("s-job", () => ({
+            session: "s-job",
+            worktrees: ["/wt/a"],
+            branches: [{ repository: "/repo", branch: "main" }],
+            seen: null,
+          }));
           assert.strictEqual((yield* sessions.listChanges).length, 1);
 
           const stateFile = SESSION_STATE.file(
@@ -410,7 +411,7 @@ describe("agents/sessions", () => {
           assert.isNotNull(afterEndJobState);
           assert.isDefined(afterEndJobState!.hookRoot);
           assert.deepStrictEqual(afterEndJobState!.queuedLines, ["note 1", "note 3"]);
-          assert.isDefined(afterEndJobState!.changes);
+          assert.isDefined(yield* sessions.readChanges("s-job"));
           assert.isDefined(afterEndJobState!.antigravityEndpoint);
 
           // endHarnessInstance ignores app-server owned sessions.

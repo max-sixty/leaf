@@ -4,11 +4,11 @@
  * Pure functions returning Effect `Result` values with zero thrown control
  * flow, I/O, or global state.
  */
-import { Result, Schema } from "effect";
+import { Predicate, Result, Schema } from "effect";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { formatQuoted } from "../platform/refusals";
 import type { SourceDocument } from "./html";
-import { type Passages, collapse, pagePassages } from "./passages";
+import { type Passages, collapse, fileWords, pagePassages } from "./passages";
 import { type ComposedRegistry, visualParts } from "./registry";
 
 const ANCHOR_CONTEXT_CHARS: number = defaultKernelRegistry.$passages.context;
@@ -113,6 +113,19 @@ export const copies = (
       ? passages.spans.get(element)
       : ([0, passages.text.length] as const);
   return span !== undefined ? occurrences(passages, quote, span[0], span[1]) : [];
+};
+
+/**
+ * Whether the data `value` holds `quote`, each text read as written or as a
+ * Markdown file shows it, since a document draws its text as either.
+ */
+export const holdsWords = (value: unknown, quote: string): boolean => {
+  if (Predicate.isObjectOrArray(value)) {
+    return Object.values(value).some((item) => holdsWords(item, quote));
+  }
+  if (!Predicate.isString(value)) return false;
+  const wanted = collapse(quote);
+  return collapse(value).includes(wanted) || fileWords(value).includes(wanted);
 };
 
 const quoteContext = (passages: Passages, lo: number, hi: number): QuoteContext => {

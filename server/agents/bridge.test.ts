@@ -119,7 +119,7 @@ describe("agents/bridge", () => {
 
           const streamScript = `
 import * as fs from "node:fs";
-const input = await new Response(Bun.stdin.stream()).text();
+const input = Buffer.from(await new Response(Bun.stdin.stream()).arrayBuffer()).toString("latin1");
 process.stdout.write("FIRST:" + input + ":" + process.env.BRIDGE_TEST_VAR + "\\n");
 process.stderr.write("ERR-ONE\\n");
 while (!fs.existsSync(${JSON.stringify(gatePath)})) {
@@ -138,7 +138,7 @@ process.exit(7);
                 args: ["--no-install", "-e", streamScript],
                 cwd: dir,
                 env: { BRIDGE_TEST_VAR: "hello-bridge" },
-                stdin: "piped-body",
+                stdin: Uint8Array.of(0xff, 0xfe, 0x61),
               },
               onStdout: (bytes) =>
                 Effect.gen(function* () {
@@ -161,9 +161,7 @@ process.exit(7);
 
           // Chunk 1 MUST arrive before we create gatePath!
           yield* Deferred.await(gotChunk1);
-          assert.isTrue(
-            stdoutChunks.join("").includes("FIRST:piped-body:hello-bridge"),
-          );
+          assert.isTrue(stdoutChunks.join("").includes("FIRST:ÿþa:hello-bridge"));
           assert.isFalse(stdoutChunks.join("").includes("SECOND"));
 
           // Wait briefly for at least one keepalive frame, then release gate.
@@ -172,10 +170,7 @@ process.exit(7);
 
           const exitCode = yield* Fiber.join(runFiber);
           assert.strictEqual(exitCode, 7);
-          assert.strictEqual(
-            stdoutChunks.join(""),
-            "FIRST:piped-body:hello-bridge\nSECOND\n",
-          );
+          assert.strictEqual(stdoutChunks.join(""), "FIRST:ÿþa:hello-bridge\nSECOND\n");
           assert.strictEqual(stderrChunks.join(""), "ERR-ONE\n");
           assert.isTrue(keepalives >= 1);
           assert.strictEqual(yield* server.activeCount, 0);
@@ -416,7 +411,7 @@ const runOne = (args: ReadonlyArray<string>) =>
             args: [...args],
             cwd: ${JSON.stringify(dir)},
             env: {},
-            stdin: "via-proxy",
+            stdin: new TextEncoder().encode("via-proxy"),
           },
           onStdout: (c) => Effect.sync(() => { out += new TextDecoder().decode(c); }),
           onStderr: (c) => Effect.sync(() => { err += new TextDecoder().decode(c); }),

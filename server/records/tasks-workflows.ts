@@ -15,7 +15,6 @@ import type {
   ServedWorkflowLine,
 } from "../../browser/types/contract";
 import type { LfElementRecord } from "../source/html";
-import { collapse } from "../source/passages";
 import type { SourceReading } from "../source/reading";
 import {
   type ComposedRegistry,
@@ -277,23 +276,6 @@ export const answerRef = (
   inputId: string,
   owner: string | null | undefined,
 ): string => `${inputId}:${sessionKey(owner ?? "").slice(0, 8)}:${quotePath(pageDir)}`;
-
-/** The `start` that takes `item` in hand in the posting session's `turn`. */
-export const buildStartEvent = (
-  item: string,
-  text: string,
-  identity:
-    | Readonly<{ readonly agent?: string; readonly session?: string }>
-    | undefined,
-  turn: string | null,
-): Readonly<Record<string, unknown>> => ({
-  kind: "start",
-  author: "agent",
-  ...(identity ?? {}),
-  ...(turn !== null ? { turn } : {}),
-  item,
-  text: collapse(text),
-});
 
 const makeTaskEnd = (event: EventRecord, detail: string | null): TaskEnd => ({
   detail,

@@ -18,16 +18,24 @@ import { formatQuoted } from "../platform/refusals";
 import { declaredDataBindings } from "../source/data";
 import {
   AUTHORED_ALLOCATIONS,
+  type AuthoringNode,
   GLOBAL_ATTRIBUTES_RE,
+  HEADINGS,
+  type HtmlElement,
+  type HtmlNode,
   type LfElementRecord,
+  SECTION_TAGS,
   type SourceDocument,
+  elementAttrs,
   elementPosition,
+  isHtmlElement,
+  isHtmlText,
   isPlainTextScriptAttrs,
   linksWithRel,
   shownIn,
 } from "../source/html";
 import { selectablePackages } from "../source/layer";
-import { JOINS_WORDS_TAGS, elementName } from "../source/passages";
+import { JOINS_WORDS_TAGS, elementName, parseInlineMarkdown } from "../source/passages";
 import { asks, groupTags, widgetGroups } from "../source/reading";
 import {
   type ComposedRegistry,
@@ -37,6 +45,7 @@ import {
   bodyIsData,
   composedElements,
   elementDeclaration,
+  holdsFor,
   isElementName,
   parseRegistryDeclarations,
   retirementSlots,
@@ -167,6 +176,194 @@ export const authoredAllocationErrors = (
   return errors;
 };
 
+/**
+ * Allocations that mean nothing where they stand, which the runtime leaves
+ * unpainted (`browser/runtime/readings/declared-marks.ts`).
+ */
+export const inertAllocationAdvice = (
+  document: SourceDocument,
+  registry: ComposedRegistry,
+): Array<CheckFinding> =>
+  document.authoring.authoredAllocations.flatMap((item) => {
+    const { tag, id, line, attr, value, attrs, inTemplate, content } = item;
+    const { space, bound } = registry.$marks;
+    if (inTemplate || (attr !== space.authored && attr !== bound.authored)) return [];
+    const flows =
+      attr === space.authored &&
+      holdsFor(attrs, elementDeclaration(registry, tag)?.flow);
+    if (content && !flows) return [];
+    const holds = flows ? "flow" : "content";
+    return [
+      makeCheckFinding("inert-allocation", elementAt(tag, id), {
+        line,
+        attr,
+        value,
+        holds,
+      }),
+    ];
+  });
+
+const LITERAL_TEXT_TAGS: ReadonlySet<string> = new Set([
+  "code",
+  "pre",
+  "kbd",
+  "samp",
+  "script",
+  "style",
+  "textarea",
+  "title",
+  "option",
+]);
+
+/**
+ * Elements whose own text Leaf's Markdown would format as a code span, bold or a
+ * link, and HTML shows as typed. `*` and `_` emphasis is left out, since paths
+ * and globs use those marks. This guesses from words, which root `AGENTS.md`
+ * ("Read what the page states") otherwise rules out: it only advises, and no
+ * fact Leaf holds rests on it.
+ */
+const literalMarkdown = (document: SourceDocument): Array<CheckFinding> => {
+  const formats = (text: string): boolean =>
+    /`|\*\*|\]\(/.test(text) &&
+    parseInlineMarkdown(text).some(
+      ({ type, markup }) =>
+        type === "code_inline" ||
+        type === "strong_open" ||
+        (type === "link_open" && markup !== "linkify" && markup !== "autolink"),
+    );
+  const elements: Array<{ readonly tag: string; readonly line: number }> = [];
+  const visit = (node: AuthoringNode): void => {
+    if (Predicate.isString(node) || LITERAL_TEXT_TAGS.has(node.tag)) return;
+    if (node.content.some((child) => Predicate.isString(child) && formats(child))) {
+      elements.push({ tag: node.tag, line: node.line });
+    }
+    node.content.forEach(visit);
+  };
+  document.authoring.content.forEach(visit);
+  return elements.length > 0
+    ? [makeCheckFinding("literal-markdown", "", { elements })]
+    : [];
+};
+
+const WHOLE_BLOCK_TAGS: ReadonlySet<string> = new Set([
+  "aside",
+  "pre",
+  "table",
+  "figure",
+  "img",
+  "svg",
+  "video",
+  "canvas",
+]);
+// Naming one of these names most of the page.
+const SECTIONING_TAGS: ReadonlySet<string> = new Set([...SECTION_TAGS, "main", "body"]);
+const NAMING_TAGS: ReadonlySet<string> = new Set([...HEADINGS, "hgroup", "figcaption"]);
+const UNDRAWN_TAGS: ReadonlySet<string> = new Set([
+  "script",
+  "source",
+  "style",
+  "template",
+]);
+
+const holdsOnly = (parent: HtmlElement, child: HtmlNode | null): boolean =>
+  parent.childNodes.every(
+    (node) =>
+      node === child ||
+      (isHtmlElement(node)
+        ? NAMING_TAGS.has(node.tagName) ||
+          UNDRAWN_TAGS.has(node.tagName) ||
+          (node.tagName === "header" && holdsOnly(node, null))
+        : !isHtmlText(node) || node.value.trim().length === 0),
+  );
+
+/**
+ * Sections and whole blocks a reader has no single target for. An enclosing id
+ * serves unless it names an entire section or several blocks share it, and any
+ * id does where it encloses nothing else but a heading or caption. Only the
+ * innermost blocks count, and a drawing marked as decoration doesn't.
+ */
+export const unpointableBlocks = (document: SourceDocument): Array<CheckFinding> => {
+  interface Bare {
+    readonly tag: string;
+    readonly line: number;
+    readonly under: HtmlElement | undefined;
+    holds: boolean;
+  }
+  const idOf = (element: HtmlElement) => elementAttrs(element)["id"];
+  const bare = new Map<HtmlElement, Bare>();
+  const note = (element: HtmlElement, ancestors: ReadonlyArray<HtmlElement>): void => {
+    const tag = element.tagName;
+    const attrs = elementAttrs(element);
+    const whole = WHOLE_BLOCK_TAGS.has(tag);
+    const section = SECTION_TAGS.has(tag);
+    const named = Boolean(attrs["id"]);
+    if (!named && !whole && !section) return;
+    if (whole && !named && (attrs["aria-hidden"] === "true" || attrs["alt"] === "")) {
+      return;
+    }
+    // A heading that opens a section carries its link, which then needs an id.
+    const opens = element.childNodes.find(isHtmlElement);
+    let lone = !(
+      section &&
+      opens !== undefined &&
+      (HEADINGS.has(opens.tagName) || opens.tagName === "hgroup") &&
+      !idOf(opens)
+    );
+    let inside = element;
+    let under: HtmlElement | undefined;
+    for (const ancestor of ancestors) {
+      lone &&= holdsOnly(ancestor, inside);
+      inside = ancestor;
+      if (idOf(ancestor)) {
+        under = ancestor;
+        break;
+      }
+      const holder = bare.get(ancestor);
+      if ((whole || named) && holder !== undefined) holder.holds = true;
+    }
+    if (named || (under !== undefined && lone)) return;
+    bare.set(element, {
+      tag,
+      line: elementPosition(element).line,
+      under,
+      holds: false,
+    });
+  };
+  const visit = (node: HtmlNode, ancestors: ReadonlyArray<HtmlElement>): void => {
+    if (!isHtmlElement(node)) return;
+    note(node, ancestors);
+    if (node.tagName === "svg") return;
+    for (const child of node.childNodes) visit(child, [node, ...ancestors]);
+  };
+  for (const node of document.tree.childNodes) visit(node, []);
+
+  const blocks = [...bare.values()].filter((block) => !block.holds);
+  const aims = Map.groupBy(
+    blocks.filter(({ tag }) => WHOLE_BLOCK_TAGS.has(tag)),
+    ({ under }) => under,
+  );
+  const found = Map.groupBy(blocks, ({ tag, under }) => {
+    if (SECTION_TAGS.has(tag)) return "unpointable-section";
+    if (under === undefined) return "unpointable";
+    return SECTIONING_TAGS.has(under.tagName) || aims.get(under)!.length > 1
+      ? "unpointable-wide"
+      : null;
+  });
+  return [...found].flatMap(([code, elements]) =>
+    code === null
+      ? []
+      : [
+          makeCheckFinding(code, "", {
+            elements: elements.map(({ tag, line, under }) => ({
+              tag,
+              line,
+              ...(code === "unpointable-wide" ? { enclosing: idOf(under!)! } : {}),
+            })),
+          }),
+        ],
+  );
+};
+
 export const fragmentStyleErrors = (document: SourceDocument): Array<CheckFinding> => {
   const errors: Array<CheckFinding> = [];
   if (document.styleBlocks.some((sheet) => sheet.css.trim().length > 0)) {
@@ -183,7 +380,7 @@ export const fragmentStyleErrors = (document: SourceDocument): Array<CheckFindin
 // Message-HTML AST checks (`split_preformatted`, `message_script_bodies`)
 // ============================================================================
 
-const walkParse5Elements = (
+export const walkParse5Elements = (
   root: parse5.DefaultTreeAdapterTypes.ParentNode,
   visit: (el: parse5.DefaultTreeAdapterTypes.Element) => void,
 ): void => {
@@ -731,6 +928,7 @@ export const markupFindings = (
     ...documentDeclarationErrors(document),
     ...idErrors(document),
     ...(registry !== null ? instanceErrors(document, registry) : []),
+    ...literalMarkdown(document),
     ...own(),
   ];
 };

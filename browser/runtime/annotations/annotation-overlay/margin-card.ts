@@ -244,7 +244,11 @@ import {
   standsTall,
 } from "./comment-placement.js";
 import { markRoom } from "../../readings/mark-room.js";
-import { passageBlock, passageGeometry } from "../../readings/resolved-target.js";
+import {
+  passageBlock,
+  passageGeometry,
+  targetRange,
+} from "../../readings/resolved-target.js";
 import { floatingPlacement, floatingUi, floatingGeometry } from "./floating.js";
 import { surfaceGrip } from "./surface-grip.js";
 import { Writing, WritingBeacon } from "./writing-beacon.js";
@@ -1412,6 +1416,15 @@ export function createMarginCard({
                       // Tab can finish a walk and enter its card in one task.
                       // The CSS anchor follows the passage at the next layout.
                       return scrollDrawn()?.then(() => session === active) ?? null;
+                    },
+                    subject: () => {
+                      const shown = shownNow();
+                      if (!shown) return null;
+                      const { entry, item } = shown;
+                      const words =
+                        !entryPoint(entry) &&
+                        placedAt((atom) => registry.get(atom), item.thread.id);
+                      return (words && targetRange(words)) || entryPlace(entry);
                     },
                     bringBack: () => {
                       const shown = readAtom(shownCardAtom);

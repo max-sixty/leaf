@@ -20,9 +20,13 @@
  *   place while it stays there. So a field they type in or an option they are about to press
  *   stays put, and the words above it move. What follows stands in once the control is
  *   gone, hidden or left, and where the control can't mark a place: where it rides a
- *   stuck box (dom/geometry.js, `stuckBox`) or one Leaf anchors to words, as a margin card
+ *   stuck box (dom/geometry.js, `stuckBox`) or a margin row Leaf anchors to words
  *   (scroll-containers.js, `scrollersOf`), or holds the passage being read, as a section a
  *   fragment landed on does.
+ * - For a control on a surface floating over the page, as the comment box and a thread's
+ *   card are, what the surface is about (off-flow.js, `subjectOf`), by its top, where the
+ *   user sees it. It marks the place even where it is the passage being read, as a page's
+ *   first heading is, unless it starts above the edge. Words only selected mark none.
  * - What the edge cuts where no words stand: a drawing, by how far through its height the
  *   edge cuts it, or a box scrolling its words on its own, by its top, so it keeps its
  *   place as it grows to show every line it holds. A pane that ends between the edge and
@@ -52,6 +56,7 @@
 import { setScroll } from "../dom/arrivals.js";
 import {
   landingBand,
+  placeBox,
   placeHolder,
   seenAtRest,
   seenRect,
@@ -116,6 +121,7 @@ import {
   scrolledSinceFocus,
 } from "./user-place.js";
 import { scrollIntoView } from "./landing-scroll.js";
+import { subjectOf } from "./off-flow.js";
 import { scrollersOf } from "./scroll-containers.js";
 import { pointerAt } from "../base/pointer.js";
 
@@ -158,15 +164,18 @@ const rests = ({ x, y }                              ) =>
   pointerAt().x === x && pointerAt().y === y;
 const focusedPlace = (reading                                 ) => {
   const place = reading?.[FOCUSED_PLACE];
-  const node = place?.node.deref();
-  return place &&
-    node?.checkVisibility() &&
+  const on = place?.on.deref();
+  if (!place || !on) return null;
+  const mark = subjectOf(on) ?? on;
+  const node = placeHolder(mark);
+  const { pointer, top: was } = place;
+  return node?.checkVisibility() &&
     !stuckBox(node) &&
-    (place.pointer ? rests(place.pointer) : node === focused(readAtom)) &&
+    (pointer ? rests(pointer) : on === focused(readAtom)) &&
     under(node, place.body.deref()) &&
     containingReadingRegionFor(node)?.id === place.region &&
     place.intent()
-    ? { node, pointer: place.pointer, was: place.top, top: () => shownBox(node).top }
+    ? { node, on, mark, pointer, was, top: () => placeBox(mark).top }
     : null;
 };
 // The box that read a raw offset, as local to this DOM as a focused place: a reading
@@ -668,21 +677,27 @@ export function capturePlace(region                       = null)               
       (typesText(held) && !scrolledSinceFocus(box)) ||
       pointsAt(held));
   const at = onHeld ? held : recentPlaceInput() === "pointer" ? underPointer() : null;
-  const currentLocation = at && !stuckBox(at) ? at : null;
+  const about = at && subjectOf(at);
+  const mark = about ?? at;
+  const currentLocation = mark && placeHolder(mark);
   const body = region?.body ?? pageDocument();
   const currentLocationBody = readingRegionFor(currentLocation)?.body ?? body;
   const focusedRecord =
+    at &&
+    mark &&
     currentLocation &&
-    [...scrollersOf(currentLocation)].includes(box) &&
+    !stuckBox(currentLocation) &&
+    (!about || seenAtRest(about)) &&
+    [...scrollersOf(mark)].includes(box) &&
     under(currentLocation, body) &&
     !under(currentLocationBody, currentLocation)
       ? {
-          node: new WeakRef(currentLocation),
+          on: new WeakRef(at),
           body: new WeakRef(body),
           region: containingReadingRegionFor(currentLocation)?.id,
-          intent: retainUserIntent(onHeld ? { source: currentLocation } : {}),
+          intent: retainUserIntent(onHeld ? { source: at } : {}),
           pointer: onHeld ? null : pointerAt(),
-          top: shownBox(currentLocation).top - boxTop,
+          top: placeBox(mark).top - boxTop,
         }
       : null;
   if (region && followingItsEnd(box)) view.end = true;
@@ -750,7 +765,8 @@ export function capturePlace(region                       = null)               
       view[DRAWN_PLACE] = { node: new WeakRef(node), ...cut };
     }
   }
-  if (focusedRecord && !(named && under(named, currentLocation)))
+  const holdsNamed = named && under(named, currentLocation);
+  if (focusedRecord && (!holdsNamed || (about && focusedRecord.top >= 0)))
     view[FOCUSED_PLACE] = focusedRecord;
   return view;
 }
@@ -851,8 +867,10 @@ export function restorePlace(
     return (from + was < bottom ? from : top) + was;
   };
   const reveal = () => {
-    if (control && !control.pointer && focusInSight() !== control.node)
-      scrollIntoView(control.node, { block: "nearest", kept: true });
+    if (!control || control.pointer) return;
+    const { mark, on } = control;
+    if (mark === on ? focusInSight() !== on : !seenAtRest(mark))
+      scrollIntoView(mark, { block: "nearest", kept: true });
   };
   if (control) {
     if (!band) return;
@@ -879,5 +897,5 @@ export function restorePlace(
       );
     else if (mark || fits) setScroll(box, { top: fits ? view.y : 0 });
   }
-  placeKept(box, ...(control ? scrollersOf(control.node) : []));
+  placeKept(box, ...(control ? scrollersOf(control.mark) : []));
 }

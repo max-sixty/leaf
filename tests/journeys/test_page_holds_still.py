@@ -48,6 +48,7 @@ from render_harness import (
     panel_settled,
     resized,
     scroll_settled,
+    select_words,
     stamp_page,
     told,
     wait_for_revision,
@@ -635,6 +636,41 @@ def put_reading_page(page, built):
     expect(page.locator(ids_in(reply_box("jobs"), built))).not_to_be_in_viewport()
 
 
+def put_selected(node, at=None):
+    """Select `node`'s words where they stand `at` px down the window, or at the page's
+    top. Their comment box opens beside them unfocused."""
+
+    def put(page, built):
+        if at:
+            scroll_to(page, node, at)
+        select_words(page, node)
+        page.mouse.move(*ASIDE)
+        expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+
+    return put
+
+
+def put_commenting(node, at=None):
+    """Select `node`'s words and write in the comment box they open."""
+
+    def put(page, built):
+        put_selected(node, at)(page, built)
+        page.keyboard.press("c")
+        page.keyboard.type("Not that late")
+
+    return put
+
+
+def put_reacting(page, built):
+    """Select a paragraph's words and open the reactions to them."""
+    put_selected("#p-20", 450)(page, built)
+    page.keyboard.press("e")
+    expect(page.locator(REACTIONS)).to_be_visible()
+
+
+REACTIONS = ".lf-response-options"
+
+
 PIN = '[data-lf-margin-for="p-31"] .lf-margin-marker'
 
 
@@ -1213,7 +1249,15 @@ def floating_places():
     panel, in one whose next message is news (`told`). The panel's view makes room
     for an answer at once (records/thread/answers.js), so it reads both threads; in the
     card the two threads place the reply box, Send and Resolve alike. Firefox reads the
-    reply box an answer grows each box around."""
+    reply box an answer grows each box around. The words a reply in the card is about
+    stand still as the card does."""
+    yield Place(
+        "card-words",
+        "floating",
+        put_card("asked", words=True),
+        Found("#p-22"),
+        {"page above": None, "on screen above": None, "removal above": None},
+    )
     for box, threads, put, reply, resolve, send in (
         ("card", ("asked",), put_card, CARD_REPLY, CARD_RESOLVE, CARD_SEND),
         ("panel", ("told", "asked"), put_panel, PANEL_REPLY, PANEL_RESOLVE, PANEL_SEND),
@@ -1571,6 +1615,41 @@ PLACES = [
         Found(".lf-diff-line", "row 10"),
         {"lines above": 5},
     ),
+    Place(
+        "commenting",
+        "thread",
+        put_commenting("#p-20", 450),
+        Found("#p-20"),
+        {"page above": None, "on screen above": None, "removal above": None},
+    ),
+    Place(
+        "commenting-low",
+        "thread",
+        put_commenting("#p-8"),
+        Found("#p-8"),
+        {"first above": "title"},
+    ),
+    Place(
+        "commenting-title",
+        "thread",
+        put_commenting("#title"),
+        Found("#title"),
+        {"first above": "title"},
+    ),
+    Place(
+        "reacting",
+        "thread",
+        put_reacting,
+        Found(REACTIONS),
+        {"on screen above": None},
+    ),
+    Place(
+        "selected",
+        "thread",
+        put_selected("#p-4"),
+        Found("#p-4"),
+        {"on screen above": None},
+    ),
     *floating_places(),
 ]
 
@@ -1860,6 +1939,15 @@ def revision_above_window(page, built, target, place):
     revised(page, built, place, html, "#added-3")
 
 
+def revision_before_first(page, built, target, place):
+    """A revision adds four paragraphs before the page's first block, the page at its
+    top."""
+    assert page.evaluate("() => document.scrollingElement.scrollTop") == 0
+    added = "".join(ADDED.format(n=n) for n in range(4))
+    html = built.source.replace(f'<h1 id="{target}">', added + f'<h1 id="{target}">')
+    revised(page, built, place, html, "#added-3")
+
+
 def revision_on_screen(page, built, target, place):
     """A revision adds a paragraph before the last of the page's own standing on screen
     above the place."""
@@ -2096,6 +2184,7 @@ CHANGES = [
     Change("edit-paragraph", "paragraph above", edit),
     Change("edit-shrinks", "shrink above", shrink),
     Change("revision-above", "page above", revision_above_window, firefox=True),
+    Change("revision-first", "first above", revision_before_first, firefox=True),
     Change("revision-on-screen", "on screen above", revision_on_screen, firefox=True),
     Change("revision-removes", "removal above", revision_removes, firefox=True),
     Change("revision-draws-late", "drawn late above", longer_patch, firefox=True),
@@ -2260,7 +2349,13 @@ RESOLVE_OVER_WORDS = (
     "and carries Resolve 284-284.5px up from under the pointer resting on it"
     + SECONDARY
 )
+SELECTED = (
+    "words only selected move 67.4px down under the paragraph the revision adds, so a "
+    "page at its top keeps its title in view (reading-place.js)"
+)
 MOVES_BY_CHOICE = {
+    "selected-revision-on-screen-chromium": SELECTED,
+    "selected-revision-on-screen-firefox": SELECTED,
     "card-caret-asked-reply-above-chromium": EMPTY_REPLY,
     "card-thread-asked-reply-above-chromium": EMPTY_REPLY,
     "panel-resolve-asked-reply-below-chromium": RESOLVE_IN_PANEL,

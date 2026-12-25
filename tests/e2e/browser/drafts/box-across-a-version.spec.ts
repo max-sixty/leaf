@@ -3,7 +3,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { compose, openPage, rendered } from "../../harness/waits.ts";
 
-// The page goes to the paragraph with the box, so what else the window shows moves.
+// The page scrolls with the paragraph, so what else the window shows moves.
 test.use({ watchShifts: false });
 
 const WORDS = "What the light does";

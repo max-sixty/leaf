@@ -28,9 +28,11 @@
      only the window's foot, so it covers no box the user had scrolled out of the window,
      and such a box stays where the user left it. A phone turned while its user types
      wraps the whole page again, which can leave the box screens away whichever way the
-     window's height went, so a turn brings it back from wherever it stands;
-   - a version that carries what a text box the user is typing in stands by out of the
-     window, where the window showed that box before it (features/version-continuity.js).
+     window's height went, so a turn brings it back from wherever it stands.
+
+   A version that lands scrolls the page so that what the surface is about (`subject`)
+   stays where the user sees it while they are on the surface (reading-place.js,
+   `capturePlace`), so the surface stays too and needs no bringing back.
 
    A surface that lays out more than it paints names the box the user sees of it
    (`box`), as the comment box lays out the frame of the card it grows into in
@@ -106,11 +108,17 @@ function follow(
     if (about && !alreadyShown(about))
       return landTarget(about, { block: "nearest", sideways: false });
     if (caret && cutFrom(caret(), surface) === 0) return;
-    // By itself rather than within the popover, whose own box can have no height.
+    // By itself where a popover holds it, whose own box can have no height, or where it
+    // is drawn beyond the surface's box, as the comment box's options are.
     const opened = nativeLayerHolding(node);
+    const box = node.getBoundingClientRect();
+    const bounds = surface.getBoundingClientRect();
+    const beyond = box.bottom <= bounds.top || box.top >= bounds.bottom;
     const within =
-      opened && opened !== surface && under(opened, surface) ? node : surface;
-    const cut = cutFrom(node.getBoundingClientRect(), within);
+      beyond || (opened && opened !== surface && under(opened, surface))
+        ? node
+        : surface;
+    const cut = cutFrom(box, within);
     if (cut === 0) return;
     const [carrier] = carriersOf(surface);
     if (caret && carrier && cut !== null) moveScrollerBy(carrier, cut);
@@ -164,12 +172,15 @@ onCurrentLocation((node, cause, left) => {
   }
 });
 
+const floatingOver = (node         ) =>
+  [...surfaces.values()].find(
+    ({ surface, floats }) => floats() && under(node, surface),
+  );
 // The box the user sees of the surface floating over the page that holds `node`, or
 // null where none does.
-export const floatingBox = (node         ) =>
-  [...surfaces.values()]
-    .find(({ surface, floats }) => floats() && under(node, surface))
-    ?.box() ?? null;
+export const floatingBox = (node         ) => floatingOver(node)?.box() ?? null;
+// What in the page that surface is about, or null where it is about nothing drawn there.
+export const subjectOf = (node         ) => floatingOver(node)?.subject() ?? null;
 
 // Whether `node` stands in a surface floating over the page.
 export const offFlow = (node         ) => floatingBox(node) !== null;

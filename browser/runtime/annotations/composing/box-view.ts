@@ -631,7 +631,8 @@ export const AnchoredCommentBox = Html.component({
       // In flow, as an outlet and the floating panel's row stand it, or floating.
       .attr("data-lf-presentation", floating ? undefined : "inline")
       .attr("data-lf-paint-plane", plane ?? undefined)
-      .attr("data-lf-rest", rest ? "" : undefined);
+      .attr("data-lf-rest", rest ? "" : undefined)
+      .attr("data-lf-options", offer.open ? "" : undefined);
     return (floating ? shell.onMount(FloatingPlace({ subject })) : shell).children(
       open
         ? h.div
@@ -694,7 +695,10 @@ export const AnchoredCommentBox = Html.component({
           align: "end",
           sideOffset: 4,
           collisionPadding: 8,
-          positionMethod: "fixed",
+          // Drawn in the floating box, the box's own CSS anchor carries them. From the top
+          // layer they would be placed by script at each scroll, which reads the box where
+          // it stood before the scroll, and stay off it by a version's whole scroll.
+          ...(floating ? { topLayer: false } : { positionMethod: "fixed" }),
         },
         onEmit: {
           RequestedOpen: () => undefined,

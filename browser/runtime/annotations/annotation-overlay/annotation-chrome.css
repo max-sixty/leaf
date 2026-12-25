@@ -149,7 +149,6 @@
     position: fixed;
     width: max-content;
     align-items: flex-end;
-    gap: 4px;
     white-space: nowrap;
     max-width: var(--lf-float-w, calc(100vw - 16px));
   }
@@ -159,6 +158,15 @@
      that target's paint does (chrome.css). */
   .lf-anchored-comment-box:not([data-lf-paint-plane="chrome"]) {
     z-index: calc(var(--lf-z-margin-preview) - 1);
+  }
+  /* Its options can reach past the room it stands in, over the floating panel. */
+  .lf-anchored-comment-box[data-lf-options]:not([data-lf-paint-plane="chrome"]) {
+    z-index: calc(var(--lf-z-panel) + 1);
+  }
+  /* Over a picture's own presses (controls.css, `.lf-mark-action`). */
+  .lf-anchored-comment-box .lf-response-options {
+    position: relative;
+    z-index: 2;
   }
   /* A floating surface anchored in the page's plane (floating.js) shows wherever its
      placement puts it, its anchor scrolled away or not. */

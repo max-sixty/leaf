@@ -10,11 +10,10 @@
 # this launcher's.
 #
 # bun (>= 1.4.5) is the one program Leaf can't start without. On native macOS and
-# Linux with a single `bun` on PATH / ~/.bun/bin, we exec it directly and let
-# `server/main.ts` enforce >= 1.4.5 before importing Effect (saving a subprocess
-# spawn on every hook and CLI call). Under WSL, or when multiple `bun` binaries
-# exist, we probe candidates with `--print Bun.version` to pass over Windows or
-# older copies.
+# Linux we exec the first `bun` on PATH / ~/.bun/bin directly with zero probe
+# subprocess, and let `server/main.ts` enforce >= 1.4.5 (and delegate to a newer
+# `bun` later on PATH / ~/.bun/bin if needed) before importing Effect. Under WSL
+# we probe candidates upfront with `--print Bun.version` to skip Windows copies.
 #
 # Follow symlinks on `$0` (such as `/usr/local/bin/leaf -> $LEAF_INSTALL/bin/leaf`
 # in leaf.page's container) so `$root` resolves to the plugin tree rather than the
@@ -44,39 +43,8 @@ fi
 bun=""
 bun_ver=""
 bun_ok=0
+rest="${PATH:+${PATH}:}$HOME/.bun/bin"
 if [ -n "${WSL_DISTRO_NAME:-}${WSL_INTEROP:-}" ]; then
-    need_probe=1
-else
-    need_probe=0
-    first_bun=""
-    rest="${PATH:+${PATH}:}$HOME/.bun/bin"
-    while [ -n "$rest" ]; do
-        case "$rest" in
-        *:*)
-            dir=${rest%%:*}
-            rest=${rest#*:}
-            ;;
-        *)
-            dir=$rest
-            rest=""
-            ;;
-        esac
-        cand="${dir:-.}/bun"
-        [ -f "$cand" ] && [ -x "$cand" ] || continue
-        if [ -z "$first_bun" ]; then
-            first_bun=$cand
-        elif [ "$cand" != "$first_bun" ]; then
-            need_probe=1
-            break
-        fi
-    done
-    if [ "$need_probe" -eq 0 ] && [ -n "$first_bun" ]; then
-        bun=$first_bun
-        bun_ok=1
-    fi
-fi
-if [ "$need_probe" -eq 1 ]; then
-    rest="${PATH:+${PATH}:}$HOME/.bun/bin"
     while [ -n "$rest" ]; do
         case "$rest" in
         *:*)
@@ -102,6 +70,25 @@ if [ "$need_probe" -eq 1 ]; then
         if [ -z "$bun" ]; then
             bun=$cand
             bun_ver=$ver
+        fi
+    done
+else
+    while [ -n "$rest" ]; do
+        case "$rest" in
+        *:*)
+            dir=${rest%%:*}
+            rest=${rest#*:}
+            ;;
+        *)
+            dir=$rest
+            rest=""
+            ;;
+        esac
+        cand="${dir:-.}/bun"
+        if [ -f "$cand" ] && [ -x "$cand" ]; then
+            bun=$cand
+            bun_ok=1
+            break
         fi
     done
 fi
@@ -133,12 +120,9 @@ esac
 run_bun() {
     exec "$bun" --no-install --no-env-file --config=/dev/null --tsconfig-override="$root/server/vendor/tsconfig.json" "$root/server/main.ts" "$@"
 }
-case "${1:-} ${2:-}" in
-"mcp "* | "--root "* | "page events" | "page inspect" | "page _lint-packages" | "page observations" | "page reference" | "package list")
+case "${1:-}" in
+mcp | --root)
     run_bun "$@"
-    ;;
-"package check")
-    case " $* " in *" --render "*) ;; *) run_bun "$@" ;; esac
     ;;
 esac
 if [ -n "${SANDBOX_RUNTIME:-}" ]; then

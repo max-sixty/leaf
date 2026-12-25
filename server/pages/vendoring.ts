@@ -11,6 +11,7 @@ import { Effect, Equal, FileSystem, Path, type PlatformError } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { Claims, claimantMatches } from "../agents/claims";
 import { Harnesses } from "../agents/harnesses/index";
+import { actingOn } from "../platform/command-result";
 import {
   FileLock,
   type FileLockError,
@@ -437,6 +438,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   }
 
   const canonicalDir = yield* canonicalPath(pageDir);
+  yield* actingOn(canonicalDir);
 
   if (!(yield* initialized(canonicalDir))) {
     if (dryRun) {

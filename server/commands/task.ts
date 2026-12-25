@@ -212,8 +212,13 @@ const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
   const identity = yield* harnesses.messageIdentity;
   const turn = yield* sessions.actingTurn(identity?.session);
 
-  return yield* withActivatedPage(pageDir, ({ tx }) =>
+  return yield* withActivatedPage(pageDir, ({ tx, activation }) =>
     Effect.gen(function* () {
+      if (status === "done" && activation.error !== null) {
+        return yield* refusedFromFindings([
+          agentFindings.invalidSource("mark this done", activation.error),
+        ]);
+      }
       if (status === "running") {
         const startEv = buildStartEvent(item, options!.text!, identity, turn);
         if (options?.gates && options.gates.length > 0) {
@@ -346,7 +351,7 @@ const taskStatusCommand = resultCommand(
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Update task ID's status (running, waiting, later, on_hold, done, failed, dropped).",
+    "Update task ID's status (running, waiting, later, on_hold, done, failed, dropped). done is refused while index.html is invalid.",
   ),
   Command.withShortDescription("Update a task's status."),
 );

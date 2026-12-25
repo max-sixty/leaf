@@ -8,7 +8,11 @@ import { Hooks } from "../agents/hooks";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { Sessions } from "../agents/sessions";
 import { LiveLayer } from "../live-layer";
-import { printsItself, usageExitCode } from "../platform/cli-presenter";
+import {
+  multiValueFlags,
+  printsItself,
+  usageExitCode,
+} from "../platform/cli-presenter";
 import { withAnswering } from "../platform/detached";
 import { ExitStatusError, RefusedError } from "../platform/refusals";
 import { readStdin } from "../platform/util";
@@ -174,6 +178,7 @@ const codexRunCommand = Command.make(
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   printsItself,
+  multiValueFlags({ "--starter": 2 }),
   Command.withDescription("Run the detached Codex delivery adapter."),
 );
 

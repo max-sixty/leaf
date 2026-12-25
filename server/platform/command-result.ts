@@ -65,6 +65,84 @@ export const CommandPath = Context.Reference<string>(
   { defaultValue: () => "" },
 );
 
+export interface CommandObservationState {
+  readonly pages: ReadonlySet<string>;
+  readonly stdoutBytes: number;
+  readonly findingCodes: ReadonlyArray<string>;
+}
+
+/** Per-invocation collector of acted-on pages, stdout bytes, and finding codes. */
+export const CommandObserver = Context.Reference<
+  Option.Option<Ref.Ref<CommandObservationState>>
+>("leaf/server/platform/CommandObserver", {
+  defaultValue: () => Option.none(),
+});
+
+/** Early flush hook for long-lived commands like `leaf wait`. */
+export const CommandFlush = Context.Reference<
+  Option.Option<(commandOverride?: string) => Effect.Effect<void>>
+>("leaf/server/platform/CommandFlush", {
+  defaultValue: () => Option.none(),
+});
+
+/**
+ * Note that the running CLI command acted on `pageDir` (`observation_log.acting_on`).
+ * No-op outside `runLeafCommand` (e.g. inside `PageServer` requests).
+ */
+export const actingOn = (pageDir: string): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const observer = yield* CommandObserver;
+    if (Option.isSome(observer)) {
+      yield* Ref.update(observer.value, (prev) => {
+        if (prev.pages.has(pageDir)) return prev;
+        const pages = new Set(prev.pages);
+        pages.add(pageDir);
+        return { ...prev, pages };
+      });
+    }
+  });
+
+/** Record finding codes emitted by a command result or refusal (deduplicated). */
+export const recordCommandFindingCodes = (
+  findings: ReadonlyArray<unknown>,
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const observer = yield* CommandObserver;
+    if (Option.isNone(observer)) return;
+    const codes: Array<string> = [];
+    for (const item of findings) {
+      if (typeof item === "object" && item !== null && "code" in item) {
+        const code = (item as { readonly code?: unknown }).code;
+        if (typeof code === "string" && code.length > 0) {
+          codes.push(code);
+        }
+      }
+    }
+    if (codes.length === 0) return;
+    yield* Ref.update(observer.value, (prev) => {
+      const seen = new Set(prev.findingCodes);
+      const next = [...prev.findingCodes];
+      for (const code of codes) {
+        if (!seen.has(code)) {
+          seen.add(code);
+          next.push(code);
+        }
+      }
+      return { ...prev, findingCodes: next };
+    });
+  });
+
+/** Flush the current command's `leaf_command` observation early (e.g. before `wait` blocks). */
+export const flushCommandObservation = (
+  commandOverride?: string,
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const flush = yield* CommandFlush;
+    if (Option.isSome(flush)) {
+      yield* flush.value(commandOverride);
+    }
+  });
+
 type AdviceDeliverer = (
   command: string,
   record: Readonly<Record<string, unknown>>,
@@ -173,6 +251,9 @@ export const resultCommand = <
               ],
             }
           : value;
+      if (Array.isArray(emitted["findings"])) {
+        yield* recordCommandFindingCodes(emitted["findings"]);
+      }
       const write = yield* ResultWriter;
       yield* write(emitted);
       if (exitCode !== 0) {

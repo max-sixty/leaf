@@ -997,4 +997,81 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         }
       }).pipe(Effect.provide(BunServices.layer)),
   );
+
+  it.live(
+    "leaf page export requires -o/--out flag (both short and long forms) and refuses positional out path",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-export-cli-" });
+        const stateHome = pathService.join(dir, "state");
+        const pageDir = pathService.join(dir, "page");
+        yield* fs.makeDirectory(pageDir, { recursive: true });
+        yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "layer.json"),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL}`,
+            packages: ["default"],
+          }) + "\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          '<!doctype html><html><head><title>Export CLI</title></head><body><main><p id="p1">Hello export</p></main></body></html>',
+        );
+
+        const env = { XDG_STATE_HOME: stateHome };
+        const outLong = pathService.join(dir, "long.html");
+        const outShort = pathService.join(dir, "short.html");
+
+        const longRes = yield* runMainCli(
+          ["page", "export", pageDir, "--draft", "--runtime", "--out", outLong],
+          { env },
+        );
+        assert.strictEqual(longRes.exitCode, 0, longRes.stderr || longRes.stdout);
+        assert.strictEqual(JSON.parse(longRes.stdout).file, outLong);
+        assert.isTrue(yield* fs.exists(outLong));
+
+        // `--runtime` outer fallback leaves body visible with JS off (no
+        // `<template id="lf-source">`) and omits outer prepaint / chrome sheets / `data-eui`.
+        const exportedHtml = yield* fs.readFileString(outLong);
+        assert.include(exportedHtml, '<main><p id="p1">Hello export</p></main>');
+        assert.notInclude(exportedHtml, '<template id="lf-source">');
+        assert.notInclude(exportedHtml, "data-lf-sheets");
+        assert.notInclude(exportedHtml, "data-eui=");
+        assert.notInclude(exportedHtml, "data-lf-annotation-theme");
+        assert.include(exportedHtml, '<noscript><p role="note">');
+        assert.include(exportedHtml, '<script type="application/gzip" data-lf-export>');
+
+        const shortRes = yield* runMainCli(
+          ["page", "export", pageDir, "--draft", "--runtime", "-o", outShort],
+          { env },
+        );
+        assert.strictEqual(shortRes.exitCode, 0, shortRes.stderr || shortRes.stdout);
+        assert.strictEqual(JSON.parse(shortRes.stdout).file, outShort);
+        assert.isTrue(yield* fs.exists(outShort));
+
+        const positionalRes = yield* runMainCli(
+          ["page", "export", pageDir, outShort, "--draft", "--runtime"],
+          { env },
+        );
+        assert.strictEqual(positionalRes.exitCode, 2);
+
+        // `leaf server run` and `leaf wait` emit refusal JSON on stdout (not stderr).
+        const badServerRun = yield* runMainCli(
+          ["server", "run", pathService.join(dir, "nowhere")],
+          { env },
+        );
+        assert.strictEqual(badServerRun.exitCode, 1);
+        assert.include(JSON.parse(badServerRun.stdout).error, "no page at");
+
+        const badWait = yield* runMainCli(["wait", pathService.join(dir, "nowhere")], {
+          env,
+        });
+        assert.strictEqual(badWait.exitCode, 1);
+        assert.include(JSON.parse(badWait.stdout).error, "no page at");
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    30_000,
+  );
 });

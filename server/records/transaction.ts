@@ -15,7 +15,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import { jsonlLine } from "../platform/command-result";
+import { actingOn, jsonlLine } from "../platform/command-result";
 import { FileLock, type FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { appendFdAtomic } from "../platform/fs-ops";
 import { type RefusedError, localNowIso } from "../platform/refusals";
@@ -117,6 +117,7 @@ export const withPageTransaction = <A, E, R>(
 > =>
   Effect.gen(function* () {
     const resolvedPageDir = yield* canonicalPath(pageDir);
+    yield* actingOn(resolvedPageDir);
     const pathService = yield* Path.Path;
     const eventsPath = pathService.join(resolvedPageDir, EVENTS_FILE);
 

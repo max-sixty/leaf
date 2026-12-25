@@ -110,7 +110,7 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
   );
 }
 
-export interface HandoverRunOutcome {
+interface HandoverRunOutcome {
   readonly outcome:
     | "read"
     | "source-refused"

@@ -47,11 +47,9 @@ export const EventRecord = Schema.StructWithRest(
   [Schema.Record(Schema.String, Schema.Unknown)],
 );
 
-type WithExtras<T> = T extends unknown ? T & Readonly<Record<string, unknown>> : never;
+export type EventRecord = ContractEvent;
 
-export type EventRecord = WithExtras<ContractEvent>;
-
-export type FoldedMessage = WithExtras<ContractEvent> & {
+export type FoldedMessage = ContractEvent & {
   readonly edited?: ServedMessageEdited;
   readonly withdrawn?: ServedMessageWithdrawn;
 };
@@ -164,7 +162,7 @@ const splitLinesOnLf = (data: Uint8Array): Array<Uint8Array> => {
   return lines;
 };
 
-export const countNewlines = (data: Uint8Array, end = data.byteLength): number => {
+const countNewlines = (data: Uint8Array, end = data.byteLength): number => {
   let count = 0;
   for (let i = 0; i < end; i++) {
     if (data[i] === 0x0a) count++;

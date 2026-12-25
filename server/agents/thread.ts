@@ -11,7 +11,7 @@ import {
   type PlatformError,
   Schema,
 } from "effect";
-import { noteFindings } from "../platform/command-result";
+import { actingOn, noteFindings } from "../platform/command-result";
 import {
   FileLock,
   type FileLockError,
@@ -953,6 +953,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               reason: `unknown answer reference ${JSON.stringify(reference)}${REFS_HINT}`,
             });
           }
+          yield* actingOn(canonical);
 
           let attempt = options?.attempt;
           if (!options?.ephemeral && attempt === undefined) {

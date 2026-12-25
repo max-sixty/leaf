@@ -862,16 +862,15 @@ def sending(page, what, *, until=round_trip):
 
 
 def back_gesture(page):
-    """Make the close request Android's back gesture makes. An Escape keydown nothing
-    cancels is the same request, so the page's listeners are kept from hearing it. The
-    page makes its watcher in the repaint frame after what it closes opens, which a
-    finger can't beat but a driver can, so the gesture waits out two frames first."""
+    """Make the close request Android's back gesture makes, on a page opened with
+    `in_page/browser_back.js`. An Escape keydown nothing cancels is the same request, and
+    that script keeps the page's listeners from hearing it. The page makes its watcher in
+    the repaint frame after what it closes opens, which a finger can't beat but a driver
+    can, so the gesture waits out two frames first."""
     page.evaluate(
         """() => new Promise((resolve) => requestAnimationFrame(() =>
           requestAnimationFrame(() => {
-            addEventListener('keydown', (event) => {
-              if (event.key === 'Escape') event.stopImmediatePropagation();
-            }, {capture: true, once: true});
+            window.lfBrowserBack.gesture = true;
             resolve();
           })))"""
     )
@@ -1402,24 +1401,6 @@ def held_stale(context):
     stale = primed(context, cut.hold)
     stale.restore = cut.restore
     return stale
-
-
-FIRST_PAINT = """() => performance
-  .getEntriesByType('paint')
-  .some(entry => entry.name === 'first-contentful-paint')"""
-
-
-def displayed(page):
-    """Wait for first contentful paint before measuring pre-runtime geometry.
-
-    Visibility checks can force layout before a render-blocking stylesheet arrives;
-    first contentful paint excludes that unstyled reading."""
-    try:
-        page.wait_for_function(FIRST_PAINT)
-    except PlaywrightTimeout as error:
-        raise AssertionError(
-            f"{page.url} never reported a first contentful paint"
-        ) from error
 
 
 def stored_drafts(page) -> dict:

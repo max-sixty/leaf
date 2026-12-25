@@ -366,11 +366,12 @@ const readScripts = Effect.fn("packages.readScripts")(function* (
 
 /** The host's `uv`: `$UV`, or else `uv` on `$PATH` or where uv's installer puts it. */
 export const resolveUvBinary = Effect.fn("packages.resolveUvBinary")(function* () {
-  const { path, uv } = yield* Config.all({
+  const { home, path, uv } = yield* Config.all({
+    home: Config.String("HOME").pipe(Config.withDefault(homeDir())),
     path: Config.String("PATH").pipe(Config.withDefault("")),
     uv: Config.String("UV").pipe(Config.withDefault("")),
   }).pipe(Effect.orDie);
-  const found = Bun.which(uv || "uv", { PATH: `${path}:${homeDir()}/.local/bin` });
+  const found = Bun.which(uv || "uv", { PATH: `${path}:${home}/.local/bin` });
   if (found === null) {
     return yield* new RefusedError({
       reason:

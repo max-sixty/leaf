@@ -28,8 +28,9 @@ export const pageExportCommand = resultCommand(
     page: Argument.String("page").pipe(
       Argument.withDescription("Page directory or PAGE/index.html."),
     ),
-    out: Argument.String("out").pipe(
-      Argument.withDescription("Output HTML file path."),
+    out: Flag.String("out").pipe(
+      Flag.withAlias("o"),
+      Flag.withDescription("the file to write, replacing any there"),
     ),
     version: Flag.Int("version").pipe(
       Flag.withSchema(PositiveInt),

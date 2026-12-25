@@ -185,7 +185,7 @@ undo can't be withdrawn.
 `undo` names the event it withdraws, and both stay in the log. Every reading skips the
 withdrawn event, so the page shows what its remaining events and the revision's markup
 say. An action's undo therefore brings back the action before it at the same key
-("Admission").
+("Admission"), if a revision hasn't taken that one back ("Widget answers", rule 2).
 
 A withdrawn message disappears unless a later message still in force replies to it, or a
 task stands on the thread it opened. Then it keeps its place with no words, and its

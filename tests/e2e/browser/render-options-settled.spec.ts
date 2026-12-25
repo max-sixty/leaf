@@ -1,4 +1,6 @@
 /** Settled-options disclosure and presentation tests. */
+import fs from "node:fs";
+import path from "node:path";
 import type { Locator } from "playwright/test";
 import { openPanelThread, undo, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
@@ -279,26 +281,53 @@ test("a settled question folds an answer in words with its options", async ({
   await expect(own).toHaveCount(0);
 });
 
-test("a settled question names the option chosen in words over the pick it replaced", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(QUESTION_SHAPES_PAGE);
-  await openPage(page, served.baseUrl);
-  await sending(page, "the pick", () => page.locator("#c-redis .lf-pick").click());
-  await expect(page.locator("#cards lf-option[selected]")).toHaveId("c-redis");
+for (const [picked, picks] of [
+  ["the pick it replaced", ["c-redis"]],
+  ["a pick made after another", ["c-files", "c-redis"]],
+] as const)
+  test(
+    `a settled question names the option chosen in words over ${picked}, and Undo leaves it`,
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      const asked = QUESTION_SHAPES_PAGE.replace(
+        '<lf-option id="c-pg"',
+        '<lf-option id="c-files" label="Files"><strong>Files</strong></lf-option>$&',
+      );
+      const served = await serve(asked);
+      await openPage(page, served.baseUrl);
+      const selected = page.locator("#cards lf-option[selected]");
+      for (const option of picks) {
+        await sending(page, "the pick", () =>
+          page.locator(`#${option} .lf-pick`).click(),
+        );
+        await expect(selected).toHaveId(option);
+      }
 
-  await served.publish(
-    2,
-    QUESTION_SHAPES_PAGE.replace('id="cards"', 'id="cards" settled')
-      .replace('id="c-redis"', 'id="c-redis" restated')
-      .replace('id="c-pg"', 'id="c-pg" selected'),
-    "Took Postgres, as you said in chat",
+      await served.publish(
+        2,
+        asked
+          .replace('id="cards"', 'id="cards" settled')
+          .replace('id="c-redis"', 'id="c-redis" restated')
+          .replace('id="c-pg"', 'id="c-pg" selected'),
+        "Took Postgres, as you said in chat",
+      );
+      await waitForRevision(page, 2);
+      const row = page.locator("#cards .lf-settled");
+      await expect(row).toHaveText("Settled: Postgres");
+      await expect(selected).toHaveId("c-pg");
+
+      // The pick made next reaches the log after anything the press sent.
+      await page.keyboard.press("ControlOrMeta+z");
+      await sending(page, "a later pick", () =>
+        page.locator("#r-drill .lf-pick").click(),
+      );
+      const log = fs.readFileSync(path.join(served.pageDir, "events.jsonl"), "utf8");
+      expect(log).toContain("r-drill");
+      expect(log).not.toContain('"undoes"');
+      await expect(row).toHaveText("Settled: Postgres");
+      await expect(selected).toHaveId("c-pg");
+    },
   );
-  await waitForRevision(page, 2);
-  await expect(page.locator("#cards .lf-settled")).toHaveText("Settled: Postgres");
-  await expect(page.locator("#cards lf-option[selected]")).toHaveId("c-pg");
-});
 
 test("a printed page says which option carries the pick", async ({ page, serve }) => {
   const served = await serve(SETTLED_PAGE);

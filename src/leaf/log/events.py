@@ -981,9 +981,8 @@ def restated_reading(action: dict, restated: set) -> dict | None:
     A decision recording a set of the widget's members (an `attribute` record, as an
     `lf-options` pick is) keeps every member the revision left alone, so a rewritten
     option leaves the rest of the pick, and restating the widget itself leaves the set
-    whole. A set that loses its last member, with no words of the user's own beside it,
-    records nothing any more (`says_nothing`): its value is None. One the user emptied
-    themselves is still their answer.
+    whole. One left with no member and no words of the user's own no longer applies,
+    while one the user emptied themselves still stands.
     The reading is the action without the rewritten members in its value, dependencies
     and `facts`, and without the answer it gave as a whole. Any other decision is of
     what the revision rewrote, as a draft's words or a suggestion's outcome are of the
@@ -991,14 +990,16 @@ def restated_reading(action: dict, restated: set) -> dict | None:
     meaning = action["meaning"]
     if ((meaning.get("state") or {}).get("record") or {}).get("kind") != "attribute":
         return None
-    value = action["detail"]["value"] or []
+    value = action["detail"]["value"]
     if not restated & set(value):
         return action
     kept = [member for member in value if member not in restated]
+    if not (kept or action["detail"].get("words")):
+        return None
     reading = {key: field for key, field in action.items() if key != "meaning"}
     reading["detail"] = {
         **action["detail"],
-        "value": kept if kept or action["detail"].get("words") else None,
+        "value": kept,
     }
     reading["meaning"] = {
         **{key: field for key, field in meaning.items() if key != "answer"},
@@ -1012,13 +1013,6 @@ def restated_reading(action: dict, restated: set) -> dict | None:
         },
     }
     return reading
-
-
-def says_nothing(action: dict) -> bool:
-    """Whether revisions have restated every member the action's set recorded
-    (`restated_reading`), so the markup decides what stands in its place."""
-    state = action["meaning"].get("state") or {}
-    return bool(state.get("record")) and action["detail"]["value"] is None
 
 
 def unsent(action: dict) -> bool:
@@ -1093,12 +1087,11 @@ class InForce:
     answering nothing included. A revision that restates an id reaches each action made
     on an earlier revision that rests on it, and each stands as the revision
     reads it (`restated_reading`): a set of members without the rewritten ones, or
-    nowhere. A set left saying nothing keeps its place in the order, where it still
-    stands over the decisions the user replaced, but wins nothing, so the markup
-    decides. The revision takes back only what it rewrote, so a coordinate never falls
-    back to a decision the user replaced: a revision taking back a pick of b that
-    replaced a pick of a leaves no pick, rather than a again. An undo of a decision
-    still in force brings back the one before it, as the revision reads that one.
+    nowhere. An action left standing nowhere takes with it the ones before it at its
+    coordinate, so a coordinate never falls back to a decision the user replaced: a
+    revision taking back a pick of b that replaced a pick of a leaves no pick, rather
+    than a again. An undo of a decision still in force brings back the one before it, as
+    the revision reads that one.
 
     The revision's floor reaches an action made on an earlier revision that arrives
     after it, as from a tab still showing that revision, the same way, though admission
@@ -1132,15 +1125,14 @@ class InForce:
 
     def winner(self, coordinate: tuple) -> dict | None:
         actions = self._at.get(coordinate)
-        last = actions[next(reversed(actions))] if actions else None
-        return None if last is None or says_nothing(last) else last
+        return actions[next(reversed(actions))] if actions else None
 
     def winners(self) -> dict:
-        """Coordinate → its winner, for every coordinate that has one."""
+        """Coordinate → its winner, for every coordinate an action stands at."""
         return {
-            coordinate: winner
-            for coordinate in self._at
-            if (winner := self.winner(coordinate)) is not None
+            coordinate: actions[next(reversed(actions))]
+            for coordinate, actions in self._at.items()
+            if actions
         }
 
     def unsent(self) -> list[dict]:
@@ -1232,13 +1224,17 @@ class InForce:
         changes = []
         for coordinate, reached in hit.items():
             before = self.winner(coordinate)
+            standing = self._at[coordinate]
             for action_id, ids in reached.items():
-                action = self._at[coordinate][action_id]
+                if action_id not in standing:
+                    continue
+                action = standing[action_id]
                 reading = self._reading(action, ids)
                 if reading is None:
-                    self._remove(action_id)
+                    while action_id in standing:
+                        self._remove(next(iter(standing)))
                 elif reading is not action:
-                    self._at[coordinate][action_id] = reading
+                    standing[action_id] = reading
                     for identity in ids.difference(
                         action_rests_on(reading, self.inside)
                     ):

@@ -113,21 +113,65 @@ def asks(state: dict, revision: int = 2) -> bool:
 def test_a_rewritten_option_leaves_a_single_choice_unpicked():
     """The user picked a, then b in its place, and a version rewrote b. Nothing is
     picked and the question asks again: the pick of a, which the user replaced, does
-    not come back. Undo then takes back the pick of b, the user's newest gesture,
-    which brings back the pick before it, and the question still asks: that pick was
-    made on the question the version rewrote."""
+    not come back, even where an undo of b crosses that version."""
     documents = {1: group(), 2: group(restated=("b",))}
     events = [picked("a", answered=True), picked("b", answered=True), rewrote("b")]
     state = model.reading(documents, events)
     assert standing(state, CHOOSE) is None
     assert asks(state)
-    head = state["views"]["2"]["undo"][0]
-    assert (head["event"]["id"], head.get("newest")) == ("e2", True)
     undone = model.reading(
         documents, [*events, {"kind": "undo", "undoes": "e2", "answered": True}]
     )
-    assert standing(undone, CHOOSE) == ["a"]
+    assert standing(undone, CHOOSE) is None
     assert asks(undone)
+
+
+@pytest.mark.parametrize("before", [(), ("b",)])
+def test_undo_leaves_a_pick_the_agent_replaced_alone(before):
+    """The user picked a, or b and then a, and said in words to take c. The version that
+    marks a `restated` and c `selected` leaves Undo nothing to take back. Undoing a pick
+    made since gives back what that version selects."""
+    marked = group(restated=("a",)).replace('id="c"', 'id="c" selected')
+    documents = {1: group(), 2: marked}
+    picks = [picked(option, answered=True) for option in (*before, "a")]
+
+    def reads(*since):
+        state = model.reading(documents, [*picks, rewrote("a"), *since])
+        undo = [entry["event"]["id"] for entry in state["views"]["2"]["undo"]]
+        return question(state)["answer"]["value"], undo
+
+    assert reads() == (["c"], [])
+    later = {**picked("b", answered=True), "revision": 2}
+    made = f"e{len(picks) + 2}"
+    assert reads(later) == (["b"], [made])
+    assert reads(later, {"kind": "undo", "undoes": made, "answered": False}) == (
+        ["c"],
+        [],
+    )
+
+
+def test_a_rewritten_column_never_returns_a_card_to_the_one_before():
+    """The user moved a card to doing, then to done, and a version rewrote done. The card
+    stands where the version puts it: the move to doing, which the user replaced, does
+    not come back."""
+    board = lambda marked="": model.leaf_page(
+        "Board",
+        '<lf-board id="board"><lf-column id="todo" label="To do">'
+        '<lf-card id="card" label="Card">Card</lf-card></lf-column>'
+        '<lf-column id="doing" label="Doing"></lf-column>'
+        f'<lf-column id="done" label="Done"{marked}></lf-column></lf-board>',
+    )
+    moved = lambda column: {
+        "kind": "action",
+        "widget": "board",
+        "verb": "move",
+        "detail": {"unit": "card", "value": column, "rank": "1"},
+    }
+    state = model.reading(
+        {1: board(), 2: board(" restated")},
+        [moved("doing"), moved("done"), rewrote("done")],
+    )
+    assert standing(state, ("board", "card", "move")) is None
 
 
 def test_a_rewritten_option_the_user_moved_away_from_asks_again_with_the_pick_kept():
@@ -268,7 +312,7 @@ def test_a_rewritten_option_never_brings_back_an_option_the_user_unpicked():
     )
     assert standing(state, CHOOSE) is None
     assert asks(state)
-    assert [entry["event"]["id"] for entry in state["views"]["2"]["undo"]][:1] == ["e3"]
+    assert state["views"]["2"]["undo"] == []
 
 
 def test_a_pick_changed_after_done_leaves_the_question_answered():
@@ -394,10 +438,11 @@ def test_undoing_every_pick_since_a_question_was_asked_again_leaves_it_asked():
     assert standing(state, CHOOSE) == ["c"]
     assert asks(state)
 
-    # Asked a second time, the question is open whichever earlier pick an undo takes back.
+    # A version that rewrites b again takes back the pick of a that b replaced, so an undo
+    # of b that crosses it brings nothing back.
     twice = [*asked_again, pick_b, {**rewrote("b"), "revision": 3}, undo("e3")]
     state = model.reading({**documents, 3: group(restated=("b",))}, twice)
-    assert standing(state, CHOOSE, 3) == ["a"]
+    assert standing(state, CHOOSE, 3) is None
     assert asks(state, 3)
 
 

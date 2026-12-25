@@ -356,10 +356,6 @@ const filterStringMap = (
   return out;
 };
 
-/** Whether revisions have restated every member the action's set recorded. */
-export const saysNothing = (action: EventMap["action"]): boolean =>
-  Boolean(action.meaning.state?.record) && action.detail["value"] === null;
-
 export const restatedReading = (
   action: EventMap["action"],
   restated: ReadonlySet<string>,
@@ -367,18 +363,19 @@ export const restatedReading = (
   if (action.meaning.state?.record?.["kind"] !== "attribute") {
     return null;
   }
-  const value = (action.detail["value"] ?? []) as ReadonlyArray<string>;
+  const value = action.detail["value"] as ReadonlyArray<string>;
   if (!value.some((member) => restated.has(member))) {
     return action;
   }
   const kept = value.filter((member) => !restated.has(member));
   const words = action.detail["words"] as ReadonlyArray<string> | undefined;
+  if (kept.length === 0 && !words?.length) return null;
   const { answer: _answer, ...restMeaning } = action.meaning;
   return {
     ...action,
     detail: {
       ...action.detail,
-      value: kept.length > 0 || words?.length ? kept : null,
+      value: kept,
     },
     meaning: {
       ...restMeaning,
@@ -479,7 +476,7 @@ export class InForce {
     >();
     for (const [key, actions] of this.at) {
       const last = mapLast(actions);
-      if (last !== null && !saysNothing(last)) {
+      if (last !== null) {
         result.set(key, { coordinate: this.coordByKey.get(key)!, event: last });
       }
     }
@@ -594,7 +591,8 @@ export class InForce {
         if (action === undefined) continue;
         const reading = this.reading(action, ids);
         if (reading === null) {
-          this.remove(actionId);
+          // The actions it replaced go too, so none of them comes back.
+          while (bucket.has(actionId)) this.remove(bucket.keys().next().value!);
         } else if (reading !== action) {
           bucket.set(actionId, reading);
           const stillResting = new Set(actionRestsOn(reading, this.inside));

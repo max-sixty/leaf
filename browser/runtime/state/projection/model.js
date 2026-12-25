@@ -56,9 +56,7 @@ const compareProjected = (a                 , b                 ) => {
    entries are already filtered for rejection and authoritative receipts by their
    delivery owner. A pending undo removes its target from the same coordinate fold,
    revealing the newest surviving local action, the newest durable action the server
-   says is in force (`inForce`), or authored state in that order. An action in force
-   whose record is null, since revisions restated every member it named, leaves
-   authored state (`events.says_nothing` in Python). A verb has one writer, so a
+   says is in force (`inForce`), or authored state in that order. A verb has one writer, so a
    coordinate a local gesture reaches never holds an agent's report. */
 export function foldProjection({
   entries = [],
@@ -111,8 +109,7 @@ export function foldProjection({
       )
       .sort(compareProjected)
       .at(-1);
-    const saysNothing = durable?.spec.record && durable.value === null;
-    const action = local ?? (saysNothing ? undefined : durable);
+    const action = local ?? durable;
     for (const view of [actions, desired])
       if (action) view.set(coordinate, action);
       else view.delete(coordinate);

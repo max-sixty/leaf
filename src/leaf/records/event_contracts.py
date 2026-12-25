@@ -29,7 +29,6 @@ from leaf.log.events import (
     restated_reading,
     restated_under,
     retractions,
-    says_nothing,
     spoken_messages,
     undo_error,
     unsent,
@@ -508,10 +507,7 @@ def stale_decision_error(view, event: dict, events: list) -> Finding | None:
     if (
         not restated
         or (unsent(event) and restated == [event["widget"]])
-        or (
-            (reading := restated_reading(event, set(restated))) is not None
-            and not says_nothing(reading)
-        )
+        or restated_reading(event, set(restated)) is not None
     ):
         return None
     return Finding(

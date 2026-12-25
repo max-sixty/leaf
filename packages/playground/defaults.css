@@ -319,13 +319,32 @@ lf-playground[controls="rail"] {
   }
   & > output {
     grid-column: 1 / -1;
-    font: var(--lf-font-widget);
+  }
+}
+.lf-playground-said > output {
+  font: var(--lf-font-widget);
 
-    & output {
-      color: inherit;
-      font: inherit;
-      font-weight: 600;
-    }
+  & output {
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+  }
+}
+
+/* On paper, which has no button to press, they stand under the others. */
+@media print {
+  .lf-playground-said {
+    position: static;
+    display: block;
+    order: 1;
+    flex: 1 0 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  [popovertarget]:has(+ .lf-playground-said),
+  .lf-playground-said > button {
+    display: none;
   }
 }
 

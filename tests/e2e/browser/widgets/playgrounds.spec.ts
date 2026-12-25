@@ -4360,6 +4360,10 @@ test("the words the agent gets open from the buttons, and move nothing", async (
   await page.keyboard.press("Escape");
   await expect(words).toBeHidden();
   await expect(more).toBeFocused();
+  await page.emulateMedia({ media: "print" });
+  await expect(words).toBeVisible();
+  await expect(more).toBeHidden();
+  await page.emulateMedia({ media: null });
   // Shut, they are sent whole.
   await page.getByRole("button", { name: "Use it" }).click();
   await expect

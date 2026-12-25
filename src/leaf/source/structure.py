@@ -444,7 +444,6 @@ class SourceDocument:
         self.data = source.encode("utf-8")
         self.digest = f"sha256:{hashlib.sha256(self.data).hexdigest()}"
         self.all_ids = []
-        self._elements = {}
         # Ids this revision marks `restated`.
         self.restated = set()
         # {tag, line, attrs, parent, direct, children, text, body, holder}
@@ -543,7 +542,6 @@ class SourceDocument:
             identity = attrs.get("id")
             if identity:
                 self.all_ids.append(identity)
-                self._elements.setdefault(identity, element)
                 self.holders[identity] = holder
                 if "restated" in attrs:
                     self.restated.add(identity)
@@ -699,14 +697,6 @@ class SourceDocument:
     @property
     def ids(self) -> set:
         return set(self.all_ids)
-
-    def markup(self, identity: str | None) -> str | None:
-        """A digest of how the element under `identity` is written, wherever it stands;
-        None where this document writes none."""
-        element = self._elements.get(identity)
-        if element is None:
-            return None
-        return hashlib.sha256(element.html.encode()).hexdigest()[:16]
 
     @property
     def by_id(self) -> dict:

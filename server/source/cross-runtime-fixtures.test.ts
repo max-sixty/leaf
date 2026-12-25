@@ -6,7 +6,6 @@
  * - `tests/exhibit_cases.json` (`parseSourceDocument` + `quotedIn`)
  * - `tests/state_definition_cases.json` (`stateDefinition` + `Equal.equals`)
  * - `tests/markdown_body_cases.json` (`markdownMarkup`)
- * - `tests/markup_cases.json` (`elementMarkup`, each digest as `SourceDocument.markup` writes it)
  * - `tests/message_html_cases.json` (`drawnMarkup` + `parseSourceDocument` fragment)
  */
 import { Equal } from "effect";
@@ -14,7 +13,6 @@ import { describe, expect, test } from "vitest";
 import bodyTextFixture from "../../tests/body_text_cases.json";
 import exhibitFixture from "../../tests/exhibit_cases.json";
 import markdownBodyFixture from "../../tests/markdown_body_cases.json";
-import markupFixture from "../../tests/markup_cases.json";
 import messageHtmlFixture from "../../tests/message_html_cases.json";
 import nameFixture from "../../tests/name_cases.json";
 import quoteFixture from "../../tests/quote_cases.json";
@@ -22,7 +20,6 @@ import stateDefinitionFixture from "../../tests/state_definition_cases.json";
 import {
   type HtmlElement,
   elementAttrs,
-  elementMarkup,
   isHtmlElement,
   isHtmlText,
   parseSourceDocument,
@@ -53,17 +50,6 @@ const findHtmlElementById = (
   }
   return undefined;
 };
-
-describe("tests/markup_cases.json", () => {
-  for (const c of markupFixture) {
-    test(c.id, () => {
-      const doc = parseSourceDocument(
-        `<!doctype html><html><body><main>${c.markup}</main></body></html>`,
-      );
-      expect(elementMarkup(doc, "a")).toBe(c.digest);
-    });
-  }
-});
 
 describe("tests/name_cases.json", () => {
   for (const c of nameFixture) {

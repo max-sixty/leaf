@@ -1454,7 +1454,7 @@
           ]
         },
         "drawn_on": {
-          "description": "The version the thread's drawing was made on, where this view doesn't show it (`served_state.thread.drawn_on`); else null.",
+          "description": "The version the thread's drawing was made on, where this view doesn't show it (`drawnOn`); else null.",
           "anyOf": [
             {
               "type": "object",

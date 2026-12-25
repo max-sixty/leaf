@@ -931,7 +931,7 @@
                   "additionalProperties": false
                 },
                 "markup": {
-                  "description": "On a drawing, a digest of the source of the element it was drawn on (`SourceDocument.markup`), which says which revisions show it. Absent where the page's author didn't write the element.",
+                  "description": "On a drawing, a digest of the source of the element it was drawn on (`elementMarkup`), which says which revisions show it. Absent where the page's author didn't write the element.",
                   "type": "string",
                   "pattern": "^[0-9a-f]{16}$"
                 },

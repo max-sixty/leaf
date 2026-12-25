@@ -39,7 +39,7 @@ from leaf.records.read_state import content_version
 from leaf.source.registry.kernel import verb_writers
 
 # What the log keeps of an event for Leaf's own readers.
-KEPT_FOR_LEAF = {"attempt", "attention", "facts", "meaning", "says"}
+KEPT_FOR_LEAF = {"attempt", "attention", "facts", "meaning"}
 
 
 def _subject(event: dict, threads: list[str], by_id: dict[str, dict]) -> dict:

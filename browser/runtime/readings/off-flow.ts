@@ -24,9 +24,8 @@
    - a shrink of the room the window shows a page in (`revealOnShrink`) that covers a
      focused text box the window showed, as an on-screen keyboard does whether it resizes
      the layout viewport or stands over its foot. Under a finger, whose shrink is a
-     keyboard's, the words the box is about (`subject`) come back with it. An element too
-     tall to show whole comes back from its head, below the height a box over it takes
-     (`room`), which would otherwise cover that head. A shrink moves
+     keyboard's, the words the box is about (`subject`) come back with it, an element's
+     head clear of a box that stands over it (`room`). A shrink moves
      only the window's foot, so it covers no box the user had scrolled out of the window,
      and such a box stays where the user left it. A phone turned while its user types
      wraps the whole page again, which can leave the box screens away whichever way the
@@ -106,18 +105,14 @@ function follow(
   const judge = () => {
     if (!floats()) return;
     const about = withSubject ? subject() : null;
-    if (about instanceof Element) {
-      const shown = shownWindow({ item: about });
-      if (about.getBoundingClientRect().height + room() > shown.height) {
-        landTarget(about, { sideways: false });
-        const [carrier] = carriersOf(about);
-        const { top } = about.getBoundingClientRect();
-        if (carrier) moveScrollerBy(carrier, top - shown.top - room());
-        return;
+    const covered = about && !alreadyShown(about);
+    if (covered) landTarget(about, { block: "nearest", sideways: false });
+    if (about instanceof Element)
+      for (const carrier of carriersOf(about)) {
+        const clear = about.getBoundingClientRect().top - shownWindow({ item: about }).top;
+        if (clear >= 0 && clear < room()) moveScrollerBy(carrier, clear - room());
       }
-    }
-    if (about && !alreadyShown(about))
-      return landTarget(about, { block: "nearest", sideways: false });
+    if (covered) return;
     if (caret && cutFrom(caret(), surface) === 0) return;
     // By itself rather than within the popover, whose own box can have no height.
     const opened = nativeLayerHolding(node);

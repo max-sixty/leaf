@@ -1853,31 +1853,42 @@ for (const [keyboard, cases] of [
 }
 
 test(
-  "a keyboard leaves a tall question's head in view, clear of the comment box",
+  "a keyboard leaves a question's head in view, clear of the comment box",
   { tag: "@webkit" },
   async ({ browser, serve }) => {
+    const glazes = (id: string, names: readonly string[]) =>
+      `<lf-group id="${id}"><h2>Which glaze next?</h2><lf-options id="${id}-pick">` +
+      names
+        .map(
+          (name) =>
+            `<lf-option id="${id}-${name.toLowerCase()}" label="${name}">` +
+            `<strong>${name}</strong> It has been through this kiln twice.</lf-option>`,
+        )
+        .join("") +
+      "</lf-options></lf-group>";
     const served = await serve(
       leafPage(
         "Firing",
         '<h1>Firing</h1><div style="height: 1000px"></div>' +
-          '<lf-group id="glaze"><h2>Which glaze next?</h2><lf-options id="glaze-pick">' +
-          ["Celadon", "Tenmoku", "Shino", "Ash"]
-            .map(
-              (name) =>
-                `<lf-option id="${name.toLowerCase()}" label="${name}">` +
-                `<strong>${name}</strong> It has been through this kiln twice.</lf-option>`,
-            )
-            .join("") +
-          '</lf-options></lf-group><div style="height: 3000px"></div>',
+          glazes("tall", ["Celadon", "Tenmoku", "Shino", "Ash"]) +
+          glazes("short", ["Celadon", "Tenmoku"]) +
+          `<div style="height: 330px; overflow: auto">${glazes("boxed", ["Shino", "Ash"])}</div>` +
+          '<div style="height: 3000px"></div>',
       ),
     );
     const page = await browser.newPage(IPHONE_15);
     await page.setViewportSize({ width: 402, height: 714 });
     await page.addInitScript(OVERLAID_KEYBOARD);
-    const question = page.locator("#glaze");
-    const head = question.getByRole("heading");
-    for (const top of [12, 140, 600]) {
-      await test.step(`top=${top}`, async () => {
+    for (const [id, top] of [
+      ["tall", 12],
+      ["tall", 140],
+      ["tall", 600],
+      ["short", 45],
+      ["boxed", 45],
+    ] as const) {
+      await test.step(`${id} at ${top}`, async () => {
+        const question = page.locator(`#${id}`);
+        const head = question.getByRole("heading");
         await openPage(page, served.url);
         await question.evaluate(
           (node, at) => scrollTo(0, scrollY + node.getBoundingClientRect().top - at),

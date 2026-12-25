@@ -650,7 +650,7 @@ export interface ManagedServerHandle extends PageServerHandle {
  * Every page the state home knows: those in its own `pages/`, those a session claimed,
  * and those with a listing, whether or not a server runs for them.
  */
-const knownPages = Effect.fn("hosting.knownPages")(function* () {
+export const knownPages = Effect.fn("hosting.knownPages")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const home = yield* StateHome;

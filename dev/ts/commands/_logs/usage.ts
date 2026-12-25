@@ -9,7 +9,9 @@
 import { Console, Effect, Option, Path } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as parse5 from "parse5";
+import { LiveAgentsLayer } from "../../../../server/agents/live-layer.ts";
 import { subcommandLoaders } from "../../../../server/commands/loaders.ts";
+import { knownPages } from "../../../../server/pages/hosting.ts";
 import { getOrInsert } from "../../../../server/records/events.ts";
 import { walkParse5Elements } from "../../../../server/records/markup-checks.ts";
 import {
@@ -17,10 +19,10 @@ import {
   type ObservationRecord,
   readObservations,
 } from "../../../../server/records/observations.ts";
+import { PageServices } from "../../../../server/serving/service-record.ts";
 import { readLayerPackagesRaw } from "../../../../server/source/layer.ts";
 import { isElementName } from "../../../../server/source/registry.ts";
-import { canonicalPath, statIfExists } from "../../../../server/storage/files.ts";
-import { stateHomeRoot } from "../../../../server/storage/state-home.ts";
+import { statIfExists } from "../../../../server/storage/files.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   instantUs,
@@ -94,37 +96,15 @@ const firstRun = (rows: ReadonlyArray<ObservationRecord>): string | null =>
     null,
   );
 
-const knownPages = Effect.fn("logs.knownPages")(function* () {
-  const pathService = yield* Path.Path;
-  const root = yield* canonicalPath(yield* stateHomeRoot());
-  const found = new Set<string>();
-
-  const pagesDir = pathService.join(root, "pages");
-  for (const name of yield* readDir(pagesDir)) {
-    const candidate = pathService.join(pagesDir, name);
-    if ((yield* statIfExists(candidate))?.type === "Directory")
-      found.add(yield* canonicalPath(candidate));
-  }
-
-  const claimsDir = pathService.join(root, "claims");
-  for (const name of yield* readDir(claimsDir)) {
-    if (!name.includes("@") || !name.endsWith(".json")) continue;
-    const stored = yield* readJsonObject(pathService.join(claimsDir, name));
-    if (
-      stored !== undefined &&
-      typeof stored["format"] === "string" &&
-      stored["format"].startsWith("leaf-claim/") &&
-      typeof stored["page"] === "string" &&
-      (yield* statIfExists(stored["page"]))?.type === "Directory"
-    ) {
-      found.add(yield* canonicalPath(stored["page"]));
-    }
-  }
+const surveyedPages = Effect.fn("logs.surveyedPages")(function* () {
+  const pageServices = yield* PageServices;
   const pages: Array<string> = [];
-  for (const page of [...found].sort()) {
-    const entries = yield* readDir(page);
-    if (!entries.some((n) => n.startsWith("preview@") && n.endsWith(".json")))
-      pages.push(page);
+  for (const page of [...(yield* knownPages())].sort()) {
+    const info = yield* statIfExists(page).pipe(Effect.orElseSucceed(() => undefined));
+    if (info?.type !== "Directory") continue;
+    if (yield* pageServices.isPreview(page).pipe(Effect.orElseSucceed(() => false)))
+      continue;
+    pages.push(page);
   }
   return pages;
 });
@@ -296,7 +276,7 @@ export const usageCommand = Command.make(
   },
   Effect.fn(function* ({ asJson, since }) {
     const result = yield* surveyUsage(
-      yield* knownPages(),
+      yield* surveyedPages().pipe(Effect.provide(LiveAgentsLayer)),
       Option.getOrUndefined(since),
     );
     if (asJson) {

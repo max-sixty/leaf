@@ -3,10 +3,13 @@
  * / page-timing engine (`dev/ts/commands/logs.ts`, `dev/ts/commands/_logs/`).
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { PAGE_CLAIM } from "../../../server/agents/schemas.ts";
+import { PREVIEW } from "../../../server/serving/service-record.ts";
+import { pageKeyOfCanonical } from "../../../server/storage/state-home.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import {
   claudeCodeDebugRecords,
@@ -811,17 +814,36 @@ describe("logs usage", () => {
   it("counts widgets, packages, people's commands, and leaf commands while tolerating non-tab rows", () => {
     const stateHome = makeTempDir("leaf-state-home-");
     const kept = path.join(stateHome, "leaf/pages/kept");
-    const other = path.join(stateHome, "leaf/pages/other");
+    const other = realpathSync(makeTempDir("leaf-claimed-page-"));
     const preview = path.join(stateHome, "leaf/pages/preview-page");
     for (const page of [kept, other, preview]) {
       mkdirSync(page, { recursive: true });
       writeFileSync(`${page}/index.html`, "<lf-options></lf-options>");
     }
+    mkdirSync(path.join(stateHome, "leaf/claims"), { recursive: true });
+    writeFileSync(
+      path.join(
+        stateHome,
+        "leaf/claims",
+        `${pageKeyOfCanonical(other)}@${PAGE_CLAIM.since}.json`,
+      ),
+      JSON.stringify({
+        format: PAGE_CLAIM.format,
+        page: other,
+        ts: "2026-12-20T09:00:00Z",
+        id: "sess-1",
+        generation: "gen-1",
+        acquisition: "acq-1",
+        harness: "claude-code",
+        agent: "Claude",
+        cwd: other,
+      }),
+    );
     writeFileSync(
       path.join(kept, "layer.json"),
       JSON.stringify({ format: "leaf-layer/99", packages: ["default"] }),
     );
-    writeFileSync(path.join(preview, "preview@13.json"), "{}");
+    writeFileSync(path.join(preview, `preview@${PREVIEW.since}.json`), "{}");
 
     const ran = (
       sequence: number,

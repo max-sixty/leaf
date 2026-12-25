@@ -411,6 +411,8 @@ test("a passage's thread is at its drawn row while its first one isn't drawn", (
   try {
     assert.deepEqual(inventory.threadIdsAt(readAtom, row), ["run"]);
     assert.deepEqual(inventory.threadIdsAt(readAtom, diff), []);
+    // The card whose thread is resolved moves on to it.
+    assert.deepEqual(inventory.threadIdsAt(readAtom, diff, true), ["undrawn"]);
   } finally {
     document.body.replaceChildren();
   }

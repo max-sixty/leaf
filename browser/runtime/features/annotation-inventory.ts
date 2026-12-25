@@ -550,7 +550,9 @@ export function createAnnotationInventory({
     }
     return byPlace;
   }).pipe(Atom.keepAlive);
-  function threadIdsAt(get: AtomRead, node: Node | null) {
+  // `chrome` is whether the reader is Leaf's own, as a node of its chrome is, or the card
+  // asking what else stands on the target it hangs from.
+  function threadIdsAt(get: AtomRead, node: Node | null, chrome = inChrome(node)) {
     const place = placeOf(get, node);
     // A node at no place on the page, as a field in the chrome, has no thread there.
     if (!place) return [];
@@ -558,7 +560,7 @@ export function createAnnotationInventory({
     for (let at: Node | null = place; at; at = composedParentNode(at)) {
       if (!isElement(at)) continue;
       const filed = byPlace.get(at);
-      const ids = filed ? threadsAt(place, at, filed, inChrome(node)) : [];
+      const ids = filed ? threadsAt(place, at, filed, chrome) : [];
       if (ids.length) return ids;
     }
     return [];

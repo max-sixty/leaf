@@ -2969,7 +2969,7 @@ def test_a_card_offers_next_unread_for_a_reply_its_opening_left_unread(browser, 
     for the press."""
     long_reply = {
         **LONG_THREAD[1],
-        "text": "\n\n".join([LONG_THREAD[1]["text"]] * 3),
+        "text": f"{LONG_THREAD[1]['text']}\n\n" * 3,
     }
     short_reply = {
         **LONG_THREAD[1],

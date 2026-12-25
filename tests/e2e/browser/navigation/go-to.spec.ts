@@ -2338,13 +2338,20 @@ test(
     const served = await serve(PANEL_PAGE);
     await openPage(page, served.url);
     await openQuestions(page);
-    await page.keyboard.press("g");
-    await expect(page.locator(CHIPS).first()).toBeVisible();
-    await page.locator(".lf-fp-field .lf-compose-press").click();
-    await expect(armed(page)).toHaveCount(0);
-    await rendered(page);
-    await expect(page.locator(FIELD)).not.toBeFocused();
-    await expect(page.locator(".lf-fp-view")).toBeVisible();
+    for (const from of ["view", "page"]) {
+      if (from === "page") {
+        await page.keyboard.press("g");
+        await page.keyboard.press("p");
+        await expect(page.locator("body")).toBeFocused();
+      }
+      await page.keyboard.press("g");
+      await expect(page.locator(CHIPS).first()).toBeVisible();
+      await page.locator(".lf-fp-field .lf-compose-press").click();
+      await expect(armed(page)).toHaveCount(0);
+      await rendered(page);
+      await expect(page.locator(FIELD)).not.toBeFocused();
+      await expect(page.locator(".lf-fp-view")).toBeVisible();
+    }
   },
 );
 

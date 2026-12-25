@@ -25,22 +25,22 @@ its button on screen on a phone (`packages/playground/defaults.css`), and the wo
 around the arguments fill about half of them."""
 
 
-def paragraph(chose: str, would: str) -> str:
+def paragraph(control: str, chose: str, would: str) -> str:
     chose, would = (
         html.escape(words.strip().rstrip("."), quote=False) for words in (chose, would)
     )
     return (
-        f'<p class="demo-choice">You chose {chose}. In your own project, the agent would '
-        f"{would}. This is a demo, so nothing else changes here. "
+        f'<p class="demo-choice" data-control="{control}">You chose {chose}. In your own '
+        f"project, the agent would {would}. This is a demo, so nothing else changes here. "
         '<a href="https://leaf.page/#install">Get Leaf for your own agent</a>.</p>'
     )
 
 
-def with_answer(source: str, press: dict, answer: str) -> str:
-    """`source` with `answer` after the last button of the form `press` sent, as the last
-    thing inside the option it picked, or else right after its control. A deck turns to
-    its next card once one is answered, and is often as tall as the window, so a control
-    in a deck has its answer above the deck."""
+def with_answer(source: str, press: dict, chose: str, would: str) -> str:
+    """`source` with the answer after the last button of the form `press` sent, as the
+    last thing inside the option it picked, or else right after its control. A deck turns
+    to its next card once one is answered, and is often as tall as the window, so a
+    control in a deck has its answer above the deck."""
     page = turbohtml.parse(source, scripting=True, source_locations=True)
     control = page.select_one(f'[id="{press["widget"]}"]')
     deck = control.closest("lf-deck")
@@ -50,7 +50,6 @@ def with_answer(source: str, press: dict, answer: str) -> str:
         if option.attrs.get("id") in press["detail"].get("value", ())
     ]
     if deck is not None:
-        control = deck
         at = deck.source_location.start_tag.start_offset
     elif buttons := control.select("form button"):
         at = buttons[-1].source_location.end_tag.end_offset
@@ -58,15 +57,13 @@ def with_answer(source: str, press: dict, answer: str) -> str:
         at = picked[-1].source_location.end_tag.start_offset
     else:
         at = control.source_location.end_tag.end_offset
-    earlier = control.select(".demo-choice")
-    for beside in (control.previous_siblings, control.next_siblings):
-        nearest = next((e for e in beside if isinstance(e, type(control))), None)
-        if nearest is not None and nearest.has_class("demo-choice"):
-            earlier.append(nearest)
-    edits = [(at, at, f"\n{answer}")]
-    for element in earlier:
-        location = element.source_location
-        edits.append((location.start_tag.start_offset, location.end_tag.end_offset, ""))
+    answered = [control] if deck is None else deck.select("[id]")
+    replaced = {element.attrs["id"] for element in answered}
+    edits = [(at, at, f"\n{paragraph(press['widget'], chose, would)}")]
+    for element in page.select(".demo-choice"):
+        if element.attrs.get("data-control") in replaced:
+            tags = element.source_location
+            edits.append((tags.start_tag.start_offset, tags.end_tag.end_offset, ""))
     return splice(source, edits)
 
 
@@ -97,7 +94,7 @@ def main(control: str, chose: str, would: str) -> None:
     press = owed[control]
     index = page_dir / "index.html"
     index.write_text(
-        with_answer(index.read_text(encoding="utf-8"), press, paragraph(chose, would)),
+        with_answer(index.read_text(encoding="utf-8"), press, chose, would),
         encoding="utf-8",
     )
     sys.exit(

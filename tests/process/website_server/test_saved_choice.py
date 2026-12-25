@@ -5,7 +5,7 @@ import pytest
 from click.testing import CliRunner
 from interact_support import PLUGIN_ROOT, owed_answers
 
-from leaf_website.saved_choice import main, paragraph, with_answer
+from leaf_website.saved_choice import main, with_answer
 from process.website_server.test_turn_answers import _page_pick
 
 PAGE = """<main>
@@ -14,7 +14,6 @@ PAGE = """<main>
 <lf-options id="when"><lf-option id="now">Now</lf-option><lf-option id="later">Later</lf-option></lf-options>
 <lf-deck id="cards"><section><lf-options id="card"><lf-option id="keep">Keep</lf-option></lf-options></section></lf-deck>
 </main>"""
-ANSWER = paragraph("this", "do that")
 
 
 @pytest.mark.parametrize(
@@ -29,18 +28,23 @@ ANSWER = paragraph("this", "do that")
 )
 def test_an_answer_goes_where_the_visitor_pressed(widget, detail, around):
     """And the next one to the same control takes its place, wherever that puts it."""
-    page = with_answer(PAGE, {"widget": widget, "detail": detail}, ANSWER)
-    before, after = page.split(ANSWER)
+    page = with_answer(PAGE, {"widget": widget, "detail": detail}, "this", "do that")
+    before, _, rest = page.partition('<p class="demo-choice"')
     assert before.rstrip().endswith(around[0])
-    assert after.lstrip().startswith(around[1])
+    assert rest.partition("</p>")[2].lstrip().startswith(around[1])
 
-    again = with_answer(
-        page,
-        {"widget": widget, "detail": {"value": ["later"]}},
-        paragraph("it", "stop"),
-    )
+    press = {"widget": widget, "detail": {"value": ["later"]}}
+    again = with_answer(page, press, "it", "stop")
     assert again.count("demo-choice") == 1
     assert "You chose it" in again
+
+
+def test_controls_side_by_side_keep_their_own_answers():
+    page = PAGE
+    for widget in ("when", "card"):
+        press = {"widget": widget, "detail": {"value": []}}
+        page = with_answer(page, press, "this", "do that")
+    assert page.count("You chose this") == 2
 
 
 def test_answering_a_press_writes_the_words_and_ends_it(page_dir, monkeypatch):

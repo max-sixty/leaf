@@ -10,3 +10,4 @@
 - hold 2a: left to claude/bun-mend-hooks, which has it as codex 2 and claude 3
 - own A (a refused thread title leaves the thread with no title): mended in ba764088c7
 - own B (a hook that can't record a delivery or a turn's end says nothing): mended in 41cc69b283
+- own C (a wait that cannot read a page says that the session does not hold it): mended in cb30c35af8

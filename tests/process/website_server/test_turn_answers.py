@@ -490,18 +490,36 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
 
 
 def test_the_site_changes_only_how_a_visitor_is_answered():
-    """A package restates an answer's clauses as one list, so the site's lists repeat
-    each of Leaf's for a particular case and replace only what every answer is told,
-    which sends the agent to a section of its own instructions."""
-    leaf = kernel_registry()["$events"]["answering"]
+    """A package restates an input's clauses as one list, so the site's lists repeat
+    Leaf's and replace only what every answer is told, and what a press that hands work
+    over is. Each sends the agent to a section of its own instructions."""
+    leaf = kernel_registry()["$events"]
     package = json.loads((PLUGIN_ROOT / HOSTED_PACKAGE / "registry.json").read_text())
     assert package.keys() == {"$events"}
-    assert package["$events"].keys() == {"answering"}
-    instructions = (PLUGIN_ROOT / HOSTED_PACKAGE).with_suffix(".md").read_text()
+    assert package["$events"].keys() == {"handling", "answering"}
+    assert package["$events"]["handling"].keys() == {"action"}
+
+    replaced = []
     for shape, [own, *kept] in package["$events"]["answering"].items():
+        assert kept == [
+            clause for clause in leaf["answering"][shape] if "when" in clause
+        ]
+        replaced.append(own)
+    for own, clause in zip(
+        package["$events"]["handling"]["action"],
+        leaf["handling"]["action"],
+        strict=True,
+    ):
+        assert own.get("when") == clause.get("when")
+        if own != clause:
+            assert clause["when"]["required"] == ["command"]
+            replaced.append(own)
+    assert len(replaced) == 3
+
+    instructions = (PLUGIN_ROOT / HOSTED_PACKAGE).with_suffix(".md").read_text()
+    for own in replaced:
         [section] = re.findall("your instructions say under “(.+?)”", own["text"])
         assert f"\n## {section}\n" in instructions
-        assert kept == [clause for clause in leaf[shape] if "when" in clause]
 
 
 def failures(page_dir) -> list[str]:

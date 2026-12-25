@@ -55,8 +55,9 @@
     if (e.tagName === "SELECT") value = e.selectedOptions[0]?.textContent.trim() ?? "";
     else if (!input && "value" in e && e.tagName !== "BUTTON") value = String(e.value);
     const own = (e.innerText ?? "").trim();
-    const name = own && !/TEXTAREA|SELECT|INPUT/.test(e.tagName) ? "" : label(e);
-    controls.push({ n, x: s[0], y: s[1], kind: k, name: (own || label(e)).replace(/\s+/g, " ").slice(0, 120), leaf: isLeaf(e), state: state.join(","), tag: e.tagName.toLowerCase() });
+    // A mark with no words is told as that: the name a screen reader gets, such as Leaf's icon's "Threads · Claude awaits", isn't on screen.
+    const mute = !own && !input && /button|link|opener/.test(k), name = mute ? "a mark with no words, see the picture" : own && !/TEXTAREA|SELECT|INPUT/.test(e.tagName) ? "" : label(e);
+    controls.push({ n, x: s[0], y: s[1], kind: k, name: (own || label(e)).replace(/\s+/g, " ").slice(0, 120), leaf: isLeaf(e), mute, state: state.join(","), tag: e.tagName.toLowerCase() });
     if (value) value.split(/\s+/).filter(Boolean).forEach((w, i) => words.push([`v|${label(e)}|${value.slice(0, 400)}|${i}`, w, isLeaf(e)]));
     out.push({ b: e, y: s[1], t: `[${n} ${k}${state.length ? ", " + state.join(", ") : ""}${name ? `, "${name}"` : ""}${value || /box/.test(k) ? `: ${JSON.stringify(value.slice(0, 1500))}` : ""}]`, c: true });
     if (e.tagName === "SELECT") out.at(-1).t += ` (offers: ${[...e.options].map((o) => o.textContent.trim()).join(" / ").slice(0, 300)})`;

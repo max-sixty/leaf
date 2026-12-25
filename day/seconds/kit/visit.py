@@ -204,7 +204,7 @@ class Browser:
             return found["x"], found["y"], found
         phrase = " ".join(args)
         for c in self.last["controls"]:
-            if c["name"].lower() == phrase.lower():
+            if not c["mute"] and c["name"].lower() == phrase.lower():
                 return c["x"], c["y"], c
         found = self.words_at(phrase)
         if not found:

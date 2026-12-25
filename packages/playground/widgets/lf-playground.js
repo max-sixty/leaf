@@ -1778,6 +1778,10 @@ export const Playground = Html.component({
                 ),
               ),
               drawSource(h, node),
+              h.p
+                .class("lf-playground-said-with")
+                .attr("data-lf-gen", "1")
+                .children("With the value of every choice."),
             ),
         );
     };

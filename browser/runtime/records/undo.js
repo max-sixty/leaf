@@ -891,15 +891,19 @@ const undoes = ({ event }            ) => (event.kind === "undo" ? event.undoes 
 
 const notSent = (get          , one            )                 => {
   const undone = undoes(one);
+  const { projection } = one;
   const act = undone
     ? get(runtimeAtoms.state)?.events.find(({ id }) => id === undone)
-    : { ...one.event, id: one.localId, ts: one.timestamp };
+    : {
+        ...(projection && "e" in projection ? projection.e : one.event),
+        id: one.localId,
+        ts: one.timestamp,
+      };
   if (!act) return null;
   const did = capitalized(inlineText(said(get, act)));
-  const { projection } = one;
-  const unit = projection && "unit" in projection ? projection.unit : null;
-  // A part of the widget that the page draws, such as a board's card, names the act.
-  const part = unit !== act.widget && elementById(unit) ? unit : null;
+  // A member of the widget that the page draws, such as a board's card, names the act.
+  const unit = act.kind === "action" ? unitIn(act) : null;
+  const part = unit && unit !== act.widget && elementById(unit) ? unit : null;
   const named = inlineText(widgetNamed(get, part ?? act.widget));
   const what =
     !act.widget || did.includes(named)
@@ -910,8 +914,8 @@ const notSent = (get          , one            )                 => {
   return {
     attempt: one.event.attempt,
     widget: act.widget,
-    place: one.projection?.coordinate ?? what,
-    act: part ? { ...act, widget: part } : act,
+    place: projection?.coordinate ?? what,
+    act,
     words: `${undone ? "Not undone" : "Not sent"}: ${what}`,
   };
 };

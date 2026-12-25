@@ -1889,9 +1889,10 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
       const editor = page.getByRole("textbox", { name: "File contents", exact: true });
       await expect(editor).toHaveAttribute("aria-readonly", "false");
       await page.locator("#jump").tap();
-      await expect(editor).toBeFocused();
       const line = editor.locator(".cm-activeLine");
       await expect(line).toHaveText("Line 40");
+      await line.tap();
+      await expect(editor).toBeFocused();
       await rendered(page);
       const before = (await line.boundingBox())!;
       expect(before.y + before.height).toBeGreaterThan(367);

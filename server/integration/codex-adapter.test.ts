@@ -29,8 +29,11 @@ const PAGE_HTML = `<!doctype html>
 <body><main><p id="words">The north feeder runs out by noon.</p></main></body></html>
 `;
 
+/** A `codex queue` that refuses a message while the file `refuses` stands beside it. */
 const FAKE_CODEX = `#!/bin/sh
-exit 0
+[ "$2" = --thread ] && [ -e "$(dirname "$0")/refuses" ] || exit 0
+echo "queue response lost" >&2
+exit 1
 `;
 
 /** Wait for `read` to answer something, however long that takes. */
@@ -117,7 +120,7 @@ const codexTask = Effect.gen(function* () {
   );
   yield* leaf(["page", "init", page]);
   yield* fs.writeFileString(pathService.join(page, "index.html"), PAGE_HTML);
-  yield* Effect.acquireRelease(leaf(["server", "start", page]), () =>
+  const started = yield* Effect.acquireRelease(leaf(["server", "start", page]), () =>
     host
       .kill()
       .pipe(
@@ -129,7 +132,37 @@ const codexTask = Effect.gen(function* () {
   );
   yield* eventually(adapter);
 
-  return { adapter, context, host, leaf, noAdapter, page, server, session };
+  const { url } = JSON.parse(started) as { readonly url: string };
+  /** Post `text` as the user does from the page. */
+  const comment = (text: string) =>
+    Effect.promise(async () => {
+      const response = await fetch(url.replace("?", "api/event?"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "comment", revision: 1, text }),
+      });
+      assert.strictEqual(response.status, 200, await response.text());
+    });
+  const adapterLog = StateHome.useSync((home) =>
+    home.sessionCodexLogPath(session),
+  ).pipe(
+    Effect.flatMap((path) => fs.readFileString(path)),
+    Effect.provide(context),
+  );
+
+  return {
+    adapter,
+    adapterLog,
+    at,
+    comment,
+    context,
+    host,
+    leaf,
+    noAdapter,
+    page,
+    server,
+    session,
+  };
 });
 
 describe("integration/codex-adapter", () => {
@@ -167,6 +200,21 @@ describe("integration/codex-adapter", () => {
         ),
       );
       assert.strictEqual(again.port, died.port);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("says in the task's log why Codex took no input", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const task = yield* codexTask;
+      yield* fs.writeFileString(task.at("bin", "refuses"), "");
+
+      yield* task.comment("Why thistle?");
+
+      const log = yield* eventually(
+        task.adapterLog.pipe(Effect.map((text) => text || undefined)),
+      );
+      assert.strictEqual(log, "Codex delivery retry: queue response lost\n");
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

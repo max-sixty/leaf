@@ -6,6 +6,7 @@ import {
   Clock,
   Duration,
   Effect,
+  Exit,
   FileSystem,
   Option,
   Path,
@@ -15,14 +16,14 @@ import {
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { startDetached } from "../platform/detached";
+import { formatFailureReason, startDetached } from "../platform/detached";
 import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
   type StartLock,
 } from "../platform/file-lock";
-import { isDarwin } from "../platform/fs-ops";
+import { isDarwin, writeFdLine } from "../platform/fs-ops";
 import { findExecutable, readEnv, retryDelaySeconds } from "../platform/util";
 import { Leases } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
@@ -41,6 +42,7 @@ import {
   type HarnessInstance,
   serializeHarnessArg,
 } from "./harnesses/index";
+import { agentFindings } from "./page-ops";
 import { Presence } from "./presence";
 import { sameSessionStamp } from "./schemas";
 import { ServerControl } from "./server-control";
@@ -49,6 +51,9 @@ import { checkServerState, type ServerStatus } from "./watch";
 
 const QUEUE_TIMEOUT: Duration.Duration = Duration.seconds(20);
 const POINTER_WINDOW_MS = 60_000;
+
+/** Say on stderr, which is the task's `codex.log`, what went wrong. */
+const note = (line: string) => writeFdLine(2, line).pipe(Effect.ignore);
 
 const runCodexCommand = Effect.fn("codexAdapter.runCodex")(function* (
   codexPath: string,
@@ -121,7 +126,12 @@ const wakeDesktopQueue = Effect.fn("codexAdapter.wakeDesktopQueue")(function* (
       );
       yield* handle.exitCode;
     }),
-  ).pipe(Effect.timeoutOption(QUEUE_TIMEOUT), Effect.ignore);
+  ).pipe(
+    Effect.timeout(QUEUE_TIMEOUT),
+    Effect.catch((error) =>
+      note(`Codex queue wake failed; input remains queued: ${error.message}`),
+    ),
+  );
 });
 
 export interface OffersHandle {
@@ -434,18 +444,11 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         if (!waitStillNamed || !adapterStillNamed) {
           return 0;
         }
-        const shouldRetire = yield* fileLock.withLock(startLockPath, () =>
-          claims.held(harness.session).pipe(Effect.map((list) => list.length === 0)),
-        );
-        if (shouldRetire) {
-          yield* fs
-            .remove(home.sessionCodexLogPath(harness.session), { force: true })
-            .pipe(Effect.ignore);
-          return 0;
-        }
-
-        const passOutcome = yield* Effect.gen(function* () {
-          const held = yield* claims.held(harness.session);
+        const pass = yield* Effect.gen(function* () {
+          const held = yield* fileLock.withLock(startLockPath, () =>
+            claims.held(harness.session),
+          );
+          if (held.length === 0) return "retired" as const;
           let waits = false;
           for (const { claim } of held) {
             const { revive } = yield* checkServerState(
@@ -454,7 +457,13 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
               pageServices,
             );
             if (revive) {
-              yield* serverControl.revive(claim.page, harness).pipe(Effect.ignore);
+              yield* serverControl
+                .revive(claim.page, harness)
+                .pipe(
+                  Effect.catch((refused) =>
+                    note(agentFindings.reviveRefused(claim.page, refused.reason).text),
+                  ),
+                );
             }
             const pageWaits = yield* withPageTransaction(claim.page, {}, (txn) =>
               Effect.gen(function* () {
@@ -465,16 +474,24 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
             ).pipe(Effect.orElseSucceed(() => false));
             if (pageWaits) waits = true;
           }
-          return yield* offers.step(waits);
-        }).pipe(
-          Effect.map((offered) => ({ ok: true as const, offered })),
-          Effect.catch((error) => Effect.succeed({ ok: false as const, error })),
-        );
+          return (yield* offers.step(waits))
+            ? ("offered" as const)
+            : ("quiet" as const);
+        }).pipe(Effect.exit);
 
-        if (!passOutcome.ok) {
+        if (Exit.isFailure(pass)) {
           failures += 1;
+          if (failures === 1) {
+            yield* note(`Codex delivery retry: ${formatFailureReason(pass.cause)}`);
+          }
           yield* Effect.sleep(Duration.seconds(retryDelaySeconds(failures)));
           continue;
+        }
+        if (pass.value === "retired") {
+          yield* fs
+            .remove(home.sessionCodexLogPath(harness.session), { force: true })
+            .pipe(Effect.ignore);
+          return 0;
         }
         failures = 0;
 
@@ -487,7 +504,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         }
 
         if (
-          !passOutcome.offered &&
+          pass.value === "quiet" &&
           (options?.maxPasses === undefined || passes < options.maxPasses)
         ) {
           yield* Effect.sleep(Duration.seconds(1));

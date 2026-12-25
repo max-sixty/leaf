@@ -192,9 +192,10 @@ export function showReturnTurn(transcript         , thread              ) {
 }
 
 function landThread(held         , control         , block                       ) {
-  bringBackSurfaceOf(held);
   const transcript = separateTranscript(held);
-  if (transcript && control !== held && replyRowOf(held, control)) {
+  const ownReply = transcript && control !== held && replyRowOf(held, control);
+  if (!ownReply || !onScreen(control)) bringBackSurfaceOf(held);
+  if (ownReply) {
     scrollToEnd(transcript);
     return;
   }

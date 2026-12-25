@@ -2,6 +2,7 @@
 
 import pytest
 from browser.threads import open_panel_thread
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_harness import (
     open_page,
@@ -9,15 +10,12 @@ from render_harness import (
     resized,
 )
 
-from leaf.log import event_log as events_model
 from leaf_dev.example_data import named_source
 
 
 def _only_thread(page_dir):
     (root,) = [
-        event["id"]
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "comment"
+        event["id"] for event in read_events(page_dir) if event["kind"] == "comment"
     ]
     return root
 

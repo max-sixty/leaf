@@ -291,7 +291,7 @@ def data_companion(source: Path) -> dict:
 def capture_file(source: Path, spec: dict) -> Path:
     """Where one `$captures` entry's bytes are. `file` names a tracked file beside the
     source; `asset` names one the same way whose bytes are pinned in leaf-assets
-    (`leaf_dev.leaf_assets`), for evidence too large for the tree, such as an imported
+    (`leaf_dev.leaf_assets`), for data too large for the tree, such as an imported
     Playwright trace."""
     if "asset" in spec:
         path = pinned_copy(source.parent / spec["asset"])

@@ -53,3 +53,9 @@ Images a page shows live under `examples/media/` in `max-sixty/leaf-assets`, nam
 content; every builder copies them in, and `uv run leaf-dev site media FILE...` adds
 one. Draw a before/after pair rather than capturing it: both images at one height and
 twice the width the shot gets, in the palette of the pairs already published.
+
+A page's typefaces, each beside its licence, and any other file of its own too large for
+the tree live at their path in `<stem>.page/` there too, and every builder adds them to
+the ones here. Data of more than about 400 KB lives under `examples/data/`, and the
+page's `.data.json` names it as an `asset` capture. Publish either with
+`leaf_dev.leaf_assets`'s `clone` and `publish`.

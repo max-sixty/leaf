@@ -1346,6 +1346,84 @@ test("a log follows text it gains and opens at its end once drawn", async ({
   });
 });
 
+test(
+  "a log that drops a line for each it gains follows its end, and holds the line being dragged over",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Run log",
+        '<h1>Run log</h1><lf-text-document id="log" source="log" data-bound="end" style="--lf-bound: 200px"></lf-text-document>',
+      ),
+    );
+    let oldest = 1;
+    let newest = 60;
+    const lines = () =>
+      rep(newest - oldest + 1, (i) => `line ${oldest + i} done`, "\n") + "\n";
+    // One more line, with the first dropped as `tail -n 60` does or the file only growing.
+    const publish = async (grows: boolean) => {
+      newest += 1;
+      if (!grows) oldest += 1;
+      await served.setData("log", lines());
+      await expect(page.locator("#log pre")).toContainText(`line ${newest} done`);
+      await rendered(page);
+    };
+    await served.setData("log", lines());
+    await openPage(page, served.baseUrl);
+    const box = "#log pre";
+    await waitForAtEnd(page, box);
+    const line = (number: number) =>
+      page.locator("#log .lf-text-document-run > *", {
+        hasText: `line ${number} done`,
+      });
+    const top = async (number: number) => (await line(number).boundingBox())!.y;
+
+    await test.step("fixed length", async () => {
+      for (let update = 0; update < 2; update += 1) {
+        await publish(false);
+        expect(await page.locator(box).evaluate(isAtEnd)).toBe(true);
+      }
+    });
+
+    for (const grows of [false, true])
+      await test.step(`a drag while it ${grows ? "grows" : "keeps its length"}`, async () => {
+        const dragged = newest - 3;
+        const words = (await line(dragged).boundingBox())!;
+        const y = words.y + words.height / 2;
+        await page.mouse.move(words.x + 40, y);
+        await page.mouse.down();
+        await page.mouse.move(words.x + 60, y);
+        const at = await top(dragged);
+        await publish(grows);
+        expect(Math.abs((await top(dragged)) - at)).toBeLessThan(1);
+        await page.mouse.move(words.x + 80, y);
+        expect(await page.evaluate(() => String(getSelection()))).not.toContain("\n");
+        await page.mouse.up();
+        await waitForAtEnd(page, box);
+        await publish(grows);
+        expect(await page.locator(box).evaluate(isAtEnd)).toBe(true);
+        await page.getByRole("heading", { name: "Run log" }).click();
+      });
+
+    await test.step("a reader who scrolled back", async () => {
+      await page.locator(box).hover();
+      await page.mouse.wheel(0, -300);
+      await scrollSettled(page, box);
+      const read = await page.locator(box).evaluate((log) => {
+        const { top, bottom } = log.getBoundingClientRect();
+        const shown = [...log.querySelectorAll(".lf-text-document-run > *")].find(
+          (row) =>
+            row.getBoundingClientRect().top > (top + bottom) / 2 && row.textContent,
+        )!;
+        return Number(/line (\d+)/.exec(shown.textContent!)![1]);
+      });
+      const at = await top(read);
+      await publish(false);
+      expect(Math.abs((await top(read)) - at)).toBeLessThan(1);
+    });
+  },
+);
+
 test("a declared inner scroller can be rebuilt without taking a nested bound", async ({
   page,
   serve,

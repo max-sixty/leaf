@@ -46,9 +46,11 @@ import {
   wheelAxis,
 } from "./arrivals.js";
 import { CONTROLS, LINKS, PLAIN_PRESSES, RADIOS } from "./control-selectors.js";
+import { onPress } from "./press.js";
 import { onUserInput } from "./user-inputs.js";
 import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
+import { inlineStyle } from "../lib/keeps.js";
 import { builtIn, skipped } from "../lib/shadow-tree.js";
 import { portHeight } from "../lib/scroll-range.js";
 
@@ -632,9 +634,9 @@ export type EndKeeper = {
 // as in a hidden tab or a shut disclosure, is read only once it is drawn again: its
 // layout says nothing meanwhile of where its reader stands, and reading it makes the
 // browser lay out what it skips (readings/bounds.js). A change that
-// leaves the end where it stood asks nothing, and one that leaves the reader at the new
-// end writes nothing, since no scroll write that moves nothing is made (arrivals.js,
-// `setScroll`): in Firefox, a card that put its transcript back at an end it already
+// leaves the end where it stood, and the reader at it, asks nothing, and one that leaves
+// the reader at the new end writes nothing, since no scroll write that moves nothing is
+// made (arrivals.js, `setScroll`): in Firefox, a card that put its transcript back at an end it already
 // stood at flattened the rubber band of every flick into it. Content the reader opens in
 // the box is no news at its end: a reading that finds content shown since the last one
 // (it lost its `hidden`, or a disclosure opened) after the reader pressed a disclosure
@@ -650,6 +652,17 @@ export type EndKeeper = {
 // bounded log has none. It asks even where layout has already carried the reader to the
 // new end, as Chromium's scroll anchoring does when the node it holds still stands
 // below the growth, such as the end of an answer whose picture loads.
+//
+// While the reader stands at the end, the box takes no scroll anchoring. A log that drops
+// its first line for each one it gains keeps its height, so its end asks for no scroll,
+// but anchoring would hold the line at its top and carry the reader back by a line each
+// time. Away from the end, anchoring is what keeps their line.
+//
+// A press that begins in the box, as a drag over a line's words does, turns this round
+// until its click has come: the line under the pointer stays, by anchoring and by the
+// keeper writing nothing. The reader is then taken to the end they stood at, unless the
+// press moved the box, as a drag past its edge does, which shows as what they pressed
+// standing somewhere else.
 //
 // The keeper reads the box at each of its size readings. An owner that sees what the box
 // holds change asks it to read the box at once (`check`), as readings/bounds.js does for a log:
@@ -669,6 +682,11 @@ export function followEnd(
   const stand = ({ extent, limit }: BoxExtent) => {
     const top = box.scrollTop;
     stood = { top, extent, limit, end: limit - top <= SCROLL_SLACK };
+    anchor();
+  };
+  let press: { on: Element; at: number; top: number } | null = null;
+  const anchor = () => {
+    inlineStyle(box).overflowAnchor = stood?.end && !press ? "none" : "";
   };
   const extentNow = () => ({ extent: box.scrollHeight, limit: scrollLimit(box) });
   // A box not drawn, as a closed tab's panel isn't, reads as empty, so a reading there
@@ -735,6 +753,7 @@ export function followEnd(
   });
   showing.observe(box, { subtree: true, attributeFilter: ["hidden", "open"] });
   const check = () => {
+    if (press) return;
     const opened = asked && shown;
     asked = shown = false;
     if (!drawn()) return;
@@ -746,7 +765,7 @@ export function followEnd(
       } else if (
         stood &&
         !opened &&
-        scrollLimit(box) !== stood.limit &&
+        (scrollLimit(box) !== stood.limit || !atScrollEnd(box)) &&
         atStoodEnd() &&
         !yields(stood)
       )
@@ -756,10 +775,30 @@ export function followEnd(
   };
   const stopWatching = watchHeld(box, check);
   const scrolled = () => {
-    if (drawn()) stand(stood ?? extentNow());
+    if (!press && drawn()) stand(stood ?? extentNow());
   };
   const stopEnds = watchScrollEnds((ended) => {
     if (ended === box) check();
+  });
+  const topOf = (node: Element) => node.getBoundingClientRect().top;
+  const stopPresses = onPress((_start, path) => {
+    const on = path.find((node) => node instanceof Element);
+    if (!on || !path.includes(box) || !atStoodEnd()) return;
+    press = { on, at: topOf(on), top: box.scrollTop };
+    anchor();
+    return () => () => {
+      // The keeper stopped while the press was down.
+      if (!press) return;
+      const { at, top } = press;
+      press = null;
+      const kept =
+        box.scrollTop === top ||
+        !on.isConnected ||
+        (on !== box && Math.abs(topOf(on) - at) < 1);
+      if (kept && stood) stood.top = box.scrollTop;
+      else if (drawn()) stand(extentNow());
+      check();
+    };
   });
   // Where the box stands as the keeper starts is its first reading. Left to the first
   // scroll event or size reading, it took in whatever changed before that: an entry
@@ -770,6 +809,9 @@ export function followEnd(
     stop: () => {
       stopWatching();
       stopEnds();
+      stopPresses();
+      press = null;
+      inlineStyle(box).overflowAnchor = "";
       showing.disconnect();
       stopAsking();
       box.removeEventListener("beforematch", ask, { capture: true });

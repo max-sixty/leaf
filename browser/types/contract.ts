@@ -37,7 +37,7 @@ export interface BrowserCommandMap {
 "seen": { "kind": "seen"; "revision": number; "attempt"?: string; };
 "resolve": { "kind": "resolve"; "thread": string; "attempt"?: string; };
 "reopen": { "kind": "reopen"; "thread": string; "attempt"?: string; };
-"action": { "kind": "action"; "widget": string; "verb": string; "detail": { [key: string]: unknown; }; "says"?: string; "revision": number; "answered"?: boolean; "attempt"?: string; };
+"action": { "kind": "action"; "widget": string; "verb": string; "detail": { [key: string]: unknown; }; "says"?: string; "revision": number; "answered"?: boolean; "attempt"?: string; "through_seq"?: number; };
 "undo": { "kind": "undo"; "undoes": string; "answered"?: boolean; "attempt"?: string; };
 "error": { "kind": "error"; "revision"?: number; "text": string; };
 }

@@ -425,10 +425,10 @@ export const versionToken = (currentStamp               ) =>
 //
 // Identity across revisions is the id — the fact threads and reading position already
 // ride, and the same lookup the state half of `diffWith` resolves its units by. A block
-// with no id names nothing in the base document, so the comparison holds no earlier
-// words for it, and the block it replaced reads as taken out. An opaque widget holds
-// nothing either: what the user reads there is its module's rendering, not the source
-// words the two revisions hold.
+// with no id names nothing in the base document, so it holds earlier words only where it
+// keeps most of those of the block it replaced (`pairByWords`), and that block otherwise
+// reads as taken out. An opaque widget holds how its source differs, since what the user
+// reads there is its module's rendering, which the comparison can't draw as it was.
 
 const NOTHING_COMMITTED            = Object.freeze({
   marked: new Set         (),
@@ -639,7 +639,7 @@ export function toggleChangeCard(change        ) {
     return null;
   const opened = current.opened === change ? null : change;
   compare({ ...current, opened });
-  return opened ? "showing the change" : "change hidden";
+  return opened ? "Change shown" : "Change hidden";
 }
 
 export function closeChangeCard() {

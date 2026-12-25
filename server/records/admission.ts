@@ -634,6 +634,7 @@ const attemptPayload = (
     "activation",
     "replaced",
     "moved",
+    "through_seq",
   ]);
   if (
     Predicate.isString(event["kind"]) &&
@@ -703,7 +704,7 @@ const commandRecordSchema = (contract: KernelEventKindSpec): JsonSchemaObject =>
     : [];
   return withLeafResources({
     ...schema,
-    properties: filteredProps,
+    properties: { ...Object(contract["browser"])["properties"], ...filteredProps },
     required,
   });
 };
@@ -753,6 +754,7 @@ export const eventRecordError = (
   const validators = kindValidators(kind);
   if (validators === null) {
     return makeFinding("unknown-kind", {
+      kind,
       kinds: Object.keys(kernelEventKinds()).sort(),
     });
   }
@@ -771,6 +773,7 @@ export const commandError = (
   const contracts = kernelEventKinds();
   if (!Predicate.isString(kind) || !Object.hasOwn(contracts, kind)) {
     return makeFinding("unknown-kind", {
+      kind,
       kinds: Object.keys(contracts).sort(),
     });
   }
@@ -806,6 +809,7 @@ export const browserCommandError = (
   const validators = kindValidators(kind);
   if (validators === null || validators.browser === null) {
     return makeFinding("unknown-kind", {
+      kind,
       kinds: Object.keys(kernelEventKinds()).sort(),
     });
   }
@@ -1163,9 +1167,20 @@ const staleDecisionError = (
   view: PageView,
   event: EventRecord,
   events: ReadonlyArray<EventRecord>,
+  through: unknown,
 ): AdmissionFinding | null => {
   if (event.kind !== "action") return null;
   const action = event;
+  const { widget, meaning, attempt = "" } = event;
+  // Another browser's, unread here. A form refused its settings would only resend them.
+  const unread = (logged: EventRecord) =>
+    logged.kind === "action" &&
+    logged.seq > Number(through) &&
+    logged.widget === widget &&
+    ![event, logged].some((each) => unsent(each) && each.meaning.unit === widget) &&
+    (meaning.unit === widget || meaning.unit === logged.meaning.unit) &&
+    logged.attempt?.startsWith(attempt.slice(0, -32)) === false;
+  if (events.some(unread)) return makeFinding("unread-action", { widget });
   const newest =
     view.revisions.length > 0 ? view.revisions[view.revisions.length - 1]! : null;
   if (
@@ -1765,7 +1780,7 @@ export const admitEvent = (
   rawEvent: Readonly<Record<string, unknown>>,
   options: AdmitEventOptions,
 ): Result.Result<EventRecord, EventRefusedError> => {
-  const input = voiced(rawEvent, options.voice);
+  const { through_seq: through, ...input } = voiced(rawEvent, options.voice);
   const allocateId = options.allocateId ?? newEventId;
   const nextSeq = events.length > 0 ? events[events.length - 1]!.seq + 1 : 1;
   const envelope = {
@@ -1800,7 +1815,7 @@ export const admitEvent = (
   if (Object.keys(facts).length > 0) {
     event = Object.assign({}, event, { facts });
   }
-  const staleErr = staleDecisionError(view, event, events);
+  const staleErr = staleDecisionError(view, event, events, through);
   if (staleErr !== null) return Result.fail(eventRefused(staleErr, event));
 
   if (opensOnNewest(event) && view.revisions.length > 0) {

@@ -40,10 +40,16 @@ import { Delivery, presented, wakeInputs } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS, type HookPayload } from "./harnesses/types";
 import { agentFindings, recordWatch } from "./page-ops";
-import { Presence } from "./presence";
+import { Presence, turnEnding } from "./presence";
 import { type LiveTurn, type SessionLifecycle, parseAwareInstant } from "./schemas";
 import { ServerControl } from "./server-control";
-import { Sessions, inputWakes, isTurnClosed, turnIdOf } from "./sessions";
+import {
+  Sessions,
+  inputWakes,
+  isTurnClosed,
+  turnIdOf,
+  unansweredWake,
+} from "./sessions";
 import { type LeftOwed, Wake, leftLine } from "./wake";
 
 const REVIVAL_CHECK_INTERVAL: Duration.Duration = Duration.seconds(5);
@@ -626,7 +632,15 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
                         .map((opt) => DateTime.toEpochMillis(opt.value) / 1000)
                     : [];
                 const live = yield* harnesses.liveTurn(harness);
+                // The page's server woke the session for this ending, and that wake may
+                // not have opened its turn yet. The watch stays up: where the wake
+                // fails, its record is cleared (`wake.ts`), and this wakes in its place.
+                const woken =
+                  holder.session !== null &&
+                  state?.lastWake?.ending === turnEnding(holder.session) &&
+                  unansweredWake(holder.session, state, live) === undefined;
                 if (
+                  !woken &&
                   shouldWake(gate, holder.session, timestamps, {
                     nowMs: curMs,
                     nowEpochSeconds: curMs / 1000,

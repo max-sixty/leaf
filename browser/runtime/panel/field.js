@@ -7,7 +7,7 @@
    field as `c` and `g C` open it (`writeOnPage`), and whether the user goes on to the
    page's box or leaves a reply for no view as a draw takes the reply away
    (`leavesReply`). */
-import { leavePageModes } from "../dom/page-modes.js";
+
 import { fieldEditor, inPanel, panelNodes,                 } from "./panel-nodes.js";
 import { currentLocationIn, focusDestination } from "../dom/focus.js";
 import { clearPanelRow, putAwayThen } from "./panel-nav.js";
@@ -280,10 +280,12 @@ const whereTo = (thread                              ) =>
   leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
 export function createField({
+  modes,
   threadActions,
   resumeDraft,
   showThread,
 }
+
 
 
 
@@ -539,7 +541,7 @@ export function createField({
     // An error about a draft the field says only while no box on screen holds the draft
     // (`sayable`), with what it adds there.
     const error = fault && errorFace(fault, fault.draft !== null);
-    const picked = page ? get(offeredWords.atom) : null;
+    const picked = page ? get(offeredWords) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
     const reading = readField({
       thread: !page,
@@ -793,7 +795,7 @@ export function createField({
       taken = null;
       if (!pressedEditor(event, PAGE_BOX)) return;
       const { says, opens } = readAtom(reading);
-      const quoted = says === "selection" ? offeredWords.peek() : null;
+      const quoted = says === "selection" ? readAtom(offeredWords) : null;
       if (quoted) taken = () => commentOnWords(quoted);
       else if (says === "notice") taken = opens;
     };
@@ -842,7 +844,7 @@ export function createField({
               frame: () => input()?.closest             (".lf-compose-field") ?? null,
               close: () => showPageDraft(false),
               open: () => {
-                leavePageModes();
+                modes.leaveAll();
                 if (panelRow().restsFolded) showPageDraft(true);
                 else clearPanelRow();
                 goesToPage();
@@ -886,7 +888,7 @@ export function createField({
   // `resumeDraft`). A caret this panel moved in its own commit would land after the
   // arrival's handoff, and read to it as the user going elsewhere.
   function openPageField() {
-    leavePageModes();
+    modes.leaveAll();
     clearPanelRow();
     goesToPage();
   }

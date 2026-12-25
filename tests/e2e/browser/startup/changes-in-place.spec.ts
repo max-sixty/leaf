@@ -687,6 +687,19 @@ test(
       await expect(box).toHaveJSProperty("value", "Which way does Beta read");
     });
 
+    await test.step("in Draw mode, which the press ends", async () => {
+      await page.keyboard.insertText(" now");
+      await putAway();
+      await comeBack();
+      await expectPanelSays(page, "Draft “Which way does Beta read now”");
+      const mode = page.locator(".lf-fp-mode", { hasText: "Draw" });
+      await page.keyboard.press("w");
+      await expect(mode).toBeVisible();
+      await panelField(page).click();
+      await expect(box).toBeFocused();
+      await expect(mode).toHaveCount(0);
+    });
+
     await test.step("a second opening is silent", async () => {
       await putAway();
       await comeBack();

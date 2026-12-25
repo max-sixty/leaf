@@ -13,7 +13,7 @@ import type { AtomRead } from "../base/state-atom.js";
 import { inlineWords } from "../base/voice.js";
 import { focused } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
-import { leavePageModes } from "../dom/page-modes.js";
+import type { PageModesService } from "../dom/page-modes.js";
 import { valueDigest } from "../lib/digest.js";
 import { inlineText, joinInline, quotedInline } from "../lib/inline.js";
 import { counted } from "../lib/words.js";
@@ -60,7 +60,10 @@ const hasRoomAtom = Atom.make(
 /** Says the drafts this browser hasn't said, once in the document's life: how many there
  *  are, and the first words of the one the user wrote last. It waits for the page's
  *  arrivals, which may open a box or a thread where the user left one. */
-export const leftDraftTeller = (resumeDraft: (context: string) => unknown) =>
+export const leftDraftTeller = (
+  modes: PageModesService,
+  resumeDraft: (context: string) => unknown,
+) =>
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const notifications = yield* Notifications;
@@ -101,7 +104,7 @@ export const leftDraftTeller = (resumeDraft: (context: string) => unknown) =>
             left.map(({ digest }) => digest),
           ),
         opens: () => {
-          leavePageModes();
+          modes.leaveAll();
           return resumeDraft(last.context);
         },
         stands: (get) =>

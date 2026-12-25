@@ -1522,6 +1522,10 @@ test("a search step onto a name in a shut drawer opens it at its bar", async ({
   await expect(toggle).toBeInViewport();
   await expect(strip.getByRole("tab", { name: /Zircon/ })).toBeInViewport();
   await expect(search).toBeFocused();
+  await search.fill("");
+  await expect(strip).toBeHidden();
+  await search.fill("Zircon");
+  await expect(strip).toBeVisible();
   await search.press("Escape");
   await expect(strip).toBeHidden();
 

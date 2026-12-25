@@ -42,6 +42,7 @@ import { isTurnClosed, Sessions } from "./sessions";
 import { Thread } from "./thread";
 import { Wake } from "./wake";
 import {
+  checkServerState,
   laterTurnWakes,
   shouldWake,
   SUCCESSOR_SECONDS,
@@ -836,6 +837,45 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.effect("starts a dead server again though the clock was set back an hour", () =>
+    Effect.gen(function* () {
+      const service = {
+        host: "127.0.0.1",
+        bind: "127.0.0.1",
+        port: 8000,
+        enabled: true,
+        lifetime: "session" as const,
+        runtime: {},
+        serverId: "server-1",
+      };
+      let running: typeof service | undefined = service;
+      const pageServices = {
+        ...(yield* PageServices),
+        readService: () => Effect.succeed(service),
+        runningServer: () => Effect.sync(() => running),
+      };
+      const clock = yield* Clock.clockWith(Effect.succeed);
+      let wallMs = Date.UTC(2026, 6, 1);
+      let upMs = 1_000;
+      const servers = new Map();
+      const look = checkServerState("/page", servers, pageServices).pipe(
+        Effect.provideService(Clock.Clock, {
+          ...clock,
+          currentTimeMillisUnsafe: () => wallMs,
+          currentTimeMillis: Effect.sync(() => wallMs),
+          monotonicTimeNanosUnsafe: () => BigInt(upMs) * 1_000_000n,
+          monotonicTimeNanos: Effect.sync(() => BigInt(upMs) * 1_000_000n),
+        }),
+      );
+      assert.isFalse((yield* look).revive);
+
+      running = undefined;
+      wallMs -= 3_600_000;
+      upMs += 6_000;
+      assert.isTrue((yield* look).revive);
+    }).pipe(Effect.scoped, Effect.provide(makeHooksLayer({}))),
+  );
+
   it.live("hands Codex a comment as the page moves, not at its next look", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -893,6 +933,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             ...clock,
             currentTimeMillisUnsafe: () => clock.currentTimeMillisUnsafe(),
             currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe(),
+            monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
             sleep: (duration) =>
               Duration.toSeconds(duration) < 1
                 ? clock.sleep(duration)

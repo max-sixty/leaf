@@ -193,7 +193,7 @@ export const checkServerState = (
       servers.delete(pageDir);
       return { lost: service === undefined, revive: false };
     }
-    const nowMs = yield* Clock.currentTimeMillis;
+    const nowMs = Number(yield* Clock.monotonicTimeNanos) / 1e6;
     const existing = servers.get(pageDir) ?? { upMs: nowMs, dueMs: 0 };
     if (nowMs <= existing.dueMs) return { lost: false, revive: false };
     const running = yield* pageServices

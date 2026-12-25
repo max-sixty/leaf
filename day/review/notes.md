@@ -31,7 +31,28 @@ Someone who sees "Approve this file" chosen moves on, and the file stays unappro
 
 Pressing the chosen answer once does confirm it; a second press takes it back.
 
-Day's page: 5 of 5 files asked again. On a fresh page: 1 of 1 on today's 09729e9, 1 of 1 on last
+Day's page: 4 of 4 files asked again. On a fresh page: 1 of 1 on today's 09729e9, 1 of 1 on last
 night's 1469adb. So it is older.
 Firefox, light, 1440x900 (picture), and Chromium, dark. Picture: day/review/asked-again.jpg.
+
+## fault: a comment on a line comes off it when an equal line elsewhere in the file changes (23:48 UTC)
+
+Steps: in a diff, comment on a line that stands twice in the file (here
+`db = db_factory(str(db_path))`, new lines 1408 and 1456 of tests/test_parts.py, each in its
+own test). The next version rewrites or removes the other one. Or: comment on a line that
+stands once, and the next version adds an equal line further up.
+
+Seen: the comment leaves its line, though that line and those around it are the
+same and still in the diff. It becomes a card beside the file list that says
+"Earlier data · § tests/test_parts.py · “db = db_factory(str(db_path))”", as for a line
+that has gone, while exactly that line stands on the screen with nothing under it.
+Expected: the comment stays under its line. When a version brings the other line back, so does the comment.
+
+Rewriting or removing the other line: 4 of 4 on today's 09729e9, 3 of 3 on last night's 1469adb.
+Adding an equal line: 1 of 1 on each. So it is older.
+When both equal lines stay and a third comes, both comments stay right (1 of 1 on each).
+No comment ever went to the wrong one of the two lines.
+
+Chromium, dark, 1440x900, pages of their own with a real 17 file diff.
+Picture: day/review/off-its-line.jpg (line 1456 stands; its comment is the card at the left).
 

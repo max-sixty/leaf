@@ -55,26 +55,6 @@ def call_diff(*roots, to="feature", message=None):
     return result
 
 
-BINDING_BADGE_PAGE = leaf_page(
-    "binding badges",
-    """
-<h1 id="h">Two questions, two forms</h1>
-<lf-group id="cards-decision" label="How should the bath be heated?"><h2 id="cards-decision-h">How should the bath be heated?</h2>
-<lf-options id="cards">
-  <lf-option id="c-heater" label="Immersion heater"><strong>Immersion heater</strong> Drops into the basin.</lf-option>
-  <lf-option id="c-cable" label="Heated cable"><strong>Heated cable</strong> A cord across the base.</lf-option>
-  <lf-option id="c-hand" label="Break the ice"><strong>Break the ice</strong> Someone goes out each morning.</lf-option>
-</lf-options></lf-group>
-<p id="plan">The camera mount is the part nobody has costed.</p>
-<lf-group id="rows-decision" label="When should it be costed?"><h2 id="rows-decision-h">When should it be costed?</h2>
-<lf-options id="rows">
-  <lf-option id="r-now" for="plan">Cost it now</lf-option>
-  <lf-option id="r-later" for="plan">Leave it for the spring</lf-option>
-</lf-options></lf-group>
-""",
-)
-
-
 def painted(page, name):
     """What the page is painting under a highlight name, whitespace-flattened. Marks are
     ranges in the highlight registry, not elements, so this is where a test looks."""
@@ -232,14 +212,8 @@ session.</p></details>
 # Generated go-to hints, painted in their own transient layer. The code is metadata on the
 # chip because its visible text also carries the ellipsis marking a sequence in progress.
 # A chip a typed letter or a filter rules out keeps its seat, hidden, so a count of the
-# map the user sees counts `:visible` chips. The map holds Leaf's own controls and
-# fields too, the floating panel's Leaf icon and comment field on every page, so a
-# count of a page's links and folds counts `ROUTE_CHIPS`, the chips of every kind
-# but a control's or a field's, the page's own left out with Leaf's.
+# map the user sees counts `:visible` chips.
 CHIPS = ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]"
-ROUTE_CHIPS = (
-    f'{CHIPS}:not([data-lf-go-to-kind="Control"]):not([data-lf-go-to-kind="Field"])'
-)
 
 
 def address_codes(page, chips=CHIPS):
@@ -327,31 +301,6 @@ def wait_current_location(page, text, ids=()):
         ) from None
 
 
-# Addressable links that start within one digit's width of each other: a run of footnote
-# markers, followed by a link that is the whole of a summary.
-CROWDED_PAGE = leaf_page(
-    "crowded",
-    """
-<h1 id="t">Crowded</h1>
-<p id="notes">Claims rest on sources<a id="fn1" href="#s1">1</a><a id="fn2" href="#s2">2</a><a
-id="fn3" href="#s3">3</a> and are checked below.</p>
-<details id="dsc"><summary id="dsc-head"><a id="lk-sum" href="#s1">The sources</a></summary>
-<p id="s1">One.</p><p id="s2">Two.</p><p id="s3">Three.</p></details>
-""",
-)
-# Links all the way down, so one of them starts in the corner the floating panel stands in.
-FOOTED_PAGE = leaf_page(
-    "footed",
-    """
-<h1 id="t">Footed</h1>
-"""
-    + "\n".join(
-        f'<p id="p{i}"><a id="lk{i}" href="#t">Source {i}</a> says so, at some length, with '
-        + "words enough to carry the paragraph onto a second line. " * 2
-        + "</p>"
-        for i in range(9)
-    ),
-)
 # c's three destinations on one page: prose to select, a visual to target (no words to
 # quote, so it anchors on the element), and the page itself with neither in hand.
 TARGETS_PAGE = leaf_page(
@@ -717,29 +666,6 @@ def compose(page, passage, text=None):
     expect(page.locator(".lf-response-control")).to_be_focused()
     if text is not None:
         write(page.locator(".lf-response-control"), text)
-
-
-# The two presses this asks about, on one page: a draft's ✎ (a thing to do) and a pick
-# mark (a thing to do that becomes a thing the page says once it is pressed).
-# Both spellings a page has for a folded section: the platform's <details>, and a settled
-# option group, which is a span the widget wrote `aria-expanded` onto. They stand together
-# because a user located on one cannot see which of the two it is — a fixture holding
-# one of them proves the scope for that spelling and says nothing about the other.
-DISCLOSED_PAGE = leaf_page(
-    "disclosed",
-    """
-<h1 id="t">Disclosed</h1>
-<p id="p1">A first passage, so the page reads as one rather than as two controls.</p>
-<details id="dsc"><summary id="dsc-head">What the store costs</summary>
-<p id="dsc-body">A replica in each region, and a read on every request that carries a
-session.</p></details>
-<section id="settled-decision"><h2>Should we keep it?</h2>
-<lf-options id="settled" settled>
-  <lf-option id="st-keep" label="Keep it" selected><strong>Keep it</strong> Decided last week.</lf-option>
-  <lf-option id="st-drop" label="Drop it"><strong>Drop it</strong> The alternative.</lf-option>
-</lf-options></section>
-""",
-)
 
 
 # A project widget whose body is entirely supplied at runtime. Two rows deliberately say

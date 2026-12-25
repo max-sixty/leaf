@@ -1,4 +1,4 @@
-/* What tests/browser/navigation/test_reading_place.py does inside the page: readings
+/* What tests/e2e/browser/navigation/reading-place.spec.ts does inside the page: readings
    of the reader's place (readings/reading-place.ts), the landings that bring a target
    clear of what covers it (readings/landing-scroll.ts), and the history entries a
    navigation leaves. A reading taken in the same task as the change it follows is one

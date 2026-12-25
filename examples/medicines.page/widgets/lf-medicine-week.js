@@ -109,7 +109,6 @@ const Threads = UiAtom.share(
       const agentMsg = msgs.findLast((m) => m.author === "agent") ?? null;
       return {
         id: thread.id,
-        title: thread.title ?? "",
         datum: thread.anchor?.datum ?? "",
         element: thread.anchor?.element ?? "",
         quote: thread.anchor?.quote ?? "",

@@ -38,8 +38,7 @@ import {
   inlineContext,
 } from "../../server/agents/delivery";
 import { Harnesses, type HarnessInstance } from "../../server/agents/harnesses/index";
-import { Inference } from "../../server/agents/inference/index";
-import { CODEX_MODEL, isCodexRateLimited } from "../../server/agents/inference/types";
+import { CODEX_MODEL } from "../../server/agents/inference/types";
 import { Presence } from "../../server/agents/presence";
 import type { PageClaim, SessionLifecycle } from "../../server/agents/schemas";
 import {
@@ -49,11 +48,6 @@ import {
   isTurnOpen,
 } from "../../server/agents/sessions";
 import { Thread } from "../../server/agents/thread";
-import {
-  TITLE_INSTRUCTIONS,
-  TITLE_OUTPUT_SCHEMA,
-  ThreadTitles,
-} from "../../server/agents/thread-titles";
 import { FileLock } from "../../server/platform/file-lock";
 import { Leases } from "../../server/platform/leases";
 import { RefusedError } from "../../server/platform/refusals";
@@ -106,6 +100,16 @@ export const HOSTED_TURN_RECORDS = {
   terminal: "turn_stream_completed",
   following: "turn_following_ended",
 } as const;
+
+/** Whether a Codex turn error object indicates HTTP 429 rate limiting. */
+const isCodexRateLimited = (error: unknown): boolean => {
+  if (!Predicate.isObject(error)) return false;
+  const info = error["codexErrorInfo"];
+  if (!Predicate.isObject(info)) return false;
+  return Object.values(info).some(
+    (variant) => Predicate.isObject(variant) && variant["httpStatusCode"] === 429,
+  );
+};
 
 const asRecord = (value: unknown): Readonly<Record<string, unknown>> | undefined =>
   Predicate.isObject(value) && !Array.isArray(value)
@@ -486,8 +490,6 @@ type WebsiteHarnessRuntimeServices =
   | Presence
   | Delivery
   | Thread
-  | ThreadTitles
-  | Inference
   | ChildProcessSpawner.ChildProcessSpawner;
 
 interface HostedServerProcess {
@@ -529,8 +531,6 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
     const sessions = yield* Sessions;
     const presence = yield* Presence;
     const thread = yield* Thread;
-    const threadTitles = yield* ThreadTitles;
-    const inference = yield* Inference;
     const pathService = yield* Path.Path;
     const deps = yield* Effect.context<WebsiteHarnessRuntimeServices>();
     const withDeps = Effect.provideContext(deps);
@@ -544,7 +544,6 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
     const closedRef = yield* Ref.make(false);
     const followingThreads = new Set<string>();
     const followers = yield* FiberSet.make<void, never>();
-    const titleFibers = yield* FiberSet.make<void, never>();
     const prewarmFibers = yield* FiberSet.make<void, never>();
 
     let serverScope: Scope.Closeable | null = null;
@@ -1216,44 +1215,6 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         }
       });
 
-    const nameThreadBackground = (
-      endpoint: string,
-      pageDir: string,
-      eventId: string,
-      sessionId: string,
-    ): Effect.Effect<void> =>
-      FiberSet.run(
-        titleFibers,
-        threadTitles
-          .runTitleTask(
-            (request, targetPageDir) =>
-              inference
-                .inferOnAppServer(endpoint, {
-                  input: request,
-                  pageDir: targetPageDir,
-                  schema: TITLE_OUTPUT_SCHEMA,
-                  instructions: TITLE_INSTRUCTIONS,
-                })
-                .pipe(
-                  Effect.map((res) => {
-                    const val = asRecord(res.value) ?? {};
-                    return {
-                      title: typeof val["title"] === "string" ? val["title"] : "",
-                      model: res.model,
-                      durationMs: res.durationMs,
-                      inputTokens: res.usage.inputTokens,
-                      outputTokens: res.usage.outputTokens,
-                    };
-                  }),
-                ),
-            pageDir,
-            eventId,
-            sessionId,
-            (event, fields) => logAgent(event, { eventId, ...fields }),
-          )
-          .pipe(Effect.ignore),
-      ).pipe(Effect.asVoid);
-
     const attach: AgentHarnessService["attach"] = Effect.fn(
       "WebsiteCodexHarness.attach",
     )(function* (pageDir, eventId) {
@@ -1294,11 +1255,9 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               }
             }
 
-            const attached =
-              threadId !== null && followingThreads.has(threadId)
-                ? threadId
-                : (inputs.get(eventId) ?? null);
-            return { attached, endpoint: activeServer?.endpoint ?? "" };
+            return threadId !== null && followingThreads.has(threadId)
+              ? threadId
+              : (inputs.get(eventId) ?? null);
           }),
         )
         .pipe(Effect.result);
@@ -1316,11 +1275,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         eventId,
         durationMs: yield* elapsedMs(startedMs),
       });
-      const { attached, endpoint } = outcome.success;
-      if (attached !== null && endpoint.length > 0) {
-        yield* nameThreadBackground(endpoint, pageDir, eventId, attached);
-      }
-      return attached;
+      return outcome.success;
     });
 
     const failureAnswer: AgentHarnessService["failureAnswer"] = Effect.fn(

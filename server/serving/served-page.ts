@@ -57,6 +57,7 @@ import {
   contents,
   eventCoordinate,
   restatedUnder,
+  threadName,
   threadOutlet,
   updatesToAnswer,
 } from "../records/threads";
@@ -300,7 +301,7 @@ const browserThreads = (
     const resolved = thread.resolved;
     rendered.push({
       id: thread.id,
-      title: thread.title,
+      title: threadName(thread),
       anchor: thread.anchor as ServedThread["anchor"],
       msgs: [firstMsg, ...restMsgs] as const,
       resolved:

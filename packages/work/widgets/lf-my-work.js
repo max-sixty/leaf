@@ -27,7 +27,7 @@ const MyWorkReading = UiAtom.share(
     const { phase, work, unanswered } = readWork(get);
     const goals = get(goalNames);
     const topics = new Map(
-      readThreads(get).threads.map((thread) => [thread.id, thread.title]),
+      readThreads(get).threads.map((thread) => [thread.id, nameOf(get, thread)]),
     );
     const prompt = (item      , related         ) => {
       const { id, source, thread } = item;

@@ -3,19 +3,19 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4709
+      total_bytes: 4762
       handling_bytes: 3317
-      threads_bytes: 454
+      threads_bytes: 507
       events_bytes: 517
     reply_with_dead_progress_and_summary:
-      total_bytes: 5457
+      total_bytes: 5510
       handling_bytes: 3436
-      threads_bytes: 1033
+      threads_bytes: 1086
       events_bytes: 486
     resolve_only:
-      total_bytes: 1617
+      total_bytes: 1670
       handling_bytes: 489
-      threads_bytes: 456
+      threads_bytes: 509
       events_bytes: 287
     action_page_question:
       total_bytes: 1428
@@ -23,15 +23,15 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 35
-  delivery_clauses_distinct_total_chars: 14727
+  delivery_clauses_distinct_total_chars: 14590
   typical_event_clause_chars:
-    comment_untitled: 3262
-    reply_titled: 3370
+    comment: 3262
+    reply: 3370
     reaction_on_reply: 3973
     action_page_question: 1769
     action_in_thread: 3421
     resolve: 476
-    edit_rewrite: 3667
+    edit_rewrite: 3530
   delivery_framing_chars:
     inline_opening: 79
     pointer_context_one: 205
@@ -48,10 +48,10 @@ budget_summary:
     turn_end_check_found_unfixed_current: 356
     turn_end_check_found_unfixed_earlier: 381
     turn_end_check_found_overtaken: 1184
-    turn_end_check_told_new_thread: 413
-    turn_end_check_told_again_widget: 443
-    turn_end_check_unasked: 303
-    turn_end_check_owed: 303
+    turn_end_check_told_new_thread: 396
+    turn_end_check_told_again_widget: 426
+    turn_end_check_unasked: 286
+    turn_end_check_owed: 286
     summary_fork_told: 281
     summary_fork_handed: 170
   remedies_chars:
@@ -75,7 +75,7 @@ budget_summary:
     line_fork_idle: 998
     line_fork_running: 1059
     summary_fork: 2291
-    turn_end_check_static_without_page_text: 7719
+    turn_end_check_static_without_page_text: 7502
 
 delivery_clauses_index:
   c01:
@@ -144,7 +144,7 @@ delivery_clauses_index:
       - {"required": ["waiting"]}
     opening: Your questions in `waiting`, asked with a widget in this
   c12:
-    chars: 405
+    chars: 268
     applies_to: [handling.edit]
     when:
       - {"properties": {"text": {"minLength": 1}}}
@@ -357,23 +357,23 @@ lifecycle_notices:
     ```
     Leaf changed nothing for this; act on it if it still holds.
   turn_end_check_told_new_thread: |-
-    From your last reply, Leaf's turn-end check asked the user "Rollout window" in Questions, in a new thread quoting "Ship dark." in <page>, opened by your message m1:
+    From your last reply, Leaf's turn-end check asked the user in Questions, in a new thread quoting "Ship dark." in <page>, opened by your message m1:
     > Should we roll out Tuesday or Wednesday?
     It is yours like any message you write: the user's reply reaches you as any reply does; edit it, ask it another way, or resolve its thread with `leaf thread resolve <page> m1` if it isn't theirs to decide.
   turn_end_check_told_again_widget: |-
-    From your last reply, Leaf's turn-end check asked the user "Rollout window" in Questions again, with your message m2 in the thread of message:m1 on <page>, which reopens the thread if it was closed:
+    From your last reply, Leaf's turn-end check asked the user in Questions again, with your message m2 in the thread of message:m1 on <page>, which reopens the thread if it was closed:
     > Pick a window below.
     It is yours like any message you write: the user's answer in its widget reaches you as any answer does; edit it, ask it another way, or resolve its thread with `leaf thread resolve <page> m2` if it isn't theirs to decide.
   turn_end_check_unasked: |-
-    From your last reply, Leaf's turn-end check would have asked the user "Rollout window" in Questions on <page> with this message:
+    From your last reply, Leaf's turn-end check would have asked the user in Questions on <page> with this message:
     > <script>bad()</script>
     It refused the message, so nothing was asked: script tags are not allowed
     If it is still theirs to decide, ask it yourself (`references/threads.md`).
   turn_end_check_owed: >-
-    From your last reply, Leaf's turn-end check would have asked the user "Rollout
-    window" in Questions again, in the thread of message:m1 on <page>, but that
-    thread waits on your reply: thread t1 has an unanswered user message. The question
-    is back in Questions once you reply there, so Leaf asked nothing.
+    From your last reply, Leaf's turn-end check would have asked the user in Questions
+    again, in the thread of message:m1 on <page>, but that thread waits on your
+    reply: thread t1 has an unanswered user message. The question is back in Questions
+    once you reply there, so Leaf asked nothing.
   summary_fork_told: |-
     Leaf summarized the earlier discussion in thread t1 on <page> for you, as your summary sum1 of m1 through m4:
     > Agreed to ship behind a flag and defer the schema cleanup.
@@ -527,21 +527,21 @@ fork_prompts:
     Reply with only this JSON object, no code fence: {"undone": "<what you left
     undone, and why>" or null}'
   turn_end_check_static_overhead_chars:
-    turn_end_check_md: 5946
+    turn_end_check_md: 5782
     guidance_paragraphs:
       'conversation-loop.md: The user''s **Questions** list holds': 540
       'conversation-loop.md: For an action you take once the user agrees': 660
-    answer_form: 573
-    writer_system: 7011
-    total_static_chars: 7719
+    answer_form: 520
+    writer_system: 6884
+    total_static_chars: 7502
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work
     settled: a question already settled
     unshown: work no page shows
     overtaken: a thread of yours the user would misread
   turn_end_check_answer_form: |-
-    Reply with only this JSON object, no code fence, with empty lists where there is nothing, and each title short plain text:
-    {"asks": [{"page": "<page path>", "title": "<title>", "text": "<notes>", "passage": "<the page's words, or empty>", "again": "<the id of the question it asks again, or empty>", "quote": "<the agent's words>"}], "findings": [{"kind": "stale" or "settled" or "unshown" or "overtaken", "page": "<page path>", "summary": "<summary>", "quote": "<the words it rests on>", "edit": {"words": "<the page's words>", "replacement": "<the new words>"} or null}]}
+    Reply with only this JSON object, no code fence, with empty lists where there is nothing:
+    {"asks": [{"page": "<page path>", "text": "<notes>", "passage": "<the page's words, or empty>", "again": "<the id of the question it asks again, or empty>", "quote": "<the agent's words>"}], "findings": [{"kind": "stale" or "settled" or "unshown" or "overtaken", "page": "<page path>", "summary": "<summary>", "quote": "<the words it rests on>", "edit": {"words": "<the page's words>", "replacement": "<the new words>"} or null}]}
   turn_end_check_page_block_sample: |-
     Page "Rollout plan" (<page>)
     Questions, what the page lists as waiting on the user:

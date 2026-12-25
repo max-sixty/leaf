@@ -45,8 +45,6 @@ const NoopWakeLayer = Layer.succeed(WakeNotifier, {
   wakePage: () => Effect.void,
   wakeInterrupted: () => Effect.void,
   wakeRetryAt: () => Effect.succeed(null),
-  nameAdmittedThread: () => Effect.void,
-  titleUntitledThreads: () => Effect.succeed(false),
 });
 
 const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {

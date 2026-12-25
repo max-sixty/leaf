@@ -70,6 +70,7 @@ import { seenRevision, unreadContent } from "../records/tasks-workflows";
 import {
   activeSummaries,
   idSubject,
+  threadName,
   threadNames,
   threadWidgets,
 } from "../records/threads";
@@ -887,7 +888,7 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
     const rawThreadSummaries = [...durable.threads.entries()].map(
       ([threadId, thread]) => ({
         id: threadId,
-        title: thread.title,
+        title: threadName(thread),
         anchor: (thread.anchor as Record<string, unknown> | null) ?? null,
         resolved: thread.resolved !== null ? thread.resolved.author : null,
       }),

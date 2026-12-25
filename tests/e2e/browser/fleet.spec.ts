@@ -121,12 +121,12 @@ async function answer(
   served: ServedPage,
   env: NodeJS.ProcessEnv,
   verb: string,
-  said: { line: string; failed: boolean; title: string; text: string },
+  said: { line: string; failed: boolean; text: string },
 ): Promise<void> {
   const [asked] = (await served.readEvents()).filter((event) => event["verb"] === verb);
   const { request } = asked!["detail"] as { request: string };
-  const { line, failed, title, text } = said;
-  const words = ["--title", title, "--text", text, "--question"];
+  const { line, failed, text } = said;
+  const words = ["--text", text, "--question"];
   const created = await runLeaf(["thread", "create", served.pageDir, ...words], env);
   const { id } = JSON.parse(created) as { id: string };
   const answers = JSON.stringify({
@@ -439,7 +439,6 @@ test("a launch request stands in the list until its answer is resolved", async (
   await answer(served, isolatedSession.env, "launch", {
     line,
     failed: true,
-    title: "Bench flake",
     text: "Is ~/work trusted?",
   });
 
@@ -621,7 +620,6 @@ test.describe("under a finger", () => {
     await answer(served, isolatedSession.env, "end", {
       line,
       failed: false,
-      title: "Ending Mount the poles",
       text: "Three commits are on no remote.",
     });
     await expect(poles).toContainText(line);
@@ -931,7 +929,6 @@ test(
           id: "f1002001",
           revision: 1,
           text: "Wax it?",
-          title: "Wax",
           anchor: { section: "", element: "floor" },
           question: true,
         },
@@ -942,7 +939,7 @@ test(
       "Sweep the floor": {},
       "Cut the film": {},
     });
-    const wax = { id: "f1002001", kind: "message", title: "Wax", target: null };
+    const wax = { id: "f1002001", kind: "message", title: "Wax it?", target: null };
     await listPages(page, [
       { ...asking, url: floor.baseUrl, questions: [{ ...wax, thread: wax.id }] },
       quiet,

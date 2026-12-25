@@ -83,7 +83,7 @@ describe("agents/advice", () => {
             main("steel bracket", "Monday"),
           );
           const thread = (...args: ReadonlyArray<string>) =>
-            run("thread", "create", page, "--title", "T", "--text", "x", ...args);
+            run("thread", "create", page, "--text", "x", ...args);
           const reply = (id: string, ...args: ReadonlyArray<string>) =>
             run("thread", "reply", page, id, "--text", "Done.", ...args);
           const check = run("page", "check", page).pipe(Effect.map(heard));
@@ -276,8 +276,7 @@ describe("agents/advice", () => {
       Effect.gen(function* () {
         const { page, run } = yield* makePage("<p>Soon.</p>");
         const posted = yield* run(
-          ...["thread", "create", page, "--title", "T"],
-          ...["--text", "<p>Set `test` first.</p>"],
+          ...["thread", "create", page, "--text", "<p>Set `test` first.</p>"],
         );
         assert.deepStrictEqual(
           posted.findings?.map(({ code }) => code),

@@ -1,7 +1,7 @@
 /* A headless conversation inbox: renders threads and turns itself using only
  * `/runtime/threads.js` (`readThreads`, `OpenThread`, and all five `ThreadAction`
- * verbs: `start`, `reply`, `edit`, `resolve`, `react`), without registering a
- * `PrimaryReader` or `ThreadCards`.
+ * verbs: `start`, `reply`, `edit`, `resolve`, `react`) and `nameOf`, without
+ * registering a `PrimaryReader` or `ThreadCards`.
  *
  * Start, reply, and inline edit live in child components so typing never rebuilds
  * the thread list or sibling turns. Reply drafts and edit counters are keyed by
@@ -31,6 +31,7 @@ import {
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
+import { nameOf } from "/runtime/widget-api.js";
 
 const ReactionChoice = Schema.Struct({
   emoji: Schema.String,
@@ -616,11 +617,10 @@ export const ThreadInbox = Html.component({
 });
 
 /** @param {ReturnType<typeof readThreads>["threads"][number]} thread */
-const projectThread = (thread) => {
-  const title = thread.root.body.text.trim() || thread.root.text.trim() || thread.key;
+const projectThread = (get, thread) => {
   return {
     key: thread.key,
-    title,
+    title: nameOf(get, thread),
     resolved: thread.resolved,
     turns: thread.turns.map((turn) => ({
       key: turn.key,
@@ -642,7 +642,7 @@ const InboxReading = UiAtom.share(
   Atom.make((get) => {
     const reading = readThreads(get);
     return {
-      threads: reading.threads.map(projectThread),
+      threads: reading.threads.map((thread) => projectThread(get, thread)),
       commentable: reading.commentable,
     };
   }),

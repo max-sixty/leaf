@@ -91,7 +91,6 @@ describe("worker/server/agent", () => {
             const logsRef = yield* Ref.make<Array<CapturedAgentLog>>([]);
             const deliveryBound = Promise.withResolvers<void>();
             const commentaryObserved = Promise.withResolvers<void>();
-            const titleGenerated = Promise.withResolvers<CapturedAgentLog>();
             const layer = makeIsolatedWebsiteLayer({
               stateRoot,
               logsRef,
@@ -103,8 +102,6 @@ describe("worker/server/agent", () => {
                   entry["itemId"] === "item-c1"
                 ) {
                   commentaryObserved.resolve();
-                } else if (entry.event === "thread_title_generated") {
-                  titleGenerated.resolve(entry);
                 }
               },
             });
@@ -135,39 +132,9 @@ describe("worker/server/agent", () => {
                   } else if (method === "config/read") {
                     sock.send({ id, result: { config: { mcp_servers: {} } } });
                   } else if (method === "thread/start") {
-                    const isTitle =
-                      typeof params["baseInstructions"] === "string" &&
-                      params["baseInstructions"].includes(
-                        "titles for discussion threads",
-                      );
-                    if (isTitle) {
-                      sock.send({ id, result: { thread: { id: "title-thread-1" } } });
-                    } else {
-                      seenThreadStart.push(params);
-                      sock.send({ id, result: { thread: { id: "hosted-thread-1" } } });
-                    }
+                    seenThreadStart.push(params);
+                    sock.send({ id, result: { thread: { id: "hosted-thread-1" } } });
                   } else if (method === "turn/start") {
-                    if (params["threadId"] === "title-thread-1") {
-                      sock.send({ id, result: { turn: { id: "title-turn-1" } } });
-                      sock.send({
-                        method: "item/completed",
-                        params: {
-                          threadId: "title-thread-1",
-                          item: {
-                            type: "agentMessage",
-                            text: '{"title":"Plan clarity"}',
-                          },
-                        },
-                      });
-                      sock.send({
-                        method: "turn/completed",
-                        params: {
-                          threadId: "title-thread-1",
-                          turn: { id: "title-turn-1", status: "completed" },
-                        },
-                      });
-                      return;
-                    }
                     seenTurnStart.push(params);
                     // Interleaved notification BEFORE turn/start response!
                     sock.send({
@@ -369,7 +336,6 @@ describe("worker/server/agent", () => {
               }
               turnReadyToComplete.resolve();
               yield* harness.awaitFollowers;
-              const titleLog = yield* Effect.promise(() => titleGenerated.promise);
 
               const events = yield* readEvents(pageDir);
               const replies = events.filter((e) => e.kind === "reply");
@@ -387,16 +353,6 @@ describe("worker/server/agent", () => {
               expect(replies.some((r) => r.text === "Done.")).toBe(false);
               expect(replies.some((r) => r.failure !== undefined)).toBe(false);
               expect(events.some((e) => e.kind === "handover")).toBe(true);
-              expect(
-                titleLog["written"],
-                `thread_title_generated=${JSON.stringify(titleLog)}`,
-              ).toBe(true);
-              expect(
-                events.some(
-                  (e) => e.kind === "thread_title" && e.title === "Plan clarity",
-                ),
-                `thread_title_generated=${JSON.stringify(titleLog)}`,
-              ).toBe(true);
 
               // Observations recorded items, hook, token usage, and following completion.
               const obs = yield* readObservations(pageDir);

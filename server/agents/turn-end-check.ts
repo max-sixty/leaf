@@ -12,6 +12,7 @@ import { workLists } from "../records/activity";
 import type { EventRecord } from "../records/events";
 import { noteObservation } from "../records/observations";
 import { type QuestionRecord, questionIds } from "../records/questions";
+import { threadName } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { collapse, pagePassages } from "../source/passages";
 import { type RevisionCache, loadRevision, requireRevision } from "../source/revisions";
@@ -61,7 +62,7 @@ const GUIDANCE = [
 ] as const;
 
 const WRITING = [
-  ["threads.md", "Threads lists each thread by its title"],
+  ["threads.md", "Threads and Questions list a thread by its opening words"],
   ["conversation-loop.md", "For an action you take once the user agrees"],
   ["authoring-questions.md", "Each option is a result the user can pick"],
   ["threads.md", "A message is Markdown, and HTML in it draws"],
@@ -71,7 +72,7 @@ const WRITING = [
 ] as const;
 
 const WRITER =
-  "You write threads, each a title and a message, that Leaf posts on the user's " +
+  "You write threads, each opened by one message, that Leaf posts on the user's " +
   "page as the agent's own, each asking the user something. The agent, working with " +
   "the user in a long session, left these asks to the user in its replies, and notes " +
   "from that session say what the user needs to decide on each. You see the notes, " +
@@ -92,7 +93,7 @@ const FOUND = {
 
 type FoundKind = keyof typeof FOUND;
 
-const THREAD_HEADER_RE = /^=== (\d+): (.+)$/gm;
+const THREAD_HEADER_RE = /^=== (\d+)$/gm;
 
 export interface TurnBasis {
   readonly turn: string | null;
@@ -116,18 +117,12 @@ export interface PageFacts {
 
 const CheckAskItemSchema = Schema.Struct({
   page: Schema.NonEmptyString,
-  title: WordsSchema,
   text: WordsSchema,
   passage: Schema.String,
   again: Schema.String,
   quote: Schema.String,
   unwritten: Schema.optional(Schema.String),
-  notes: Schema.optional(
-    Schema.Struct({
-      title: Schema.String,
-      text: Schema.String,
-    }),
-  ),
+  notes: Schema.optional(Schema.String),
 });
 
 const CheckFindingItemSchema = Schema.Struct({
@@ -184,8 +179,7 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
   const work = reading.work;
   const durable = work.durable;
   const threadNamed = (tid: string | null): string => {
-    const title = tid !== null ? durable.threads.get(tid)?.title : null;
-    return title ? `"${title}"` : "an untitled thread";
+    return `"${threadName(durable.threads.get(tid!)!)}"`;
   };
 
   const edited = editedTexts(reading.events);
@@ -259,7 +253,7 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     if (subject === undefined) return [];
     const about =
       subject.kind === "thread"
-        ? `the user's message in ${threadNamed(subject.id).replace('"', 'thread "')}`
+        ? `the user's message in thread ${threadNamed(subject.id)}`
         : `the user's answer on ${subject.kind} ${"id" in subject ? subject.id : ""}`;
     return [{ item, about, line: text }];
   });
@@ -290,8 +284,8 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
 
 const answerForm = (): string =>
   "Reply with only this JSON object, no code fence, with empty lists where there " +
-  "is nothing, and each title short plain text:\n" +
-  '{"asks": [{"page": "<page path>", "title": "<title>", "text": ' +
+  "is nothing:\n" +
+  '{"asks": [{"page": "<page path>", "text": ' +
   '"<notes>", "passage": "<the page\'s words, or empty>", "again": "<the ' +
   'id of the question it asks again, or empty>", "quote": "<the agent\'s ' +
   'words>"}], "findings": [{"kind": ' +
@@ -392,15 +386,14 @@ const writerInstruction = Effect.fn("turnEndCheck.writer")(function* (
   const notes = answer.asks
     .map(
       (ask, idx) =>
-        `## Ask ${idx + 1}\n\nWorking title: ${ask.title}\n\nThe page passage it stands on: ` +
+        `## Ask ${idx + 1}\n\nThe page passage it stands on: ` +
         `${ask.passage.trim() || "the page as a whole"}\n\nNotes from the session:\n${ask.text}`,
     )
     .join("\n\n");
   const prompt =
     `${notes}\n\nReply with only the threads, one for each ask above. Begin each ` +
-    "with a line of its ask's number and its title, short plain text: " +
-    "`=== <number>: <title>`. Its message follows from the next line, Markdown and " +
-    "HTML as `leaf thread` takes it.";
+    "with a line of its ask's number: `=== <number>`. Its message follows from the " +
+    "next line, Markdown and HTML as `leaf thread` takes it.";
   const rules = yield* guidance(WRITING).pipe(
     Effect.orElseSucceed((): ReadonlyArray<string> => []),
   );
@@ -460,7 +453,6 @@ const repairInstruction = (
 
 const unaskedLine = (
   pagePath: string,
-  title: string,
   text: string,
   reason: string,
   notes: boolean,
@@ -473,21 +465,16 @@ const unaskedLine = (
     ? ["from these notes", "Its message wasn't written"]
     : ["with this message", "It refused the message"];
   return (
-    `From your last reply, Leaf's turn-end check would have asked the user "${title}" ` +
+    `From your last reply, Leaf's turn-end check would have asked the user ` +
     `in Questions on ${pagePath} ${source}:\n${quoted}\n${why}, so nothing was asked: ` +
     `${reason}\nIf it is still theirs to decide, ask it yourself (\`references/threads.md\`).`
   );
 };
 
-const owedLine = (
-  pagePath: string,
-  title: string,
-  again: string,
-  owed: string,
-): string => {
+const owedLine = (pagePath: string, again: string, owed: string): string => {
   const question = `message:${again.replace(/^message:/, "")}`;
   return (
-    `From your last reply, Leaf's turn-end check would have asked the user "${title}" ` +
+    `From your last reply, Leaf's turn-end check would have asked the user ` +
     `in Questions again, in the thread of ${question} on ${pagePath}, but that thread ` +
     `waits on your reply: ${owed}. The question is back in Questions once you reply there, ` +
     "so Leaf asked nothing."
@@ -496,7 +483,6 @@ const owedLine = (
 
 const toldAskLine = (
   pagePath: string,
-  title: string,
   text: string,
   passage: string,
   record: EventRecord,
@@ -525,7 +511,7 @@ const toldAskLine = (
     : "the user's answer in its widget reaches you as any answer does";
   const noted = findings.map((finding) => `${finding.text}.\n`).join("");
   return (
-    `From your last reply, Leaf's turn-end check asked the user "${title}" in Questions${put}:\n` +
+    `From your last reply, Leaf's turn-end check asked the user in Questions${put}:\n` +
     `${quoted}\n${noted}It is yours like any message you write: ${answer}; edit it, ask it another way, ` +
     `or resolve its thread with \`leaf thread resolve ${pagePath} ${record.id}\` if it isn't theirs to decide.`
   );
@@ -682,11 +668,8 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
                   hereDropped = dropped;
                 } else {
                   for (const item of mineAsks) {
-                    const title = collapse(item.title);
                     if (item.unwritten !== undefined) {
-                      lines.push(
-                        unaskedLine(pageDir, title, item.text, item.unwritten, true),
-                      );
+                      lines.push(unaskedLine(pageDir, item.text, item.unwritten, true));
                       continue;
                     }
                     const passage = item.passage.trim();
@@ -698,7 +681,6 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
                       if (repeated !== null) return [repeated, []] as const;
                       return yield* threadService.openThread(txn, item.text, {
                         quote: passage || undefined,
-                        title,
                         question: true,
                         identity,
                       });
@@ -734,14 +716,8 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
                     if (!posted.ok) {
                       lines.push(
                         posted.owed
-                          ? owedLine(pageDir, title, again, posted.reason)
-                          : unaskedLine(
-                              pageDir,
-                              title,
-                              item.text,
-                              posted.reason,
-                              false,
-                            ),
+                          ? owedLine(pageDir, again, posted.reason)
+                          : unaskedLine(pageDir, item.text, posted.reason, false),
                       );
                     } else {
                       wrote.push(posted.record);
@@ -749,7 +725,6 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
                       lines.push(
                         toldAskLine(
                           pageDir,
-                          title,
                           item.text,
                           passage,
                           posted.record,
@@ -969,13 +944,10 @@ export const checked = Effect.fn("turnEndCheck.checked")(function* (
   };
 });
 
-/** Parse `=== <number>: <title>\n<body...>` blocks from the writer completion output. */
-export const parseWrittenThreads = (
-  text: string,
-): ReadonlyMap<number, { readonly title: string; readonly text: string }> => {
+/** Parse `=== <number>\n<body...>` blocks from the writer completion output. */
+export const parseWrittenThreads = (text: string): ReadonlyMap<number, string> => {
   const matches: Array<{
     readonly num: number;
-    readonly title: string;
     readonly bodyStart: number;
     readonly headerStart: number;
   }> = [];
@@ -987,22 +959,21 @@ export const parseWrittenThreads = (
   ) {
     matches.push({
       num: Number(m[1]),
-      title: m[2]!.trim(),
       headerStart: m.index,
       bodyStart: m.index + m[0].length,
     });
   }
   const counts = new Map<number, number>();
-  const entries = new Map<number, { readonly title: string; readonly text: string }>();
+  const entries = new Map<number, string>();
   for (let i = 0; i < matches.length; i += 1) {
     const cur = matches[i]!;
     const end = i + 1 < matches.length ? matches[i + 1]!.headerStart : text.length;
     const body = text.slice(cur.bodyStart, end).trim();
     if (body.length === 0) continue;
     counts.set(cur.num, (counts.get(cur.num) ?? 0) + 1);
-    entries.set(cur.num, { title: cur.title, text: body });
+    entries.set(cur.num, body);
   }
-  const unique = new Map<number, { readonly title: string; readonly text: string }>();
+  const unique = new Map<number, string>();
   for (const [num, entry] of entries) {
     if (counts.get(num) === 1) unique.set(num, entry);
   }
@@ -1056,9 +1027,7 @@ export const written = Effect.fn("turnEndCheck.written")(function* (
 
   const rawText = typeof payload["text"] === "string" ? payload["text"] : null;
   const threads =
-    rawText !== null
-      ? parseWrittenThreads(rawText)
-      : new Map<number, { readonly title: string; readonly text: string }>();
+    rawText !== null ? parseWrittenThreads(rawText) : new Map<number, string>();
   const unwrittenReason =
     rawText === null
       ? `the writer gave no reply: ${String(payload["failed"] ?? "")}`
@@ -1067,12 +1036,7 @@ export const written = Effect.fn("turnEndCheck.written")(function* (
   const asks: ReadonlyArray<CheckAskItem> = answer.asks.map((ask, idx) => {
     const drafted = threads.get(idx + 1);
     return drafted !== undefined
-      ? {
-          ...ask,
-          title: drafted.title,
-          text: drafted.text,
-          notes: { title: ask.title, text: ask.text },
-        }
+      ? { ...ask, text: drafted, notes: ask.text }
       : { ...ask, unwritten: unwrittenReason };
   });
 

@@ -12,7 +12,13 @@ import {
   type SourceDocument,
   parseSourceDocument,
 } from "../source/html";
-import { drawnMarkup, enclosingIds } from "../source/passages";
+import {
+  collapse,
+  drawnMarkup,
+  enclosingIds,
+  fitted,
+  messageWords,
+} from "../source/passages";
 import { kindsDeclaring } from "../source/registry";
 import {
   type EventMap,
@@ -52,7 +58,6 @@ export const isAnswer = (event: EventRecord): boolean =>
 export interface FoldedThread {
   readonly id: string;
   readonly root: FoldedMessage;
-  title: string | null;
   anchor: ServedAnchor | null;
   /** Every anchor the thread has had, with the revision that set it (`anchorAt`). */
   readonly anchors: Array<readonly [revision: number, anchor: ServedAnchor | null]>;
@@ -64,6 +69,29 @@ export interface FoldedThread {
   answered_by: EventRecord | null;
   closed_by_user: boolean;
 }
+
+/** The most characters of a thread's name, more than any list shows on one line. */
+const NAME_CHARS = 120;
+
+/**
+ * What every surface calls `thread`: what its opening message says, then what it is
+ * about, the words it quotes or the name of the element it stands on. An opening that
+ * shows no words, as one the user deleted shows none, reads "Comment", so a name is
+ * never empty. The browser gives a comment it is sending the same name
+ * (`records/thread/messages.ts`, `threadName`; `tests/thread_name_cases.json`).
+ */
+export const threadName = ({ root }: Pick<FoldedThread, "root">): string => {
+  const words = root.text ?? "";
+  const opening =
+    root.emoji ||
+    (root.suggestion === true
+      ? collapse(words)
+      : messageWords(words, root.author === "agent")) ||
+    (root.drawing === undefined ? "Comment" : "Drawing");
+  const quote = root.anchor?.quote;
+  const about = quote ? `“${quote}”` : root.facts?.element?.name;
+  return fitted(about ? `${opening} · ${about}` : opening, NAME_CHARS);
+};
 
 const placeThread = (
   thread: FoldedThread,
@@ -867,7 +895,6 @@ export const buildThreads = (
       const thread: FoldedThread = {
         id: e.id,
         root: message,
-        title: e.title ?? null,
         anchor: message.anchor ?? null,
         anchors: [[0, message.anchor ?? null]],
         msgs: [message],
@@ -884,12 +911,6 @@ export const buildThreads = (
         thread.turns.push(e);
         saidIn.set(e.id, thread);
       }
-      continue;
-    }
-
-    if (e.kind === "thread_title") {
-      const thread = threads.get(e.thread);
-      if (thread !== undefined) thread.title = e.title;
       continue;
     }
 
@@ -912,19 +933,11 @@ export const buildThreads = (
       const thread = threadFor.get(e.parent);
       if (thread === undefined) continue;
       threadFor.set(e.id, thread);
-      if (e.no_reply) {
-        if (thread.title === null && e.title !== undefined) {
-          thread.title = e.title;
-        }
-        continue;
-      }
+      if (e.no_reply) continue;
       const message = messageReading(e, undos.get(e.id));
       messages.set(e.id, message);
       thread.msgs.push(message);
       if (message.withdrawn !== undefined) continue;
-      if (thread.title === null && e.title !== undefined) {
-        thread.title = e.title;
-      }
       if (Object.hasOwn(e, "anchor")) {
         placeThread(thread, e, e.anchor ?? null);
       }
@@ -1178,7 +1191,6 @@ export const eventThreads = (
     named = [names.get(event.message)];
   } else if (
     event.kind === "summary" ||
-    event.kind === "thread_title" ||
     event.kind === "resolve" ||
     event.kind === "reopen"
   ) {

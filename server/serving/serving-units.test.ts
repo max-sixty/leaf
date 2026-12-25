@@ -312,8 +312,6 @@ describe("server/serving/handover", () => {
         Ref.update(wakes, (list) => [...list, `${ev.kind}:${ev.id}`]),
       wakeInterrupted: () => Effect.void,
       wakeRetryAt: () => Effect.succeed(null),
-      nameAdmittedThread: () => Effect.void,
-      titleUntitledThreads: () => Effect.succeed(false),
     });
 
     await Effect.runPromise(
@@ -391,8 +389,6 @@ describe("server/serving/handover", () => {
       wakePage: () => Effect.void,
       wakeInterrupted: () => Effect.void,
       wakeRetryAt: () => Effect.succeed(null),
-      nameAdmittedThread: () => Effect.void,
-      titleUntitledThreads: () => Effect.succeed(false),
     });
 
     await Effect.runPromise(
@@ -427,8 +423,6 @@ describe("server/serving/listing-publisher & lifetime", () => {
       wakePage: () => Effect.void,
       wakeInterrupted: () => Effect.void,
       wakeRetryAt: () => Effect.succeed(null),
-      nameAdmittedThread: () => Effect.void,
-      titleUntitledThreads: () => Effect.succeed(false),
     });
     const layer = noopWakeLayer.pipe(Layer.provideMerge(BaseDeps));
 
@@ -555,7 +549,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
     );
   });
 
-  it("fires acceptEvent onAppended immediately after commit, before wakePage and nameAdmittedThread", async () => {
+  it("fires acceptEvent onAppended immediately after commit, before wakePage", async () => {
     const order: Array<string> = [];
     const wakeLayer = Layer.succeed(WakeNotifier, {
       wakePage: () =>
@@ -564,11 +558,6 @@ describe("server/serving/listing-publisher & lifetime", () => {
         }),
       wakeInterrupted: () => Effect.void,
       wakeRetryAt: () => Effect.succeed(null),
-      nameAdmittedThread: () =>
-        Effect.sync(() => {
-          order.push("nameAdmittedThread");
-        }),
-      titleUntitledThreads: () => Effect.succeed(false),
     });
     await Effect.runPromise(
       Effect.scoped(
@@ -597,7 +586,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
           });
           expect(status).toBe(200);
           expect(answer.ok).toBe(true);
-          expect(order).toEqual(["onAppended", "wakePage", "nameAdmittedThread"]);
+          expect(order).toEqual(["onAppended", "wakePage"]);
 
           // Idempotent retry does not re-fire onAppended or wakePage.
           order.length = 0;

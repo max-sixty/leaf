@@ -51,10 +51,8 @@ import {
   InferenceError,
   type InferenceRequest,
   type InferenceResult,
-  isCodexRateLimited,
   MAX_LLM_INPUT_BYTES,
   parseAndValidateAnswer,
-  RateLimitedError,
 } from "./types";
 
 export * from "./types";
@@ -122,12 +120,12 @@ export interface InferenceService {
   readonly infer: (
     harness: HarnessInstance,
     request: InferenceRequest,
-  ) => Effect.Effect<InferenceResult, RateLimitedError | InferenceError>;
+  ) => Effect.Effect<InferenceResult, InferenceError>;
   /** Run structured JSON inference against an already-running Codex App Server endpoint. */
   readonly inferOnAppServer: (
     endpoint: string,
     request: InferenceRequest,
-  ) => Effect.Effect<InferenceResult, RateLimitedError | InferenceError>;
+  ) => Effect.Effect<InferenceResult, InferenceError>;
   /** Validate and dispatch a browser widget LLM request. */
   readonly generateForPage: (
     pageDir: string,
@@ -160,10 +158,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
       const askCompletion = Effect.fn("Inference.askCompletion")(function* (
         sessionId: string,
         request: Readonly<Record<string, unknown>>,
-      ): Effect.fn.Return<
-        Readonly<Record<string, unknown>>,
-        RateLimitedError | InferenceError
-      > {
+      ): Effect.fn.Return<Readonly<Record<string, unknown>>, InferenceError> {
         const timeoutMs = Math.round(
           (Duration.toSeconds(INFERENCE_TIMEOUT) - COMPLETION_GRACE_SECONDS) * 1000,
         );
@@ -182,9 +177,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
                 ? `: ${errorText}`
                 : "";
           const reason = `the completion gave no answer: ${String(reply["failed"] ?? "unknown")}${detail}`;
-          return status === 429
-            ? yield* new RateLimitedError({ reason })
-            : yield* new InferenceError({ reason });
+          return yield* new InferenceError({ reason });
         }
         return reply;
       });
@@ -192,7 +185,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
       const runClaudeCompletion = Effect.fn("Inference.claudeCompletion")(function* (
         harness: HarnessInstance,
         request: InferenceRequest,
-      ): Effect.fn.Return<InferenceResult, RateLimitedError | InferenceError> {
+      ): Effect.fn.Return<InferenceResult, InferenceError> {
         const started = yield* Clock.currentTimeMillis;
         const reply = yield* askCompletion(harness.session, {
           model: CLAUDE_CODE_MODEL,
@@ -232,7 +225,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
       const runPiCompletion = Effect.fn("Inference.piCompletion")(function* (
         harness: HarnessInstance,
         request: InferenceRequest,
-      ): Effect.fn.Return<InferenceResult, RateLimitedError | InferenceError> {
+      ): Effect.fn.Return<InferenceResult, InferenceError> {
         const started = yield* Clock.currentTimeMillis;
         const reply = yield* askCompletion(harness.session, {
           system: answering(request.instructions, request.schema),
@@ -389,9 +382,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
 
             if (turn["status"] !== "completed" || answerText === undefined) {
               const reason = `the inference turn ended ${String(turn["status"])}: ${JSON.stringify(turn["error"] ?? null)}`;
-              return isCodexRateLimited(turn["error"])
-                ? yield* new RateLimitedError({ reason })
-                : yield* new InferenceError({ reason });
+              return yield* new InferenceError({ reason });
             }
 
             const checked = parseAndValidateAnswer(answerText, request.schema, "Codex");
@@ -421,7 +412,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
       const runCodexPrivate = Effect.fn("Inference.codex")(function* (
         _harness: HarnessInstance,
         request: InferenceRequest,
-      ): Effect.fn.Return<InferenceResult, RateLimitedError | InferenceError> {
+      ): Effect.fn.Return<InferenceResult, InferenceError> {
         const started = yield* Clock.currentTimeMillis;
         const executable = yield* findExecutable("codex");
         if (executable === undefined) {
@@ -448,7 +439,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
       const runAntigravity = Effect.fn("Inference.antigravity")(function* (
         _harness: HarnessInstance,
         request: InferenceRequest,
-      ): Effect.fn.Return<InferenceResult, RateLimitedError | InferenceError> {
+      ): Effect.fn.Return<InferenceResult, InferenceError> {
         const executable = yield* findExecutable("agy");
         if (executable === undefined) {
           return yield* new InferenceError({ reason: "no `agy` on PATH" });
@@ -553,12 +544,6 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
         const raw = completed.stdout.trim();
         if (raw.length === 0) {
           const detail = clipStderr(completed.stderr);
-          if (
-            completed.stderr.includes("429") ||
-            completed.stderr.includes("RESOURCE_EXHAUSTED")
-          ) {
-            return yield* new RateLimitedError({ reason: detail });
-          }
           return yield* new InferenceError({
             reason: `agy exited ${completed.exitCode} without an answer: ${detail}`,
           });
@@ -573,14 +558,6 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
         const envObj = envelope.value;
         if (completed.exitCode !== 0 || envObj["status"] !== "SUCCESS") {
           const detail = String(envObj["error"] || clipStderr(completed.stderr));
-          if (
-            detail.includes("429") ||
-            detail.includes("RESOURCE_EXHAUSTED") ||
-            completed.stderr.includes("429") ||
-            completed.stderr.includes("RESOURCE_EXHAUSTED")
-          ) {
-            return yield* new RateLimitedError({ reason: detail });
-          }
           return yield* new InferenceError({
             reason: `Antigravity inference failed: ${detail}`,
           });
@@ -621,7 +598,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
           (
             harness: HarnessInstance,
             request: InferenceRequest,
-          ) => Effect.Effect<InferenceResult, RateLimitedError | InferenceError>
+          ) => Effect.Effect<InferenceResult, InferenceError>
         >
       > = {
         "claude-completion": runClaudeCompletion,
@@ -714,7 +691,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
             (err) =>
               new InferenceError({
                 reason: err.reason,
-                status: err._tag === "InferenceError" ? (err.status ?? 502) : 502,
+                status: err.status ?? 502,
               }),
           ),
         );

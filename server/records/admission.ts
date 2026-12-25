@@ -1392,7 +1392,6 @@ const editError = (
 const threadGateError = (
   event:
     | AdmittableCommandMap["summary"]
-    | AdmittableCommandMap["thread_title"]
     | AdmittableCommandMap["resolve"]
     | AdmittableCommandMap["reopen"],
   readings: AdmissionReadings,
@@ -1445,7 +1444,6 @@ const kindGateError = (
     case "edit":
       return editError(event, readings);
     case "summary":
-    case "thread_title":
     case "resolve":
     case "reopen":
       return threadGateError(event, readings);

@@ -25,6 +25,7 @@ import {
   elementAttrs,
   isHtmlElement,
   isHtmlText,
+  parseSourceDocument,
   preBody,
 } from "./html";
 import {
@@ -75,6 +76,10 @@ const UNQUOTABLE: ReadonlySet<string> = new Set([
 // cell holding a value, is scanned rather than read, so its words count apart.
 const SENTENCE_WORDS = 12;
 
+/** What a picture reads as where its words stand in for it. */
+const imageWords = (image: HtmlElement): string =>
+  elementAttrs(image).alt?.trim() || "Image";
+
 const renderedWords = (markup: string, imageAlt = false): string => {
   const read = (nodes: ReadonlyArray<HtmlNode>): string =>
     nodes
@@ -82,10 +87,7 @@ const renderedWords = (markup: string, imageAlt = false): string => {
         if (isHtmlText(n)) return n.value;
         if (!isHtmlElement(n)) return "";
         if (n.tagName === "br") return "\n";
-        if (imageAlt && n.tagName === "img") {
-          const alt = elementAttrs(n).alt?.trim() ?? "";
-          return alt || "Image";
-        }
+        if (imageAlt && n.tagName === "img") return imageWords(n);
         return read(n.childNodes);
       })
       .join("");
@@ -184,14 +186,17 @@ export const collapse = (text: string): string =>
 
 const PY_WS_RE = /[\s\x1c-\x1f\x85]+/;
 
-/** Put `words` on one line, cut at a word boundary to fit `limit` characters, ending in `…` when cut. */
+/**
+ * Put `words` on one line, cut to fit `limit` characters as the browser cuts them
+ * (`lib/words.ts`, `excerptWords`): at a word where one ends in the second half, ending
+ * in `…`.
+ */
 export const fitted = (words: string, limit: number): string => {
   const line = words.split(PY_WS_RE).filter(Boolean).join(" ");
   if (line.length <= limit) return line;
-  const prefix = line.slice(0, Math.max(0, limit - 1));
-  const lastSpace = prefix.lastIndexOf(" ");
-  const cut = lastSpace >= 0 ? prefix.slice(0, lastSpace) : prefix;
-  return `${cut.replace(/[ ,;:]+$/, "")}\u2026`;
+  const kept = line.slice(0, limit - 1);
+  const boundary = kept.lastIndexOf(" ");
+  return `${boundary >= limit / 2 ? kept.slice(0, boundary) : kept}…`;
 };
 
 const mdNodes = (source: string): ReadonlyArray<HtmlNode> =>
@@ -228,6 +233,8 @@ export interface PagePassagesOptions {
   readonly decided?: ReadonlyMap<string, string> | undefined;
   readonly rewrites?: ReadonlyMap<string, readonly [string, string]> | undefined;
   readonly popoversOpen?: boolean | undefined;
+  /** Read each picture as its alt text, or "Image" where it has none. */
+  readonly imageAlt?: boolean | undefined;
 }
 
 interface PassageContext {
@@ -332,6 +339,9 @@ export const pagePassages = (
     if (VOID_TAGS.has(tag)) {
       if (tag === "br" && parent !== undefined && parent.readsText) {
         write(" ", parent);
+      }
+      if (tag === "img" && options?.imageAlt === true && parent?.readsText === true) {
+        write(imageWords(node), parent);
       }
       for (const child of node.childNodes) visit(child, parent);
       return;
@@ -695,3 +705,13 @@ export const countPageWords = (markup: string, registry: PageRegistryMap) => {
     ],
   };
 };
+
+/** The words a message shows, collapsed, with the `html` an agent's may hold read as markup. */
+export const messageWords = (text: string, html: boolean): string =>
+  pagePassages(
+    parseSourceDocument(html ? messageMarkup(text) : renderMarkdownBody(text), {
+      fragment: true,
+    }),
+    {},
+    { imageAlt: true },
+  ).text;

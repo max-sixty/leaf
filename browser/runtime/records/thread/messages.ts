@@ -378,7 +378,7 @@ export function messageWords(
 }
 
 // A thread's name, as every surface that lists it reads it: the one the server reads for
-// it (`thread_name` in `src/leaf/log/events.py`), or, while the server hasn't read a
+// it (`threadName` in `server/records/threads.ts`), or, while the server hasn't read a
 // comment being sent, the same words read here, so the name drawn on Send stays
 // (`tests/thread_name_cases.json`). A surface clips it to its own room.
 export const threadName = (thread: {
@@ -398,7 +398,7 @@ export const threadName = (thread: {
     NAME_CHARS,
   );
 };
-// The most characters of a thread's name (`NAME_CHARS` in `src/leaf/log/events.py`).
+// The most characters of a thread's name (`NAME_CHARS` in `server/records/threads.ts`).
 const NAME_CHARS = 120;
 
 // A message's opening line, as a preview reads it: its first line of words, else

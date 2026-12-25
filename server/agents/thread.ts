@@ -47,7 +47,7 @@ import {
 } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
 import { type SourceDocument } from "../source/html";
-import { collapse, drawnMarkup, pagePassages } from "../source/passages";
+import { drawnMarkup, pagePassages } from "../source/passages";
 import { type ComposedRegistry, kindsDeclaring } from "../source/registry";
 import {
   type LoadedRevision,
@@ -82,7 +82,6 @@ import {
 } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
-import { fallbackTitle, titleEvent } from "./thread-titles";
 
 const REFS_HINT = "; `leaf page state <page>` lists the one for each answer you owe";
 
@@ -178,7 +177,6 @@ export interface ThreadService {
       readonly quote?: string | undefined;
       readonly element?: string | undefined;
       readonly part?: string | undefined;
-      readonly title?: string | undefined;
       readonly question?: boolean | undefined;
       readonly parentTask?: string | undefined;
       readonly identity?: VoiceIdentity | undefined;
@@ -200,7 +198,6 @@ export interface ThreadService {
       readonly quote?: string | undefined;
       readonly element?: string | undefined;
       readonly part?: string | undefined;
-      readonly title?: string | undefined;
       readonly question?: boolean | undefined;
       readonly parentTask?: string | undefined;
     },
@@ -247,8 +244,7 @@ export interface ThreadService {
     pageDir: string,
     message: string,
     text: string | undefined,
-    options?: { readonly title?: string | undefined },
-  ) => Effect.Effect<ReadonlyArray<EventRecord>, ThreadError>;
+  ) => Effect.Effect<EventRecord, ThreadError>;
   readonly cmdSummarize: (
     pageDir: string,
     fromMessage: string,
@@ -470,10 +466,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           ) {
             event["unannounced"] = true;
           }
-          if (thread.title === null) {
-            const fallback = fallbackTitle(thread);
-            if (fallback !== null) event["title"] = fallback;
-          }
         }
 
         if (options?.checked !== undefined && options?.checked !== null) {
@@ -548,9 +540,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           }
           if (options?.parentTask !== undefined) {
             event["parent_task"] = options.parentTask;
-          }
-          if (options?.title !== undefined) {
-            event["title"] = collapse(options.title);
           }
 
           const { record } = yield* provide(txn.appendAdmitted(event));
@@ -1064,60 +1053,57 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
       );
 
       const cmdEdit: ThreadService["cmdEdit"] = Effect.fn("Thread.cmdEdit")(
-        function* (pageDir, message, replacement, options) {
-          const title =
-            options?.title !== undefined ? collapse(options.title) : undefined;
-          const text = replacement ?? (title === undefined ? "" : undefined);
+        function* (pageDir, message, replacement) {
+          const text = replacement ?? "";
           const identity = yield* harnesses.messageIdentity;
 
-          const [records, advice] = yield* provide(
+          const [edited, advice] = yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
               Effect.gen(function* () {
-                const batch: Array<Readonly<Record<string, unknown>>> = [];
                 const notes: Array<StructuredFinding> = [];
                 const { work, active } = yield* presence.readWork(
                   txn.pageDir,
                   txn.events,
                 );
-                if (text !== undefined) {
-                  const target = txn.events.find((e) => e.id === message);
-                  if (target === undefined) {
-                    return yield* refusedFromFindings([
-                      agentFindings.unknownComment(
-                        message,
-                        yield* provide(loggedHere(txn.pageDir, work, message)),
-                        messageIdsOf(txn.events),
-                      ),
-                    ]);
-                  }
-                  const checked = yield* provide(
-                    checkMessageMarkup(txn.pageDir, "edit", text, txn.events, {
-                      threadId: work.durable.thread.threadByName.get(message),
-                      replacing: message,
-                      active,
-                    }),
-                  );
-                  notes.push(
-                    ...answeredWidgetsAdvice(txn.events, message, checked.fragment),
-                  );
-                  for (const summaries of activeSummaries(
-                    txn.events,
-                    work.durable.threads,
-                  ).values()) {
-                    for (const summary of summaries) {
-                      if (summary.covers.includes(message)) {
-                        notes.push(
-                          agentFindings.editUnderSummary(
-                            message,
-                            summary.id,
-                            summary.from,
-                            summary.through,
-                          ),
-                        );
-                      }
+                const target = txn.events.find((e) => e.id === message);
+                if (target === undefined) {
+                  return yield* refusedFromFindings([
+                    agentFindings.unknownComment(
+                      message,
+                      yield* provide(loggedHere(txn.pageDir, work, message)),
+                      messageIdsOf(txn.events),
+                    ),
+                  ]);
+                }
+                const checked = yield* provide(
+                  checkMessageMarkup(txn.pageDir, "edit", text, txn.events, {
+                    threadId: work.durable.thread.threadByName.get(message),
+                    replacing: message,
+                    active,
+                  }),
+                );
+                notes.push(
+                  ...answeredWidgetsAdvice(txn.events, message, checked.fragment),
+                );
+                for (const summaries of activeSummaries(
+                  txn.events,
+                  work.durable.threads,
+                ).values()) {
+                  for (const summary of summaries) {
+                    if (summary.covers.includes(message)) {
+                      notes.push(
+                        agentFindings.editUnderSummary(
+                          message,
+                          summary.id,
+                          summary.from,
+                          summary.through,
+                        ),
+                      );
                     }
                   }
-                  batch.push({
+                }
+                const { record } = yield* provide(
+                  txn.appendAdmitted({
                     kind: "edit",
                     author: "agent",
                     ...(identity ?? {}),
@@ -1126,19 +1112,14 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                     ...(active !== null && drawnMarkup(text) !== ""
                       ? { revision: active.revision }
                       : {}),
-                  });
-                }
-                if (title !== undefined) {
-                  const threadId = yield* resolveThreadId(txn, message);
-                  batch.push(titleEvent(threadId, title, identity));
-                }
-                const written = yield* provide(txn.appendAllAdmitted(batch));
-                return [written, notes] as const;
+                  }),
+                );
+                return [record, notes] as const;
               }),
             ),
           );
           yield* noteFindings(...advice);
-          return records;
+          return edited;
         },
       );
 

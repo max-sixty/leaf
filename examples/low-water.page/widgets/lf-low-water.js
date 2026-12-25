@@ -20,7 +20,10 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
+import { nameOf } from "/runtime/widget-api.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { inlineText } from "/runtime/lib/inline.js";
+import { excerptWords } from "/runtime/lib/words.js";
 import {
   clockOf,
   dateOf,
@@ -115,6 +118,9 @@ const Model = Schema.Struct({
   ),
 });
 
+/* The most of a thread's name shown, which the three lines under the date have room for. */
+const CUE_CHARS = 32;
+
 /* Open threads anchored to this widget, with whether each asks the user something. */
 const ShoreThreads = UiAtom.family(
   Atom.family((id) =>
@@ -124,7 +130,7 @@ const ShoreThreads = UiAtom.family(
           .threads.filter(({ anchor, resolved }) => !resolved && anchor?.element === id)
           .map((t) => ({
             id: t.id,
-            title: t.title ?? "",
+            name: `“${excerptWords(inlineText(nameOf(get, t)), CUE_CHARS)}”`,
             datum: t.anchor?.datum ?? "",
             agent:
               [...t.msgs].reverse().find((m) => m.author === "agent")?.agent ??
@@ -655,18 +661,18 @@ function answer(h, model, scene, keys) {
             words,
             permitNote,
             cue ? " " : null,
-            cue?.asking ? h.b.class("asked-by").children(`${cue.agent} asked: `) : null,
+            cue?.asking
+              ? h.b.class("asked-by").children(`${cue.agent} asked in `)
+              : null,
             cue
               ? h.button
                   .key(`cue-${cue.id}`)
                   .attr("type", "button")
                   .class(`text thread-cue${cue.asking ? " asking" : ""}`)
                   .on("click", Msg.Opened({ thread: cue.id }))
-                  .children(
-                    cue.title || (cue.asking ? "Open question" : "Read exchange"),
-                  )
+                  .children(cue.name)
               : null,
-            cue && !cue.title?.endsWith("?") ? "." : null,
+            cue && !/[?…]”$/.test(cue.name) ? "." : null,
           ),
         ),
       h.div
@@ -1227,7 +1233,7 @@ function bench(h, model, scene) {
                     .attr("type", "button")
                     .class(`text thread-cue${ledgeThread.asking ? " asking" : ""}`)
                     .on("click", Msg.Opened({ thread: ledgeThread.id }))
-                    .children(ledgeThread.title || "Read exchange")
+                    .children(ledgeThread.name)
                 : null,
             ),
           ),
@@ -1547,7 +1553,7 @@ function heldList(h, scene) {
                     .attr("type", "button")
                     .class(`text thread-cue${ownThread.asking ? " asking" : ""}`)
                     .on("click", Msg.Opened({ thread: ownThread.id }))
-                    .children(ownThread.title || "Read exchange")
+                    .children(ownThread.name)
                 : null,
             )
           : null,
@@ -1558,7 +1564,7 @@ function heldList(h, scene) {
               whyNot(view),
               brokenThread ? " " : null,
               brokenThread?.asking
-                ? h.b.class("asked-by").children(`${brokenThread.agent} asked: `)
+                ? h.b.class("asked-by").children(`${brokenThread.agent} asked in `)
                 : null,
               brokenThread
                 ? h.button
@@ -1566,7 +1572,7 @@ function heldList(h, scene) {
                     .attr("type", "button")
                     .class(`text thread-cue${brokenThread.asking ? " asking" : ""}`)
                     .on("click", Msg.Opened({ thread: brokenThread.id }))
-                    .children(brokenThread.title || "Read exchange")
+                    .children(brokenThread.name)
                 : null,
             ),
         differs
@@ -1609,7 +1615,7 @@ function heldList(h, scene) {
                     .attr("type", "button")
                     .class("text thread-cue")
                     .on("click", Msg.Opened({ thread: movedThread.id }))
-                    .children(movedThread.title || "Read exchange")
+                    .children(movedThread.name)
                 : null,
             )
           : null,
@@ -1624,7 +1630,7 @@ function heldList(h, scene) {
                     .attr("type", "button")
                     .class("text thread-cue")
                     .on("click", Msg.Opened({ thread: priorThread.id }))
-                    .children(priorThread.title || "Read exchange")
+                    .children(priorThread.name)
                 : null,
             )
           : null,
@@ -1865,7 +1871,7 @@ function families(h, scene) {
                   .attr("type", "button")
                   .class(`text thread-cue${t.asking ? " asking" : ""}`)
                   .on("click", Msg.Opened({ thread: t.id }))
-                  .children(t.title || "Read exchange"),
+                  .children(t.name),
               ),
             ),
           ),
@@ -1977,7 +1983,7 @@ function families(h, scene) {
                       .attr("type", "button")
                       .class(`text thread-cue${famThread.asking ? " asking" : ""}`)
                       .on("click", Msg.Opened({ thread: famThread.id }))
-                      .children(famThread.title || "Read exchange"),
+                      .children(famThread.name),
                   )
                 : null,
             );

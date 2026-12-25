@@ -2,11 +2,10 @@
  * Service boundaries between `server/serving/` and pluggable wake/render
  * subsystems (`WakeNotifier`, `HandoverRunner`).
  */
-import { Context, Effect, FileSystem, Layer, Path, Scope } from "effect";
+import { Context, Effect, FileSystem, Layer, Path } from "effect";
 import { Claims } from "../agents/claims";
 import type { LiveFacts } from "../agents/presence";
 import type { ResolvedClaim } from "../agents/schemas";
-import { ThreadTitles } from "../agents/thread-titles";
 import { Wake } from "../agents/wake";
 import { FileLock } from "../platform/file-lock";
 import type { EventRecord } from "../records/events";
@@ -25,11 +24,6 @@ export interface WakeNotifierService {
     pageDir: string,
     claim?: ResolvedClaim | null,
   ) => Effect.Effect<number | null>;
-  readonly nameAdmittedThread: (
-    pageDir: string,
-    eventId: string,
-  ) => Effect.Effect<void>;
-  readonly titleUntitledThreads: (pageDir: string) => Effect.Effect<boolean>;
 }
 
 export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierService>()(
@@ -38,19 +32,11 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
   static readonly liveLayer: Layer.Layer<
     WakeNotifier,
     never,
-    | Wake
-    | ThreadTitles
-    | Claims
-    | FileSystem.FileSystem
-    | Path.Path
-    | FileLock
-    | RevisionCache
+    Wake | Claims | FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
   > = Layer.effect(
     WakeNotifier,
     Effect.gen(function* () {
-      const layerScope = yield* Scope.Scope;
       const wake = yield* Wake;
-      const threadTitles = yield* ThreadTitles;
       const claims = yield* Claims;
       const txnDeps = yield* Effect.context<
         FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
@@ -93,17 +79,6 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
             // `Wake.wakeRetryAt` returns POSIX epoch seconds; listing publisher compares epoch ms.
             Effect.map((seconds) => (seconds !== null ? seconds * 1000 : null)),
             Effect.orElseSucceed(() => null),
-          ),
-
-        nameAdmittedThread: (pageDir, eventId) =>
-          threadTitles
-            .namePageMessage(pageDir, eventId)
-            .pipe(Effect.provideService(Scope.Scope, layerScope), Effect.ignore),
-
-        titleUntitledThreads: (pageDir) =>
-          threadTitles.titleUntitledThreads(pageDir).pipe(
-            Effect.provideService(Scope.Scope, layerScope),
-            Effect.orElseSucceed(() => false),
           ),
       });
     }),

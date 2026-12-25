@@ -97,8 +97,6 @@ export const makeIsolatedWebsiteLayer = (options: {
     wakePage: () => Effect.void,
     wakeInterrupted: () => Effect.void,
     wakeRetryAt: () => Effect.succeed(null),
-    nameAdmittedThread: () => Effect.void,
-    titleUntitledThreads: () => Effect.succeed(false),
   });
 
   return Layer.mergeAll(base, noopWakeLayer, agentLogLayer);

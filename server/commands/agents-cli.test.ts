@@ -228,8 +228,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       );
       assert.strictEqual(prompted.exitCode, 0, prompted.stderr);
       const thread = yield* run([
-        ...["thread", "create", pageDir],
-        ...["--title", "Seeds", "--text", "Which first?"],
+        ...["thread", "create", pageDir, "--text", "Which first?"],
       ]);
       const reply = yield* run([
         ...["thread", "reply", pageDir, thread.id, "--text", "Looking."],
@@ -311,8 +310,6 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
             "thread",
             "create",
             pageDir,
-            "--title",
-            "API Shape",
             "--text",
             "Should we use Effect Context.Service?",
             "--question",
@@ -323,23 +320,29 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const createdRecord = JSON.parse(created.stdout) as {
           id: string;
           kind: string;
-          title: string;
           question: boolean;
         };
         assert.strictEqual(createdRecord.kind, "comment");
-        assert.strictEqual(createdRecord.title, "API Shape");
         assert.strictEqual(createdRecord.question, true);
 
         const edited = yield* runMainCli(
-          ["thread", "edit", pageDir, createdRecord.id, "--title", "Service Shape"],
+          [
+            "thread",
+            "edit",
+            pageDir,
+            createdRecord.id,
+            "--text",
+            "Which service shape?",
+          ],
           { env: baseEnv },
         );
         assert.strictEqual(edited.exitCode, 0, edited.stderr || edited.stdout);
         const editedJson = JSON.parse(edited.stdout) as {
-          records: ReadonlyArray<{ kind: string; title: string }>;
+          kind: string;
+          text: string;
         };
-        assert.strictEqual(editedJson.records[0]!.kind, "thread_title");
-        assert.strictEqual(editedJson.records[0]!.title, "Service Shape");
+        assert.strictEqual(editedJson.kind, "edit");
+        assert.strictEqual(editedJson.text, "Which service shape?");
 
         // Reply into thread by PAGE MESSAGE + --resolve, then reopen.
         const replied = yield* runMainCli(
@@ -642,15 +645,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
 
         // Dash-prefixed `--text` value on `thread create` is bound as a value, not a flag.
         const dashThread = yield* runMainCli(
-          [
-            "thread",
-            "create",
-            pageDir,
-            "--title",
-            "Bullet list",
-            "--text",
-            "- First item",
-          ],
+          ["thread", "create", pageDir, "--text", "- First item"],
           { env: baseEnv },
         );
         assert.strictEqual(
@@ -667,8 +662,6 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
             "thread",
             "create",
             pageDir,
-            "--title",
-            "Pick inside thread",
             "--text",
             'Choose:\n<lf-options id="cli-tpick"><lf-option id="cli-ta" label="Alpha">Alpha</lf-option><lf-option id="cli-tb" label="Beta">Beta</lf-option></lf-options>',
           ],
@@ -822,8 +815,6 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
             "thread",
             "create",
             pageDir,
-            "--title",
-            "Anchored thread",
             "--quote",
             "Hello world",
             "--element",
@@ -1243,15 +1234,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         yield* leaf("page", "claim", pageDir);
         const text =
           'Which feeder first?\n\n<lf-options id="feeder"><lf-option id="north" label="North">North</lf-option><lf-option id="south" label="South">South</lf-option></lf-options>';
-        const asked = yield* leaf(
-          "thread",
-          "create",
-          pageDir,
-          "--title",
-          "Feeders",
-          "--text",
-          text,
-        );
+        const asked = yield* leaf("thread", "create", pageDir, "--text", text);
         assert.strictEqual(asked.exitCode, 0, asked.error);
         yield* withPageTransaction(pageDir, {}, (txn) =>
           txn.appendAdmitted({
@@ -1293,17 +1276,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         yield* leafJson(sessionEnv(stateHome, "taker"), "page", "claim", page);
         assert.include(yield* answerFrom(late, "Too late"), claim);
         const named = yield* runMainCli(
-          [
-            "thread",
-            "create",
-            page,
-            "--element",
-            asked.id,
-            "--title",
-            "T",
-            "--text",
-            "Hi",
-          ],
+          ["thread", "create", page, "--element", asked.id, "--text", "Hi"],
           { env: late },
         );
         assert.include(JSON.parse(named.stdout).error, claim);
@@ -1443,7 +1416,6 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     const asks = [
       {
         page,
-        title: "Sign-off",
         text: "Who?",
         passage: "",
         again: "",
@@ -1457,7 +1429,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       answer: { asks, findings: [] },
       run: {},
     };
-    const { stdout } = yield* fork({ basis, text: `=== 1: Sign-off\n${message}` });
+    const { stdout } = yield* fork({ basis, text: `=== 1\n${message}` });
     return JSON.parse(stdout).wrote[0].id as string;
   });
   const pageLayer = Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
@@ -1493,10 +1465,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.notInclude(told, "page protocol");
         yield* renewed(Effect.as(run("page", "claim", page), ""));
         yield* renewed(
-          Effect.as(
-            run("thread", "create", page, "--title", "Tea", "--text", "Which tea?"),
-            "",
-          ),
+          Effect.as(run("thread", "create", page, "--text", "Which tea?"), ""),
         );
       }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
@@ -1589,7 +1558,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const choice =
           'Which?\n\n<lf-options id="who"><lf-option id="ann" label="Ann">Ann</lf-option></lf-options>';
         const { stdout } = yield* held.run(
-          ...["thread", "create", held.page, "--title", "Sign-off", "--text", choice],
+          ...["thread", "create", held.page, "--text", choice],
         );
         yield* held.hook("UserPromptSubmit", { prompt: "go" });
         const again = `message:${JSON.parse(stdout).id}`;
@@ -1613,7 +1582,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
   it.live("tells the turn-end check who closed a question's thread", () =>
     Effect.gen(function* () {
       const { fork, page, run } = yield* heldPage("cli-closed-question");
-      const ask = ["thread", "create", page, "--question", "--title", "Tea"];
+      const ask = ["thread", "create", page, "--question"];
       const { stdout } = yield* run(...ask, "--text", "Green or black?");
       const { id } = JSON.parse(stdout);
       yield* withPageTransaction(page, {}, (txn) =>
@@ -1848,13 +1817,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const { leaf, pageDir } = yield* madePage("<p>Hello</p>", ["default", "diagram"]);
       const diagram = (edge: string) =>
         `--text=<lf-diagram id="flow">\n<pre>\nflowchart TD\n  accTitle: t\n  accDescr: d\n  A ${edge} B\n</pre>\n</lf-diagram>`;
-      const posted = yield* leaf(
-        ...["thread", "create", pageDir, "--title=T", diagram("-->")],
-      );
+      const posted = yield* leaf(...["thread", "create", pageDir, diagram("-->")]);
       assert.strictEqual(posted.exitCode, 0, posted.error);
       const refused = yield* Effect.all(
         [
-          leaf("thread", "create", pageDir, "--title=T", diagram("--> -->")),
+          leaf("thread", "create", pageDir, diagram("--> -->")),
           leaf("thread", "reply", pageDir, posted.id, diagram("--> -->")),
           leaf("thread", "edit", pageDir, posted.id, diagram("--> -->")),
         ],
@@ -1879,7 +1846,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const on = (part: string) =>
         leaf(
           ...["thread", "create", pageDir, "--element=flow", `--part=${part}`],
-          ...["--title=T", "--text=x"],
+          ...["--text=x"],
         );
       const unchecked = yield* on("node:Seed");
       assert.deepStrictEqual(
@@ -1908,7 +1875,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       );
       const { exitCode } = yield* leaf(
         ...["thread", "create", pageDir, "--element=ch", "--part=point:0;x=a;y=1"],
-        ...["--title=T", "--text=x"],
+        ...["--text=x"],
       );
       assert.strictEqual(exitCode, 0);
       const report = yield* leaf("page", "check", "--render", pageDir);
@@ -1925,7 +1892,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           "diagram",
         ]);
         const refused = yield* leaf(
-          ...["thread", "create", pageDir, "--title=T"],
+          ...["thread", "create", pageDir],
           '--text=Here:\n\n<lf-diagram id="d"><pre>\nflowchart TD\n  A --> B\n</pre></lf-diagram>',
         );
         assert.strictEqual(refused.exitCode, 1);
@@ -1940,11 +1907,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
   it.live("a refused message or summary says how to give its text", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage("<p>Hello</p>");
-      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      const { id } = yield* leaf("thread", "create", pageDir, "--text=x");
       const run = ["--from", id, "--through", id];
       const answers = yield* Effect.all(
         [
-          leaf("thread", "create", pageDir, "--title=T"),
+          leaf("thread", "create", pageDir),
           leaf("thread", "reply", pageDir, id),
           leaf("thread", "edit", pageDir, id),
           leaf("thread", "summarize", pageDir, ...run),
@@ -1982,7 +1949,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       yield* write('<p id="kept">Hello</p>');
       yield* leaf("page", "stamp", pageDir, "--text=Second");
       const refused = yield* leaf(
-        ...["thread", "create", pageDir, "--title=T"],
+        ...["thread", "create", pageDir],
         '--text=<b id="gone">x</b>',
       );
       assert.deepStrictEqual([refused.exitCode, codes(refused)], [1, ["ids-taken"]]);
@@ -2002,7 +1969,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const quoted = (element: string, words: string) =>
         leaf(
           ...["thread", "create", pageDir, `--element=${element}`, `--quote=${words}`],
-          ...["--title=T", "--text=x"],
+          ...["--text=x"],
         );
       for (const element of ["notes", "shown"]) {
         assert.deepStrictEqual(codes(yield* quoted(element, "Alpha line")), []);
@@ -2018,7 +1985,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
   it.live("a reply that starts a task names its turn, and an edit its revision", () =>
     Effect.gen(function* () {
       const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>");
-      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      const { id } = yield* leaf("thread", "create", pageDir, "--text=x");
       yield* runMainCliWithStdin(
         ["hook", "--harness", "claude-code"],
         JSON.stringify({
@@ -2048,7 +2015,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage("<p>Hello</p>");
       const posted = yield* leaf(
-        ...["thread", "create", pageDir, "--title=T"],
+        ...["thread", "create", pageDir],
         "--text=Results: <span><table><tr><td>1</td></tr></table></span>",
       );
       assert.strictEqual(posted.exitCode, 0, posted.error);
@@ -2058,7 +2025,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
   it.live("a thread on a page with no revision yet is told to write one", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage("<lf-nothing></lf-nothing>");
-      const refused = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      const refused = yield* leaf("thread", "create", pageDir, "--text=x");
       assert.deepStrictEqual(
         [refused.exitCode, refused.error],
         [1, `no active revision; write ${pageDir}/index.html first`],
@@ -2069,7 +2036,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
   it.live("a write that admission refuses answers with its finding", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage('<p id="intro">Hello</p>');
-      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      const { id } = yield* leaf("thread", "create", pageDir, "--text=x");
       const edited = yield* leaf("thread", "edit", pageDir, id, "--text=x");
       assert.deepStrictEqual([edited.exitCode, codes(edited)], [1, ["unchanged-edit"]]);
 

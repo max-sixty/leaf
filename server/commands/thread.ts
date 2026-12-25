@@ -1,5 +1,5 @@
 /** `leaf thread {create, reply, edit, summarize, resolve, reopen}` CLI commands. */
-import { Effect, Option, type PlatformError, Schema } from "effect";
+import { Effect, Option, type PlatformError } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import type { DeliveryRefusedError } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
@@ -92,9 +92,6 @@ const threadCreateCommand = resultCommand(
         ),
       ),
     ),
-    title: Flag.String("title").pipe(
-      Flag.withDescription("the thread's subject, in a few words (required)"),
-    ),
     question: Flag.Boolean("question").pipe(
       Flag.withDefault(false),
       Flag.withDescription("keep the message in Questions until the user answers it"),
@@ -109,7 +106,7 @@ const threadCreateCommand = resultCommand(
     ),
   },
   EventRecord,
-  ({ element, file, page, parentTask, part, question, quote, text, title }) =>
+  ({ element, file, page, parentTask, part, question, quote, text }) =>
     Effect.gen(function* () {
       if (Option.isSome(parentTask) && !question) {
         return yield* new RefusedError({
@@ -126,7 +123,6 @@ const threadCreateCommand = resultCommand(
           quote: Option.getOrUndefined(quote),
           element: Option.getOrUndefined(element),
           part: Option.getOrUndefined(part),
-          title,
           question,
           parentTask: Option.getOrUndefined(parentTask),
         }),
@@ -134,7 +130,7 @@ const threadCreateCommand = resultCommand(
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Open a thread on the words --quote gives or on --element, or, with neither, on the page as a whole. The printed record's `id` is the thread's.\n\n" +
+    "Open a thread on the words --quote gives or on --element, or, with neither, on the page as a whole. The printed record's `id` is the thread's. Every list names the thread by the text's opening words.\n\n" +
       "The text is Markdown. HTML in it draws, and is checked before the thread opens. A --question is answered by a widget in the text that asks (such as an `lf-options` choice), or else by the user's next message in the thread. The saved source goes live first, so --quote its words. A quote Leaf doesn't find exactly once in the page's files is noted; unless the page as drawn shows it once, the thread stands on its element or, with none, in Threads.",
   ),
   Command.withShortDescription("Open a thread on words, an element or the whole page."),
@@ -459,33 +455,19 @@ const threadEditCommand = resultCommand(
         ),
       ),
     ),
-    title: Flag.optional(
-      Flag.String("title").pipe(
-        Flag.withDescription("the thread's new title, in a few words"),
-      ),
-    ),
   },
-  Schema.Struct({ records: Schema.Array(EventRecord) }),
-  ({ file, message, page, text, title }) =>
+  EventRecord,
+  ({ file, message, page, text }) =>
     Effect.gen(function* () {
       const pageDir = yield* writablePageDir(page);
-      const renamesOnly =
-        Option.isSome(title) && Option.isNone(text) && Option.isNone(file);
-      const body = renamesOnly ? undefined : yield* readBodyInput(text, file);
+      const body = yield* readBodyInput(text, file);
       yield* checkDraws(pageDir, "edit", body);
       const thread = yield* Thread;
-      const records = yield* mapThreadErrors(
-        thread.cmdEdit(pageDir, message, body, {
-          title: Option.getOrUndefined(title),
-        }),
-      );
-      return { records };
+      return yield* mapThreadErrors(thread.cmdEdit(pageDir, message, body));
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
-  Command.withDescription(
-    "Replace the text of MESSAGE, which you wrote, rename its thread with --title, or do both. --title alone leaves the text as it is, and takes a message by anyone.",
-  ),
-  Command.withShortDescription("Edit a message's text, or its thread's title."),
+  Command.withDescription("Replace the text of MESSAGE, which you wrote."),
+  Command.withShortDescription("Edit a message's text."),
 );
 
 const threadSummarizeCommand = resultCommand(

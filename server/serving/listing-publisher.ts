@@ -53,7 +53,7 @@ export interface PageListingQuestionRow {
 
 export interface PageListingUnreadThread {
   readonly id: string;
-  readonly title: string | null;
+  readonly title: string;
   readonly last_unread: string;
 }
 
@@ -91,15 +91,14 @@ export const questionRows = (
   for (const item of view.questions) records.set(item.id, item);
   for (const item of view.tasks) records.set(item.id, item);
 
-  const titles = new Map<string, string | null>();
-  for (const thread of view.thread.threads) titles.set(thread.id, thread.title);
+  const names = new Map(view.thread.threads.map((thread) => [thread.id, thread.title]));
 
   const out: Array<PageListingQuestionRow> = [];
   for (const row of view.work_lists.questions) {
     const rec = records.get(row.id);
     if (rec === undefined) continue;
     const rawName =
-      rec.thread === null ? rec.prompt.text : (titles.get(rec.thread) ?? null);
+      rec.thread === null ? rec.prompt.text : (names.get(rec.thread) ?? null);
     out.push({
       id: rec.id,
       kind: rec.source.kind,
@@ -119,10 +118,7 @@ export const unreadThreadHeaders = (
     const unreadIds = Object.keys(thread.unread);
     return {
       id: thread.id,
-      title:
-        thread.title !== null && thread.title.length > 0
-          ? collapse(thread.title)
-          : null,
+      title: collapse(thread.title),
       last_unread: unreadIds[unreadIds.length - 1]!,
     };
   });
@@ -146,7 +142,7 @@ export const pagesReading = (
 
 /**
  * Start a scoped background Effect fiber that keeps `<state-home>/page-listings/<key>.json`
- * current, wakes interrupted turns, triggers untitled-thread naming, and signals
+ * current, wakes interrupted turns, and signals
  * `onMoved` whenever inputs or live presence change (`PageListingPublisher`).
  */
 export const startListingPublisher = Effect.fn(
@@ -206,7 +202,6 @@ export const startListingPublisher = Effect.fn(
   let liveUntilMs = 0;
   let transitionMs: number | null = null;
   let lastListing: PageListingPayload | null = null;
-  let titledFor: readonly [string, string] | null = null;
 
   const runRefresh = (fileChanged: boolean): Effect.Effect<void, unknown> =>
     Effect.gen(function* () {
@@ -222,14 +217,6 @@ export const startListingPublisher = Effect.fn(
         reading = yield* pageReading(canonicalDir);
         claim = yield* claims.read(canonicalDir);
         lastClaim = claim;
-        const claimId = claim?.claim.id ?? null;
-        if (
-          claimId !== null &&
-          (titledFor === null || titledFor[0] !== reading || titledFor[1] !== claimId)
-        ) {
-          const titled = yield* wakeNotifier.titleUntitledThreads(canonicalDir);
-          if (titled) titledFor = [reading, claimId];
-        }
       } else {
         reading = lastReading!;
         claim = lastClaim!;

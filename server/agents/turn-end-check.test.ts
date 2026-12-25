@@ -93,12 +93,12 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
     assert.include(capped, "Leaf cut the page's text here");
     assert.isAtMost(capped.indexOf("[Leaf cut"), PAGE_TEXT_CHARS + 5);
 
-    // Parses writer === N: Title blocks and drops duplicate ask numbers.
+    // Parses writer === N blocks and drops duplicate ask numbers.
     const parsed = parseWrittenThreads(
-      "=== 1: First ask\nBody one\n=== 2: Second ask\nBody two\n=== 2: Duplicate\nIgnored",
+      "=== 1\nBody one\n=== 2\nBody two\n=== 2\nIgnored",
     );
     assert.strictEqual(parsed.size, 1);
-    assert.deepStrictEqual(parsed.get(1), { title: "First ask", text: "Body one" });
+    assert.deepStrictEqual(parsed.get(1), "Body one");
   });
 
   it.live(
@@ -253,7 +253,6 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
               asks: [
                 {
                   page: pageDir,
-                  title: "Ship tonight?",
                   text: "Ask whether to ship tonight or tomorrow.",
                   passage: "",
                   again: "",
@@ -285,7 +284,7 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
           // Writer completion replies with formatted thread -> written posts ask AND applies safe fix to index.html!
           const writtenResult = yield* written(harness.session, {
             basis: doList[0]!["basis"],
-            text: "=== 1: Ship tonight?\nShould we ship tonight or wait until tomorrow?",
+            text: "=== 1\nShould we ship tonight or wait until tomorrow?",
           });
           assert.strictEqual(
             (writtenResult["wrote"] as ReadonlyArray<unknown>).length,
@@ -364,7 +363,7 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
           yield* thread.cmdComment(
             pageDir,
             'Which store?\n\n<lf-options id="store"><lf-option id="store-a" label="A">A</lf-option></lf-options>',
-            { question: true, title: "Store" },
+            { question: true },
           );
           const asked = yield* pageFacts(
             yield* presence.readWork(pageDir, yield* readEvents(pageDir)),

@@ -1,8 +1,8 @@
 /**
- * Shared types, errors, and prompt/validation helpers for structured widget &
- * title inference across all 4 harnesses.
+ * Shared types, errors, and prompt/validation helpers for structured widget
+ * inference across all 4 harnesses.
  */
-import { Duration, Predicate, Schema } from "effect";
+import { Duration, Schema } from "effect";
 import { dereferenceSchema, type JsonSchemaObject } from "../../source/schema";
 import { jsonBlock } from "../delivery";
 
@@ -65,17 +65,6 @@ subagent: false
 const JSON_ANSWER_DIRECTIVE =
   "Answer with one JSON value and nothing else: no prose before or after it, and " +
   "no Markdown code fence around it. The value must match this JSON Schema:";
-
-export class RateLimitedError extends Schema.TaggedError<
-  RateLimitedError,
-  { readonly brand: unique symbol }
->()("RateLimitedError", {
-  reason: Schema.String,
-}) {
-  override get message(): string {
-    return this.reason;
-  }
-}
 
 export class InferenceError extends Schema.TaggedError<
   InferenceError,
@@ -154,14 +143,4 @@ export const parseAndValidateAnswer = (
       reason: `${host}'s answer failed schema validation: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
-};
-
-/** Whether a Codex turn error object indicates HTTP 429 rate limiting. */
-export const isCodexRateLimited = (error: unknown): boolean => {
-  if (!Predicate.isObject(error)) return false;
-  const info = error["codexErrorInfo"];
-  if (!Predicate.isObject(info)) return false;
-  return Object.values(info).some(
-    (variant) => Predicate.isObject(variant) && variant["httpStatusCode"] === 429,
-  );
 };

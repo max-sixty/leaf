@@ -16,6 +16,7 @@
  */
 import { Result } from "effect";
 import { describe, expect, test } from "vitest";
+import nameCases from "../../tests/thread_name_cases.json";
 import { parseSourceDocument } from "../source/html";
 import {
   askingIds,
@@ -121,6 +122,7 @@ import {
   progressCompletions,
   sampleEvents,
   settle,
+  threadName,
   threadNames,
   threadOutlet,
 } from "./threads";
@@ -1360,3 +1362,51 @@ describe("tasks, goals, workflows, activity, and facts", () => {
 
 void AuthoredOrders;
 void WorkReading;
+
+describe("threadName", () => {
+  const view = createMemoryPageView({
+    document: parseSourceDocument(
+      '<main><section id="it"><h2>Plan</h2><p>Restores are tested weekly. abc</p>' +
+        '</section><p id="plain">Plain words.</p></main>',
+    ),
+    registry: EMPTY_COMPOSED_REGISTRY,
+  });
+  /** What the thread that `opening` starts is called once `later` has followed it. */
+  const nameAfter = (
+    opening: Readonly<Record<string, unknown>>,
+    ...later: ReadonlyArray<Readonly<Record<string, unknown>>>
+  ): string => {
+    const spoken = { id: "c1", kind: "comment", author: "user", revision: 1 };
+    const admitted = admitEvents(view, [], [{ ...spoken, ...opening }, ...later], {
+      now: NOW,
+    });
+    const events = Result.getOrThrow(admitted);
+    return threadName(buildThreads(events, new Map()).get("c1")!);
+  };
+
+  // `thread-reading.test.mjs` holds the browser to the same cases, so the name it draws
+  // on Send stays once the server answers.
+  test.each(nameCases)("$id", ({ comment, name }) => {
+    const opening = Object.entries(comment).filter(([, value]) => value !== null);
+    expect(nameAfter(Object.fromEntries(opening))).toBe(name);
+  });
+
+  test("follows the opening message alone, through its edit and its deletion", () => {
+    const said = { text: "Why weekly?", anchor: { element: "it" } };
+    const reply = { kind: "reply", author: "agent", agent: "Claude", session: "s1" };
+    const answer = { ...reply, id: "r1", revision: 1, parent: "c1", text: "Cost." };
+    expect(nameAfter(said, answer)).toBe("Why weekly? · Plan");
+    const edit = { id: "e1", kind: "edit", author: "user", message: "c1", base: "c1" };
+    expect(nameAfter(said, { ...edit, text: "Why *not* daily?" })).toBe(
+      "Why not daily? · Plan",
+    );
+    expect(nameAfter(said, { ...edit, text: "" })).toBe("Comment · Plan");
+  });
+
+  test("reads an agent's HTML as markup and a user's as typed", () => {
+    const text = "Ship <b>now</b>?";
+    const agent = { author: "agent", agent: "Claude", session: "s1" };
+    expect(nameAfter({ ...agent, text })).toBe("Ship now?");
+    expect(nameAfter({ text })).toBe(text);
+  });
+});

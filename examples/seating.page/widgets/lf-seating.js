@@ -901,7 +901,6 @@ const Talked = UiAtom.share(
         return {
           id: thread.id,
           datum: thread.anchor.datum,
-          title: thread.title ?? "",
           resolved: Boolean(thread.resolved),
           waiting: thread.leading?.next_actor === "user",
           userText: stripWords(latestUser?.text ?? ""),

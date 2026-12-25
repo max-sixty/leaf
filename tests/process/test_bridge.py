@@ -158,7 +158,7 @@ def test_a_command_whose_connection_drops_runs_once(page_dir, monkeypatch):
         monkeypatch.setenv("HTTP_PROXY", f"http://127.0.0.1:{proxy.server_address[1]}")
         ran = subprocess.run(
             [LAUNCHER, "thread", "create", str(page_dir)]
-            + ["--element", "plan", "--title", "Once", "--text", "Said once"],
+            + ["--element", "plan", "--text", "Said once"],
             capture_output=True,
             text=True,
             timeout=STATED_TIMEOUT,

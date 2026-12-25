@@ -70,7 +70,6 @@ export interface StateDefinition {
   readonly origin: string;
   readonly unit: string;
   readonly record: RecordSpec | null;
-  readonly creates: null;
   readonly decides: boolean;
   readonly detail: JsonSchema;
 }
@@ -979,13 +978,11 @@ export const mergeLayerDeclarations = (
 ): void => {
   for (const [name, rawEntry] of Object.entries(declarations)) {
     const earlier = merged[name];
-    if (
-      !(
-        name.startsWith("$") &&
-        Predicate.isObject(earlier) &&
-        Predicate.isObject(rawEntry)
-      )
-    ) {
+    if (!(
+      name.startsWith("$") &&
+      Predicate.isObject(earlier) &&
+      Predicate.isObject(rawEntry)
+    )) {
       merged[name] = rawEntry;
       continue;
     }
@@ -1355,7 +1352,6 @@ export const stateDefinition = (
     origin,
     unit: spec.unit ?? "widget",
     record: spec.record ?? null,
-    creates: null,
     decides: spec.decides === true,
     detail: semanticSchema(detailSchema(entry, spec, options)) as JsonSchema,
   });

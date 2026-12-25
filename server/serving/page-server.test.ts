@@ -73,8 +73,6 @@ const NoopWakeLayer = Layer.succeed(WakeNotifier, {
   wakePage: () => Effect.void,
   wakeInterrupted: () => Effect.void,
   wakeRetryAt: () => Effect.succeed(null),
-  nameAdmittedThread: () => Effect.void,
-  titleUntitledThreads: () => Effect.succeed(false),
 });
 
 const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
@@ -100,9 +98,6 @@ const makeTestLayer = (overrides?: {
             Ref.update(overrides.wakeCalls!, (list) => [...list, `wake:${ev.id}`]),
           wakeInterrupted: () => Effect.void,
           wakeRetryAt: () => Effect.succeed(null),
-          nameAdmittedThread: (_dir, id) =>
-            Ref.update(overrides.wakeCalls!, (list) => [...list, `name:${id}`]),
-          titleUntitledThreads: () => Effect.succeed(false),
         })
       : NoopWakeLayer;
   const inferenceOverride =
@@ -528,7 +523,6 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           // Verify WakeNotifier received wake + title hooks
           const wakes = yield* Ref.get(wakeCalls);
           expect(wakes).toContain(`wake:${evJson.event.id}`);
-          expect(wakes).toContain(`name:${evJson.event.id}`);
 
           // Identical attempt retry returns same event without duplicating
           const retryRes = yield* Effect.promise(() =>

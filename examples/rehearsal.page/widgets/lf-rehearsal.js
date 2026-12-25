@@ -45,7 +45,7 @@ import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { hold } from "/runtime/lib/widget-events.js";
-import { draft } from "/runtime/widget-api.js";
+import { draft, nameOf } from "/runtime/widget-api.js";
 import {
   barWords,
   better,
@@ -245,7 +245,7 @@ const Spoken = UiAtom.family(
             return {
               id: thread.id,
               datum: thread.anchor.datum,
-              title: thread.title ?? "",
+              name: nameOf(get, thread),
               agent: lastAgent?.agent ?? "",
               said: compactLine(firstUser?.text ?? lastMsg?.text ?? "", 110),
               reply: lastAgent
@@ -2445,7 +2445,7 @@ function people(h, model, reading) {
         return `${clock(start, item.start)} ${title}${bars}`;
       }
     }
-    return ex.title || "";
+    return ex.name;
   };
   return h.div
     .key("people")

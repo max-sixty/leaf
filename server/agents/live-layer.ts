@@ -26,7 +26,6 @@ import { Presence } from "./presence";
 import { SessionContextLayer } from "./session-context";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
-import { ThreadTitles } from "./thread-titles";
 import { Wake } from "./wake";
 
 const InfraLayer = Layer.mergeAll(
@@ -95,7 +94,6 @@ export const LiveBridgeClientLayer = ProxyBridgeLayer.pipe(
 export const LiveAgentsLayer = Layer.mergeAll(
   Wake.layer,
   Thread.layer,
-  ThreadTitles.layer,
   HookTransport.layer,
   AdviceQueueLayer,
 ).pipe(Layer.provideMerge(DeliveryLayer));

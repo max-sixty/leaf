@@ -22,12 +22,7 @@ import {
 import { type EventRecord, requiresAgentAttention } from "../records/events";
 import { makeFinding, personWords } from "../records/findings";
 import { withPageTransaction } from "../records/transaction";
-import {
-  asksAgent,
-  kernelEventKinds,
-  kernelEventOwnership,
-  kindsDeclaring,
-} from "../source/registry";
+import { asksAgent, kernelEventKinds, kernelEventOwnership } from "../source/registry";
 import type { RevisionCache } from "../source/revisions";
 import { servedEvent } from "./served-page";
 import { WakeNotifier } from "./services";
@@ -171,7 +166,6 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
   }
 
   const wake = yield* WakeNotifier;
-  const messageKinds = kindsDeclaring("message");
 
   const outcome = yield* withPageTransaction(pageDir, {}, (tx) =>
     Effect.gen(function* () {
@@ -206,9 +200,6 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
     }
     if (requiresAgentAttention(admitted)) {
       yield* wake.wakePage(pageDir, admitted);
-    }
-    if (messageKinds.has(kind)) {
-      yield* wake.nameAdmittedThread(pageDir, admitted.id);
     }
   }
   return [200, { ok: true, event: servedEvent(admitted), needs_reply: asks }] as const;

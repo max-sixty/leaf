@@ -64,6 +64,7 @@ import {
   progressCompletions,
   settle,
   spokenMessages,
+  threadName,
   turnMessage,
   unlinedTurns,
   withdrawnIds,
@@ -867,7 +868,7 @@ const buildBatchThreads = (
 
     carried.push({
       id: thread.id,
-      title: thread.title,
+      title: threadName(thread),
       anchor: thread.anchor,
       resolved: thread.resolved !== null ? thread.resolved.author : null,
       elided: {

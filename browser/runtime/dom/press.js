@@ -255,8 +255,8 @@ export const pressLayer = Layer.effectDiscard(
       event.preventDefault();
       event.stopImmediatePropagation();
     };
-    window.addEventListener("click", judgeClick, { capture: true, signal });
-    window.addEventListener("dblclick", judgeClick, { capture: true, signal });
+    document.addEventListener("click", judgeClick, { capture: true, signal });
+    document.addEventListener("dblclick", judgeClick, { capture: true, signal });
     hearInputs(
       (event) => {
         const now = underWay();

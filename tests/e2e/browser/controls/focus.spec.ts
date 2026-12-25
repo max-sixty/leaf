@@ -861,27 +861,34 @@ test("a text field replaced by a live revision under a click keeps visible focus
   expect(await field.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
 });
 
-test(
-  "typing goes on in a field that a new version moves",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const field = '<form><label>Why <textarea name="why"></textarea></label></form>';
-    const words = '<p id="intro">Name the release.</p>';
-    const served = await serve(leafPage("Moved field", words + field));
-    await openPage(page, served.baseUrl);
-    const why = page.getByRole("textbox", { name: "Why" });
-    await why.click();
-    await page.keyboard.type("It is shot");
-    await page.keyboard.press("ArrowLeft");
+for (const away of [false, true])
+  test(
+    `typing goes on in a field that a new version moves${away ? " while the user is in another window" : ""}`,
+    { tag: "@firefox" },
+    async ({ page, serve }) => {
+      const field = '<form><label>Why <textarea name="why"></textarea></label></form>';
+      const words = '<p id="intro">Name the release.</p>';
+      const served = await serve(leafPage("Moved field", words + field));
+      await openPage(page, served.baseUrl);
+      const why = page.getByRole("textbox", { name: "Why" });
+      await why.click();
+      await page.keyboard.type("It is shot");
+      await page.keyboard.press("ArrowLeft");
+      // What a window going to the back tells its page, which keeps its focused element.
+      if (away)
+        await why.evaluate((node) => {
+          node.dispatchEvent(new FocusEvent("blur", { composed: true }));
+          dispatchEvent(new FocusEvent("blur"));
+        });
 
-    await served.publish(2, leafPage("Moved field", field + words), "Field first");
-    await expect(page.locator("form + #intro")).toHaveCount(1);
-    await rendered(page);
-    await page.keyboard.type("r");
-    await expect(why).toHaveValue("It is short");
-    await expect(why).toBeFocused();
-  },
-);
+      await served.publish(2, leafPage("Moved field", field + words), "Field first");
+      await expect(page.locator("form + #intro")).toHaveCount(1);
+      await rendered(page);
+      await page.keyboard.type("r");
+      await expect(why).toHaveValue("It is short");
+      await expect(why).toBeFocused();
+    },
+  );
 
 test(
   "typing goes on in a field that a redraw moves, unless a script let go of it",

@@ -5,7 +5,7 @@ name: ci
 # (`tests/conftest.py`, `TIERS`):
 # - a pull request runs `model`, `process` and `smoke`, plus the `browser` and
 #   `journeys` tests it edits, and the website gate;
-# - a push to main adds `browser`;
+# - `main-suite`, every three hours, adds `browser`;
 # - the daily schedule and a manual dispatch run every product test, and their summary lists
 #   the tests over their directory's budget; `test-macos` runs them on macOS too, and
 #   `test-firefox` runs those that take the `browser` fixture in Firefox.
@@ -17,21 +17,21 @@ name: ci
 # first run on a bare machine, which no other event runs.
 # Relevant pushes to main run the website gate in publish-site before deploy.
 on:
-  push:
-    branches: [main]
   pull_request:
   schedule:
     - cron: "47 10 * * *"
+  workflow_call:
+    inputs:
+      main:
+        description: Run only `test`, without the `nightly` tier, as `main-suite` does
+        type: boolean
   workflow_dispatch:
     inputs:
       flake:
         description: Arguments for `leaf-dev suite flake` to run on macOS in place of the suite
 
-# Only a pull request cancels its own earlier run. A push to main keeps its run: a red
-# branch is judged against the base SHA's result, and the next merge must not end a
-# suite partway through. tend-ci-failures reports a failed run on main and never a
-# cancelled one, so a cancellation goes unreported. Nothing outside a pull request
-# shares a workflow group; the test job owns each event's queue.
+# Only a pull request cancels its own earlier run. Nothing outside a pull request shares
+# a workflow group; the test job owns each event's queue.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -40,20 +40,10 @@ jobs:
   test:
     if: ${{ !inputs.flake }}
     concurrency:
-      # One push suite at a time: it holds a runner for over an hour, and GitHub's
-      # concurrency pool is per-account, shared with the other repos here. A running
-      # suite is never cancelled, because that hour would be lost; a newer commit
-      # replaces the pending entry instead, under GitHub's default `queue: single`, so a
-      # busy main gets the suite on its tip rather than working through commits already
-      # superseded. Superseded pending entries are recorded as cancelled runs, a cost
-      # accepted for the same reason.
-      #
-      # The daily schedule has a slot of its own. It is the only run of the `nightly`
-      # tier, and in the push queue the next merge would replace it before it reached a
-      # runner. A dispatch keeps a slot per ref. It is the control a session runs
-      # against a base SHA, and two sessions judging two branches need both answers;
-      # behind main's queue either one would be replaced by the next merge before it
-      # ever started. A pull request keeps a slot per number.
+      # `main-suite` and the daily schedule each run one suite at a time, in a slot of
+      # their own (`github.workflow` is the caller's). A dispatch keeps a slot per ref. It
+      # is the control a session runs against a base SHA, and two sessions judging two
+      # branches need both answers. A pull request keeps a slot per number.
       group: ${{ format('{0}-test-{1}', github.workflow, github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.ref) || github.event_name) }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
@@ -109,7 +99,7 @@ jobs:
         if: *goes-on
         run: >-
           pnpm run test:e2e --workers=3 --project=browser --project=firefox-main --project=webkit-main
-          ${{ github.event_name != 'push' && '--project=journeys' || '' }}
+          ${{ !inputs.main && '--project=journeys' || '' }}
           ${{ github.event_name == 'pull_request' && '--only-changed=HEAD^1' || '' }}
 
       - uses: actions/cache@v6
@@ -174,7 +164,7 @@ jobs:
           # minutes of worker time. eatmydata execs its command, so py-spy still
           # follows the tree from this PID.
           env --default-signal=INT eatmydata uv run pytest tests -n 3 -v --junitxml=.tmp/test-results/results.xml \
-            ${{ github.event_name == 'pull_request' && '--changed-since HEAD^1' || github.event_name == 'push' && '--run-main' || '--run-nightly' }} &
+            ${{ github.event_name == 'pull_request' && '--changed-since HEAD^1' || inputs.main && '--run-main' || '--run-nightly' }} &
           tests=$!
           until pgrep -P "$tests" >/dev/null || ! kill -0 "$tests" 2>/dev/null; do
             sleep 0.1
@@ -215,7 +205,7 @@ jobs:
       # minimum release age, so an incompatible hooks API turns the run red within a
       # day of shipping. The lockfile this step writes is never committed.
       - name: Check the hooks against the newest Claude Code and Pi
-        if: github.event_name == 'schedule' && !cancelled()
+        if: github.event_name == 'schedule' && !inputs.main && !cancelled()
         env:
           pnpm_config_minimum_release_age: 0
         run: |
@@ -251,7 +241,7 @@ jobs:
   # their own. A step that overruns fails, where the six-hour job deadline would
   # cancel the run and never summon tend.
   dev-tests:
-    if: github.event_name == 'schedule'
+    if: &daily github.event_name == 'schedule' && !inputs.main
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -292,7 +282,7 @@ jobs:
   # it. GitHub Pages doesn't serve the branch, so the chart is read from it directly.
   # The action switches the checkout to `gh-pages`, so it comes last.
   bench:
-    if: github.event_name == 'schedule'
+    if: *daily
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -396,7 +386,7 @@ jobs:
   # reproduced here too, by a dispatch on a branch that names its tests in `flake`
   # (dev/leaf_dev/commands/suite/flake.py), so nobody edits this file to probe one.
   test-macos:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'schedule' && !inputs.main) || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     env:
       PYTEST_ADDOPTS: --durations=25 --durations-min=1
@@ -490,7 +480,7 @@ jobs:
   # `test`'s. The suite runs alone here, as in `test-macos`, with the overrun deadline
   # inside `uv run` for the same reason.
   test-firefox:
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.flake)
+    if: (github.event_name == 'schedule' && !inputs.main) || (github.event_name == 'workflow_dispatch' && !inputs.flake)
     runs-on: ubuntu-24.04
     env:
       PYTEST_ADDOPTS: --durations=25 --durations-min=1

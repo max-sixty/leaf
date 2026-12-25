@@ -1,0 +1,16 @@
+name: main-suite
+
+# `ci`'s suite on main's tip every three hours, a little longer than it takes, rather than
+# at each merge. Merges come faster than one machine can test them, and GitHub marks a
+# commit as failed when a newer one takes its place in the queue. It is a workflow of its
+# own because tend reports failures by workflow and event: beside `ci`'s daily run, each
+# of these would end after it and hide what it found.
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yaml
+    with:
+      main: true

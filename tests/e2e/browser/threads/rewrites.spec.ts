@@ -2321,3 +2321,55 @@ test(
     await expect(page.getByRole("button", { name: "Resolve thread" })).toBeVisible();
   },
 );
+
+for (const keyboard of ["shortens the window", "covers the page"])
+  test(
+    `a message being edited stays whole beside its Save as the keyboard ${keyboard}`,
+    { tag: ["@webkit"] },
+    async ({ browser, serve }) => {
+      const served = await serve(PANEL_PAGE);
+      const root = appendComment(served, "Fit the north bracket.");
+      const answer = () =>
+        served.appendEvent({
+          kind: "reply",
+          author: "agent",
+          parent: root,
+          text: LANDING_WORDS.repeat(2),
+        });
+      answer();
+      const { id: mine } = served.appendEvent({
+        kind: "reply",
+        author: "user",
+        parent: root,
+        text: "And the south one?",
+      });
+      for (let below = 0; below < 3; below += 1) answer();
+      const page = await browser.newPage({
+        hasTouch: true,
+        viewport: { width: 390, height: 714 },
+      });
+      await openPage(page, served.url);
+      const thread = await openPanelThread(page, root);
+      const message = thread.locator(`.lf-msg[data-lf-message="${mine}"]`);
+      await message.evaluate((node) => node.scrollIntoView({ block: "start" }));
+      await message.getByRole("button", { name: "Edit message", exact: true }).tap();
+      await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+      const view = page.locator(".lf-floating-panel .lf-fp-view");
+      const full = (await view.boundingBox())!.height;
+      if (keyboard === "shortens the window")
+        await page.setViewportSize({ width: 390, height: 384 });
+      else
+        await page.evaluate(() => {
+          Object.defineProperty(visualViewport!, "height", { get: () => 484 });
+          visualViewport!.dispatchEvent(new Event("resize"));
+        });
+      await expect
+        .poll(async () => (await view.boundingBox())!.height)
+        .toBeLessThan(full);
+      await rendered(page);
+      const room = (await view.boundingBox())!;
+      const box = (await message.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(room.y);
+      expect(box.y + box.height).toBeLessThanOrEqual(room.y + room.height);
+    },
+  );

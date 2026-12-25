@@ -22,10 +22,9 @@ import {
 } from "/vendor/effect-ui.js";
 import { preference } from "../../state/storage.js";
 import { coarsePointer } from "../../base/pointer.js";
-import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { eventInvalidation, readAtom, type AtomRead } from "../../base/state-atom.js";
 import { MAC, rowArrows } from "../../lib/keys.js";
-import { focusDestination, focused } from "../focus.js";
+import { documentHoldsKeysAtom, focusDestination, focused } from "../focus.js";
 
 // How a key is spelled, in one column. The line said "esc" where the overlay said "Esc"
 // for the same binding, and lf-options declared one pair of arrows twice, as "↑ / ↓" and

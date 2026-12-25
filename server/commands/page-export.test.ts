@@ -82,7 +82,11 @@ describe("commands/page-export (page init, media and export)", () => {
         '<!doctype html><html lang="en"><head><title>T</title></head>' +
           '<body><main><h1 id="t">T</h1></main></body></html>',
       );
-      const picture = { description: "One picture.", schema: { type: "string" }, resources: ["@"] };
+      const picture = {
+        description: "One picture.",
+        schema: { type: "string" },
+        resources: ["@"],
+      };
       yield* fs.makeDirectory(at("p/page"));
       yield* fs.writeFileString(
         at("p/page/registry.json"),

@@ -6,7 +6,11 @@
 import { DateTime, Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
-import { RefusedError, type StructuredFinding, errorMessage } from "../platform/refusals";
+import {
+  RefusedError,
+  type StructuredFinding,
+  errorMessage,
+} from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
 import type { EventRecord } from "../records/events";

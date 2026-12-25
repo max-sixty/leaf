@@ -1395,6 +1395,9 @@ export async function serverVendorOutputs(
       minify: true,
       legalComments: "inline",
       external: ["bun", "bun:*", "node:*", ...(extra.external ?? [])],
+      // Bun makes bytecode only of a script that names no `import.meta`
+      // (`server/platform/build.ts`), and this one holds what `process.env` does.
+      define: { "import.meta.env": "undefined" },
       plugins: extra.plugins ?? [],
       metafile: true,
       write: false,

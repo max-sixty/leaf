@@ -239,19 +239,27 @@ export const withAnswering = <A, E, R>(
     );
   });
 
-/** Build the Bun command and args to spawn this Leaf checkout's `server/main.ts`. */
+/** Build the Bun command and args to spawn this Leaf from the entry this process runs:
+ * the bundle an installed copy built (`server/platform/build.ts`), or `server/main.ts`. */
 export const leafServerSpawnSpec = (
   rootDir: string,
   pathService: Path.Path,
   subcommandArgs: ReadonlyArray<string>,
-): { readonly command: string; readonly args: ReadonlyArray<string> } => ({
-  command: process.execPath,
-  args: [
-    "--no-install",
-    "--no-env-file",
-    "--config=/dev/null",
-    `--tsconfig-override=${pathService.join(rootDir, "server", "vendor", "tsconfig.json")}`,
-    pathService.join(rootDir, "server", "main.ts"),
-    ...subcommandArgs,
-  ],
-});
+): { readonly command: string; readonly args: ReadonlyArray<string> } => {
+  const built = pathService.join(rootDir, "server", "built", "main.js");
+  return {
+    command: process.execPath,
+    args: [
+      "--no-install",
+      "--no-env-file",
+      "--config=/dev/null",
+      ...(Bun.main === built
+        ? [built]
+        : [
+            `--tsconfig-override=${pathService.join(rootDir, "server", "vendor", "tsconfig.json")}`,
+            pathService.join(rootDir, "server", "main.ts"),
+          ]),
+      ...subcommandArgs,
+    ],
+  };
+};

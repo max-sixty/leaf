@@ -3,7 +3,8 @@
 # PATH; hooks and Codex resolve this launcher from the plugin or skill directory.
 #
 # Every launcher runs the tree it sits in on Bun (>= 1.4.5) from `server/main.ts`
-# with `--tsconfig-override="$root/server/vendor/tsconfig.json"`, so a harness
+# with `--tsconfig-override="$root/server/vendor/tsconfig.json"`, or, in an installed
+# copy, from the bundle its first command builds (`server/platform/build.ts`), so a harness
 # session runs the copy it loaded (`src/leaf/session-lifetime.md`, "Which Leaf runs
 # a session"). Which harness session is running, and under what id, is the hook
 # registration's and payload's to say, or a shell command's environment's, never
@@ -118,6 +119,12 @@ _watch-rewake)
     ;;
 esac
 run_bun() {
+    if [ ! -e "$root/.git" ]; then
+        if [ -f "$root/server/built/main.js" ]; then
+            exec "$bun" --no-install --no-env-file --config=/dev/null "$root/server/built/main.js" "$@"
+        fi
+        "$bun" --no-install --no-env-file --config=/dev/null "$root/server/platform/build.ts" </dev/null >/dev/null 2>&1 &
+    fi
     exec "$bun" --no-install --no-env-file --config=/dev/null --tsconfig-override="$root/server/vendor/tsconfig.json" "$root/server/main.ts" "$@"
 }
 case "${1:-}" in

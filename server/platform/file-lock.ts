@@ -237,7 +237,7 @@ export class FileLock extends Context.Service<
       const queueExclusive = (fd: number, filePath: string) =>
         Effect.callback<void, FileLockError>((resume) => {
           const waiting = posix.dup(fd);
-          const worker = new Worker(new URL("./flock-worker.ts", import.meta.url).href);
+          const worker = new Worker(`${import.meta.dirname}/flock-worker.ts`);
           let interrupted = false;
           worker.onmessage = ({ data: errno }: MessageEvent<number>) => {
             if (interrupted) posix.flock(waiting, LOCK_UN);

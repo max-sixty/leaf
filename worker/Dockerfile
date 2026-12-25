@@ -42,7 +42,9 @@ COPY --exclude=**/.venv --exclude=**/__pycache__ .tmp/site-install/ /leaf-market
 COPY worker/codex-config.toml /codex-home/config.toml
 RUN codex plugin marketplace add /leaf-marketplace --json \
     && codex plugin add leaf@leaf --json \
-    && test -f "$LEAF_INSTALL/server/main.ts"
+    && test -f "$LEAF_INSTALL/server/main.ts" \
+    && bun --no-install "$LEAF_INSTALL/server/platform/build.ts" \
+    && test -f "$LEAF_INSTALL/server/built/main.js"
 WORKDIR $LEAF_INSTALL
 RUN ln -s "$LEAF_INSTALL/bin/leaf" /usr/local/bin/leaf \
     && test "$(leaf --root)" = "$LEAF_INSTALL" \

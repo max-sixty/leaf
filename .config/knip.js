@@ -47,7 +47,7 @@ export default {
     "tests/e2e/harness/global-setup.ts",
     ".config/playwright.config.ts",
     "server/main.ts",
-    "server/platform/{flock-worker,vitest-setup}.ts",
+    "server/platform/{build,flock-worker,vitest-setup}.ts",
     "server/**/*.test.ts",
     ".config/vitest.server.config.ts",
     "{build,dev,evals,.github/scripts}/**/*.{js,mjs,cjs}",

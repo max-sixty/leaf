@@ -1,0 +1,105 @@
+{
+  "compare-options-leaf-plain-bun1": {
+    "plain": [
+      {
+        "seconds": 2.8,
+        "of": ["agent working, min", "person waiting, min", "holds the address, min"],
+        "what": "looking for Playwright, which its test script couldn't import, and running the test again"
+      }
+    ]
+  },
+  "compare-options-leaf-plain-bun2": {
+    "leaf": [
+      {
+        "seconds": 5.7,
+        "of": [
+          "agent working, min",
+          "person waiting, min",
+          "holds the address, min",
+          "readable, min"
+        ],
+        "what": "looking for Playwright, which its test script couldn't import, and running the test again"
+      },
+      {
+        "seconds": 8.3,
+        "of": ["agent working, min", "person waiting, min", "holds the address, min"],
+        "what": "running the test a third time, since its script was named playwright.py"
+      }
+    ],
+    "plain": [
+      {
+        "seconds": 4.5,
+        "of": ["agent working, min", "person waiting, min", "holds the address, min"],
+        "what": "looking for Playwright, which its test script couldn't import, and running the test again"
+      }
+    ]
+  },
+  "compare-options-leaf-plain-main1": {
+    "plain": [
+      {
+        "seconds": 5.9,
+        "of": ["agent working, min", "person waiting, min", "holds the address, min"],
+        "what": "looking for Playwright, which its test script couldn't import, and running the test again"
+      }
+    ]
+  },
+  "compare-options-leaf-plain-main2": {
+    "leaf": [
+      {
+        "seconds": 7.5,
+        "of": ["agent working, min", "person waiting, min", "holds the address, min"],
+        "what": "looking for Playwright, which its test script couldn't import, and running the test again"
+      }
+    ],
+    "plain": [
+      {
+        "seconds": 3.3,
+        "of": ["agent working, min", "person waiting, min", "holds the address, min"],
+        "what": "looking for Playwright, which its test script couldn't import, and running the test again"
+      }
+    ]
+  },
+  "compare-options-plain-leaf-bun1": {
+    "leaf": [
+      {
+        "seconds": 4.9,
+        "of": ["agent working, min", "person waiting, min", "holds the address, min"],
+        "what": "looking for Playwright, which its test script couldn't import, and running the test again"
+      }
+    ]
+  },
+  "compare-options-plain-leaf-bun2": {
+    "leaf": [
+      {
+        "seconds": 10.1,
+        "of": ["agent working, min", "person waiting, min", "holds the address, min"],
+        "what": "looking for Playwright, which its test script couldn't import, and running the test again"
+      }
+    ],
+    "plain": [
+      {
+        "seconds": 2.2,
+        "of": ["agent working, min", "person waiting, min", "holds the address, min"],
+        "what": "looking for Playwright, which its test script couldn't import, and running the test again"
+      }
+    ]
+  },
+  "compare-options-plain-leaf-main1": {
+    "plain": [
+      {
+        "seconds": 2.6,
+        "of": ["agent working, min", "person waiting, min", "holds the address, min"],
+        "what": "looking for Playwright, which its test script couldn't import, and running the test again"
+      }
+    ]
+  },
+  "compare-options-plain-leaf-main2": {
+    "plain": [
+      {
+        "seconds": 2.3,
+        "of": ["agent working, min", "person waiting, min", "holds the address, min"],
+        "what": "looking for Playwright, which its test script couldn't import, and running the test again"
+      }
+    ]
+  }
+}

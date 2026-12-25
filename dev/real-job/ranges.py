@@ -46,7 +46,9 @@ def show(got: dict[str, dict]) -> None:
             f"{g['leaf'][f] / plain[f]:.2f}"
             for f in FIGURES
         ]
-        print(f"| {name.removeprefix('compare-options-')} | " + " | ".join(cells) + " |")
+        print(
+            f"| {name.removeprefix('compare-options-')} | " + " | ".join(cells) + " |"
+        )
     for each in versions:
         runs = [g for name, g in got.items() if version(name) == each]
         print(f"\n{each}, {len(runs)} runs")

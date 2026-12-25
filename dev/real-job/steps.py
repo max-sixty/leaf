@@ -29,9 +29,7 @@ READS = re.compile(
     r"plugin/(skills|packages)|references/|SKILL\.md|SOUL\.md|leaf\"? page reference|"
     r"leaf\"? package list|leaf\"? guide|--help"
 )
-LAUNCHER = re.compile(
-    r"(?:\$\{?(?:L|LEAF|leaf)\}?|[\w./~${}-]*bin/leaf)(?=[\s\"'])"
-)
+LAUNCHER = re.compile(r"(?:\$\{?(?:L|LEAF|leaf)\}?|[\w./~${}-]*bin/leaf)(?=[\s\"'])")
 
 
 def leaf_commands(command: str) -> list[str]:
@@ -217,7 +215,7 @@ def side_steps(run: Path, label: str) -> dict:
     steps += own_calls(side, until)
     steps.sort(key=lambda s: s["at"])
     spans = spans_of(run, label)
-    for number, (name, start, end) in enumerate(spans):
+    for number, (_name, start, end) in enumerate(spans):
         after = spans[number + 1][1] if number + 1 < len(spans) else until
         for step in steps:
             if "span" not in step and start - 1 <= step["from"] < max(end + 0.5, after):
@@ -239,9 +237,13 @@ def show(run: Path, listed: bool) -> None:
         kind: side_steps(run, label) for label, kind in zip("AB", order, strict=True)
     }
     (run / "steps.json").write_text(json.dumps(got, indent=1))
-    costs = {c["kind"]: c for c in json.loads((run / "costs.json").read_text()).values()}
+    costs = {
+        c["kind"]: c for c in json.loads((run / "costs.json").read_text()).values()
+    }
     for kind, side in got.items():
-        print(f"\n## {run.name} {kind}: steps ${side['dollars']}, measured ${costs[kind]['dollars']}")
+        print(
+            f"\n## {run.name} {kind}: steps ${side['dollars']}, measured ${costs[kind]['dollars']}"
+        )
         for number, span in enumerate(side["spans"]):
             steps = [s for s in side["steps"] if s.get("span") == number]
             # A turn's end hook and Leaf's check run after the span's last second.

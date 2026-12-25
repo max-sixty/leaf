@@ -41,7 +41,9 @@ def slot(step: dict, seen: set[str], span: str) -> str:
         return "model: closing message"
     if "load the skill" in asks:
         return "model: ask for the skill"
-    drew = any(a in CHECKS or a in ("write files", "its own browser script") for a in asks)
+    drew = any(
+        a in CHECKS or a in ("write files", "its own browser script") for a in asks
+    )
     if span == "first":
         if "model: write the page" in seen:
             return "model: look, fix, check and serve"
@@ -54,7 +56,11 @@ def slot(step: dict, seen: set[str], span: str) -> str:
         return "model: write the reply"
     if "model: change the page" in seen:
         return "model: look and fix"
-    return "model: change the page" if drew else "model: ask for guides or the page's state"
+    return (
+        "model: change the page"
+        if drew
+        else "model: ask for guides or the page's state"
+    )
 
 
 ORDER = (
@@ -119,7 +125,9 @@ def table(title: str, runs: list[dict]) -> float:
 if __name__ == "__main__":
     place = Path(sys.argv[1])
     kept = json.loads((place / "steps.json").read_text())
-    groups = {f"Leaf, {v}": [] for v in sorted({version(r) for r in kept}, reverse=True)}
+    groups = {
+        f"Leaf, {v}": [] for v in sorted({version(r) for r in kept}, reverse=True)
+    }
     groups["plain"] = []
     for run, sides in kept.items():
         costs = {

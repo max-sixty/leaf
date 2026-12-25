@@ -1063,7 +1063,7 @@ test("a comment on a header leaves the Leaf icon the page seats in it in sight",
     leafPage(
       "The depot",
       '<header id="bar" style="display:flex;justify-content:space-between;padding:8px"><span>The depot</span>' +
-        '<lf-leaf-icon></lf-leaf-icon></header><main><h1>Lines out</h1><p>Six leave here.</p></main>',
+        "<lf-leaf-icon></lf-leaf-icon></header><main><h1>Lines out</h1><p>Six leave here.</p></main>",
     ),
     {
       events: [

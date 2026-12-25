@@ -119,11 +119,9 @@ export function pressRecords   ()                  {
 export const pressHolds = (event              ) =>
   pressing()?.start.pointerId === event.pointerId &&
   (event.type !== "pointermove" || !pressing()?.released);
-// The panel field hands selected words to the comment box at release. Claiming
-// the click then keeps it from activating whatever the release put under the
-// pointer. Claiming it earlier, as when Back moves out from under a double
-// click, also prevents dismissal at release. Keyboard clicks carry no count
-// and are never claimed.
+// Takes the click of a press that does nothing (annotations/composing/pointer-claim.js),
+// so it activates nothing under the pointer and its release puts no surface away.
+// Keyboard clicks carry no count and are never claimed.
 export const claimReleaseClick = () => {
   const now = pressing();
   if (now) now.clickClaimed = true;
@@ -146,13 +144,13 @@ export const claimReleaseClick = () => {
 // itself whether a press a pointer mode claims, a stroke or a capture, is one away from
 // it. A control standing in for a place elsewhere (`standsFor`), as the beacon stands
 // for the comment box it points at (annotations/annotation-overlay/writing-beacon.js),
-// is pressed at that place: its path is the place's, so pressing it puts away nothing a
-// press in the place would keep. A press inside a child frame goes to the frame's
-// document, and `onPressAway` hears nothing of it, just as such a press closes no
-// popover in Chromium, Firefox or WebKit. Focus entering the frame doesn't count as
-// that press either. Tab and Shift+Tab also move focus into a frame, and a box holding
-// typed words closes only on a key or press meant to close it (browser/AGENTS.md,
-// "Typed words survive").
+// is pressed at that place: the place's path comes before its own, so pressing it puts
+// away nothing that a press in the place, or on the control itself, would keep. A press
+// inside a child frame goes to the frame's document, and `onPressAway` hears nothing of
+// it, just as such a press closes no popover in Chromium, Firefox or WebKit. Focus
+// entering the frame doesn't count as that press either. Tab and Shift+Tab also move
+// focus into a frame, and a box holding typed words closes only on a key or press meant
+// to close it (browser/AGENTS.md, "Typed words survive").
 const standIns                                         = new WeakMap();
 export const standsFor = (control         , place                      ) => {
   standIns.set(control, place);
@@ -164,7 +162,7 @@ const pressedAt = (path               )                => {
   const at                = [];
   for (let node = place               ; node; node = renderedParent(node))
     at.push(node);
-  return [...at, document, window];
+  return [...at, ...path];
 };
 const pressable = (path               ) =>
   path.some((node) => node instanceof Element && node.matches(PRESSES));

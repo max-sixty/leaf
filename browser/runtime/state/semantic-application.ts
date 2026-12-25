@@ -1381,6 +1381,8 @@ export function createSemanticApplication({
         launching,
         widget: concerned,
       };
+      if (added.event.kind === "action" && before.authoritative)
+        added.event.through_seq = before.authoritative.browser.basis.through_seq;
       const unresolved = [...before.unresolved, added];
       const word = concerned
         ? answered?.(concerned, kind, () => {

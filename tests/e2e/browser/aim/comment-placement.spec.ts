@@ -1,12 +1,13 @@
 /** Where an aimed or selected comment's box stands: the side it keeps as its words grow,
  *  the edges it holds, the window it stays inside, and when it chooses a side again. */
 import type { Locator, Page } from "playwright/test";
-import { writeField } from "../../harness/actions.ts";
+import { openDevtools, selectionField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { QUESTIONS_PAGE } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
   oneFrame,
+  openPage,
   panelSettled,
   panelTab,
   rendered,
@@ -980,3 +981,37 @@ for (const [shift, placement] of [
     expect(restored.bottom).toBeGreaterThan(resting.bottom + 30);
   });
 }
+
+test("pinch zoom leaves a phone's comment box in place", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(browserName !== "chromium", "scales the page by DevTools");
+  const served = await serve(
+    leafPage(
+      "Visible comment",
+      '<p id="passage">Words to comment on.</p><div style="height: 150vh"></div>',
+    ),
+  );
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  await openPage(page, served.url);
+  await page
+    .locator("#passage")
+    .evaluate((node) => getSelection()!.selectAllChildren(node));
+  await selectionField(page).tap();
+  await expect(page.locator(COMMENT_FIELD)).toBeFocused();
+  await rendered(page);
+  const before = await boxOf(page.locator(COMMENT_BAR));
+  await (
+    await openDevtools(page)
+  ).send("Emulation.setPageScaleFactor", { pageScaleFactor: 1.25 });
+  await page.waitForFunction(() => visualViewport?.scale === 1.25);
+  await rendered(page);
+  expect(await boxOf(page.locator(COMMENT_BAR))).toEqual(before);
+});

@@ -2970,7 +2970,7 @@ MARK_SEAM_PAGE = leaf_page(
 )
 # Where the caret lookup stops answering the upper line and starts answering the lower
 # one, and a point beside that seam whose whole-pixel rounding lands on the other side of
-# it, as `AIM_SEAM` (render_cases_layout.py) finds between two elements.
+# it, as tests/e2e/browser/aim/aiming.spec.ts finds between two elements.
 MARK_SEAM = """() => {
   const lines = document.getElementById("seam-lines");
   const [above, , below] = lines.childNodes;

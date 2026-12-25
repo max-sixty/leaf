@@ -21,7 +21,7 @@ const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 
 export const COMMENT_BAR = ".lf-anchored-comment-box";
 export const COMMENT_FIELD = ".lf-response-control";
-export const LEGEND_BOX = ".lf-legend-box";
+const LEGEND_BOX = ".lf-legend-box";
 
 export const REPLAYED_PAGE = leafPage(
   "replayed",

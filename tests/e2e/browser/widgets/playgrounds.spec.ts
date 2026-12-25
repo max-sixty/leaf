@@ -2260,6 +2260,7 @@ test("a playground's fields wear Leaf's border on a page without a theme", async
 <input name="words" aria-label="Words">
 <input type="number" name="size" aria-label="Size">
 <textarea name="notes" aria-label="Notes"></textarea>
+<input name="off" aria-label="Off" disabled>
 <input type="button" value="Shuffle"><button>Use this</button></form></lf-playground>`,
     ),
     { reading: false, packages: ["default", "playground"] },
@@ -2281,7 +2282,8 @@ test("a playground's fields wear Leaf's border on a page without a theme", async
     plain.remove();
     return wearing;
   });
-  expect(faces).toEqual(["tone", "words", "size", "notes"]);
+  expect(faces).toEqual(["tone", "words", "size", "notes", "off"]);
+  await expect(page.getByLabel("Off")).toHaveCSS("opacity", "0.5");
 });
 
 test("playgrounds keep their own radios from the first paint", async ({

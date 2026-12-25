@@ -19,9 +19,21 @@
       border: 1px solid var(--lf-border);
       border-radius: var(--lf-r);
       background-color: var(--lf-card);
-      &:disabled {
-        opacity: 0.5;
-      }
+    }
+    :where(
+      input:not(
+          [type="button"],
+          [type="checkbox"],
+          [type="image"],
+          [type="radio"],
+          [type="range"],
+          [type="reset"],
+          [type="submit"]
+        ):disabled
+    ),
+    :where(select:disabled),
+    :where(textarea:disabled) {
+      opacity: 0.5;
     }
   }
 }

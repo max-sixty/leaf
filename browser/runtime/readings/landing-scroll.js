@@ -181,8 +181,9 @@ const land = (
 };
 
 // A destination's landing margin on one side. A range has none of its own and takes the
-// larger of those of the elements it starts and ends with, so a side list's run of a
-// group's label and a tab keeps the room the tab's ring needs (lf-tabs.js, `showTab`).
+// larger of those of the elements it starts and ends with, or whose words it does, so a
+// side list's run of a group's label and a tab keeps the room the tab's ring needs
+// (lf-tabs.js, `showTab`), and a diff's words clear the numbers that stick over them.
 function scrollMargin(where             , side             = "Top")         {
   if (!(where instanceof Range))
     return (
@@ -190,11 +191,16 @@ function scrollMargin(where             , side             = "Top")         {
         getComputedStyle(where).getPropertyValue(`scroll-margin-${side.toLowerCase()}`),
       ) || 0
     );
-  const edges = [
-    where.startContainer.childNodes[where.startOffset],
-    where.endContainer.childNodes[where.endOffset - 1],
-  ].filter((edge) => edge instanceof Element);
-  return edges.length ? Math.max(...edges.map((edge) => scrollMargin(edge, side))) : 0;
+  const edge = (node      , at        ) => {
+    const element = [node.childNodes[at], node, node.parentElement].find(
+      (part) => part instanceof Element,
+    );
+    return element ? scrollMargin(element, side) : 0;
+  };
+  return Math.max(
+    edge(where.startContainer, where.startOffset),
+    edge(where.endContainer, where.endOffset - 1),
+  );
 }
 
 // The element a landing shows of `where` (see the header): the box wearing its ring
@@ -299,8 +305,8 @@ export const runsPast = (where             ) =>
 // `landingRoom(start, end)` — clear of headers over `start`, the floating panel, and
 // `end`'s bottom margin. Both must draw a box (an unshown box measures (0,0) at the
 // document's origin) with `start` at or above `end`.
-export function fitsRun(start         , end         ) {
-  const from = placeBox(start);
+export function fitsRun(start             , end         ) {
+  const from = destinationBox(start);
   const to = placeBox(end);
   return (
     from.height > 0 &&
@@ -427,6 +433,12 @@ function shownHere(
   }
   const sees = (want     ) => seesWhole(seen, box, want, room);
   if (!sees(landable(shown, box))) return false;
+  // Words show where a landing would move no box sideways: clear of what sticks over
+  // them (their margin), and from their start where they are wider than their room.
+  if (where instanceof Range)
+    for (const { box, by } of innerMoves(target, null, null, true))
+      if (scrollMoves(box, { top: box.scrollTop, left: box.scrollLeft + by.left }))
+        return false;
   if (box.width > room.width && seen.right - seen.left < room.width) return false;
   const tall = box.height > room.height;
   if (!tall && (out === box || sees(landable(shown, out)))) return true;
@@ -618,7 +630,9 @@ export function landTarget(
   // start moves nothing: a call that moves nothing still reads as a scroll the gesture
   // made (tests/shift_watch.js, "Scrolls a gesture makes").
   for (const { box, by } of innerMoves(intended, targetScroller, within, sideways))
-    if (by.left || by.top) land(box, by, { kept });
+    if (by.left || (block && by.top))
+      land(box, block ? by : { left: by.left }, { kept });
+  if (!block) return;
   if (popover) {
     // The box it stands at stands in no page popover, so its own landing goes no
     // further than the page.
@@ -661,14 +675,13 @@ function* innerMoves(
     const band = scrollContainer(box) && landingBand(box, destination);
     if (band) {
       const { left, right } = band;
+      const near = destination.left - scrollMargin(where, "Left");
+      const far = destination.right + scrollMargin(where, "Right");
       const byX = !sideways
         ? 0
-        : nearestScrollBy(
-            destination.left - scrollMargin(where, "Left"),
-            destination.right + scrollMargin(where, "Right"),
-            left,
-            right,
-          );
+        : where instanceof Range && far - near > right - left
+          ? near - left
+          : nearestScrollBy(near, far, left, right);
       const byY = inside
         ? placementBy(
             where,

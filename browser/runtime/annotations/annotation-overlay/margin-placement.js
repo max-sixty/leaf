@@ -436,11 +436,14 @@ export function seatRow(
     folded: true,
   };
   let posture = pin.folded && closed ? closed : open;
+  // Side by side, since a held rect is the row's DOMRect, which a spread copies nothing of.
   const held = pin.held && {
-    ...pin.held,
     left: posture.folded
       ? pin.held.right - (posture.seats.home.right - posture.seats.home.left)
       : pin.held.left,
+    right: pin.held.right,
+    top: pin.held.top,
+    bottom: pin.held.bottom,
   };
   let rect = held && inside(held, posture.bounds) ? held : null;
   const avoiding = blocking(pin.cover);

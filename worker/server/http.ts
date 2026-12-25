@@ -392,11 +392,7 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (optio
     const housekeeping =
       params.isReleasedAsset ||
       isHousekeepingRoute(params.method, params.decodedInside);
-    if (
-      params.holder !== undefined &&
-      !params.isSample &&
-      !(housekeeping && out.status < 400)
-    ) {
+    if (params.holder !== undefined && !(housekeeping && out.status < 400)) {
       yield* appendObservations(params.holder.pageDir, [
         {
           source: "server",

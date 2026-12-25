@@ -1462,6 +1462,25 @@ describe("what a live page's server answers", () => {
       }),
     ));
 
+  it("records what a sample's requests did, less its housekeeping", () =>
+    onLivePage(({ ask, pageDir, post }) =>
+      Effect.gen(function* () {
+        const created = yield* post("/api/samples", { template: "demo-sample" });
+        const { page } = yield* json<{ readonly page: string }>(created);
+        expect((yield* post(`${page}/api/event`, { kind: "comment" })).status).toBe(
+          400,
+        );
+        expect((yield* ask(`${page}/favicon.ico`)).status).toBe(204);
+        const requests = (yield* readObservations(pageDir))
+          .filter((entry) => entry["type"] === "request")
+          .map(({ method, path, status }) => ({ method, path, status }));
+        expect(requests).toEqual([
+          { method: "POST", path: "/api/samples", status: 200 },
+          { method: "POST", path: `${page}/api/event`, status: 400 },
+        ]);
+      }),
+    ));
+
   it("finds a file beside a bound file by its whole path", () =>
     onLivePage(
       ({ ask, tempRoot }) =>

@@ -84,6 +84,7 @@ import { WakeNotifier } from "./services";
 
 const PAGE_ROOT_PREFIX_RE = /^\/[0-9a-f]{16}(?=\/|$)/;
 const SAMPLE_ROUTE_RE = /^\/api\/samples\/([a-f0-9]{32}(?:~[a-f0-9]{64})?)(\/.*)?$/;
+const SAMPLE_ROOTS_RE = /^(?:\/api\/samples\/[a-f0-9]{32}(?:~[a-f0-9]{64})?(?=\/|$))+/;
 const BESIDE_ROUTE_RE = /^\/api\/files\/[^/]+\/beside$/;
 
 export type PageRouteServices =
@@ -118,7 +119,8 @@ const compressNonLoopback = HttpMiddleware.compression({
 });
 
 /** Whether a `< 400` response on `(method, path)` is housekeeping omitted from request observations. */
-export const isHousekeepingRoute = (method: string, path: string): boolean => {
+export const isHousekeepingRoute = (method: string, address: string): boolean => {
+  const path = address.replace(SAMPLE_ROOTS_RE, "") || "/";
   if (method === "POST") {
     return path === "/api/reader" || path === "/api/interaction";
   }
@@ -384,11 +386,7 @@ const pageMiddleware =
             });
           }
 
-          if (
-            options.source.writable &&
-            !isSample &&
-            !(housekeeping && out.status < 400)
-          ) {
+          if (options.source.writable && !(housekeeping && out.status < 400)) {
             const durationMs = Math.max(
               0,
               (yield* Clock.currentTimeMillis) - startedMs,

@@ -4,7 +4,12 @@ import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginStatus from "../../../in_page/margin_status.ts";
-import { openPanelThread, openThreads, textField } from "../../harness/actions.ts";
+import {
+  openPanelThread,
+  openThreads,
+  recordPickup,
+  textField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
@@ -62,32 +67,6 @@ interface ArrivalWindow extends Window {
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-async function recordPickup(
-  page: Page,
-  served: Awaited<ReturnType<ServeFixture>>,
-  eventIds: readonly string[],
-): Promise<void> {
-  const response = await page.request.get(
-    `${new URL(served.baseUrl).origin}/api/state`,
-  );
-  try {
-    const state = (await response.json()) as {
-      claim_session: string | null;
-      turn: string | null;
-    };
-    served.appendEvent({
-      kind: "pickup",
-      author: "page",
-      events: [...eventIds],
-      phase: "opened",
-      session: state.claim_session,
-      turn: state.turn,
-    });
-  } finally {
-    await response.dispose();
-  }
-}
 
 function watchArrivals(page: Page): Promise<void> {
   return page.evaluate(() => {

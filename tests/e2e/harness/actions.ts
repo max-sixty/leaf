@@ -18,6 +18,7 @@ import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as TabDrafts from "../../in_page/tab_drafts.ts";
 import type * as ThreadReading from "../../in_page/thread_reading.ts";
 import { inPage } from "./in-page.ts";
+import type { ServedPage } from "./serve.ts";
 import {
   allowClipboard,
   panelSettled,
@@ -136,6 +137,65 @@ export async function postUserEvent(
     );
   }
   return body.event;
+}
+
+type Pickup = Readonly<{ phase: "opened" } | { phase: "failed"; failure: string }>;
+
+/** Record that a turn of the agent's took in `eventIds`, or that its harness gave up on
+ *  them. */
+export async function recordPickup(
+  page: Page,
+  served: ServedPage,
+  eventIds: readonly string[],
+  pickup: Pickup = { phase: "opened" },
+): Promise<void> {
+  const response = await page.request.get(
+    `${new URL(served.baseUrl).origin}/api/state`,
+  );
+  try {
+    const state = (await response.json()) as {
+      claim_session: string | null;
+      turn: string | null;
+    };
+    served.appendEvent({
+      kind: "pickup",
+      author: "page",
+      events: [...eventIds],
+      ...pickup,
+      session: state.claim_session,
+      turn: state.turn,
+    });
+  } finally {
+    await response.dispose();
+  }
+}
+
+/** `recordPickup` for every action the user has sent, once the page shows it. */
+export async function takeIn(
+  page: Page,
+  served: ServedPage,
+  pickup?: Pickup,
+): Promise<void> {
+  const sent = (await served.readEvents()).filter(
+    ({ kind, author }) => kind === "action" && author === "user",
+  );
+  await recordPickup(
+    page,
+    served,
+    sent.map(({ id }) => String(id)),
+    pickup,
+  );
+  await told(page);
+}
+
+/** Whether an element's pseudo-element draws the two ticks that say the agent has the
+ *  answer. */
+export function ticksOn(control: Locator, pseudo = "::before"): Promise<boolean> {
+  return control.evaluate((el, pseudo) => {
+    const drawn = getComputedStyle(el, pseudo);
+    const ticks = drawn.getPropertyValue("--lf-ticks").trim();
+    return ticks !== "" && drawn.content !== "none" && drawn.maskImage.includes(ticks);
+  }, pseudo);
 }
 
 /** The editor standing in the floating panel's field (page comment or thread reply). */

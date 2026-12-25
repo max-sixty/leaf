@@ -388,6 +388,9 @@ lf-option[selected] > [part~="mark"]::before {
     background: CanvasText;
   }
 }
+lf-option > [part~="delivered"] {
+  display: none;
+}
 /* The agent has the answer: a messenger's second tick (`pickup`, icon-paths.js), larger
  * and thinner than the first tick alone, so the two stay apart at 19px. */
 @container style(--lf-receipt: 1) {
@@ -395,8 +398,21 @@ lf-option[selected] > [part~="mark"]::before {
     mask-image: var(--lf-ticks), linear-gradient(#000 0 0);
     mask-size: 88%, auto;
   }
+  /* A pick's digit gives way to them. */
   lf-option[selected] > [part~="key"] {
     display: none;
+    & + [part~="mark"][part] {
+      opacity: 1;
+    }
+  }
+  /* Over the mark, to say in words what the ticks do. */
+  lf-option[selected] > [part~="delivered"] {
+    display: block;
+    position: absolute;
+    inset-inline-start: var(--lf-option-pad-inline);
+    margin-block-start: calc((var(--lf-option-line) - var(--lf-option-mark)) / 2);
+    inline-size: var(--lf-option-mark);
+    block-size: var(--lf-option-mark);
   }
   lf-options:has(> lf-option[selected]) .lf-done::before {
     content: none;

@@ -168,6 +168,10 @@ else.
 **What an answer says.** Give a widget that asks `answerWords` in `defineWidget`'s
 options, or the lists say only "Answered".
 
+**That the agent has the answer.** Declare `awaits.receipt`, and Leaf draws two ticks on
+the pressed `answer` or `commit` button once the agent has it. A widget with no such
+button draws them in its stylesheet (`$awaits`).
+
 **What Undo says.** Give `RecordAction` a `says`, such as `"asked the school about
 Friday"`, and Undo names the press by it in the tab that made it. After a reload, and in
 another tab, Undo says `recorded “ask”`, with the verb's own name, so name a verb in a

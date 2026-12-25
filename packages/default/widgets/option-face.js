@@ -37,8 +37,7 @@ export const KeyBadge =      (h             ) =>
   h.span.attrs(offerAttributes("span", "lf-key-badge")).attr("part", "key");
 
 /** What an option shows of the group's state: its mark, as a press, an image of a
- *  pick, or nothing, with the mark's name, whether the agent has the pick, and its §
- *  reference. */
+ *  pick, or nothing, with the mark's name, and its § reference. */
 export const Face = Schema.Struct({
   mark: Schema.Literals(["press", "image", "none"]),
   checked: Schema.Boolean,
@@ -221,6 +220,17 @@ const OptionMark = Html.component({
   },
 });
 
+// What two ticks on a pick mean, in words, for the pointer and a screen reader. The sheet
+// shows it only while the agent has the answer (`--lf-receipt`).
+const Delivered =      (h             ) =>
+  h.span
+    .key("delivered")
+    .attr("part", "delivered")
+    .attr("data-lf-gen", "1")
+    .attr("role", "img")
+    .attr("aria-label", "Delivered")
+    .attr("title", "Delivered");
+
 const StaticMark =      (h             , face      ) =>
   h.span
     .key("mark")
@@ -281,8 +291,7 @@ export const OptionItem =      (
     "data-lf-focus-face": pressable ? "" : undefined,
   };
   const children = [
-    // The digit covers the mark while the user is in the question, so it goes once the
-    // mark has two ticks to show.
+    face.checked ? Delivered(h) : null,
     pressable ? keys.badge(KeyBadge(h).key("key"), answer) : null,
     pressable
       ? OptionMark(h, {
@@ -327,6 +336,7 @@ export const OwnAnswer =      (
     .attr("hidden", collapsed ? "until-found" : undefined)
     .attr("data-lf-focus-face", face.mark === "press" ? "" : undefined)
     .children(
+      Delivered(h),
       face.mark === "press"
         ? OptionMark(h, {
             key: `mark:own:${words}`,

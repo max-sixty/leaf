@@ -325,24 +325,35 @@ lf-draft > pre {
   }
 }
 
-/* The agent has the saved words. */
+/* The agent has the saved words, which two ticks say where the save's own mark stands: at
+   the end of the toolbar's row while that shows, and else alone in the corner, inside the
+   padding, so at rest they cover no word. The maintainer turned down ticks on the border. */
 @container style(--lf-receipt: 1) {
-  lf-draft > .lf-draft-body {
-    position: relative;
-  }
-  lf-draft > .lf-draft-body::before {
-    content: "" / "Delivered";
-    position: absolute;
-    z-index: 1;
-    inset: calc(-9px - var(--lf-draft-pad-block)) calc(-9px - var(--lf-draft-inset))
-      auto auto;
-    inline-size: 17px;
-    block-size: 17px;
-    border-radius: 50%;
-    background: var(--lf-ok);
-    mask:
-      var(--lf-ticks) center / 88% no-repeat,
-      linear-gradient(#000 0 0);
-    mask-composite: exclude;
+  @media screen {
+    lf-draft:not(:has(.lf-draft-edit)) > .lf-draft-tools::before,
+    lf-draft:not(:has(.lf-draft-edit)) > .lf-draft-saved:not([data-lf-shown])::before {
+      content: "";
+      inline-size: 14px;
+      block-size: 14px;
+      align-self: center;
+      background: var(--lf-ok);
+      forced-color-adjust: none;
+      mask: var(--lf-ticks) center / contain no-repeat;
+    }
+    lf-draft:not(:has(.lf-draft-edit)) > .lf-draft-tools::before {
+      content: "" / "Delivered";
+      margin-inline: 3px;
+    }
+    lf-draft:not(:has(.lf-draft-edit)) > .lf-draft-saved:not([data-lf-shown]) {
+      inline-size: var(--lf-draft-inset);
+      margin-inline-end: calc(-1 * var(--lf-draft-inset));
+      border: 0;
+      background: none;
+      box-shadow: none;
+      opacity: 1;
+      & > svg {
+        display: none;
+      }
+    }
   }
 }

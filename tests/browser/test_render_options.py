@@ -2247,11 +2247,11 @@ def take_in(page, d, kind="action", **failure):
 
 def ticks(page, option):
     """The shape a mark's fill is cut to, and whether the mark says the answer has
-    arrived: in its tooltip, and in sight, where the user's digit would stand."""
+    arrived: in the tooltip over it, and in sight, where the user's digit would stand."""
     return page.locator(f"{option} > .lf-pick").evaluate(
         """el => [getComputedStyle(el, '::before').maskImage,
-                  el.title === 'Delivered' &&
-                    getComputedStyle(el).opacity === '1']"""
+                  !!el.parentElement.querySelector(':scope > [title="Delivered"]')
+                    ?.checkVisibility() && getComputedStyle(el).opacity === '1']"""
     )
 
 

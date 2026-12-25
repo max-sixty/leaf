@@ -2,7 +2,7 @@ hold 0: mended in 73c3f80f9
 codex 2 (claude 3): taken
 codex 3 (claude 2): taken
 codex 4 (claude 1): taken
-hold 16: taken
+hold 16: mended in a61190130b
 hold 12: taken
 claude 5: taken
 codex 1: left to claude/bun-mend-adapter

@@ -284,6 +284,8 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
             .exitCode,
           0,
         );
+        const made = yield* fs.stat(pathService.join(dirty, "widgets", "lf-choice.js"));
+        assert.strictEqual(made.mode & 0o777, 0o644);
         const clean = yield* runMainCli(["package", "check", dirty]);
         assert.strictEqual(clean.exitCode, 0, clean.stderr);
         assert.deepStrictEqual(JSON.parse(clean.stdout.trim()), {

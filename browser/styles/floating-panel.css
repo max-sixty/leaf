@@ -89,7 +89,11 @@
   .lf-floating-panel {
     z-index: var(--lf-z-panel);
     pointer-events: auto;
-    bottom: calc(var(--lf-floating-gap) + var(--lf-safe-bottom));
+    --lf-fp-room: calc(100dvh - var(--lf-head-room) - var(--lf-safe-bottom));
+    --lf-fp-gap: var(--lf-floating-gap);
+    --lf-fp-row-pad: var(--lf-thread-pad);
+    --lf-fp-line: var(--lf-line);
+    bottom: calc(var(--lf-fp-gap) + var(--lf-safe-bottom));
     --lf-fp-left: clamp(
       calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-left)),
       anchor(--lf-column center, 50%) - var(--lf-fp-width) / 2,
@@ -97,6 +101,25 @@
     );
     font: var(--lf-font-compact);
     color: var(--lf-ink);
+  }
+  /* While the user types in or presses the panel and the window above an on-screen
+     keyboard holds less than a row plus its outer gaps (such as a small phone held
+     sideways), the outer gap gives way first, then the row's vertical padding, then the
+     line's extra height around its text, so one typed line and Send still fit. Gated on
+     `:is(:focus-within, :active)` so the resting panel never expands into that strip over
+     a field being typed on the page, while a tap on a panel control keeps it in place. */
+  .lf-floating-panel:is(:focus-within, :active) {
+    --lf-fp-gap: clamp(
+      0px,
+      (var(--lf-fp-room) - var(--lf-floating-row)) / 2,
+      var(--lf-floating-gap)
+    );
+    --lf-fp-row-pad: clamp(
+      0px,
+      (var(--lf-fp-room) - var(--lf-line)) / 2,
+      var(--lf-thread-pad)
+    );
+    --lf-fp-line: min(var(--lf-fp-room), var(--lf-line));
   }
   /* An on-screen keyboard lifts the panel only while the user types in it. Lifted for a
      box on the page, it would take the room that box and its words need, so it stays
@@ -120,9 +143,7 @@
      It isolates the z-indexes of what it holds so glyphs raised over their press's disc
      never stack over the Leaf menu. */
   .lf-fp-card {
-    --lf-fp-card-max-height: calc(
-      100dvh - var(--lf-head-room) - 2 * var(--lf-floating-gap) - var(--lf-safe-bottom)
-    );
+    --lf-fp-card-max-height: calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap));
     box-sizing: border-box;
     isolation: isolate;
     anchor-name: --lf-fp-panel;
@@ -149,15 +170,13 @@
      still uses the full viewport headroom. */
   .lf-floating-panel[data-lf-open]:not([data-lf-expanded]) .lf-fp-card {
     --lf-fp-card-max-height: min(
-      calc(
-        100dvh - var(--lf-head-room) - 2 * var(--lf-floating-gap) -
-          var(--lf-safe-bottom)
-      ),
+      calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap)),
       max(
         calc(
           var(--lf-fp-view-height) + var(--lf-floating-row) + var(--lf-fp-head-height)
         ),
-        80dvh
+        80dvh,
+        var(--lf-floating-row)
       )
     );
   }
@@ -206,11 +225,12 @@
      Whatever takes the field's place, the editor, page search or the seated comment
      box, is a line tall by the theme's own rules, so none of them sizes the row. */
   .lf-fp-row {
+    --lf-line: var(--lf-fp-line);
     display: flex;
     justify-content: flex-end;
     align-items: flex-end;
     gap: 2px;
-    padding: var(--lf-thread-pad);
+    padding: var(--lf-fp-row-pad) var(--lf-thread-pad);
     box-sizing: border-box;
     position: relative;
   }
@@ -335,7 +355,7 @@
     pointer-events: none;
   }
   .lf-floating-panel:not([data-lf-rest="mark"]) .lf-fp-leaf > .lf-badges {
-    inset: calc(var(--lf-clear) - var(--lf-thread-pad) - 1px)
+    inset: calc(var(--lf-clear) - var(--lf-fp-row-pad) - 1px)
       calc(var(--lf-clear) - var(--lf-thread-pad) - 1px) auto;
     --lf-badge-reach: 0px;
   }
@@ -466,8 +486,8 @@
     .lf-fp-field
     .lf-compose-field
     > leaf-text {
+    --lf-fp-field-max: 75dvh;
     min-height: min(6lh + var(--lf-line) - 1lh, 19dvh);
-    max-height: 75dvh;
   }
   /* The field holds the page's editor, or the open thread's reply box, which the
      thread draws in the panel's place for it there (panel/panel-view.ts,
@@ -526,9 +546,9 @@
      the ring's band, and paints the field's paper over the words it stands on, as an
      error does over the whole field. */
   .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
-    margin-block: calc(-1 * var(--lf-thread-pad));
+    margin-block: calc(-1 * var(--lf-fp-row-pad));
     margin-inline-start: calc(-1 * var(--lf-thread-pad));
-    padding-block: var(--lf-thread-pad);
+    padding-block: var(--lf-fp-row-pad);
     padding-inline-start: var(--lf-thread-pad);
     --lf-ring-at: var(--lf-focus-ring-inset);
     border-radius: 0;
@@ -668,7 +688,10 @@
     padding-inline-start: var(--lf-thread-text-inset);
     min-height: var(--lf-line);
     /* Half the window: a long comment reads whole before the field scrolls. */
-    max-height: 50dvh;
+    max-height: min(
+      var(--lf-fp-field-max, 50dvh),
+      calc(var(--lf-fp-room) - 2 * var(--lf-fp-gap) - 2 * var(--lf-fp-row-pad))
+    );
     box-sizing: border-box;
     /* At rest no press stands in the field, so the status takes its whole width. */
     --lf-field-end-room: 0px;
@@ -1104,7 +1127,7 @@
       display: none;
     }
     .lf-floating-panel:not([data-lf-open]) .lf-fp-field .lf-compose-field > leaf-text {
-      max-height: 75dvh;
+      --lf-fp-field-max: 75dvh;
     }
   }
 
@@ -1238,6 +1261,7 @@
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
+    overflow: clip;
   }
   .lf-fp-opened > :not(.lf-fp-stage) {
     flex-shrink: 0;

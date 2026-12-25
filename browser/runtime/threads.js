@@ -8,7 +8,7 @@
    - `OpenThread`: Command service opening a thread, optionally at `"reply"` or at a
      specific `message` turn.
    - `ComposeThread`: element-bound Command service opening Leaf's comment box on this
-     widget or its unique projected `datum`.
+     widget, or on the row or the part of its picture that `datum` names.
    - `ThreadAction`: Command service for all five log mutations (`start`, `reply`, `edit`,
      `resolve`, `react`), returning `"admitted" | "refused" | "unrecorded"`.
    - `ThreadCards`: an outlet in a widget's view, which offers it for the threads about the

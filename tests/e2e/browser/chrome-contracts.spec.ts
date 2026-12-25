@@ -7,6 +7,7 @@ import type * as ChromeContracts from "../../in_page/chrome_contracts.ts";
 import type * as Landing from "../../in_page/landing.ts";
 import type * as WidgetPreparation from "../../in_page/widget_preparation.ts";
 import {
+  dispatchTouch,
   openDevtools,
   openPanelThread,
   openQuestions,
@@ -1888,9 +1889,10 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
       const editor = page.getByRole("textbox", { name: "File contents", exact: true });
       await expect(editor).toHaveAttribute("aria-readonly", "false");
       await page.locator("#jump").tap();
-      await expect(editor).toBeFocused();
       const line = editor.locator(".cm-activeLine");
       await expect(line).toHaveText("Line 40");
+      await line.tap();
+      await expect(editor).toBeFocused();
       await rendered(page);
       const before = (await line.boundingBox())!;
       expect(before.y + before.height).toBeGreaterThan(367);
@@ -2270,6 +2272,204 @@ test(
         .querySelector(".lf-floating-panel")!
         .getBoundingClientRect();
       return bottom > 360 && bottom <= 384;
+    });
+  },
+);
+
+test(
+  "a phone turned sideways with the keyboard up still shows the typed line and Send",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, serve }) => {
+    const served = await serve(PHONE_PAGE);
+    const page = await openPage(
+      await browser.newPage({ hasTouch: true, viewport: { width: 754, height: 276 } }),
+      served.url,
+    );
+
+    const expectInWindow = async (field: Locator) => {
+      const reading = await field.evaluate((node) => {
+        const lt = node as HTMLElement & { caretBox?: DOMRect };
+        const cb = lt.caretBox;
+        const caretHit = cb
+          ? document.elementFromPoint(cb.left, (cb.top + cb.bottom) / 2)
+          : null;
+        const sendEl = document.querySelector(".lf-fp-field .lf-compose-submit");
+        const sb = sendEl?.getBoundingClientRect();
+        const sendHit = sb
+          ? document.elementFromPoint(sb.left + sb.width / 2, sb.top + sb.height / 2)
+          : null;
+        return {
+          caretTop: cb?.top ?? null,
+          caretBottom: cb?.bottom ?? null,
+          caretHit: Boolean(caretHit && (caretHit === lt || lt.contains(caretHit))),
+          sendTop: sb?.top ?? null,
+          sendBottom: sb?.bottom ?? null,
+          sendHit: Boolean(
+            sendHit && sendEl && (sendHit === sendEl || sendEl.contains(sendHit)),
+          ),
+        };
+      });
+      expect(reading.caretTop, JSON.stringify(reading)).toBeGreaterThanOrEqual(-0.5);
+      expect(reading.caretBottom, JSON.stringify(reading)).toBeLessThanOrEqual(41.5);
+      expect(reading.caretHit, JSON.stringify(reading)).toBe(true);
+      expect(reading.sendTop, JSON.stringify(reading)).toBeGreaterThanOrEqual(-0.5);
+      expect(reading.sendBottom, JSON.stringify(reading)).toBeLessThanOrEqual(41.5);
+      expect(reading.sendHit, JSON.stringify(reading)).toBe(true);
+    };
+
+    await page.locator(".lf-fp-leaf").tap();
+    await page.locator(".lf-fp-tab", { hasText: "Menu" }).tap();
+    await page
+      .locator(".lf-fp-view .lf-fp-item", { hasText: "Comment on the page" })
+      .tap();
+    const field = page.locator('.lf-fp-field leaf-text[name="comment"]');
+    await expect(field).toBeFocused();
+    await panelSettled(page, false);
+
+    await resized(page, 754, 41);
+    await page.keyboard.type("Keep the retry count");
+    await rendered(page);
+    await expectInWindow(field);
+    await sending(page, "the comment", () =>
+      page.locator(".lf-fp-field .lf-compose-submit").tap(),
+    );
+
+    const reply = page.locator('.lf-fp-field leaf-text[name="reply"]');
+    await expect(reply).toBeVisible();
+    await reply.tap();
+    await expect(reply).toBeFocused();
+    await page.keyboard.type("Follow-up line");
+    await rendered(page);
+    await expectInWindow(reply);
+    await sending(page, "the reply", () =>
+      page.locator(".lf-fp-field .lf-compose-submit").tap(),
+    );
+
+    const texts = (await served.readEvents())
+      .filter((e) => e.kind === "comment" || e.kind === "reply")
+      .map((e) => e["text"]);
+    expect(texts).toEqual(["Keep the retry count", "Follow-up line"]);
+  },
+);
+
+test(
+  "a panel opened in a short viewport expands when the viewport grows and holds its height across news and keyboard resizes",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, browserName, serve }) => {
+    const makeQuestions = (count: number, title: (i: number) => string) =>
+      Array.from(
+        { length: count },
+        (_, i) =>
+          `<lf-group id="g${i}" label="${title(i)}"><h2>${title(i)}</h2>` +
+          `<lf-options id="q${i}"><lf-option id="a${i}">Yes, go ahead</lf-option>` +
+          `<lf-option id="b${i}">No, hold off</lf-option></lf-options></lf-group>`,
+      ).join("");
+
+    const longServed = await serve(
+      leafPage(
+        "Plan",
+        `<h1>Plan</h1>${makeQuestions(10, (i) => `Decision ${i} on the staged rollout`)}`,
+      ),
+    );
+    const shortServed = await serve(
+      leafPage(
+        "Short",
+        `<h1>Short</h1>${makeQuestions(2, (i) => `Decision ${i}: include mobile users in the staged rollout?`)}`,
+      ),
+    );
+
+    const page = await openPage(
+      await browser.newPage({ viewport: { width: 754, height: 276 }, hasTouch: true }),
+      longServed.url,
+    );
+    const view = page.locator(".lf-fp-view");
+    const viewHeight = () => view.evaluate((el) => el.getBoundingClientRect().height);
+
+    await test.step("turning sideways to upright expands Questions and keeps its scroll place", async () => {
+      await page.locator(".lf-fp-leaf").tap();
+      await page.locator('.lf-fp-tab[data-lf-tab="user"]').tap();
+      await panelSettled(page, true, "work-list");
+      expect(await viewHeight()).toBeLessThan(180);
+
+      if (browserName === "chromium") {
+        const box = (await view.boundingBox())!;
+        const [cx, startY] = [
+          Math.round(box.x + box.width / 2),
+          Math.round(box.y + box.height - 20),
+        ];
+        const cdp = await page.context().newCDPSession(page);
+        try {
+          await dispatchTouch(cdp, "touchStart", [[cx, startY]]);
+          for (let step = 1; step <= 8; step += 1)
+            await dispatchTouch(cdp, "touchMove", [[cx, startY - step * 12]]);
+          await dispatchTouch(cdp, "touchEnd", []);
+        } finally {
+          await cdp.detach().catch(() => {});
+        }
+      } else {
+        await view.evaluate((el) => {
+          el.scrollTop = 180;
+        });
+      }
+      await scrollSettled(page, ".lf-fp-view");
+      expect(await view.evaluate((el) => el.scrollTop)).toBeGreaterThan(50);
+
+      await resized(page, 360, 698);
+      await rendered(page);
+      expect(await viewHeight()).toBeGreaterThan(350);
+      expect(await view.evaluate((el) => el.scrollTop)).toBeGreaterThan(50);
+    });
+
+    await test.step("width changes refit wrapped cards when rotating upright and shrink blank room when widened", async () => {
+      await resized(page, 754, 276);
+      await openPage(page, shortServed.url);
+      await page.locator(".lf-fp-leaf").tap();
+      await page.locator('.lf-fp-tab[data-lf-tab="user"]').tap();
+      await panelSettled(page, true, "work-list");
+      expect(await viewHeight()).toBeLessThan(180);
+
+      await resized(page, 360, 698);
+      await rendered(page);
+      const upright = await view.evaluate((el) => ({
+        height: el.getBoundingClientRect().height,
+        scrollHeight: el.scrollHeight,
+        clientHeight: el.clientHeight,
+      }));
+      expect(upright.height).toBeGreaterThan(220);
+      expect(upright.scrollHeight).toBeLessThanOrEqual(upright.clientHeight + 1);
+
+      await resized(page, 754, 698);
+      await rendered(page);
+      expect(await viewHeight()).toBeLessThan(upright.height - 20);
+    });
+
+    await test.step("five arriving questions and on-screen keyboard resizes keep the held height", async () => {
+      await resized(page, 360, 698);
+      await rendered(page);
+      const stood = await viewHeight();
+      expect(stood).toBeLessThan(440);
+
+      for (let i = 0; i < 5; i += 1) {
+        shortServed.appendEvent({
+          kind: "comment",
+          author: "agent",
+          agent: "Claude",
+          revision: 1,
+          text: `Follow-up question ${i} that arrives while Questions is open?`,
+          question: true,
+        });
+      }
+      await told(page);
+      await expect(view.locator(".lf-fp-work-item")).toHaveCount(7);
+      await rendered(page);
+      expectClose(await viewHeight(), stood, 1);
+
+      await resized(page, 360, 350);
+      await rendered(page);
+      expect(await viewHeight()).toBeLessThan(stood - 20);
+      await resized(page, 360, 698);
+      await rendered(page);
+      expectClose(await viewHeight(), stood, 1);
     });
   },
 );

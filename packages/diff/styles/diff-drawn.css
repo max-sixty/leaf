@@ -134,6 +134,11 @@
   .lf-diff-head > .lf-diff-stat {
     flex: none;
   }
+  .lf-diff-head > .lf-diff-noted {
+    flex: none;
+    color: var(--lf-accent);
+    font: var(--lf-font-small);
+  }
   /* Reached by the keyboard, the row holds its whole path as it does on paper (below),
      where a resting pointer reads it in the row's title (lf-diff.js, `Connect`). The
      row stands taller only while it holds the keyboard. */
@@ -293,6 +298,11 @@
     min-width: 0;
     min-block-size: 1lh;
     padding-inline: calc(var(--lf-diff-gutter) + 2ch) 8px;
+    /* What a landing brings into view clears the numbers, which stick over the code. */
+    &,
+    & * {
+      scroll-margin-inline-start: var(--lf-diff-code-at);
+    }
   }
   .lf-diff-line > [data-line]::before {
     position: absolute;
@@ -378,7 +388,7 @@
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
   :scope > .lf-diff-body .lf-diff-line > [data-line]:focus:not(:focus-visible) {
-    background: var(--lf-hi-tint);
+    background: var(--lf-code-at-fill);
   }
   /* The file header pins at the top of what scrolls it while its own rows go past: the name
      of the part you are reading has to be on screen for the whole of it, not only at its

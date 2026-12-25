@@ -42,7 +42,7 @@
  * sample's page out of view in Chromium"), so without that end a reader who scrolled
  * past the frame as it loaded would hold the page until they came back.
  * A reading step the child's scroll chain spent goes on from the frame here, as the
- * wheel's scroll chains out of a frame (panel/navigation.js, `stepAlong`).
+ * wheel's scroll chains out of a frame (panel/reading-steps.js, `stepAlong`).
  * Retiring an allocation, on reset and destruction included, takes a frame whose
  * document navigated out of the document and puts it back, which retires that realm,
  * before releasing the allocation. A departing parent only releases it, leaving the

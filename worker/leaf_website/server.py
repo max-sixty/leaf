@@ -51,7 +51,7 @@ import signal
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from contextlib import ExitStack, suppress
 from dataclasses import replace
 from functools import partial
@@ -107,8 +107,9 @@ from leaf.pages.hosting import LeafHTTPServer
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.records.event_contracts import hand_over
 from leaf.records.page_data import bound_data
-from leaf.records.revisioning import activated_page
+from leaf.records.revisioning import activate_source, activated_page
 from leaf.records.transaction import PageTransaction, restore_page_claim
+from leaf.records.workflows import requests
 from leaf.serving import drafts
 from leaf.serving.http import PageEndpoint
 from leaf.serving.http_assets import execution_for_revision
@@ -121,6 +122,7 @@ from leaf.source.passages import collapse
 from leaf.source.registry.storage import layer_record, require_layer
 from leaf.source.revision_artifact import read_revision
 from leaf_website import SITE_MANIFEST
+from leaf_website.saved_choice import answer_wordless
 
 if TYPE_CHECKING:
     from websockets.sync.client import ClientConnection
@@ -338,13 +340,22 @@ def agent_attempt(event_id: str) -> str:
 def input_holders(page_dir: Path, page: PageTransaction) -> dict[str, str | None]:
     """Each input the page owes an answer, in log order, with the provider thread whose
     turn has it, or None where the next turn is to take it: no turn was handed it, or
-    the one that was ended before its model read it (`delivery.deliverable`)."""
+    the one that was ended before its model read it (`delivery.deliverable`).
+
+    After them, with None, each press that asks the agent to act and owes no answer
+    (`workflows.requests`), until a turn has it. It then leaves, since nothing in the log
+    settles it and no turn's ending has a failure answer to write for it. One an undo
+    brought back, which a turn had before, is not past the cursor."""
     work = read_work(page_dir, page.events)
     waiting = {event["id"] for event in deliverable(page, work)}
-    return {
+    holders = {
         item["input"]: None if item["input"] in waiting else item["delivery_session"]
         for item in work.answers
     }
+    for press in requests(work.durable):
+        if press["id"] in waiting and press["seq"] > page.cursor:
+            holders.setdefault(press["id"], None)
+    return holders
 
 
 def write_failure_answer(
@@ -457,10 +468,20 @@ def fail_unanswered(
         raise fault
 
 
+def answer_presses(
+    page_dir: Path, inputs: Collection[str], record: Callable[..., None]
+) -> None:
+    """Have each press among `inputs` that is over end with words on the page, and record
+    each one the site had to write (`saved_choice.answer_wordless`)."""
+    for press in answer_wordless(page_dir, inputs):
+        record("press_answered_by_site", page=page_dir.name, control=press["widget"])
+    activate_source(page_dir)
+
+
 def pending_agent_inputs(page_dir: Path) -> dict[str, str | None]:
     """Admit a hosted dispatch against the source and one page snapshot.
 
-    Membership says a move still needs an answer. Its value names an existing
+    Membership says a move still needs a turn or its answer. Its value names an existing
     provider delivery, or None where the harness may start one.
     """
     with activated_page(page_dir) as (page, activation):
@@ -474,7 +495,7 @@ def next_unaccepted_agent_event(
     *,
     excluding: tuple[str, ...] = (),
 ) -> str | None:
-    """Return the next update owed an answer that no turn has (`input_holders`).
+    """Return the next update a turn is to take and none has (`input_holders`).
 
     This asks the log what the page still owes, and nothing more. Activating the source
     first and refusing a page whose `index.html` no longer opens would put a start-door
@@ -781,8 +802,8 @@ class HostedTurn:
         }
 
     def commit(self, terminal: dict) -> None:
-        """Account for the turn on the page: its claim, and a failure answer for each move
-        it leaves unanswered.
+        """Account for the turn on the page: its claim, a failure answer for each move it
+        leaves unanswered, and words for each press it ended without any.
 
         Under the harness's lock, because a turn ending and a turn starting read and
         write the same page, and whichever takes the lock second reads what the
@@ -806,6 +827,20 @@ class HostedTurn:
                 )
             finally:
                 self._fail_unanswered()
+            self._answer_wordless()
+
+    def _answer_wordless(self) -> None:
+        """Have each press this turn took end with words on the page (`saved_choice`)."""
+        since = min(
+            event["seq"]
+            for batch in self.delivery["batches"]
+            for event in batch["events"]
+        )
+        with PageTransaction(self.page_dir) as page:
+            holders = input_holders(self.page_dir, page)
+            taken = {event["id"] for event in page.events if event["seq"] >= since}
+        waiting = {move for move, holder in holders.items() if holder is None}
+        answer_presses(self.page_dir, taken - waiting, self.record)
 
     def _fail_unanswered(self) -> None:
         fail_unanswered(
@@ -1433,14 +1468,22 @@ class WebsiteCodexHarness:
         self, page_dir: Path, event_id: str, failure: str
     ) -> dict | None:
         """Write the failure answer for a move the Worker could not hand to an agent at
-        all.
+        all, and words where the visitor pressed if it was a press.
 
         The lock is what keeps this from racing a turn that is starting: attachment
         holds it too, so whichever arrives second reads a page the first has already
         changed.
         """
         with self.lock:
-            return write_failure_answer(page_dir, event_id, failure)
+            answer = write_failure_answer(page_dir, event_id, failure)
+            with PageTransaction(page_dir) as page:
+                holders = input_holders(page_dir, page)
+            # A turn that has the move is the one to answer it.
+            if answer is not None or holders.get(event_id, event_id) is None:
+                answer_presses(
+                    page_dir, {event_id}, partial(log_agent, eventId=event_id)
+                )
+            return answer
 
 
 # One published page as the router reads it: its URL root ("" for the site root) and

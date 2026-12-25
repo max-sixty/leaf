@@ -180,6 +180,7 @@ import {
   requestNeedsUser,
   type RowSubtitle,
   rowSubtitle,
+  rowPlaceParts,
   rowTooltipDetail,
   nextSweepStop,
   type StandingMark,
@@ -1291,7 +1292,7 @@ function renderPageRow(
     : closing
       ? requestedLine("Close requested")
       : null;
-  const meta = rowTooltipDetail(page, lead);
+  const meta = rowTooltipDetail(page);
   const age = liveAge(h, page.activity.ts);
   const button = h.button
     .ref(RowRef.at(page.page_key))
@@ -1312,7 +1313,7 @@ function renderPageRow(
         mark: entry ? page.standing.mark : null,
         title: page.title,
         unread: page.threads.unread,
-        counters: priorityCounters(page, lead),
+        counters: priorityCounters(page),
         subtitle,
         ts: (ending ?? closing)?.asked ?? (entry ? page.activity.ts : null),
         changes,
@@ -1380,7 +1381,7 @@ function renderSession(
   const ending = endingOf(entry, options.requests);
   const changes = changesOf(entry, options.running);
   const shown = entry.pages.find((page) => page.page_key === selectedKey);
-  const meta = pageMetaParts(lead);
+  const place = rowPlaceParts(lead).join(" · ");
   const age = liveAge(h, lead.activity.ts);
   const button = h.button
     .ref(RowRef.at(entry.key))
@@ -1414,11 +1415,7 @@ function renderSession(
     key: `row:${entry.key}`,
     side: "inline-end",
     name: entry.title,
-    detail: [
-      meta.length > 0 && age
-        ? h.span.children(meta.join(" · "), " · ", age)
-        : meta.join(" · ") || age,
-    ],
+    detail: [place && age ? h.span.children(place, " · ", age) : place || age],
     disabled: exhibit || popoverOpen,
   });
   const menu = rowMenu(h, entry.key, entry.title, { open: popoverOpen, exhibit });
@@ -1436,7 +1433,7 @@ function renderSession(
         : row,
       menu.trigger,
       menu.box.children(
-        menuHead(h, entry.title, meta, { ts: lead.activity.ts, lead }),
+        menuHead(h, entry.title, pageMetaParts(lead), { ts: lead.activity.ts, lead }),
         menuChanges(h, changes),
         h.div
           .class("lf-fleet-pop-foot")

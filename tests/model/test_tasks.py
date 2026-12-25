@@ -714,7 +714,7 @@ def test_a_thread_is_on_you_once_however_many_moves_it_holds_for_you(page_dir):
     """A message whose reply failed is the user's to send again, a question of its
     own in Questions. A question the agent then leaves in its thread is a second
     question there, listed ahead of it, and the thread reads as that question: `q`
-    stops at a thread once (panel/question-walk.js)."""
+    stops at a thread once (panel/question-groups.js)."""
     stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,

@@ -35,7 +35,7 @@
 import { fieldEditor, shownView, threadView,                 } from "./panel-nodes.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { isPanelAnchored } from "./leaf-icon.js";
-import { agentLayout, chosenGrouping } from "./question-walk.js";
+import { agentLayout, chosenGrouping } from "./question-groups.js";
 import {
   listArrived,
   panelAtom,
@@ -64,14 +64,21 @@ import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { drawnNow } from "../records/thread/destination.js";
 import { holdPlaceOf } from "../readings/user-place.js";
 
-// The height a view stands at, which a hold writes back as its `height`: in the view's
-// own layout pixels, fraction included (dom/element-axes.js, `elementBorderFrame`). The
-// view stands on its foot, so a height off by any amount carries all it holds by that
-// much as the hold takes: `offsetHeight`'s whole pixel by up to half of one, a device
-// pixel on a screen of two to the CSS pixel, and a bounding rect's height by the page's
-// `zoom`.
+// The height a view holds in its own layout pixels (`elementBorderFrame`). When CSS
+// `max-height` clamps an overflowing view (`scrollHeight > clientHeight + 1`), hold
+// its full content height instead: `max-height: 100%` keeps it capped while the
+// window is short and lets it expand once the window grows or the keyboard closes,
+// while still holding its height against newly arrived rows. When it fits whole, keep
+// the fractional border-box height so taking the hold moves nothing by a sub-pixel
+// (`offsetHeight` rounds by up to half a pixel, and a bounding rect scales by `zoom`).
+const viewHeight = (view             , height        )         =>
+  view.scrollHeight > view.clientHeight + 1
+    ? view.scrollHeight + (view.offsetHeight - view.clientHeight)
+    : height;
 const heightOf = (view                )                =>
-  view instanceof HTMLElement ? elementBorderFrame(view).height : null;
+  view instanceof HTMLElement
+    ? viewHeight(view, elementBorderFrame(view).height)
+    : null;
 
 export const contentTop = (node         , view             )         =>
   node.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
@@ -685,17 +692,22 @@ export function standBox({ host, card, restBox, field }            , read       
   // first draws it, or the frame after the draw that changes what it shows settles
   // (`refit`), and never before what it
   // lists has arrived (`listed`), so a list opened before the page's state came stands
-  // at its rows rather than at the line saying it loads. Taking it then writes only
-  // the height the list already stands at, and before news can arrive: Chromium suspends
+  // at its rows rather than at the line saying it loads. Taking it then leaves the
+  // list's rendered height unchanged, and before news can arrive: Chromium suspends
   // the view's scroll anchoring for a layout in which the view's `height` changes, even
   // to the height it stands at, so the room written in the paint that adds a row above
   // the rows in sight would move every row in sight by the row's height.
   // The frame a refit takes its room in, which the box going cancels.
   let refitting = 0;
+  let heldWidth = 0;
   function holdRoom() {
     const at = panelTop();
     if (!at || at.thread || heldHeight() !== null || refitting) return;
-    if (viewStands(read) && listArrived(at.view)) hold(heightOf(shownView()));
+    const view = viewStands(read) && listArrived(at.view) ? shownView() : null;
+    if (!view) return;
+    const { width, height } = elementBorderFrame(view);
+    heldWidth = width;
+    hold(viewHeight(view, height));
   }
 
   // A tab, filter or search the user presses changes what the list shows, which it
@@ -708,7 +720,7 @@ export function standBox({ host, card, restBox, field }            , read       
       refitting = 0;
       if (heightMotion.active()) {
         // Wait for the height transition to settle before locking the list's room so
-        // `heightOf(view)` reads the resting height rather than a mid-tween frame.
+        // `holdRoom` reads the resting height rather than a mid-tween frame.
         waitRoom = true;
         return;
       }
@@ -717,8 +729,23 @@ export function standBox({ host, card, restBox, field }            , read       
     });
   }
 
+  // A viewport resize that changes the panel's width re-wraps a list's items, so release
+  // the held height and re-lock it at the new width on the next frame. A height-only
+  // resize (such as an on-screen keyboard, split-screen change, or browser bar) keeps the
+  // hold; CSS `max-height` already clamps and expands `viewHeight`'s uncapped height.
+  const onResize = () => {
+    announceReach();
+    if (panelTop(read)?.thread || heldHeight(read) === null || !heldWidth) return;
+    const view = shownView();
+    if (!view) return;
+    const { width } = elementBorderFrame(view);
+    if (!width || Math.abs(width - heldWidth) < 0.5) return;
+    refit();
+    held.set(null);
+  };
+
   follow.observe(card);
-  addEventListener("resize", announceReach, { signal });
+  addEventListener("resize", onResize, { signal });
 
   // The box goes: what it held and what it heard go with it.
   function release() {

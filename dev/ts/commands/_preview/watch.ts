@@ -2,14 +2,16 @@
  * Input discovery and native filesystem subscriptions for `leaf-dev preview`.
  *
  * Resolves every authored, package, server, and worker input a preview follows,
- * excludes compiled `.js` siblings of `.ts` sources so compiling never re-triggers the
- * watcher, and watches directories recursively and replaceable single files through
- * shallow parent watches with `(dev, ino, birthtime)` directory-replacement detection.
+ * excludes compiled `.js` siblings of `.ts` sources so compiling never re-triggers
+ * the watcher, and delegates native watching, settle, directory-replacement re-arming,
+ * and silent-watch fallback to `server/serving/page-inputs.ts:openWatchFeed`.
  */
-import { existsSync, type FSWatcher, readFileSync, statSync, watch } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { Duration, Effect, FileSystem, Path } from "effect";
+import { Duration, Effect, Equal, Exit, FileSystem, Path, Scope } from "effect";
+import type { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
+import { openWatchFeed } from "../../../../server/serving/page-inputs.ts";
 import { filesIdentity } from "../../../../server/serving/runtime.ts";
 import { readPackageFiles } from "../../../../server/source/layer.ts";
 import {
@@ -17,6 +19,7 @@ import {
   KERNEL_ASSET_FILES,
   readPackageBytes,
 } from "../../../../server/source/layer-sheets.ts";
+import { STAGED_NAME_RE } from "../../../../server/storage/files.ts";
 import {
   ASSETS_LOCK,
   assetsCacheDir,
@@ -43,16 +46,8 @@ import {
 
 /** Idle wake-up interval at which a preview checks its server and owning session. */
 const WATCH_INTERVAL_MS = 2_000;
-const WATCH_FALLBACK_MS = 500;
-const WATCH_ARM_SETTLE_MS = 15;
 const WATCH_COALESCE_MS = 20;
-const STAGED_NAME_RE = /^\.leaf-[A-Za-z0-9._-]+$/;
-const SNAPSHOT_SKIP_DIRS = new Set([
-  ".git",
-  "node_modules",
-  "__pycache__",
-  ".venv",
-]);
+const SKIP_DIRS = new Set([".git", "node_modules", "__pycache__", ".venv"]);
 
 const isInside = (child: string, parent: string): boolean => {
   const rel = path.relative(parent, child);
@@ -208,7 +203,7 @@ export const watchPaths = (
 ): Effect.Effect<
   Watched,
   PreviewError,
-  FileSystem.FileSystem | Path.Path | FileLock
+  FileSystem.FileSystem | Path.Path | FileLock | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
     const resolvedRuntime = safeRealPath(runtime);
@@ -244,7 +239,7 @@ export const watchPaths = (
         : [];
     const { captures } = yield* Effect.try({
       try: () => dataCompanion(source),
-      catch: (cause) => toPreviewError(cause),
+      catch: toPreviewError,
     });
     const capturePaths: Array<string> = [];
     for (const spec of Object.values(captures)) {
@@ -337,7 +332,7 @@ export const watchRoots = (watched: Watched): Map<string, boolean> => {
 export interface PreviewChanges {
   readonly nextBatch: (timeoutMs?: number) => Effect.Effect<Set<string>>;
   readonly matches: (roots: ReadonlyMap<string, boolean>) => boolean;
-  readonly close: () => void;
+  readonly close: Effect.Effect<void>;
 }
 
 const fileStamp = (target: string): string | null => {
@@ -353,8 +348,7 @@ const fileStamp = (target: string): string | null => {
 const snapshotWatched = (watched: Watched): Map<string, string> => {
   const stamps = new Map<string, string>();
   const recordFile = (full: string): void => {
-    if (STAGED_NAME_RE.test(path.basename(full))) return;
-    if (stamps.has(full)) return;
+    if (STAGED_NAME_RE.test(path.basename(full)) || stamps.has(full)) return;
     const stamp = fileStamp(full);
     if (stamp !== null) stamps.set(full, stamp);
   };
@@ -362,7 +356,7 @@ const snapshotWatched = (watched: Watched): Map<string, string> => {
   for (const tree of watched.trees) {
     for (const full of walkFiles(tree)) {
       const parts = path.relative(tree, full).split(path.sep);
-      if (parts.some((part) => SNAPSHOT_SKIP_DIRS.has(part))) continue;
+      if (parts.some((part) => SKIP_DIRS.has(part))) continue;
       recordFile(full);
     }
   }
@@ -383,165 +377,72 @@ const diffSnapshots = (
   return changed;
 };
 
-const folderIdentity = (dir: string): string | null => {
-  try {
-    const info = statSync(dir, { bigint: true });
-    if (!info.isDirectory()) return null;
-    return `${info.dev}:${info.ino}:${info.birthtimeNs}`;
-  } catch {
-    return null;
+const feedSpecFor = (
+  watched: Watched,
+): { readonly extraDirs: ReadonlyArray<string>; readonly files: ReadonlyArray<string> } => {
+  const extraDirs = new Set<string>();
+  const files = new Set<string>();
+  const walkTreeDirs = (root: string): void => {
+    if (!isDir(root)) return;
+    extraDirs.add(root);
+    for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const full = path.join(entry.parentPath, entry.name);
+      const parts = path.relative(root, full).split(path.sep);
+      if (parts.some((part) => SKIP_DIRS.has(part))) continue;
+      extraDirs.add(full);
+    }
+  };
+  for (const tree of watched.trees) walkTreeDirs(tree);
+  for (const entry of watched.roots) {
+    if (isDir(entry)) extraDirs.add(entry);
+    else files.add(entry);
   }
-};
-
-const mapsEqual = (
-  left: ReadonlyMap<string, boolean>,
-  right: ReadonlyMap<string, boolean>,
-): boolean => {
-  if (left.size !== right.size) return false;
-  for (const [k, v] of left) {
-    if (right.get(k) !== v) return false;
+  for (const p of watched.paths) {
+    const parent = path.dirname(p);
+    if (!extraDirs.has(parent) && isDir(parent)) files.add(p);
   }
-  return true;
-};
-
-const tryWatch = (
-  dir: string,
-  recursive: boolean,
-  onEvent: (filename: string | Buffer | null) => void,
-  onError: () => void,
-): FSWatcher | null => {
-  try {
-    const watcher = watch(dir, { recursive }, (_event, filename) => {
-      onEvent(filename);
-    });
-    watcher.on("error", onError);
-    return watcher;
-  } catch {
-    // Missing directory at subscription time; `matches()` will notice arrival.
-    return null;
-  }
+  return { extraDirs: [...extraDirs].sort(), files: [...files].sort() };
 };
 
 /**
- * Install native `fs.watch` subscriptions immediately so writes landing before the
- * first `nextBatch()` read are captured. Single files watch their parent shallowly so
- * atomic editor renames survive inode changes; `matches()` detects replaced root dirs.
+ * Subscribe to `watched` via `openWatchFeed` and report changed paths by comparing
+ * file stamps on each wake. Inherits `openWatchFeed`'s arm settle, directory-replacement
+ * re-arming, and silent-watch fallback without polling while idle.
  */
 export const openPreviewChanges = (
   watched: Watched,
-): Effect.Effect<PreviewChanges> =>
+): Effect.Effect<PreviewChanges, never, Scope.Scope | FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
+    const parentScope = yield* Scope.Scope;
+    const childScope = yield* Scope.fork(parentScope);
     const roots = watchRoots(watched);
-    const identities = new Map<string, string | null>();
-    const watchers: Array<FSWatcher> = [];
-    const pending = new Set<string>();
+    let spec = feedSpecFor(watched);
     let snapshot = snapshotWatched(watched);
-    let heard = false;
-    let wakeup: (() => void) | null = null;
-    let closed = false;
-
-    const notify = (): void => {
-      const fn = wakeup;
-      wakeup = null;
-      fn?.();
-    };
-
-    const record = (dir: string, filename: string | Buffer | null): void => {
-      if (closed) return;
-      heard = true;
-      if (filename === null) {
-        pending.add(dir);
-        notify();
-        return;
-      }
-      const rel = typeof filename === "string" ? filename : filename.toString("utf8");
-      const full = path.resolve(dir, rel);
-      const parts = full.split(path.sep);
-      if (parts.includes("__pycache__")) return;
-      if (STAGED_NAME_RE.test(path.basename(full))) return;
-      pending.add(full);
-      notify();
-    };
-
-    for (const [rawDir, recursive] of roots) {
-      const dir = safeRealPath(rawDir);
-      identities.set(rawDir, folderIdentity(dir));
-      const watcher = tryWatch(
-        dir,
-        recursive,
-        (filename) => record(dir, filename),
-        () => notify(),
-      );
-      if (watcher !== null) watchers.push(watcher);
-    }
-
-    // Give macOS FSEvents a brief moment to register Mach IPC streams before returning.
-    yield* Effect.sleep(Duration.millis(WATCH_ARM_SETTLE_MS));
-
-    const drain = (): Set<string> => {
-      const batch = new Set(pending);
-      pending.clear();
-      return batch;
-    };
-
-    const waitForEvent: Effect.Effect<void> = Effect.callback<void>((resume) => {
-      if (closed || pending.size > 0) {
-        resume(Effect.void);
-        return;
-      }
-      const finish = (): void => {
-        if (wakeup === finish) wakeup = null;
-        resume(Effect.void);
-      };
-      wakeup = finish;
-      return Effect.sync(() => {
-        if (wakeup === finish) wakeup = null;
-      });
-    });
+    const feed = yield* openWatchFeed(spec).pipe(Scope.provide(childScope));
 
     const nextBatch = (
       timeoutMs: number = WATCH_INTERVAL_MS,
     ): Effect.Effect<Set<string>> =>
       Effect.gen(function* () {
-        if (pending.size === 0) {
-          const waitMs = heard ? timeoutMs : Math.min(timeoutMs, WATCH_FALLBACK_MS);
-          yield* waitForEvent.pipe(Effect.timeoutOption(Duration.millis(waitMs)));
+        const woke = yield* feed.awaitChange(Duration.millis(timeoutMs));
+        if (!woke) return new Set<string>();
+        yield* Effect.sleep(Duration.millis(WATCH_COALESCE_MS));
+        yield* feed.reset;
+        const nextSpec = feedSpecFor(watched);
+        if (!Equal.equals(nextSpec, spec)) {
+          spec = nextSpec;
+          yield* feed.sync(spec);
         }
-        if (pending.size > 0) {
-          yield* Effect.sleep(Duration.millis(WATCH_COALESCE_MS));
-          return drain();
-        }
-        // Fallback when Bun's native fs.watch on macOS is silent (`!heard`).
-        if (!heard) {
-          const next = snapshotWatched(watched);
-          const diff = diffSnapshots(snapshot, next);
-          snapshot = next;
-          if (diff.size > 0) return diff;
-        }
-        return drain();
+        const next = snapshotWatched(watched);
+        const diff = diffSnapshots(snapshot, next);
+        snapshot = next;
+        return diff;
       });
 
-    const matches = (candidate: ReadonlyMap<string, boolean>): boolean => {
-      if (!mapsEqual(roots, candidate)) return false;
-      for (const [rawDir, expected] of identities) {
-        if (folderIdentity(safeRealPath(rawDir)) !== expected) return false;
-      }
-      return true;
+    return {
+      nextBatch,
+      matches: (candidate) => Equal.equals(roots, candidate),
+      close: Scope.close(childScope, Exit.void),
     };
-
-    const close = (): void => {
-      if (closed) return;
-      closed = true;
-      for (const watcher of watchers) {
-        try {
-          watcher.close();
-        } catch {
-          // Ignore close errors during teardown.
-        }
-      }
-      watchers.length = 0;
-      notify();
-    };
-
-    return { nextBatch, matches, close };
   });

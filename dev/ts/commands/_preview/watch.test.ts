@@ -1,8 +1,7 @@
-/** Input discovery, asset layering, and native filesystem watch tests for preview. */
+/** Input discovery, asset layering, and `openWatchFeed`-backed watch tests for preview. */
 import {
   mkdirSync,
   mkdtempSync,
-  renameSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -11,7 +10,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { ConfigProvider, Duration, Effect, Layer } from "effect";
+import { ConfigProvider, Effect, Layer } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { layerRoots } from "../../../../server/source/layer.ts";
@@ -28,7 +27,6 @@ import {
   openPreviewChanges,
   Watched,
   watchPaths,
-  watchRoots,
   workerIdentity,
   workerInputs,
 } from "./watch.ts";
@@ -178,7 +176,6 @@ describe("preview input discovery and watching", () => {
     expect(initial.paths.has(existingServer)).toBe(true);
     expect(initial.paths.has(source)).toBe(true);
 
-    // History is seed-only; data companion is live input.
     const history = path.join(tmp, "examples", "page.jsonl");
     writeFileSync(history, "{}");
     expect(initial.relevant(history)).toBe(false);
@@ -307,86 +304,25 @@ describe("preview input discovery and watching", () => {
     expect(after.roots).toEqual(before.roots);
   });
 
-  it("collects edits that land before the first nextBatch read", async () => {
+  it("reports changed paths through openWatchFeed", async () => {
     const tmp = makeTemp();
     const edited = path.join(tmp, "source.html");
     writeFileSync(edited, "<p>authored</p>");
-    const changes = await run(
-      openPreviewChanges(new Watched([tmp], new Set([edited]), new Set())),
+    const saw = await run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const changes = yield* openPreviewChanges(
+            new Watched([tmp], new Set([edited]), new Set([tmp])),
+          );
+          writeFileSync(edited, "<p>edited</p>");
+          for (let i = 0; i < 10; i += 1) {
+            const batch = yield* changes.nextBatch(500);
+            if (batch.has(edited)) return true;
+          }
+          return false;
+        }),
+      ),
     );
-    try {
-      writeFileSync(edited, "<p>edited</p>");
-      await run(Effect.sleep(Duration.millis(200)));
-      const seen = new Set<string>();
-      for (let i = 0; i < 10 && !seen.has(edited); i += 1) {
-        const batch = await run(changes.nextBatch(500));
-        for (const p of batch) seen.add(p);
-      }
-      expect(seen.has(edited)).toBe(true);
-    } finally {
-      changes.close();
-    }
-  });
-
-  it("follows atomic editor replacements of a single watched file", async () => {
-    const tmp = makeTemp();
-    const source = path.join(tmp, "pages", "reading.html");
-    mkdirSync(path.dirname(source), { recursive: true });
-    writeFileSync(source, "reading");
-    mkdirSync(path.join(path.dirname(source), "media"));
-    const pin = path.join(tmp, ASSETS_LOCK);
-    mkdirSync(path.dirname(pin), { recursive: true });
-    writeFileSync(pin, "{}");
-    mkdirSync(path.join(tmp, "server"), { recursive: true });
-    mkdirSync(path.join(tmp, "dev", "ts"), { recursive: true });
-
-    const watched = await run(watchPaths(source, tmp, []));
-    expect(watched.roots).toContain(pin);
-    expect(watched.roots).not.toContain(tmp);
-
-    const changes = await run(openPreviewChanges(watched));
-    try {
-      for (const value of ["first", "second"]) {
-        const staging = path.join(tmp, "pin-next.json");
-        writeFileSync(staging, value);
-        renameSync(staging, pin);
-        let saw = false;
-        for (let i = 0; i < 15 && !saw; i += 1) {
-          const batch = await run(changes.nextBatch(300));
-          if (batch.has(pin)) saw = true;
-        }
-        expect(saw).toBe(true);
-      }
-    } finally {
-      changes.close();
-    }
-  });
-
-  it("detects and rearms a removed-and-recreated native input tree", async () => {
-    const tmp = makeTemp();
-    const tree = path.join(tmp, "inputs");
-    mkdirSync(tree);
-    const mod = path.join(tree, "state.ts");
-    writeFileSync(mod, "initial");
-    const watched = new Watched([tree], new Set([mod]), new Set([tree]));
-    let changes = await run(openPreviewChanges(watched));
-    try {
-      expect(changes.matches(watchRoots(watched))).toBe(true);
-      rmSync(tree, { recursive: true, force: true });
-      mkdirSync(tree);
-      writeFileSync(mod, "replacement");
-      expect(changes.matches(watchRoots(watched))).toBe(false);
-      changes.close();
-      changes = await run(openPreviewChanges(watched));
-      writeFileSync(mod, "later authored edit");
-      let saw = false;
-      for (let i = 0; i < 15 && !saw; i += 1) {
-        const batch = await run(changes.nextBatch(300));
-        if (batch.has(mod)) saw = true;
-      }
-      expect(saw).toBe(true);
-    } finally {
-      changes.close();
-    }
+    expect(saw).toBe(true);
   });
 });

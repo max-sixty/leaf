@@ -13,16 +13,34 @@
  * the harness's feedback path, or serving it unclaimed from a bare shell. Ending the
  * preview stops its service and withdraws its acquisition.
  *
+ * A preview runs in the foreground; SIGTERM takes the same cleanup path as Ctrl-C.
+ * User previews resume the page in their slot, preserving its feedback and authored
+ * revisions. Plain previews build fresh from the fixture. A start into a slot another
+ * preview is serving is refused. The slot is a page directory under
+ * `LEAF_PREVIEWS_ROOT` (default `.tmp/previews/`), marked by its `preview.json`, with
+ * its lease at `<slot>.lock` beside it. While a plain preview of an example runs, its
+ * slot is the page directory to `leaf page check`: it holds the example's `.page/`
+ * companion and the packages it selects, which a bare `page init` and a copy of the
+ * `.html` miss.
+ *
+ * While it runs, a native watch reports edits. Initialization decides whether the
+ * layer actually changed; identical saves leave the browser and server alone. A source
+ * or `.page/` companion edit is stamped into the live page at the same URL. A package
+ * or runtime edit restarts the server, which composes the layer afresh, and a changed
+ * selection goes through `page init`, whose new revision the browser follows into a
+ * fresh document. Changes to the watcher's TypeScript, schemas or dependencies need an
+ * explicit restart; the current preview stays served until then.
+ *
  * `--base` serves a base runtime's preview beside this working tree's: the merge base,
  * or the commit it names. `--devtools` attaches the Effect UI DevTools overlay and
  * local MCP server to a plain preview (`--devtools-port`, default 4774).
  */
-import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Effect, Option, Schema } from "effect";
 import { Argument, CliError, Command, Flag } from "effect/cli";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { readEnv } from "../../../server/platform/util.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { DEFAULT_DEVTOOLS_PORT } from "./_preview/devtools.ts";
@@ -39,7 +57,6 @@ import {
   exportPreview,
   previewDirectory,
   PreviewLiveLayer,
-  resolveCommit,
   runPreview,
   serveVersions,
 } from "./_preview/service.ts";
@@ -77,7 +94,11 @@ const resolveCheckout = (
 const resolveSource = (
   example: string | undefined,
   source: string | undefined,
-): Effect.Effect<string, CliError.UserError> => {
+): Effect.Effect<
+  string,
+  CliError.UserError,
+  ChildProcessSpawner.ChildProcessSpawner
+> => {
   if (source !== undefined) {
     const selected = safeRealPath(expandHome(source));
     if (!isFile(selected)) {
@@ -90,23 +111,9 @@ const resolveSource = (
   );
 };
 
-const validateCommitRef = (ref: string): Effect.Effect<void, CliError.UserError> =>
-  !ref
-    ? Effect.void
-    : Effect.try({
-        try: () => {
-          resolveCommit(ref);
-        },
-        catch: (err) => userError(err instanceof Error ? err.message : String(err)),
-      });
-
 /**
- * Run the preview worker in a foreign checkout (`runtime !== REPO_ROOT`) so the
- * worker and `bin/leaf` share that checkout's serving and protocol contracts.
- *
- * Uses Bun with `runtime`'s vendored tsconfig when `runtime` has `dev/ts/commands/preview.ts`
- * (zero `node_modules` required), and falls back to `uv run` for older Python checkouts
- * (such as `--base` targeting a pre-TypeScript commit).
+ * Run the preview in a foreign checkout (`runtime !== REPO_ROOT`) so the watcher
+ * and `bin/leaf` share that checkout's serving and protocol contracts.
  */
 const runForeignWorker = (options: {
   readonly source: string;
@@ -114,97 +121,53 @@ const runForeignWorker = (options: {
   readonly runtime: string;
   readonly user: boolean;
   readonly devtoolsPort: number | undefined;
-}): Effect.Effect<number, PreviewError> =>
-  Effect.gen(function* () {
-    const { source, pageDir, runtime, user, devtoolsPort } = options;
-    const tsBuild =
-      (yield* readEnv("LEAF_TYPESCRIPT_BUILD")) ||
-      path.join(REPO_ROOT, "build", "typescript.mjs");
-    const env: NodeJS.ProcessEnv = {
-      ...process.env,
-      LEAF_PREVIEWS_ROOT: path.dirname(pageDir),
-      LEAF_TYPESCRIPT_BUILD: tsBuild,
-    };
-
-    const hasTsPreview = existsSync(
-      path.join(runtime, "dev", "ts", "commands", "preview.ts"),
-    );
-    const workerArgs = [
-      "--source",
-      source,
-      "--runtime",
-      runtime,
-      "--slot",
-      path.basename(pageDir),
-      "--worker",
-      ...(user ? ["--user"] : []),
-      ...(devtoolsPort !== undefined
-        ? ["--devtools-port", String(devtoolsPort)]
-        : []),
-    ];
-
-    let cmd: string;
-    let args: Array<string>;
-    if (hasTsPreview) {
-      const hasNodeModules = existsSync(path.join(runtime, "node_modules"));
-      const tsconfig = hasNodeModules
-        ? path.join(runtime, "dev", "tsconfig.json")
-        : path.join(runtime, "server", "vendor", "tsconfig.json");
-      cmd = process.execPath;
-      args = [
-        "--no-install",
-        "--no-env-file",
-        "--config=/dev/null",
-        `--tsconfig-override=${tsconfig}`,
-        path.join(runtime, "dev", "ts", "main.ts"),
-        "preview",
-        ...workerArgs,
-      ];
-    } else {
-      cmd = "uv";
-      args = [
-        "run",
-        "-q",
-        "--no-dev",
-        "--project",
-        runtime,
-        "--with-editable",
-        path.join(runtime, "dev"),
-        "python",
-        "-m",
-        "leaf_dev.commands.preview",
-        ...workerArgs,
-      ];
-    }
-
-    return yield* Effect.callback<number, PreviewError>((resume) => {
-      const child = spawn(cmd, args, {
-        cwd: runtime,
-        env,
-        stdio: "inherit",
-      });
-      child.on("error", (err) => resume(Effect.fail(toPreviewError(err))));
-      child.on("exit", (code, sig) => {
-        if (code !== null) {
-          resume(Effect.succeed(code));
-        } else {
-          resume(Effect.succeed(sig === "SIGINT" ? 130 : 143));
-        }
-      });
-      return Effect.callback<void>((done) => {
-        if (child.exitCode !== null || child.signalCode !== null) {
-          done(Effect.void);
-          return;
-        }
-        child.once("exit", () => done(Effect.void));
-        try {
-          child.kill("SIGTERM");
-        } catch {
-          done(Effect.void);
-        }
-      });
-    });
-  });
+}): Effect.Effect<number, PreviewError, ChildProcessSpawner.ChildProcessSpawner> =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const tsBuild =
+        (yield* readEnv("LEAF_TYPESCRIPT_BUILD")) ||
+        path.join(REPO_ROOT, "build", "typescript.mjs");
+      const tsconfig = existsSync(path.join(options.runtime, "node_modules"))
+        ? path.join(options.runtime, "dev", "tsconfig.json")
+        : path.join(options.runtime, "server", "vendor", "tsconfig.json");
+      const handle = yield* spawner.spawn(
+        ChildProcess.make(
+          process.execPath,
+          [
+            "--no-install",
+            "--no-env-file",
+            "--config=/dev/null",
+            `--tsconfig-override=${tsconfig}`,
+            path.join(options.runtime, "dev", "ts", "main.ts"),
+            "preview",
+            "--source",
+            options.source,
+            "--runtime",
+            options.runtime,
+            "--slot",
+            path.basename(options.pageDir),
+            ...(options.user ? ["--user"] : []),
+            ...(options.devtoolsPort !== undefined
+              ? ["--devtools-port", String(options.devtoolsPort)]
+              : []),
+          ],
+          {
+            cwd: options.runtime,
+            env: {
+              LEAF_PREVIEWS_ROOT: path.dirname(options.pageDir),
+              LEAF_TYPESCRIPT_BUILD: tsBuild,
+            },
+            extendEnv: true,
+            stdin: "inherit",
+            stdout: "inherit",
+            stderr: "inherit",
+          },
+        ),
+      );
+      return Number(yield* handle.exitCode);
+    }),
+  ).pipe(Effect.mapError(toPreviewError));
 
 const previewCommand = Command.make(
   "preview",
@@ -265,7 +228,6 @@ const previewCommand = Command.make(
         "Also run the merge base with origin/main, or REF. Without REF, put it after any arguments.",
       ),
     ),
-    worker: Flag.Boolean("worker").pipe(Flag.withDefault(false), Flag.withHidden),
   },
   Effect.fn(function* ({
     example,
@@ -278,7 +240,6 @@ const previewCommand = Command.make(
     devtools,
     devtoolsPort,
     base,
-    worker,
   }) {
     const exampleVal = Option.getOrUndefined(example);
     const sourceVal = Option.getOrUndefined(source);
@@ -313,8 +274,11 @@ const previewCommand = Command.make(
       return yield* userError("--authored builds the base's page; add --base");
     }
     if (baseVal !== undefined) {
-      yield* validateCommitRef(baseVal);
-      if (exportFlag || slotVal !== undefined || safeRealPath(runtime) !== safeRealPath(REPO_ROOT)) {
+      if (
+        exportFlag ||
+        slotVal !== undefined ||
+        safeRealPath(runtime) !== safeRealPath(REPO_ROOT)
+      ) {
         return yield* userError(
           "--base serves two previews; omit --export, --slot and --runtime",
         );
@@ -336,30 +300,10 @@ const previewCommand = Command.make(
       return Effect.fail(userError(err.message));
     };
 
-    if (worker) {
-      if (sourceVal === undefined) {
-        return yield* userError("--worker requires --source");
-      }
-      const resolvedSource = safeRealPath(sourceVal);
-      const resolvedRuntime = safeRealPath(runtime);
-      const pageDir = yield* previewDirectory(resolvedSource, slotVal, user);
-      yield* runPreview(
-        resolvedSource,
-        pageDir,
-        path.join(resolvedRuntime, "bin", "leaf"),
-        resolvedRuntime,
-        user,
-        { devtoolsPort: selectedDevtoolsPort },
-      ).pipe(
-        Effect.provide(PreviewLiveLayer),
-        Effect.catch(handleRuntimeError),
-      );
-      return;
-    }
+    const [resolvedRuntime, launcher] = yield* resolveCheckout(runtime);
+    const chosen = yield* resolveSource(exampleVal, sourceVal);
 
     if (exportFlag) {
-      const [resolvedRuntime, launcher] = yield* resolveCheckout(runtime);
-      const chosen = yield* resolveSource(exampleVal, sourceVal);
       yield* exportPreview(resolvedRuntime, launcher, chosen, slotVal).pipe(
         Effect.provide(PreviewLiveLayer),
         Effect.catch(handleRuntimeError),
@@ -367,8 +311,6 @@ const previewCommand = Command.make(
       return;
     }
 
-    const [resolvedRuntime, launcher] = yield* resolveCheckout(runtime);
-    const chosen = yield* resolveSource(exampleVal, sourceVal);
     const pageDir = yield* previewDirectory(chosen, slotVal, user);
 
     if (resolvedRuntime === safeRealPath(REPO_ROOT)) {

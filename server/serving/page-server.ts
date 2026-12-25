@@ -43,6 +43,7 @@ import { RevisionCache, latestRevision, revisionEvents } from "../source/revisio
 import { decodeUtf8Strict, safeUnquote } from "../source/urls";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
+import { resourceResponse } from "./assets";
 import {
   PageRequest,
   type PageRequestContext,
@@ -527,21 +528,9 @@ const pageMiddleware =
           return yield* jsonError(`unsupported method ${method}`, 501, true);
         }
 
-        if (
-          (method === "GET" || method === "HEAD") &&
-          options.extraResources !== undefined
-        ) {
-          const extra = options.extraResources.get(decodedPagePath);
-          if (extra !== undefined) {
-            const contentType =
-              extra.mime === "application/javascript" || extra.mime.startsWith("text/")
-                ? `${extra.mime}; charset=utf-8`
-                : extra.mime;
-            return HttpServerResponse.uint8Array(extra.data, {
-              status: 200,
-              contentType,
-            });
-          }
+        const extra = options.extraResources?.get(decodedPagePath);
+        if ((method === "GET" || method === "HEAD") && extra !== undefined) {
+          return yield* resourceResponse(extra);
         }
 
         const dispatch = makePageRouteDispatcher(app, options.routeContext);

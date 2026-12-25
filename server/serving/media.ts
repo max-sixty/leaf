@@ -63,7 +63,7 @@ const UPLOAD_TYPES: Readonly<
 };
 
 /** Canonical content-addressed filename `<sha256[:16]><ext>`. */
-const mediaName = (data: Uint8Array, suffix: string): string =>
+export const mediaName = (data: Uint8Array, suffix: string): string =>
   sha256Hex(data).slice(0, MEDIA_DIGEST) + suffix.toLowerCase();
 
 /**

@@ -232,16 +232,6 @@ def serving_runtime() -> ServingRuntime:
     return read_runtime(shared_package)
 
 
-def forget_tree() -> None:
-    """Drop what this process holds of its tree, the runtime it serves and the layers
-    it composed (`layer.forget_layers`), so the next server it starts reads the tree as
-    it stands. Only a process between servers drops them, as a preview does when it
-    replaces its own: a server still running would answer with bytes it did not start
-    with."""
-    serving_runtime.cache_clear()
-    forget_layers()
-
-
 def execution_identity(artifact: RevisionArtifact) -> str:
     """The identity of every byte the artifact's execution serves (`executing`)."""
     return executing(artifact).identity

@@ -1,18 +1,19 @@
-/** Opt-in Effect UI DevTools bridge tests for `leaf-dev preview --devtools`. */
-import { spawnSync } from "node:child_process";
+/** Opt-in Effect UI DevTools bridge test for `leaf-dev preview --devtools`. */
 import { mkdtempSync, rmSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { Effect, Exit, Scope } from "effect";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Exit, Layer, Scope } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { startTemporaryPageServer } from "../../../../server/pages/hosting.ts";
+import { LiveServingLayer } from "../../../../server/serving-layer.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { DEVTOOLS_CLIENT_PATH, startDevTools } from "./devtools.ts";
 import { namedSource, preparePage, readFixture, safeRealPath } from "./fixtures.ts";
-import { PreviewServingLayer, runLeaf } from "./service.ts";
+import { runLeaf } from "./service.ts";
 
-const LAUNCHER = path.join(REPO_ROOT, "dev", "leaf-dev");
+const ServingLayer = LiveServingLayer.pipe(Layer.provideMerge(BunServices.layer));
 const temps: Array<string> = [];
 const makeTemp = (): string => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "leaf-preview-devtools-"));
@@ -38,22 +39,6 @@ const freePort = (): Promise<number> =>
   });
 
 describe("preview --devtools", () => {
-  it("rejects incompatible preview modes", () => {
-    for (const args of [
-      ["--devtools", "--user"],
-      ["--devtools", "--export"],
-      ["--devtools", "--base"],
-      ["--devtools-port", "4775", "--user"],
-    ]) {
-      const result = spawnSync(LAUNCHER, ["preview", "triage-board", ...args], {
-        cwd: REPO_ROOT,
-        encoding: "utf8",
-      });
-      expect(result.status).not.toBe(0);
-      expect(`${result.stdout}${result.stderr}`).toContain("--devtools");
-    }
-  });
-
   it("answers MCP initialize and injects meta + client bundle on preview server", async () => {
     const tmp = makeTemp();
     const port = await freePort();
@@ -67,7 +52,6 @@ describe("preview --devtools", () => {
       expect(overlay.mcpUrl).toBe(`http://127.0.0.1:${port}/mcp`);
       expect(overlay.clientBytes.byteLength).toBeGreaterThan(0);
 
-      // Streamable HTTP MCP initialize
       const mcpRes = await fetch(overlay.mcpUrl, {
         method: "POST",
         headers: {
@@ -91,7 +75,6 @@ describe("preview --devtools", () => {
       };
       expect(reply.result.serverInfo.name).toBe("effect-ui-devtools");
 
-      // Prepare page and serve via startTemporaryPageServer with overlay
       const pageDir = path.join(tmp, "page");
       await Effect.runPromise(
         Effect.gen(function* () {
@@ -125,13 +108,12 @@ describe("preview --devtools", () => {
             const client = new Uint8Array(await clientRes.arrayBuffer());
             expect(Buffer.compare(client, overlay.clientBytes)).toBe(0);
           });
-        }).pipe(Effect.scoped, Effect.provide(PreviewServingLayer)),
+        }).pipe(Effect.scoped, Effect.provide(ServingLayer)),
       );
     } finally {
       await Effect.runPromise(Scope.close(scope, Exit.void));
     }
 
-    // Confirm DevTools server stopped when its scope closed.
     await expect(fetch(`http://127.0.0.1:${port}/mcp`)).rejects.toThrow();
   });
 });

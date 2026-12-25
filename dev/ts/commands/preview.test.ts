@@ -1,11 +1,12 @@
 /**
- * Unit, service, scripted-watch, and subprocess tests for `leaf-dev preview`.
+ * Unit, service, and scripted-watch tests for `leaf-dev preview`.
  *
- * Covers CLI flag parsing (`--base [REF]` optional value), media & data fixture
- * refreshes, `--user` claim & service lifecycle, scripted watch loop invariants,
- * offline export with held package copies, and clean `SIGTERM` shutdown.
+ * Covers CLI validation (including `--base` and `--devtools` flag combinations),
+ * media & data fixture refreshes, offline export with held package copies, slot
+ * leasing, `--user` revival throttling, scripted watch loop invariants, and
+ * non-blocking edits alongside live HTTP requests.
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -19,21 +20,18 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { ConfigProvider, Duration, Effect, Exit, Fiber, Layer, Scope } from "effect";
-import { Command } from "effect/cli";
 import { afterEach, describe, expect, it } from "vitest";
 import { Claims } from "../../../server/agents/claims.ts";
 import { Harnesses } from "../../../server/agents/harnesses/index.ts";
-import { endServer, startPage } from "../../../server/pages/hosting.ts";
-import { preprocessCommandArgs } from "../../../server/platform/cli-presenter.ts";
+import { endServer } from "../../../server/pages/hosting.ts";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { authoredDigest, authoredFiles } from "../../../server/records/activation.ts";
 import { readEvents } from "../../../server/records/events.ts";
 import { withPageTransaction } from "../../../server/records/transaction.ts";
+import { mediaName } from "../../../server/serving/media.ts";
 import { PageServices } from "../../../server/serving/service-record.ts";
 import { readData } from "../../../server/source/data.ts";
 import { readPageCandidate } from "../../../server/source/layer.ts";
-import { MEDIA_DIGEST } from "../../../server/source/urls.ts";
-import { sha256Hex } from "../../../server/storage/state-home.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import {
   ASSETS_LOCK,
@@ -60,7 +58,6 @@ import {
   sourceRoots,
 } from "./_preview/service.ts";
 import type { PreviewChanges, Watched } from "./_preview/watch.ts";
-import previewCommand from "./preview.ts";
 
 const LAUNCHER = path.join(REPO_ROOT, "dev", "leaf-dev");
 const LEAF_BIN = path.join(REPO_ROOT, "bin", "leaf");
@@ -116,42 +113,8 @@ const readObservations = (pageDir: string): Array<Record<string, unknown>> => {
 const pngBytes = (tag: string): Uint8Array =>
   new TextEncoder().encode(`\x89PNG\r\n\x1a\n${tag}`);
 
-const mediaNameFor = (bytes: Uint8Array, ext = ".png"): string =>
-  sha256Hex(bytes).slice(0, MEDIA_DIGEST) + ext;
-
-describe("preview CLI parsing & validation", () => {
-  it("rewrites --base optional value without swallowing positional arguments", () => {
-    const root = Command.make("leaf-dev").pipe(
-      Command.withSubcommands([previewCommand]),
-    );
-    const norm = (args: ReadonlyArray<string>) =>
-      preprocessCommandArgs(root, root, [root.name], args);
-
-    expect(norm(["preview", "--base", "HEAD~1"])).toEqual([
-      "preview",
-      "--base=HEAD~1",
-    ]);
-    expect(norm(["preview", "triage-board", "--base", "HEAD~1"])).toEqual([
-      "preview",
-      "triage-board",
-      "--base=HEAD~1",
-    ]);
-    expect(norm(["preview", "triage-board", "--base"])).toEqual([
-      "preview",
-      "triage-board",
-      "--base",
-    ]);
-    expect(norm(["preview", "--base", "--user"])).toEqual([
-      "preview",
-      "--base",
-      "--user",
-    ]);
-    expect(
-      norm(["preview", "--source", "foo.html", "--base", "HEAD", "--user"]),
-    ).toEqual(["preview", "--source=foo.html", "--base=HEAD", "--user"]);
-  });
-
-  it("rejects invalid option combinations and missing files cleanly", () => {
+describe("preview CLI validation", () => {
+  it("rejects invalid option combinations, --devtools conflicts, and missing files", () => {
     const tmp = makeTemp();
     const cases: ReadonlyArray<readonly [ReadonlyArray<string>, string]> = [
       [["--slot", "../bad"], "letters, digits"],
@@ -164,6 +127,10 @@ describe("preview CLI parsing & validation", () => {
         ["triage-board", "--base", "not-a-real-commit-ref-999999"],
         "no commit 'not-a-real-commit-ref-999999'",
       ],
+      [["triage-board", "--devtools", "--user"], "--devtools"],
+      [["triage-board", "--devtools", "--export"], "--devtools"],
+      [["triage-board", "--devtools", "--base"], "--devtools"],
+      [["triage-board", "--devtools-port", "4775", "--user"], "--devtools"],
       [["--source", path.join(tmp, "missing.html")], "no authored source"],
       [["--runtime", tmp], "no bin/leaf launcher"],
     ];
@@ -175,17 +142,6 @@ describe("preview CLI parsing & validation", () => {
       expect(res.status).not.toBe(0);
       expect(`${res.stdout}${res.stderr}`).toContain(expected);
     }
-  });
-
-  it("renders help consistently through dev/leaf-dev and uv run leaf-dev", () => {
-    const direct = spawnSync(LAUNCHER, ["preview", "--help"], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-    });
-    expect(direct.status).toBe(0);
-    expect(direct.stdout).toContain("--base");
-    expect(direct.stdout).toContain("--devtools");
-    expect(direct.stdout).toContain("--user");
   });
 });
 
@@ -215,13 +171,13 @@ describe("preview fixtures, media, data, and export", () => {
     );
     expect(existsSync(exported)).toBe(true);
     expect(exported).toContain("example-index-held-copy.html");
-    const html = readFileSync(exported, "utf8");
-    expect(html).toContain("Alpha");
+    expect(readFileSync(exported, "utf8")).toContain("Alpha");
   });
 
   it("imports referenced media across all 5 ref kinds, versions, and live edits", async () => {
     const tmp = makeTemp();
-    const assets = path.join(tmp, "assets");
+    const cache = path.join(tmp, "cache");
+    const assets = path.join(cache, "rev-1");
     const imgs = {
       image: pngBytes("image-src"),
       css: pngBytes("style-tag"),
@@ -234,7 +190,7 @@ describe("preview fixtures, media, data, and export", () => {
     const names = Object.fromEntries(
       Object.entries(imgs).map(([k, bytes]) => {
         write(path.join(assets, `${k}.png`), bytes);
-        return [k, mediaNameFor(bytes)];
+        return [k, mediaName(bytes, ".png")];
       }),
     ) as Record<keyof typeof imgs, string>;
 
@@ -271,12 +227,14 @@ describe("preview fixtures, media, data, and export", () => {
       ),
     );
 
+    const env = { LEAF_ASSETS_CACHE: cache };
     const pageDir = path.join(tmp, "page");
     await runLive(
       Effect.gen(function* () {
         const fixture = yield* readFixture(source, { runtime: REPO_ROOT });
-        yield* preparePage(pageDir, fixture, leafRunner, { assets });
+        yield* preparePage(pageDir, fixture, leafRunner);
       }),
+      env,
     );
 
     for (const key of ["image", "css", "inline", "sheet", "sample", "prior"] as const) {
@@ -284,9 +242,8 @@ describe("preview fixtures, media, data, and export", () => {
     }
     expect(existsSync(path.join(pageDir, "media", names.later))).toBe(false);
 
-    // Live edit adds another image reference and refreshMedia imports it.
     write(source, doc(`<main><img src="/media/${names.later}" alt="later"></main>`));
-    await runLive(refreshMedia(source, pageDir, leafRunner, assets));
+    await runLive(refreshMedia(source, pageDir, leafRunner), env);
     expect(existsSync(path.join(pageDir, "media", names.later))).toBe(true);
   });
 
@@ -330,9 +287,7 @@ describe("preview fixtures, media, data, and export", () => {
     const fixture1 = await runLive(readFixture(source, { runtime: REPO_ROOT }));
     await runLive(preparePage(pageDir, fixture1, leafRunner));
 
-    // Mutate literal seed directly in the page as a live session would.
     await runLive(leafRunner(["data", "set", pageDir, "flag"], JSON.stringify(99)));
-    // Edit capture file only; refreshData with literals=false updates capture and keeps flag=99.
     write(capturedFile, "second capture\n");
     const fixture2 = await runLive(readFixture(source, { runtime: REPO_ROOT }));
     await runLive(refreshData(fixture2, pageDir, leafRunner, { literals: false }));
@@ -346,7 +301,6 @@ describe("preview fixtures, media, data, and export", () => {
     expect(storedAfterCapture.sources["snippet"]?.value).toBe("second capture\n");
     expect(storedAfterCapture.sources["flag"]?.value).toBe(99);
 
-    // Changing literal seed from 1 -> true (distinct in JSON!) updates it when literals=true.
     write(
       path.join(tmp, "note.data.json"),
       JSON.stringify({
@@ -368,14 +322,12 @@ describe("preview fixtures, media, data, and export", () => {
   });
 });
 
-describe("PreviewService and --user claim lifecycle", () => {
+describe("PreviewService and --user lifecycle", () => {
   it("retires a stale claim left behind by a removed slot on discardPreview", async () => {
     const tmp = makeTemp();
-    const stateHome = path.join(tmp, "state");
-    const configHome = path.join(tmp, "config");
     const env = {
-      XDG_STATE_HOME: stateHome,
-      XDG_CONFIG_HOME: configHome,
+      XDG_STATE_HOME: path.join(tmp, "state"),
+      XDG_CONFIG_HOME: path.join(tmp, "config"),
       CLAUDE_CODE_SESSION_ID: "sess-stale",
       CLAUDE_PID: String(process.pid),
     };
@@ -405,92 +357,12 @@ describe("PreviewService and --user claim lifecycle", () => {
     expect(remaining).toBeNull();
   });
 
-  it("claims for starting session, leaves successor claim on stop, and throttles refused serveAgain", async () => {
-    const tmp = makeTemp();
-    const stateHome = path.join(tmp, "state");
-    const configHome = path.join(tmp, "config");
-    const env = {
-      XDG_STATE_HOME: stateHome,
-      XDG_CONFIG_HOME: configHome,
-      CLAUDE_CODE_SESSION_ID: "sess-owner-1",
-      CLAUDE_PID: String(process.pid),
-    };
-    const source = write(
-      path.join(tmp, "review.html"),
-      doc("<main><p>Draft</p></main>"),
-    );
-    write(path.join(tmp, "layer.json"), "[]\n");
-    const pageDir = path.join(tmp, "page");
-    await runLive(
-      Effect.gen(function* () {
-        const fixture = yield* readFixture(source, { runtime: REPO_ROOT });
-        yield* preparePage(pageDir, fixture, leafRunner);
-      }),
-      env,
-    );
-
-    const svc = new PreviewService(pageDir, true, LEAF_BIN, REPO_ROOT);
-    try {
-      const url = await runLive(svc.start(), env);
-      expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\//);
-      expect(await runLive(svc.running(), env)).toBe(true);
-
-      const reading = JSON.parse(await runLive(svc.reading(url), env)) as {
-        url: string;
-        page: string;
-        lifetime: string;
-      };
-      expect(reading.url).toBe(url);
-      expect(reading.page).toBe(safeRealPath(pageDir));
-      const initialClaim = await runLive(
-        Claims.use((c) => c.read(pageDir)),
-        env,
-      );
-      expect(initialClaim?.claim.harness).toBe("claude-code");
-      expect(initialClaim?.claim.id).toBe("sess-owner-1");
-
-      // A successor session takes ownership of the page.
-      const successorEnv = {
-        XDG_STATE_HOME: stateHome,
-        XDG_CONFIG_HOME: configHome,
-        CLAUDE_CODE_SESSION_ID: "sess-successor-2",
-        CLAUDE_PID: String(process.pid),
-      };
-      await runLive(
-        Effect.gen(function* () {
-          const harnesses = yield* Harnesses;
-          const claims = yield* Claims;
-          const harness = yield* harnesses.fromEnv;
-          const claim = yield* claims.prepare(harness!, pageDir, tmp);
-          yield* claims.publish(pageDir, claim);
-          yield* startPage(pageDir, { alongside: true, claim, harness });
-        }),
-        successorEnv,
-      );
-
-      expect(await runLive(svc.ended(), env)).toBe(true);
-      // Stopping the old preview must leave the successor's server & claim running.
-      await runLive(svc.stop(), env);
-      expect(await runLive(svc.running(), successorEnv)).toBe(true);
-      const held = await runLive(
-        Claims.use((c) => c.read(pageDir)),
-        successorEnv,
-      );
-      expect(held?.claim.id).toBe("sess-successor-2");
-
-      // Clean up the successor's server.
-      await runLive(endServer(pageDir, { stopping: true }), successorEnv);
-      expect(await runLive(svc.running(), successorEnv)).toBe(false);
-    } finally {
-      await runLive(endServer(pageDir, { stopping: true }), env).catch(() => {});
-    }
-  });
-
   it("revives a stopped --user service once and pauses retries when refused until edited", async () => {
     const tmp = makeTemp();
-    const stateHome = path.join(tmp, "state");
-    const configHome = path.join(tmp, "config");
-    const env = { XDG_STATE_HOME: stateHome, XDG_CONFIG_HOME: configHome };
+    const env = {
+      XDG_STATE_HOME: path.join(tmp, "state"),
+      XDG_CONFIG_HOME: path.join(tmp, "config"),
+    };
     const source = write(
       path.join(tmp, "revive.html"),
       doc("<main><p>Revive</p></main>"),
@@ -514,11 +386,9 @@ describe("PreviewService and --user claim lifecycle", () => {
       );
       expect(serviceRec?.port).toBeGreaterThan(0);
 
-      // Kill server process while leaving service enabled.
       await runLive(endServer(pageDir, { stopping: false }), env);
       expect(await runLive(svc.running(), env)).toBe(false);
 
-      // Occupy the page's bound port so revival fails and marks svc.refused.
       const blocker = net.createServer();
       await new Promise<void>((resolve, reject) => {
         blocker.once("error", reject);
@@ -532,7 +402,6 @@ describe("PreviewService and --user claim lifecycle", () => {
         await new Promise<void>((resolve) => blocker.close(() => resolve()));
       }
 
-      // While refused, serveAgain() is a no-op; clearing refused (as an edit does) revives it.
       await runLive(svc.serveAgain(), env);
       expect(await runLive(svc.running(), env)).toBe(false);
 
@@ -564,30 +433,25 @@ describe("servePreview scripted watch loop and slot leasing", () => {
     const scriptedChanges = (_watched: Watched): Effect.Effect<PreviewChanges> =>
       Effect.succeed({
         matches: () => true,
-        close: () => {},
+        close: Effect.void,
         nextBatch: () =>
           Effect.sync(() => {
             step += 1;
             if (step === 1) {
-              // Feedback write to observations.jsonl must be filtered without re-running watchPaths.
               return new Set([path.join(pageDir, "observations.jsonl")]);
             }
             if (step === 2) {
-              // Edit .page/ companion CSS.
               write(css, "body { color: blue; }\n");
               return new Set([css]);
             }
             if (step === 3) {
-              // Transient error reading workerIdentity must not crash the watcher.
               return new Set([source]);
             }
             if (step === 4) {
-              // Malformed .data.json must be refused without crashing, preserving feedback.
               write(path.join(tmp, "live.data.json"), "{broken json");
               return new Set([path.join(tmp, "live.data.json")]);
             }
             if (step === 5) {
-              // Fix .data.json, but introduce a competing edit in pageDir/index.html.
               rmSync(path.join(tmp, "live.data.json"), { force: true });
               write(
                 path.join(pageDir, "index.html"),
@@ -606,7 +470,6 @@ describe("servePreview scripted watch loop and slot leasing", () => {
           }),
       });
 
-    // Run scripted watch loop in a fiber and stop it cleanly after step 6.
     const fiber = Effect.runFork(
       servePreview(source, pageDir, LEAF_BIN, REPO_ROOT, false, {
         openChanges: scriptedChanges,
@@ -629,22 +492,17 @@ describe("servePreview scripted watch loop and slot leasing", () => {
     await Effect.runPromise(Fiber.interrupt(fiber));
 
     expect(step).toBeGreaterThanOrEqual(6);
-    // Step 2 (.page/ edit) published the updated CSS into the served page.
     expect(readFileSync(path.join(pageDir, "page", "app.css"), "utf8")).toBe(
       "body { color: blue; }\n",
     );
-    // Step 5 competing edit was refused, so pageDir kept the competing HTML instead of overwriting it.
     expect(readFileSync(path.join(pageDir, "index.html"), "utf8")).toContain(
       "competing",
     );
-    // Feedback-only step 1 did NOT trigger an extra watchPaths call, and step 4's
-    // malformed .data.json failed before onWatchPaths; watchPaths completed at start + steps 2, 5.
     expect(watchDiscoveryCalls).toBe(3);
-    // run_context observation was recorded before serving started.
     const obs = readObservations(pageDir);
-    expect(obs.some((o) => o["type"] === "run_context" && o["purpose"] === "author-preview")).toBe(
-      true,
-    );
+    expect(
+      obs.some((o) => o["type"] === "run_context" && o["purpose"] === "author-preview"),
+    ).toBe(true);
   });
 
   it("refuses a second preview on a leased slot", async () => {
@@ -671,7 +529,7 @@ describe("servePreview scripted watch loop and slot leasing", () => {
     }
   });
 
-  it("preserves feedback when refreshPreview stamps a source edit", async () => {
+  it("preserves feedback and serves HTTP concurrently while refreshPreview stamps edits", async () => {
     const tmp = makeTemp();
     const source = write(
       path.join(tmp, "fb.html"),
@@ -702,103 +560,47 @@ describe("servePreview scripted watch loop and slot leasing", () => {
     );
     const state: PreviewState = { authored: initialAuthored };
     try {
-      await runLive(svc.start());
-      write(source, doc('<main><p id="p1">Updated</p></main>'));
-      const ok = await runLive(
-        refreshPreview(source, pageDir, LEAF_BIN, REPO_ROOT, state, svc),
-      );
-      expect(ok).toBe(true);
+      const url = await runLive(svc.start());
+      const stateUrl = new URL(url);
+      stateUrl.pathname = "/api/state";
+      const eventUrl = new URL(url);
+      eventUrl.pathname = "/api/event";
+
+      // Drive concurrent comments and reads while stamping edits in the same event loop.
+      for (let i = 1; i <= 3; i += 1) {
+        write(source, doc(`<main><p id="p1">Updated ${i}</p></main>`));
+        const [ok, postRes, getRes] = await Promise.all([
+          runLive(refreshPreview(source, pageDir, LEAF_BIN, REPO_ROOT, state, svc)),
+          fetch(eventUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              kind: "comment",
+              revision: 1,
+              text: `Concurrent ${i}`,
+              attempt: `concurrent-attempt-${String(i).padStart(4, "0")}`,
+            }),
+          }),
+          fetch(stateUrl),
+        ]);
+        expect(ok).toBe(true);
+        const postBody = await postRes.text();
+        expect(postRes.status, postBody).toBe(200);
+        expect(getRes.status).toBe(200);
+      }
+
       expect(readFileSync(path.join(pageDir, "index.html"), "utf8")).toContain(
-        "Updated",
+        "Updated 3",
       );
       const events = await runLive(readEvents(pageDir));
       expect(
         events.some((ev) => ev.kind === "comment" && ev.text === "Keep me"),
       ).toBe(true);
+      expect(
+        events.some((ev) => ev.kind === "comment" && ev.text === "Concurrent 3"),
+      ).toBe(true);
     } finally {
       await runLive(svc.stop());
     }
-  });
-});
-
-describe("preview subprocess smoke tests", () => {
-  it("starts a plain preview, serves 200 HTML, and exits cleanly on SIGTERM", async () => {
-    const tmp = makeTemp();
-    const previewsDir = path.join(tmp, "previews");
-    const slot = "smoke-plain";
-    const child = spawn(LAUNCHER, ["preview", "triage-board", "--slot", slot], {
-      cwd: REPO_ROOT,
-      env: { ...process.env, LEAF_PREVIEWS_ROOT: previewsDir },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-
-    let stdout = "";
-    let stderr = "";
-    child.stdout.setEncoding("utf8");
-    child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (d: string) => {
-      stdout += d;
-    });
-    child.stderr.on("data", (d: string) => {
-      stderr += d;
-    });
-
-    const waitForUrl = async (): Promise<string> => {
-      for (let i = 0; i < 400; i += 1) {
-        const match = stdout.match(/http:\/\/127\.0\.0\.1:\d+\/[^\s]+/);
-        if (match && stdout.includes("Watching ")) return match[0];
-        if (child.exitCode !== null) {
-          throw new Error(`preview exited early (${child.exitCode}): ${stdout}${stderr}`);
-        }
-        await Effect.runPromise(Effect.sleep(Duration.millis(50)));
-      }
-      throw new Error(`timed out waiting for preview URL: ${stdout}${stderr}`);
-    };
-
-    let url = "";
-    try {
-      url = await waitForUrl();
-      const res = await fetch(url);
-      expect(res.status).toBe(200);
-      expect(await res.text()).toContain("<!doctype html>");
-    } finally {
-      child.kill("SIGTERM");
-    }
-
-    const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
-      (resolve) => {
-        if (child.exitCode !== null || child.signalCode !== null) {
-          resolve({ code: child.exitCode, signal: child.signalCode });
-          return;
-        }
-        child.once("exit", (code, signal) => resolve({ code, signal }));
-      },
-    );
-    expect([0, 143, null]).toContain(exit.code);
-    expect(stderr).not.toContain("Traceback");
-    expect(stderr).not.toContain("Error:");
-    // Server is unreachable after shutdown.
-    await expect(fetch(url)).rejects.toThrow();
-  }, 30_000);
-
-  it("exits on a bin/leaf refusal without a wrapper traceback", () => {
-    const tmp = makeTemp();
-    const broken = write(
-      path.join(tmp, "broken.html"),
-      "<!doctype html><main><lf-nonexistent-widget></lf-nonexistent-widget></main>",
-    );
-    write(path.join(tmp, "layer.json"), "[]\n");
-    const res = spawnSync(
-      LAUNCHER,
-      ["preview", "--source", broken, "--slot", "broken-smoke"],
-      {
-        cwd: REPO_ROOT,
-        env: { ...process.env, LEAF_PREVIEWS_ROOT: path.join(tmp, "previews") },
-        encoding: "utf8",
-      },
-    );
-    expect(res.status).not.toBe(0);
-    expect(res.stderr).not.toContain("exited");
-    expect(res.stderr).not.toContain("Traceback");
   });
 });

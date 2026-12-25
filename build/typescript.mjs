@@ -203,7 +203,7 @@ export async function checkTypescriptOutputs(directory = root) {
  * When `allowOverwrite` is false (`--ensure`), refuses before writing anything if a
  * differing `.js` lacks the compiled banner or has a newer mtime than its `.ts` source
  * (so hand edits or merges in `.js` are never silently clobbered). */
-async function writeTypescriptOutputs(
+export async function writeTypescriptOutputs(
   directory = root,
   { allowOverwrite = false } = {},
 ) {

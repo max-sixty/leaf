@@ -42,8 +42,9 @@
    scroller but rewraps, which moves its words under the reader just the same. Each
    region's host is watched for size, and a region whose scroller is no longer the one
    last seen, or whose width is not, is announced to watchers as a `shift`, after the new
-   geometry exists. A viewport height change shifts every shown region, including
-   flowing bodies whose own size stays the same while their visible band shrinks. The
+   geometry exists. A window that changes only its height, as Safari does under a finger
+   when its bar folds, rewraps no words, so it shifts only a region holding focus whose
+   control a shorter window can cut off, and not while a scroll takes it somewhere. The
    page is watched the same way and shifts with no region: its width, and the top of its
    landing band, which the chrome moves when the window's width gives it another row.
    Continuity owners record the user's place continuously and restore it on a shift;
@@ -73,7 +74,7 @@
    domain. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 
-import { stageOf } from "../dom/arrivals.js";
+import { browserScrolls, stageOf } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { landingBand, nearObserver, shownRect } from "../dom/geometry.js";
 import { userScrollport } from "../lib/scroll-range.js";
@@ -360,8 +361,8 @@ const shown = (region                           ) =>
   region?.host.checkVisibility() && !region.host.closest(CLOSED_DIALOG)
     ? region
     : undefined;
-// A region the reading keys chose for the user (panel/navigation.js, `regionForStep`) is the
-// one they acted in, as a wheel there makes it, so a walk goes on from it. It stays the
+// A region the reading keys chose for the user (panel/reading-steps.js, `regionForStep`) is
+// the one they acted in, as a wheel there makes it, so a walk goes on from it. It stays the
 // keys' choice rather than the user's until the user next acts, which the keys read to
 // keep the page ahead of it.
 export const chooseReadingRegion = (region               ) => {
@@ -594,12 +595,13 @@ export function regionsSettled(at                                    = []) {
 // host, as a pane's overflow turning off at a breakpoint, is announced with the layout
 // that came with it. A region that changed scroller has every region its body draws read
 // with it, since those take their scroller from it, and one handoff is announced as one
-// shift. Every shown region is read again where the window's height changed, which
-// shifts them all. A hidden region keeps what was last seen of it and is compared again
+// shift. Every shown region is read again where the window's height changed, which can
+// hand one over too. A hidden region keeps what was last seen of it and is compared again
 // once it shows. Read on the observer's delivery, which follows layout; nothing here
 // writes a box it observes.
 function measureRegions(asked                                      ) {
   const viewportChanged = viewportHeight !== innerHeight;
+  const focus = innerHeight < viewportHeight ? deepFocus() : null;
   viewportHeight = innerHeight;
   const shifted                = [];
   const read = new Set                    ();
@@ -616,7 +618,8 @@ function measureRegions(asked                                      ) {
     const handed = region.scroller !== null && region.scroller !== scroller;
     if (
       region.scroller
-        ? viewportChanged || !asSeen(region, scroller, width)
+        ? !asSeen(region, scroller, width) ||
+          (focus && renderedUnder(focus, region.body) && !browserScrolls(scroller))
         : region.away && !away && scroller === region.body
     )
       shifted.push({

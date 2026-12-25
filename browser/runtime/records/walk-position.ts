@@ -1,50 +1,30 @@
-/* A walk reports a position in an ordered list. The owner chooses the stops and
-   moves between them. Page walks wrap. Panel row arrows stop at the ends outside
-   search. Native focus traversal and gestures that reorder items aren't walks.
+/* Which walk stands, and where the user is in it, as the floating panel's field shows it.
 
-   Motion. For threads, Questions and changes, current-target.ts owns the origin.
-   Step off the current stop, return to one parked by Escape, or enter from the
-   viewport. A repeat steps from the pending destination. Only the latest arrival
-   can finish the step, even when both presses target the same stop. Visiting a
-   waiting widget question explicitly joins Questions. Focus alone starts no walk.
+   A step begins a walk (`beginWalk`) with a reader of its position, which the panel
+   follows until another walk begins, its owner ends it, or the reader finds none. The
+   panel shows the position as of the frame (`walkPublication`), so focus passing through
+   nothing within one move ends no walk. The page's own walks (walks.ts) stand between
+   steps and after Escape, with no stop selected; the user chose that over a strip that
+   comes and goes. An open comparison's walk shows while no other applies (`restWalk`).
 
-   Lifetime. Commands use the live list. The panel publishes the reading in the
-   frame's pass after it moves, so a momentary loss of focus within a move made before
-   the frame is harmless (`walkPublication`). Keep
-   the strip while parked, with no stop selected. A replacement, explicit close
-   or missing reading at publication ends that walk. An open comparison supplies
-   its changes whenever no other walk applies. The user chose to keep thread
-   pips between steps so the strip stays put, without a Threads mode that
-   would prevent writing in the field and end with each reply.
+   A widget says its walk's position by applying `WalkStop` to the stop it landed on. That
+   lasts a step's notice (four seconds) at most, and ends sooner with another step, with
+   the part, or as focus leaves a stop that held it.
 
-   A widget applies WalkStop to its landing and updates the position as its list
-   changes. Its strip lasts at most one step notice (four seconds). Another step,
-   dropping the part or leaving a stop that held focus ends it sooner. For a
-   pointer-driven chart where focus stays put, the widget withdraws the part.
-   Focus alone would leave the last point showing after the pointer moved away.
-
-   Display. Skip a step's strip if both supplied ends are already visible before
-   landing. Otherwise the strip leads the resting field and hides while writing.
-   Its accessible name and the folded icon's brief readout give the position in
-   words. StopPips chooses between individual pips and a read-only track with a
-   count. A press belongs to the displayed destination in that walk. Releasing
-   over a different stop or losing the destination cancels the jump. */
+   A step within a list whose first and last stops both stand in view shows no strip,
+   since the user sees where they are in it. */
 import {
   Atom,
   AtomRegistry,
   Component,
   Effect,
   Equal,
-  Html,
   Layer,
   ListNavigation,
   Mount,
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
-import { selectableAttributes } from "../lib/controls.js";
-import { drawInline, InlineSchema, inlineText, joinInline } from "../lib/inline.js";
-import { tooltip } from "../lib/tooltip.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { capitalized, counted } from "../lib/words.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
@@ -65,30 +45,7 @@ import {
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
-
-/** One stop of a walk as its pip marks it, in Leaf's marks (tokens.css, "Leaf's own
- *  marks"): what it is (`mark`), one waiting on the user, an open thread whose turn is
- *  the agent's or no one's, a draft the user hasn't sent, a settled thread a draft
- *  keeps on the walk, or a stop with no standing, as a search's match has (`plain`);
- *  whether it holds news the user hasn't read; and whether the agent works on it now. */
-const StopMarkSchema = Schema.Struct({
-  mark: Schema.Literals(["user", "thread", "draft", "settled", "plain"]),
-  unread: Schema.Boolean,
-  working: Schema.Boolean,
-  label: Schema.optional(InlineSchema),
-});
-export type StopMark = typeof StopMarkSchema.Type;
-/** A walk's stops as a pip each, in the list's order, the one the user is at (`at`,
- *  from 0, or -1 when standing before stepping), the walk's words for a reader who can't
- *  see them (`label`), the walk's key (`walk`), and each clickable pip's destination. */
-export const WalkStopsSchema = Schema.Struct({
-  walk: Schema.String,
-  stops: Schema.Array(StopMarkSchema),
-  at: Schema.Number,
-  label: Schema.String,
-  destinations: Schema.optional(Schema.Array(Schema.String)),
-});
-export type WalkStops = typeof WalkStopsSchema.Type;
+import { CLICKABLE_PIPS_AT_MOST, type StopMark } from "./walk-pips.js";
 
 export type WalkPosition = {
   target: unknown;
@@ -161,152 +118,7 @@ export function listWalkPosition<T>(
   return { target, position: index + 1, total: items.length, noun, qualifier };
 }
 
-const PLAIN: StopMark = Object.freeze({ mark: "plain", unread: false, working: false });
-// The most stops the strip draws as a pip each: past it a stop's share of the strip's
-// 180px (floating-panel.css, `.lf-stops`) falls under 4px, too narrow to tell one from
-// the next.
-const PIPS_AT_MOST = 45;
-// The most stops drawn as clickable pip buttons in `slot="start"` before falling back
-// to the read-only track + count so narrow strips stay hit-testable.
-export const CLICKABLE_PIPS_AT_MOST = 15;
-
-// The track's fill: a band of colour per run of stops that share a mark, in the ink the
-// mark's pips take (floating-panel.css, `--lf-stop-ink-*`), each as wide as its stops'
-// share of the track, in the walk's order from the line's start (floating-panel.css
-// turns it for a right-to-left page).
-const trackFill = (stops: WalkStops["stops"]) => {
-  const bands: string[] = [];
-  let from = 0;
-  stops.forEach((stop, index) => {
-    if (stops[index + 1]?.mark === stop.mark) return;
-    const pct = (at: number) => `${((at / stops.length) * 100).toFixed(3)}%`;
-    bands.push(`var(--lf-stop-ink-${stop.mark}) ${pct(from)} ${pct(index + 1)}`);
-    from = index + 1;
-  });
-  return `linear-gradient(to right, ${bands.join(", ")})`;
-};
-
-const stopBar = <Msg>(h: Html.H<Msg>, stop: StopMark, current: boolean) =>
-  h.span
-    .class("lf-stop")
-    .attr("data-lf-stop", stop.mark)
-    .attr("data-lf-current", current ? "" : undefined)
-    .attr("data-lf-working", stop.working ? "" : undefined)
-    .children(
-      stop.unread
-        ? h.span
-            .class("lf-unread-dot")
-            .attr("data-lf-turn", stop.mark === "user" ? "user" : undefined)
-        : null,
-    );
-
-/** A walk's stops as pips (`WalkStops`), drawn in `slot="start"` ahead of the field's
- *  placeholder words, each marked for the theme to colour (floating-panel.css), the one
- *  the user is at among them, with news's one dot on a stop holding unread news. The pips
- *  stand in for the walk's position in words, so a reader who can't see them hears those
- *  words as the strip's name. When `destinations` and `onPress` are supplied and the walk
- *  has at most `CLICKABLE_PIPS_AT_MOST` stops, each pip sits inside a transparent button
- *  wrapper with Leaf's tooltip so clicking jumps straight to that stop without focusing
- *  the editor. A walk of more stops than the strip can draw a pip each for (`PIPS_AT_MOST`,
- *  or `CLICKABLE_PIPS_AT_MOST` when interactive) draws a track instead, coloured by its
- *  stops' marks, with the stop the user is at on it and the place in figures after it,
- *  "37 of 240", since a step moves that stop by less than a pixel. It keeps in view where
- *  the stops of each standing lie across the whole walk, which a window of the pips around
- *  the user's place would hide past its ends, and shows a long walk the way a short one
- *  shows, where words past some count would show a walk two ways. */
-export const StopPips = <Msg>(
-  h: Html.H<Msg>,
-  { walk, stops, at, label, destinations }: WalkStops,
-  onPress: (destination: string) => Msg,
-) => {
-  const strip = h.span
-    .key("pips")
-    .class("lf-stops")
-    .attr("slot", "start")
-    .attr("aria-label", label)
-    .attr("data-lf-walk", walk);
-  const limit = destinations ? CLICKABLE_PIPS_AT_MOST : PIPS_AT_MOST;
-  if (stops.length > limit) {
-    const here = at >= 0 ? stops[at] : null;
-    return strip
-      .attr("role", "img")
-      .attr("data-lf-track", "")
-      .children([
-        h.span
-          .class("lf-stops-track")
-          .attr("style", `--lf-track-fill: ${trackFill(stops)}`)
-          .children(
-            here
-              ? h.span
-                  .class("lf-stop")
-                  .attr("data-lf-stop", here.mark)
-                  .attr("data-lf-current", "")
-                  .attr(
-                    "style",
-                    `--lf-stop-at: ${((at + 0.5) / stops.length).toFixed(4)}`,
-                  )
-              : null,
-          ),
-        h.span
-          .class("lf-stops-place")
-          .children(
-            at >= 0 ? walkPositionLabel(null, at + 1, stops.length) : `${stops.length}`,
-          ),
-      ]);
-  }
-  if (destinations) {
-    return strip
-      .attr("data-lf-interactive", "")
-      .attr("role", "group")
-      .attr("style", `--lf-stops: ${stops.length}`)
-      .children(
-        destinations.map((destination, index) => {
-          const stop = stops[index]!;
-          const prefix = `${index + 1} of ${stops.length}`;
-          const title = stop.label ? joinInline([prefix, stop.label], " · ") : prefix;
-          return tooltip(
-            h,
-            h.button
-              .attrs(selectableAttributes("button", "lf-stop-press", "inline"))
-              .attr("type", "button")
-              .attr("data-lf-pip", "")
-              .attr("tabindex", "-1")
-              .attr("aria-label", inlineText(title))
-              .attr("aria-current", index === at ? "true" : undefined)
-              .on("mousedown", () => undefined, { preventDefault: "always" })
-              .on("click", onPress(destination))
-              .children(stopBar(h, stop, index === at)),
-            { key: destination, name: drawInline(h, title) },
-          );
-        }),
-      );
-  }
-  return strip
-    .attr("role", "img")
-    .attr("style", `--lf-stops: ${stops.length}`)
-    .children(stops.map((stop, index) => stopBar(h, stop, index === at)));
-};
-
-/** The walk's stops as pips, each marked by its standing where the walk's stops have
- *  one, else plain (header). */
-export const walkStops = (walk: {
-  readonly kind: string;
-  readonly marks: readonly StopMark[] | null;
-  readonly position: number;
-  readonly total: number;
-  readonly text: string;
-  readonly destinations?: readonly string[] | undefined;
-}): WalkStops =>
-  Object.freeze({
-    walk: walk.kind,
-    stops: walk.marks ?? Array.from({ length: walk.total }, () => PLAIN),
-    at: walk.position - 1,
-    label: walk.text,
-    ...(walk.destinations && { destinations: walk.destinations }),
-  });
-
-/** Read a walk live. Commands and publication read the walk started by a step.
- *  A mode can supply its own walk for the field to read at rest. */
+/** Read a walk live: the one a step began, unless `walk` names another. */
 export function walkPosition(get: AtomRead = readAtom, walk = get(walking.atom)) {
   if (!walk) return null;
   const position = walk.read(get);
@@ -339,7 +151,24 @@ export function walkPosition(get: AtomRead = readAtom, walk = get(walking.atom))
     mode: walk.mode,
   };
 }
-export type Walk = NonNullable<ReturnType<typeof walkPosition>>;
+export type WalkReading = NonNullable<ReturnType<typeof walkPosition>>;
+
+// The walk the field shows while no other applies.
+const resting = createStateAtom<Walking | null>(null);
+/** Has the field show a walk at rest, until the returned stop. */
+export function restWalk(
+  key: string,
+  read: WalkReader,
+  { press = null, jump = null }: Omit<WalkFacts, "list">,
+) {
+  const walk: Walking = { key, read, press, jump, mode: null };
+  resting.set(walk);
+  return () => {
+    if (resting.peek() === walk) resting.set(null);
+  };
+}
+/** Where the walk at rest stands. */
+export const restingWalk = (get: AtomRead) => walkPosition(get, get(resting.atom));
 
 /** Retire whichever walk currently stands, if any. */
 export function retireWalk() {
@@ -353,7 +182,7 @@ function endWalk(walk: Walking) {
 
 // The walk the panel shows, compared by value, so news on a stop, or the agent starting
 // or ending its work there, redraws the walk's pips while the user stays at one stop.
-const shown = createStateAtom<Walk | null>(null, {
+const shown = createStateAtom<WalkReading | null>(null, {
   equals: (a, b) => Equal.equals(a, b),
 });
 /** The walk the panel shows: where it stood as of the last frame (header). */

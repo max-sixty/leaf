@@ -1106,7 +1106,16 @@ export const TabViews = Html.component({
         .attr("data-lf-root-header", flow && !side && !model.wrapped ? "" : undefined)
         .attr("data-lf-wrapped", model.wrapped ? "" : undefined)
         .onMount(FollowStrip({ watchRows: !side }))
-        .children(tabsWith(keys));
+        .children(
+          side && model.drawerOpen
+            ? h.div
+                .key("shade")
+                .class("lf-tabstrip-shade")
+                .attr("aria-hidden", "true")
+                .on("click", TabsMessage.LeftDrawer())
+            : null,
+          tabsWith(keys),
+        );
 
       return side
         ? baseStrip.on("toggle", ({ open }) => TabsMessage.DrawerChanged({ open }))

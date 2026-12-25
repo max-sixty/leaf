@@ -25,13 +25,13 @@ import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import { NOTICE_MS } from "/runtime/transport/notifications.js";
+import { walkStops } from "/runtime/records/walk-pips.js";
 import {
   beginWalk,
   retireWalk,
   shownWalk,
   walkPosition,
   walkPublication,
-  walkStops,
   WalkStop,
   widgetPlace,
 } from "/runtime/records/walk-position.js";

@@ -17,15 +17,15 @@ handler's `preventDefault()` doesn't. The example of `lf-playground` sends:
 ```
 
 `values` holds the enabled, named fields of that form, an empty one as `""`, or as
-`null` for a number or a radio group with none picked. A checkbox with no `value` is
-`true` or `false`, in CSS and presets too, and a multiple choice or the boxes of one
-name, each with its own `value`, are a list. A field for a password, a card number, its
+`null` for a number, or a radio group or select with none picked. A checkbox with no
+`value` is `true` or `false`, in CSS and presets too, and a multiple choice or the boxes
+of one name, each with its own `value`, are a list. A field for a password, a card number, its
 security code or a one-time code (`autocomplete="cc-number"`, `cc-csc` or
 `one-time-code`) sends nothing. `changed` lists the fields that differ from what your
 markup and scripts started them on. It doesn't say what the reader decided: go ahead
-with the others and name them in your reply. The reader may never have looked at one of
-those, so give starting values only to the settings of one thing, such as a gap and a
-type size. Where you need a decision on each row, write radio buttons with none picked.
+with the others, which the reader may never have looked at, and name them in your reply.
+Give starting values only to the settings of one thing, such as a gap and a type size.
+Where you need a decision on each row, write radio buttons with none picked.
 
 The button stays pressed until something changes, and pressed again it takes the answer
 back. Where one press decides, make each answer a button with the same `name` and its own
@@ -38,8 +38,8 @@ form Scene, and one that is sent Choices. It shows a `<small>` in an option's la
 the reader points at the option, or under the option's name on a touch screen.
 
 The button's words say what a press does. `<output for="radius">` shows the field with
-that `name` or `id` anywhere in the playground, so a summary of the answer is your own
-HTML. Put it below the button, which stays next to the choice.
+that `name` or `id` anywhere in the playground, so write a summary of the answer
+yourself, below the button.
 
 ## Previews
 
@@ -54,7 +54,9 @@ Show each alternative with the same real content at the same scale, and keep the
 controls and previews in place as values change. Show a change to an existing design
 beside that design. Call the design as it stands “Existing”, or by its branch, such as
 `main`, everywhere the page names it, a preset included. Call the one that follows the
-choices “Proposed”. Give each whole design to pick its own radio button.
+choices “Proposed”. Offer whole designs as `required` radio buttons with none picked,
+and draw them all at once until one is. Picking one shows it at full size to tune, and a
+“Show all” button with `form=""` clears the pick.
 
 Where the page has no layout, `controls="rail"` stands the form beside the preview and
 `controls="top"` above it. A rail needs a Layout on `main` or a size container of your

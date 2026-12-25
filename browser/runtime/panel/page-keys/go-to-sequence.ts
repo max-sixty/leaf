@@ -42,7 +42,7 @@
    `b` goes back to the last thread (records/thread/destination.js). Every key a row of
    the sequence's own binds is kept out of the generated alphabet (`ownKeys`). `g g` and
    `g G` take what `u` and `d` move, a workspace's pane as well as the page, to its
-   edges (panel/navigation.js, `stepReading`); from a focused thread, `g k` and `g j` place
+   edges (panel/reading-steps.js, `stepReading`); from a focused thread, `g k` and `g j` place
    its card at an edge of the list; `g p` returns focus to the page while leaving open
    surfaces in place. Uppercase mnemonics remain named global destinations: `g C` Comment
    field, `g T` Threads, `g Q` Questions, `g A` Tasks, `g P` the searchable Page Map and
@@ -174,7 +174,7 @@ import { hearScrollsAround } from "../../dom/arrivals.js";
 import { counted, labelWords } from "../../lib/words.js";
 import { closestAcross, drawn } from "../../lib/shadow-tree.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
-import { placeThreadEdge, readingStepAt, stepReading } from "../navigation.js";
+import { placeThreadEdge, readingStepAt, stepReading } from "../reading-steps.js";
 
 // The key that arms the sequence, which every chip prints first.
 const GO_TO_KEY = "g";

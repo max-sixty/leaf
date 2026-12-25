@@ -39,8 +39,14 @@ needn't be told, and one on another address opens only where the network reaches
 `leaf server start <page> --host <name>`, with this computer's name on a network, opens
 every Leaf page this computer serves to that network, where anyone who gets the link can
 read them all and act on them as the user, so ask first.
-`leaf page export <page> --draft -o <file>` makes a copy in one file, which keeps nothing
-done in it and doesn't follow the page.
+`leaf page export <page> --draft -o <file>` makes a copy in one file, which doesn't follow
+the page, sends you nothing and locks its controls. For a copy the user will tick off or
+fill in as they go, add `--runtime` rather than writing a separate file: plain HTML
+controls then work while it stays open, and Leaf's own choices stay locked. An iPhone
+previews a file without running its scripts, and neither `<noscript>` nor
+`@media (scripting: none)` applies there. Images and widgets drop out, and a link to
+another part of the page asks to leave the preview. So use plain tick boxes, and keep what
+needs a script, such as a count, `hidden` until the script shows it.
 
 Then end your turn. Your harness watches every page this session holds and delivers
 input mid-turn or by waking an idle session, so don't run `leaf wait`. Once the user is

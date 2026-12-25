@@ -848,7 +848,7 @@
     .lf-fp-standing {
     color: var(--lf-quiet);
   }
-  /* A walk's stops as pips at the start of the panel's fields (records/walk-position.ts,
+  /* A walk's stops as pips at the start of the panel's fields (records/walk-pips.ts,
      `StopPips`), in
      Leaf's marks (tokens.css, "Leaf's own marks"): green where the stop waits on the
      user, blue for an open thread whose turn isn't theirs, hollow for a draft in the
@@ -961,7 +961,7 @@
     )::before {
     box-shadow: inset 0 0 0 2px var(--lf-stop-ink);
   }
-  /* A walk of more stops than the strip draws a pip each for (walk-position.ts,
+  /* A walk of more stops than the strip draws a pip each for (walk-pips.ts,
      `StopPips`) draws one track, faded as the pips the user isn't at are and coloured
      by its stops' marks, with the stop the user is at on it at full strength and the
      place in figures after it. Track and figures together take about the room the

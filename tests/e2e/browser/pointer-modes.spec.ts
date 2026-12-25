@@ -405,6 +405,47 @@ test.describe("a box that stands late", () => {
   }
 });
 
+for (const clicks of [2, 3]) {
+  test(`${clicks} clicks in Design mode put the user in a box that opens under them`, async ({
+    page,
+    serve,
+  }) => {
+    await page.setViewportSize({ width: 420, height: 300 });
+    const served = await serve(
+      leafPage("Long", `<p id="long">${"Words to press. ".repeat(400)}</p>`),
+    );
+    await openPage(page, served.url);
+    await page.locator("#long").evaluate((long) => long.scrollIntoView());
+    await rendered(page);
+    await page.keyboard.press("l");
+    await expect(page.locator(".lf-fp-mode")).toHaveText("Design");
+    const hides = await page.addStyleTag({
+      content: ".lf-anchored-comment-box { display: none !important }",
+    });
+    await page.mouse.click(126, 45);
+    const field = page.locator(".lf-response-control");
+    await expect(field).toHaveCount(1);
+    // The page is busy as the box is drawn, so the next presses reach it before the user.
+    const busy = page.waitForEvent("console");
+    const free = hides.evaluate((style) => {
+      (style as HTMLElement).remove();
+      document.querySelector(".lf-anchored-comment-box")!.getBoundingClientRect();
+      console.log("busy");
+      const began = performance.now();
+      while (performance.now() - began < 400);
+    });
+    await busy;
+    for (let clickCount = 2; clickCount <= clicks; clickCount++) {
+      await page.mouse.down({ clickCount });
+      await page.mouse.up({ clickCount });
+    }
+    await free;
+    await expect(field).toBeFocused();
+    await page.keyboard.type("Kept");
+    await expect(field).toHaveJSProperty("value", "Kept");
+  });
+}
+
 test("a stroke's box ends the offer of the words still selected", async ({
   page,
   serve,

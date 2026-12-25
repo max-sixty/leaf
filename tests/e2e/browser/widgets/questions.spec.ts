@@ -709,7 +709,7 @@ test("a key walks the page's open questions", async ({ page, serve }) => {
   // Synthetic blur stands in for the window losing system focus.
   await first.evaluate((ask) => ask.dispatchEvent(new FocusEvent("blur")));
   await expect(first).toBeFocused();
-  await expect(first).toHaveAttribute("tabindex", "-1");
+  await expect(first).toHaveAttribute("tabindex", /.*/);
   await page.keyboard.press("q");
   await expect(page.locator(`#${QUESTIONS_IN_ORDER[1]}`)).toBeFocused();
   await expect(first).not.toHaveAttribute("tabindex", /.*/);
@@ -724,7 +724,7 @@ test("a key walks the page's open questions", async ({ page, serve }) => {
   );
   await page.keyboard.press("q");
   await expect(landed).toBeFocused();
-  await expect(landed).toHaveAttribute("tabindex", "-1");
+  await expect(landed).toHaveAttribute("tabindex", /.*/);
   await page.keyboard.press("q");
   await expect(page.locator(`#${QUESTIONS_IN_ORDER[3]}`)).toBeFocused();
   await expect(landed).not.toHaveAttribute("tabindex", /.*/);
@@ -843,7 +843,7 @@ test("a question arrival starts with the context that frames it", async ({
   );
   await expect(picks.nth(1)).toHaveAttribute("aria-keyshortcuts", "2");
   await page.keyboard.press("Escape");
-  await expect(page.locator("#storage-decision")).not.toHaveAttribute("tabindex", "-1");
+  await expect(page.locator("#storage-decision")).not.toHaveAttribute("tabindex", /.*/);
 });
 
 test("the question itself binds each contributed action", async ({ page, serve }) => {

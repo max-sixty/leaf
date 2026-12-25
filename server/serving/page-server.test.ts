@@ -1234,23 +1234,18 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
   it("times an answer by when its data was read, so an older one never looks newer", async () => {
     const read = Deferred.makeUnsafe<void>();
     const goOn = Deferred.makeUnsafe<void>();
-    let next: "notes" | "bindings" | null = null;
-    // Holds the first answer once it has read the notes, at its next reading.
+    let bindingsReads = 0;
+    let holdAt = 0;
     const slow = Layer.effect(
       FileSystem.FileSystem,
       Effect.map(FileSystem.FileSystem, (fs) =>
         FileSystem.make({
           ...fs,
-          realPath: (target) =>
-            Effect.suspend(() => {
-              if (next === "notes" && target.endsWith("notes.md")) next = "bindings";
-              return fs.realPath(target);
-            }),
           readFile: (target) =>
             Effect.suspend(() => {
-              if (next !== "bindings" || !target.includes("bindings"))
-                return fs.readFile(target);
-              next = null;
+              if (!/\/files@\d+\.json$/.test(target)) return fs.readFile(target);
+              bindingsReads += 1;
+              if (bindingsReads !== holdAt) return fs.readFile(target);
               return Deferred.succeed(read, undefined).pipe(
                 Effect.andThen(Deferred.await(goOn)),
                 Effect.andThen(fs.readFile(target)),
@@ -1287,7 +1282,12 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             };
           });
 
-          next = "notes";
+          // An answer's last look at its bindings comes after its data.
+          yield* state;
+          bindingsReads = 0;
+          yield* state;
+          holdAt = bindingsReads;
+          bindingsReads = 0;
           const first = yield* Effect.forkChild(state);
           yield* Deferred.await(read);
           yield* fs.writeFileString(notes, "After, and longer\n");

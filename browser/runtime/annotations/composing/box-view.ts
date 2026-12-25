@@ -448,7 +448,6 @@ const optionKeys = (h: H, reactions: OpenBox["reactions"]) => {
       repeat: true,
       does: "runs",
     },
-    { command: "response.activate", keys: PRESS, title: "choose", does: "browser" },
     {
       command: "response.close",
       listed: "never",

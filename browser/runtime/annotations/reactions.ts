@@ -78,7 +78,6 @@ import { pageModeStands } from "../dom/page-modes.js";
 import { onPressAway } from "../dom/press.js";
 import { registerContribution } from "../features/contributions.js";
 import { contents, listenEvents, registered } from "../lib/effect-helpers.js";
-import { PRESS } from "../lib/keys.js";
 import { kindWord } from "../readings/addressable-names.js";
 import {
   anchoringIsReady,
@@ -230,13 +229,6 @@ const listKeys = Atom.make((get): KeyScope | null => {
       title: "move",
       repeat: true,
       does: live(true),
-    },
-    {
-      command: "response.activate",
-      listed: "keys",
-      keys: PRESS,
-      title: "choose",
-      does: "browser",
     },
     // A key no row binds puts the list away too, and a printed one runs nothing else,
     // as in Go-to and a reply's reactions.

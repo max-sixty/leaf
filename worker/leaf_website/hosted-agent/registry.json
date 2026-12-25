@@ -203,7 +203,7 @@
               }
             }
           },
-          "text": "Treat the page as that says, then end this event's task, as your instructions say under “Saved choices”."
+          "text": "Do to the page only what `handling` says for a decided suggestion, then end this event's task, as your instructions say under “Saved choices”."
         },
         {
           "when": {

@@ -1087,7 +1087,10 @@ export const artifactVocabularyInputs = (
   artifact: RevisionArtifact,
   pageDir: string,
 ): Effect.Effect<
-  { readonly declarations: string | undefined; readonly widgets: string },
+  {
+    readonly declarations: string | undefined;
+    readonly widgets: ReadonlyArray<string>;
+  },
   RefusedError
 > =>
   Effect.gen(function* () {
@@ -1102,12 +1105,10 @@ export const artifactVocabularyInputs = (
     }
     return {
       declarations: declarations.success,
-      widgets: JSON.stringify(
-        [...artifact.resources.keys()]
-          .filter((p) => PAGE_WIDGET_LOGICAL_RE.test(p))
-          .map((p) => p.slice(1))
-          .sort(),
-      ),
+      widgets: [...artifact.resources.keys()]
+        .filter((p) => PAGE_WIDGET_LOGICAL_RE.test(p))
+        .map((p) => p.slice(1))
+        .sort(),
     };
   });
 
@@ -1201,7 +1202,7 @@ export class RevisionCache extends Context.Service<
           pkgStamp: yield* packageStamp(artifact.packages, pageDir),
           packages: JSON.stringify(artifact.packages),
           declarations,
-          widgets,
+          widgets: JSON.stringify(widgets),
         });
         return yield* Cache.get(vocabularies, key).pipe(
           Effect.tapError(() => Cache.invalidate(vocabularies, key)),

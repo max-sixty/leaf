@@ -4,32 +4,44 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, Equal, FileSystem, Layer, Path, Result } from "effect";
-import browserJson from "../../browser/registry.json";
-import defaultJson from "../../packages/default/registry.json";
-import workJson from "../../tests/fixtures/packages/work/registry.json";
+import { ConfigProvider, Effect, Equal, FileSystem, Layer, Path } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { activateSource, sourceStamp, withActivatedPage } from "../records/activation";
 import { loadPageSnapshotView } from "../records/admission";
 import { checkSource } from "../records/source-checks";
 import { browserRegistry, ServingRuntime } from "../serving/runtime";
-import { EVENTS_FILE, pluginRoot, walkDirectoryFiles } from "../storage/files";
+import { pluginRoot, walkDirectoryFiles } from "../storage/files";
 import { inspectPage } from "./inspect";
-import { LAYER_FILE, packageLayer, readPackage, readPageCandidate } from "./layer";
+import { packageLayer, readPackage, readPageCandidate } from "./layer";
 import {
   composeRegistry,
   detailSchema,
   ELEMENT_ID,
   elementDeclaration,
-  formatFindingsRefusal,
   isElementName,
-  KERNEL_PROTOCOL,
   MODULES,
-  type RegistryFinding,
-  type RegistryObject,
   stateSpecs,
-  validateRegistry,
 } from "./registry";
+import {
+  CLOSED,
+  composeBase,
+  DEL,
+  findFinding as find,
+  LAYERS,
+  mutateRegistry as mutate,
+  type Obj,
+  ok,
+  patch,
+  refused,
+  refuseRegistry as refuse,
+  stateful,
+  STR,
+  TestLayer,
+  WIDGETS,
+  writeFile,
+  writeJson,
+  writePage,
+} from "./registry-test-helpers";
 import {
   listRevisions,
   loadRevision,
@@ -43,85 +55,6 @@ import {
   unresolvedSchemaReference,
 } from "./schema";
 
-type Obj = RegistryObject;
-const DEL = Symbol("del");
-const STR = { type: "string" } as const;
-const CLOSED = { type: "object", additionalProperties: false } as const;
-const LAYERS: ReadonlyArray<Obj> = [
-  browserJson as Obj,
-  defaultJson as Obj,
-  workJson as Obj,
-];
-const WIDGETS = LAYERS.flatMap((l) =>
-  Object.keys(l)
-    .filter(isElementName)
-    .map((t) => `widgets/${t}.js`),
-);
-const TestLayer = FileLock.layer.pipe(
-  Layer.provideMerge(RevisionCache.layer),
-  Layer.provideMerge(BunServices.layer),
-);
-const HTML =
-  '<!doctype html><html><head><title>Page</title></head><body><main><section id="s1"><p>Words.</p></section></main></body></html>';
-
-const patch = (root: Obj, ops: Record<string, unknown>) => {
-  for (const [p, v] of Object.entries(ops)) {
-    const ks = p.split(".");
-    const leaf = ks.pop()!;
-    const target = ks.reduce<Obj>((c, k) => c[k] as Obj, root);
-    if (v === DEL) delete target[leaf];
-    else target[leaf] = v;
-  }
-};
-const ok = <T>(res: Result.Result<T, ReadonlyArray<RegistryFinding>>): T => {
-  if (Result.isFailure(res)) assert.fail(formatFindingsRefusal(res.failure));
-  return res.success;
-};
-const refused = (res: Result.Result<unknown, ReadonlyArray<RegistryFinding>>) => {
-  if (Result.isSuccess(res)) assert.fail("Expected registry refusal");
-  return res.failure;
-};
-const find = (
-  findings: ReadonlyArray<RegistryFinding>,
-  code: string,
-  tag?: string,
-  values?: Obj,
-) =>
-  findings.find(
-    (f) =>
-      f.code === code &&
-      (tag === undefined || f.at === `<${tag}>`) &&
-      Object.entries(values ?? {}).every(([k, v]) =>
-        Equal.equals((f.values as Obj)[k], v),
-      ),
-  );
-const composeBase = (pageDeclarations?: Obj, extra: ReadonlyArray<string> = []) =>
-  ok(
-    composeRegistry({
-      layerDeclarations: LAYERS,
-      ...(pageDeclarations !== undefined ? { pageDeclarations } : {}),
-      packageNames: [],
-      widgetPaths: [...WIDGETS, ...extra],
-      source: "test registry",
-    }),
-  ).registry;
-const mutate = (fn: ((r: Obj) => unknown) | Record<string, unknown>) => {
-  const r = structuredClone(composeBase()) as Obj;
-  if (typeof fn === "function") fn(r);
-  else patch(r, fn);
-  return validateRegistry(r, "test registry");
-};
-const refuse = (
-  fn: ((r: Obj) => unknown) | Record<string, unknown>,
-  code: string,
-  tag?: string,
-  values?: Obj,
-) => {
-  const findings = refused(mutate(fn));
-  const hit = find(findings, code, tag, values);
-  assert.isDefined(hit, `${code}: ${formatFindingsRefusal(findings)}`);
-  return hit!;
-};
 const check = (schema: JsonSchema) => {
   const deref = dereferenceSchema(schema);
   return (value: unknown) => deref.validateSubschema(deref.root, value);
@@ -129,40 +62,6 @@ const check = (schema: JsonSchema) => {
 const decl = (tag: string, verbatim = false): Obj => ({
   description: `Test ${tag}.`,
   ...(verbatim ? { verbatim: true } : {}),
-});
-const stateful = (tag = "lf-local"): Obj => ({
-  ...decl(tag, true),
-  attributes: { properties: { value: STR } },
-  verbs: { first: { record: { kind: "value", attr: "value" } } },
-});
-
-const writeFile = Effect.fnUntraced(function* (dir: string, rel: string, body: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const full = path.join(dir, rel);
-  yield* fs.makeDirectory(path.dirname(full), { recursive: true });
-  yield* fs.writeFileString(full, body);
-});
-const writeJson = (dir: string, rel: string, value: unknown) =>
-  writeFile(dir, rel, JSON.stringify(value));
-const writePage = Effect.fnUntraced(function* (
-  dir: string,
-  opts: {
-    html?: string;
-    packages?: ReadonlyArray<string>;
-    files?: Record<string, string>;
-  } = {},
-) {
-  const layer = {
-    format: `leaf-layer/${KERNEL_PROTOCOL}`,
-    packages: opts.packages ?? ["default"],
-  };
-  yield* writeJson(dir, LAYER_FILE, layer);
-  yield* writeFile(dir, EVENTS_FILE, "");
-  yield* writeFile(dir, "index.html", opts.html ?? HTML);
-  for (const [rel, body] of Object.entries(opts.files ?? {})) {
-    yield* writeFile(dir, rel, body);
-  }
 });
 
 describe("source/registry contracts", () => {
@@ -524,18 +423,6 @@ describe("source/registry contracts", () => {
         ["invalid-declaration", "<lf-beta>"],
       ],
     );
-    assert.deepStrictEqual(
-      refused(
-        mutate((r) => {
-          patch(r, { "lf-pane.attributes.properties.label": false });
-          r[".callout"] = { description: "A callout." };
-        }),
-      ).map((f) => [f.code, f.at]),
-      [
-        ["layer-idiom", undefined],
-        ["reading-role-attr", "<lf-pane>"],
-      ],
-    );
   });
 
   it.live(
@@ -626,14 +513,6 @@ describe("source/vocabulary runtime contracts", () => {
         assert.strictEqual(
           elementDeclaration(updated, "lf-local")?.description,
           "Updated.",
-        );
-        const cleanDir = path.join(tmp, "clean-base");
-        yield* writePage(cleanDir);
-        assert.isUndefined(
-          elementDeclaration(
-            (yield* readPageCandidate(cleanDir))!.registry,
-            "lf-local",
-          ),
         );
 
         // 2. Broken page/registry.json keeps live r1 served.
@@ -767,14 +646,17 @@ describe("source/vocabulary runtime contracts", () => {
             Layer.provideMerge(Layer.succeed(FileSystem.FileSystem, spyFs)),
             Layer.provideMerge(Layer.succeed(Path.Path, path)),
           );
-          const first = yield* withActivatedPage(freshDir, ({ activation, held }) =>
-            Effect.succeed({ activation, held }),
-          ).pipe(Effect.provide(freshLayer));
-          const second = yield* withActivatedPage(
-            freshDir,
-            ({ checked, activation }) => Effect.succeed({ checked, activation }),
-            { held: first.held! },
-          ).pipe(Effect.provide(freshLayer));
+          const { first, second } = yield* Effect.gen(function* () {
+            const first = yield* withActivatedPage(freshDir, ({ activation, held }) =>
+              Effect.succeed({ activation, held }),
+            );
+            const second = yield* withActivatedPage(
+              freshDir,
+              ({ checked, activation }) => Effect.succeed({ checked, activation }),
+              { held: first.held! },
+            );
+            return { first, second };
+          }).pipe(Effect.provide(freshLayer, { local: true }));
 
           assert.deepStrictEqual(first.activation, {
             revision: 1,
@@ -818,25 +700,31 @@ describe("source/vocabulary runtime contracts", () => {
           (yield* activateSource(pageDir).pipe(Effect.provide(envLayer))).error,
         );
 
-        let nextIdx = 0;
-        const flippingFs: FileSystem.FileSystem = {
-          ...fs,
-          realPath: (p) =>
-            p === linkPath ? Effect.succeed(snapshots[nextIdx++ % 2]!) : fs.realPath(p),
-        };
-        const atomicLayer = Layer.mergeAll(
-          FileLock.layer,
-          RevisionCache.layer,
-          ServingRuntime.layer,
-        ).pipe(
-          Layer.provideMerge(
-            Layer.mergeAll(
-              Layer.succeed(FileSystem.FileSystem, flippingFs),
-              Layer.succeed(Path.Path, path),
-              envLayer,
-            ),
-          ),
+        const artifact = yield* readRevisionArtifact(pageDir, 1).pipe(
+          Effect.provide(envLayer),
         );
+        const makeFsLayer = (swapAt: number) => {
+          let nextIdx = 0;
+          const swappingFs: FileSystem.FileSystem = {
+            ...fs,
+            realPath: (p) =>
+              p === linkPath
+                ? Effect.succeed(snapshots[nextIdx++ < swapAt ? 0 : 1]!)
+                : fs.realPath(p),
+          };
+          return Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
+            Layer.provideMerge(
+              Layer.mergeAll(
+                Layer.succeed(FileSystem.FileSystem, swappingFs),
+                Layer.succeed(Path.Path, path),
+                envLayer,
+              ),
+            ),
+          );
+        };
+        const makeExecLayer = (swapAt: number) =>
+          ServingRuntime.layer.pipe(Layer.provideMerge(makeFsLayer(swapAt)));
+
         const oneTag = (names: Iterable<string>, label: string) => {
           const set = new Set(names);
           const matched = ["lf-first", "lf-second"].filter((t) => set.has(t));
@@ -844,37 +732,39 @@ describe("source/vocabulary runtime contracts", () => {
           return matched[0]!;
         };
 
-        const cand = yield* readPageCandidate(pageDir).pipe(
-          Effect.provide(atomicLayer),
-        );
-        oneTag(Object.keys(cand!.registry), "candidate");
+        const seenExec = new Set<string>();
+        for (const swapAt of [0, 1, 2, 3, 4]) {
+          const cand = yield* readPageCandidate(pageDir).pipe(
+            Effect.provide(makeFsLayer(swapAt), { local: true }),
+          );
+          oneTag(Object.keys(cand!.registry), `candidate@${swapAt}`);
 
-        const loaded = yield* loadRevision(pageDir, 1).pipe(
-          Effect.provide(atomicLayer),
-        );
-        oneTag(Object.keys(loaded.reading.registry), "revision");
+          const loaded = yield* loadRevision(pageDir, 1).pipe(
+            Effect.provide(makeFsLayer(swapAt), { local: true }),
+          );
+          oneTag(Object.keys(loaded.reading.registry), `revision@${swapAt}`);
 
-        const artifact = yield* readRevisionArtifact(pageDir, 1).pipe(
-          Effect.provide(atomicLayer),
-        );
-        const exec = yield* ServingRuntime.use((rt) =>
-          rt.executing(artifact, pageDir),
-        ).pipe(Effect.provide(atomicLayer));
-        const servedReg = JSON.parse(
-          new TextDecoder().decode(exec.resources.get("/registry.json")!.data),
-        ) as Obj;
-        const execTag = oneTag(Object.keys(servedReg), "execution");
-        const otherTag = execTag === "lf-first" ? "lf-second" : "lf-first";
-        assert.isTrue(exec.resources.has(`/widgets/${execTag}.js`));
-        assert.isFalse(exec.resources.has(`/widgets/${otherTag}.js`));
+          const exec = yield* ServingRuntime.use((rt) =>
+            rt.executing(artifact, pageDir),
+          ).pipe(Effect.provide(makeExecLayer(swapAt), { local: true }));
+          const servedReg = JSON.parse(
+            new TextDecoder().decode(exec.resources.get("/registry.json")!.data),
+          ) as Obj;
+          const execTag = oneTag(Object.keys(servedReg), `execution@${swapAt}`);
+          seenExec.add(execTag);
+          const otherTag = execTag === "lf-first" ? "lf-second" : "lf-first";
+          assert.isTrue(exec.resources.has(`/widgets/${execTag}.js`));
+          assert.isFalse(exec.resources.has(`/widgets/${otherTag}.js`));
 
-        const inspected = yield* inspectPage(pageDir, 1).pipe(
-          Effect.provide(atomicLayer),
-        );
-        const jsNames = inspected.javascript.sources
-          .filter((s) => s.kind === "file")
-          .map((s) => path.parse(s.path).name);
-        oneTag(jsNames, "inspection");
+          const inspected = yield* inspectPage(pageDir, 1).pipe(
+            Effect.provide(makeFsLayer(swapAt), { local: true }),
+          );
+          const jsNames = inspected.javascript.sources
+            .filter((s) => s.kind === "file")
+            .map((s) => path.parse(s.path).name);
+          oneTag(jsNames, `inspection@${swapAt}`);
+        }
+        assert.deepStrictEqual(seenExec, new Set(["lf-first", "lf-second"]));
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 });

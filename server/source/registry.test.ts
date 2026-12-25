@@ -988,21 +988,23 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       );
 
       // Boolean label schema on pane refused beside a layer idiom fault
-      const paneAndIdiom = makeBaseLayer();
-      (
-        ((paneAndIdiom["lf-pane"] as RegistryObject)["attributes"] as RegistryObject)[
-          "properties"
-        ] as RegistryObject
-      )["label"] = true;
-      paneAndIdiom[".callout"] = { description: "A callout." };
-      const bothFindings = expectFindings(validateRegistry(paneAndIdiom, "r.json"));
-      assert.deepStrictEqual(
-        bothFindings.map((f) => [f.code, f.at]),
-        [
-          ["layer-idiom", undefined],
-          ["reading-role-attr", "<lf-pane>"],
-        ],
-      );
+      for (const labelSchema of [true, false]) {
+        const paneAndIdiom = makeBaseLayer();
+        (
+          ((paneAndIdiom["lf-pane"] as RegistryObject)["attributes"] as RegistryObject)[
+            "properties"
+          ] as RegistryObject
+        )["label"] = labelSchema;
+        paneAndIdiom[".callout"] = { description: "A callout." };
+        const bothFindings = expectFindings(validateRegistry(paneAndIdiom, "r.json"));
+        assert.deepStrictEqual(
+          bothFindings.map((f) => [f.code, f.at]),
+          [
+            ["layer-idiom", undefined],
+            ["reading-role-attr", "<lf-pane>"],
+          ],
+        );
+      }
 
       // Structured finding omits empty `at` / `values` in CLI JSON while carrying full `text`
       const bareFinding = registryFinding("awaits-value", {}, "lf-x");

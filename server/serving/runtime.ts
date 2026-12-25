@@ -404,11 +404,6 @@ class LayerKey extends Data.Class<{
   readonly packages: string;
 }> {}
 
-class LayerVocabKey extends Data.Class<{
-  readonly declarations: string | undefined;
-  readonly widgets: string;
-}> {}
-
 class ExecCacheKey extends Data.Class<{
   readonly canonicalDir: string;
   readonly digest: string;
@@ -593,36 +588,14 @@ export class ServingRuntime extends Context.Service<
                 key.pageDir,
               );
               const files = yield* composeLayerFiles(packages);
-              const vocabularies = yield* Cache.make({
-                capacity: 16,
-                lookup: (vKey: LayerVocabKey) =>
-                  composePageFromSnapshots({
-                    packages,
-                    packageNames,
-                    rawPageRegistry: vKey.declarations,
-                    pageRegistryPath: "page/registry.json",
-                    pageWidgets: JSON.parse(vKey.widgets) as ReadonlyArray<string>,
-                    layerPath: LAYER_FILE,
-                  }),
-              });
               return {
+                packages,
                 files,
                 digest: filesIdentity(
                   new Map([...files].map(([logical, { data }]) => [logical, data])),
                 ),
                 identity: yield* computeLayerIdentity(packages),
                 packageCopies: yield* collectLocalPackageCopies(packages, key.pageDir),
-                vocabulary: (artifact: RevisionArtifact, pageDir: string) =>
-                  Effect.gen(function* () {
-                    const { declarations, widgets } = yield* artifactVocabularyInputs(
-                      artifact,
-                      pageDir,
-                    );
-                    const vKey = new LayerVocabKey({ declarations, widgets });
-                    return yield* Cache.get(vocabularies, vKey).pipe(
-                      Effect.tapError(() => Cache.invalidate(vocabularies, vKey)),
-                    );
-                  }),
               };
             }),
           ),
@@ -654,10 +627,18 @@ export class ServingRuntime extends Context.Service<
         return yield* provideFs(
           Effect.gen(function* () {
             const layer = yield* heldLayer(artifact.packages, canonicalDir, pkgStamp);
-            const { registry: baseRegistry } = yield* layer.vocabulary(
+            const { declarations, widgets } = yield* artifactVocabularyInputs(
               artifact,
               canonicalDir,
             );
+            const { registry: baseRegistry } = yield* composePageFromSnapshots({
+              packages: layer.packages,
+              packageNames: artifact.packages,
+              rawPageRegistry: declarations,
+              pageRegistryPath: "page/registry.json",
+              pageWidgets: widgets,
+              layerPath: LAYER_FILE,
+            });
 
             const registry: ComposedRegistry = {
               ...baseRegistry,

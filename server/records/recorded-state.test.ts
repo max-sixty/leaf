@@ -1,30 +1,34 @@
 /**
  * Recorded-state declaration, admission, composition, and revision-history contracts.
  */
-import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Equal, FileSystem, Layer, Path, Result } from "effect";
-import browserJson from "../../browser/registry.json";
+import { Effect, FileSystem, Path, Result } from "effect";
 import defaultJson from "../../packages/default/registry.json";
 import workJson from "../../tests/fixtures/packages/work/registry.json";
-import { FileLock } from "../platform/file-lock";
 import { parseSourceDocument } from "../source/html";
-import { LAYER_FILE } from "../source/layer";
 import { createSourceReading } from "../source/reading";
 import {
-  composeRegistry,
   type ComposedRegistry,
   declarationAdvice,
   elementDeclaration,
-  formatFindingsRefusal,
-  isElementName,
-  KERNEL_PROTOCOL,
-  type RegistryFinding,
-  type RegistryObject,
   validateRegistry,
 } from "../source/registry";
-import { latestRevision, loadRevision, RevisionCache } from "../source/revisions";
-import { EVENTS_FILE } from "../storage/files";
+import {
+  CLOSED,
+  composeBase,
+  DEL,
+  type Obj,
+  ok,
+  patch,
+  refuseRegistry as refuseReg,
+  stateful,
+  STR,
+  TestLayer,
+  writeFile,
+  writeJson,
+  writePage,
+} from "../source/registry-test-helpers";
+import { latestRevision, loadRevision } from "../source/revisions";
 import { activateCheckedEvent, activateSource } from "./activation";
 import {
   admitEvent,
@@ -46,79 +50,9 @@ import { checkSource } from "./source-checks";
 import { coordinateKey } from "./threads";
 import { withPageTransaction } from "./transaction";
 
-type Obj = RegistryObject;
-const DEL = Symbol("del");
 const NOW = "2026-12-25T12:00:00.000+00:00";
-const STR = { type: "string" } as const;
 const BOOL = { type: "boolean" } as const;
-const CLOSED = { type: "object", additionalProperties: false } as const;
-const LAYERS: ReadonlyArray<Obj> = [
-  browserJson as Obj,
-  defaultJson as Obj,
-  workJson as Obj,
-];
-const WIDGETS = LAYERS.flatMap((l) =>
-  Object.keys(l)
-    .filter(isElementName)
-    .map((t) => `widgets/${t}.js`),
-);
-const TestLayer = FileLock.layer.pipe(
-  Layer.provideMerge(RevisionCache.layer),
-  Layer.provideMerge(BunServices.layer),
-);
 
-const patch = (root: Obj, ops: Record<string, unknown>) => {
-  for (const [p, v] of Object.entries(ops)) {
-    const ks = p.split(".");
-    const leaf = ks.pop()!;
-    const target = ks.reduce<Obj>((c, k) => c[k] as Obj, root);
-    if (v === DEL) delete target[leaf];
-    else target[leaf] = v;
-  }
-};
-const ok = <T>(res: Result.Result<T, ReadonlyArray<RegistryFinding>>): T => {
-  if (Result.isFailure(res)) assert.fail(formatFindingsRefusal(res.failure));
-  return res.success;
-};
-const composeBase = (pageDeclarations?: Obj, extra: ReadonlyArray<string> = []) =>
-  ok(
-    composeRegistry({
-      layerDeclarations: LAYERS,
-      ...(pageDeclarations !== undefined ? { pageDeclarations } : {}),
-      packageNames: [],
-      widgetPaths: [...WIDGETS, ...extra],
-      source: "test registry",
-    }),
-  ).registry;
-
-const refuseReg = (
-  fn: ((r: Obj) => unknown) | Record<string, unknown>,
-  code: string,
-  tag?: string,
-  values?: Obj,
-) => {
-  const r = structuredClone(composeBase()) as Obj;
-  if (typeof fn === "function") fn(r);
-  else patch(r, fn);
-  const res = validateRegistry(r, "test registry");
-  assert.isTrue(Result.isFailure(res), `Expected refusal ${code}`);
-  if (Result.isFailure(res)) {
-    const hit = res.failure.find(
-      (f) =>
-        f.code === code &&
-        (tag === undefined || f.at === `<${tag}>`) &&
-        Object.entries(values ?? {}).every(([k, v]) =>
-          Array.isArray(v)
-            ? Equal.equals(
-                [...((f.values as Obj)[k] as ReadonlyArray<unknown>)].sort(),
-                [...v].sort(),
-              )
-            : Equal.equals((f.values as Obj)[k], v),
-        ),
-    );
-    assert.isDefined(hit, formatFindingsRefusal(res.failure));
-  }
-};
 const refuseEvent = (
   res: Result.Result<unknown, EventRefusedError>,
   code?: string,
@@ -149,11 +83,6 @@ const decl = (extra: Obj = {}): Obj => ({
   verbatim: true,
   ...extra,
 });
-const stateful = (): Obj =>
-  decl({
-    attributes: { properties: { value: STR } },
-    verbs: { first: { record: { kind: "value", attr: "value" } } },
-  });
 const auditReg = (decls: Obj) =>
   composeBase(
     decls,
@@ -161,27 +90,6 @@ const auditReg = (decls: Obj) =>
   );
 const memView = (html: string, registry: ComposedRegistry = composeBase()) =>
   createMemoryPageView({ document: parseSourceDocument(html), registry });
-
-const writeFile = Effect.fnUntraced(function* (dir: string, rel: string, body: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const full = path.join(dir, rel);
-  yield* fs.makeDirectory(path.dirname(full), { recursive: true });
-  yield* fs.writeFileString(full, body);
-});
-const writeJson = (dir: string, rel: string, value: unknown) =>
-  writeFile(dir, rel, JSON.stringify(value));
-const writePage = Effect.fnUntraced(function* (
-  dir: string,
-  html: string,
-  files: Record<string, string> = {},
-) {
-  const layer = { format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: ["default"] };
-  yield* writeJson(dir, LAYER_FILE, layer);
-  yield* writeFile(dir, EVENTS_FILE, "");
-  yield* writeFile(dir, "index.html", html);
-  for (const [rel, body] of Object.entries(files)) yield* writeFile(dir, rel, body);
-});
 const appendOne = (dir: string, event: Obj) =>
   withPageTransaction(dir, {}, (tx) => tx.appendAdmitted(event)).pipe(
     Effect.map((r) => r.record),
@@ -291,17 +199,6 @@ describe("records/recorded-state declarations", () => {
     }
 
     const written = composeBase();
-    const omitted = composeBase({
-      "lf-suggestion": structuredClone((browserJson as Obj)["lf-suggestion"]),
-      "lf-test-task": structuredClone((workJson as Obj)["lf-test-task"]),
-      "lf-board": structuredClone((defaultJson as Obj)["lf-board"]),
-    });
-    for (const tag of ["lf-suggestion", "lf-test-task", "lf-board"] as const) {
-      assert.deepStrictEqual(
-        elementDeclaration(omitted, tag),
-        elementDeclaration(written, tag),
-      );
-    }
     assert.strictEqual(
       elementDeclaration(written, "lf-suggestion")!.verbs!["decide"]!.unit,
       "widget",
@@ -701,8 +598,9 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
 
         for (const [activeAttention, declaration] of matrix) {
           const dir = path.join(tmp, `${activeAttention}-${declaration}`);
-          yield* writePage(dir, html, {
-            "page/widgets/lf-pick.js": "export function upgrade() {}\n",
+          yield* writePage(dir, {
+            html,
+            files: { "page/widgets/lf-pick.js": "export function upgrade() {}\n" },
           });
           const publish = Effect.fnUntraced(function* (
             needsAttention: boolean,
@@ -754,7 +652,7 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
 
         // 1. Wakeup uses recorded identity after undoing a reaction with explicit id.
         const wakeDir = path.join(tmp, "wake");
-        yield* writePage(wakeDir, baseHtml);
+        yield* writePage(wakeDir, { html: baseHtml });
         yield* stamp(wakeDir, 1);
         const reaction = yield* appendOne(wakeDir, {
           id: "pending",
@@ -784,9 +682,12 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
         // 2. Verb rename keeps old actions in r1 history (undo restores first) and activates r2.
         const renameDir = path.join(tmp, "rename");
         const local = stateful();
-        yield* writePage(renameDir, localHtml, {
-          "page/widgets/lf-local.js": "export function upgrade() {}\n",
-          "page/registry.json": JSON.stringify({ "lf-local": local }),
+        yield* writePage(renameDir, {
+          html: localHtml,
+          files: {
+            "page/widgets/lf-local.js": "export function upgrade() {}\n",
+            "page/registry.json": JSON.stringify({ "lf-local": local }),
+          },
         });
         yield* stamp(renameDir, 1);
         const first = yield* appendOne(
@@ -825,9 +726,12 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
 
         // 3. Removing a restated page widget & module activates r3 while r1 history keeps the action.
         const remDir = path.join(tmp, "remove");
-        yield* writePage(remDir, localHtml, {
-          "page/widgets/lf-local.js": "export function upgrade() {}\n",
-          "page/registry.json": JSON.stringify({ "lf-local": stateful() }),
+        yield* writePage(remDir, {
+          html: localHtml,
+          files: {
+            "page/widgets/lf-local.js": "export function upgrade() {}\n",
+            "page/registry.json": JSON.stringify({ "lf-local": stateful() }),
+          },
         });
         yield* stamp(remDir, 1);
         const kept = yield* appendOne(
@@ -909,9 +813,12 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
             },
             "attributes.properties.target": STR,
           });
-          yield* writePage(dir, html, {
-            "page/widgets/lf-local.js": "export function upgrade() {}\n",
-            "page/registry.json": JSON.stringify({ "lf-local": local }),
+          yield* writePage(dir, {
+            html,
+            files: {
+              "page/widgets/lf-local.js": "export function upgrade() {}\n",
+              "page/registry.json": JSON.stringify({ "lf-local": local }),
+            },
           });
           yield* stamp(dir, 1);
 

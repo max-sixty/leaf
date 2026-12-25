@@ -381,7 +381,7 @@ def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
             ? routes.getBoundingClientRect().height : 0;
           const style = getComputedStyle(node);
           return [selector, {
-            box: [box.x, box.y - above, box.width, box.height],
+            box: [box.x, box.y - above, box.width, box.height].map(px => px.toFixed(2)),
             padding: style.padding,
             font: style.fontFamily,
           }];

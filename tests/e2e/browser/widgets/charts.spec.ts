@@ -1168,7 +1168,7 @@ test(
     await page.mouse.move(...(await column(page, "hours", "w2", 0.2)));
     await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
     await expect(preview).toBeVisible();
-    expect(await said(page)).toEqual(["kind fixes", "hours 14", "week w2"]);
+    expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
     const tip = await boxOf(preview);
     const at = await boxOf(ring);
     expect(tip.y >= at.y + at.height || tip.y + tip.height <= at.y).toBe(true);
@@ -1176,7 +1176,7 @@ test(
 
     await page.mouse.move(...(await column(page, "hours", "w1", 0.85)));
     await expect(details).toHaveText(["hours 21", "week w1"]);
-    expect(await said(page)).toEqual(["kind features", "hours 21", "week w1"]);
+    expect(await said(page)).toEqual(["features", "hours 21", "week w1"]);
 
     await page.keyboard.press("Escape");
     await expect(preview).toBeHidden();
@@ -1196,7 +1196,7 @@ test(
       await page.keyboard.press("Tab");
       await expect(chart).toBeFocused();
       await expect(preview).toBeVisible();
-      expect(await said(page)).toEqual(["kind features", "hours 21", "week w1"]);
+      expect(await said(page)).toEqual(["features", "hours 21", "week w1"]);
       await page.mouse.move(...(await column(page, "hours", "w2", 0.2)));
       await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
       await expect(details).toHaveText(["hours 14", "week w2"]);
@@ -1210,16 +1210,16 @@ test(
     await page.keyboard.press("Tab");
     await expect(chart).toBeFocused();
     await expect(preview).toBeVisible();
-    expect(await said(page)).toEqual(["kind features", "hours 21", "week w1"]);
+    expect(await said(page)).toEqual(["features", "hours 21", "week w1"]);
 
     await walkWords.call("hear", page);
     for (const [key, words] of [
-      ["ArrowRight", ["kind features", "hours 18", "week w2"]],
-      ["ArrowDown", ["kind fixes", "hours 14", "week w2"]],
-      ["Home", ["kind fixes", "hours 9", "week w1"]],
-      ["ArrowUp", ["kind features", "hours 21", "week w1"]],
-      ["End", ["kind features", "hours 18", "week w2"]],
-      ["End", ["kind features", "hours 18", "week w2"]],
+      ["ArrowRight", ["features", "hours 18", "week w2"]],
+      ["ArrowDown", ["fixes", "hours 14", "week w2"]],
+      ["Home", ["fixes", "hours 9", "week w1"]],
+      ["ArrowUp", ["features", "hours 21", "week w1"]],
+      ["End", ["features", "hours 18", "week w2"]],
+      ["End", ["features", "hours 18", "week w2"]],
     ] as const) {
       await page.keyboard.press(key);
       await expect(details).toHaveText([...words.slice(1)]);
@@ -1244,7 +1244,7 @@ test(
     await expect(chart).toBeFocused();
     await page.mouse.move(2, 2);
     await dwelt(page);
-    expect(await said(page)).toEqual(["kind fixes", "hours 14", "week w2"]);
+    expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
     await page.keyboard.press("ArrowLeft");
     await expect(details).toHaveText(["hours 9", "week w1"]);
     await page.keyboard.press("Escape");
@@ -1265,7 +1265,7 @@ test(
     await page.keyboard.press("ArrowRight");
     await expect(preview).toBeVisible();
     await expect(ring).toBeVisible();
-    expect(await said(page)).toEqual(["kind fixes", "hours 14", "week w2"]);
+    expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
     await page.keyboard.press("Escape");
     await expect(preview).toBeHidden();
     await page.keyboard.press("Escape");
@@ -1698,6 +1698,27 @@ test(
   },
 );
 
+test("a chart says a datum's facts and leaves out what its mark is painted with", async ({
+  page,
+  serve,
+}) => {
+  const painted = chartMarkup(
+    "painted",
+    `{ariaLabel: "Orders by day: Leipzig 47, Rotterdam 18", color: {legend: true}, marks: [
+  Plot.barY([{day: "Mon", site: "Leipzig", n: 47}, {day: "Tue", site: "Rotterdam", n: 18}],
+    {x: "day", y: "n", fill: (d) => d.site, stroke: () => "#7f1d1d", strokeWidth: (d) => d.site === "Leipzig" ? 2.5 : 1.2, channels: {late: (d) => d.n / 10}})]}`,
+  );
+  await openPage(
+    page,
+    (await serve(leafPage("painted", `<h1 id="t">Orders</h1>${painted}`))).url,
+  );
+  const bar = page.locator("#painted [data-lf-plot=bar] rect").first();
+  await expect(bar).toBeVisible();
+  await bar.hover();
+  await expect(page.locator(PREVIEW)).toBeVisible();
+  expect(await said(page)).toEqual(["Leipzig", "late 4.7", "n 47", "day Mon"]);
+});
+
 test("a chart's author picks which marks say their values and their words", async ({
   page,
   serve,
@@ -1777,7 +1798,7 @@ test("a comment takes the point a chart's ring is on", async ({ page, serve }) =
   await expect(page.locator("#p-line")).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowDown");
-  expect(await said(page)).toEqual(["team frontend", "week 2026-05-11", "hours 21"]);
+  expect(await said(page)).toEqual(["frontend", "week 2026-05-11", "hours 21"]);
   await rendered(page);
   await expect(page.locator(".lf-visual-action")).toHaveText([
     "Respond to chart",
@@ -1792,7 +1813,7 @@ test("a comment takes the point a chart's ring is on", async ({ page, serve }) =
   ]);
   await page.keyboard.press("c");
   await expect(quote).toHaveText(
-    "\u00a7 chart \u00b7 team frontend, week 2026-05-11, hours 21",
+    "\u00a7 chart \u00b7 frontend, week 2026-05-11, hours 21",
   );
   await page.keyboard.type("Why did frontend rise?");
   await sending(page, "the line's comment", () => page.keyboard.press("Enter"));
@@ -1819,7 +1840,7 @@ test("Alt takes the point under the pointer while the ring is on another", async
       "p-line",
       ["ArrowRight", "ArrowDown"],
       "week 2026-05-04",
-      "team frontend, week 2026-05-11, hours 21",
+      "frontend, week 2026-05-11, hours 21",
     ],
   ] as const) {
     await test.step(chart, async () => {

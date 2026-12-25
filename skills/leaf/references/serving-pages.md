@@ -83,9 +83,9 @@ the same URL, when it changes the page's packages or protocol.
 The first serve sets a page's lifetime. A session page, the default, stops when no live
 session holds it, and `leaf server start <page>` in a later session brings it back with
 all that was recorded on it, so a user needn't be warned that it stops. A page served
-with `--lifetime persistent` runs until `leaf server stop <page>`. That start claims
-nothing, so the page's input reaches an agent only if a session already holds the page
-or claims it later. Tell the user when you hand one over.
+with `--lifetime persistent` runs until `leaf server stop <page>`. A start with that flag
+claims nothing, so the page's input reaches an agent only if a session already holds the
+page or claims it later. Tell the user when you hand one over.
 
 While the holding session's watcher runs, it restarts a dead enabled server at the
 same URL. A server that dies while no watcher runs, as when the harness retires an idle
@@ -100,12 +100,9 @@ serve the new one with the same lifetime, and close and stop the old one.
 
 ## Taking up a page from another session
 
-Hold a page in one session only:
-
-1. Run `leaf page list` to find the page and check `session_name` and `session_alive`.
-2. Run `leaf server start <page>`, which serves the page and claims it, with `--alongside`
-   if this session already holds another. A persistent page needs `leaf page claim <page>`
-   as well. One that another live session holds needs only the claim, once the user asks
-   for it here.
+1. Run `leaf page list` to find the page. It leaves out a page its session closed, whose
+   directory is still there.
+2. Run `leaf server start <page>`, which serves the page and claims it. If another live
+   session holds it, see `handoff.md`, "Serve and claim".
 3. Read `leaf page state <page>` and the file `active.file` names
    (`authoring-revisions.md`, "Read before editing").

@@ -57,9 +57,9 @@ Leaf delivers from an existing page, start at **Respond to input**, using that p
 
 When the user comes back to work that an earlier session put on a page, or asks about
 something they wrote there, run `leaf server start <page>` before anything else;
-`leaf page list` finds the page. It stopped with that session, and what they have typed
-in their open tab since then reaches you a few seconds after it is served again, and not
-before.
+`leaf page list` finds the page. It stopped with that session, and what they have sent
+from their open tab since then reaches you a few seconds after it is served again, and
+not before.
 
 $ARGUMENTS
 

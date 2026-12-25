@@ -1295,6 +1295,26 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
+  it.live("refuses a page with no <head> without printing a crash", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped();
+      const env = sessionEnv(`${dir}/state`, undefined);
+      const page = `${dir}/headless`;
+      yield* leafJson(env, "page", "init", "--no-packages", page);
+      yield* fs.writeFileString(
+        `${page}/index.html`,
+        '<title>T</title><main><h1 id="h">T</h1></main>',
+      );
+      const { exitCode, stderr, stdout } = yield* runMainCli(["page", "check", page], {
+        env,
+      });
+      assert.strictEqual(exitCode, 1);
+      assert.include(stdout, '"head-count"');
+      assert.strictEqual(stderr, "");
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
   it.live("leaves a page alone that its session held before it ended and resumed", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

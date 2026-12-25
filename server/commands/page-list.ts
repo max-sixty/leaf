@@ -326,4 +326,9 @@ export const pageListCommand = resultCommand(
       Effect.map((pages) => ({ pages })),
       Effect.provide(LiveAgentsLayer),
     ),
-).pipe(Command.withDescription("List this machine's pages and who holds each."));
+).pipe(
+  Command.withShortDescription("List this machine's pages and who holds each."),
+  Command.withDescription(
+    "Print this machine's pages in `pages`: each one a server is serving or a session has claimed. A session on an older Leaf can read as not alive while it works.",
+  ),
+);

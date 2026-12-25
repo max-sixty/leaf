@@ -23,6 +23,7 @@ import { cmdStamp } from "../records/stamping";
 import type { DuplicateEventIdError } from "../records/transaction";
 import { readAndTell } from "../serving/handover";
 import { resolvePageDir, statIfExists } from "../storage/files";
+import { writablePageDir } from "../pages/renewal";
 import { readBodyInput } from "./body-input";
 
 const READ_NICENESS = 10;
@@ -73,14 +74,14 @@ export const pageStampCommand = resultCommand(
       Flag.withMetavar("DIR DIGEST"),
       Flag.atLeast(0),
       Flag.withDescription(
-        "First replace index.html and page/ with DIR's; refused if the page's source digest no longer matches DIGEST.",
+        "First replace the page's index.html and its whole page/ with DIR's; refused if the page's source has changed since `leaf page state` printed DIGEST as its `source.digest`.",
       ),
     ),
   },
   EventRecord,
   ({ file, page, replace, text }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       let replacement: readonly [string, string] | undefined;
       if (replace.length > 0) {
         if (replace.length !== 2) {
@@ -120,7 +121,8 @@ export const pageStampCommand = resultCommand(
   multiValueFlags({ "--replace": 2 }),
   Command.withShortDescription("Stamp the saved source as the next version."),
   Command.withDescription(
-    "Record the saved source as the page's next version, with a required version note. Refuses invalid or already-stamped source without changing the page.",
+    "Record the saved source as the page's next version, with a version note.\n\n" +
+      "The note is required, and the user reads it beside the version. A save goes live without a stamp. Refuses a source with an error `leaf page check` finds without a browser, or one already stamped, and leaves the page as it was.",
   ),
 );
 
@@ -134,17 +136,19 @@ export const pageReportCommand = resultCommand(
       Argument.withDescription("Id of the widget on the active revision."),
     ),
     verb: Argument.String("verb").pipe(
-      Argument.withDescription("Agent-written verb declared for WIDGET."),
+      Argument.withDescription(
+        "One of the widget's `verbs` in `leaf page reference` whose `writer` is `agent`.",
+      ),
     ),
     fields: Argument.String("fields").pipe(
       Argument.variadic(),
-      Argument.withDescription("Detail fields as NAME=VALUE pairs."),
+      Argument.withDescription("The verb's fields, as NAME=VALUE."),
     ),
   },
   EventRecord,
   ({ fields, page, verb, widget }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       const harnesses = yield* Harnesses;
       const voice = yield* harnesses.messageIdentity;
       return yield* mapEventWriteErrors(
@@ -156,7 +160,7 @@ export const pageReportCommand = resultCommand(
     "Report a state change onto a page widget, as a worker.",
   ),
   Command.withDescription(
-    "Report a declared agent-written state change onto WIDGET on the active revision, with NAME=VALUE detail fields.",
+    "Report a state change onto a page widget, as a worker: `leaf page report <page> t-parser status value=review` moves a task. The page shows the report at once, marked provisional, until a stamped version writes it into the markup or overrules it.",
   ),
 );
 
@@ -179,7 +183,8 @@ export const pagePictureCommand = resultCommand(
 ).pipe(
   Command.withShortDescription("Picture a drawing comment as the user saw it."),
   Command.withDescription(
-    "Draw the drawing in comment MESSAGE over the page as the user saw it, and print the PNG's path as `file`.",
+    "Draw the drawing in comment MESSAGE over the page as the user saw it, and print the PNG's path as `file`.\n\n" +
+      "The page is drawn in the host's browser as it stood at the comment, cropped to the drawing. Its bound data is as it stands now, and fonts may differ from the user's.",
   ),
 );
 

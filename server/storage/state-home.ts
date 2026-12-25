@@ -5,8 +5,7 @@
  * `StateHome` resolves `$XDG_STATE_HOME/leaf` (default `~/.local/state/leaf`)
  * once at layer construction, holds its mode at `0o700` without calling `chmod`
  * when permissions already match (safe in read-only sandboxes), and exposes
- * synchronous canonical path builders. Claims live flat at
- * `claims/<page-key>@68.json` with no symlink-locator shadow directories.
+ * synchronous canonical path builders.
  */
 import {
   Config,
@@ -100,6 +99,8 @@ export interface StateHomeService {
   readonly sessionCodexLogPath: (sessionId: string) => string;
   readonly sessionCompletionsLockPath: (sessionId: string) => string;
   readonly completionPath: (sessionId: string, completionId: string) => string;
+  /** The session's links to the pages it holds (`agents/claims.ts`). */
+  readonly sessionClaims: (sessionId: string) => string;
   readonly claimPath: (canonicalPageDir: string) => string;
   readonly deliveryPath: (deliveryId: string) => string;
   readonly pageListingPath: (canonicalPageDir: string) => string;
@@ -167,6 +168,8 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
           sessionFile(sessionId, "completions.lock"),
         completionPath: (sessionId, completionId) =>
           sessionFile(sessionId, `completion.${completionId}`),
+        sessionClaims: (sessionId) =>
+          pathService.join(claimsHome, sessionKey(sessionId)),
         claimPath: (canonicalPageDir) =>
           pathService.join(claimsHome, `${pageKeyOfCanonical(canonicalPageDir)}.json`),
         deliveryPath: (deliveryId) =>

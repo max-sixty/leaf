@@ -5,8 +5,9 @@
  *
  * Pure TypeScript functions with zero I/O or global caches. HTTP/SSE page
  * servers mount directly on `neededRevisions`, `buildServedReading`, and
- * `browserDocument` without duplicating any domain fold.
+ * `servedView` without duplicating any domain fold.
  */
+import { Effect } from "effect";
 import type {
   EventMap,
   ServedActionWords,
@@ -21,8 +22,10 @@ import type {
   ServedVerb,
   ServedView,
   ServedViewDocument,
+  ServedViewResponse,
 } from "../../browser/types/contract";
 import type { PagePresence } from "../agents/presence";
+import { RefusedError } from "../platform/refusals";
 import {
   type WorkState,
   goneElement,
@@ -152,6 +155,23 @@ export const browserDocument = (page: PageReading): ServedViewDocument => ({
     within: page.within,
     floors: page.floors,
   }),
+});
+
+/** The view of `revision` as it stood once event `throughSeq` was appended. */
+export const servedView = Effect.fnUntraced(function* (
+  reading: SourceReading,
+  events: ReadonlyArray<EventRecord>,
+  revision: number,
+  throughSeq: number,
+): Effect.fn.Return<ServedViewResponse, RefusedError> {
+  const latest = events.at(-1)?.seq ?? 0;
+  if (throughSeq > latest) {
+    return yield* new RefusedError({
+      reason: `view sequence ${throughSeq} is newer than log sequence ${latest}`,
+    });
+  }
+  const standing = events.filter((event) => event.seq <= throughSeq);
+  return { document: browserDocument(pageReading(reading, standing, revision)) };
 });
 
 /**

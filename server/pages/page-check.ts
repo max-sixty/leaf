@@ -910,7 +910,9 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           const tmpPage = yield* fs.makeTempDirectoryScoped({
             prefix: "leaf-widgets-",
           });
-          yield* cmdInit(tmpPage, { selected: [root] });
+          yield* cmdInit(tmpPage, {
+            selected: [`./${pathService.relative(process.cwd(), root)}`],
+          });
           const candidate = yield* readPageCandidate(tmpPage);
           if (candidate === null) {
             return yield* new RefusedError({

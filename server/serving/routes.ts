@@ -2,7 +2,7 @@
  * Shared Effect `HttpRouter` for live pages, read-only previews, hosted
  * publications, and recursive capability-authorized child samples.
  */
-import { Effect, FileSystem, Path, Result, Schema } from "effect";
+import { Effect, type Layer, Path, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RefusedError } from "../platform/refusals";
 import {
@@ -14,13 +14,7 @@ import {
 import { observeReader } from "../records/reader";
 import { boundPaths, readFile, saveFile } from "../source/file-bindings";
 import { inspectArtifact } from "../source/inspect";
-import {
-  CONTENT_TYPES,
-  MEDIA_DIR,
-  MEDIA_TYPES,
-  quotePath,
-  resourceType,
-} from "../source/urls";
+import { MEDIA_DIR, MEDIA_TYPES, quotePath } from "../source/urls";
 import {
   canonicalPath,
   isAbsentError,
@@ -31,6 +25,7 @@ import { stateHomeRoot } from "../storage/state-home";
 import {
   REVISION_DOC_RE,
   VERSION_DOC_RE,
+  besideFileResponse,
   resourceResponse,
   serveDocument,
   serveMediaOrDiskPath,
@@ -104,6 +99,16 @@ const refuseEvent = (
   const [st, body] = eventRejection(posted, new RefusedError({ reason }), status);
   return jsonOk(body, st);
 };
+
+/** A router over `routes` that matches an address only as its route spells it. */
+export const exactRouter = <A, E, R>(routes: Layer.Layer<A, E, R>) =>
+  HttpRouter.toHttpEffect(routes).pipe(
+    Effect.provideService(HttpRouter.RouterConfig, {
+      caseSensitive: true,
+      ignoreTrailingSlash: false,
+      ignoreDuplicateSlashes: false,
+    }),
+  );
 
 export const PageRoutesLayer = HttpRouter.use((router) =>
   Effect.gen(function* () {
@@ -223,11 +228,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           deliveryAddress(ctx.pageRoot, assetRoot),
         );
         if (resource === undefined) return yield* notFound;
-        return HttpServerResponse.setHeader(
-          resourceResponse(resource, { "Cache-Control": IMMUTABLE_CACHE_CONTROL }),
-          "Leaf-Layer",
-          artifact.layerIdentity,
-        );
+        return yield* resourceResponse(resource, {
+          "Cache-Control": IMMUTABLE_CACHE_CONTROL,
+          "Leaf-Layer": artifact.layerIdentity,
+        });
       }),
     );
 
@@ -431,7 +435,6 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           boundPath = ctx.source.boundFilePaths.get(binding);
         }
         if (boundPath === undefined) return yield* notFound;
-        const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const canonicalBound = yield* canonicalPath(boundPath).pipe(
           Effect.catchIf(isAbsentError, () => Effect.undefined),
@@ -439,7 +442,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         if (canonicalBound === undefined) return yield* notFound;
         const rel = ctx.requestUrl.searchParams.get("path") ?? "";
         const canonicalCandidate = yield* canonicalPath(
-          pathService.join(pathService.dirname(canonicalBound), rel),
+          pathService.resolve(pathService.dirname(canonicalBound), rel),
         ).pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
         if (canonicalCandidate === undefined) return yield* notFound;
         const stateRoot = yield* canonicalPath(yield* stateHomeRoot()).pipe(
@@ -454,14 +457,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         }
         const info = yield* statIfExists(canonicalCandidate);
         if (info?.type !== "File") return yield* notFound;
-        const ext = pathService.extname(canonicalCandidate).toLowerCase();
-        const rawMime =
-          CONTENT_TYPES[ext] ?? resourceType(canonicalCandidate) ?? "text/plain";
-        const mime = rawMime.startsWith("text/") ? "text/plain" : rawMime;
-        return resourceResponse(
-          { data: yield* fs.readFile(canonicalCandidate), mime },
-          { "Content-Security-Policy": "sandbox" },
-        );
+        return yield* besideFileResponse(canonicalCandidate);
       }),
     );
 

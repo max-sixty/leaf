@@ -1028,6 +1028,7 @@ export const loggedId = (
   pageDir: string,
   work: WorkState,
   value: string,
+  mayReceive: boolean,
 ): string | null => {
   const event = work.durable.events.find((e) => e.id === value);
   if (event === undefined) return null;
@@ -1051,9 +1052,9 @@ export const loggedId = (
         }
         return `${held}, and nothing is owed for it \u2014 \`leaf thread reply <page> ${value}\` replies to it`;
       }
-      return `${held}, and its thread is owed a reply \u2014 ${answerCommand(owed, pageDir)} answers it`;
+      return `${held}, and its thread is owed a reply \u2014 ${answerCommand(owed, pageDir, mayReceive)} answers it`;
     }
   }
   if (owed === null) return `${held}, and nothing is owed for it`;
-  return `${held} \u2014 ${answerCommand(owed, pageDir)} answers it`;
+  return `${held} \u2014 ${answerCommand(owed, pageDir, mayReceive)} answers it`;
 };

@@ -259,7 +259,7 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
           ? ans.subject.kind === "thread"
             ? `the user's message in ${threadNamed(ans.subject.id ?? null).replace('"', 'thread "')}`
             : `the user's answer on ${ans.subject.kind} ${ans.subject.id ?? ""}`
-          : item.label;
+          : item.item;
     return { item: item.item, about, line: item.text };
   });
 

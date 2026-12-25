@@ -3,7 +3,7 @@
  * sessions, claims, deliveries, completions, and the sandbox bridge.
  *
  * Shared state-home records (`SESSION_LIFECYCLE@69`, `PAGE_CLAIM@68`,
- * `DELIVERY@83`, `COMPLETION@43`, `ANTIGRAVITY_APP@67`) keep their existing
+ * `SESSION_CHANGES@1`, `DELIVERY@83`, `COMPLETION@43`, `ANTIGRAVITY_APP@67`) keep their existing
  * wire formats and paths so mixed Python and Bun Leaf sessions interoperate
  * seamlessly. Per-session operational state (`SESSION_STATE`) lives at
  * `session-state@1`. Timestamps decode directly to `DateTime.Utc`.
@@ -13,6 +13,7 @@ import { defineRecord } from "../storage/records";
 
 export const LIFECYCLE_SUFFIX = "lifecycle";
 export const STATE_SUFFIX = "state.json";
+export const CHANGES_SUFFIX = "changes";
 
 const RFC3339_DATE_TIME_RE =
   /^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/;
@@ -253,6 +254,14 @@ const SessionChangesSchema = Schema.Struct({
 });
 export type SessionChanges = typeof SessionChangesSchema.Type;
 
+/** The worktrees and branches a session names as its own (`sessions/<key>@1.changes`). */
+export const SESSION_CHANGES = defineRecord({
+  kind: "session-changes",
+  since: 1,
+  schema: SessionChangesSchema,
+  mode: 0o600,
+});
+
 const AntigravityEndpointSchema = Schema.Struct({
   address: Schema.NonEmptyString,
   token: Schema.String,
@@ -275,7 +284,6 @@ const SessionStateSchema = Schema.Struct({
   pointed: Schema.optional(PointedPagesSchema),
   dialogSince: Schema.optional(AwareDateTimeUtc),
   queuedLines: Schema.optional(Schema.Array(Schema.String)),
-  changes: Schema.optional(SessionChangesSchema),
   antigravityEndpoint: Schema.optional(AntigravityEndpointSchema),
   lastWake: Schema.optional(LastWakeSchema),
   wokenByPage: Schema.optional(Schema.Record(Schema.String, PageWakeCountSchema)),

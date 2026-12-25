@@ -9,6 +9,7 @@ import {
   composePageFromSnapshots,
   LAYER_FILE,
   layerWidgets,
+  packageStamp,
   readLayerPackages,
   readLayerRecord,
   readPackage,
@@ -681,5 +682,22 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           assert.strictEqual(unavailErr.findings?.[0]?.code, "layer-unavailable");
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("restamps a selected package when any sheet it draws with changes", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const pageDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-stamp-" });
+      const kit = pathService.join(pageDir, "kit");
+      yield* fs.makeDirectory(pathService.join(kit, "styles"), { recursive: true });
+      yield* fs.writeFileString(pathService.join(kit, "registry.json"), "{}");
+      const stamps = [yield* packageStamp(["./kit"], pageDir)];
+      for (const sheet of ["defaults.css", "overrides.css", "styles/part.css"]) {
+        yield* fs.writeFileString(pathService.join(kit, sheet), "p { color: teal; }");
+        stamps.push(yield* packageStamp(["./kit"], pageDir));
+      }
+      assert.strictEqual(new Set(stamps).size, stamps.length);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

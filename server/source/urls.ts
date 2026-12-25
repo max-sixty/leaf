@@ -2,7 +2,8 @@
  * Pure-JS resource URL resolution, MIME typing, UTF-8 decoding, and capture
  * findings.
  */
-import { Result } from "effect";
+import { Option, Result } from "effect";
+import { Mime } from "effect/http";
 import type { SourceFinding, StructuredFinding } from "../platform/refusals";
 import {
   type CaptureFindingCode,
@@ -34,7 +35,7 @@ export const MEDIA_TYPES: Readonly<Record<string, string>> = {
   ".wav": "audio/wav",
 };
 
-export const CONTENT_TYPES: Readonly<Record<string, string>> = {
+const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".js": "application/javascript",
   ".mjs": "application/javascript",
   ".css": "text/css",
@@ -81,8 +82,16 @@ export const posixExtname = (logicalPath: string): string => {
   return base.slice(dot);
 };
 
+/** The type Leaf's own table gives a file, which decides what capture and delivery read. */
+export const leafType = (logicalPath: string): string | undefined =>
+  CONTENT_TYPES[posixExtname(logicalPath).toLowerCase()];
+
+/** The type a file is served with, by its ending: raw bytes where no table knows it. */
 export const resourceType = (logicalPath: string): string =>
-  CONTENT_TYPES[posixExtname(logicalPath).toLowerCase()] ?? "application/octet-stream";
+  leafType(logicalPath) ??
+  Option.getOrElse(Mime.getType(`/${logicalPath}`), () =>
+    Bun.file(logicalPath).type.replace(/;.*/, ""),
+  );
 
 export const captureFinding = <C extends CaptureFindingCode>(
   code: C,

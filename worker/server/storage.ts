@@ -28,7 +28,6 @@ import {
   HttpClient,
   HttpClientError,
   HttpClientRequest,
-  HttpRouter,
   HttpServerRequest,
   HttpServerResponse,
 } from "effect/http";
@@ -65,7 +64,7 @@ import {
   makePageRouteDispatcher,
 } from "../../server/serving/page-server";
 import { makeSnapshotPageSource } from "../../server/serving/page-source";
-import { PageRoutesLayer } from "../../server/serving/routes";
+import { PageRoutesLayer, exactRouter } from "../../server/serving/routes";
 import { ServingRuntime } from "../../server/serving/runtime";
 import { makeSampleRegistry } from "../../server/serving/samples";
 import { shouldCarryDeliveryHeaders } from "../../server/serving/security";
@@ -764,7 +763,7 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
     rootsByDir.set(canonicalDir, root);
   }
 
-  const routerEffect = yield* HttpRouter.toHttpEffect(PageRoutesLayer);
+  const routerEffect = yield* exactRouter(PageRoutesLayer);
   const deps = yield* Effect.context<PublicationRuntimeServices>();
   const provideAll = <A, E>(
     effect: Effect.Effect<A, E, PublicationRuntimeServices>,

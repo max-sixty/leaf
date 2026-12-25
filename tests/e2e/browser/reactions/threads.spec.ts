@@ -391,6 +391,8 @@ test("a held reaction reads nothing its emoji does not, and a tap reacts", async
   await page.keyboard.press("Shift"); // Keyboard modality, so the focus below is visible.
   await trigger.focus();
   await page.keyboard.press("Enter");
+  await expect(palette).toBeFocused();
+  await page.keyboard.press("ArrowRight");
   const thumbs = reactionOn(strip, "👍");
   await expect(thumbs).toBeFocused();
   expect(await focusVisible(thumbs)).toBe(true);
@@ -440,18 +442,19 @@ for (const [scheme, placement] of [
     const trigger = button(message, "Add reaction");
     const selected = reactionOn(message, "👍");
     const idle = reactionOn(message, "❌");
+    const palette = message.locator(".lf-react-palette");
     const face = (reaction: Locator) =>
       reaction.evaluate((node) => {
         const style = getComputedStyle(node);
         return { fill: style.backgroundColor, ring: style.borderTopColor };
       });
     // The trigger stands ringed from the keyboard as it is pressed, a ring the platform
-    // would otherwise carry onto the reaction the press puts the user on.
+    // would otherwise carry into the list the press puts the user on.
     await tabOnto(trigger);
     expect(await focusVisible(trigger)).toBe(true);
     await trigger.click();
-    await expect(selected).toBeFocused();
-    expect(await focusVisible(selected)).toBe(false);
+    await expect(palette).toBeFocused();
+    await expect(palette).toHaveCSS("outline-style", "none");
     await page.mouse.move(0, 0);
     expect(await face(selected)).toEqual(await face(idle));
     await sending(page, "the selected reaction", () => selected.click());
@@ -464,7 +467,7 @@ for (const [scheme, placement] of [
     await expect(idle).toBeVisible();
     await expect(idle).toHaveAttribute("aria-pressed", "false");
     await expect(selected).toBeVisible();
-    await expect(selected).toBeFocused();
+    await expect(palette).toBeFocused();
     await page.mouse.move(0, 0);
     expect(await face(selected)).toEqual(closed);
     const unselected = await face(idle);
@@ -520,6 +523,8 @@ test("Space and Enter on a reply's reaction press it", async ({ page, serve }) =
   const { trigger, palette } = messageIn(await openPanelThread(page, root), reply);
   const choices = palette.locator("> .lf-react");
   await trigger.click();
+  await expect(palette).toBeFocused();
+  await page.keyboard.press("ArrowRight");
   await expect(choices.nth(0)).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(choices.nth(1)).toBeFocused();
@@ -532,6 +537,8 @@ test("Space and Enter on a reply's reaction press it", async ({ page, serve }) =
   await expect(palette).toHaveCount(0);
 
   await trigger.click();
+  await expect(palette).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(choices.nth(0)).toBeFocused();
   await sending(page, "the reaction Enter pressed", () => page.keyboard.press("Enter"));
   expect(await lastEvent(served)).toMatchObject({
@@ -541,11 +548,16 @@ test("Space and Enter on a reply's reaction press it", async ({ page, serve }) =
   });
   await expect(palette).toHaveCount(0);
 
-  // A printed key the list doesn't take puts the list away.
-  await trigger.click();
-  await expect(choices.nth(0)).toBeFocused();
-  await page.keyboard.press("q");
-  await expect(palette).toHaveCount(0);
+  // A printed key the list doesn't take — and Space or Enter with none chosen — puts it away.
+  const logged = (await served.readEvents()).length;
+  for (const key of ["q", " ", "Enter"]) {
+    await trigger.click();
+    await expect(palette).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(palette).toHaveCount(0);
+  }
+  await roundTrip(page);
+  expect(await served.readEvents()).toHaveLength(logged);
 });
 
 test("a reply's reactions keep their keys in a covering thread view", async ({
@@ -559,6 +571,8 @@ test("a reply's reactions keep their keys in a covering thread view", async ({
   const { trigger, palette } = messageIn(await openPanelThread(page, root), reply);
   await trigger.click();
   const choices = palette.locator("> .lf-react");
+  await expect(palette).toBeFocused();
+  await page.keyboard.press("ArrowRight");
   await expect(choices.nth(0)).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(choices.nth(1)).toBeFocused();

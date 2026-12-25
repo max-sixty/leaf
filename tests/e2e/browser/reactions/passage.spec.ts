@@ -396,7 +396,7 @@ test("Tab opens the comment picker with individual emoji buttons", async ({
   });
 });
 
-test("e with the other responses open moves to their first reaction", async ({
+test("e with the other responses open moves to their reactions", async ({
   page,
   serve,
 }) => {
@@ -405,15 +405,20 @@ test("e with the other responses open moves to their first reaction", async ({
   await selectParagraph(page, "#how-cap");
   const options = page.locator(`${BAR} .lf-response-options`);
   const suggest = button(options, "Suggest");
+  const reactions = options.locator(".lf-react-palette");
   const first = reactionOn(options, "👍");
   await page.keyboard.press("c");
   await page.keyboard.press("Tab");
   await expect(suggest).toBeFocused();
   await page.keyboard.press("e");
+  await expect(reactions).toBeFocused();
+  await page.keyboard.press("ArrowRight");
   await expect(first).toBeFocused();
   await page.keyboard.press("ArrowLeft");
   await expect(suggest).toBeFocused();
   await page.keyboard.press("e");
+  await expect(reactions).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(first).toBeFocused();
   await sending(page, "the 👍 Enter pressed", () => page.keyboard.press("Enter"));
   expect(await lastEvent(served)).toMatchObject({

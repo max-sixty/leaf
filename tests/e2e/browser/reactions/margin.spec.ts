@@ -200,7 +200,7 @@ test("reactions raised from a folded pin's toggle take the focus, and a printed 
   await expect(toggle).toBeFocused();
   await page.keyboard.press("e");
   const choices = choicesIn(row);
-  await expect(choices.first()).toBeFocused();
+  await expect(row.locator(".lf-margin-options")).toBeFocused();
   await expect(choices).toHaveCount(6);
   await expect(toggle).toBeHidden();
 

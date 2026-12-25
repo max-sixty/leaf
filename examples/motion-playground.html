@@ -13,6 +13,10 @@
         background: var(--lf-accent);
         color: var(--lf-paper);
       }
+      #panel-motion form > footer > output {
+        display: block;
+        margin-block-start: var(--lf-sp-3);
+      }
 
       #motion-page {
         max-inline-size: 80rem;
@@ -240,16 +244,16 @@
               </div>
             </lf-motion>
             <footer>
-              <lf-playground-output
-                >Set the floating panel’s fold and unfold movement to
-                <output for="timing"></output>. Keep its size and position, and check
-                that turning back midway stays smooth.</lf-playground-output
-              >
               <button>Use this timing</button>
               <button type="reset">Reset</button>
-              <p class="demo-choice" hidden></p>
-            </footer></form
-        ></lf-playground>
+              <output name="summary"
+                >Set the floating panel’s fold and unfold movement to
+                <output for="timing"></output>. Keep its size and position, and check
+                that turning back midway stays smooth.</output
+              >
+            </footer>
+          </form></lf-playground
+        >
       </lf-group>
       <details id="motion-method">
         <summary>How these were recorded</summary>

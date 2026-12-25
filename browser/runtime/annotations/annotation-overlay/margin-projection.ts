@@ -77,7 +77,6 @@ import { CARD_SCOPE, createMarginCard, type MarginCardChrome } from "./margin-ca
 import { floatingEditorFollows } from "./floating.js";
 import {
   decideCardTransition,
-  findThreadEntry,
   pickThreadEntryForTarget,
   type CardIntent,
   type ControlState,
@@ -119,6 +118,7 @@ import {
 } from "../../features/contribution-controls.js";
 import {
   entryEngaged,
+  findThreadEntry,
   markedOutletOf,
   primaryReading,
   railOnlyRow,
@@ -818,8 +818,10 @@ export function createMarginProjection({
   // A generated reading control has one exact meaning even when its target holds other
   // readings behind More: its marker's primary reading, or its option's own, in its
   // entry as the inventory holds it now, which the row registers again only once the
-  // rail draws it. Contributed action controls stand for no reading.
-  function marginEntryReading(control: Element | null) {
+  // rail draws it. Contributed action controls stand for no reading, and neither does the
+  // group of options, which holds the user while the reactions stand (margin-rail.js).
+  function marginEntryReading(node: Element | null) {
+    const control = closestAcross(node, ".lf-margin-entry");
     const row = rowOf(control);
     if (!row || !control) return null;
     const { key } = contributionEntryRecord(control);
@@ -1439,7 +1441,7 @@ export function createMarginProjection({
   // The thread the margin control holding `node` opens, its option's or the one its
   // marker's press opens, or null: none for an action beside it.
   const marginThread = (node: Element | null) => {
-    const reading = marginEntryReading(closestAcross(node, ".lf-margin-entry"));
+    const reading = marginEntryReading(node);
     return reading?.kind === "comment" ? threadIdOf(reading) : null;
   };
   // Only a widget's own placement takes the thread's page position. The same card DOM
@@ -1542,7 +1544,7 @@ export function createMarginProjection({
   // A control a draw took away while it held focus, as a card's Edit gives way to the
   // rewrite it opens, is no place the user went: Firefox and WebKit leave it focused
   // without a word, and where the user went is read once focus lands, or as a drop a
-  // task later (dom/focus.js, `readDeparture`).
+  // task later (dom/focus.js, `onCurrentLocation`).
   //
   // A card holding the reply the user is writing stays wherever focus goes: Tab walks
   // the page without ending that writing (records/thread/replies.js, `replyIsEditing`),
@@ -1809,7 +1811,7 @@ export function createMarginProjection({
             prev: prevIntent,
             posture: prevPosture,
             inventory: nextInventory,
-            targetThreadIds: liveTarget ? threadIdsAt(readAtom, liveTarget) : [],
+            targetThreadIds: liveTarget ? threadIdsAt(readAtom, liveTarget, true) : [],
             seated: readAtom(seatedThreadsAtom),
             leave: (inCard, next) =>
               leaveMargin(readAtom, prevIntent.threadKey, inCard, next),
@@ -1853,6 +1855,8 @@ export function createMarginProjection({
               postBatch = () => {
                 if (decision.moved)
                   retirePreviewDisclosure(prevIntent, decision.intent.entryKey);
+                if (decision.kind === "advance" && decision.travels)
+                  void openPageThread(decision.intent.threadKey);
                 if (decision.landing === "opener") {
                   const nextEntry = entryNamed(decision.intent.entryKey);
                   if (nextEntry && entryMarkOutlet(nextEntry)) {

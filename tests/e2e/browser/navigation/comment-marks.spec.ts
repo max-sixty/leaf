@@ -809,7 +809,9 @@ test("any focus on a note rings its block and follows it redrawn", async ({
   await expectCommentNotes(page, "#p1", 1);
   await page.locator("#p2").click();
   const note = await commentNote(page, "#p1");
-  await note.evaluate((el) => (el as HTMLElement).focus());
+  await note.evaluate((el) =>
+    (el as HTMLElement).focus({ focusVisible: false } as FocusOptions),
+  );
   await expect(note).toBeFocused();
   expect(await note.evaluate((el) => el.matches(":focus-visible"))).toBe(false);
   await expectRingRound(page, "#p1");

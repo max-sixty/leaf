@@ -29,6 +29,7 @@ import { printsItself } from "../platform/cli-presenter";
 import { SANDBOX_ENV_VARS } from "../platform/env";
 import { STDERR_APART_ENV } from "../platform/refusals";
 import { signalNumber } from "../platform/run-main";
+import { STDIN_PIPED_ENV } from "../platform/util";
 import { launcher } from "../storage/files";
 
 // Seconds before Codex gives up on a call that the server ends it, so the agent
@@ -162,6 +163,7 @@ export const mcpRegistrationLayer: Layer.Layer<
             env: {
               ...STRIPPED_SANDBOX_ENV,
               [STDERR_APART_ENV]: "0",
+              [STDIN_PIPED_ENV]: stdin !== undefined ? "1" : undefined,
               ...(typeof threadId === "string" && threadId.length > 0
                 ? { CODEX_THREAD_ID: threadId }
                 : {}),

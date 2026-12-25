@@ -1,12 +1,10 @@
-/* DOM focus target queries, sequential tab stops, caret reading, input predicates, and
-   document keyboard-focus state.
+/* DOM focus target queries, sequential tab stops, caret reading and input predicates.
 
    This module owns the low-level readings of what can take focus, where native focus
    currently stands across open shadow roots (`deepFocus`, `activeIn`), whether a
-   document currently owns keyboard input (`documentHoldsKeys`, `canPlaceFocus`),
-   what the keyboard can step onto (`tabStops`), and what a control
-   accepts (`readCaret`, `caretAtKey`, `typesText`, `takesLetters`,
-   `controlNavigationKeys`).
+   document may place focus (`canPlaceFocus`), what the keyboard can step onto
+   (`tabStops`), and what a control accepts (`readCaret`, `caretAtKey`, `typesText`,
+   `takesLetters`, `controlNavigationKeys`).
 
    In a framed document, a sample's or any other, only the document already holding
    input may place focus: one the user has not entered would take them from the page
@@ -179,44 +177,6 @@ export function blurFocused() {
   if (active) nativeFocusTarget(active).blur();
 }
 
-// Whether keyboard input currently reaches this document: the document holds focus and
-// focus is not inside a child frame, which takes keystrokes of its own. Surfaces that
-// advertise live keys read `documentHoldsKeys` (dom/keyboard/bindings.js,
-// `advertisesKeys`), and owners that clear or repaint key hints on departure subscribe
-// through `onDocumentKeyboardFocus`.
-const readsKeyboardFocus = () =>
-  document.hasFocus() && deepFocus()?.localName !== "iframe";
-const keyboardFocus = createStateAtom(readsKeyboardFocus());
-export const documentHoldsKeysAtom = keyboardFocus.atom;
-const keyboardFocusReaders: Set<(focused: boolean) => unknown> = new Set();
-export const onDocumentKeyboardFocus = (read: (focused: boolean) => unknown) => {
-  keyboardFocusReaders.add(read);
-  return () => keyboardFocusReaders.delete(read);
-};
-export const documentHoldsKeys = () => readsKeyboardFocus();
-export function syncKeyboardFocus() {
-  const next = readsKeyboardFocus();
-  if (!keyboardFocus.set(next)) return;
-  for (const read of keyboardFocusReaders) {
-    try {
-      read(next);
-    } catch (error) {
-      reportError(error);
-    }
-  }
-}
-window.addEventListener("focus", (event) => {
-  if (event.target === event.currentTarget) syncKeyboardFocus();
-});
-window.addEventListener("blur", (event) => {
-  if (event.target !== event.currentTarget) return;
-  syncKeyboardFocus();
-  // Focus moving into a child frame, or leaving where `hasFocus()` updates after `blur`
-  // dispatches, settles by the next task.
-  setTimeout(syncKeyboardFocus);
-});
-document.addEventListener("visibilitychange", syncKeyboardFocus);
-
 // A field's words and caret are the browser's, so a reading asks the field each time,
 // and a reading through `get` follows that field's moves (`fieldCaret`), so typing in
 // one field reads no other field's readings again. An edit moves the field by the
@@ -228,15 +188,6 @@ document.addEventListener("visibilitychange", syncKeyboardFocus);
 const fieldMoves = weakFamily((_field: Element) => invalidation());
 export const fieldMoved = (field: Element) => invalidate(fieldMoves(field));
 export const fieldCaret = (get: AtomRead, field: Element) => get(fieldMoves(field));
-document.addEventListener(
-  "input",
-  (event) => {
-    const [field] = event.composedPath();
-    if (isElement(field)) fieldMoved(field);
-  },
-  true,
-);
-
 // Where the caret was, as a key went down, in each box the key went down in, before
 // the box's own handling moved it. A command whose meaning hangs on the caret's place,
 // as ↑ from the start of a box walks out of it, reads this rather than the caret the
@@ -244,18 +195,26 @@ document.addEventListener(
 // task after the key's, or the next key, so a row read outside a key reads the live
 // caret, and a reading through `get` reads it again as each key's caret stands or lets go.
 const keyCarets = createStateAtom<ReadonlyMap<Element, Caret> | null>(null);
-/** Reads the carets as each key goes down, for as long as the root stands. */
-export const keyCaretsLayer = userInputLayer((event) => {
-  if (event.type !== "keydown") return;
-  const carets = new Map<Element, Caret>();
-  for (const node of event.composedPath()) {
-    const caret = isElement(node) && readCaret(node);
-    if (caret) carets.set(node, caret);
-  }
-  const held = carets.size ? carets : null;
-  keyCarets.set(held);
-  if (held) setTimeout(() => keyCarets.peek() === held && keyCarets.set(null));
-});
+/** Reads the carets as each key goes down, and moves a field's readings as it is edited,
+ *  for as long as the root stands. */
+export const fieldCaretsLayer = userInputLayer(
+  (event) => {
+    if (event.type === "input") {
+      const [field] = event.composedPath();
+      if (isElement(field)) fieldMoved(field);
+      return;
+    }
+    const carets = new Map<Element, Caret>();
+    for (const node of event.composedPath()) {
+      const caret = isElement(node) && readCaret(node);
+      if (caret) carets.set(node, caret);
+    }
+    const held = carets.size ? carets : null;
+    keyCarets.set(held);
+    if (held) setTimeout(() => keyCarets.peek() === held && keyCarets.set(null));
+  },
+  ["input", "keydown"],
+);
 export const caretAtKey = (get: AtomRead, node: Element) =>
   get(keyCarets.atom)?.get(node) ?? null;
 

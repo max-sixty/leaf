@@ -5,7 +5,7 @@ complete page directory, alongside the worked examples, with the parts other sou
 such as the route bar and the catalog's previews and captions, composed in as it is read
 (`leaf_dev.docs`). The Worker serves the
 build-generated initial projection at the edge, then gives an interacting browser a
-private copy through Leaf's canonical Python server. The catalog previews and the
+private copy through Leaf's canonical server. The catalog previews and the
 product card come from the max-sixty/leaf-assets revision pinned in `.config/leaf-assets.json`.
 
 The worked examples and developer package galleries become complete Leaf page directories
@@ -32,7 +32,7 @@ holding one that server would not answer.
 The build also writes what a crawler reads: `robots.txt`, a `sitemap.xml` of the clean
 routes, and each page's link card. A page's title and description are authored in its
 own source, and the build refuses a page missing either. The rest of the card comes from
-`site_metadata` in `leaf_website.server` (`worker/`). Each page's card image is named in
+`siteMetadata` in `worker/server/manifest.ts`. Each page's card image is named in
 the manifest: the demo's `session-card.png` for a product page and the catalog preview
 for an example.
 
@@ -58,6 +58,7 @@ from leaf.base.schema import (
     BROWSER_DIRS,
     DATA_DIR,
     LAYER_TOP_FILES,
+    PAGE_RESOURCE,
     PAGE_STATE_FILES,
     SESSION_ROUTE_DIRS,
 )
@@ -72,14 +73,15 @@ from leaf_dev.docs import catalog_preview, media_url, product_route, product_sou
 from leaf_dev.example_data import catalog_sources, document_metadata, published_sources
 from leaf_dev.leaf_assets import pinned_assets
 from leaf_dev.page_fixtures import prepare_page, product_document, read_fixture
-from leaf_dev.website import asset_site, install_tree, site_lock
-from leaf_website import HOSTED_PACKAGE, SITE_MANIFEST
-from leaf_website.live_shell import write_live_shell
-from leaf_website.server import (
+from leaf_dev.website import (
+    HOSTED_PACKAGE,
+    SITE_MANIFEST,
     SITE_ORIGIN,
+    asset_site,
     initial_state,
-    published_page,
-    site_metadata,
+    install_tree,
+    site_lock,
+    write_live_shell,
 )
 
 BUNDLE_RUNTIME = ROOT / "worker" / "bundle-runtime.mjs"
@@ -142,15 +144,12 @@ def check_links(out: Path) -> None:
         path = unquote(urlsplit(url).path)
         for root, page in manifest["pages"].items():
             if path.startswith(page["assets"] + "/"):
-                page_root = root.rstrip("/")
-                path = page_root + path.removeprefix(page["assets"])
-                route = ((page_root, assets / page_root.lstrip("/")),)
-                selected = published_page(route, path)
-                if selected is None:
+                inside = path.removeprefix(page["assets"])
+                if not PAGE_RESOURCE.match(inside):
                     return False
-                inside = selected[2]
                 if inside == "/" or inside == "/api" or inside.startswith("/api/"):
                     return False
+                path = root.rstrip("/") + inside
                 break
         if path == "/_leaf" or "/_leaf/" in path:
             return False
@@ -414,7 +413,7 @@ def publish_live_shells(
             page_root=page_root,
             release_id=release,
             asset_root=asset_root,
-            head=site_metadata(page_root, entry),
+            metadata=entry,
         )
     write_crawler_directives(assets, sorted(manifest["pages"]))
     manifest_text = json.dumps(manifest, indent=2, sort_keys=True) + "\n"

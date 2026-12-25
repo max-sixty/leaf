@@ -802,6 +802,10 @@ test("panel thread and Questions card represent their ask and answer it with dig
     await expect(ask).toHaveAttribute("data-lf-question", "1");
     await page.keyboard.press("2");
     await expect(page.locator("#store-cookie")).toHaveAttribute("selected", "");
+    // Once answered, the ask is no longer the thread's to ring or answer.
+    await expect(ask).not.toHaveAttribute("data-lf-question", "1");
+    await undo(page);
+    await expect(ask).toHaveAttribute("data-lf-question", "1");
     await page.keyboard.press("Escape");
     await panelSettled(page, false);
 

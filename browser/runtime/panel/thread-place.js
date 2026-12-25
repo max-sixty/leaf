@@ -16,6 +16,7 @@ import { eventInvalidation, readAtom } from "../base/state-atom.js";
 import { layoutWindow, placeBox, visualViewport } from "../dom/geometry.js";
 import { focused } from "../dom/focus.js";
 import { aboveKeyboardAtom } from "../dom/on-screen-keyboard.js";
+import { clickOwed } from "../dom/press.js";
 import { layoutPx } from "../lib/keeps.js";
 import { windowHoldsCardWith } from "../readings/content-layout.js";
 import { leafSurface } from "../readings/passages.js";
@@ -79,18 +80,18 @@ export const threadPlaceAtom = Atom.make((get)                     => {
   const keyboard = get(aboveKeyboardAtom);
   get(resized);
   if (windowHoldsCardWith(get) || get(panelAnchoredAtom)) return null;
-  const above = inPanel() ? keyboard : null;
+  const above = inPanel(get) ? keyboard : null;
   const height = above ?? layoutWindow().bottom;
   const last = Option.getOrNull(get.self                    ());
   const landing = travelling(get);
   const editing = above !== null && get(editingAtom);
-  // A press on Save takes focus from the words before its click, so an edit's place holds
-  // until the keyboard goes.
+  // A press moves focus before its click, which has to find the thread where it was.
   if (
     last?.opening === opening &&
-    last.height === height &&
-    (landing || !last.landing) &&
-    (last.editing || !editing)
+    (clickOwed(get) ||
+      (last.height === height &&
+        (landing || !last.landing) &&
+        last.editing === editing))
   )
     return last;
   const thread = panelThread(readAtom);

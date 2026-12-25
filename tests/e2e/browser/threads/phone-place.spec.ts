@@ -484,10 +484,19 @@ test(
     const { close, field } = await standing(about);
     expect(at.y).toBeGreaterThanOrEqual(close.bottom);
     expect(at.y + at.height).toBeLessThanOrEqual(field.top);
+
     await sending(page, "the edit", () => save.tap());
     // The words are in view again once the keyboard has gone.
     await cover(page, 0);
     expectStands(await standing(about), "foot");
+
+    // And as the user turns from an edit to a reply, with the keyboard still up.
+    await message.getByRole("button", { name: "Edit message", exact: true }).tap();
+    await cover(page, 420);
+    await page.locator(REPLY).tap();
+    await expect(page.locator(REPLY)).toBeFocused();
+    await rendered(page);
+    expectStands(await standing(about), "foot", { top: 0, bottom: HEIGHT - 420 });
   },
 );
 

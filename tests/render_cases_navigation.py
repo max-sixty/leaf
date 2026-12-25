@@ -52,26 +52,6 @@ def call_diff(*roots, to="feature", message=None):
     return result
 
 
-BINDING_BADGE_PAGE = leaf_page(
-    "binding badges",
-    """
-<h1 id="h">Two questions, two forms</h1>
-<lf-group id="cards-decision" label="How should the bath be heated?"><h2 id="cards-decision-h">How should the bath be heated?</h2>
-<lf-options id="cards">
-  <lf-option id="c-heater" label="Immersion heater"><strong>Immersion heater</strong> Drops into the basin.</lf-option>
-  <lf-option id="c-cable" label="Heated cable"><strong>Heated cable</strong> A cord across the base.</lf-option>
-  <lf-option id="c-hand" label="Break the ice"><strong>Break the ice</strong> Someone goes out each morning.</lf-option>
-</lf-options></lf-group>
-<p id="plan">The camera mount is the part nobody has costed.</p>
-<lf-group id="rows-decision" label="When should it be costed?"><h2 id="rows-decision-h">When should it be costed?</h2>
-<lf-options id="rows">
-  <lf-option id="r-now" for="plan">Cost it now</lf-option>
-  <lf-option id="r-later" for="plan">Leave it for the spring</lf-option>
-</lf-options></lf-group>
-""",
-)
-
-
 def painted(page, name):
     """What the page is painting under a highlight name, whitespace-flattened. Marks are
     ranges in the highlight registry, not elements, so this is where a test looks."""
@@ -143,35 +123,6 @@ def wait_for_pending_mark(page):
     )
 
 
-def mark_point(page, name, index=0):
-    """A point inside a painted range, for a real mouse press. A highlight is not an
-    element, so there is nothing for a locator to click.
-
-    On screen, and asserted here, because a press the user cannot make proves nothing
-    about what a press does. A range keeps its client rects while it is scrolled away —
-    they simply go negative — so the arithmetic above will hand back a point above the
-    window as readily as one in it, and `page.mouse` will press there. Nothing in the
-    page hears that press: `elementFromPoint` answers null outside the window, the
-    runtime's hit test declines a point that is over none of the page's words, and the
-    click arrives at `<html>`. A caller pressing 141px above the top edge therefore read
-    the silence that followed as the mark's thread refusing to open, 30 seconds later
-    and in another function."""
-    box = page.evaluate(
-        """([name, index]) => {
-        const r = [...CSS.highlights.get(name)][index].getClientRects()[0];
-        return {x: r.left + r.width / 2, y: r.top + r.height / 2,
-                w: innerWidth, h: innerHeight};
-    }""",
-        [name, index],
-    )
-    assert 0 <= box["x"] < box["w"] and 0 <= box["y"] < box["h"], (
-        f"the {name} mark at index {index} is painted at ({box['x']:.0f}, "
-        f"{box['y']:.0f}), off a {box['w']:.0f}×{box['h']:.0f} window — scroll the "
-        f"passage into view before pressing it"
-    )
-    return box["x"], box["y"]
-
-
 def anchored_comment_box_quote(page):
     """The passage the anchored comment box's description names."""
     return page.locator("#lf-anchored-comment-box-quote").text_content()
@@ -229,14 +180,8 @@ session.</p></details>
 # Generated go-to hints, painted in their own transient layer. The code is metadata on the
 # chip because its visible text also carries the ellipsis marking a sequence in progress.
 # A chip a typed letter or a filter rules out keeps its seat, hidden, so a count of the
-# map the user sees counts `:visible` chips. The map holds Leaf's own controls and
-# fields too, the floating panel's Leaf icon and comment field on every page, so a
-# count of a page's links and folds counts `ROUTE_CHIPS`, the chips of every kind
-# but a control's or a field's, the page's own left out with Leaf's.
+# map the user sees counts `:visible` chips.
 CHIPS = ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]"
-ROUTE_CHIPS = (
-    f'{CHIPS}:not([data-lf-go-to-kind="Control"]):not([data-lf-go-to-kind="Field"])'
-)
 
 
 def address_codes(page, chips=CHIPS):
@@ -324,31 +269,6 @@ def wait_current_location(page, text, ids=()):
         ) from None
 
 
-# Addressable links that start within one digit's width of each other: a run of footnote
-# markers, followed by a link that is the whole of a summary.
-CROWDED_PAGE = leaf_page(
-    "crowded",
-    """
-<h1 id="t">Crowded</h1>
-<p id="notes">Claims rest on sources<a id="fn1" href="#s1">1</a><a id="fn2" href="#s2">2</a><a
-id="fn3" href="#s3">3</a> and are checked below.</p>
-<details id="dsc"><summary id="dsc-head"><a id="lk-sum" href="#s1">The sources</a></summary>
-<p id="s1">One.</p><p id="s2">Two.</p><p id="s3">Three.</p></details>
-""",
-)
-# Links all the way down, so one of them starts in the corner the floating panel stands in.
-FOOTED_PAGE = leaf_page(
-    "footed",
-    """
-<h1 id="t">Footed</h1>
-"""
-    + "\n".join(
-        f'<p id="p{i}"><a id="lk{i}" href="#t">Source {i}</a> says so, at some length, with '
-        + "words enough to carry the paragraph onto a second line. " * 2
-        + "</p>"
-        for i in range(9)
-    ),
-)
 # c's three destinations on one page: prose to select, a visual to target (no words to
 # quote, so it anchors on the element), and the page itself with neither in hand.
 TARGETS_PAGE = leaf_page(
@@ -396,26 +316,6 @@ NESTED_SUGGESTION = (
     )
     .replace('<p id="insert">', '<div id="insert">')
     .replace("</lf-suggestion></p>\n<lf-board", "</lf-suggestion></div>\n<lf-board")
-)
-# A label a widget renders into a control it also built. The tab strip is the case with
-# nowhere else to say it: once the strip exists the panel heading stands down, so the
-# button is the panel's only name. Every word here is distinct, so a quote can only
-# anchor where it was picked, and the panels are long enough that a drag across one of
-# these labels is an ordinary drag.
-CONTROL_LABEL_PAGE = leaf_page(
-    "labels",
-    """
-<h1 id="h">Aviary projects</h1>
-<p id="lede">Two views, one page.</p>
-<lf-tabs id="projects">
-  <lf-tab id="tab-feeders" label="Winter feeders">
-    <p id="p-feeders">Two of the four feeders are mounted; the south pair waits on brackets.</p>
-  </lf-tab>
-  <lf-tab id="tab-bath" label="Heated bird bath">
-    <p id="p-bath">The thermostat arrived cracked and a replacement is on order.</p>
-  </lf-tab>
-</lf-tabs>
-""",
 )
 # A diff of three files, one per thing the colouring has to get right: a Python file
 # whose second hunk moves a docstring across lines and whose two sides disagree about
@@ -553,29 +453,6 @@ def compose(page, passage, text=None):
     expect(page.locator(".lf-response-control")).to_be_focused()
     if text is not None:
         write(page.locator(".lf-response-control"), text)
-
-
-# The two presses this asks about, on one page: a draft's ✎ (a thing to do) and a pick
-# mark (a thing to do that becomes a thing the page says once it is pressed).
-# Both spellings a page has for a folded section: the platform's <details>, and a settled
-# option group, which is a span the widget wrote `aria-expanded` onto. They stand together
-# because a user located on one cannot see which of the two it is — a fixture holding
-# one of them proves the scope for that spelling and says nothing about the other.
-DISCLOSED_PAGE = leaf_page(
-    "disclosed",
-    """
-<h1 id="t">Disclosed</h1>
-<p id="p1">A first passage, so the page reads as one rather than as two controls.</p>
-<details id="dsc"><summary id="dsc-head">What the store costs</summary>
-<p id="dsc-body">A replica in each region, and a read on every request that carries a
-session.</p></details>
-<section id="settled-decision"><h2>Should we keep it?</h2>
-<lf-options id="settled" settled>
-  <lf-option id="st-keep" label="Keep it" selected><strong>Keep it</strong> Decided last week.</lf-option>
-  <lf-option id="st-drop" label="Drop it"><strong>Drop it</strong> The alternative.</lf-option>
-</lf-options></section>
-""",
-)
 
 
 # A project widget whose body is entirely supplied at runtime. Two rows deliberately say

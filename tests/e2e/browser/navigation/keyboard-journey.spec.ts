@@ -20,7 +20,7 @@ import {
   sending,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { INLINE_PAGE, userComment } from "./helpers.ts";
+import { INLINE_PAGE, userComment, withDeckKeys } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -39,12 +39,6 @@ interface JourneyWindow extends Window {
   deckHeard?: string[];
   bodyHeard?: string[];
 }
-
-const withDeckKeys = (source: string) =>
-  source.replace(
-    "</head>",
-    `<script>window.deckHeard=[];document.addEventListener('keydown',(e)=>{window.deckHeard.push(e.key);e.preventDefault();});</script></head>`,
-  );
 
 const MANY_TABS = leafPage(
   "Many tab strips",

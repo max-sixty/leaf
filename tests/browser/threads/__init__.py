@@ -333,12 +333,6 @@ def seed_reply(d, markup, anchor_id, chatter=0, after=0):
         )
 
 
-LANDING_WORDS = (
-    "This message has enough words in it to wrap over several lines in the panel, "
-    "so that a thread of a dozen of them is taller than the list's scrollport. "
-)
-
-
 def reply_by_keyboard(page, root):
     """Open the thread in the panel, stand on its view and press `c` into its reply,
     the panel's field; return the view."""

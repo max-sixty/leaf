@@ -164,7 +164,7 @@ const splitLinesOnLf = (data: Uint8Array): Array<Uint8Array> => {
   return lines;
 };
 
-export const countNewlines = (data: Uint8Array, end = data.byteLength): number => {
+const countNewlines = (data: Uint8Array, end = data.byteLength): number => {
   let count = 0;
   for (let i = 0; i < end; i++) {
     if (data[i] === 0x0a) count++;

@@ -126,7 +126,7 @@ export type NewsPushEvent =
       readonly error: PageSourceError;
     };
 
-export interface NewsSubscription {
+interface NewsSubscription {
   readonly initial: Readonly<Record<string, string>>;
   readonly updates: Stream.Stream<NewsPushEvent>;
 }

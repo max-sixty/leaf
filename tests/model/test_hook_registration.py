@@ -580,7 +580,10 @@ def test_bin_leaf_scans_path_past_an_older_bun_to_find_one_at_or_above_floor(
 
     def run_with_path(*dirs, extra_env=None):
         path = os.pathsep.join([*(str(d) for d in dirs), without_tools["PATH"]])
-        env = without_tools | {"PATH": path}
+        # Under WSL, bin/leaf probes candidates upfront to pass over Windows or older
+        # copies. On native macOS/Linux, bin/leaf execs the first bun directly and
+        # server/platform/fast-entry.ts handles fallback if that copy is < 1.4.5.
+        env = without_tools | {"PATH": path, "WSL_DISTRO_NAME": "Ubuntu"}
         if extra_env:
             env.update(extra_env)
         return subprocess.run(
@@ -604,13 +607,8 @@ def test_bin_leaf_scans_path_past_an_older_bun_to_find_one_at_or_above_floor(
     # one under WSL says that none is installed.
     windows = tmp_path / "windows"
     _write_stub(windows / "bun", '[ "$1" = --version ] && echo 1.4.5 || exit 1')
-    assert (
-        run_with_path(
-            windows, good_later, extra_env={"WSL_DISTRO_NAME": "Ubuntu"}
-        ).stdout
-        == "good-later\n"
-    )
-    only_windows = run_with_path(windows, extra_env={"WSL_DISTRO_NAME": "Ubuntu"})
+    assert run_with_path(windows, good_later).stdout == "good-later\n"
+    only_windows = run_with_path(windows)
     assert (only_windows.returncode, only_windows.stdout) == (127, "")
     assert INSTALL_BUN in only_windows.stderr
 

@@ -34,6 +34,7 @@ from interact_support import (
     record_claim,
     revision_root,
     serve_held,
+    server_processes,
     spawn_probe,
     stamp_version,
     wait_for,
@@ -1572,8 +1573,6 @@ def test_detached_server_runs_in_state_home_not_callers_cwd(page_dir, tmp_path):
     unlinks; a server that kept that directory as its cwd failed `uv run` on
     `getcwd` when following the update.
     """
-    import psutil
-
     ephemeral = tmp_path / "ephemeral-plugin"
     ephemeral.mkdir()
     started = subprocess.run(
@@ -1586,18 +1585,7 @@ def test_detached_server_runs_in_state_home_not_callers_cwd(page_dir, tmp_path):
     )
     assert started.returncode == 0, started.stderr
     try:
-        target = str(page_dir.resolve())
-        server_pid = next(
-            (
-                proc.pid
-                for proc in psutil.process_iter(["cmdline"])
-                if (cmd := proc.info["cmdline"]) and "_serve" in cmd and target in cmd
-            ),
-            None,
-        )
-        assert server_pid is not None, f"no serving process found for {target}"
-        assert Path(psutil.Process(server_pid).cwd()).resolve() == (
-            cleanup_model.state_home().resolve()
-        )
+        [server] = server_processes(page_dir)
+        assert Path(server.cwd()).resolve() == cleanup_model.state_home().resolve()
     finally:
         hosting_model.cmd_stop(page_dir)

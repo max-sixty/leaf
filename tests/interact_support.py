@@ -2689,6 +2689,16 @@ def managed_server(spawn):
     return start
 
 
+def server_processes(page_dir) -> list[psutil.Process]:
+    """The processes `hosting` started to serve the page, whether or not they serve yet.
+    None is a child of the process that started it (`detached.start_detached`)."""
+    return [
+        process
+        for process in psutil.process_iter(["cmdline"])
+        if {"_serve", str(page_dir.resolve())} <= set(process.info["cmdline"] or ())
+    ]
+
+
 def start_server_command(page_dir, *flags, session_id="starter"):
     """Run `server start` from a harness session, and wait for the command to return."""
     return subprocess.run(

@@ -1324,12 +1324,18 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           expect(aSecond.reading).toBe(bFirst.reading);
 
           // 2. Editing the external bound file again without notifyChanged refreshes
-          //    SSE automatically via the 2s heartbeat.
+          //    SSE automatically via the 2s heartbeat with the exact new reading.
           yield* fs.writeFileString(notePath, "# Version 3 (edited outside pageDir)\n");
-          const afterExternalEdit = JSON.parse(
+          const expectedV3Reading = yield* server.source.newsToken;
+          expect(expectedV3Reading).not.toBe(aSecond.reading);
+          const afterExternalEditA = JSON.parse(
             (yield* tabA.nextEvent("news", 5_000)).data,
           ) as { reading: string };
-          expect(afterExternalEdit.reading).not.toBe(aSecond.reading);
+          expect(afterExternalEditA.reading).toBe(expectedV3Reading);
+          const afterExternalEditB = JSON.parse(
+            (yield* tabB.nextEvent("news", 5_000)).data,
+          ) as { reading: string };
+          expect(afterExternalEditB.reading).toBe(expectedV3Reading);
 
           yield* tabA.close;
           yield* tabB.close;

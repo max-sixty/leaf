@@ -102,7 +102,7 @@ const isPinnedViewport: Effect.Effect<boolean> = Config.option(
   Effect.map((opt) => Option.isSome(opt) && opt.value === "fixed"),
 );
 
-export const desktopViewport = Effect.fn("pageCheck.desktopViewport")(function* (
+const desktopViewport = Effect.fn("pageCheck.desktopViewport")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   DesktopReading,
@@ -133,7 +133,7 @@ export const desktopViewport = Effect.fn("pageCheck.desktopViewport")(function* 
   };
 });
 
-export const userEngine = Effect.fn("pageCheck.userEngine")(function* (
+const userEngine = Effect.fn("pageCheck.userEngine")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   "chromium" | "firefox",
@@ -148,7 +148,7 @@ export const userEngine = Effect.fn("pageCheck.userEngine")(function* (
     : "chromium";
 });
 
-export const userScheme = Effect.fn("pageCheck.userScheme")(function* (
+const userScheme = Effect.fn("pageCheck.userScheme")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   "light" | "dark",
@@ -192,7 +192,7 @@ export const PageCheckCommandResultSchema = Schema.Struct({
       "Browser check summary (`asked`, `ran`, `browser`, `desktop`, and optional `screens`), or null when source checks prevented drawing.",
   }),
 });
-export type PageCheckCommandResult = typeof PageCheckCommandResultSchema.Type;
+type PageCheckCommandResult = typeof PageCheckCommandResultSchema.Type;
 
 interface BrowserRunSummary {
   readonly gates: ReadonlyArray<string>;
@@ -379,7 +379,7 @@ const shortCircuitFromRefusal = (err: RefusedError): PageCheckCommandResult => {
 /**
  * Run static source checks plus in-process Playwright browser checks on `pageDir`.
  */
-export const checkPage = Effect.fn("pageCheck.checkPage")(function* (
+const checkPage = Effect.fn("pageCheck.checkPage")(function* (
   pageDir: string,
   options: { readonly render: boolean; readonly screens: boolean },
 ) {

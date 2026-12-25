@@ -35,16 +35,112 @@ const writeSyncLine = (fd: 1 | 2, line: string): void => {
   }
 };
 
+const BUN_FALLBACK_GUARD_ENV = "LEAF_BUN_FALLBACK";
+
+const safeRealpath = (p: string): string => {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+};
+
+const isExecutableFile = (p: string): boolean => {
+  try {
+    if (!fs.statSync(p).isFile()) return false;
+    fs.accessSync(p, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /**
- * Enforce `Bun.version >= 1.4.5` before importing Effect. Returns `true` if
- * the process should exit immediately (with `process.exitCode` already set).
+ * Search `PATH` and `$HOME/.bun/bin` for an alternate `bun >= 1.4.5` binary
+ * distinct from the currently running interpreter.
+ */
+export const findQualifyingBun = (
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  currentExecPath: string = process.execPath,
+): string | undefined => {
+  if (typeof Bun === "undefined") return undefined;
+  const searchDirs: Array<string> = [];
+  if (env["PATH"]) {
+    for (const dir of env["PATH"].split(path.delimiter)) {
+      searchDirs.push(dir || ".");
+    }
+  }
+  if (env["HOME"]) {
+    searchDirs.push(path.join(env["HOME"], ".bun", "bin"));
+  }
+  const seen = new Set<string>([currentExecPath, safeRealpath(currentExecPath)]);
+  const probeEnv: Record<string, string | undefined> = { ...env, BUN_OPTIONS: "" };
+
+  for (const dir of searchDirs) {
+    const cand = path.join(dir, "bun");
+    if (seen.has(cand)) continue;
+    seen.add(cand);
+    if (!isExecutableFile(cand)) continue;
+    const resolved = safeRealpath(cand);
+    if (seen.has(resolved)) continue;
+    seen.add(resolved);
+    try {
+      const probe = Bun.spawnSync(
+        [cand, "--config=/dev/null", "--print", "Bun.version"],
+        {
+          env: probeEnv,
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "ignore",
+        },
+      );
+      if (probe.exitCode === 0) {
+        const ver = new TextDecoder().decode(probe.stdout).trim();
+        if (bunMeetsFloor(ver)) return cand;
+      }
+    } catch {
+      // Skip non-runnable candidates.
+    }
+  }
+  return undefined;
+};
+
+/**
+ * Enforce `Bun.version >= 1.4.5` before importing Effect. When the current
+ * interpreter is older than 1.4.5, scans `PATH` + `$HOME/.bun/bin` for a
+ * qualifying `bun >= 1.4.5` and delegates execution to it before refusing.
+ * Returns `true` if the process should exit immediately (with `process.exitCode`
+ * already set).
  */
 export const enforceBunFloor = (
   rawArgs: ReadonlyArray<string>,
   version: string = typeof Bun !== "undefined" ? Bun.version : "0.0.0",
+  options?: {
+    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+    readonly currentExecPath?: string | undefined;
+    readonly delegateArgs?: ReadonlyArray<string> | undefined;
+  },
 ): boolean => {
   const why = bunFloorError(version);
   if (why === undefined) return false;
+  const env = options?.env ?? process.env;
+  if (typeof Bun !== "undefined" && env[BUN_FALLBACK_GUARD_ENV] !== "1") {
+    const alternate = findQualifyingBun(env, options?.currentExecPath);
+    if (alternate !== undefined) {
+      const delegateArgs = options?.delegateArgs ?? [
+        ...process.execArgv,
+        ...process.argv.slice(1),
+      ];
+      const delegated = Bun.spawnSync([alternate, ...delegateArgs], {
+        env: { ...env, [BUN_FALLBACK_GUARD_ENV]: "1" },
+        stdin: "inherit",
+        stdout: "inherit",
+        stderr: "inherit",
+      });
+      process.exitCode = delegated.exitCode ?? 1;
+      return true;
+    }
+  }
   if (rawArgs[0] === "hook" && rawArgs[1] === "--harness" && rawArgs[2] === "codex") {
     let stdinText = "";
     try {

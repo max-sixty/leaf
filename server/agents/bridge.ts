@@ -81,7 +81,7 @@ import {
 } from "./schemas";
 import { Sessions } from "./sessions";
 
-export const DEFAULT_BRIDGE_KEY = "claude-code";
+const DEFAULT_BRIDGE_KEY = "claude-code";
 
 const BRIDGE_SWEEP_INTERVAL: Duration.Input = "15 seconds";
 const BRIDGE_POLL_INTERVAL: Duration.Input = "100 millis";

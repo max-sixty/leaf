@@ -11,9 +11,16 @@
  * (floating-panel.css). Pinch zoom shrinks the visible viewport with no keyboard up, so
  * while it is zoomed nothing is stated. */
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
-import { cancelAnimation, nextAnimation } from "../lib/frame-pass.js";
+import { coarsePointer } from "../base/pointer.js";
+import { cancelAnimation, nextAnimation, nextRender } from "../lib/frame-pass.js";
+import { MAC } from "../lib/keys.js";
 import { windowHeight } from "../lib/scroll-range.js";
-import { layoutWindow, setAboveKeyboard, visualViewport } from "./geometry.js";
+import {
+  layoutWindow,
+  setAboveKeyboard,
+  stuckBox,
+  visualViewport,
+} from "./geometry.js";
 
 export function watchOnScreenKeyboard() {
   let frame = 0;
@@ -50,4 +57,29 @@ export function watchOnScreenKeyboard() {
   };
   visualViewport.addEventListener("resize", follow);
   follow();
+}
+
+/** Keep the page still as the keyboard rises for `field`, whose `editable` is taking
+ * focus.
+ *
+ * An iPhone's or iPad's browser scrolls the page until the focused element stands midway
+ * down the window the keyboard leaves, even in a box fixed to the window, which that
+ * scroll can't move, and leaves the page there once the keyboard goes. It reads where the
+ * element stands as the tap ends, before the next frame. So until that frame, which draws
+ * the field in its place, the element stands midway down, pressed flat enough to fit
+ * there. Nothing says how tall the keyboard will be: an iPhone's, with Safari's bar over
+ * it, leaves about 44% of the screen's height. Where that is wrong, the page moves by half
+ * the error. */
+export function holdPage(field             , editable             ) {
+  // Focus can leave a field and come back before the frame, and then it is held already.
+  if (!MAC || !coarsePointer.matches || field.style.transform || !stuckBox(field))
+    return;
+  const middle = Math.min(windowHeight(), Math.floor(window.screen.height * 0.44)) / 2;
+  const { top, height } = field.getBoundingClientRect();
+  const box = editable.getBoundingClientRect();
+  const flat = Math.min(1, middle / box.height);
+  const centre = top + height / 2;
+  const away = box.top + box.height / 2 - centre;
+  field.style.transform = `translateY(${middle - centre - flat * away}px) scaleY(${flat})`;
+  nextRender(() => (field.style.transform = ""));
 }

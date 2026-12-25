@@ -128,7 +128,7 @@ const isDraftsInput = (
   return !STAGED_NAME_RE.test(top) && recordName(top) === DRAFTS_FILE;
 };
 
-export interface WatchFeedSpec {
+interface WatchFeedSpec {
   readonly pageDirs?: ReadonlyArray<string> | undefined;
   readonly extraDirs?: ReadonlyArray<string> | undefined;
 }
@@ -532,23 +532,6 @@ export const unleasedPageReadingMeta = Effect.fn("pageInputs.unleasedPageReading
 );
 
 /**
- * Unleased page reading token across every page input + claim/session/bound files.
- * Safe inside a page transaction or hot SSE refresh without acquiring `events.jsonl`'s lock.
- */
-export const unleasedPageReading = Effect.fn("pageInputs.unleasedPageReading")(
-  function* (
-    pageDir: string,
-    options?: { readonly canonical?: boolean | undefined },
-  ): Effect.fn.Return<
-    string,
-    RecordCorruptError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path | StateHome
-  > {
-    return (yield* unleasedPageReadingMeta(pageDir, options)).reading;
-  },
-);
-
-/**
  * Page reading token taken under `events.jsonl`'s exclusive lock so it never
  * observes a half-written append.
  */
@@ -564,7 +547,10 @@ export const pageReading = Effect.fn("pageInputs.pageReading")(function* (
   const canonicalDir = yield* canonicalPath(pageDir);
   return yield* fileLock.withLock(
     pathService.join(canonicalDir, EVENTS_FILE),
-    () => unleasedPageReading(canonicalDir, { canonical: true }),
+    () =>
+      unleasedPageReadingMeta(canonicalDir, { canonical: true }).pipe(
+        Effect.map((r) => r.reading),
+      ),
     { openExisting: true },
   );
 });

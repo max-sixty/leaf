@@ -26,6 +26,7 @@ const { errorsAtom } = await import("/runtime/transport/errors.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { runtime } = await import("/runtime/state/context.js");
 const { createPendingLedger } = await import("/runtime/records/pending/state.js");
+const { newAttempt } = await import("/runtime/state/storage.js");
 const { Delivery } = await import("/runtime/host/delivery.js");
 const { createCommandLedger, createSender } =
   await import("/runtime/records/pending/dispatch.js");
@@ -482,6 +483,61 @@ test("a final server refusal settles without retrying and reports the server's r
     readAtom(errorsAtom)[0]?.message,
     "Comment not saved — section is locked",
   );
+});
+
+test("an action says what its tab had read, and a refusal leads with the reason", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  const posted = [];
+  t.mock.method(globalThis, "fetch", async (url, { body } = {}) => {
+    if (new URL(url).pathname === "/api/interaction")
+      return new Response(null, { status: 204 });
+    posted.push(JSON.parse(body));
+    return Response.json(
+      { ok: false, final: true, error: "it changed" },
+      { status: 400 },
+    );
+  });
+  const act = {
+    kind: "action",
+    widget: "roof",
+    verb: "choose",
+    detail: {},
+    revision: 1,
+  };
+  const { through_seq } = applicationState.peek().authoritative.browser.basis;
+
+  ledger.enqueue(act);
+  const second = ledger.enqueue(act);
+  await Effect.runPromise(delivery.drainEffect.pipe(Effect.provide(TestClock.layer())));
+
+  assert.deepEqual(
+    posted.map(({ through_seq }) => through_seq),
+    [through_seq, through_seq],
+  );
+  assert.equal(await second.answer, null);
+  await setImmediate();
+  const said = readAtom(errorsAtom).map(({ message }) => message);
+  assert.ok(said.includes("Not saved — it changed"), said.join("\n"));
+});
+
+test("an attempt starts with its browser's id, which every tab shares after a clearing", (t) => {
+  const start = () => newAttempt().slice(0, 32);
+  const [one, other] = [newAttempt(), newAttempt()];
+  assert.equal(one.slice(0, 32), other.slice(0, 32));
+  assert.notEqual(one, other);
+  // The next load, or another tab, finds the id the first kept.
+  const key = Object.keys(localStorage).find((name) => name.endsWith("lf-browser"));
+  assert.equal(localStorage[key], one.slice(0, 32));
+  // Cleared, the store gets the same id back.
+  localStorage.clear();
+  assert.equal(start(), one.slice(0, 32));
+  // A tab opened after a clearing has put its own there first.
+  localStorage[key] = "b".repeat(32);
+  assert.equal(start(), "b".repeat(32));
+  t.mock.getter(globalThis, "localStorage", () => {
+    throw new Error("refused");
+  });
+  assert.equal(newAttempt().length, 32);
 });
 
 test("a refusal covers the reply it takes down before the reply's sender hears", async (t) => {

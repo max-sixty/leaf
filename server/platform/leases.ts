@@ -20,6 +20,7 @@ import {
   Schema,
   type Scope,
 } from "effect";
+import { errorMessage } from "./refusals";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { FileLock, FileLockError, type HeldLock, type StartLock } from "./file-lock";
 import { writeLeaseFd } from "./fs-ops";
@@ -58,7 +59,7 @@ const writeLeaseMetadata = (
         new FileLockError({
           path: leasePath,
           operation: "prepare",
-          message: `Failed writing lease metadata to ${leasePath}: ${cause.message}`,
+          message: `Failed writing lease metadata to ${leasePath}: ${errorMessage(cause)}`,
           cause,
         }),
     ),
@@ -119,7 +120,7 @@ export class Leases extends Context.Service<Leases, LeasesService>()(
                 new FileLockError({
                   path: targetPath,
                   operation: "mkdir",
-                  message: `Failed creating lease parent directory for ${targetPath}: ${cause.message}`,
+                  message: `Failed creating lease parent directory for ${targetPath}: ${errorMessage(cause)}`,
                   cause,
                 }),
             ),

@@ -339,6 +339,21 @@ describe("commands/data and commands/file CLI", () => {
             "non-finite number",
           ],
           [
+            runMainCli(
+              [
+                "data",
+                "set",
+                pageDir,
+                "deployments",
+                "--text",
+                '[{"id": 12345678901234567890}]',
+              ],
+              { env },
+            ),
+            1,
+            "12345678901234567890 is past 2^53",
+          ],
+          [
             runMainCli(["data", "set", pageDir, "deployments"], { env }),
             1,
             "no JSON given",

@@ -75,12 +75,20 @@ export const parseJsonBody = Effect.fn("cli.parseJsonBody")(function* (
   if (raw === undefined || raw.trim().length === 0) {
     return yield* new RefusedError({ reason: `no JSON given (${NO_BODY})` });
   }
-  const parsed = parseWrittenJson(raw, (_key, value: unknown) => {
-    if (typeof value === "number" && !Number.isFinite(value)) {
-      throw new Error("non-finite number");
-    }
-    return value;
-  });
+  const parsed = parseWrittenJson(
+    raw,
+    (_key, value: unknown, context?: { readonly source?: string }) => {
+      if (typeof value !== "number") return value;
+      if (!Number.isFinite(value)) throw new Error("non-finite number");
+      const written = context?.source ?? "";
+      if (!Number.isSafeInteger(value) && /^-?\d+$/.test(written)) {
+        throw new Error(
+          `${written} is past 2^53, where a whole number loses digits; write it as a string`,
+        );
+      }
+      return value;
+    },
+  );
   if (Result.isFailure(parsed)) {
     return yield* new RefusedError({ reason: `invalid JSON (${parsed.failure})` });
   }

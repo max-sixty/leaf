@@ -59,14 +59,14 @@ import type { AtomRead } from "../base/state-atom.js";
 import { watchScrolls } from "../dom/arrivals.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
-import { layoutWindow, seenRect } from "../dom/geometry.js";
+import { landingBand, layoutWindow, seenRect } from "../dom/geometry.js";
 import { userCaret } from "../dom/native-selection.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { windowHeight } from "../lib/scroll-range.js";
 import { nativeLayerHolding, under } from "../lib/shadow-tree.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
-import { alreadyShown, landTarget } from "./landing-scroll.js";
+import { alreadyShown, fitsRun, landTarget } from "./landing-scroll.js";
 import { carriersOf } from "./scroll-containers.js";
 import type { Box } from "../base/box.js";
 
@@ -190,11 +190,27 @@ function caretIn(box: Element) {
   return caret && under(caret.node, box) ? (caret.letter ?? caret.element) : null;
 }
 
+// Bring the caret in `box` into view, and with it the box's foot, where the presses that
+// finish its words stand, as Save does, wherever the two fit.
+function landCaret(box: Element) {
+  const caret = caretIn(box);
+  const line = caret instanceof Range ? caret.startContainer.parentElement : caret;
+  const room = landingBand(document.documentElement);
+  if (
+    line &&
+    room &&
+    box.getBoundingClientRect().bottom > room.bottom &&
+    fitsRun(line, box)
+  )
+    landTarget(box, { block: "end", sideways: false });
+  else landTarget(caret, { block: "nearest", sideways: false });
+}
+
 /** Reveal the focused off-flow text box when the window's room shrinks over it, as an
  *  on-screen keyboard makes it do (lib/scroll-range.js, `windowHeight`), leaving it outside
  *  the window or covered by the floating panel, or when a phone is turned. A box in the
  *  page's flow can reach past the keyboard, as a file or a draft does, so there it is the
- *  caret that is revealed. */
+ *  caret that is revealed (`landCaret`). */
 export const revealOnShrink = Layer.effectDiscard(
   Effect.gen(function* () {
     const atoms = yield* AtomRegistry.AtomRegistry;
@@ -214,7 +230,7 @@ export const revealOnShrink = Layer.effectDiscard(
         frame = 0;
         if (focused(read) !== box || !box.isConnected) return;
         if (offFlow(box)) bringBackSurfaceOf(box, coarsePointer.matches);
-        else landTarget(caretIn(box), { block: "nearest", sideways: false });
+        else landCaret(box);
       });
     };
     const stopInputs = onUserInput(() => (turned = null));

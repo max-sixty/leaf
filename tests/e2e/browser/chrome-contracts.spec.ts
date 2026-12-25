@@ -1918,6 +1918,32 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
 }
 
 test(
+  "a keyboard leaves Save in view with the last line of a draft",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const lines = Array.from({ length: 24 }, (_, i) => `Line ${i + 1}`);
+    const served = await serve(
+      leafPage(
+        "Letter",
+        `<h1>Letter</h1><lf-draft id="letter"><pre>${lines.join("\n")}</pre></lf-draft><div style="height: 900px"></div>`,
+      ),
+    );
+    const page = await openIphoneWithKeyboard(browser, served.baseUrl);
+    const draft = page.locator("lf-draft");
+    await draft.getByRole("button", { name: "Edit" }).tap();
+    await expect(draft.locator("leaf-text")).toBeFocused();
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+    const save = draft.getByRole("button", { name: "Save" });
+    const foot = async () => {
+      const box = (await save.boundingBox())!;
+      return box.y + box.height;
+    };
+    await expect.poll(foot).toBeLessThanOrEqual(714 - 330);
+    expect(await foot()).toBeGreaterThan(300);
+  },
+);
+
+test(
   "turning a phone leaves a draft's caret in view",
   { tag: "@webkit" },
   async ({ browser, serve }) => {

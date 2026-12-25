@@ -4,7 +4,7 @@
  */
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import { FileLock } from "../platform/file-lock";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import type { PageLog } from "../records/events";
 import { noteObservation } from "../records/observations";
 import { activeSummaries, spokenMessages } from "../records/threads";
@@ -173,7 +173,7 @@ const summaryFence = Effect.fn("summaryFork.fence")(function* (
   return true;
 });
 
-const toldSummaryLine = (
+export const toldSummaryLine = (
   pageDir: string,
   record: Readonly<Record<string, unknown>>,
 ): string => {
@@ -190,7 +190,7 @@ const toldSummaryLine = (
   );
 };
 
-const handedSummaryLine = (
+export const handedSummaryLine = (
   pageDir: string,
   basis: Pick<SummaryBasis, "thread" | "from" | "through">,
   why: string,
@@ -268,7 +268,7 @@ export const summaryTakeAnswer = Effect.fn("summaryFork.takeAnswer")(function* (
     Effect.catch((err) =>
       Effect.succeed({
         ok: false as const,
-        why: err instanceof Error ? err.message : String(err),
+        why: errorMessage(err),
       }),
     ),
   );

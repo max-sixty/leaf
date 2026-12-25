@@ -511,28 +511,20 @@ const sourceNames = Effect.fn("data.sourceNames")(function* (
   return paths.map((p) => pathService.parse(p).name).sort();
 });
 
-/** Source -> contract map for publications plus granted bound files. */
-export const readContracts = Effect.fn("data.readContracts")(function* (
+/**
+ * The names of the sources the page has, stored or bound to a file, without reading
+ * any. One whose file can't be read just now counts, since it is still the page's.
+ */
+export const suppliedSources = Effect.fn("data.suppliedSources")(function* (
   pageDir: string,
 ): Effect.fn.Return<
-  Map<string, string>,
+  ReadonlySet<string>,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const pathService = yield* Path.Path;
   const names = yield* sourceNames(pageDir);
-  const contracts = new Map<string, string>();
-  for (const name of names) {
-    const pub = yield* DATA_SOURCE_RECORD.read(
-      sourceFilePath(pageDir, name, pathService),
-    ).pipe(Effect.catchTag("RecordCorruptError", () => Effect.undefined));
-    if (pub !== undefined) contracts.set(name, pub.contract);
-  }
   const bound = yield* boundPaths(pageDir);
-  for (const binding of bound.keys()) {
-    contracts.set(binding, FILE_CONTRACT);
-  }
-  return contracts;
+  return new Set([...names, ...bound.keys()]);
 });
 
 export const readSource = Effect.fn("data.readSource")(function* (

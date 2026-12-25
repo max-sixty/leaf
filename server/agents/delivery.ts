@@ -28,7 +28,7 @@ import {
 } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
 import { Leases } from "../platform/leases";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import { type WorkState, answerCommand } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import {
@@ -50,6 +50,8 @@ import type { ThreadMarkupReading } from "../records/projection";
 import {
   type QuestionRecord,
   answeredInWords,
+  discussedBy,
+  heldBy,
   threadTopics,
 } from "../records/questions";
 import { answered, isOpen } from "../records/standing";
@@ -143,7 +145,7 @@ export const readJsonBlock = (text: string): readonly [unknown, string] | undefi
 const DELIVERY_ID_RE = /^[0-9a-f]{16}$/;
 const DELIVERY_POINTER_RE = /<leaf-delivery id="([0-9a-f]{16})"/;
 
-const INLINE_OPENING =
+export const INLINE_OPENING =
   "Leaf has new input for your turn. Read this complete delivery before answering.";
 
 export const CUT_SHORT =
@@ -489,10 +491,14 @@ const asTheyStand = (
     return set;
   };
 
-  const { actions, unsent } = actionsInForce(events, work.durable.within);
+  const { actions, unsent } = actionsInForce(
+    events,
+    work.durable.within,
+    work.durable.registry,
+  );
   const standing = new Map<string, EventRecord>();
   for (const [coord, action] of actions) {
-    if (!unsent.has(action.widget) || ids.has(action.id)) {
+    if (!unsent.has(action.id) || ids.has(action.id)) {
       standing.set(`action:${coord}`, action);
     }
   }
@@ -669,7 +675,7 @@ const waitingAboutWidget = (
     const t = threads.get(r.thread!);
     if (t !== undefined) threadSubset.set(r.thread!, t);
   }
-  const topics = threadTopics(threadSubset, pageQuestions, within);
+  const topics = threadTopics(threadSubset, discussedBy(pageQuestions, within));
   const byWidget = new Map<
     string,
     Array<{ readonly id: string; readonly text: string | null }>
@@ -1183,7 +1189,10 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             }
           }
           const pageQuestions = questions.filter((q) => q.thread === null);
-          const topics = threadTopics(speakingThreads, pageQuestions, durable.within);
+          const topics = threadTopics(
+            speakingThreads,
+            heldBy(pageQuestions, durable.within),
+          );
 
           const captured: Array<Readonly<Record<string, unknown>>> = [];
           const commandIds = new Set<string>();
@@ -1421,7 +1430,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             ),
             Effect.catchIf(isAbsentError, (err) =>
               noteFindings(
-                agentFindings.deliveryPageUnread(batch.page, err.message),
+                agentFindings.deliveryPageUnread(batch.page, errorMessage(err)),
               ).pipe(Effect.as(undefined)),
             ),
           );
@@ -1516,10 +1525,11 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         "Delivery.receivePassed",
       )(function* (txn, passed) {
         let through = txn.cursor;
+        const pending = new Set(unacknowledged(txn.events, through).map((e) => e.id));
         for (const event of txn.events) {
           if (passed.has(event.id)) {
             through = Math.max(through, event.seq);
-          } else if (event.seq > txn.cursor && requiresAgentAttention(event)) {
+          } else if (pending.has(event.id)) {
             break;
           }
         }
@@ -1928,7 +1938,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   Effect.succeed({ ok: false as const, error: e.message }),
               }),
               Effect.catchIf(isAbsentError, (e) =>
-                Effect.succeed({ ok: false as const, error: e.message }),
+                Effect.succeed({ ok: false as const, error: errorMessage(e) }),
               ),
             );
             if (outcome.ok) {

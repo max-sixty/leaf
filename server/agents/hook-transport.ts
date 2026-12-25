@@ -19,7 +19,7 @@ import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { writeFdLine } from "../platform/fs-ops";
 import type { Leases } from "../platform/leases";
-import type { SourceFinding } from "../platform/refusals";
+import { type SourceFinding, errorMessage } from "../platform/refusals";
 import {
   type CanonicalActivity,
   type ServedAnswer,
@@ -65,7 +65,7 @@ import { Sessions, isTurnOpen, pointedPages, turnIdOf } from "./sessions";
 
 const CONFIRM_WITHIN_SECONDS = HOOK_TIMEOUT_SECONDS / 2;
 const CONFIRM_WITHIN_MS = CONFIRM_WITHIN_SECONDS * 1000;
-const ATTENTION_OPENING = "Leaf needs attention:";
+export const ATTENTION_OPENING = "Leaf needs attention:";
 
 const utf8Encoder = new TextEncoder();
 
@@ -245,13 +245,20 @@ export class HookTransport extends Context.Service<
               const preview = yield* pageServices
                 .isPreview(pageDir)
                 .pipe(Effect.orElseSucceed(() => false));
-              unready = preview
+              const renewed = preview
                 ? null
                 : yield* renewLayer(
                     pageDir,
                     harnesses.fromClaim(resolved.claim, resolved.session),
                     { deadline: options?.deadline },
+                  ).pipe(
+                    Effect.catchTag("RefusedError", ({ reason }) => {
+                      unreadable.push(`${pageDir}: ${reason}`);
+                      return Effect.undefined;
+                    }),
                   );
+              if (renewed === undefined) return undefined;
+              unready = renewed;
               const log = yield* readPageLog(pageDir);
               if (log === undefined) return undefined;
               const holder = yield* claims.holder(log.pageDir);
@@ -349,7 +356,7 @@ export class HookTransport extends Context.Service<
                 const detail =
                   cause !== null
                     ? (unready ?? cause).text
-                    : `${pageDir}: ${err instanceof Error ? err.message : String(err)}`;
+                    : `${pageDir}: ${errorMessage(err)}`;
                 return { ok: false as const, error: detail };
               }),
             ),
@@ -621,6 +628,9 @@ export class HookTransport extends Context.Service<
                 ...(reason !== undefined ? { reason } : {}),
                 ...(omitted.length > 0 ? { omittedPages: omitted } : {}),
               },
+              // The input is already marked as handed over, so a hook stopped while it
+              // waited for the trace would lose it.
+              { wait: false },
             ),
           );
           return message;

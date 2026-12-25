@@ -243,16 +243,14 @@ const makeView = (overrides?: Parameters<typeof createMemoryPageView>[0]) =>
   createMemoryPageView({
     document: BASE_DOC,
     registry: TEST_REGISTRY,
-    contracts: new Map([
-      ["sales", "metrics"],
-      ["broken", "metrics"],
-    ]),
+    supplied: new Set(["sales", "broken"]),
     sources: new Map([
       [
         "sales",
         {
           contract: "metrics",
           revision: "0123456789abcdef",
+          updated: NOW,
           value: { count: 42 },
         },
       ],
@@ -261,6 +259,7 @@ const makeView = (overrides?: Parameters<typeof createMemoryPageView>[0]) =>
         {
           contract: "metrics",
           revision: "fedcba9876543210",
+          updated: NOW,
           error: "invalid count",
         },
       ],
@@ -624,8 +623,8 @@ describe("Event admission refusal classes & enrichment", () => {
     );
     const multiView = createMemoryPageView({
       revisions: new Map([
-        [1, { document: doc1, registry: TEST_REGISTRY }],
-        [2, { document: doc2, registry: TEST_REGISTRY }],
+        [1, createSourceReading(doc1, TEST_REGISTRY)],
+        [2, createSourceReading(doc2, TEST_REGISTRY)],
       ]),
     });
     const rev2Log: Array<EventRecord> = [
@@ -675,6 +674,77 @@ describe("Event admission refusal classes & enrichment", () => {
     );
   });
 
+  test("unread-action: only over another's later action on the same thing", () => {
+    const view = makeView();
+    const act = (widget: string, verb: string, detail: object, more: object = {}) => ({
+      kind: "action",
+      author: "user",
+      revision: 1,
+      widget,
+      verb,
+      detail,
+      ...more,
+    });
+    const logged = (result: ReturnType<typeof admit>) => {
+      if (Result.isFailure(result)) throw new Error(result.failure.message);
+      return result.success;
+    };
+    // An attempt is its browser's id and then the gesture's own.
+    const by = (browser: string, gesture: string) => ({
+      attempt: browser.repeat(32) + gesture.repeat(32),
+    });
+    const edit = (value: string, more: object) =>
+      act("draft1", "edit", { value }, more);
+    const laptop = logged(admit(view, [], edit("Laptop", by("a", "1"))));
+    const log = [laptop];
+    expectRefused(
+      admit(view, log, edit("Phone", { ...by("b", "1"), through_seq: 0 })),
+      "unread-action",
+    );
+    // Read, sent by any tab of this browser, by one that keeps no id, or from a writer
+    // that says nothing of its reading.
+    for (const more of [
+      { ...by("b", "1"), through_seq: 1 },
+      { ...by("a", "2"), through_seq: 0 },
+      { attempt: "3".repeat(32), through_seq: 0 },
+      by("b", "1"),
+    ])
+      expect(logged(admit(view, log, edit("Phone", more)))).not.toHaveProperty(
+        "through_seq",
+      );
+    // One whose browser keeps no id is still another browser's.
+    const nameless = [
+      logged(admit(view, [], edit("Laptop", { attempt: "3".repeat(32) }))),
+    ];
+    expectRefused(
+      admit(view, nameless, edit("Phone", { ...by("b", "1"), through_seq: 0 })),
+      "unread-action",
+    );
+    // An action no browser sent refuses nobody.
+    const unsigned = [logged(admit(view, [], edit("Script", {})))];
+    logged(admit(view, unsigned, edit("Phone", { ...by("b", "1"), through_seq: 0 })));
+    // Sent again, the action the log holds is the answer, whatever came after it.
+    const again = matchingAttempt(
+      log,
+      edit("Laptop", { ...by("a", "1"), through_seq: 0 }),
+    );
+    expect(Result.getOrThrow(again)?.id).toBe(laptop.id);
+
+    // Each card is a thing of its own.
+    const move = (unit: string, more: object = {}) =>
+      act("board1", "move", { unit, value: "col-b", rank: "zi" }, more);
+    const moved = [logged(admit(view, [], move("card-1", by("a", "1"))))];
+    const phone = { ...by("b", "1"), through_seq: 0 };
+    logged(admit(view, moved, move("card-2", phone)));
+    expectRefused(admit(view, moved, move("card-1", phone)), "unread-action");
+
+    // A form's unsent settings go in as they always have.
+    const tune = (value: number, more: object) =>
+      act("slider1", "tune", { value }, more);
+    const tuned = [logged(admit(view, [], tune(7, by("a", "1"))))];
+    logged(admit(view, tuned, tune(3, phone)));
+  });
+
   test("anchors: datum-unbound-source, datum-unsupplied-source, datum-undrawn-source, hold-target, part-with-passage, undeclared-part", () => {
     const view = makeView();
     expectRefused(
@@ -693,7 +763,7 @@ describe("Event admission refusal classes & enrichment", () => {
       "datum-unbound-source",
     );
 
-    const unsuppliedView = makeView({ contracts: new Map(), sources: new Map() });
+    const unsuppliedView = makeView({ supplied: new Set(), sources: new Map() });
     expectRefused(
       admit(unsuppliedView, [], {
         kind: "comment",
@@ -1268,6 +1338,10 @@ describe("Event admission refusal classes & enrichment", () => {
             }),
           );
           yield* fs.writeFileString(
+            path.join(resolvedPageDir, "data", "torn@16.json"),
+            '{"format": "leaf-data-sou',
+          );
+          yield* fs.writeFileString(
             path.join(resolvedPageDir, "files@50.json"),
             JSON.stringify({
               format: "leaf-file-bindings/50",
@@ -1295,6 +1369,7 @@ describe("Event admission refusal classes & enrichment", () => {
             `<main>` +
               `<lf-chart id="chart1" data="sales"></lf-chart>` +
               `<lf-chart id="badchart" data="broken"></lf-chart>` +
+              `<lf-chart id="tornchart" data="torn"></lf-chart>` +
               `<lf-text-document id="doc1" source="notes"></lf-text-document>` +
               `<lf-text-document id="doc2" source="outside"></lf-text-document>` +
               `<lf-text-document id="doc3" source="denied"></lf-text-document>` +
@@ -1304,7 +1379,7 @@ describe("Event admission refusal classes & enrichment", () => {
           const snap = yield* loadPageSnapshotView(
             resolvedPageDir,
             [],
-            [{ anchor: { source: "sales" } }, { anchor: { source: "broken" } }],
+            ["sales", "broken", "torn"].map((source) => ({ anchor: { source } })),
             {
               candidate: { revision: 1, reading: candidateReading },
             },
@@ -1353,9 +1428,36 @@ describe("Event admission refusal classes & enrichment", () => {
           );
 
           // Bound in-page file & host-granted external file are admitted; ungranted external file is refused
-          expect(snap.contracts.get("notes")).toBe("text-document");
-          expect(snap.contracts.get("outside")).toBe("text-document");
-          expect(snap.contracts.has("denied")).toBe(false);
+          expect([...snap.supplied].sort()).toEqual([
+            "broken",
+            "notes",
+            "outside",
+            "sales",
+            "torn",
+          ]);
+
+          // A comment on a source whose file is torn just now is kept
+          expect(
+            Result.isSuccess(
+              admitEvent(
+                snap,
+                [],
+                {
+                  kind: "comment",
+                  author: "user",
+                  revision: 1,
+                  text: "Comment while the file was torn",
+                  anchor: {
+                    element: "tornchart",
+                    datum: "count",
+                    source: "torn",
+                    source_revision: "0000000000000000",
+                  },
+                },
+                { now: NOW },
+              ),
+            ),
+          ).toBe(true);
           expect(snap.source("notes", TEST_REGISTRY)).toBeNull();
           expect(snap.source("outside", TEST_REGISTRY)).toBeNull();
 
@@ -1430,3 +1532,99 @@ describe("Event admission refusal classes & enrichment", () => {
 });
 
 void stateDefinition;
+
+// Data written since the action may hold what it said, which only the agent can take
+// back. Data written before it, a source in error and work never sent leave the undo as
+// quiet as the action was.
+describe("an undo of an action the agent wasn't told of", () => {
+  const before = "2026-09-19T12:00:00+00:00";
+  const during = "2026-09-19T12:01:00+00:00";
+  const after = "2026-09-19T12:02:00+00:00";
+  const detail = { properties: { lesson: { type: "string" } } };
+  const registry: ComposedRegistry = {
+    ...TEST_REGISTRY,
+    "lf-lessons": {
+      content: "empty",
+      attributes: {
+        properties: { id: { type: "string" }, source: { type: "string" } },
+      },
+      inputs: { days: { source: "source", contract: "metrics" } },
+      verbs: {
+        move: { unit: "lesson", detail },
+        plan: { unit: "lesson", detail, unsent: true },
+      },
+    },
+  };
+  const lessons = '<lf-lessons id="lessons" source="days"></lf-lessons>';
+
+  test.each([
+    { data: "written since", updated: after, told: true },
+    { data: "written since, in a message", updated: after, said: true, told: true },
+    { data: "written before", updated: before, told: false },
+    { data: "in error", updated: after, value: { count: "gone" }, told: false },
+    { data: "written since work not sent", updated: after, verb: "plan", told: false },
+    { data: "never written", told: false },
+  ])(
+    "tells the agent ($told) with the widget's data $data",
+    ({ updated, value = { count: 1 }, verb = "move", said = false, told }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const pageDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-undo-" });
+        yield* fs.makeDirectory(path.join(pageDir, "data"));
+        if (updated !== undefined) {
+          yield* fs.writeFileString(
+            path.join(pageDir, "data", "days@16.json"),
+            JSON.stringify({
+              format: "leaf-data-source/16",
+              contract: "metrics",
+              run: "r-1",
+              updated,
+              value,
+            }),
+          );
+        }
+        const reading = createSourceReading(
+          parseSourceDocument(`<main>${said ? "" : lessons}</main>`),
+          registry,
+        );
+        const admitted = Effect.fnUntraced(function* (
+          log: ReadonlyArray<EventRecord>,
+          event: Record<string, unknown>,
+        ) {
+          const view = yield* loadPageSnapshotView(pageDir, log, [event], {
+            candidate: { revision: 1, reading },
+          });
+          return yield* Effect.fromResult(
+            admitEvent(view, log, event, { now: during }),
+          );
+        });
+
+        const message = ev({
+          kind: "comment",
+          id: "c1",
+          seq: 1,
+          ts: before,
+          author: "agent",
+          revision: 1,
+          text: lessons,
+        });
+        const log = said ? [message] : [];
+        const move = yield* admitted(log, {
+          kind: "action",
+          author: "user",
+          revision: 1,
+          widget: "lessons",
+          verb,
+          detail: { lesson: "1" },
+        });
+        expect(move.attention).toBe(false);
+        const undo = { kind: "undo", author: "user", undoes: move.id };
+        expect((yield* admitted([...log, move], undo)).attention).toBe(told);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(Layer.mergeAll(BunServices.layer, RevisionCache.layer)),
+        Effect.runPromise,
+      ),
+  );
+});

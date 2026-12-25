@@ -17,7 +17,7 @@ import {
 } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
-import { type EventRecord, readEvents } from "../records/events";
+import { type EventRecord, readEvents, readPageLog } from "../records/events";
 import { noteObservation } from "../records/observations";
 import { type FoldedThread, spokenMessages } from "../records/threads";
 import {
@@ -25,7 +25,7 @@ import {
   withPageTransaction,
 } from "../records/transaction";
 import { collapse } from "../source/passages";
-import { type RevisionCache, latestRevision, loadRevision } from "../source/revisions";
+import type { RevisionCache } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
@@ -139,6 +139,8 @@ type TitleGenerate = (
     readonly title: string;
     readonly model?: string | undefined;
     readonly durationMs?: number | undefined;
+    readonly apiDurationMs?: number | undefined;
+    readonly costUsd?: number | undefined;
     readonly inputTokens?: number | null | undefined;
     readonly outputTokens?: number | null | undefined;
   },
@@ -242,39 +244,25 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
       const titleRequest: ThreadTitlesService["titleRequest"] = Effect.fn(
         "ThreadTitles.titleRequest",
       )(function* (pageDir, messageId) {
-        yield* presence.readAhead(pageDir);
-        return yield* withFsPathLock(
-          withPageTransaction(pageDir, {}, (txn) =>
-            Effect.gen(function* () {
-              const { work } = yield* presence.readWork(txn.pageDir, txn.events);
-              const threadIds = work.durable.memberships.get(messageId) ?? [];
-              const threadId =
-                threadIds[0] ??
-                (work.durable.threads.has(messageId) ? messageId : undefined);
-              if (threadId === undefined) return null;
-              const thread = work.durable.threads.get(threadId);
-              if (thread === undefined || thread.title !== null) return null;
-              const quote =
-                thread.anchor !== null && typeof thread.anchor["quote"] === "string"
-                  ? thread.anchor["quote"]
-                  : null;
-              return { threadId, quote, text: firstWords(thread), events: txn.events };
-            }),
-          ).pipe(
-            Effect.flatMap(
-              Effect.fnUntraced(function* (asked) {
-                if (asked === null) return null;
-                const { threadId, quote, text, events } = asked;
-                const revision = quote ? null : latestRevision(events);
-                const page =
-                  revision === null
-                    ? ""
-                    : (yield* loadRevision(pageDir, revision, events)).reading.document
-                        .title;
-                return [threadId, titleText(quote, text, page)] as const;
-              }),
-            ),
-          ),
+        return yield* withFsPath(
+          Effect.gen(function* () {
+            const log = yield* readPageLog(pageDir);
+            if (log === undefined) return null;
+            const { work, active } = yield* presence.readWork(log.pageDir, log.events);
+            const threadIds = work.durable.memberships.get(messageId) ?? [];
+            const threadId =
+              threadIds[0] ??
+              (work.durable.threads.has(messageId) ? messageId : undefined);
+            if (threadId === undefined) return null;
+            const thread = work.durable.threads.get(threadId);
+            if (thread === undefined || thread.title !== null) return null;
+            const quote =
+              thread.anchor !== null && typeof thread.anchor["quote"] === "string"
+                ? thread.anchor["quote"]
+                : null;
+            const page = quote ? "" : (active?.reading.document.title ?? "");
+            return [threadId, titleText(quote, firstWords(thread), page)] as const;
+          }),
         ).pipe(Effect.orElseSucceed(() => null));
       });
 
@@ -450,6 +438,10 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
                   title: typeof val["title"] === "string" ? val["title"] : "",
                   model: res.model,
                   durationMs: res.durationMs,
+                  ...(res.apiDurationMs !== undefined
+                    ? { apiDurationMs: res.apiDurationMs }
+                    : {}),
+                  ...(res.costUsd !== undefined ? { costUsd: res.costUsd } : {}),
                   inputTokens: res.usage.inputTokens,
                   outputTokens: res.usage.outputTokens,
                 };

@@ -51,16 +51,18 @@ import { decodeUtf8Strict } from "./urls";
 
 export const LAYER_FILE = "layer.json";
 
-const INSTRUCTIONS_DIR = "instructions";
+export const INSTRUCTIONS_DIR = "instructions";
 
-const HTML_NAME_RE = new RegExp(`^${HTML_NAME}$`);
+export const HTML_NAME_RE = new RegExp(`^${HTML_NAME}$`);
 const INSTRUCTIONS_FILE_RE = new RegExp(`^${HTML_NAME}\\.md$`);
 const LAYER_WIDGET_ENTRY_RE = /^widgets\/lf-[^/]*\.js$/;
 const PAGE_WIDGET_ENTRY_RE = /^lf-.*\.js$/;
 
-export interface LayerRecord {
-  readonly packages: ReadonlyArray<string>;
-}
+export const LAYER_RECORD_SCHEMA = Schema.Struct({
+  packages: Schema.UniqueArray(Schema.NonEmptyString),
+});
+
+export type LayerRecord = typeof LAYER_RECORD_SCHEMA.Type;
 
 /**
  * Validated package inventory recording present relative paths in deterministic
@@ -191,18 +193,16 @@ export const readLayerRecord = Effect.fn("layer.readLayerRecord")(function* (
     return yield* findingsToRefusedError([finding]);
   }
 
-  const packages = parsed["packages"];
-  if (
-    !Array.isArray(packages) ||
-    !packages.every((item) => Predicate.isString(item) && item.length > 0) ||
-    new Set(packages).size !== packages.length
-  ) {
+  const decoded = Schema.decodeUnknownResult(LAYER_RECORD_SCHEMA)({
+    packages: parsed["packages"],
+  });
+  if (Result.isFailure(decoded)) {
     return yield* wrapLayerUnavailable(
       `${layerPath}: \`packages\` must be a list of unique non-empty strings`,
     );
   }
 
-  return { packages: [...packages] };
+  return { packages: [...decoded.success.packages] };
 });
 
 /**
@@ -352,13 +352,7 @@ export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
 
     const gitMarker = yield* lstatIfExists(pathService.join(root, ".git"));
     if (gitMarker === undefined) {
-      const archivePath = pathService.join(
-        root,
-        "src",
-        "leaf",
-        "source",
-        "archived.txt",
-      );
+      const archivePath = pathService.join(root, "server", "source", "archived.txt");
       const archiveText = yield* fs
         .readFileString(archivePath)
         .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
@@ -459,26 +453,59 @@ export const provenanceLabel = (provenance: PayloadProvenance): string => {
 };
 
 /**
- * Whether `recorded`, the provenance a server or an adapter stored as it started, is
- * of the same Leaf checkout/install and commit as this process.
+ * Whether two commits of the checkout at `root` hold the same code for a running Leaf to
+ * load, as where only pages or the tests beside the code changed between them. False
+ * where Git can't say, as in an install without `.git`, which may stand in another
+ * checkout, or in a checkout that lacks one of the commits.
  */
-export const isRunningLeaf = Effect.fn("layer.isRunningLeaf")(function* (recorded: {
-  readonly path?: unknown;
-  readonly commit?: unknown;
-  readonly installed?: unknown;
-}): Effect.fn.Return<
+const sameCode = Effect.fnUntraced(function* (
+  root: string,
+  before: string,
+  after: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  if (!(yield* fs.exists(pathService.join(root, ".git")))) return false;
+  return runGitStdout(root, [
+    ...["diff", "--quiet", before, after, "--"],
+    ...["server", "browser", "packages", ":(exclude,glob)**/*.test.ts"],
+  ]).ok;
+});
+
+/**
+ * Whether `recorded`, the provenance a server or an adapter stored as it started, is of
+ * the Leaf this process runs: the same checkout or install, at a commit with the same
+ * code (`sameCode`). Uncommitted edits don't count, since the record can't say whether
+ * they changed after that process started. `payloadRoot` is another Leaf to ask about.
+ */
+export const isRunningLeaf = Effect.fn("layer.isRunningLeaf")(function* (
+  recorded: {
+    readonly path?: unknown;
+    readonly commit?: unknown;
+    readonly installed?: unknown;
+  },
+  payloadRoot?: string,
+): Effect.fn.Return<
   boolean,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const root = yield* pluginRoot();
-  if (recorded.path !== root) return false;
-  const current = yield* payloadProvenance();
-  if ((recorded.commit ?? undefined) !== (current.commit ?? undefined)) {
-    return false;
+  const {
+    commit,
+    installed,
+    path: root,
+  } = yield* payloadProvenance({ includePath: true, root: payloadRoot });
+  if (root === undefined || recorded.path !== root) return false;
+  const before = recorded.commit ?? undefined;
+  if (before !== commit) {
+    return (
+      Predicate.isString(before) &&
+      commit !== undefined &&
+      (yield* sameCode(root, before, commit))
+    );
   }
-  if (current.commit === undefined && current.installed !== undefined) {
-    return recorded.installed === current.installed;
+  if (commit === undefined && installed !== undefined) {
+    return recorded.installed === installed;
   }
   return true;
 });
@@ -735,7 +762,7 @@ export const readPackage = Effect.fn("layer.readPackage")(function* (
 export const namedPackage = Effect.fn("layer.namedPackage")(function* (
   name: string,
   bundledPackagesDir?: string,
-  installedNamesDir?: string,
+  installedPackagesDir?: string,
 ): Effect.fn.Return<
   string | undefined,
   RefusedError | PlatformError.PlatformError,
@@ -745,8 +772,7 @@ export const namedPackage = Effect.fn("layer.namedPackage")(function* (
   const pathService = yield* Path.Path;
   const bundledDir =
     bundledPackagesDir ?? pathService.join(yield* pluginRoot(), "packages");
-  const installedDir =
-    installedNamesDir ?? pathService.join(yield* stateHomeRoot(), "packages", "names");
+  const installedDir = installedPackagesDir ?? (yield* installedNamesDir());
   const installedLink = pathService.join(installedDir, name);
   const linkInfo = yield* lstatIfExists(installedLink);
   if (linkInfo?.type === "SymbolicLink") {
@@ -772,6 +798,18 @@ export const namedPackage = Effect.fn("layer.namedPackage")(function* (
   return bundledInfo?.type === "Directory" ? bundled : undefined;
 });
 
+const installedNamesDir = Effect.fnUntraced(function* () {
+  const pathService = yield* Path.Path;
+  return pathService.join(yield* stateHomeRoot(), "packages", "names");
+});
+
+const installedNames = Effect.fnUntraced(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  return yield* fs
+    .readDirectory(yield* installedNamesDir())
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([])));
+});
+
 /** Every bundled and installed package this machine can select, sorted by name. */
 export const selectablePackages = Effect.fn("layer.selectablePackages")(
   function* (): Effect.fn.Return<
@@ -782,12 +820,10 @@ export const selectablePackages = Effect.fn("layer.selectablePackages")(
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
     const bundledDir = pathService.join(yield* pluginRoot(), "packages");
-    const installedDir = pathService.join(yield* stateHomeRoot(), "packages", "names");
+    const installedDir = yield* installedNamesDir();
     const names = [
       ...(yield* fs.readDirectory(bundledDir)),
-      ...(yield* fs
-        .readDirectory(installedDir)
-        .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([])))),
+      ...(yield* installedNames()),
     ];
     const result: Array<SelectablePackage> = [];
     for (const name of [...new Set(names)].sort()) {
@@ -818,11 +854,7 @@ export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
   const root = yield* pluginRoot();
   const bundledPackagesDir = pathService.join(root, "packages");
   const defaultPackageDir = pathService.join(bundledPackagesDir, "default");
-  const installedNamesDir = pathService.join(
-    yield* stateHomeRoot(),
-    "packages",
-    "names",
-  );
+  const installedDir = yield* installedNamesDir();
   const resolved: Array<string> = [];
 
   const outcomes = yield* Effect.forEach(
@@ -831,11 +863,7 @@ export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
       Effect.result(
         Effect.gen(function* () {
           if (HTML_NAME_RE.test(value)) {
-            const named = yield* namedPackage(
-              value,
-              bundledPackagesDir,
-              installedNamesDir,
-            );
+            const named = yield* namedPackage(value, bundledPackagesDir, installedDir);
             if (named === undefined) {
               return yield* new RefusedError({
                 reason:
@@ -926,7 +954,7 @@ export const isShippedPackage = Effect.fnUntraced(function* (root: string) {
 /**
  * Metadata-only fingerprint of every file in the selected packages Leaf doesn't
  * ship. A process keeps the shipped `browser/` and bundled `packages/` it started
- * with, so it never checks those again.
+ * with, so it never checks those again. A name nothing is installed under is Leaf's own.
  */
 export const packageStamp = Effect.fn("layer.packageStamp")(function* (
   selected: ReadonlyArray<string>,
@@ -936,8 +964,12 @@ export const packageStamp = Effect.fn("layer.packageStamp")(function* (
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  if (selected.length === 0) return "sel:";
-  const extraResult = yield* Effect.result(resolvePackages(selected, pageDir));
+  const installed = new Set(yield* installedNames());
+  const unshipped = selected.filter(
+    (value) => !HTML_NAME_RE.test(value) || installed.has(value),
+  );
+  if (unshipped.length === 0) return `sel:${selected.join(",")}`;
+  const extraResult = yield* Effect.result(resolvePackages(unshipped, pageDir));
   if (Result.isFailure(extraResult)) {
     if (extraResult.failure._tag === "RefusedError") {
       return `err:${selected.join(",")}:${extraResult.failure.reason}`;

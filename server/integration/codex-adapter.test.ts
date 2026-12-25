@@ -8,16 +8,21 @@ import {
   Config,
   ConfigProvider,
   Effect,
+  Exit,
+  Fiber,
   FileSystem,
   Layer,
   Path,
   Queue,
   Schedule,
+  Scope,
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
+import { type DeliveryBatch, inlineDelivery } from "../agents/delivery";
 import { LiveLayer } from "../live-layer";
+import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { randomHex, shellQuote } from "../platform/util";
 import { PageServices } from "../serving/service-record";
@@ -42,6 +47,11 @@ echo "queue response lost" >&2
 exit 1
 `;
 
+/** Runs each line it reads as a shell command. */
+const CODEX_TASK = `for await (const line of console)
+  Bun.spawnSync(["/bin/sh", "-c", line], { stdio: ["ignore", "inherit", "inherit"] });
+`;
+
 /** Wait for `read` to answer something, however long that takes. */
 const eventually = <A, E, R>(read: Effect.Effect<A | undefined, E, R>) =>
   read.pipe(
@@ -57,8 +67,15 @@ const readOrUndefined = (path: string) =>
     Effect.orElseSucceed(() => undefined),
   );
 
-/** A Codex task that serves a page: a shell named `codex` runs its commands. */
-const codexTask = Effect.gen(function* () {
+/** What Leaf runs from. */
+const PLUGIN_DIRS = ["bin", "browser", "packages", "server"];
+
+/**
+ * A Codex task that serves a page: a process named `codex` runs its commands, with this
+ * Leaf or, where `ownCopy`, one of its own at `plugin`. The process is a copy of Bun,
+ * since macOS names a linked program after the link's target.
+ */
+const codexTask = Effect.fnUntraced(function* (ownCopy = false) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -68,7 +85,7 @@ const codexTask = Effect.gen(function* () {
   const at = (...parts: ReadonlyArray<string>) => pathService.join(root, ...parts);
   yield* fs.makeDirectory(at("bin"));
   yield* fs.writeFileString(at("bin", "codex"), FAKE_CODEX, { mode: 0o755 });
-  yield* fs.symlink("/bin/sh", at("codex"));
+  yield* fs.copyFile(process.execPath, at("codex"));
 
   const session = `task-${randomHex(8)}`;
   const env = {
@@ -78,36 +95,48 @@ const codexTask = Effect.gen(function* () {
     PATH: `${at("bin")}:${pathService.dirname(process.execPath)}:${yield* Config.String("PATH")}`,
     CODEX_THREAD_ID: session,
   };
-  const typed = yield* Queue.unbounded<string>();
-  const host = yield* spawner.spawn(
-    ChildProcess.make(at("codex"), [], {
-      env,
-      stdin: { stream: Stream.fromQueue(typed).pipe(Stream.encodeText) },
-      stdout: "pipe",
-      stderr: "inherit",
-    }),
-  );
-  const exits = yield* Queue.unbounded<string>();
-  yield* host.stdout.pipe(
-    Stream.decodeText(),
-    Stream.splitLines,
-    Stream.runForEach((line) => Queue.offer(exits, line)),
-    Effect.forkScoped,
-  );
-
-  const leafBin = pathService.join(yield* pluginRoot(), "bin", "leaf");
-  /** Run one `leaf` command in the task and return what it printed. */
-  const leaf = Effect.fnUntraced(function* (args: ReadonlyArray<string>, stdin = "") {
-    yield* fs.writeFileString(at("stdin"), stdin);
-    yield* Queue.offer(
-      typed,
-      `${[leafBin, ...args].map(shellQuote).join(" ")} < ${shellQuote(at("stdin"))} > ${shellQuote(at("out"))} 2>&1; echo $?\n`,
+  const plugin = ownCopy ? at("plugin") : yield* pluginRoot();
+  if (ownCopy) {
+    const shipped = yield* pluginRoot();
+    yield* fs.makeDirectory(plugin);
+    yield* Effect.forEach(PLUGIN_DIRS, (name) =>
+      fs.copy(pathService.join(shipped, name), pathService.join(plugin, name)),
     );
-    const exit = yield* Queue.take(exits);
-    const out = yield* fs.readFileString(at("out"));
-    assert.strictEqual(exit, "0", `leaf ${args.join(" ")}: ${out}`);
-    return out;
+  }
+  const leafBin = pathService.join(plugin, "bin", "leaf");
+  /** Start a Codex process on the task, and run `leaf` commands in it. */
+  const codex = Effect.gen(function* () {
+    const typed = yield* Queue.unbounded<string>();
+    const host = yield* spawner.spawn(
+      ChildProcess.make(at("codex"), ["-e", CODEX_TASK], {
+        env,
+        stdin: { stream: Stream.fromQueue(typed).pipe(Stream.encodeText) },
+        stdout: "pipe",
+        stderr: "inherit",
+      }),
+    );
+    const exits = yield* Queue.unbounded<string>();
+    yield* host.stdout.pipe(
+      Stream.decodeText(),
+      Stream.splitLines,
+      Stream.runForEach((line) => Queue.offer(exits, line)),
+      Effect.forkScoped,
+    );
+    /** Run one `leaf` command in the task and return what it printed. */
+    const leaf = Effect.fnUntraced(function* (args: ReadonlyArray<string>, stdin = "") {
+      yield* fs.writeFileString(at("stdin"), stdin);
+      yield* Queue.offer(
+        typed,
+        `${[leafBin, ...args].map(shellQuote).join(" ")} < ${shellQuote(at("stdin"))} > ${shellQuote(at("out"))} 2>&1; echo $?\n`,
+      );
+      const exit = yield* Queue.take(exits);
+      const out = yield* fs.readFileString(at("out"));
+      assert.strictEqual(exit, "0", `leaf ${args.join(" ")}: ${out}`);
+      return out;
+    });
+    return { host, leaf };
   });
+  const { host, leaf } = yield* codex;
 
   const context = yield* Layer.build(
     LiveLayer.pipe(
@@ -167,6 +196,7 @@ const codexTask = Effect.gen(function* () {
     adapterLease,
     adapterLog,
     at,
+    codex,
     comment,
     context,
     host,
@@ -175,13 +205,14 @@ const codexTask = Effect.gen(function* () {
     page,
     server,
     session,
+    url,
   };
 });
 
 describe.concurrent("integration/codex-adapter", () => {
   it.live("ends once Codex quits, though a claim still names its task", () =>
     Effect.gen(function* () {
-      const task = yield* codexTask;
+      const task = yield* codexTask();
 
       yield* task.host.kill();
 
@@ -198,7 +229,7 @@ describe.concurrent("integration/codex-adapter", () => {
 
   it.live("starts a page's server again when it dies between turns", () =>
     Effect.gen(function* () {
-      const task = yield* codexTask;
+      const task = yield* codexTask();
       const died = yield* eventually(task.server);
 
       yield* ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
@@ -218,7 +249,7 @@ describe.concurrent("integration/codex-adapter", () => {
 
   it.live("queues a comment in a task whose hooks haven't run since it came back", () =>
     Effect.gen(function* () {
-      const task = yield* codexTask;
+      const task = yield* codexTask();
       const hook = (event: string) =>
         JSON.stringify({
           hook_event_name: event,
@@ -239,9 +270,130 @@ describe.concurrent("integration/codex-adapter", () => {
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("queues a comment in a task whose hooks last ran before Codex quit", () =>
+    Effect.gen(function* () {
+      const task = yield* codexTask();
+      for (const event of ["UserPromptSubmit", "Stop"]) {
+        yield* task.leaf(
+          ["hook", "--harness", "codex"],
+          JSON.stringify({
+            hook_event_name: event,
+            session_id: task.session,
+            turn_id: "turn-1",
+          }),
+        );
+      }
+      yield* task.host.kill();
+      yield* eventually(task.noAdapter);
+
+      const again = yield* task.codex;
+      yield* again.leaf(["server", "start", task.page]);
+      yield* task.comment("Why thistle?");
+
+      assert.strictEqual(
+        yield* eventually(readOrUndefined(task.at("bin", "queued"))),
+        `${task.session}\n`,
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("hands a comment made while Codex was away to the prompt alone", () =>
+    Effect.gen(function* () {
+      const task = yield* codexTask();
+      const hook = (event: string, turn: string) =>
+        [
+          ["hook", "--harness", "codex"],
+          JSON.stringify({
+            hook_event_name: event,
+            session_id: task.session,
+            turn_id: turn,
+          }),
+        ] as const;
+      yield* task.leaf(...hook("UserPromptSubmit", "turn-1"));
+      yield* task.leaf(...hook("Stop", "turn-1"));
+      // A server that only the session kept up would stop soon after Codex does.
+      yield* task.leaf(["server", "start", task.page, "--lifetime", "persistent"]);
+      yield* task.host.kill();
+      yield* eventually(task.noAdapter);
+      yield* task.comment("Why thistle?");
+
+      const again = yield* task.codex;
+      const told = yield* again.leaf(...hook("UserPromptSubmit", "turn-2"));
+      assert.include(told, "Why thistle?");
+      const [delivery] =
+        inlineDelivery(JSON.parse(told).hookSpecificOutput.additionalContext) ?? [];
+      const { id, batches } = delivery as {
+        readonly id: string;
+        readonly batches: ReadonlyArray<DeliveryBatch>;
+      };
+      const { ref } = batches[0]?.events[0]?.["answer"] as { readonly ref: string };
+      yield* again.leaf(["delivery", "ack", id]);
+      yield* again.leaf([
+        "thread",
+        "reply",
+        ref,
+        "--done",
+        "--text",
+        "For the finches.",
+      ]);
+      yield* again.leaf(...hook("Stop", "turn-2"));
+
+      // Anything queued for the first comment would stand before this one's in the log.
+      yield* task.comment("Which feeder is next?");
+      const queued = yield* eventually(
+        again.leaf(["page", "events", task.page]).pipe(
+          Effect.map((out) => {
+            const events = out
+              .trim()
+              .split("\n")
+              .map((line) => JSON.parse(line));
+            const pickup = events.find(
+              ({ kind, phase }) => kind === "pickup" && phase === "queued",
+            );
+            return pickup === undefined
+              ? undefined
+              : events
+                  .filter(({ id }) => pickup.events.includes(id))
+                  .map(({ text }) => text);
+          }),
+        ),
+      );
+      assert.deepStrictEqual(queued, ["Which feeder is next?"]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("starts anew for a task that comes back while its adapter is ending", () =>
+    Effect.gen(function* () {
+      const task = yield* codexTask();
+      const starting = yield* Scope.fork(yield* Scope.Scope);
+      const waiting = yield* Scope.fork(yield* Scope.Scope);
+      const comeBack = yield* Effect.gen(function* () {
+        const home = yield* StateHome;
+        const leases = yield* Leases;
+        const fileLock = yield* FileLock;
+        yield* leases
+          .takeLease(home.sessionLeasePath(task.session, "wait"), { supersede: true })
+          .pipe(Scope.provide(waiting));
+        yield* eventually(task.noAdapter);
+        yield* fileLock
+          .acquireForStart(home.sessionStartLockPath(task.session))
+          .pipe(Scope.provide(starting));
+        // An ending adapter lets go of its own lease, then the wait's, then the start lock.
+        return yield* Effect.forkScoped(task.leaf(["server", "start", task.page]));
+      }).pipe(Effect.provide(task.context));
+
+      yield* Fiber.join(comeBack).pipe(Effect.timeoutOption("3 seconds"));
+      yield* Scope.close(waiting, Exit.void);
+      yield* Scope.close(starting, Exit.void);
+      yield* Fiber.join(comeBack);
+
+      assert.isDefined(yield* task.adapter);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("says a delivery is an earlier turn's when a second turn picks it up", () =>
     Effect.gen(function* () {
-      const task = yield* codexTask;
+      const task = yield* codexTask();
       const hook = (event: string, turn: string) =>
         task.leaf(
           ["hook", "--harness", "codex"],
@@ -302,7 +454,7 @@ describe.concurrent("integration/codex-adapter", () => {
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const task = yield* codexTask;
+        const task = yield* codexTask();
         const prompt = (turn: string) =>
           task.leaf(
             ["hook", "--harness", "codex"],
@@ -353,10 +505,36 @@ describe.concurrent("integration/codex-adapter", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("queues a comment once while an update has Leaf's files away", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const task = yield* codexTask(true);
+      const logged = (text: string) =>
+        eventually(
+          fs
+            .readFileString(task.at("page", "events.jsonl"))
+            .pipe(Effect.map((log) => (log.includes(text) ? true : undefined))),
+        );
+
+      yield* fs.rename(task.at("plugin"), task.at("away"));
+      yield* fs.makeDirectory(task.at("page", "page"), { recursive: true });
+      yield* fs.writeFileString(task.at("page", "page", "registry.json"), "{}");
+      yield* Effect.promise(() => fetch(task.url.replace("?", "api/state?")));
+      yield* logged('"revision":2');
+      yield* task.comment("Why thistle?");
+
+      yield* logged('"phase":"queued"');
+      assert.strictEqual(
+        yield* fs.readFileString(task.at("bin", "queued")),
+        `${task.session}\n`,
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("says in the task's log why Codex took no input", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const task = yield* codexTask;
+      const task = yield* codexTask();
       yield* fs.writeFileString(task.at("bin", "refuses"), "");
 
       yield* task.comment("Why thistle?");

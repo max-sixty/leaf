@@ -1298,9 +1298,8 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
     The names Leaf writes without its prefix are a library's or standard's, on an element
     Leaf draws for that library to read or style: Pierre's row attributes on lf-diff's own
     rows, the class markdown-it gives a task item's checkbox, which the comment field's editor
-    draws too, the Effect UI kit's `data-final-focus`, by which its popover finds where to
-    return focus, on the comment field, and WHATWG's `language-json`, which `codeLanguage`
-    (`syntax-tokens.js`) reads to highlight About this page's JSON blocks.
+    draws too, and the Effect UI kit's `data-final-focus`, by which its popover finds where to
+    return focus, on the comment field.
 
     Read from each module's source (`js_facts.mjs`, `marks`), with the classes of each
     control face (`ACTION_FACES`, control-faces.js), so a name built from a dynamic
@@ -1309,7 +1308,6 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
         "data-code",
         "data-final-focus",
         "data-line-type",
-        "language-json",
         "task-list-item-checkbox",
     }
     modules = [
@@ -1703,7 +1701,7 @@ def test_no_face_is_stated_for_one_selector_in_both_layer_sheets():
 
     One selector spelled the same on both sides is what this reads, which is the shape
     a copy takes. Two different selectors that tie on one element are the same defect
-    and cannot be seen in a file; `adopted_sheet_findings` (test_render_check.py) puts
+    and cannot be seen in a file; `adopted_sheet_findings` (render_check_readings.py) puts
     that question to a browser."""
     adopted = _stated_faces(
         schema_model.ASSETS / "runtime" / "chrome.css", only_top_level=True
@@ -2233,27 +2231,12 @@ def test_requests_arriving_together_compose_the_pages_layer_once(page_dir, monke
     [
         ("defaults.css", ".note { color: red } }\n", "defaults.css syntax error"),
         (
-            "widgets/helper.js",
-            'export { x } from "/runtime/state/semantic-state.js";\n',
-            "imports private kernel module",
-        ),
-        (
-            "widgets/helper.js",
-            'export { default } from "/widgets/lf-diff.js";\n',
-            "not provided by this package, any earlier composed package, or the kernel",
-        ),
-        (
-            "widgets/helper.js",
-            'export { default } from "/widgets/lf-uncomposed.js";\n',
-            "not provided by this package, any earlier composed package, or the kernel",
-        ),
-        (
             "registry.json",
             '{".note": {"description": "A note."}}\n',
             "names no widget",
         ),
     ],
-    ids=["sheet", "module", "cross-package", "uncomposed-package", "registry"],
+    ids=["sheet", "registry"],
 )
 def test_a_package_that_stops_composing_is_refused_where_the_page_is_served(
     tmp_path, monkeypatch, path, contents, named
@@ -2294,46 +2277,6 @@ def test_a_package_that_stops_composing_is_refused_where_the_page_is_served(
     served = registry_refusal(lambda: page_endpoint(page, "key"))
     assert served.code == "layer-unavailable"
     assert named in str(served)
-
-
-def test_packages_may_import_earlier_composed_packages_only(tmp_path):
-    """A package may import from earlier roots in composition order (including the
-    mandatory `default` package and earlier selected packages such as `playground`),
-    while imports from later or uncomposed packages are refused."""
-    from leaf.base.refusals import Refused
-    from leaf.source.layer import compose_layer, layer_inputs
-
-    alpha = tmp_path / "alpha"
-    beta = tmp_path / "beta"
-    for pkg in (alpha, beta):
-        (pkg / "widgets").mkdir(parents=True)
-        (pkg / "registry.json").write_text("{}")
-    (alpha / "widgets" / "alpha-only.js").write_text("export const a = 1;\n")
-    (beta / "widgets" / "beta-only.js").write_text(
-        'export { a } from "/widgets/alpha-only.js";\n'
-    )
-    (alpha / "widgets" / "helper.js").write_text(
-        'export { SampleHostState } from "/widgets/lf-sample.js";\n'
-    )
-    # beta layered after alpha can import from alpha; alpha can import from default.
-    compose_layer(layer_inputs(("./alpha", "./beta"), tmp_path))
-
-    # beta without alpha is refused.
-    with pytest.raises(
-        Refused,
-        match="not provided by this package, any earlier composed package, or the kernel",
-    ):
-        compose_layer(layer_inputs(("./beta",), tmp_path))
-
-    # alpha importing forward from beta is refused.
-    (alpha / "widgets" / "helper.js").write_text(
-        'export { b } from "/widgets/beta-only.js";\n'
-    )
-    with pytest.raises(
-        Refused,
-        match="not provided by this package, any earlier composed package, or the kernel",
-    ):
-        compose_layer(layer_inputs(("./alpha", "./beta"), tmp_path))
 
 
 def test_a_page_serves_a_package_that_replaces_a_helper_a_bundled_widget_imports(

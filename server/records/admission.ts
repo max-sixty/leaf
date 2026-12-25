@@ -19,11 +19,12 @@ import {
 import { RefusedError, toStructuredFinding } from "../platform/refusals";
 import {
   DATA_SOURCE_RECORD,
+  dataBindings,
   judgeDataReading,
   sourceReading,
   valueRevision,
 } from "../source/data";
-import { FILE_CONTRACT, boundPaths } from "../source/file-bindings";
+import { boundPaths } from "../source/file-bindings";
 import { type LfElementRecord, type SourceDocument, quotedIn } from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
 import { enclosingIds, enclosingOf } from "../source/passages";
@@ -100,12 +101,14 @@ import {
 } from "./tasks-workflows";
 import {
   ACTION_FIELDS,
+  type ThreadStructure,
   contents,
   restatedReading,
   restatedUnder,
   retractions,
   spokenMessages,
   threadNames,
+  threadStructure,
   undoError,
   unsent,
   unshown,
@@ -145,6 +148,7 @@ interface AdmittedMeaning {
 export interface DataSourceReading {
   readonly contract: string;
   readonly revision: string;
+  readonly updated: string;
   readonly value?: unknown;
   readonly error?: string;
 }
@@ -156,25 +160,20 @@ export interface PageView {
   reading(revision: number, registry: ComposedRegistry): SourceReading;
   registry(revision: number | null): ComposedRegistry | null;
   readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
-  readonly contracts: ReadonlyMap<string, string>;
+  /** The names of the sources the page has, readable now or not. */
+  readonly supplied: ReadonlySet<string>;
   source(source: string, registry: ComposedRegistry): DataSourceReading | null;
 }
 
 export interface MemoryPageViewOptions {
-  readonly revisions?: ReadonlyMap<
-    number,
-    {
-      readonly document: SourceDocument;
-      readonly registry: ComposedRegistry;
-    }
-  >;
+  readonly revisions?: ReadonlyMap<number, SourceReading>;
   /** Every live revision, where `revisions` holds only those the gates read. */
   readonly live?: ReadonlyArray<number>;
   /** Shorthand for a single revision `[1]`. */
   readonly document?: SourceDocument;
   readonly registry?: ComposedRegistry | null;
   readonly isCandidate?: boolean;
-  readonly contracts?: ReadonlyMap<string, string>;
+  readonly supplied?: ReadonlySet<string>;
   readonly sources?: ReadonlyMap<
     string,
     DataSourceReading | ((registry: ComposedRegistry) => DataSourceReading | null)
@@ -183,33 +182,27 @@ export interface MemoryPageViewOptions {
 }
 
 const EMPTY_WITHIN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
-const EMPTY_CONTRACTS: ReadonlyMap<string, string> = new Map();
+const NO_SOURCES: ReadonlySet<string> = new Set();
 const EMPTY_SOURCES: ReadonlyMap<
   string,
   DataSourceReading | ((registry: ComposedRegistry) => DataSourceReading | null)
 > = new Map();
 
 export const createMemoryPageView = (options: MemoryPageViewOptions): PageView => {
-  const revMap = new Map<
-    number,
-    { readonly document: SourceDocument; readonly registry: ComposedRegistry }
-  >();
-  if (options.revisions !== undefined) {
-    for (const [rev, entry] of options.revisions) revMap.set(rev, entry);
-  } else if (options.document !== undefined) {
-    revMap.set(1, {
-      document: options.document,
-      registry: options.registry ?? EMPTY_COMPOSED_REGISTRY,
-    });
+  const revMap = new Map(options.revisions);
+  if (options.revisions === undefined && options.document !== undefined) {
+    revMap.set(
+      1,
+      createSourceReading(
+        options.document,
+        options.registry ?? EMPTY_COMPOSED_REGISTRY,
+      ),
+    );
   }
   const sortedRevs = [...revMap.keys()].sort((a, b) => a - b);
   const newestRev = sortedRevs.length > 0 ? sortedRevs[sortedRevs.length - 1]! : null;
   const fallbackRegistry = options.registry ?? null;
-  const readingCache = new Map<number, SourceReading>();
-  const within =
-    options.within ??
-    (newestRev !== null ? enclosingIds(revMap.get(newestRev)!.document) : EMPTY_WITHIN);
-  const contracts = options.contracts ?? EMPTY_CONTRACTS;
+  const supplied = options.supplied ?? NO_SOURCES;
   const sources = options.sources ?? EMPTY_SOURCES;
 
   return {
@@ -227,15 +220,9 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
       if (entry === undefined) {
         throw new Error(`PageView holds no revision r${revision}`);
       }
-      if (registry === entry.registry) {
-        let cached = readingCache.get(revision);
-        if (cached === undefined) {
-          cached = createSourceReading(entry.document, registry);
-          readingCache.set(revision, cached);
-        }
-        return cached;
-      }
-      return createSourceReading(entry.document, registry);
+      return registry === entry.registry
+        ? entry
+        : createSourceReading(entry.document, registry);
     },
     registry(revision) {
       if (revision !== null) {
@@ -245,14 +232,37 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
       if (newestRev !== null) return revMap.get(newestRev)!.registry;
       return fallbackRegistry;
     },
-    within,
-    contracts,
+    get within() {
+      if (options.within !== undefined) return options.within;
+      return newestRev !== null
+        ? enclosingIds(revMap.get(newestRev)!.document)
+        : EMPTY_WITHIN;
+    },
+    supplied,
     source(sourceName, registry) {
       const entry = sources.get(sourceName);
       if (entry === undefined) return null;
       return typeof entry === "function" ? entry(registry) : entry;
     },
   };
+};
+
+/**
+ * The sources that the widget of an action the user sent draws now, in the newest
+ * revision or in the message that holds the widget. Work they haven't sent has none.
+ */
+const drawnSources = (
+  action: EventRecord | undefined,
+  registry: ComposedRegistry,
+  page: Pick<SourceDocument, "byId"> | undefined,
+  thread: () => Pick<ThreadStructure, "byId">,
+): ReadonlyArray<string> => {
+  if (action?.kind !== "action" || unsent(action)) return [];
+  const holder = action.meaning.scope === "page" ? page : thread();
+  const widget = holder?.byId.get(action.widget);
+  return widget === undefined
+    ? []
+    : [...dataBindings([widget], registry)].map(({ source }) => source);
 };
 
 export interface LoadPageSnapshotOptions {
@@ -281,71 +291,71 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     const pathService = yield* Path.Path;
     const resolvedPageDir = yield* canonicalPath(pageDir);
     const revisions = listRevisions(events);
-    const revMap = new Map<
-      number,
-      { readonly document: SourceDocument; readonly registry: ComposedRegistry }
-    >();
+    const revMap = new Map<number, SourceReading>();
 
     const newest = revisions.at(-1);
     const named = batch.map((event) => event["revision"]);
-    const anchored = new Set<string>();
+    // The sources these events' gates read: an anchor's, and each one that the widget of
+    // an undone action draws (`writtenSince`).
+    const read = new Set<string>();
     for (const event of batch) {
       if (
         Predicate.isObject(event["anchor"]) &&
         Predicate.isString(event["anchor"]["source"])
       ) {
-        anchored.add(event["anchor"]["source"]);
+        read.add(event["anchor"]["source"]);
       }
     }
     for (const rev of revisions.filter((r) => r === newest || named.includes(r))) {
       const loaded = yield* loadRevision(resolvedPageDir, rev, events);
-      revMap.set(rev, {
-        document: loaded.reading.document,
-        registry: loaded.reading.registry,
-      });
+      revMap.set(rev, loaded.reading);
     }
 
     let fallbackRegistry: ComposedRegistry | null = null;
     if (options?.candidate !== undefined) {
-      revMap.set(options.candidate.revision, {
-        document: options.candidate.reading.document,
-        registry: options.candidate.reading.registry,
-      });
+      revMap.set(options.candidate.revision, options.candidate.reading);
     } else if (revisions.length === 0) {
       const candidate = yield* readPageCandidate(resolvedPageDir);
       fallbackRegistry = candidate !== null ? candidate.registry : null;
     }
+    const active =
+      options?.candidate?.reading ??
+      (newest !== undefined ? revMap.get(newest) : undefined);
+    const registry = active?.registry ?? fallbackRegistry ?? EMPTY_COMPOSED_REGISTRY;
+
+    for (const event of batch) {
+      if (event["kind"] !== "undo") continue;
+      const undone = events.find((logged) => logged.id === event["undoes"]);
+      const drawn = drawnSources(undone, registry, active?.document, () =>
+        threadStructure(events),
+      );
+      for (const source of drawn) read.add(source);
+    }
 
     const dataDir = pathService.join(resolvedPageDir, "data");
     const publicationPaths = yield* DATA_SOURCE_RECORD.glob(dataDir);
-    const contracts = new Map<string, string>();
     const rawSources = new Map<string, DataSourceReading>();
 
     for (const logicalPath of publicationPaths) {
       const sourceName = pathService.parse(logicalPath).name;
-      if (!anchored.has(sourceName)) continue;
+      if (!read.has(sourceName)) continue;
       const pub = yield* DATA_SOURCE_RECORD.read(logicalPath).pipe(
         Effect.catchTag("RecordCorruptError", () => Effect.undefined),
       );
       if (pub === undefined) continue;
-      contracts.set(sourceName, pub.contract);
       rawSources.set(sourceName, {
         contract: pub.contract,
         revision: valueRevision(pub.value),
+        updated: pub.updated,
         value: pub.value,
       });
     }
 
     const bound = yield* boundPaths(resolvedPageDir);
     for (const binding of bound.keys()) {
-      contracts.set(binding, FILE_CONTRACT);
       rawSources.delete(binding);
-      if (anchored.has(binding)) {
-        const reg =
-          options?.candidate?.reading.registry ??
-          (newest !== undefined ? revMap.get(newest)?.registry : fallbackRegistry) ??
-          EMPTY_COMPOSED_REGISTRY;
-        const entry = yield* sourceReading(resolvedPageDir, binding, reg);
+      if (read.has(binding)) {
+        const entry = yield* sourceReading(resolvedPageDir, binding, registry);
         if (entry !== null) {
           rawSources.set(binding, entry);
         }
@@ -370,7 +380,10 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
           : revisions,
       registry: fallbackRegistry,
       isCandidate: options?.candidate !== undefined,
-      contracts,
+      supplied: new Set([
+        ...publicationPaths.map((path) => pathService.parse(path).name),
+        ...bound.keys(),
+      ]),
       sources,
       ...(options?.candidate !== undefined
         ? { within: options.candidate.reading.within }
@@ -589,6 +602,7 @@ const attemptPayload = (
     "activation",
     "replaced",
     "moved",
+    "through_seq",
   ]);
   if (
     Predicate.isString(event["kind"]) &&
@@ -658,7 +672,7 @@ const commandRecordSchema = (contract: KernelEventKindSpec): JsonSchemaObject =>
     : [];
   return withLeafResources({
     ...schema,
-    properties: filteredProps,
+    properties: { ...Object(contract["browser"])["properties"], ...filteredProps },
     required,
   });
 };
@@ -708,6 +722,7 @@ export const eventRecordError = (
   const validators = kindValidators(kind);
   if (validators === null) {
     return makeFinding("unknown-kind", {
+      kind,
       kinds: Object.keys(kernelEventKinds()).sort(),
     });
   }
@@ -726,6 +741,7 @@ export const commandError = (
   const contracts = kernelEventKinds();
   if (!Predicate.isString(kind) || !Object.hasOwn(contracts, kind)) {
     return makeFinding("unknown-kind", {
+      kind,
       kinds: Object.keys(contracts).sort(),
     });
   }
@@ -761,6 +777,7 @@ export const browserCommandError = (
   const validators = kindValidators(kind);
   if (validators === null || validators.browser === null) {
     return makeFinding("unknown-kind", {
+      kind,
       kinds: Object.keys(kernelEventKinds()).sort(),
     });
   }
@@ -977,7 +994,7 @@ const datumAnchorError = (
   if (!bound) return makeFinding("datum-unbound-source", named);
   const reading = view.source(source, registry);
   if (reading === null) {
-    return view.contracts.has(source)
+    return view.supplied.has(source)
       ? null
       : makeFinding("datum-unsupplied-source", named);
   }
@@ -1118,9 +1135,20 @@ const staleDecisionError = (
   view: PageView,
   event: EventRecord,
   events: ReadonlyArray<EventRecord>,
+  through: unknown,
 ): AdmissionFinding | null => {
   if (event.kind !== "action") return null;
   const action = event;
+  const { widget, meaning, attempt = "" } = event;
+  // Another browser's, unread here. A form refused its settings would only resend them.
+  const unread = (logged: EventRecord) =>
+    logged.kind === "action" &&
+    logged.seq > Number(through) &&
+    logged.widget === widget &&
+    ![event, logged].some((each) => unsent(each) && each.meaning.unit === widget) &&
+    (meaning.unit === widget || meaning.unit === logged.meaning.unit) &&
+    logged.attempt?.startsWith(attempt.slice(0, -32)) === false;
+  if (events.some(unread)) return makeFinding("unread-action", { widget });
   const newest =
     view.revisions.length > 0 ? view.revisions[view.revisions.length - 1]! : null;
   if (
@@ -1251,7 +1279,7 @@ const taskError = (
   return makeFinding("unknown-task", named);
 };
 
-export const admittingRegistry = (
+const admittingRegistry = (
   view: PageView,
   event: Readonly<Record<string, unknown>>,
 ): ComposedRegistry => {
@@ -1603,6 +1631,30 @@ const recordedFacts = (
   return facts;
 };
 
+/**
+ * Whether data that the action's widget draws was written after the action was. The data
+ * may hold what the action said, and then taking the action back changes nothing on the
+ * page until the agent changes the data.
+ */
+const writtenSince = (readings: AdmissionReadings, action: EventRecord): boolean => {
+  const { view, registry } = readings;
+  const newest = view.revisions.at(-1);
+  const drawn = drawnSources(
+    action,
+    registry,
+    newest !== undefined ? view.document(newest) : undefined,
+    () => readings.thread.structure,
+  );
+  return drawn.some((source) => {
+    const reading = view.source(source, registry);
+    return (
+      reading !== null &&
+      reading.error === undefined &&
+      Date.parse(reading.updated) > Date.parse(action.ts)
+    );
+  });
+};
+
 export interface AgentVoice {
   readonly agent?: string | undefined;
   readonly session?: string | undefined;
@@ -1688,7 +1740,7 @@ export const admitEvent = (
   rawEvent: Readonly<Record<string, unknown>>,
   options: AdmitEventOptions,
 ): Result.Result<EventRecord, EventRefusedError> => {
-  const input = voiced(rawEvent, options.voice);
+  const { through_seq: through, ...input } = voiced(rawEvent, options.voice);
   const allocateId = options.allocateId ?? newEventId;
   const nextSeq = events.length > 0 ? events[events.length - 1]!.seq + 1 : 1;
   const envelope = {
@@ -1723,7 +1775,7 @@ export const admitEvent = (
   if (Object.keys(facts).length > 0) {
     event = Object.assign({}, event, { facts });
   }
-  const staleErr = staleDecisionError(view, event, events);
+  const staleErr = staleDecisionError(view, event, events, through);
   if (staleErr !== null) return Result.fail(eventRefused(staleErr, event));
 
   if (opensOnNewest(event) && view.revisions.length > 0) {
@@ -1737,8 +1789,10 @@ export const admitEvent = (
 
   let attention = settledAttention(event, contracts[command.kind]!);
   if (attention === null && event.kind === "undo") {
-    const withdrawn = events.find((logged) => logged.id === event.undoes);
-    attention = withdrawn?.attention === true ? true : null;
+    // The agent was told of the event, so it is told of the withdrawal, whether it has
+    // yet to read the event or has already acted on it.
+    const withdrawn = events.find((logged) => logged.id === event.undoes)!;
+    attention = withdrawn.attention || writtenSince(readings, withdrawn) ? true : null;
   }
   if (attention === null) {
     const candidate: EventRecord = Object.assign({}, event, { attention: true });

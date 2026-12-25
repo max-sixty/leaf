@@ -114,12 +114,18 @@ lf-planet-explorer :is(svg.by-how, .by-how .facet-how) {
 
 /* ---- Chart --------------------------------------------------------------------------- */
 
-lf-planet-explorer .plot {
-  position: relative;
-  height: var(--plot);
+/* The sky reaches past the scales by the most a dot reaches past its place, so one at the
+   end of a scale is drawn whole. */
+lf-planet-explorer .chart {
+  --past: 8px;
   overflow: clip;
+  padding: var(--past);
   border-radius: 10px;
   background: var(--sky);
+}
+lf-planet-explorer .plot {
+  position: relative;
+  height: calc(var(--plot) - 2 * var(--past));
   color: rgb(255 255 255 / 0.72);
   font-size: 11px;
   cursor: crosshair;
@@ -127,11 +133,18 @@ lf-planet-explorer .plot {
   user-select: none;
   -webkit-user-select: none;
 }
+/* A press past the scales is on their ends. */
+lf-planet-explorer .plot::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--past));
+}
 lf-planet-explorer .plot svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  overflow: visible;
 }
 lf-planet-explorer .plot path {
   fill: none;
@@ -163,19 +176,30 @@ lf-planet-explorer .plot text {
   dominant-baseline: central;
 }
 lf-planet-explorer :is(.grid-x, .grid-y) {
+  -webkit-text-stroke: 4px var(--sky);
+  paint-order: stroke;
+  stroke-linejoin: round;
+}
+lf-planet-explorer :is(.grid-x, .grid-y) {
   position: absolute;
   color: rgb(255 255 255 / 0.5);
+  pointer-events: none;
 }
 lf-planet-explorer .grid-x {
-  inset: 0 auto 0 calc(100% * var(--x));
+  inset: calc(-1 * var(--past)) auto calc(-1 * var(--past)) calc(100% * var(--x));
   display: flex;
   align-items: end;
-  padding: 0 0 3px 4px;
+  padding: 0 4px 3px;
   border-inline-start: 1px solid rgb(255 255 255 / 0.09);
 }
+lf-planet-explorer .grid-x.before {
+  inset-inline: auto calc(100% * (1 - var(--x)));
+  border-inline: 0 solid rgb(255 255 255 / 0.09);
+  border-inline-end-width: 1px;
+}
 lf-planet-explorer .grid-y {
-  inset: calc(100% * var(--y)) 0 auto;
-  padding: 1px 0 0 8px;
+  inset: calc(100% * var(--y)) calc(-1 * var(--past)) auto;
+  padding: 1px 0 0 12px;
   border-block-start: 1px solid rgb(255 255 255 / 0.09);
 }
 lf-planet-explorer .axis {
@@ -187,12 +211,12 @@ lf-planet-explorer .axis {
   font-weight: 600;
 }
 lf-planet-explorer .axis-y {
-  left: 4px;
-  top: 4px;
+  left: 0;
+  top: -4px;
 }
 lf-planet-explorer .axis-x {
-  right: 6px;
-  bottom: 18px;
+  right: -2px;
+  bottom: 10px;
 }
 lf-planet-explorer .box {
   position: absolute;
@@ -212,6 +236,9 @@ lf-planet-explorer .neighbour {
     0 0 3px var(--sky);
   pointer-events: none;
 }
+lf-planet-explorer .neighbour.left {
+  translate: calc(-100% - 9px) -50%;
+}
 lf-planet-explorer .neighbour::before {
   content: "";
   position: absolute;
@@ -221,6 +248,9 @@ lf-planet-explorer .neighbour::before {
   translate: -50% -50%;
   border: 1px solid currentColor;
   border-radius: 50%;
+}
+lf-planet-explorer .neighbour.left::before {
+  left: calc(100% + 9px);
 }
 /* Earth's name stands under it, clear of Venus and of the planets most like it. */
 lf-planet-explorer .neighbour.earth {
@@ -319,6 +349,43 @@ lf-planet-explorer .chips {
   overflow-x: auto;
   list-style: none;
   scrollbar-width: none;
+  /* Chips that run on past an edge fade into it. Where they all fit, nothing scrolls, so
+     the timeline is inactive and nothing fades. */
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--chips-before),
+    #000 calc(100% - var(--chips-after)),
+    transparent
+  );
+  animation: chips-run-on linear both;
+  animation-timeline: scroll(self inline);
+}
+@property --chips-before {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --chips-after {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes chips-run-on {
+  from {
+    --chips-before: 0px;
+  }
+  10%,
+  to {
+    --chips-before: 32px;
+  }
+  from,
+  90% {
+    --chips-after: 32px;
+  }
+  to {
+    --chips-after: 0px;
+  }
 }
 lf-planet-explorer .hint {
   color: var(--quiet);
@@ -338,7 +405,7 @@ lf-planet-explorer .chip {
 lf-planet-explorer .chip b {
   font-weight: 600;
 }
-lf-planet-explorer .chip span {
+lf-planet-explorer .chip > span {
   color: var(--quiet);
 }
 lf-planet-explorer .chip-off {
@@ -504,8 +571,10 @@ lf-planet-explorer .bin i {
 lf-planet-explorer .bin.out i {
   background: var(--track);
 }
+/* The bar the reading says is marked under the axis, where a mark can't be read as a
+   count, as one behind an empty bar can. */
 lf-planet-explorer .bin.aimed {
-  background: light-dark(rgb(0 0 0 / 0.13), rgb(255 255 255 / 0.22));
+  box-shadow: 0 3px var(--lf-ink);
 }
 lf-planet-explorer .run {
   position: absolute;
@@ -845,6 +914,21 @@ lf-planet-explorer .change b {
 }
 
 @media (width < 34rem) {
+  /* Two chips and Clear all fit a phone's line. The range below says each one's unit. */
+  lf-planet-explorer .showing {
+    column-gap: 8px;
+  }
+  lf-planet-explorer .chips {
+    gap: 4px;
+  }
+  lf-planet-explorer .chip {
+    gap: 4px;
+    padding: 0 5px 0 8px;
+    font-size: 13px;
+  }
+  lf-planet-explorer .chip .unit {
+    display: none;
+  }
   lf-planet-explorer .ask-all span {
     position: absolute;
     width: 1px;

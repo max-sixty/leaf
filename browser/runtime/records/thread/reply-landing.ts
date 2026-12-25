@@ -18,7 +18,8 @@
    A send moves the box it was sent from, once the user saw it, by no more than the turn
    it adds above it, and no lower than the line typing keeps it within, even once the
    user is outside the box; a box out of view lands the turn around it
-   (`readSendFoot`, `landSend`). A box growing under the user's keystrokes keeps its
+   (`readSendFoot`, `landSend`). The answer to that send comes into view too, while the
+   send is still the last thing the user did (`awaitAnswer`, `landAnswer`). A box growing under the user's keystrokes keeps its
    controls in the band and the words just above it beside it. Growth reveals the
    writing area alone; earlier turns the reader has passed stay out of view. Every box a thread or a
    seat holds answers both, whichever owner built it. The climbs cross shadow roots,
@@ -43,6 +44,7 @@ import { retainUserIntent } from "../../dom/user-intent.js";
 import { standsAt } from "../../readings/user-place.js";
 import {
   alreadyShown,
+  fitsRun,
   fitsWhole,
   keepInBand,
   scrollIntoView,
@@ -302,6 +304,23 @@ export function landSend(held: Element, stood: SendFoot | null) {
   returnTo(reply, "bottom", stood.foot + footOf(held, reply).within - stood.within);
   revealWritingArea(held, input, reply);
   if (edgeAt(reply, "bottom") < stood.foot) returnTo(reply, "bottom", stood.foot);
+}
+
+// The threads a send left the user on (landing.ts, `landSent`), each while that send is
+// the last thing they did.
+const awaiting: WeakMap<Element, ReturnType<typeof retainUserIntent>> = new WeakMap();
+/** The user stands on `held` as their send left them, so its answer comes into view. */
+export const awaitAnswer = (held: Element) => {
+  awaiting.set(held, retainUserIntent());
+};
+/** The thread `held`, in the page's flow, has drawn `answer`, the first reply to the
+ *  user's last message. Its growth takes the reply row down, perhaps under the toolbar, so
+ *  the page scrolls by the least that shows the row, or, where the answer and the row are
+ *  taller than their room, the answer from its beginning. */
+export function landAnswer(held: Element, answer: Element | null) {
+  const reply = replyRowOf(held, held);
+  if (!answer || !reply || !awaiting.get(held)?.()) return;
+  scrollIntoView(fitsRun(answer, reply) ? reply : answer, { block: "nearest" });
 }
 
 // A box growing or shrinking under the user's own keystrokes keeps two things: its

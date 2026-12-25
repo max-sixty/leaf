@@ -1360,7 +1360,7 @@ test(
       location.hash = "second";
     });
     await page.waitForURL(/#second$/);
-    await (await panelControl(page, "inspection")).click();
+    await (await panelControl(page, "about")).click();
     const shown = page.getByRole("dialog", { name: "About this page", exact: true });
     await expect(shown).toBeVisible();
     await page.evaluate(() => {

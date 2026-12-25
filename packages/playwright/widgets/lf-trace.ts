@@ -434,8 +434,11 @@ const ShowEvidence = Command.make(
       const viewport = Option.getOrNull(yield* refs.lookup(ViewportRef));
       if (open && tree && !tree.open) tree.open = true;
       if (travel && node) scrollIntoView(node, { block: "nearest" });
-      else if (travel && viewport && !alreadyShown(viewport))
-        scrollIntoView(viewport, { block: "center" });
+      else if (travel && viewport && !alreadyShown(viewport)) {
+        // A narrow player's stage has no box of its own.
+        const stage = viewport.closest(".lf-trace-stage")!;
+        scrollIntoView(stage.checkVisibility() ? stage : viewport, { block: "center" });
+      }
       return Component.noop;
     }),
 );
@@ -488,7 +491,7 @@ function visit($: Update, index: number, travel: boolean) {
     : step;
 }
 
-const Drags = Schema.Literals(["none", "mouse", "sideways", "any"]);
+const Drags = Schema.Literals(["none", "mouse", "any"]);
 const ImageCanvas = Mount.makeStream(
   "TraceImageCanvas",
   { args: { drags: Drags } },
@@ -496,13 +499,15 @@ const ImageCanvas = Mount.makeStream(
     let { drags } = initial;
     const gestures = listenEvents<Msg>((send, signal) => {
       let measured = "";
-      const sizes = sizeObserver(() => {
+      const measure = () => {
         const { clientWidth: width, clientHeight: height } = canvas;
         if (measured === (measured = `${width} ${height}`)) return;
         const size = width && height ? { width, height } : null;
         send(Message.MeasuredCanvas({ canvas: size }));
-      });
+      };
+      const sizes = sizeObserver(measure);
       sizes.observe(canvas);
+      measure();
       const held = new Map<number, typeof Spot.Type>();
       let dragging = false;
       const grip = () => {
@@ -531,9 +536,8 @@ const ImageCanvas = Mount.makeStream(
         if (!last || !event.buttons) return drop(event);
         if (!dragging) {
           const [across, down] = [Math.abs(x - last.x), Math.abs(y - last.y)];
-          const scrolls = drags === "mouse" || (drags === "sideways" && down > across);
-          if ((pointerType === "touch" && scrolls) || Math.hypot(across, down) < 3)
-            return;
+          const scrolls = pointerType === "touch" && drags === "mouse";
+          if (scrolls || Math.hypot(across, down) < 3) return;
           dragging = true;
         }
         canvas.setPointerCapture(pointerId);
@@ -1030,13 +1034,7 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
   ];
 }
 const dragsOf = (model: Model, quoted: boolean) =>
-  quoted || !model.viewed
-    ? "none"
-    : model.playing
-      ? "mouse"
-      : model.image
-        ? "any"
-        : "sideways";
+  quoted || !model.viewed ? "none" : model.playing || !model.image ? "mouse" : "any";
 
 function drawDetails({ h, props, model, reading, stand, origin }: Drawing) {
   const { scope, position, point, saved } = stand;

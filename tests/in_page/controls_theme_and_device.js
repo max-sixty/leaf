@@ -1,15 +1,21 @@
-/* Compiled from controls_theme_and_device.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/controls/test_theme_and_device.py and its journeys namesake do
+/* Compiled from controls_theme_and_device.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/controls/theme-and-device.spec.ts and its journeys namesake do
    inside the page. */
-import { offerAction, offerAttributes } from "/runtime/lib/controls.js";
+import { offerActionElement, offerAttributes } from "/runtime/lib/controls.js";
 import { backgroundFlash, dressCode } from "/runtime/widget-api.js";
 
+function leafButton(role                   , words        )                    {
+  const button = offerActionElement(document.createElement("button"), role);
+  button.textContent = words;
+  return button;
+}
+
 /** Add a word press and a field Leaf builds by role, as a widget builds them
- *  (`offerAction`, `offerAttributes`), to the page's `#controls`: Leaf's own controls,
+ *  (`offerActionElement`, `offerAttributes`), to the page's `#controls`: Leaf's own controls,
  *  which wear their faces with a theme or without one. */
 export function addLeafControls()       {
   const holder = document.getElementById("controls");
   if (!holder) throw new Error("no #controls on the page");
-  const press = offerAction("word", "", "Recompute");
+  const press = leafButton("word", "Recompute");
   press.id = "press";
   const field = document.createElement("input");
   field.type = "text";
@@ -27,9 +33,9 @@ export function addLeafControls()       {
 export function addLeafCommits()       {
   const holder = document.getElementById("controls");
   if (!holder) throw new Error("no #controls on the page");
-  const commit = offerAction("commit", "", "Commit");
+  const commit = leafButton("commit", "Commit");
   commit.id = "commit";
-  const done = offerAction("commit", "", "Done");
+  const done = leafButton("commit", "Done");
   done.id = "done";
   done.setAttribute("aria-pressed", "true");
   holder.append(commit, done);

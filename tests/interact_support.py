@@ -81,7 +81,6 @@ from leaf.log import event_log as events_model
 from leaf.log import events as event_folds_model
 from leaf.log import thread_context as thread_context_model
 from leaf.pages import hosting as hosting_model
-from leaf.pages import packages as packages_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import revisioning as revisioning_model
@@ -112,17 +111,6 @@ PLUGIN_ROOT = ROOT
 COMMAND_HUB_PACKAGE = ROOT / "tests" / "fixtures" / "packages" / "work"
 # Widget modules a test serves in a package of its own making.
 WIDGET_FIXTURES = ROOT / "tests" / "fixtures" / "widgets"
-# A widget that moves its authored children into its declared shadow tree as it mounts.
-SHADOW_STAGE = {
-    "lf-shadow-stage": {
-        "description": "A widget that stages its authored children in a shadow tree.",
-        "attributes": {"properties": {}, "required": ["id"]},
-        "content": "markup",
-        "shadow": True,
-        "example": '<lf-shadow-stage id="example"><p>Words.</p></lf-shadow-stage>',
-    }
-}
-SHADOW_STAGE_MODULE = (WIDGET_FIXTURES / "authored-shadow-stage.js").read_text()
 # The complete shipped vocabulary, in the order `page init` composes it for an example.
 # Read from examples/layer.json rather than listed here, because a floor that names its
 # own packages stops covering the next one, and a widget that moves to another package
@@ -170,8 +158,21 @@ def composed_sheet(path: Path, root: Path) -> str:
 def checked_package(root: Path) -> tuple[Package, layer_model.LayerComposition]:
     """The package at `root` and the layer it composes, as `package check` hands them to
     its render check."""
-    package = packages_model.existing_package(root)
-    return package, packages_model.check_package(package)
+    package = read_package(root.expanduser().resolve()).sound()
+    return package, layer_model.compose_layer(layer_model.package_layer(package))
+
+
+def run_leaf(*args: object, check: bool = True) -> subprocess.CompletedProcess[str]:
+    """Run Leaf through `bin/leaf` (Bun for ported commands, Python for the rest)."""
+    completed = subprocess.run(
+        [str(cleanup_model.launcher()), *(str(arg) for arg in args)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if check:
+        assert completed.returncode == 0, completed.stdout + completed.stderr
+    return completed
 
 
 def leaf(*args: object, **options) -> Result:
@@ -824,8 +825,8 @@ def check_findings(d) -> tuple[int, list[Finding]]:
 
 
 def package_findings(package) -> tuple[int, list[Finding]]:
-    """`package check`, in-process: its exit status and what it found, as records."""
-    report = json.loads(leaf("package", "check", package).stdout)
+    """`package check` via `bin/leaf`: its exit status and what it found, as records."""
+    report = json.loads(run_leaf("package", "check", package, check=False).stdout)
     return report["status"], [Finding.loads(found) for found in report["findings"]]
 
 
@@ -1464,8 +1465,8 @@ def state_json(d, *extra: str):
 
 
 def questions_on_user(state):
-    """Widget questions on the user's list, On Me, retaining source and prompt identity:
-    each row joined to the question in `questions` it names."""
+    """Widget questions on the user's list, Questions, retaining source and prompt
+    identity: each row joined to the question in `questions` it names."""
     records = {item["id"]: item for item in state["questions"]}
     return [
         {
@@ -1475,7 +1476,7 @@ def questions_on_user(state):
             "widget_tag": records[row["id"]]["source"]["tag"],
             "thread": row["thread"],
         }
-        for row in state["on_lists"]["on_user"]
+        for row in state["work_lists"]["questions"]
         if row["kind"] == "question"
         and records[row["id"]]["source"]["kind"] == "widget"
     ]
@@ -2623,6 +2624,11 @@ print(json.dumps({"url": serve_page(Path(sys.argv[1]))}))
     out, err = started.communicate(timeout=STATED_TIMEOUT)
     assert started.returncode == 0, f"{out}{err}"
     assert json.loads(out)["url"].startswith("http://127.0.0.1:")
+    wait_for(
+        lambda: events_model.read_events(page),
+        bool,
+        failure="the server never recorded the page's first revision",
+    )
     return page
 
 
@@ -2674,6 +2680,16 @@ def managed_server(spawn):
         return process
 
     return start
+
+
+def server_processes(page_dir) -> list[psutil.Process]:
+    """The processes `hosting` started to serve the page, whether or not they serve yet.
+    None is a child of the process that started it (`detached.start_detached`)."""
+    return [
+        process
+        for process in psutil.process_iter(["cmdline"])
+        if {"_serve", str(page_dir.resolve())} <= set(process.info["cmdline"] or ())
+    ]
 
 
 def start_server_command(page_dir, *flags, session_id="starter"):
@@ -2790,8 +2806,7 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
     a module that draws nothing of its own (`authored-wrapper.ts` in WIDGET_FIXTURES).
     A test specializes the declaration in `registry.json` and rewrites the module
     where its subject needs behavior of its own."""
-    created = leaf("package", "init", package)
-    assert created.exit_code == 0, created.output
+    run_leaf("package", "init", package)
     registry_path = package / "registry.json"
     registry = json.loads(registry_path.read_text())
     declaration = element_declaration(tag, upgrade=upgrade)

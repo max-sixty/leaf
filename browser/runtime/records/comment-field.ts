@@ -257,8 +257,7 @@ const closeBox = (editor: Element, closed: boolean) => {
   closedBoxes.set(next);
 };
 /** Whether the box `field` takes no words now, read through `get`, as the panel's field
- *  while a mode stands: it asks `closed` rather than `readOnly`, which an upload in
- *  flight also sets on a box that `c` may still move to another passage. */
+ *  while a mode stands. */
 export const takesNoWords = (get: AtomRead, field: Element | null | undefined) =>
   Boolean(field && get(closedBoxes.atom).has(field));
 
@@ -291,7 +290,7 @@ export const ShelfDrawing = Schema.Struct({
 });
 export type ShelfDrawing = typeof ShelfDrawing.Type;
 
-/** The one press a box offers at rest at its field's end, such as Next On Me or a
+/** The one press a box offers at rest at its field's end, such as Next question or a
  *  passing notice's Undo: its word, the keys that make it now, whether it is a quiet
  *  shortcut hint (duplicate mode exit `Close [esc]`), and an optional tone. */
 export const RestPressSchema = Schema.Struct({
@@ -1391,7 +1390,7 @@ const CommentFieldNoDeps = Html.component({
     const editor = TextField(h)
       .key("editor")
       .ref(EditorRef)
-      .readOnly(closed || uploading)
+      .readOnly(closed)
       .attrs(props.marks ?? {})
       .attr("name", props.name)
       .attr("data-lf-voice", props.marks?.["data-lf-voice"] ?? "leaf")
@@ -1604,7 +1603,7 @@ export const WidgetField = <M>(
   h: Html.H<M>,
   {
     key,
-    props: { widget, verb, ...props },
+    props: { widget, verb, unit, ...props },
     onEmit,
   }: {
     key: string;
@@ -1612,6 +1611,7 @@ export const WidgetField = <M>(
       Partial<Pick<CommentFieldProps, "refusesMedia" | "busy" | "cornerAtRest">> & {
         widget: string;
         verb: string;
+        unit?: string;
       };
     onEmit: {
       Edited: (event: Extract<FieldEvent, { _tag: "Edited" }>) => M | undefined;
@@ -1621,7 +1621,7 @@ export const WidgetField = <M>(
     };
   },
 ) => {
-  const draft = widgetDraft(widget, verb);
+  const draft = widgetDraft(widget, verb, unit);
   return CommentField(h, {
     key: `${key}:${draft}`,
     props: { ...props, draft, content: "text", ring: "surface", shelf: "under" },

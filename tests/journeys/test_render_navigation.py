@@ -6,7 +6,7 @@ import json
 import re
 
 import pytest
-from browser.margin.test_entries import _refreshes_restate_no_margin_name
+from browser.margin import _refreshes_restate_no_margin_name
 from browser.navigation import (
     READING_REGIONS_PAGE,
 )
@@ -63,18 +63,6 @@ from leaf_dev.browser import PANEL_THREAD, show_resolved, text_field
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
-
-
-def go_to_passage(page, page_dir, words):
-    """Open the thread quoting `words` in the panel and go to the passage with its
-    view's Show on page."""
-    thread = next(
-        event["id"]
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "comment" and event["anchor"].get("quote") == words
-    )
-    open_panel_thread(page, thread)
-    page.locator(".lf-fp-head").get_by_role("button", name="Show on page").click()
 
 
 # A question's digits beside a command by 1 of its own around a sample note, which an
@@ -201,13 +189,13 @@ def test_review_queue_decisions_replay_and_reach_the_next_revision_from_the_keyb
         "submitted answers are incorporated in the next revision"
     )
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#review-cache-decision")).to_be_focused()
     with sending(page, "the cache rollback decision"):
         page.keyboard.press("1")
     expect(page.locator("#review-cache-auto")).to_have_attribute("selected", "")
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#review-billing-decision")).to_be_focused()
     with sending(page, "the billing reconciliation decision"):
         page.keyboard.press("1")
@@ -246,17 +234,18 @@ def test_review_queue_decisions_replay_and_reach_the_next_revision_from_the_keyb
 def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
     """Escape leaves one layer per press and never strands the user.
 
-    An Ask stood on while On Me stands beside the page: On Me, a view open beside the
-    place, goes first, and the next press lets go of the Ask, as it does beside any
-    place on the page. A thread's Ask reached by `m` with Threads open stands in the
-    thread's margin card, since the panel declines a thread about a passage. Escape
-    closes that card beside its target in one press, and only the next press puts
+    An Ask stood on while Questions stands beside the page: Questions, a view open
+    beside the place, goes first, and the next press lets go of the Ask, as it does
+    beside any place on the page. A thread's Ask reached by `q` with Threads open stands
+    in the thread's margin card, since the panel declines a thread about a passage.
+    Escape closes that card beside its target in one press, and only the next press puts
     Threads away."""
-    # A page question stood on while On Me, which the keyboard opened, stands beside it.
+    # A page question stood on while Questions, which the keyboard opened, stands beside
+    # it.
     page = open_page(browser, serve_questions(serve))
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
     item = page.locator("#live-question-decision")
     item.evaluate("el => { el.tabIndex = -1; el.focus(); }")
     expect(item).to_be_focused()
@@ -267,14 +256,14 @@ def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
     expect(item).not_to_be_focused()
     assert page.evaluate("() => document.activeElement === document.body")
 
-    # `m` from a heading into a thread's question, with Threads already open: each Escape
-    # leaves one layer, the innermost first, without returning to the heading.
+    # `q` from a heading into a thread's question, with Threads already open: each
+    # Escape leaves one layer, the innermost first, without returning to the heading.
     page = open_page(browser, serve(named_source("ship-review")))
     open_threads(page)
     heading = page.locator("main h2").first
     heading.evaluate("el => { el.tabIndex = -1; el.focus(); }")
     expect(heading).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     card = page.locator(".lf-margin-preview")
     expect(card.locator("lf-group[data-lf-question]")).to_be_focused()
     page.keyboard.press("Escape")
@@ -434,14 +423,10 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     # focusing a card is itself a scroll and would undo the carrying it is meant to survive.
     page = open_page(browser, url)
     page.locator("#card0 a").focus()
-    page.evaluate(
-        "scroller => { const b = document.querySelector(scroller); "
-        "b.scrollLeft = b.scrollWidth; }",
-        scroller,
-    )
-    assert not page.evaluate(seen, scroller)["onScreen"], (
-        "the board did not carry the card off screen, so this proves nothing"
-    )
+    page.locator(scroller).hover()
+    page.mouse.wheel(5000, 0)
+    page.wait_for_function(f"scroller => !({seen})(scroller).onScreen", arg=scroller)
+    scroll_settled(page, scroller, axis="x")
     page.keyboard.press("c")
     expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
@@ -601,13 +586,12 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     A preview can name a gallery section directly: arriving at a fragment held in a
     closed tab is one runtime path whichever section it names, so one arrival proves
     it, and the same page answers which tab holds every other destination. Each core
-    surface then opens and shows the gallery's own content: its question in On Me, its
-    open, resolved, and media threads in Threads, its earlier version, and at phone width
-    its Page Map. Live external data and the Threads tab's
-    presets operating a sample's panel are real journeys on it too. The gallery's
-    margin holds many kinds of row at once, so the same page holds the margin
-    readings: the unchanged refresh watch, its live entry's projection into the Page
-    Map, and the rail-and-pins sample.
+    surface then opens and shows the gallery's own content: its question in Questions,
+    its open, resolved, and media threads in Threads, its earlier version, and at phone
+    width its Page Map. Live external data and the Threads tab's presets operating a
+    sample's panel are real journeys on it too. The gallery's margin holds many kinds of
+    row at once, so the same page holds the margin readings: the unchanged refresh
+    watch, its live entry's projection into the Page Map, and the rail-and-pins sample.
 
     One page carries all of them because opening the gallery, watched, is the suite's
     most expensive page open, which puts this test over the `browser/` tier's budget;
@@ -679,13 +663,12 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
 
     # The core chrome, each surface showing the gallery's own content.
     resized(page, 1600, 900)
-    # The gallery waits on the user, so the Leaf icon opens On Me, and its name ends in
-    # the status.
+    # The Leaf icon's name says what waits on the user and ends in the status.
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^On Me · .+ · \S")
+        "aria-label", re.compile(r"^Threads · .+ · \S")
     )
-    panel_control(page, "on-list").click()
-    map_question = page.locator(".lf-fp-on-item").filter(
+    panel_control(page, "work-list").click()
+    map_question = page.locator(".lf-fp-work-item").filter(
         has_text="Which map should the sample team carry?"
     )
     expect(map_question).to_have_count(1)
@@ -1063,7 +1046,9 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
         {"kind": "resolve", "author": "user", "thread": thread},
     )
     round_trip(page)
-    expect(page.locator('.lf-margin-marker[data-lf-kinds~="on-me"]')).to_have_count(0)
+    expect(page.locator('.lf-margin-marker[data-lf-kinds~="question"]')).to_have_count(
+        0
+    )
     # The reader scrolls there: a resize restores the reader's last chosen place, and a
     # script's scroll chooses none, so the resize would return to the click on #opt-a.
     page.mouse.move(640, 400)
@@ -1143,7 +1128,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
 def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     """Mnemonics reach global surfaces; generated hints reach the visible scene.
 
-    The panel's Threads and On Me, the Page Map dialog, and page edges keep stable
+    The panel's Threads and Questions, the Page Map dialog, and page edges keep stable
     named routes. Margin entries,
     tabs, links, folds, and the presses a widget built instead share one viewport-local
     letter namespace."""
@@ -1214,16 +1199,17 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     panel_settled(page, open=False)
     assert page.evaluate("() => document.activeElement === document.body")
 
-    # The On Me sequence follows the same contract: the view opens on its first card.
+    # The Questions sequence follows the same contract: the view opens on its first
+    # card.
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
-    expect(page.locator(".lf-fp-on-item").first).to_be_focused()
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
+    expect(page.locator(".lf-fp-work-item").first).to_be_focused()
     expect(page.locator(CHIPS)).to_have_count(0)
 
-    # Replacing one view with another is lateral: Threads replaces On Me while it
-    # stands, and the Escape out of Threads lands on the page rather than putting On Me
-    # back.
+    # Replacing one view with another is lateral: Threads replaces Questions while it
+    # stands, and the Escape out of Threads lands on the page rather than putting
+    # Questions back.
     page.keyboard.press("g")
     page.keyboard.press("Shift+t")
     panel_settled(page, view="threads")
@@ -1231,11 +1217,11 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     panel_settled(page, open=False)
     assert page.evaluate("() => document.activeElement === document.body")
 
-    # Page Map stands over whatever the user already had, so closing it leaves On Me
+    # Page Map stands over whatever the user already had, so closing it leaves Questions
     # where it was.
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     sheet = page.get_by_role("dialog", name="Page Map", exact=True)
@@ -1257,7 +1243,7 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     )
     page.keyboard.press("Escape")
     page.wait_for_function("() => window.__lfPageMapClosed")
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "on-list")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "work-list")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
@@ -1619,9 +1605,10 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     # field and goes on from the page's foot, where they read. The next stop is the
     # margin's rail, which the browser reveals. The card stands right after the rail,
     # so the next Tab goes into it.
-    page.evaluate("() => scrollTo(0, document.scrollingElement.scrollHeight)")
-    rendered(page)
-    assert not page.evaluate(shown)
+    page.locator("h1").hover()
+    page.mouse.wheel(0, 20000)
+    page.wait_for_function(f"() => !({shown})()")
+    scroll_settled(page)
     page.keyboard.press("Tab")
     expect(reply).not_to_be_focused()
     expect(page.locator(".lf-margin-marker:focus")).to_be_in_viewport()

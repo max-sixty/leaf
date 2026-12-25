@@ -1,3 +1,4 @@
+import { stuckBox } from "/runtime/check-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { clippingAxes } from "/runtime/lib/rect.js";
 import { closedOver, holdingElement, upFrom } from "/runtime/lib/shadow-tree.js";
@@ -30,6 +31,9 @@ import { drawnPage, memo, openRoots } from "./open-roots.js";
 // adjacent blocks can round into each other by a hair. The runtime's layer is skipped
 // too: it floats over the document on purpose, and where that costs the user a press
 // it is the hit test that says so.
+//
+// Rows scroll under a heading while it is stuck, so words in a stuck box and words
+// outside it are skipped as well.
 //
 // The same fact one element over: an SVG <text> lays out its own lines, a tspan each,
 // every one of them a sibling of the last. Where a chart's date axis names the month a
@@ -103,6 +107,7 @@ export function coveredWords({
     const over = painted(a);
     const under = painted(b);
     if (!over || !under || !overlaps(over, under)) continue;
+    if (stuckBox(a.el) !== stuckBox(b.el)) continue;
     // SVG renderers can draw a stroked copy directly behind a filled label
     // to make its letters legible. They are one painted word, not two words
     // covering each other; keep comparing either copy with every other run.

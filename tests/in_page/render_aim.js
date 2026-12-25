@@ -1,4 +1,4 @@
-/* Compiled from render_aim.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_render_aim.py and its journeys namesake read inside the
+/* Compiled from render_aim.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/aim/ and tests/journeys/test_render_aim.py read inside the
    page. */
 import {
   aimTargetAt,
@@ -16,7 +16,7 @@ import {
   visualParts,
   WORKS,
 } from "/runtime/check-api.js";
-import { offerAction } from "/runtime/lib/controls.js";
+import { offerActionElement } from "/runtime/lib/controls.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
 import { anchorLabel, readAtom, retainUserIntent } from "/runtime/widget-api.js";
@@ -115,11 +115,12 @@ export function isControl(element         )          {
   return element.matches(WORKS);
 }
 
-/** Give each of `rows` a Delete row press Leaf draws (lib/controls.ts, `offerAction`),
+/** Give each of `rows` a Delete row press Leaf draws (lib/controls.ts, `offerActionElement`),
  *  with no words of its own: generated chrome, as a widget's would be. */
 export function offerDeleteRow(rows           )       {
   for (const row of rows) {
-    const button = offerAction("word", "", "Remove");
+    const button = offerActionElement(document.createElement("button"), "word");
+    button.textContent = "Remove";
     button.setAttribute("aria-label", "Delete row");
     row.append(button);
   }

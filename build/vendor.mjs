@@ -1,11 +1,16 @@
 /**
- * The third-party bundles Leaf ships outside the browser framework.
+ * The third-party bundles Leaf ships outside the browser framework, plus the server's
+ * tree-shaken vendor bundles under `server/vendor/`.
  *
  * Nothing builds them at install time, so they are tracked. The files under
  * `browser/vendor/` and each package's own `vendor/` are page payload:
- * `page init` copies them into a page directory and a user's browser runs them. A
+ * the serving Leaf serves them to a page and a user's browser runs them. A
  * vendored library is payload of the package whose widget draws with it, not of the
  * layer: Pele and Pierre reach a page only when it selects `diagram` or `diff`.
+ * `server/vendor/` holds tree-shaken ESM bundles (`effect.js` and any namespace-imported
+ * server dependency such as `parse5.js`), a `tsconfig.json` mapping bare specifiers to
+ * them for Bun's `--tsconfig-override`, and each bundle's `.LICENSES.txt`, so installed
+ * Leaf runs `server/*.ts` with no `node_modules`.
  *
  * Each row of `bundles` bundles only what its consumer needs, from the installed
  * packages and the registry's declarations; a directory under `build/entries/` named
@@ -17,14 +22,16 @@
  * no longer loads, fails the build, so an upgrade rechecks each one. `node_modules` is
  * never written.
  *
- * Every output passes through `build/browser/shipped.mjs`: it refuses a module an
+ * Every browser output passes through `build/browser/shipped.mjs`: it refuses a module an
  * export cannot load, and each bundle's `<name>.LICENSES.txt` states the packages that
  * reached it. `build/browser/build.mjs` writes and checks these outputs with its own.
  */
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { isBuiltin } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseSync } from "oxc-parser";
 import { build } from "./esbuild.mjs";
 import { bundledPackages, checkModule, licenseNotices } from "./browser/shipped.mjs";
 
@@ -189,15 +196,41 @@ const codemirrorAdaptations = (fullViewport = false) => [
             }
             cur = cur.assignedSlot || cur.parentNode;`,
       ],
-      // CodeMirror 6.44.3 reads a line break after a line's DOM only when
-      // `isEmptyToEnd` finds content after it, and that check counts a line with no
-      // next sibling as empty, as the last line inside a `BlockWrapper` is. Letters
-      // typed at the end of such a line then join it to the next one: a list item in
-      // a comment field or draft swallows the line break after it. Read the break
-      // from the line's tile alone, as 6.44.2 did.
+      // CodeMirror 6.44.3 reads the line break after a line's DOM only when
+      // `isEmptyToEnd` finds content after it, and that check looks no further than the
+      // line's own siblings, so the last line inside a `BlockWrapper` counts as the
+      // document's last. Letters typed at the end of a list item then join it to the
+      // next line. Look on from each parent up to the content element. Without the
+      // check, as in 6.44.2, the document's last line is read with a break after it: on
+      // an iPhone, where the browser deletes before the editor does, Delete on a new
+      // empty line then takes the letter before it.
+      // 6.44.4 looks on as this does, in `isAtDocEnd`, but never past a block widget:
+      // where one stands below the line, a typed letter throws `Invalid array length`
+      // and is lost. Keep an edit here until a release steps past it.
       [
-        "if ((tile ? tile.breakAfter : isBlockElement(cur)) && !isEmptyToEnd(cur, end))",
-        "if (tile ? tile.breakAfter : isBlockElement(cur) && !isEmptyToEnd(cur, end))",
+        `    for (let cur = node.nextSibling; cur && node != end; cur = cur.nextSibling) {
+        let tile = Tile.get(node);`,
+        `    const following = (at) => {
+        while (!at.nextSibling) {
+            at = at.parentNode;
+            if (!at || (Tile.get(at) && !Tile.get(at).parent)) return null;
+        }
+        return at.nextSibling;
+    };
+    for (let cur = following(node); cur; cur = following(cur)) {
+        let tile = Tile.get(cur);`,
+      ],
+      // On Android, CodeMirror 6.44.3 leaves the drawn caret alone for a second once the
+      // user drags one end of a selection, which it tells by a selection read from the
+      // page that shares an end with its own. Its own caret read back passes for one, as
+      // when a box takes focus back: a letter typed in that second leaves the drawn caret
+      // before it, the editor then reads the caret there as the user's, and the letters
+      // after it go in ahead of it. Only a selection that differs from the editor's is a
+      // drag. 6.44.4 asks the same, but can loop for ever reading a change from the page,
+      // which 6.44.5 mends.
+      [
+        "!domChange.domChanged && domChange.newSel &&",
+        "!domChange.domChanged && domChange.newSel &&\n            !domChange.newSel.main.eq(startState.selection.main) &&",
       ],
       // CodeMirror measured inside its scroll listener, which writes what the measure
       // finds: the heights of the content and of the gaps standing in for undrawn
@@ -220,6 +253,15 @@ const codemirrorAdaptations = (fullViewport = false) => [
         `        this.view.inputState.runHandlers("scroll", e);
         if (this.intersecting)
             this.view.requestMeasure();`,
+      ],
+      // On Chrome for Android, CodeMirror holds Enter and Backspace until the next frame,
+      // for the DOM changes the keyboard makes around them, and drops the held key when
+      // an edit lands first. Under EditContext the keyboard changes no DOM, so the hold
+      // only loses the line break of someone who types on within the frame.
+      // CodeMirror 6.44.5.
+      [
+        "        if (browser.android && browser.chrome && !event.synthetic &&",
+        "        if (browser.android && browser.chrome && !event.synthetic && !this.view.observer.editContext &&",
       ],
       ...(fullViewport ? fullViewportEdits : []),
     ],
@@ -743,6 +785,11 @@ const bundles = {
   // inside a transformed block. The core's overflow then divides by the scale that
   // conversion gave, since `getScale` leaves the box's own zoom out. Floating UI 1.8.1,
   // not filed.
+  //
+  // In Safari, where a pinch or the keyboard pans the window, it adds that pan to each
+  // box it reads for a fixed surface but takes it off a boundary given as a rectangle,
+  // which held a comment box up over its own words. The last edit adds it there too.
+  // Floating UI 1.8.1, not filed.
   "floating-ui": () => ({
     out: `${assets}/vendor/floating-ui.esm.js`,
     entryPoints: [input("entries/floating-ui/entry.mjs")],
@@ -772,6 +819,14 @@ const bundles = {
           [
             "const zoom = isElement(offsetParent) ? 1 : getCurrentCSSZoom(floating);",
             "const zoom = getRelativeZoom(floating, offsetParent);",
+          ],
+          [
+            "    const visualOffsets = getVisualOffsets(element);\n    rect = {\n" +
+              "      x: clippingAncestor.x - visualOffsets.x,\n" +
+              "      y: clippingAncestor.y - visualOffsets.y,",
+            "    const visualOffsets = shouldAddVisualOffsets(element, strategy === 'fixed', getOffsetParent(element)) ? getVisualOffsets(element) : noOffsets;\n    rect = {\n" +
+              "      x: clippingAncestor.x + visualOffsets.x,\n" +
+              "      y: clippingAncestor.y + visualOffsets.y,",
           ],
         ],
       },
@@ -837,9 +892,7 @@ const bundles = {
     ],
   }),
 
-  // DOMPurify reads the HTML an agent's message holds (records/thread/messages.js) and
-  // the HTML a Markdown file's preview draws (`markdownFileFragment` in the default
-  // package's widgets/markdown-file.js).
+  // DOMPurify reads the HTML an agent's message holds (records/thread/messages.js).
   dompurify: () => ({
     out: `${assets}/vendor/purify.esm.js`,
     entryPoints: [input("entries/dompurify/entry.mjs")],
@@ -872,14 +925,29 @@ const bundles = {
     },
   }),
 
-  // The same array comparison for the default package's text documents, which bring
-  // their own copy rather than import the runtime's.
+  // The same array comparison for the default package's text documents and, since
+  // `default` precedes every selected package, the diff package's prose diff. A
+  // runtime bundle `$public-modules` doesn't name is no package's to import.
   "array-diff": () => ({
     out: `${packageVendor("default")}/array-diff.esm.js`,
     entryPoints: [input("entries/array-diff/entry.mjs")],
     banner: {
       js: `/*! jsdiff ${version("diff")} — BSD-3-Clause — https://github.com/kpdecker/jsdiff */`,
     },
+  }),
+
+  // DOMPurify for the HTML a Markdown file's preview draws (`markdownFileFragment` in
+  // the default package's widgets/markdown-file.js).
+  "html-purify": () => ({
+    out: `${packageVendor("default")}/html-purify.esm.js`,
+    entryPoints: [input("entries/html-purify/entry.mjs")],
+  }),
+
+  // The round numbers d3 cuts a scale at, for the bars of lf-filter's fields of numbers.
+  ticks: () => ({
+    out: `${packageVendor("default")}/ticks.esm.js`,
+    entryPoints: [input("entries/ticks/entry.mjs")],
+    banner: { js: `/*! d3 ${version("d3")} — ISC — https://d3js.org */` },
   }),
 
   // Observable Plot, which lf-chart hands a page's author. Nothing published is
@@ -928,6 +996,23 @@ const bundles = {
     throw new Error(\`a mark reads "\${value}", a column no row has. The rows have \${Object.keys({ ...data[0], ...data[0].properties }).join(", ")}\`);
   return valueType === "string"`,
           ],
+          // An `interval`, a mark's or a scale's, rounds a date down before the scale reads it,
+          // so one written as a string rounds to no date, and Plot leaves its row out
+          // without a word.
+          [
+            "\nfunction maybeIntervalK(",
+            `
+function floorOf(interval, value) {
+  const floor = interval.floor(value);
+  if (typeof value === "string" && floor instanceof Date && isNaN(floor))
+    throw new Error(\`an interval reads "\${value}", a string where it takes a date. Give it dates, as in x: (d) => new Date(d.day)\`);
+  return floor;
+}
+
+function maybeIntervalK(`,
+          ],
+          ["(v) => interval.floor(v)", "(v) => floorOf(interval, v)", 2],
+          ["(defined(v) ? i.floor(v) : v)", "(defined(v) ? floorOf(i, v) : v)"],
           [
             'labelAnchor ?? (scale.bandwidth ? "center" : "top")',
             'labelAnchor ?? "top"',
@@ -1195,6 +1280,241 @@ async function syntaxLoaders() {
 
 /** Effect UI adaptations shared between the browser vendor build and Node runtime tests. */
 export const effectUiAdaptations = () => bundles["effect-ui"]().adapt;
+
+const isThirdPartySpecifier = (specifier) =>
+  specifier !== "bun" && !specifier.startsWith("bun:") && !isBuiltin(specifier);
+
+const SERVER_VENDOR_ENTRIES = ["server/main.ts"];
+
+/**
+ * Tree-shaken server vendor outputs under `server/vendor/`: bundles the server
+ * entry points with `packages: "external"` to discover reachable third-party
+ * imports, validates dynamic imports against the original reachable TypeScript
+ * inputs, writes one minified ESM bundle (`effect.js`) for disjoint named
+ * imports, one standalone bundle per namespace-imported package (e.g.
+ * `parse5.js`), `tsconfig.json` for Bun's `--tsconfig-override`, and
+ * `<name>.LICENSES.txt` notices.
+ */
+export async function serverVendorOutputs(
+  directory = root,
+  entries = SERVER_VENDOR_ENTRIES,
+) {
+  const traced = await build({
+    absWorkingDir: directory,
+    entryPoints: entries.map((entry) => path.join(directory, entry)),
+    outdir: path.join(directory, ".traced"),
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    packages: "external",
+    external: ["bun", "bun:*", "node:*"],
+    metafile: true,
+    write: false,
+    logLevel: "warning",
+  });
+
+  const allowedDynamicImports = new Set(["playwright-core"]);
+  /** @type {Set<string>} */
+  const lazySpecs = new Set();
+  for (const relInput of Object.keys(traced.metafile.inputs).sort()) {
+    if (!/\.(?:[cm]?[jt]s|tsx|jsx)$/.test(relInput)) continue;
+    const absInput = path.resolve(directory, relInput);
+    const sourceText = await readFile(absInput, "utf8");
+    const { module: inputFacts, errors: inputErrors } = parseSync(relInput, sourceText);
+    if (inputErrors.length) throw new Error(`${relInput}: ${inputErrors[0].message}`);
+    for (const imp of inputFacts.dynamicImports) {
+      const raw = sourceText
+        .slice(imp.moduleRequest.start, imp.moduleRequest.end)
+        .trim();
+      const literal = /^(["'])([^"']+)\1$/.exec(raw);
+      if (!literal || !allowedDynamicImports.has(literal[2]))
+        throw new Error(
+          `${relInput}: server/vendor forbids dynamic import(${raw}); only literal import("playwright-core") is allowed`,
+        );
+      lazySpecs.add(literal[2]);
+    }
+  }
+
+  /** @type {Map<string, Set<string>>} */
+  const namedBySpec = new Map();
+  /** @type {Set<string>} */
+  const namespaces = new Set();
+  /** @type {Set<string>} */
+  const defaults = new Set();
+
+  for (const outputFile of traced.outputFiles) {
+    const outputName = path.relative(directory, outputFile.path);
+    const { module: facts, errors } = parseSync(outputName, outputFile.text);
+    if (errors.length) throw new Error(`${outputName}: ${errors[0].message}`);
+
+    for (const imp of facts.staticImports) {
+      const spec = imp.moduleRequest.value;
+      if (!isThirdPartySpecifier(spec)) continue;
+      if (imp.entries.length === 0)
+        throw new Error(`Unsupported side-effect import "${spec}" in server/`);
+      for (const entry of imp.entries) {
+        if (entry.importName.kind === "NamespaceObject") {
+          namespaces.add(spec);
+          namedBySpec.delete(spec);
+        } else if (entry.importName.kind === "Default") {
+          defaults.add(spec);
+          namedBySpec.delete(spec);
+        } else if (entry.importName.kind === "Name") {
+          if (!namespaces.has(spec) && !defaults.has(spec)) {
+            let set = namedBySpec.get(spec);
+            if (!set) namedBySpec.set(spec, (set = new Set()));
+            set.add(entry.importName.name);
+          }
+        } else {
+          throw new Error(
+            `Unsupported ${entry.importName.kind} import from "${spec}" in server/; extend build/vendor.mjs`,
+          );
+        }
+      }
+    }
+  }
+
+  const effectLines = [];
+  /** @type {Record<string, string[]>} */
+  const paths = {};
+  for (const spec of [...namedBySpec.keys()].sort()) {
+    const symbols = [...namedBySpec.get(spec)].sort();
+    effectLines.push(`export { ${symbols.join(", ")} } from ${JSON.stringify(spec)};`);
+    paths[spec] = ["./effect.js"];
+  }
+
+  // @cfworker/json-schema declares MIT in package.json but keeps LICENSE.md at its
+  // monorepo root instead of inside the published package tarball.
+  const serverLicenseFallbacks = {
+    "@cfworker/json-schema": input("entries/cfworker-json-schema.LICENSE.txt"),
+  };
+  /** @type {Map<string, Buffer>} */
+  const outputs = new Map();
+  const bundleOne = async (stem, contents, extra = {}) => {
+    const result = await build({
+      absWorkingDir: directory,
+      stdin: { contents, resolveDir: directory, loader: "js" },
+      outfile: path.join(directory, `server/vendor/${stem}.js`),
+      bundle: true,
+      format: "esm",
+      platform: "node",
+      minify: true,
+      legalComments: "inline",
+      external: ["bun", "bun:*", "node:*", ...(extra.external ?? [])],
+      plugins: extra.plugins ?? [],
+      metafile: true,
+      write: false,
+      logLevel: "warning",
+      banner: {
+        js:
+          extra.banner ??
+          `/*! Leaf server vendor bundle (${stem}) — licenses: ${stem}.LICENSES.txt */`,
+      },
+    });
+    outputs.set(
+      `server/vendor/${stem}.js`,
+      Buffer.from(result.outputFiles[0].contents),
+    );
+    const baseNotices = licenseNotices(
+      stem,
+      bundledPackages(result.metafile, directory),
+      serverLicenseFallbacks,
+    );
+    const extraSections = (extra.extraNotices ?? []).map(
+      ({ header, filePath }) =>
+        `\n===== ${header} =====\n${readFileSync(filePath, "utf8").replaceAll("\r\n", "\n").trim()}\n`,
+    );
+    outputs.set(
+      `server/vendor/${stem}.LICENSES.txt`,
+      Buffer.from(baseNotices + extraSections.join("")),
+    );
+  };
+
+  if (effectLines.length > 0) await bundleOne("effect", `${effectLines.join("\n")}\n`);
+
+  for (const spec of [...new Set([...namespaces, ...defaults])].sort()) {
+    const stem = spec.replace(/^@/, "").replace(/[^A-Za-z0-9._-]+/g, "-");
+    if (stem === "effect" || outputs.has(`server/vendor/${stem}.js`))
+      throw new Error(`Server vendor filename collision for "${spec}" (${stem}.js)`);
+    const lines = [];
+    if (defaults.has(spec))
+      lines.push(`export { default } from ${JSON.stringify(spec)};`);
+    if (namespaces.has(spec)) lines.push(`export * from ${JSON.stringify(spec)};`);
+    await bundleOne(stem, `${lines.join("\n")}\n`);
+    paths[spec] = [`./${stem}.js`];
+  }
+
+  if (lazySpecs.has("playwright-core")) {
+    const pwRoot = path.join(directory, "node_modules", "playwright-core");
+    const pwPkg = JSON.parse(readFileSync(path.join(pwRoot, "package.json"), "utf8"));
+    const pwBrowsers = JSON.parse(
+      readFileSync(path.join(pwRoot, "browsers.json"), "utf8"),
+    );
+    await bundleOne(
+      "playwright-core",
+      'export * from "playwright-core";\nexport { default } from "playwright-core";\n',
+      {
+        external: [
+          "chromium-bidi",
+          "chromium-bidi/*",
+          "electron",
+          "electron/*",
+          "bufferutil",
+          "utf-8-validate",
+        ],
+        plugins: [
+          adapt([
+            {
+              file: /playwright-core[/\\]lib[/\\]coreBundle\.js$/,
+              edits: [
+                [
+                  'packageJSON = require(import_path8.default.join(packageRoot, "package.json"));',
+                  `packageJSON = ${JSON.stringify(pwPkg)};`,
+                ],
+                [
+                  'registry = new Registry(require(import_path19.default.join(packageRoot, "browsers.json")));',
+                  `registry = new Registry(${JSON.stringify(pwBrowsers)});`,
+                ],
+              ],
+            },
+          ]),
+        ],
+        banner:
+          "/*! Leaf server vendor bundle (playwright-core) — licenses: playwright-core.LICENSES.txt */\n" +
+          'import { createRequire as __leafCreateRequire } from "node:module";\n' +
+          "const require = __leafCreateRequire(import.meta.url);\n" +
+          "const __dirname = import.meta.dirname;\n" +
+          "const __filename = import.meta.filename;",
+        extraNotices: [
+          {
+            header: "playwright-core: ThirdPartyNotices.txt",
+            filePath: path.join(pwRoot, "ThirdPartyNotices.txt"),
+          },
+          {
+            header: "playwright-core: lib/utilsBundle.js.LICENSE",
+            filePath: path.join(pwRoot, "lib", "utilsBundle.js.LICENSE"),
+          },
+          {
+            header: "playwright-core: lib/webp_codec.LICENSE",
+            filePath: path.join(pwRoot, "lib", "webp_codec.LICENSE"),
+          },
+        ],
+      },
+    );
+    paths["playwright-core"] = ["./playwright-core.js"];
+  }
+
+  const sortedPaths = Object.fromEntries(
+    Object.entries(paths).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
+  outputs.set(
+    "server/vendor/tsconfig.json",
+    Buffer.from(
+      `${JSON.stringify({ compilerOptions: { paths: sortedPaths } }, null, 2)}\n`,
+    ),
+  );
+  return outputs;
+}
 
 /** Every bundle's outputs, and the library's syntax table, keyed by repository path. */
 export async function vendorOutputs() {

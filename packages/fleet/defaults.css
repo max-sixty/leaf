@@ -72,7 +72,7 @@ lf-fleet {
     position: absolute;
     inset: 0;
     z-index: 2;
-    background: color-mix(in oklch, var(--lf-ink) 18%, transparent);
+    background: var(--lf-shade);
   }
 
   /* Docked, a fifth of the widget, between room for a row's title and its marks and
@@ -351,8 +351,9 @@ lf-fleet {
   /* The page's unread threads, marked as its own Leaf icon marks them: a dot in the
    * agent's blue (tokens.css, "Leaf's own marks"), set apart from the count of what
    * waits on the user so the two don't read as one mark. Where no count shows, the dot
-   * keeps the place it has beside a one-digit count, so the rail's dots stand in one
-   * column and a dot stays put as a count comes and goes. */
+   * keeps the place it has beside a one-digit count, so one-pill and zero-pill rows
+   * align in one column; a row showing both `>_` and a Questions count shifts the dot one
+   * pill left. */
   .lf-fleet-unread {
     flex: none;
     inline-size: 6px;
@@ -380,14 +381,14 @@ lf-fleet {
     color: var(--lf-ink-2);
   }
 
-  .lf-fleet-count[data-lf-count-kind="onme"] {
+  .lf-fleet-count[data-lf-count-kind="questions"] {
     background: var(--lf-ok-ink);
     color: var(--lf-ground);
   }
 
-  .lf-fleet-count[data-lf-count-kind="stranded"] {
-    background: var(--lf-chip);
-    color: var(--lf-muted);
+  .lf-fleet-count[data-lf-count-kind="questions-running"] {
+    background: var(--lf-ok-tint);
+    color: var(--lf-ok-ink);
   }
 
   .lf-fleet-count[data-lf-count-kind="terminal"] {
@@ -401,7 +402,7 @@ lf-fleet {
     gap: var(--lf-sp-1);
     padding-inline-start: 11px;
     min-inline-size: 0;
-    mask-image: var(--lf-fleet-sub-mask, none);
+    mask-image: var(--lf-fleet-end-mask, none);
   }
 
   /* Under a title with no mark before it, the second line starts where the title does. */
@@ -486,6 +487,17 @@ lf-fleet {
     inset-block: 0;
   }
 
+  /* There it takes the place of the last count, or of a title's end that nothing
+   * follows. */
+  .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-count:last-child {
+    opacity: var(--lf-fleet-end-opacity, 1);
+    transition: opacity var(--lf-motion-disclosure);
+  }
+
+  .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-row-title:last-child {
+    mask-image: var(--lf-fleet-end-mask, none);
+  }
+
   .lf-fleet-more-btn {
     inline-size: var(--lf-aim-floor);
     block-size: var(--lf-aim-floor);
@@ -503,29 +515,22 @@ lf-fleet {
   @media not (pointer: coarse) {
     .lf-fleet-row-shell:has(> .lf-fleet-more-slot:focus-within),
     .lf-fleet-row-shell[data-lf-popover-open="1"] {
-      --lf-fleet-age-opacity: 0;
-      --lf-fleet-sub-mask: linear-gradient(
+      --lf-fleet-end-opacity: 0;
+      --lf-fleet-end-mask: linear-gradient(
         to right,
         var(--lf-ink) calc(100% - 2rem),
         transparent calc(100% - 1.25rem)
       );
-      --lf-fleet-line-clear: calc(var(--lf-aim-floor) + var(--lf-sp-1));
-    }
-
-    /* A page's one line keeps its counts clear of the ··· that stands at its end. */
-    .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-row {
-      padding-inline-end: var(--lf-fleet-line-clear, var(--lf-sp-2));
     }
 
     @media (hover: hover) {
       .lf-fleet-row-shell:hover {
-        --lf-fleet-age-opacity: 0;
-        --lf-fleet-sub-mask: linear-gradient(
+        --lf-fleet-end-opacity: 0;
+        --lf-fleet-end-mask: linear-gradient(
           to right,
           var(--lf-ink) calc(100% - 2rem),
           transparent calc(100% - 1.25rem)
         );
-        --lf-fleet-line-clear: calc(var(--lf-aim-floor) + var(--lf-sp-1));
       }
 
       .lf-fleet-row-shell:hover .lf-fleet-more-slot {
@@ -674,18 +679,20 @@ lf-fleet {
     inset: 0;
   }
 
+  /* Safari can show a frame that was `display: none` again at its page's end, so the
+   * pages the user isn't on keep their boxes. */
   .lf-fleet-frame {
     position: absolute;
     inset: 0;
     inline-size: 100%;
     block-size: 100%;
     border: 0;
-    display: none;
+    visibility: hidden;
     background: var(--lf-ground);
   }
 
   .lf-fleet-frame[data-lf-active="1"] {
-    display: block;
+    visibility: visible;
   }
 
   .lf-fleet-stage-empty {
@@ -727,6 +734,7 @@ lf-fleet {
     flex-direction: column;
     padding: 0;
     font: var(--lf-font-ui);
+    --lf-fleet-pop-inset: calc(var(--lf-sp-1) + var(--lf-sp-2));
     overflow: hidden;
   }
 
@@ -735,7 +743,7 @@ lf-fleet {
   }
 
   .lf-fleet-pop-head {
-    padding: var(--lf-sp-2);
+    padding: var(--lf-sp-2) var(--lf-fleet-pop-inset);
     border-block-end: 1px solid var(--lf-rule);
     display: flex;
     flex-direction: column;
@@ -751,6 +759,15 @@ lf-fleet {
   .lf-fleet-pop-meta {
     font: var(--lf-font-fine);
     color: var(--lf-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .lf-fleet-pop-standing {
+    display: flex;
+    align-items: baseline;
+    gap: var(--lf-sp-1);
+    font: var(--lf-font-small);
+    color: var(--lf-ink-2);
     overflow-wrap: anywhere;
   }
 
@@ -771,7 +788,7 @@ lf-fleet {
   }
 
   .lf-fleet-pop-label {
-    padding: 2px var(--lf-sp-1);
+    padding: 2px var(--lf-sp-2);
     font: var(--lf-font-fine);
     color: var(--lf-muted);
   }
@@ -789,7 +806,7 @@ lf-fleet {
     display: flex;
     align-items: baseline;
     gap: var(--lf-sp-1);
-    padding: var(--lf-sp-1);
+    padding: var(--lf-sp-1) var(--lf-sp-2);
     text-align: start;
     font: var(--lf-font-small);
   }
@@ -812,26 +829,69 @@ lf-fleet {
     color: var(--lf-muted);
   }
 
-  .lf-fleet-pop-empty {
-    padding: var(--lf-sp-2);
+  .lf-fleet-pop-changes {
+    flex: 0 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    padding: var(--lf-sp-2) var(--lf-fleet-pop-inset);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--lf-sp-1) var(--lf-sp-2);
+  }
+
+  .lf-fleet-pop-body + .lf-fleet-pop-changes {
+    border-block-start: 1px solid var(--lf-rule);
+  }
+
+  .lf-fleet-pop-change {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+    text-align: end;
+  }
+
+  .lf-fleet-pop-change-name {
+    overflow: hidden;
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font: var(--lf-font-small);
+    color: var(--lf-ink);
+  }
+
+  .lf-fleet-landed {
+    grid-column: 2 / -1;
+    font: var(--lf-font-fine);
     color: var(--lf-muted);
+  }
+
+  .lf-fleet-added,
+  .lf-fleet-removed {
+    font: var(--lf-font-fine);
+    font-variant-numeric: tabular-nums;
+    color: var(--lf-ok-ink);
+  }
+
+  .lf-fleet-removed {
+    color: var(--lf-danger-ink);
   }
 
   .lf-fleet-pop-foot {
     display: flex;
     align-items: center;
-    gap: var(--lf-sp-2);
-    padding: var(--lf-sp-1) var(--lf-sp-2);
+    gap: var(--lf-sp-1);
+    padding: var(--lf-sp-1);
     border-block-start: 1px solid var(--lf-rule);
   }
 
   .lf-fleet-pop-act {
+    padding-inline: var(--lf-sp-2);
     font: var(--lf-font-small);
   }
 
   .lf-fleet-pop-link {
-    margin-inline-start: auto;
+    margin-inline: auto var(--lf-sp-2);
     font: var(--lf-font-small);
     color: var(--lf-accent);
     text-decoration: none;
@@ -865,7 +925,7 @@ lf-fleet {
   }
 
   .lf-fleet-composer::backdrop {
-    background: color-mix(in srgb, var(--lf-ink) 26%, transparent);
+    background: var(--lf-shade);
   }
 
   /* The sheet's parts stand apart by their own margins rather than a gap, which would
@@ -908,12 +968,12 @@ lf-fleet {
 
 /* Outside the scope, which Safari 26 stops at an element with a shadow root, as an
  * `lf-age` has. */
-lf-fleet .lf-fleet-sub-age {
+lf-fleet .lf-fleet-sub-end {
   flex: none;
   font: var(--lf-font-fine);
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
-  opacity: var(--lf-fleet-age-opacity, 1);
+  opacity: var(--lf-fleet-end-opacity, 1);
   transition: opacity var(--lf-motion-disclosure);
 }
 
@@ -1010,14 +1070,14 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggl
 }
 
 /* Inside an exhibit (the element around the fleet carries the mark): no hover reveals,
-   and the row keeps its age and subtitle rather than clearing room for the hidden slot. */
+   and the row keeps what stands where the ··· would show. */
 [data-lf-exhibit] lf-fleet .lf-fleet-more-slot {
   display: none;
 }
 
 [data-lf-exhibit] lf-fleet .lf-fleet-row-shell {
-  --lf-fleet-age-opacity: 1;
-  --lf-fleet-sub-mask: none;
+  --lf-fleet-end-opacity: 1;
+  --lf-fleet-end-mask: none;
 }
 
 @position-try --lf-fleet-popover-under {

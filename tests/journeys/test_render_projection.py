@@ -46,7 +46,7 @@ from render_harness import (
     REPLAYED_PAGE,
     REPLY_HOST_PAGE,
     TOKEN,
-    expect_on_me,
+    expect_questions,
     expect_questions_answered,
     holding,
     leaf_page,
@@ -57,6 +57,7 @@ from render_harness import (
     page_comment,
     panel_field,
     panel_view,
+    render_revision,
     resized,
     root_overflow,
     round_trip,
@@ -74,7 +75,6 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_check import version as render_check_model
 from leaf.pages.render_check.preview import preview_server
 from leaf.records import page_data as page_data_model
 from leaf.serving import http as http_model
@@ -109,16 +109,6 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     read and probe keeps the suite's deadline, so a slow machine still renders.
     """
     monkeypatch.chdir(tmp_path)
-    bounded = render_check_model.served
-    shortened = []
-
-    def served(page, url, path, timeout_ms=None):
-        if path == "/registry.json" and not shortened:
-            shortened.append(path)
-            timeout_ms = 1500
-        return bounded(page, url, path, timeout_ms)
-
-    monkeypatch.setattr(render_check_model, "served", served)
     d = tmp_path / "page"
     assert CliRunner().invoke(cli_model.cli, ["page", "init", str(d)]).exit_code == 0
     for _ in (1, 2):
@@ -131,7 +121,7 @@ def test_the_render_check_reports_a_server_that_stops_answering(
         """Accepts and drops the gate's read."""
 
         def _get(self):
-            if shortened and self.path.startswith("/registry.json"):
+            if self.path.startswith("/registry.json"):
                 asked.set()
                 release.wait()
                 return None
@@ -142,9 +132,10 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     )
     with running_http_server(httpd):
         try:
-            failures = render_check_model.render_revision(
+            failures = render_revision(
                 browser,
                 f"http://127.0.0.1:{httpd.server_address[1]}/versions/v2.html?t={TOKEN}",
+                served_timeout_ms=1500,
             ).findings
         finally:
             release.set()
@@ -200,7 +191,7 @@ def test_render_allows_authored_state_the_log_replays_over(browser, serve):
     assert revision is not None
     snapshot = capture_page_snapshot(d, document, revision + 1, url="/")
     with preview_server(d, snapshot) as at:
-        reading = render_check_model.render_revision(browser.unwatched, at)
+        reading = render_revision(browser.unwatched, at)
     assert reading.failures == []
     stamp_page(d, contradicted, "t")
     page = open_page(browser, url.replace("v1.html", "v2.html"))
@@ -345,7 +336,7 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
     assert {
         (key, action) for widget, _tag, key, action in in_force if widget == "ab-pick"
     } == {("choose", "choose"), ("answer", "answer")}
-    failures = render_check_model.render_revision(browser, url).failures
+    failures = render_revision(browser, url).failures
     assert [
         (f.at, f.values["changed"]) for f in failures if f.code == "relative-render"
     ] == [
@@ -355,6 +346,26 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
     # The relative widget's appended caption is its own fault in other readings too;
     # the current vocabulary beside it leaves the gate nothing to say.
     assert all(names(f, "lf-tally") for f in failures), failures
+
+
+def test_a_widget_current_location_out_of_place_is_a_page_the_gate_reports(
+    browser, serve, tmp_path, monkeypatch
+):
+    """The premise `test_the_render_check_reads_a_page_that_has_finished_arriving`
+    rests on, stated where it can fail on its own.
+
+    With nothing in the log to settle it, <lf-drift> keeps the offset its markup
+    states for as long as the page is open, and its words sit over the paragraphs
+    under it. That is a page the covered-words reading reports, so that test, which
+    serves this same markup and expects nothing, is measuring the gate's patience
+    rather than a page that was never broken."""
+    url = serve(
+        drifting_widget(tmp_path, monkeypatch), packages=(*EXAMPLE_PACKAGES, "./.leaf")
+    )
+    page = open_page(browser, url)
+    covered = render_probes_model.evaluate_probe(page, "coveredWords")
+
+    assert covered and all(names(f, "drift-note") for f in covered), covered
 
 
 def test_the_render_check_reads_a_page_that_has_finished_arriving(
@@ -428,7 +439,7 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
     )
     with running_http_server(httpd):
         late = f"http://127.0.0.1:{httpd.server_address[1]}/versions/v1.html?t={TOKEN}"
-        failures = render_check_model.render_revision(browser, late).failures
+        failures = render_revision(browser, late).failures
     # The window first, because the gate's verdict on a window that never opened says
     # nothing: an empty log is a page with nothing to replay and nothing to report.
     assert landed, (
@@ -670,7 +681,7 @@ def test_a_followed_link_arrives_as_a_fresh_load_of_it_does(browser, serve):
 
 def test_a_thread_question_waits_until_answered(browser, serve):
     """A question in a thread is one of the page's questions — a question for the user
-        wherever it stands — and `m` reaches it. A single-answer group
+        wherever it stands — and `q` reaches it. A single-answer group
     is answered by its pick, as on the page; a `multiple` group's toggles each reach the
     agent live, so only its Done press closes it, as an `answer` action
     the group says answers a `multiple` group. The thread's own reply box is
@@ -688,7 +699,7 @@ def test_a_thread_question_waits_until_answered(browser, serve):
     page = open_page(browser, url)
     expect_questions_answered(page, "0/2")
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     one = page.locator(f'{PANEL_THREAD}[data-lf-thread="c-which"]')
     expect(one).to_be_visible()
     # The arrival stands on the question's own region; its picks are the next Tab stops.
@@ -723,7 +734,7 @@ def test_a_thread_question_waits_until_answered(browser, serve):
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
     ]
     assert actions[-1]["widget"] == "tq-set" and actions[-1]["verb"] == "answer"
-    assert actions[-1]["detail"] == {}
+    assert actions[-1]["detail"] == {"value": ["tq-logs"], "words": []}
 
     # And a second tab reads it off the log, which is the only place it is written.
     # A user who made no gesture gets the same pressed press and the same closed
@@ -819,7 +830,7 @@ def test_a_live_revision_preserves_a_reply_after_native_tab(browser, serve):
     expect(send).to_be_focused()
 
     (serve.page_dir / "index.html").write_text(second)
-    expect_on_me(page, 1)
+    expect_questions(page, 1)
     expect(send).to_be_focused()
 
     third = second.replace('<p id="subject">Work under discussion.</p>', "")
@@ -842,7 +853,7 @@ def test_a_live_revision_preserves_a_reply_after_native_tab(browser, serve):
     expect(editor).to_be_focused()
     editor.press("Escape")
     page.wait_for_function("window.heldReply === undefined")
-    expect_on_me(page, 1)
+    expect_questions(page, 1)
 
 
 def test_an_old_document_state_request_cannot_update_the_new_revision(browser, serve):

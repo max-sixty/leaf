@@ -82,7 +82,12 @@ import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
 import { authorWrote, drawnFrom, isWidgetHost } from "/runtime/base/ui-marks.js";
 import { drawingWidget } from "/runtime/base/widget-roots.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
-import { authored, elementReading, pageText } from "/runtime/readings/passages.js";
+import {
+  authored,
+  pageText,
+  quoteFrom,
+  textNodesUnder,
+} from "/runtime/readings/passages.js";
 import { contributionEntries } from "/runtime/features/contributions.js";
 import { askKey } from "/runtime/dom/keyboard/outside-keys.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
@@ -2175,6 +2180,7 @@ test("a widget whose view throws while the user types in it shows their draft in
     box.focus();
     box.value = "Unsent words";
     box.dispatchEvent(new Event("input", { bubbles: true }));
+    draft(id, "say", "row 2").save("Unsent words on a row");
 
     // The view throws while the user's words stand in its box, which goes with it.
     await pushData({ [id]: "bad" });
@@ -2187,7 +2193,12 @@ test("a widget whose view throws while the user types in it shows their draft in
     // user can read, select and copy them.
     assert.equal(words.read()?.text, "Unsent words");
     const shown = () => widget().querySelector(".lf-error pre.lf-unsent");
-    assert.equal(shown()?.textContent, "Unsent words");
+    assert.deepEqual(
+      [...widget().querySelectorAll(".lf-error pre.lf-unsent")].map(
+        (/** @type {Element} */ pre) => pre.textContent,
+      ),
+      ["Unsent words", "Unsent words on a row"],
+    );
     assert.equal(shown()?.closest("[inert]"), null);
     assert.equal(
       widget().querySelector(".lf-error-draft-label")?.textContent,
@@ -2425,7 +2436,7 @@ test("authored(el) treats widget-drawn nodes inside a mounted host as generated 
     assert.ok(p);
     assert.equal(authored(el)(output), false);
     assert.equal(authored(el)(p), true);
-    assert.equal(elementReading(readAtom, el, "wrote"), "authored");
+    assert.equal(quoteFrom(textNodesUnder(el, "wrote")), "authored");
     const root = el.firstElementChild;
     const reading = pageText(mountedTree.host);
     const beforeSeg = reading.segments.find((seg) => before.contains(seg.node));
@@ -2499,7 +2510,7 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     assert.equal(authorWrote(repGen), false);
     assert.equal(authored(repEl)(repAuth), true);
     assert.equal(authorWrote(repAuth), true);
-    assert.equal(elementReading(readAtom, repEl, "wrote"), "Draft");
+    assert.equal(quoteFrom(textNodesUnder(repEl, "wrote")), "Draft");
 
     // Adjacent widget prefix directly before authored text: does not coalesce, and only
     // the authored text stays in `wrote` while the prefix is fenced as generated.
@@ -2512,7 +2523,7 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     assert.equal(authorWrote(adjGen), false);
     assert.equal(authored(adjEl)(adjAuth), true);
     assert.equal(authorWrote(adjAuth), true);
-    assert.equal(elementReading(readAtom, adjEl, "wrote"), "Draft");
+    assert.equal(quoteFrom(textNodesUnder(adjEl, "wrote")), "Draft");
 
     const reading = pageText(mountedTree.host);
     const beforeSeg = reading.segments.find((seg) => before.contains(seg.node));
@@ -4523,8 +4534,8 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
             calls.push(["openWork", id, caller]);
             return Promise.resolve(true);
           },
-          nextOnMe: (within, caller) => {
-            calls.push(["nextOnMe", within, caller]);
+          nextQuestion: (within, caller) => {
+            calls.push(["nextQuestion", within, caller]);
             return Promise.resolve(true);
           },
           navigateToDatum: (who, reference, datum, opts) => {
@@ -4580,7 +4591,9 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
     );
     await Effect.runPromise(
       Effect.provide(
-        Effect.flatMap(Navigate, (invoke) => invoke({ to: { nextOnMeIn: "queue-1" } })),
+        Effect.flatMap(Navigate, (invoke) =>
+          invoke({ to: { nextQuestionIn: "queue-1" } }),
+        ),
         serviceLayer,
       ),
     );
@@ -4605,7 +4618,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
       ["takeBack", identity, { verb: "choose" }],
       ["reply", ["t1", "ok", {}]],
       ["openWork", "work-1", identity],
-      ["nextOnMe", "queue-1", identity],
+      ["nextQuestion", "queue-1", identity],
       [
         "navigateToDatum",
         identity,

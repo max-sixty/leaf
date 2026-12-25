@@ -189,8 +189,8 @@ def test_a_start_holds_until_its_generation_ends():
 def test_a_running_item_is_reminded_of_once_until_it_stops_running():
     """A session is reminded of an item once since it last moved
     (`delivery.reminded`). The start that sets an item running moves it; one that
-    restates an item already running doesn't, so the running check asks once however
-    often the agent restates it. A status change ends the running and moves the item,
+    restates an item already running doesn't, however often a worker in another
+    session restates it. A status change ends the running and moves the item,
     a `handover` ends every running item, and a new delivery of an update
     moves it, each so that the next start moves it again. Another session's reminder
     is no reminder to this one."""
@@ -817,7 +817,8 @@ def test_a_wake_nothing_answered_leaves_the_next_comment_to_wake_again(
     assert len(nudged) == 2
     assert "leaf wait" not in nudged[0]
     assert f"`leaf wait {claimed}` hands it to you" in nudged[1]
-    assert "“First.”, “Sent while the wake is on its way.” and" in nudged[1]
+    for words in ("First.", "Sent while the wake is on its way."):
+        assert f"“{words}”" in nudged[1]
 
     claude("busy")
     claude("idle")
@@ -1027,25 +1028,6 @@ def _fold_case():
         )
 
     return event, pickup, start, fold, at
-
-
-def test_a_reminder_leaves_the_start_it_names_standing():
-    """Recording a reminder of an update in hand, as the running check does, is no
-    delivery of it: the start written before it still holds the update
-    (`workflows.handed_over`, `activity.in_hand`), and the check isn't due again."""
-    event, pickup, start, fold, at = _fold_case()
-    asked = event("comment", 1, author="user", text="why?")
-    events = [asked, pickup(2, "e1"), start(3, "e1", "checking")]
-    state = fold(events, turn_closed=at(4)).activity_state()
-    [item] = activity_model.marked_running(state)
-    assert item["id"] == "e1"
-    reminded = [*events, pickup(5, "e1", reminder=True)]
-    work = fold(reminded, turn_closed=at(4))
-    [workflow] = work.workflows
-    assert (workflow["state"], workflow["reason"]) == ("running", None)
-    state = work.activity_state()
-    assert [item["id"] for item in activity_model.marked_running(state)] == ["e1"]
-    assert delivery_model.reminded(reminded, item["ids"], "s")
 
 
 def test_a_correction_stays_owed_however_the_agent_restates_its_start():

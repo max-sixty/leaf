@@ -229,6 +229,8 @@ export function keepThreadLanding(held: Element | null) {
   landThread(held, landing.control, landing.block);
 }
 
+export const endThreadLanding = (held: Element) => landings.delete(held);
+
 export function scrollThreadIntoView(
   held: Element,
   control: Element,
@@ -401,11 +403,12 @@ export function readBoxPlace(input: Element) {
   if (box) rowHeights.set(input, box.getBoundingClientRect().height);
 }
 
-// A render that inserts above the control the user is on, such as an agent's turn
-// arriving in the thread they are writing in (held-news.js), keeps that control where it
-// stood, as every reading from outside the tab does (readings/user-place.js,
-// `holdUserPlace`). A user on the
-// thread itself, where a send leaves them, waits at its reply box, so the box is what
-// stays still while it is shown, as a chat's message box does, and what stands above it
-// moves up by the turn; a message they stand on stays and the box below it moves down.
-standsAt(THREAD, (thread) => thread.querySelector(SAY_BOX));
+// A user on a thread whose reply box holds something to send, as Escape leaves a draft
+// there, is still at that draft: the box and its Send stay as an answer joins, and what
+// stands above them moves up. Once it is sent, nothing above the answer moves (the user's
+// choice, held-news.js).
+standsAt(THREAD, (thread) => {
+  const box = thread.querySelector(SAY_BOX);
+  const send = box?.closest(".lf-compose-seat")?.querySelector(".lf-compose-submit");
+  return send && !send.hasAttribute("data-lf-empty") ? box : null;
+});

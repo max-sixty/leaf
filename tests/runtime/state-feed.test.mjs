@@ -364,6 +364,68 @@ test("a return the news found current while a read was out closes on the clock",
   assert.equal(readingIsContinuous(), true);
 });
 
+test("a hidden page asks for state every half minute, and a shown one leaves that to its news", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  let visible = "visible";
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => visible,
+  });
+  t.after(() => delete document.visibilityState);
+  const visibility = (value) => {
+    visible = value;
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  const listeners = [];
+  const add = document.addEventListener.bind(document);
+  t.mock.method(document, "addEventListener", (name, listener, options) => {
+    listeners.push([name, listener, options]);
+    add(name, listener, options);
+  });
+  t.after(() => {
+    for (const args of listeners) document.removeEventListener(...args);
+  });
+  const run = heldTimers(t);
+  let news = "initial";
+  const server = newsServer(() => news);
+  let reads = 0;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/news") return server.open(url, init);
+    assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
+    reads += 1;
+    return Response.json(state(news));
+  });
+  startFeed(
+    t,
+    {
+      stateInHand: () => runtime.state,
+      receiveState: async (answer) => applicationState.adopt(answer),
+    },
+    { state: state("initial"), fault: null },
+  );
+  await setImmediate();
+  const halfMinute = async () => {
+    run(30_000);
+    await setImmediate();
+    await setImmediate();
+  };
+  await halfMinute();
+  assert.equal(reads, 0);
+  visibility("hidden");
+  await setImmediate();
+  assert.equal(server.streams.at(-1).signal.aborted, true);
+  news = "asked";
+  await halfMinute();
+  assert.equal(reads, 1);
+  assert.equal(runtime.reading, "asked");
+  visibility("visible");
+  await setImmediate();
+  assert.equal(readingIsContinuous(), true);
+  await halfMinute();
+  assert.equal(reads, 1);
+});
+
 test("the page asks for no reading it already has in hand", async (t) => {
   t.after(() => window.happyDOM.cancelAsync());
   const listeners = [];
@@ -926,7 +988,7 @@ test("a reader of the other live pages follows them on the page's news stream", 
     session_cwd: null,
     agent: "Claude",
     activity: {},
-    on_user_items: [],
+    questions: [],
     threads: { open: 0, unread: 0 },
     unread_threads: [],
   });

@@ -273,12 +273,17 @@ export function sendMessage(
 // as the passage and mode of a comment begun since, taking only a drawing it lacks; one
 // holding nothing takes the words'. A new generation, so the log's record of the send
 // settles nothing here (`drafts.py`). They are the user's newest unsent words, so
-// Resume writing goes to their end, wherever the box stands.
+// Resume writing goes to their end, wherever the box stands. A comment's words, alone in
+// their box, come back `selected`: that box is down until the user next comments there,
+// when they may type without a look at it, and new words then replace the old ones.
 export function giveBackWords(
   ctx: string,
   text: string,
   payload?: DraftPayload,
-  under: string | null = null,
+  {
+    under = null,
+    selected = false,
+  }: { under?: string | null; selected?: boolean } = {},
 ) {
   const current = activeDraftRecord(ctx);
   // Any text counts here, whitespace included, so a box the user has begun keeps
@@ -295,7 +300,11 @@ export function giveBackWords(
   const ahead = own?.text ? words.slice(0, words.length - own.text.length) : undefined;
   saveDraft(ctx, words, kept, { ahead });
   if (reply && under !== null) clearDraft(under);
-  keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
+  keepWritingPlace({
+    context: ctx,
+    selection: selected && words === text ? [0, words.length] : atEnd(ctx),
+    generation: randomId(),
+  });
 }
 
 // What a refusal left the user, given every attempt it refused, read once each sender's
@@ -403,15 +412,16 @@ function whereRefusedWordsStand(returned: readonly string[], held: number) {
   };
 }
 
-// A package's draft: the words widget `widget` writes for its verb `verb`, kept where
-// Leaf names them (`widgetDraft`), with the functions above bound to them, which the
-// package API exports in their place (widget-api.js). The widget sends a generation by
-// recording the verb with its attempt (host/leaf-services.js, `RecordAction`), and
-// taking that action back gives the words the verb declares back here
-// (records/undo.js). Its types offer none of what only Leaf's own boxes pass: a reply
-// the draft holds (`held`), and a mirror's options.
-export const draft = (widget: string, verb: string) => {
-  const ctx = widgetDraft(widget, verb);
+// A package's draft: the words widget `widget` writes for its verb `verb`, and for one
+// `unit` where the verb keeps a state for each, kept where Leaf names them
+// (`widgetDraft`), with the functions above bound to them, which the package API exports
+// in their place (widget-api.js). The widget sends a generation by recording the verb
+// with its attempt (host/leaf-services.js, `RecordAction`), and taking that action back
+// gives the words the verb declares back here (records/undo.js). Its types offer none of
+// what only Leaf's own boxes pass: a reply the draft holds (`held`), and a mirror's
+// options.
+export const draft = (widget: string, verb: string, unit?: string) => {
+  const ctx = widgetDraft(widget, verb, unit);
   return {
     read: () => loadDraft(ctx),
     save: (text: string, payload?: DraftPayload) => saveDraft(ctx, text, payload),

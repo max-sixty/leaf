@@ -217,6 +217,10 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       .lf-tabstrip .lf-tab-btn {
         padding-inline: 1px;
         font: var(--lf-font-compact);
+        /* On the name's edge, clear of the box's own and of the mark beside it. */
+        &:focus-visible > .lf-tab-name {
+          --lf-ring-at: 0px;
+        }
         /* The mark stands by its own name, not midway to the next. */
         & > .lf-tab-status {
           margin-inline: 0 6px;
@@ -369,7 +373,6 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       }
     }
     .lf-tabbar-label {
-      unicode-bidi: plaintext;
       min-inline-size: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -377,7 +380,7 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       font-weight: 500;
       color: var(--lf-ink);
     }
-    .lf-tabbar-on-me {
+    .lf-tabbar-question {
       flex: none;
       display: inline-flex;
       color: var(--lf-ok);
@@ -387,7 +390,6 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       }
     }
     .lf-tabbar-count {
-      unicode-bidi: plaintext;
       flex: none;
       margin-inline-start: auto;
       font: var(--lf-font-small);
@@ -435,6 +437,13 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
     }
     lf-tabs[list="side"][data-lf-views] > .lf-tabstrip[popover]:popover-open::backdrop {
       background: var(--lf-shade);
+    }
+    /* A backdrop of a popover takes no press, so a tap on the shaded page would close the
+     * list and answer the question under the finger too. */
+    .lf-tabstrip-shade {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
     }
     lf-tabs[list="side"][data-lf-views] > .lf-tabstrip {
       grid-column: 1;

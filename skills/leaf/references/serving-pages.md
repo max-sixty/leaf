@@ -13,11 +13,10 @@ server or waiting. Exporting a live page does not end its loop, and a page with 
 sample cannot be exported.
 
 The default export has no script, so its controls don't respond, and it shows every tab,
-under its name, and every deck card one after another. Add `--runtime` (~15 MB) when the
+under its name, and every deck card one after another. Add `--runtime` (~5 MB) when the
 reader should operate the controls, such as a playground, and will open the file in a
-browser. An iPhone opens a file in a preview that runs no script, and there a
-`--runtime` file lacks its images and whatever a script draws, which can be the part the
-reader needs. Neither file records a new choice; that needs a served page.
+browser; `handoff.md`, "Hand over the page", says what an iPhone's preview leaves out.
+Neither file records a new choice; that needs a served page.
 
 **Privacy boundary**: An export omits all conversation records on screen and in its
 source — no threads, attachments, tasks, plan, or version notes. Everything written into
@@ -28,8 +27,10 @@ be shared.
 
 The URL's key, kept in a browser cookie, covers every page on the machine. The rest of
 the URL is the page's own address, which the tab keeps and which opens the page again in
-that browser. The host and port alone open nothing, so a user who sees "Key required"
-needs the page's URL, which `leaf page list` prints. Leaf opens no public tunnel.
+that browser. The host and port alone open the page too when the user types or bookmarks
+them in that browser, but not from a link on another site. A user who sees "Key
+required" needs the page's URL, which `leaf page list` prints. Leaf opens no public
+tunnel.
 
 A new page serves on the `host` set in `~/.config/leaf/config.toml`, else
 on the address an SSH session arrived at, else on loopback. A name set there or with
@@ -81,9 +82,9 @@ the same URL, when it changes the page's packages or protocol.
 The first serve sets a page's lifetime. A session page, the default, stops when no live
 session holds it, and `leaf server start <page>` in a later session brings it back with
 all that was recorded on it, so a user needn't be warned that it stops. A page served
-with `--lifetime persistent` runs until `leaf server stop <page>`. That start claims
-nothing, so the page's input reaches an agent only if a session already holds the page
-or claims it later. Tell the user when you hand one over.
+with `--lifetime persistent` runs until `leaf server stop <page>`. A start with that flag
+claims nothing, so the page's input reaches an agent only if a session already holds the
+page or claims it later. Tell the user when you hand one over.
 
 While the holding session's watcher runs, it restarts a dead enabled server at the
 same URL. A server that dies while no watcher runs, as when the harness retires an idle
@@ -96,12 +97,11 @@ write the outcomes still needed and the open work into the new page's markup, si
 recorded widget state and threads don't carry over. Link the old page for its history,
 serve the new one with the same lifetime, and close and stop the old one.
 
-## Resuming a persistent or foreign page
+## Taking up a page from another session
 
-Resume a page from one session only:
-
-1. Run `leaf page list` to find the page and check `session_name` and `session_alive`
-   before claiming it.
-2. Read `leaf page state <page>` and the file `active.file` names
+1. Run `leaf page list` to find the page. It leaves out a page its session closed, whose
+   directory is still there.
+2. Run `leaf server start <page>`, which serves the page and claims it. If another live
+   session holds it, see `handoff.md`, "Serve and claim".
+3. Read `leaf page state <page>` and the file `active.file` names
    (`authoring-revisions.md`, "Read before editing").
-3. Run `leaf page claim <page>`, with `--alongside` if this session already holds another.

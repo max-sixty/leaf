@@ -12,7 +12,9 @@
  * already holds, in that drawing's frame, so neither putting the box away nor leaving
  * Draw mode loses ink; once the draft is sent or its drawing removed, the next stroke
  * starts another. Within one Draw mode session, each stroke after the first goes to the
- * first stroke's draft wherever it starts, while that draft holds a drawing.
+ * first stroke's draft wherever it starts, while that draft holds a drawing. After a
+ * finger's stroke the box waits for a tap to take the user, since the on-screen keyboard
+ * would come up over the page and take the next stroke as typing.
  *
  * Ink the user has drawn and not sent stands on the page until they send it or take it
  * back, whether or not its anchored comment box is up and whether or not Draw mode is: a drawing that
@@ -49,10 +51,12 @@ import {
   elementFromPointAcross,
   elementOver,
   leafSurface,
+  blockAt,
+  pageBlocks,
   pageRuns,
   quoteFrom,
 } from "../../readings/passages.js";
-import { mayShow } from "../../readings/reading-place.js";
+import { shownIn } from "../../readings/reading-place.js";
 import {
   aimTargetAt,
   anchoringIsReady,
@@ -60,7 +64,7 @@ import {
   resolveAnchor,
   elementOf,
 } from "../../readings/anchor-resolution.js";
-import { pointerAt } from "../../base/pointer.js";
+import { coarsePointer, pointerAt } from "../../base/pointer.js";
 import { under } from "../../lib/shadow-tree.js";
 import { shownScheme } from "../../base/color-scheme.js";
 import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
@@ -134,8 +138,24 @@ function wordsUnder(ink                                        ) {
   };
   const clips            = new Map();
   const range = document.createRange();
-  // The ink is on screen, so only the parts of the page's reading that may show there.
-  const segments = pageRuns(mayShow).flatMap((run) => run.segments);
+  // The blocks a few hit tests find under the ink, and those beside each that it reaches.
+  const shown = shownIn(extent);
+  const runs = pageRuns();
+  const { runsAt } = pageBlocks();
+  const holderOf = ({ block, segments }                       ) =>
+    block ?? elementOver(segments[0] .node);
+  const under = new Set        ();
+  for (const hit of shown)
+    for (const from of runsAt.get(blockAt(hit) ?? hit) ?? [])
+      for (const step of [-1, 1])
+        for (let at = from; runs[at]; at += step) {
+          if (at !== from && under.has(at)) break;
+          if (!overlaps(extent, holderOf(runs[at] ).getBoundingClientRect())) break;
+          under.add(at);
+        }
+  const segments = runs
+    .filter((run, at) => under.has(at) || (!run.block && shown.has(holderOf(run))))
+    .flatMap((run) => run.segments);
   let span
 
 
@@ -147,11 +167,11 @@ function wordsUnder(ink                                        ) {
     for (const [start, end] of wordsOf(node.data)) {
       range.setStart(node, start);
       range.setEnd(node, end);
-      const shown = [...range.getClientRects()].some((rect) => {
+      const drawn = [...range.getClientRects()].some((rect) => {
         const box = clippedContents(rect, holder, clips);
         return box && overlaps(extent, box);
       });
-      if (!shown) continue;
+      if (!drawn) continue;
       if (span) span.last = { at, end };
       else span = { first: { at, start }, last: { at, end } };
     }
@@ -478,7 +498,7 @@ function finish(event              ) {
   );
   session = { anchor: completed.anchor };
   lastDrawn.set({ anchor: completed.anchor });
-  openBox(completed.anchor, { drawing });
+  openBox(completed.anchor, { drawing, focus: !coarsePointer.matches });
   getService(Notifications).announce(
     held ? "Stroke added to the drawing." : "Drawing captured.",
   );

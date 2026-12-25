@@ -34,6 +34,7 @@ from leaf.base import state as state_model
 from leaf.base.harnesses import antigravity as antigravity_model
 from leaf.commands import hooks as hooks_model
 from leaf.pages import hosting as hosting_model
+from leaf.serving.http_security import key_cookies
 
 
 @pytest.fixture
@@ -468,8 +469,8 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     `<app_data>/conversation_summaries.db` maps `not_fully_idle = 1` with an active
     child conversation, a worker, to `busy` and anything else to `idle`,
     so a bare background command doesn't read as `Turn.busy`. None of it moves the
-    closed turn's start, and the server's poll of an `idle` record nudges for no
-    running check, which only the harness's Stop gives. It never overrides
+    closed turn's start, and the server's poll of an `idle` record nudges for nothing.
+    It never overrides
     cancellation and also supplies `live_turn()` and `session_name()` for `agy` CLI
     when `GetConversation` returns 404."""
     import sqlite3
@@ -875,60 +876,26 @@ def test_antigravity_generate_runs_its_own_agent_and_maps_failures(
         )
 
 
-def test_framed_loopback_cookie_headers(page_dir):
+def test_framed_loopback_cookie_headers():
     """Framed loopback arrivals (`iframe` / `frame` on `127.0.0.1` or `localhost`)
     set a `Partitioned` `SameSite=None; Secure` key cookie without requiring a
-    sidecar endpoint record; top-level and non-loopback requests keep
-    `SameSite=Lax`."""
-    from starlette.requests import Request
+    sidecar endpoint record; top-level and non-loopback requests keep a
+    `SameSite=Lax` and a `SameSite=Strict` one."""
 
-    from leaf.serving.http import PageEndpoint
-
-    server = SimpleNamespace(server_id="srv-1")
-
-    def make_endpoint(headers: dict[str, str]) -> PageEndpoint:
-        raw_headers = [
-            (name.lower().encode(), value.encode()) for name, value in headers.items()
-        ]
-        request = Request(
-            {
-                "type": "http",
-                "method": "GET",
-                "path": "/",
-                "query_string": b"",
-                "headers": raw_headers,
-            }
+    def policies(host, dest):
+        cookies = key_cookies(
+            "page-secret", {"Host": host, "Sec-Fetch-Dest": dest}, "http"
         )
-        endpoint = PageEndpoint(
-            request,
-            server,
-            page_dir=page_dir,
-            token="page-secret",
-        )
-        endpoint.set_cookie = True
-        return endpoint
+        return [cookie.partition("HttpOnly; ")[2] for cookie in cookies]
 
-    # Top-level document navigation stays Lax.
-    ep_doc = make_endpoint({"Host": "127.0.0.1:41234", "Sec-Fetch-Dest": "document"})
-    doc_headers = ep_doc._delivery_headers()
-    assert "SameSite=Lax" in doc_headers["Set-Cookie"]
-    assert doc_headers["X-Content-Type-Options"] == "nosniff"
-
-    # Framed loopback arrivals get a Partitioned cookie without any sidecar file.
     for host in ("127.0.0.1:41234", "localhost:41234"):
         for dest in ("iframe", "frame"):
-            ep_framed = make_endpoint({"Host": host, "Sec-Fetch-Dest": dest})
-            framed_headers = ep_framed._delivery_headers()
-            assert (
-                "HttpOnly; SameSite=None; Secure; Partitioned"
-                in framed_headers["Set-Cookie"]
-            )
-
-    # Framed non-loopback arrival keeps SameSite=Lax.
-    ep_remote = make_endpoint(
-        {"Host": "example.tail.ts.net:41234", "Sec-Fetch-Dest": "iframe"}
-    )
-    assert "SameSite=Lax" in ep_remote._delivery_headers()["Set-Cookie"]
+            assert policies(host, dest) == ["SameSite=None; Secure; Partitioned"]
+    for host, dest in (
+        ("127.0.0.1:41234", "document"),
+        ("example.tail.ts.net:41234", "iframe"),
+    ):
+        assert policies(host, dest) == ["SameSite=Lax", "SameSite=Strict"]
 
 
 def test_antigravity_in_place_install_provenance(page_dir, tmp_path, monkeypatch):
@@ -1094,17 +1061,13 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
     assert claim["wake"]["retry_at"] is None
 
 
-def test_antigravity_asks_once_what_carries_a_started_to_do(
+def test_antigravity_lists_a_started_to_do_and_starts_no_turn_for_it(
     agy_claimed, monkeypatch, capsys
 ):
-    """Antigravity's Stop asks once what carries a task its turn left marked running
-    (`activity.marked_running`) and records that it did, so neither the nudge Leaf may
-    send once the turn closes (`hooks.py`, `wake.wake_session`) nor a later turn's
-    close asks again, while each prompt lists the task. Its `fullyIdle`, and a record
-    that later says nothing runs, move nothing: the task reads running until the
-    agent says otherwise. A turn that closes with no Stop to ask, as a cancel closes
-    one, starts no other for the check: the next prompt lists the task, and that
-    turn's Stop asks."""
+    """A task its turn left marked running holds no Stop and wakes nothing once the turn
+    closes (`wake.wake_interrupted`), while each prompt lists it
+    (`activity.marked_running`). Antigravity's `fullyIdle`, and a record that later says
+    nothing runs, move nothing: the task reads running until the agent says otherwise."""
     from datetime import datetime
 
     from leaf.commands import tasks as tasks_model
@@ -1143,12 +1106,9 @@ def test_antigravity_asks_once_what_carries_a_started_to_do(
     tasks_model.cmd_status(
         page_dir, own_task, "running", "Two subagents checking the PR"
     )
-    hooks_model.cmd_hook("antigravity", stop)
-    assert (
-        f"your turn left 1 item marked running: {own_task}" in capsys.readouterr().out
-    )
-    hooks_model.cmd_hook("antigravity", {**stop, "continuationActive": True})
     capsys.readouterr()
+    hooks_model.cmd_hook("antigravity", stop)
+    assert "marked running" not in capsys.readouterr().out
     wake_model.wake_interrupted(page_dir, {"live_turn": idle, "listening": False})
     assert nudges == []
     assert standing(own_task) == "running"
@@ -1158,26 +1118,6 @@ def test_antigravity_asks_once_what_carries_a_started_to_do(
         f"1 item you marked running reads On it until you answer or settle it: {own_task}"
         in capsys.readouterr().out
     )
-    hooks_model.cmd_hook("antigravity", stop)
-    assert "your turn left" not in capsys.readouterr().out
-
-    # The user cancels a turn that restarted the task: nothing wakes for it, and the
-    # next turn's Stop asks.
-    tasks_model.cmd_status(page_dir, own_task, "later")
-    hooks_model.cmd_hook("antigravity", prompt)
-    capsys.readouterr()
-    tasks_model.cmd_status(page_dir, own_task, "running", "Rechecking the PR")
-    hooks_model.cmd_hook("antigravity", {**stop, "terminationReason": "USER_CANCELED"})
-    capsys.readouterr()
-    wake_model.wake_interrupted(page_dir, {"live_turn": idle, "listening": False})
-    assert nudges == []
-    hooks_model.cmd_hook("antigravity", prompt)
-    capsys.readouterr()
-    hooks_model.cmd_hook("antigravity", stop)
-    assert (
-        f"your turn left 1 item marked running: {own_task}" in capsys.readouterr().out
-    )
-    assert standing(own_task) == "running"
 
 
 def test_started_server_includes_sidecar_url_only_in_antigravity_desktop_app(

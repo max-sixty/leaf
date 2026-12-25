@@ -408,12 +408,12 @@ const titlePending = (
   get(pageClaimedAtom) &&
   get(reachAtom).reach !== "unreachable";
 
-// A thread's name wherever a surface draws it, as Threads, Page Map, On cards and the
-// head line over the thread's view (`viewHeadingNodes`) do: while a title is on its way,
-// a placeholder in the face of a step under way (`.lf-thread-working-words`) rather than
-// opening words that would read as its title.
-// The opening words stay in its accessible name, after the placeholder, so a screen
-// reader still tells two pending threads apart.
+// A thread's name wherever a surface draws it, as Threads, Page Map, work-list cards and
+// the head line over the thread's view (`viewHeadingNodes`) do: while a title is on its
+// way, a placeholder in the face of a step under way (`.lf-thread-working-words`) rather
+// than opening words that would read as its title. The opening words stay in its
+// accessible name, after the placeholder, so a screen reader still tells two pending
+// threads apart.
 /** What the heading says, which reads the page's claim, for a view that draws it later:
  *  its owner reads it through `get` as it reads the rest of what the view draws, and the
  *  view draws it with its builder `h` (`threadHeadingNodes`, `viewHeadingNodes`). */
@@ -940,8 +940,8 @@ export function messageReading(
     workflow,
     workflowWord: workflowWord(workflow, agent),
     workflowTitle: workflowTitle(workflow, agent),
-    // An own task's word opens On <agent> at the task's row (`showTask`).
-    opens: `Open On ${agent}`,
+    // An own task's word opens Tasks at the task's row (`showTask`).
+    opens: "Open Tasks",
     body: Object.freeze({
       kind,
       text: message.text ?? "",
@@ -1019,12 +1019,13 @@ function coordinatePlace(
   const source = sourceNodeById(get, anchor.element) as SourceElement | undefined;
   const absent = gone || anchor.element;
   if (anchor.part) {
-    // A picture's part is named as its drawing registers it.
+    // A picture's part is named as its drawing registers it. Once the picture has gone,
+    // nothing can word the part's id, so the picture is named alone.
     const addressable = drawnAt(get, anchor.element);
     if (addressable) followDrawn(get, addressable);
     const part = visualPartLabel(addressable, anchor.part) ?? anchor.part;
     const named = source ?? addressable;
-    return `§ ${named ? `${kindWordWith(get, named)} · ${part}` : `${absent} · ${part}`}`;
+    if (named) return `§ ${kindWordWith(get, named)} · ${part}`;
   }
   if (source) return joinInline(["§ ", sectionLabelWith(get, source)], "");
   // A section no Source holds is named as the page draws it, which its label follows,

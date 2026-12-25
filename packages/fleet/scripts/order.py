@@ -32,17 +32,18 @@ import datetime
 import hashlib
 import json
 import os
-import subprocess
 import sys
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from launch import HarnessError, leaf, leaf_pages
+
 ORDER_INSTRUCTIONS = """\
 You order the sessions of a sidebar listing a user's live agent sessions, so the
 session most worth their attention comes first. Each session is listed by its name, its
 agent and where it works, then each page it holds: its title, what the agent is doing
-there, and what waits on the user (questions on their On Me list, and threads with
+there, and what waits on the user (the questions in their Questions, and threads with
 messages they haven't read). The sidebar shows a session's pages beneath it in an order
 of its own, so you rank sessions, not pages.
 
@@ -67,16 +68,16 @@ MAX_LISTED = 4
 
 
 def waiting_on(row: dict) -> dict:
-    """What waits on the user in a row, sorted: the ids of its On Me items, and of the
+    """What waits on the user in a row, sorted: the ids of its questions, and of the
     newest unread message of each thread holding messages they haven't read
     (`waitingOn` in `widgets/model.ts`)."""
     return {
-        "on_user": sorted(item["id"] for item in row["on_user_items"]),
+        "questions": sorted(item["id"] for item in row["questions"]),
         "unread": sorted(thread["last_unread"] for thread in row["unread_threads"]),
     }
 
 
-NOTHING_WAITING = {"on_user": [], "unread": []}
+NOTHING_WAITING = {"questions": [], "unread": []}
 
 
 def held(row: dict) -> bool:
@@ -115,7 +116,7 @@ def session_waiting(pages: list[dict]) -> dict:
     readings = [(page["page_key"], waiting_on(page)) for page in pages]
     return {
         kind: sorted(f"{key}:{id}" for key, waiting in readings for id in waiting[kind])
-        for kind in ("on_user", "unread")
+        for kind in ("questions", "unread")
     }
 
 
@@ -127,7 +128,7 @@ def waiting_changed(before: dict | None, after: dict | None) -> bool:
     before = before or NOTHING_WAITING
     after = after or NOTHING_WAITING
     new_unread = set(after["unread"]) - set(before["unread"])
-    return before["on_user"] != after["on_user"] or bool(new_unread)
+    return before["questions"] != after["questions"] or bool(new_unread)
 
 
 def state_file(page: Path) -> Path:
@@ -147,21 +148,9 @@ def write_state(page: Path, state: dict) -> None:
     path.write_text(json.dumps(state), encoding="utf-8")
 
 
-def leaf(*arguments: str, stdin: str | None = None) -> str:
-    result = subprocess.run(
-        [os.environ["LEAF_BIN"], *arguments],
-        input=stdin,
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        sys.exit(f"`leaf {' '.join(arguments)}` failed: {result.stderr.strip()}")
-    return result.stdout
-
-
 def fleet_listing(page: Path) -> tuple[dict, list[dict]]:
     """The serving Fleet page's own entry in `leaf page list`, and every listed page."""
-    pages = json.loads(leaf("page", "list"))["pages"]
+    pages = leaf_pages()
     own = page.resolve()
     entry = next((e for e in pages if Path(e["page"]).resolve() == own), None)
     if entry is None or not entry["url"]:
@@ -304,7 +293,7 @@ def order_request(
             asked = [
                 ("message: " if item["kind"] == "message" else "")
                 + (item["title"] or "untitled")
-                for item in row["on_user_items"]
+                for item in row["questions"]
             ]
             for line in (
                 listed("waiting on the user", asked),
@@ -416,10 +405,10 @@ def what_changed(before: dict | None, row: dict) -> str:
     after = waiting_on(row)
     changes = [
         f'a question asked, "{clip(item["title"] or "untitled", 90)}"'
-        for item in row["on_user_items"]
-        if item["id"] not in before["on_user"]
+        for item in row["questions"]
+        if item["id"] not in before["questions"]
     ]
-    if answered := len(set(before["on_user"]) - set(after["on_user"])):
+    if answered := len(set(before["questions"]) - set(after["questions"])):
         changes.append(f"{answered} question{'s' if answered > 1 else ''} answered")
     changes += [
         f'new messages in "{clip(thread["title"] or "an untitled thread", 90)}"'
@@ -480,4 +469,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except HarnessError as error:
+        sys.exit(str(error))

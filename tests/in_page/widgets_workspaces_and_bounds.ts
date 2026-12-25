@@ -1,4 +1,4 @@
-/* What tests/browser/widgets/test_workspaces_and_bounds.py and its journeys namesake
+/* What tests/e2e/browser/widgets/workspaces-and-bounds.spec.ts and its journeys namesake
    do inside the page. */
 import { heldPanes } from "/probes/layout.js";
 import { watchScrollEnds } from "/runtime/check-api.js";

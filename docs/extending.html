@@ -495,8 +495,9 @@ leaf package check packages/signoff --render</code></pre>
                 text, even where it looks like a number, except that
                 <code>{"type": "boolean"}</code> means present or absent. Every tag also
                 takes HTML’s global attributes, such as <code>id</code> and
-                <code>class</code>. <code>page check</code> refuses an attribute that is
-                neither global nor in the schema.
+                <code>class</code>, except <code>hidden</code> and <code>inert</code>.
+                <code>page check</code> refuses an attribute that is neither global nor
+                in the schema.
               </dd>
               <dt><code>content</code></dt>
               <dd>
@@ -512,11 +513,12 @@ leaf package check packages/signoff --render</code></pre>
               </dd>
               <dt><code>awaits</code></dt>
               <dd>
-                Puts the question on the user’s On Me list until <code>decide</code> has
-                a value. Leave <code>awaits</code> out for a widget that records without
-                asking. The page’s author puts an <code>lf-group</code> around the
-                widget, and its heading is the question. A <code>label</code> on the
-                group gives On Me other words for it, which the page doesn’t show.
+                Puts the question in Questions, the user’s list of what waits on them,
+                until <code>decide</code> has a value. Leave <code>awaits</code> out for
+                a widget that records without asking. The page’s author puts an
+                <code>lf-group</code> around the widget, and its heading is the
+                question. A <code>label</code> on the group replaces the heading there,
+                and the page doesn’t show it.
               </dd>
               <dt><code>visual</code></dt>
               <dd>
@@ -737,8 +739,8 @@ leaf package check packages/signoff --render</code></pre>
               A theme is a package whose rules are in <code>theme.css</code>. It needs
               no other file, so make the directory yourself. The three colors below
               recolor most of what Leaf draws, since it mixes its borders, muted text
-              and surfaces from them. They don’t change the green on the On Me list,
-              which is <code>--lf-ok</code>.
+              and surfaces from them. They don’t change the green in Questions, which is
+              <code>--lf-ok</code> and, for its words, <code>--lf-ok-ink</code>.
             </p>
             <pre id="theme-example"><code class="language-css">:root {
   --lf-paper: light-dark(#f2f8f6, #101817);
@@ -1436,6 +1438,18 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               </a>
               <a
                 class="package-card"
+                data-package="inbox"
+                href="https://github.com/max-sixty/leaf/blob/main/packages/inbox/instructions/author.md"
+              >
+                <strong>Decision Inbox (experimental)</strong>
+                <span
+                  >Triage open questions across live Leaf pages one decision at a time
+                  in a focused frame.</span
+                >
+                <em>Read instructions</em>
+              </a>
+              <a
+                class="package-card"
                 data-package="playwright"
                 href="/examples/playwright-trace-gallery/"
               >
@@ -1554,7 +1568,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 <span>
                   <strong>Threads gallery</strong>
                   <span class="developer-gallery-description"
-                    >Four live panel views: open threads, On Me, resolved, and a
+                    >Four live panel views: open threads, Questions, resolved, and a
                     summarized discussion.</span
                   >
                 </span>
@@ -1616,11 +1630,11 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <figure id="options-demo" role="group" aria-labelledby="options-demo-h">
               <h3 id="options-demo-h">Example page: a release review</h3>
               <p id="options-practice">
-                Open <strong>Show activity</strong>, choose an audience and a job, then
-                press <strong>Show 2 new</strong> to see both. Choose
-                <strong>Undo</strong> in the Leaf menu to withdraw the job choice, then
-                press <strong>Refresh activity</strong> in the feed. The rollout
-                audience remains selected.
+                Open <strong>Show activity</strong>, then choose an audience and a job.
+                The feed lists both. If it offers a button such as
+                <strong>Show 1 new</strong>, press that to see the rest. Choose
+                <strong>Undo</strong> in the Leaf menu to withdraw the job choice; the
+                rollout audience remains selected.
               </p>
               <lf-sample
                 id="spec-options-frame"
@@ -1672,9 +1686,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <a href="#awaits"><code>awaits</code></a
               >. To ask about something that isn’t a widget, such as a paragraph or a
               chart, the agent opens a thread on it with <code>--question</code>, and
-              the user’s reply answers it. Either way, the question stays on the user’s
-              <a href="/internals/#progress-on-lists">On Me list</a> until it is
-              answered.
+              the user’s reply answers it. Either way, the question stays in
+              <a href="/internals/#progress-lists">Questions</a> until it is answered.
             </p>
           </section>
           <section id="styles-overrides">
@@ -1821,7 +1834,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 <tr id="width-available">
                   <th scope="row"><code>available</code></th>
                   <td>
-                    Window width minus outer margins and Leaf’s rail
+                    Window width minus outer margins
                     <lf-gloss class="note-cue"
                       >Asymmetric<span popover
                         >If the left and right margins differ, extends farther into the
@@ -1889,13 +1902,14 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <ul id="margins">
               <li id="margin-rail">
                 <strong>The rail</strong> (right margin): holds comment and decision
-                markers where the window fits them; otherwise markers become inline
+                markers where the window fits them; otherwise comments become inline
                 pins.
               </li>
               <li id="margin-sidenotes">
                 <strong>Sidenotes</strong>: notes that the page’s CSS floats into the
-                right margin. Add <code>data-rail="none"</code> to <code>body</code> so
-                the rail’s markers don’t collide with them.
+                right margin, and keeps in the column where the window is too narrow.
+                Add <code>data-rail="none"</code> to <code>body</code> so the rail’s
+                markers don’t collide with them.
               </li>
             </ul>
           </section>
@@ -2052,8 +2066,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
           <section id="workspace">
             <h2>Workspace</h2>
             <p id="workspace-what">
-              <code>layout-workspace</code> fills the part of the window above Leaf’s
-              panel. It has a one-row <code>header</code> and
+              <code>layout-workspace</code> fills the window, and Leaf’s panel floats
+              over its foot. It has a one-row <code>header</code> and
               <code>lf-pane</code> regions, which scroll independently and keep their
               footers in view.
             </p>
@@ -2341,9 +2355,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <h2>Tabs and page views</h2>
             <p id="page-tabs-what">
               An <code>lf-tabs</code> at the top of a page creates tabs like the ones on
-              this page. Their tab strip stays at the window's top while the page
-              scrolls, and one tab's content is visible at a time. All tabs share the
-              page's Layout, threads, and version history.
+              this page. A strip whose names fit on one line stays at the window's top
+              while the page scrolls. One tab's content is visible at a time. All tabs
+              share the page's Layout, threads, and version history.
             </p>
             <p id="page-parts">
               Each tab can instead have its own Layout, such as a workspace in one and a
@@ -2360,9 +2374,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
           <section id="narrow">
             <h2>Narrow windows</h2>
             <p id="narrow-what">
-              In a narrow window, page regions stack in HTML order. Margin notes move
-              into the reading column, a region kept in view moves above or below its
-              body, and workspace panes expand to fit their content.
+              In a narrow window, page regions stack in HTML order, a region kept in
+              view moves above or below its body, and workspace panes expand to fit
+              their content.
             </p>
 
             <figure class="fig" id="narrow-figure">

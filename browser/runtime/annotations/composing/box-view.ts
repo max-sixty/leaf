@@ -12,9 +12,10 @@
    (records/comment-field.js, `CommentField`), so an empty page builds no editor.
 
    The field keeps Send or Dictate as its primary action. Other responses, Suggest and
-   the reactions, are the kit's `Popover` (effect/ui/kit) over the field's end, opened
-   from the ⋯ in the field's corner, Tab in it outside a list item, or `e`; opening them
-   never changes the field's size or place. The ⋯ names the options it controls, so the
+   the reactions, are the kit's `Popover` (effect/ui/kit) at the field's end, over it, or
+   under it where the box floats under what it is about; opened from the ⋯ in the field's
+   corner, Tab in it outside a list item, or `e`; opening them never changes the field's
+   size or place. The ⋯ names the options it controls, so the
    kit takes a press on it as its trigger's, and the field is where the kit hands focus
    back as they close. They stay open while the user goes back to the field, and close on
    a press outside them, on Escape from anywhere in the box, and as focus leaves the box.
@@ -72,7 +73,7 @@ import { reactionAvailable, ThreadActions } from "../../records/thread/actions.j
 import { anchorLabelWith, draftWords } from "../../records/thread/messages.js";
 import { offlineInteractive } from "../../state/context.js";
 import type { Anchor } from "../../../types/domain.js";
-import { margin } from "../overlay.js";
+import { Margin } from "../overlay.js";
 import { boxChoices, reactOnBox } from "../reactions.js";
 import {
   box,
@@ -81,6 +82,7 @@ import {
   commentKeys,
   commentSeatAtom,
   draftNow,
+  placement,
   responseOffer,
   restingOn,
   stood,
@@ -168,6 +170,7 @@ const boxAtom = Atom.make((get) => {
   const resting = get(restingOn.atom);
   const at = on ?? resting;
   const target = at?.anchor?.element ? elementById(at.anchor.element) : null;
+  const placed = get(placement.atom)?.placed;
   return {
     open: openBox(get),
     rest: restFace(get),
@@ -177,6 +180,8 @@ const boxAtom = Atom.make((get) => {
     subject: on ? on.draft : resting ? anchorKey(resting.anchor) : null,
     // The plane the box paints in, its target's.
     plane: at && (target && inChrome(target) ? "chrome" : "page"),
+    // Whether the floating box stands under what it is about.
+    under: Boolean(on && placed && get(placed.atom)?.startsWith("bottom")),
   };
 }).pipe(Atom.withEquality(Equal.equals));
 type OpenBox = NonNullable<ReturnType<typeof openBox>>;
@@ -308,8 +313,7 @@ const FloatingPlace = Mount.make(
   { args: { subject: Schema.NullOr(Schema.String) } },
   (element: HTMLElement, first, changes) =>
     Effect.gen(function* () {
-      const placeComment = margin.peek()?.placeComment;
-      if (!placeComment) return Component.noop;
+      const { placeComment } = yield* Margin;
       const placement = yield* Effect.acquireRelease(
         Effect.sync(() => placeComment(element)),
         ({ letGo }) => Effect.sync(letGo),
@@ -587,7 +591,7 @@ export const AnchoredCommentBox = Html.component({
   },
   view: (h) => {
     const { surface } = h.props;
-    const { open, rest, offer, subject, plane } = h.reads.box;
+    const { open, rest, offer, subject, plane, under } = h.reads.box;
     const floating = surface === "floating";
     const reactions = open?.reactions ?? null;
     const shell = h.div
@@ -658,10 +662,12 @@ export const AnchoredCommentBox = Html.component({
           open: offer.open !== null,
           openMethod: offer.open?.method ?? null,
           id: RESPONSE_OPTIONS,
-          // Over the field's end, where the ⋯ stands while the field is empty and its
-          // words stand once they have taken the ⋯'s place.
+          // At the field's end, where the ⋯ stands while the field is empty and its
+          // words stand once they have taken the ⋯'s place: over the field, or under it
+          // while the box floats under what it is about.
           anchor: COMMENT_FIELD,
-          side: "top",
+          // Clear of the words above it.
+          side: under ? "bottom" : "top",
           align: "end",
           sideOffset: 4,
           collisionPadding: 8,

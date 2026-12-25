@@ -1,4 +1,4 @@
-/* What tests/browser/margin/test_scrollers.py and its journeys namesake do inside the
+/* What tests/e2e/browser/margin/scrollers.spec.ts and its journeys namesake do inside the
    page: targets in scrollers, shadow trees and constrained boxes, each holding a
    contribution (contributions.ts, `standAt`), and where the row each one's controls
    stand in sits beside it; and the margin's passes (layout_passes.ts) over a scroll, a
@@ -375,13 +375,40 @@ export async function passesThroughClosedTabWrites(): Promise<number> {
   return passesCounted();
 }
 
-/** Write the tab's title `title` with a count, as On Me's count fills it, then
+/** Write the tab's title `title` with a count, as Questions' count fills it, then
  *  without, letting frames pass, and count the margin's passes meanwhile. */
 export async function passesThroughTitleWrites(title: string): Promise<number> {
   countPasses();
   document.title = `(1) ${title}`;
   await frame();
   document.title = title;
+  await frame();
+  await frame();
+  return passesCounted();
+}
+
+/** Redraw the page's drawing once a frame for twelve frames: a mark put in the `<svg>`
+ *  itself for the last (`#drawing`), one put in a group for another (`#join`), and one
+ *  restyled by class and by style (`#mark`). Count the margin's passes meanwhile. */
+export async function passesThroughDrawnFrames(): Promise<number> {
+  const drawing = byQuery("#drawing");
+  const join = byQuery("#join");
+  const mark = byQuery("#mark") as SVGElement;
+  const circle = (r: number) => {
+    const made = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    made.setAttribute("r", String(r));
+    return made;
+  };
+  let last: Element | null = null;
+  countPasses();
+  for (let i = 0; i < 12; i++) {
+    last?.remove();
+    last = drawing.appendChild(circle(2 + i));
+    join.replaceChildren(circle(3 + i));
+    mark.classList.toggle("hot");
+    mark.style.opacity = String(1 - i / 20);
+    await frame();
+  }
   await frame();
   await frame();
   return passesCounted();

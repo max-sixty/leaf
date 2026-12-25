@@ -50,10 +50,10 @@ Done by the agent:
   `version` lists it in `settles`, and then that version's markup stands in its place.
 - <a id="kind-task"></a>**`task`** opens a task the agent owes of its own accord, on a
   thread, a widget, another element or the page. A reply carrying `task` opens one on
-  its thread, under the reply's id. `gates` lists the widget questions to keep off On
-  Me, the list of what waits on the user, until the task ends. `parent_task`, here or on
-  a message of the agent's, names the task that the record it opens is a step of
-  (`goals.py`).
+  its thread, under the reply's id. `gates` lists the widget questions to keep out of
+  Questions, the list of what waits on the user, until the task ends. `parent_task`,
+  here or on a message of the agent's, names the task that the record it opens is a step
+  of (`goals.py`).
 - <a id="kind-task_status"></a>**`task_status`** changes the state of an open task the
   agent opened itself, or ends the task, and either way ends the start on it. With
   `state: "done"` it can instead settle the user's answer on a page widget, which no
@@ -132,7 +132,8 @@ that a named part or held widget exists, and that the element binds `source`. An
 The opening comment keeps its anchor for good, as the record of what the thread is
 about. The thread's current place is the anchor of the latest reply that carries one, or
 where the latest revision to move it left it ("Revisions"), whichever came last
-(`events.build_threads`). A thread can still name an element that a later revision
+(`events.build_threads`). A page showing an earlier revision, as while the user types,
+shows each thread where it stood on that one (`events.anchor_at`). A thread can still name an element that a later revision
 removed, since each message records what its anchor's element was ("Admission").
 
 A comment with nothing selected is about the whole page and has no anchor. It carries
@@ -304,7 +305,9 @@ the user's decisions:
 
 1. **Each action carries `answered`.** The widget works out whether its question is
    answered once the action takes effect, and sends that on every action on it and every
-   undo of one. The latest value in force decides (`questions.action_answers`).
+   undo of one. The latest value in force decides. Undoing the widget's newest action
+   brings back the value before it, unless an older action was undone in between, when
+   the undo's own value counts (`questions.action_answers`).
    Admission requires the field where the widget asks, refuses it elsewhere, and never
    recomputes it.
 2. **A rewrite retracts only what it restates.** A revision that adds `restated` to an
@@ -387,9 +390,9 @@ An agent's message waits on the user only where it asks a question:
   message that holds such a widget, so that the message asks one question.
 
 While the agent owes an answer in a thread, the widget questions that thread is about
-are the agent's to move, so they leave On Me: the question of a page widget the thread
-is anchored on, and those of widgets in its earlier messages. They return once the agent
-replies, unless an open task names them in `gates`. The delivery lists them as
+are the agent's to move, so they leave Questions: the question of a page widget the
+thread is anchored on, and those of widgets in its earlier messages. They return once
+the agent replies, unless an open task names them in `gates`. The delivery lists them as
 `discussed`, so the agent can choose which to gate.
 
 A `resolve` by either side ends every question asked in the thread before it, and a

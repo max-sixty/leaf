@@ -10,9 +10,9 @@ that names the release. Every target gets the same ask and the same checks.
 A harness target runs this working tree's plugin in a session of its own, under a
 throwaway home holding only the host's login, and the journey is also the terminal:
 it asks for the page to be served (`setup`), types the user's turns, presses Escape,
-and kills what a crash would. Around `release` each harness module (`_claude_code`,
-`_codex`, `_pi`) runs the steps its harness can take, and after each, setup
-included, checks what holds between steps on every harness (`Terminal.between`):
+and kills what a crash would. Around `release` each harness module runs the steps its
+harness can take, and after each, setup included, checks what holds between steps on
+every harness (`Terminal.between`):
 every comment the steps so far have named has one reply and entered the session's
 context, the page's claim names the session with its turn closed, Leaf listens for
 the session, and the page server titled the thread of each comment the step named. A
@@ -96,19 +96,15 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.agents import thread_titles
-from leaf.agents.delivery import DELIVERY_ID, inline_delivery, select_pickups
+from leaf.agents.delivery import DELIVERY_ID
 from leaf.agents.inference import base as inference_base
 from leaf.agents.thread import successful_replies
-from leaf.base.event_reader import read_events
 from leaf.base.findings import Finding
 from leaf.base.leases import wait_is_live
 from leaf.base.server import running_server
 from leaf.base.service import claim_is_active, page_claim
 from leaf.base.sessions import session_live, session_record, turn_open
-from leaf.commands.agent_state import cmd_page_state
 from leaf.log.events import build_threads, logged_fragment
-from leaf.log.observation_log import read_observations
-from leaf.records.page_timings import Records, page_timings
 from leaf.serving.revision_delivery import unwrap_source_template
 from leaf.source.render_probes import open_render_context, open_render_page
 from leaf.source.revision_artifact import revision_path
@@ -117,6 +113,13 @@ from leaf_dev import ROOT, state_home
 from leaf_dev.arms import PAYLOAD, arm_commit, extract_payload, run_directory, run_leaf
 from leaf_dev.browser import WINDOWS, stand_for_person, unfold_row
 from leaf_dev.page_fixtures import copy_page_logs, record_run_context
+from leaf_dev.page_io import (
+    inline_delivery,
+    read_events,
+    read_observations,
+    select_pickups,
+)
+from leaf_dev.page_timings import Records, page_timings
 from leaf_dev.review_scenario import (
     COMMENTS,
     EDITED_NAMES,
@@ -134,7 +137,7 @@ from leaf_dev.review_scenario import (
     settled,
 )
 from leaf_dev.sandbox import stop_left_running
-from leaf_dev.serving import PageClient
+from leaf_dev.serving import PageClient, read_page_state
 from leaf_dev.startup import startup_profile, startup_reading
 from leaf_dev.website import (
     await_presentation,
@@ -1014,7 +1017,7 @@ class Terminal:
         )
         owed = [
             item["input"]
-            for item in cmd_page_state(page)["workflows"]
+            for item in read_page_state(ROOT, None, page)["workflows"]
             if item["input"] in (words, pick)
         ]
         require(not owed, f"answered-twice: the thread still owes {owed}")

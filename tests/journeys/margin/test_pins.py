@@ -1,16 +1,10 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import re
+from math import hypot
 
 import pytest
-from browser.margin import _comment_on
-from browser.margin.test_pins import (
-    FOLDING_PAGE,
-    SEATS,
-    _meets,
-    pin_distance,
-    pin_reading,
-)
+from browser.margin import FOLDING_PAGE, _comment_on
 from in_page import focus, margin_pins
 from playwright.sync_api import expect
 from render_cases_widgets import RAIL_BAND_PAGE
@@ -19,6 +13,7 @@ from render_harness import (
     leaf_page,
     margins_laid_out,
     open_page,
+    painted_words,
     panel_field,
     press_visible,
     resized,
@@ -30,13 +25,52 @@ from leaf_dev.in_page import contributions
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
+def pin_reading(page, target):
+    """Read target parts, allocated carrier and buttons, and the words `main` paints."""
+    return {**margin_pins.pin_parts(page, target), "words": painted_words(page, "main")}
+
+
+def pin_distance(carrier, parts):
+    """Measure the allocated pin's distance from its nearest target part."""
+    return min(
+        hypot(
+            max(0, part["left"] - carrier["right"], carrier["left"] - part["right"]),
+            max(0, part["top"] - carrier["bottom"], carrier["top"] - part["bottom"]),
+        )
+        for part in parts
+    )
+
+
+def _meets(a, b):
+    return (
+        a["left"] < b["right"]
+        and b["left"] < a["right"]
+        and a["top"] < b["bottom"]
+        and b["top"] < a["bottom"]
+    )
+
+
+# Every margin row's place and box, in the margin's order.
+SEATS = """() => [...document.querySelectorAll('[data-lf-margin-for]')].map((row) => {
+  const box = row.getBoundingClientRect();
+  return {
+    for: row.dataset.lfMarginFor,
+    place: row.dataset.lfPlace,
+    withheld: row.classList.contains('lf-withheld'),
+    left: Math.round(box.left),
+    top: Math.round(box.top),
+    width: Math.round(box.width),
+  };
+})"""
+
+
 def test_hiding_annotations_takes_down_what_is_drawn_over_the_page(browser, serve):
     """`g H` hides the annotation layer: every pin, the controls one holds included, and
     the durable marks, while the rail and what stands in it stay, since the rail covers
     nothing. Nothing in the layer takes up room, so no box of the page moves. A press on
-    a passage whose mark is hidden opens nothing, and the choice is the tab's, so a
-    reload keeps it. A question walk reveals the pin it lands on for as long as the
-    user stands there.
+    a passage whose mark is hidden opens nothing, and this browser keeps the choice for
+    the page, so a reload keeps it. A question walk reveals the pin it lands on for as
+    long as the user stands there.
 
     Hidden annotations leave a commented page looking as if nobody commented, and the
     hidden layer comes back with a reload, after its notice has passed. So while it is
@@ -107,7 +141,7 @@ def test_hiding_annotations_takes_down_what_is_drawn_over_the_page(browser, serv
     # An explicit question walk reveals its pin until the user leaves that question.
     # The passage follows both questions, so a step back lands on the last one.
     page.locator("#gap").click()
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     expect(page.locator("#sug-card")).to_be_focused()
     rendered(page)
     expect(pin).to_be_visible()

@@ -36,7 +36,12 @@ import {
 } from "./element-axes.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
-import { scrollRange, userScrollsDown, windowHeight } from "../lib/scroll-range.js";
+import {
+  overflowStyle,
+  scrollRange,
+  userScrollsDown,
+  windowHeight,
+} from "../lib/scroll-range.js";
 
 
 
@@ -62,6 +67,13 @@ import { scrollRange, userScrollsDown, windowHeight } from "../lib/scroll-range.
 const nativeViewport = window.visualViewport;
 if (!nativeViewport) throw new Error("Leaf requires an active visual viewport");
 export const visualViewport = nativeViewport;
+
+// The height above an on-screen keyboard, infinite with none up, which Safari can give too
+// large (dom/on-screen-keyboard.ts).
+const keyboard = { above: Infinity };
+export const setAboveKeyboard = (height        ) => {
+  keyboard.above = height;
+};
 
 /* Shared readings of the boxes the page actually shows.
 
@@ -137,13 +149,13 @@ const visibleWindow = () => {
     offsetLeft: Math.round(pageLeft - scrollX),
     offsetTop: Math.round(pageTop - scrollY),
     width,
-    height,
+    height: Math.min(height, keyboard.above),
   };
 };
 // The layout viewport, less an on-screen keyboard drawn over its foot.
 const layoutRoom = () => {
   const { right: width, bottom } = layoutWindow();
-  const height = windowHeight();
+  const height = Math.min(windowHeight(), keyboard.above);
   const offsetTop = height < bottom ? visibleWindow().offsetTop : 0;
   return { offsetLeft: 0, offsetTop, width, height };
 };
@@ -256,7 +268,7 @@ export function shownBand(el         , matrix                    )             {
   // pinned to the viewport. Every other scroller's visible band can be derived from its
   // own box; the root is the platform-defined exception.
   if (el === doc.scrollingElement) return layoutWindow(doc);
-  const s = getComputedStyle(el);
+  const s = overflowStyle(el);
   const axes = clippingAxes(s);
   if (!axes.x && !axes.y) return null;
   if (isSVG(el) && el.ownerSVGElement) return drawnViewport(el);
@@ -384,7 +396,7 @@ export const scrollsBy = ({
   overflowY,
 }                                                      ) =>
   scrollport(overflowX) || scrollport(overflowY);
-const scrolls = (el         ) => scrollsBy(getComputedStyle(el));
+const scrolls = (el         ) => scrollsBy(overflowStyle(el));
 // A scroll container: the document's own scroller, or a box whose overflow scrolls.
 export const scrollContainer = (box         ) =>
   box === box.ownerDocument.scrollingElement || scrolls(box);
@@ -394,7 +406,7 @@ export const scrollContainer = (box         ) =>
 export function scrollsContent(box             ) {
   if (!isElement(box) || box.namespaceURI === "http://www.w3.org/2000/svg")
     return false;
-  const style = getComputedStyle(box);
+  const style = overflowStyle(box);
   return (
     (scrollport(style.overflowX) && box.scrollWidth > box.clientWidth) ||
     (scrollport(style.overflowY) && box.scrollHeight > box.clientHeight)
@@ -659,7 +671,7 @@ export const landingBand = (
 // covers in a destination's columns.
 //
 // Reading the covers keeps a landing above a view the panel holds open, as when a
-// thread opened in the panel lands its passage, `m` walks with On Me open, or a press
+// thread opened in the panel lands its passage, `q` walks with Questions open, or a press
 // on words the view opens over brings them clear. A fixed room above the window's foot
 // needs none of this code. Sized to the panel's row, it left each of those landings
 // under the open view; sized at half the window, it still left some under a tall view,
@@ -674,7 +686,7 @@ function footCover(
   const clear = Number.parseFloat(rootStyle.getPropertyValue("--lf-landing-foot"));
   if (Number.isNaN(clear)) return null;
   const { bottom } = layoutWindow();
-  const shown = windowHeight();
+  const shown = Math.min(windowHeight(), keyboard.above);
   let top = shown;
   for (const box of boxes)
     if (box.top + box.bottom > shown && (!across || overlapsAcross(box, across)))

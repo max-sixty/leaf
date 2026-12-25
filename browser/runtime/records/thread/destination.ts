@@ -84,7 +84,7 @@
    so every thread key reaches it from there (`threadHere`); when focus returns to the
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
-import { Atom, Layer, Option, Schema } from "/vendor/effect-ui.js";
+import { Atom, Layer, Option, Schema, type Effect } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { currentLocationIn, focused, onCurrentLocation } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
@@ -108,6 +108,7 @@ import {
 } from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { tabEntry } from "../../state/storage.js";
+import { hasUnread } from "../../state/thread/model.js";
 import type { Side } from "@floating-ui/dom";
 import type { UserIntent } from "../../dom/user-intent.js";
 import type { ReaderDestinations } from "./primary-reader.js";
@@ -140,12 +141,9 @@ export type SendFrame = {
   field: DOMRect;
   fromEnd: number;
 };
-/** Opens a thread card once travel has revealed its target, returning its presentation promise or falsy when declined. */
-export type ThreadCardOpen = () =>
-  | { presented: PromiseLike<unknown> }
-  | null
-  | undefined
-  | false;
+/** A card opening for a thread, whose `presented` ends once the card stands for it, with
+ *  false where the thread left the card first; none where the card declined it. */
+export type ThreadCardOpen = { presented: Effect.Effect<boolean> } | null;
 /** What the margin supplies the opening for as long as it stands (`supplyCard`): its
  *  entries, as whether a card can stand for a thread as the margin last drew it, read
  *  through `get` (`stands`), and the thread an entry stands for (`standsFor`); their
@@ -165,7 +163,7 @@ export type MarginCard = {
   open: (
     id: string,
     options: { origin: SendFrame | null; card: boolean; reader?: ThreadReader },
-  ) => ReturnType<ThreadCardOpen>;
+  ) => ThreadCardOpen;
   stands: (get: AtomRead, key: string) => boolean;
   // The thread a margin entry stands for, the one its card shows first, or null.
   standsFor: (node: Element) => string | null;
@@ -393,10 +391,11 @@ export const leave = (key: string) => {
   else release(key);
 };
 /** The margin no longer holds the thread `key` its card stood. One a widget seats, one
- *  being written in and an open one whose card the user was in (`inCard`) stay open where
- *  the reading puts them. Any other open one closes, and a resolved or withdrawn one
- *  steps on to `next`, the thread now at its place, as Resolve does, for the reader the
- *  user asked for, or closes where there is none. */
+ *  being written in, and, where the user was in its card (`inCard`), an open one or one
+ *  the agent resolved with words they haven't read, stay open where the reading puts
+ *  them. Any other open one closes, and a resolved or withdrawn one steps on to `next`, the thread
+ *  now at its place, as Resolve does, for the reader the user asked for, or closes where
+ *  there is none. */
 export const leaveMargin = (
   get: AtomRead,
   key: string,
@@ -407,7 +406,8 @@ export const leaveMargin = (
   const editing = replyIsEditing(get, key);
   const open = thread && (!thread.resolved || editing);
   if (thread && get(seatedThreadsAtom).has(thread.id)) return "stays";
-  if (open && (inCard || editing)) return "stays";
+  const unread = thread?.resolved?.author === "agent" && hasUnread(thread);
+  if ((open && editing) || ((open || unread) && inCard)) return "stays";
   const to = open ? null : next;
   const asked = opening.peek();
   if (asked?.key === key) opening.set(to ? { key: to, reader: asked.reader } : null);
@@ -530,7 +530,7 @@ export function createThreadDestinations({
   // hidden primary's retained rows must not mask the page's open card. An arrival on
   // the page (`page`) lands on the page's drawing, never on the primary's view: the
   // primary declined the thread or is about to put its view away, and its view can
-  // still draw the message, as On Me's card does, closing as the user arrives, which
+  // still draw the message, as Questions' card does, closing as the user arrives, which
   // would leave them on nothing.
   const threadFocusTarget = (
     id: string,

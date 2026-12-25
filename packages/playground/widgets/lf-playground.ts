@@ -2,9 +2,9 @@
  *
  * The author writes an ordinary form and puts `<lf-playground>` round it and whatever
  * should follow its values. The form keeps its meaning on the web:
- * - The form with a submit button is the one sent: its values are asked for on On Me and
- *   undone from the same button. The server reads the same fact off the markup
- *   (`awaits.submits`, `../registry.json`).
+ * - The form with a submit button is the one sent: its values are asked for in
+ *   Questions and undone from the same button. The server reads the same fact off the
+ *   markup (`awaits.submits`, `../registry.json`).
  * - A form with no submit button, or with `method="dialog"`, sends and asks nothing. Its
  *   values still reach the preview, so an explorer is a playground whose forms all lack
  *   one.
@@ -18,10 +18,11 @@
  * (`../defaults.css`). Leaf says where the choice stands on what the author wrote:
  * - A submit button sends the form and reads pressed until something changes, as Done does
  *   on a question of several picks. Pressed again, it takes the choice back. It keeps its
- *   words, which On Me, the undo notice and the record call an answer by.
+ *   words, which Questions, the undo notice and the record call an answer by.
  * - A reset button reads Undo changes while there are changes to what was sent, and Undo
  *   reset or Undo preset straight after either replaced what the user had set. Otherwise
- *   it resets. A preset pressed again puts back what the user had before the presets.
+ *   it resets. A preset pressed again puts back what the user had before the presets. In
+ *   Leaf's layout these words name a mark.
  * - `<lf-playground-output>` turns green once the agent has its words, and strikes the value
  *   sent beside each one that has changed since.
  *
@@ -56,6 +57,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import type { View } from "effect/ui";
 import {
   defineWidget,
   type DrawnRow,
@@ -83,12 +85,13 @@ import {
 } from "/runtime/widget-api.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
 import { actionPress } from "/runtime/lib/controls.js";
-import { drawInline, inlineFromNodes, InlineSchema } from "/runtime/lib/inline.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
+import { drawInline, inlineFromNodes, InlineSchema } from "/runtime/lib/inline.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
-import { aims, placedTip } from "/runtime/lib/tooltip.js";
+import { aims, placedTip, tooltip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   SampleFocusReport,
@@ -235,6 +238,11 @@ function holdsInstead({ options, input }: Field, value: Json) {
 }
 
 const enabled = (control: Element) => !control.matches(":disabled");
+/** Whether an option holds its value when selected: one that can be picked in its own
+ *  right, or an empty one, as a disabled “Choose…” is. Chromium matches `:disabled` on
+ *  every option of a disabled select, whose value stands all the same. */
+const offered = (option: HTMLOptionElement) =>
+  !option.value || (!option.disabled && !option.closest("optgroup")?.disabled);
 
 /** What a field's controls hold, typed, as the browser would send them: a disabled one
  *  holds nothing unless all are. */
@@ -242,7 +250,7 @@ function read(kind: Field["kind"], all: readonly FieldControl[]): Json {
   const controls = all.some(enabled) ? all.filter(enabled) : all;
   const picked = () =>
     optionsOf(controls)
-      .filter((option) => option.selected && enabled(option))
+      .filter((option) => option.selected && offered(option))
       .map((option) => option.value);
   switch (kind) {
     case "radios":
@@ -262,7 +270,7 @@ function read(kind: Field["kind"], all: readonly FieldControl[]): Json {
     case "multiple":
       return Object.freeze(picked());
     case "select":
-      return picked()[0] ?? "";
+      return picked()[0] ?? null;
     case "texts":
       return Object.freeze(controls.map((control) => control.value));
     default:
@@ -328,6 +336,7 @@ function holds(field: Field, value: unknown) {
   const listed = () => field.options.some((option) => option === value);
   switch (field.kind) {
     case "radios":
+    case "select":
       return value === null || listed();
     case "checkbox":
       return typeof value === "boolean";
@@ -346,8 +355,6 @@ function holds(field: Field, value: unknown) {
         Array.isArray(value) &&
         value.every((item) => typeof item === "string" && field.options.includes(item))
       );
-    case "select":
-      return typeof value === "string" && listed();
     case "texts":
       return Array.isArray(value) && value.every((item) => typeof item === "string");
     default:
@@ -359,7 +366,8 @@ function holds(field: Field, value: unknown) {
 }
 
 /** What a field holds of a value: all it can, the picks a list still has, or else what it
- *  starts on. */
+ *  starts on. Every value `read` gives must hold here: a field put back on a start it
+ *  can't read as would have the form and the model go round without end. */
 function fitted(field: Field, value: unknown): Json {
   if (holds(field, value)) return value as Json;
   const { kind, options, initial } = field;
@@ -388,6 +396,14 @@ function write(field: Field, controls: readonly FieldControl[], value: Json) {
         const selected = picked.includes(option.value);
         if (option.selected !== selected) option.selected = selected;
       }
+      return;
+    }
+    case "select": {
+      const [select] = controls;
+      if (select instanceof HTMLSelectElement)
+        select.selectedIndex = optionsOf(controls).findIndex(
+          (option) => option.value === value,
+        );
       return;
     }
     case "texts":
@@ -759,8 +775,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   RanScripts: { fields: Schema.Array(Field), filled: Filled },
   // A press on a reset button while it undoes, with its form's fields.
   WentBack: { names: Schema.Array(Schema.String) },
-  // The keys for a submit button and Reset, and an answer given from On Me, which act on
-  // the form itself.
+  // The keys for a submit button and Reset, and an answer given from Questions, which act
+  // on the form itself.
   PressedSubmit: { button: Schema.Number },
   PressedUndo: {},
   PressedReset: {},
@@ -1021,7 +1037,7 @@ function commit(props: Props, model: Model) {
       RecordAction.make({
         verb: "tune",
         detail: { values },
-        says: "Changed the playground's settings",
+        says: `Changed ${named(props)}`,
       }).pipe(
         Command.map((delivery) =>
           delivery === "admitted"
@@ -1334,7 +1350,9 @@ const hearing = (
         if (set) typed(target);
         // A press on a field sends its `input` once the browser has kept the change.
         if (type !== "click" || !isControl(target)) look(set ? target.name : undefined);
-        if (type !== "input" && target !== host) send(Message.Ended());
+        // A page's own button may set field after field, which is one act of the user's.
+        if (type !== "input" && target !== host && event.isTrusted)
+          send(Message.Ended());
       },
       { signal },
     );
@@ -1485,12 +1503,32 @@ const hearing = (
     },
     { signal },
   );
-  return onPress((start) =>
-    holdRangePreview(start, signal, host, focusedSample, () =>
-      send(Message.RestoreSampleFocus()),
+  const stops = [
+    onPress((start) =>
+      holdRangePreview(start, signal, host, focusedSample, () =>
+        send(Message.RestoreSampleFocus()),
+      ),
     ),
-  );
+    onPress((start) => (ours(start) ? unmovedByScroll(start) : null)),
+  ];
+  return () => {
+    for (const stop of stops) stop();
+  };
 };
+
+/** Chrome on Android moves a slider as a finger lands on it, and leaves it there when the
+ *  finger goes on to scroll the page, which cancels the press. So it goes back to where it
+ *  stood, and says so as a field the user moves does. */
+function unmovedByScroll(start: PointerEvent) {
+  const range = start.composedPath()[0];
+  if (!(range instanceof HTMLInputElement) || range.type !== "range") return null;
+  const { value } = range;
+  return (end: Event) => {
+    if (end.type !== "pointercancel" || range.value === value) return;
+    range.value = value;
+    range.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+}
 
 function holdRangePreview(
   start: PointerEvent,
@@ -1983,20 +2021,36 @@ const drawPreset = (
   });
 
 /** An authored reset button. While `says` names what a press does instead, its own words
- *  keep their room under those, so the button never shrinks, and with `room` for all it
- *  may say, as in Leaf's layout, it never grows. */
+ *  keep their room under those, so the button never shrinks. In Leaf's layout it wears
+ *  Leaf's mark for either press, named as the user points at it, so it never grows. */
 const drawReset = (
   h: Html.H<Msg>,
   node: SourceElement,
   attrs: Record<string, string | undefined>,
   says: string | null,
-  room: readonly string[],
+  laidOut: boolean,
 ): Drawn => {
   if (node.tag === "input")
     return drawSource(h, node, {
       attrs: says === null ? attrs : { ...attrs, value: says },
     });
-  if (says === null && !room.length) return drawSource(h, node, { attrs });
+  if (laidOut) {
+    const name = says ?? (sourceText(node).trim() || "Reset");
+    const button = drawSource(h, node, {
+      attrs: {
+        ...attrs,
+        class: actionClass("symbol", node.attrs.class),
+        "aria-label": name,
+      },
+      children: iconSvg(
+        h,
+        actionIcon(says === null ? "reset" : "undo"),
+        "lf-action-icon",
+      ),
+    });
+    return tooltip(h, button as View.PartTarget<"button">, { key: node.key, name });
+  }
+  if (says === null) return drawSource(h, node, { attrs });
   return drawSource(h, node, {
     attrs,
     children: h.span
@@ -2004,17 +2058,13 @@ const drawReset = (
       .attr("data-lf-gen", "1")
       .children(
         h.span
-          .attrs({ "data-lf-unsaid": says === null ? undefined : "" })
-          .attr("aria-hidden", says === null ? undefined : "true")
+          .attrs({ "data-lf-unsaid": "", "aria-hidden": "true" })
           .children(
             node.children.map((child) =>
               typeof child === "string" ? child : drawSource(h, child),
             ),
           ),
-        says === null ? null : h.span.children(says),
-        room.map((words) =>
-          h.span.attrs({ "data-lf-unsaid": "", "aria-hidden": "true" }).children(words),
-        ),
+        h.span.children(says),
       ),
   });
 };
@@ -2178,7 +2228,7 @@ export const Playground = Html.component({
             ...(name && { says: Object.fromEntries([[name, says]]) }),
             ...(instruction && { instruction }),
           },
-          says: name ? `Chose “${says}”` : `Sent ${named(props)}`,
+          says: `${name ? "Chose" : "Pressed"} “${says}”`,
         }).pipe(Command.asNoop),
       );
     },
@@ -2238,11 +2288,11 @@ export const Playground = Html.component({
     const formNames = fields.flatMap(({ name, sent }) => (sent ? [name] : []));
     const back = wayBack(props, model, formNames);
     // Each submit button answers the playground's question by its digit in the form's
-    // order. On Me offers it too, as an option group's, where the user would send nothing
-    // there that they haven't seen: an answer whose form starts empty, since anything in
-    // it since is theirs, and an action whose form has no fields, since they are what it
-    // sends. Otherwise On Me leads to the page, and the digit works in the playground.
-    // The page's own buttons show no digit, which `?` lists.
+    // order. Questions offers it too, as an option group's, where the user would send
+    // nothing there that they haven't seen: an answer whose form starts empty, since
+    // anything in it since is theirs, and an action whose form has no fields, since they
+    // are what it sends. Otherwise Questions leads to the page, and the digit works in
+    // the playground. The page's own buttons show no digit, which `?` lists.
     const rows: DrawnRow<Msg>[] = !first
       ? []
       : [
@@ -2303,8 +2353,6 @@ export const Playground = Html.component({
     // where it is alone, the preview.
     const marks = new Map<SourceNode, Record<string, string>>();
     const laidOut = interactive && Object.hasOwn(props.attrs ?? {}, "controls");
-    const face = (node: SourceElement, role: "commit" | "word") =>
-      laidOut ? { class: actionClass(role, node.attrs.class) } : {};
     if (laidOut) {
       const blocks = children.filter(
         (node): node is SourceElement =>
@@ -2329,15 +2377,25 @@ export const Playground = Html.component({
       const inRow = (index: number) =>
         [...submits, ...resets.keys()].some((node) => node === nodes[index]);
       const at = nodes.findIndex((_, index) => inRow(index));
+      const end = nodes.findLastIndex((_, index) => inRow(index));
+      // What the page shows after its buttons, such as what came of a press.
+      const after = (index: number) => {
+        const node = nodes[index]!;
+        if (at < 0 || index <= end) return false;
+        return typeof node === "string"
+          ? node.trim() !== ""
+          : node.tag !== "lf-playground-output" && !Object.hasOwn(node.attrs, "hidden");
+      };
+      const kept = drawn.filter((_, index) => after(index));
       return [
         box("lf-playground-part", drawn.slice(0, Math.max(at, 0))),
-        box(
-          "lf-playground-sends",
-          drawn.filter((_, index) => inRow(index)),
-        ),
+        box("lf-playground-sends", [
+          ...drawn.filter((_, index) => inRow(index)),
+          ...(kept.length ? [box("lf-playground-after", kept)] : []),
+        ]),
         box(
           "lf-playground-part",
-          drawn.filter((_, index) => index > at && !inRow(index)),
+          drawn.filter((_, index) => index > at && !inRow(index) && !after(index)),
         ),
       ];
     };
@@ -2394,12 +2452,9 @@ export const Playground = Html.component({
                         return drawReset(
                           h,
                           node,
-                          {
-                            [BACK]: undoes === null ? undefined : "",
-                            ...face(node, "word"),
-                          },
+                          { [BACK]: undoes === null ? undefined : "" },
                           undoes,
-                          laidOut ? [UNDO_CHANGES, UNDO_RESET] : [],
+                          laidOut,
                         );
                       }
                       return drawSource(h, node, {
@@ -2413,7 +2468,9 @@ export const Playground = Html.component({
                                 : `Changed since you sent it to ${agent}`,
                             }),
                           "aria-disabled": ready ? undefined : "true",
-                          ...face(node, "commit"),
+                          ...(laidOut && {
+                            class: actionClass("commit", node.attrs.class),
+                          }),
                         },
                       });
                     },

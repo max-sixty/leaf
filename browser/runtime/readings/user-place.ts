@@ -79,8 +79,8 @@
    anchoring off while it held a change spanning tasks, which three surfaces wrapped
    every render in, for a 400-line module and its corrections of the browser's own.
 
-   The module also owns the one rule for where the user is: focus while they can see it
-   (`focusPlace`), else what is on screen
+   The module also owns the one rule for where the user is: focus until they scroll it
+   out of sight (`focusPlace`), else what is on screen
    (reading-place.js, `pageReadingBlock`). A key pressed while focus is not where they
    are lets go of it first (panel/page-keys/controller.js), so every key acts from what they
    see, and a revision reading where they are asks the same (reading-place.js,
@@ -90,6 +90,7 @@ import {
   clippedPlace,
   inFront,
   layoutWindow,
+  placeBox,
   placeHolder,
   seenRect,
   showsContents,
@@ -102,6 +103,7 @@ import {
   pageScroller,
   placeKept,
   scrollChoices,
+  steeredSince,
 } from "../dom/scrolling.js";
 import { carriersOf, edgeAt, returnTo, scrollersOf } from "./scroll-containers.js";
 import {
@@ -123,17 +125,17 @@ import { Atom } from "/vendor/effect-ui.js";
 import { flushSubscription } from "./authored-tree.js";
 import { applicationState } from "../state/semantic-state.js";
 import { pageSourceAtom } from "../state/page-source.js";
+import { tagsDeclaring } from "../state/registry.js";
 import { typesText } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { PRESSES } from "../dom/control-selectors.js";
-import { browserScrolls, glidingTo } from "../dom/arrivals.js";
-import { pointerAt } from "../base/pointer.js";
+import { browserScrolls, finishGlides } from "../dom/arrivals.js";
+import { pointerAt, pointerRestsAt } from "../base/pointer.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
-// The box a control stands at, where a rule names one: a thread where its reply box
-// waits, a hidden stand-in where what it stands for is (features/details-shelf.js), or the On Me
-// card the `m` walk rings for the stop it reached (panel/on-list-view.js, `WalkedCard`). The first rule
-// matching the node that names a box decides.
+// The box a control stands at, where a rule names one, as a hidden stand-in stands where
+// what it stands for is (features/details-shelf.js). The first rule matching the node that
+// names a box decides.
 const standing: [string, (node: Element) => Element | null][] = [];
 export function standsAt(selector: string, at: (node: Element) => Element | null) {
   standing.push([selector, at]);
@@ -146,29 +148,36 @@ const boxStoodAt = (node: Element) => {
   return null;
 };
 
-// Focus stays current while the control, or the box it stands at, is visible.
-// A control still sliding into place may be clipped until that movement finishes.
-// A user who scrolls away from the focused control is reading
-// something else, though the control keeps focus, so a key they press there lets go of
-// it first, and scrolling back to it doesn't make it theirs again until they click or
-// Tab there: the user chose this. A control in a stuck box, as the floating
-// panel's row is, is in front of them, so a key acts there, though it rides along with
-// every scroll and marks no place in what it stands over (dom/geometry.js,
-// `stuckBox`). Its box is asked of what clips it out to that stuck box, then of the
-// window and the chrome, since a sticky header reads as under the slot it stands in
-// itself (`seenRect`, `headerInset`). The chrome is read where it comes to rest, as
-// the visibility check allows for opening panels. A row
-// scrolled out of a list of Leaf's own chrome, such as Threads, is still where they are
-// while the list shows: its arrows move on from that row into view, so it is the list
-// that must leave the screen. A walk keeps its destination current as it comes into view.
-export function focusPlace() {
+const focusedNode = () => {
   const node = focused(readAtom);
-  if (!node || node === document.body) return null;
+  return node === document.body ? null : node;
+};
+/** Where the user is: on the control holding focus, until they scroll it out of their
+ *  sight. They are then reading something else, though the control keeps focus, so a key
+ *  they press there lets go of it first, and scrolling back to it doesn't make it theirs
+ *  again until they click or Tab there: the user chose this. A control that a page's
+ *  script, a change of layout or a screen reader took out of sight is still where they
+ *  are, since they went nowhere: a screen reader puts each control it reads at the
+ *  window's top edge, where a stuck bar can cover it. */
+export const focusPlace = () =>
+  steeredSince(scrollsAtFocus) ? focusInSight() : focusedNode();
+/** The control holding focus while it, or the box it stands at, is in the user's sight.
+ *  One in a stuck box, as the floating panel's row is, is in front of them, though it
+ *  rides along with every scroll and marks no place in what it stands over
+ *  (dom/geometry.js, `stuckBox`). Its box is asked of what clips it out to that stuck
+ *  box, then of the window and the chrome, since a sticky header reads as under the slot
+ *  it stands in itself (`seenRect`, `headerInset`). The chrome is read where it comes to
+ *  rest, as the visibility check allows for opening panels. A row scrolled out of a list
+ *  of Leaf's own chrome, such as Threads, counts while the list shows: its arrows move on
+ *  from that row into view, so it is the list that must leave the screen. */
+export function focusInSight() {
+  const node = focusedNode();
+  if (!node) return null;
   const box = boxStoodAt(node);
   if (box && seenAtRest(box)) return node;
   const [list] = scrollersOf(node);
   const shown = list && list !== pageScroller && inChrome(list) ? list : node;
-  if (seenAtRest(shown) || slides(node) || glidingTo(node)) return node;
+  if (seenAtRest(shown)) return node;
   const stuck = stuckBox(node);
   const left =
     stuck &&
@@ -186,7 +195,12 @@ export function focusPlace() {
 let scrollsAtFocus = 0;
 export const scrolledSinceFocus = (box: Element) =>
   browserScrolls(box) || chosenSince(box, scrollsAtFocus);
-declareFocusPlace(focusPlace, () => {
+// A key reads the place where a scroll under way will land.
+const landedFocusPlace = () => {
+  finishGlides();
+  return focusPlace();
+};
+declareFocusPlace(landedFocusPlace, () => {
   scrollsAtFocus = scrollChoices();
 });
 // The focused node while `focusPlace` judges it out of the user's sight. A scroll can
@@ -218,21 +232,6 @@ documentRuntime.registry.mount(outOfSight);
  *  last judgement counts as in sight, as focus placed where the user is does. */
 export const focusOutOfSight = (get: AtomRead, node: Element) =>
   get(outOfSight) === node;
-// Whether a finite animation moves a box holding `node` into place. The sheen's endless
-// one, a fade, a cut, one held paused and one on a box's pseudo-element bring the user
-// nowhere.
-const slides = (node: Element) =>
-  document.getAnimations().some((animation) => {
-    const effect = animation.effect as KeyframeEffect | null;
-    return (
-      animation.playState === "running" &&
-      effect?.target != null &&
-      !effect.pseudoElement &&
-      effect.getComputedTiming().endTime !== Infinity &&
-      effect.getKeyframes().some((key) => "transform" in key || "translate" in key) &&
-      under(node, effect.target)
-    );
-  });
 
 // How far down the window the page shows (dom/geometry.js, `shownWindow`) the reader is
 // taken to read where nothing they hold marks their place.
@@ -242,19 +241,22 @@ export const readingLine = () => {
   return window.top + (window.bottom - window.top) * READING_LINE;
 };
 
-// What stands at the reading line in the middle of `column`'s span across the window:
+// What stands at `line`, the reading line by default, in the middle of `column`'s span
+// across the window:
 // a range over the letter of the words nearest the line, so a gap between two
 // paragraphs names one of them, else the element drawn there. The words, not the block
 // holding them: anchoring holds words inside a tall block that grows above them, and
 // the block's top moves by what grew. Leaf's chrome over the line names nothing, and
 // neither does a box stuck over the page, which rides along with every scroll
 // (dom/geometry.js, `stuckBox`).
-export function readingAt(column: Element): Range | Element | null {
+export function readingAt(
+  column: Element,
+  line: number = readingLine(),
+): Range | Element | null {
   const window = shownWindow();
   const box = column.getBoundingClientRect();
   const left = Math.max(box.left, window.left);
   const right = Math.min(box.right, window.right);
-  const line = readingLine();
   if (right <= left) return null;
   const x = (left + right) / 2;
   // The document answers for words in a shadow tree with their host, which can be a
@@ -392,15 +394,15 @@ export function holdPlace(
 // rests, since typing may grow a field but never moves it (browser/AGENTS.md), and the
 // pointer names a control a press acts on, never the page's background
 // (dom/control-selectors.js, `PRESSES`), or, on Leaf's own surfaces, the box a click
-// there would focus, as an On Me card is for the words on it (`pointed`). Either names
+// there would focus, as a question card is for the words on it (`pointed`). Either names
 // a place while any of it is shown and it rides in a scroller, not stuck there, as a
 // Page Map row or a message in a margin card's transcript does, and a search field in
-// a dialog's fixed head does not. A
-// container the user is on stands at the box a rule names for it (`standsAt`), as a
-// thread they sent from waits at its reply box, unless the caret a click on its words
-// left lies outside that box (`caretPlace`). A user whose focus is scrolled away
-// reads something else, so what stands at the reading line in its column comes last
-// (`readingAt`). The keep puts back the first of these the change moved, so a pointer
+// a dialog's fixed head does not. A container the user is on, as a thread they sent from
+// is, names the words a click left the caret in (`caretPlace`), else its own head
+// (`placeOf`), so an answer joining below moves nothing above the answer. It comes before
+// a pointer resting on something in it, as one left where Send was. A user whose focus is
+// scrolled away reads something else, so what stands at the reading line in its column
+// comes last (`readingAt`). The keep puts back the first of these the change moved, so a pointer
 // resting on a rail of its own, which nothing here moves, leaves the reading line to be
 // kept; a place the change left still keeps the scroller it rides in, so a later one
 // there, below news that joined between them, moves nothing. An action joining above a
@@ -428,37 +430,31 @@ export function holdPlace(
 // rest.
 //
 // The box a named control stands for, where it names a place: shown, riding in a
-// scroller and not stuck there. Null where it names none.
-const placeOf = (node: Element | null | undefined): Element | null => {
+// scroller and not stuck there. A container whose head is out of sight names the first
+// words of it that show, since what grew above them moved its head. Null where it names
+// none.
+const placeOf = (node: Element | null | undefined): Element | Range | null => {
   if (!node || node === document.body) return null;
   const box = boxStoodAt(node);
   const place = box && seenRect(box, new Map()) ? box : node;
-  if (!seenRect(place, new Map())) return null;
+  const seen = seenRect(place, new Map());
+  if (!seen) return null;
   const [scroller] = scrollersOf(place);
-  return scroller && !stuckBox(place, scroller) ? place : null;
+  if (!scroller || stuckBox(place, scroller)) return null;
+  const headless = !place.matches(PRESSES) && seen.top > placeBox(place).top + 1;
+  return (headless && readingAt(place, seen.top + 1)) || place;
 };
 // The caret a click on a focused container's words left (`userCaret`), where it
-// stands in their text outside the box the container stands at, else null. A message
-// the user clicked in a thread is where they stand, though the thread waits at its reply
-// box, and so is an age or a formula in the message, whose words a shadow root draws. A
-// caret in the box, or in a field the user types in, is the box's or field's, since
-// typing and a send rewrite the words there.
+// stands in their text, else null: a message the user clicked in a thread, or an age or
+// a formula in it, whose words a shadow root draws. A text box's own words are in a
+// closed tree, so a caret left there is none of the container's.
 const caretWords = (node: Element) => {
   const at = userCaret();
-  const box = boxStoodAt(node);
-  return at &&
-    isText(at.node) &&
-    at.node.length &&
-    under(at.node, node) &&
-    !(box && under(at.node, box))
-    ? at
-    : null;
+  return at && isText(at.node) && at.node.length && under(at.node, node) ? at : null;
 };
-// Where the user on `node` stands: on the words a click there left the caret in, else at
-// the box `node` stands at, as a user on a thread, where a send leaves them, waits at its
-// reply box, else on `node` itself.
-export const standingAt = (node: Element): Element =>
-  caretWords(node)?.element ?? boxStoodAt(node) ?? node;
+// Where the user on `node` stands: on the words a click there left the caret in, else on
+// `node` itself.
+export const standingAt = (node: Element): Element => caretWords(node)?.element ?? node;
 // The caret a click on a focused container's words leaves (`caretWords`), where it lies
 // in what the container shows: the letter after it, which the keep holds as it holds
 // words at the reading line, so the message stays as a message above it grows or an
@@ -472,19 +468,21 @@ const caretPlace = (node: Element): Range | null => {
   return scroller && !stuckBox(holder, scroller) ? caret : null;
 };
 // The control under a resting pointer, as the browser hit-tests it: on the page, or on a
-// surface of Leaf's over it, such as On Me's cards in the floating panel. A mouse that
-// left the window stands at no point in it (base/pointer.js), where the hit test finds
-// nothing, and whether the user sees the control is `placeOf`'s to answer. On Leaf's own
-// surfaces the pointer also names the box a click there would focus, so a card read
-// with the pointer resting on its words is kept as the card focus is on would be. On
-// the page it names controls alone: a block under the pointer in a second column would
-// otherwise hold that column and move the words read in the first.
-const pointed = () => {
-  const { x, y } = pointerAt();
+// surface of Leaf's over it, such as Questions' cards in the floating panel. A mouse that
+// left the window, or a finger that lifted, stands at no point in it (base/pointer.js),
+// where the hit test finds nothing, and whether the user sees the control is
+// `placeOf`'s to answer. On Leaf's own surfaces the pointer also names the box a click
+// there would focus, so a card read with the pointer resting on its words is kept as
+// the card focus is on would be. On the page it names a control, or a question, whose
+// answers take a press anywhere on them, and nothing else: a block under the pointer in
+// a second column would otherwise hold that column and move the words read in the
+// first.
+export const pointed = () => {
+  const { x, y } = pointerRestsAt();
   const hit = document.elementFromPoint(x, y);
-  return (
-    hit?.closest(PRESSES) ?? (inChrome(hit) ? hit?.closest("[tabindex]") : null) ?? null
-  );
+  const boxes = tagsDeclaring((entry) => entry.awaits);
+  if (inChrome(hit)) boxes.push("[tabindex]");
+  return hit?.closest([PRESSES, ...boxes].join()) ?? null;
 };
 /** Whether the resting pointer stands on `node`: on it, on a part of it or on its label.
  *  Unlike `:hover`, which a phone leaves on what a finger last tapped, it ends once a
@@ -497,21 +495,23 @@ export const pointsAt = (node: Element) => {
   return under(at, node) || (isHTML(label, "label") && label.control === node);
 };
 export function holdUserPlace() {
-  const node = focused(readAtom);
+  const node = focusedNode();
   const pointer = pointed();
-  const first = recentPlaceInput() === "pointer" && !typesText(node);
+  const first =
+    recentPlaceInput() === "pointer" &&
+    !typesText(node) &&
+    !(node && under(pointer, node));
   const named = first ? [pointer, node] : [node, pointer];
   const field = typesText(node) ? node : null;
   const places: { place: Element | Range; focus: boolean }[] = [];
   for (const candidate of named) {
     const place =
-      (candidate === node && node && node !== document.body && !field
-        ? caretPlace(node)
-        : null) ?? placeOf(candidate);
+      (candidate === node && node && !field ? caretPlace(node) : null) ??
+      placeOf(candidate);
     if (place && !places.some((each) => each.place === place))
       places.push({ place, focus: candidate === node });
   }
-  if (node && node !== document.body && !places.some(({ focus }) => focus)) {
+  if (node && !places.some(({ focus }) => focus)) {
     const reading = readingAt(node);
     if (reading) places.push({ place: reading, focus: false });
   }
@@ -537,7 +537,7 @@ export function holdUserPlace() {
       if (carriers.some((box) => browserScrolls(box) || chosenSince(box, choices)))
         return;
       const [scroller] = scrollersOf(place);
-      if ((focus && focused(readAtom) !== node) || still.has(scroller)) continue;
+      if ((focus && focusedNode() !== node) || still.has(scroller)) continue;
       if (hold()) return;
       still.add(scroller);
     }

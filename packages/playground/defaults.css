@@ -7,7 +7,7 @@ lf-playground {
   accent-color: var(--lf-accent);
 }
 
-/* The words a reset button shows in place of its own, over the room of those it may show. */
+/* The words a reset button shows in place of its own, over the room its own words take. */
 .lf-playground-says {
   display: inline-grid;
   justify-items: start;
@@ -77,7 +77,6 @@ lf-playground {
     > label:has(
       > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible)
     ) {
-    z-index: 1;
     outline: 2px dotted var(--lf-accent);
   }
 }
@@ -171,15 +170,16 @@ lf-playground[controls] {
   & > form:first-of-type {
     grid-row: 1;
   }
-  /* The settings that are sent and those of the scene each say which they are. */
-  &:not([controls="rail"])
+  /* The settings that are sent and those of the scene each say which they are. With no
+   * scene beside it, a rail's column holds the choices alone and needs no heading. */
+  &:is(:not([controls="rail"]), :has(> form ~ form))
     > form:first-of-type:has(button:not([type="button"], [type="reset"]))::before,
   & > form ~ form::before {
     content: "Choices";
     order: -1;
     flex: none;
     inline-size: 100%;
-    color: var(--lf-accent);
+    color: var(--lf-playground-heading, var(--lf-accent));
     font: var(--lf-font-heading);
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -387,6 +387,14 @@ lf-playground[controls="rail"] {
     font: var(--lf-font-status);
     color: var(--lf-ink);
   }
+  /* A finger's floor alone: with none, 1em would size a field by what stands around it. */
+  @media (pointer: coarse) {
+    :where(input:not([type="checkbox"], [type="radio"])),
+    :where(select),
+    :where(textarea) {
+      font-size: max(var(--lf-entry-floor), 1em);
+    }
+  }
   :where(input:not([type="checkbox"], [type="radio"])),
   :where(select) {
     inline-size: 100%;
@@ -479,11 +487,27 @@ lf-playground[controls="rail"] {
     align-self: start;
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: max(var(--lf-sp-2), var(--lf-wrap-row-gap)) var(--lf-sp-2);
     min-inline-size: 0;
   }
   :where(footer > .lf-playground-sends) {
     flex: 1 1 auto;
+  }
+  /* What the page writes after the buttons stands under them and stays in view with them. */
+  :where(.lf-playground-after) {
+    flex: 1 0 100%;
+
+    & > :where(:first-child) {
+      margin-block-start: 0;
+    }
+    & > :where(:last-child) {
+      margin-block-end: 0;
+    }
+  }
+  /* A button among the settings stands as tall as they do. */
+  :where(:scope > button) {
+    min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
   }
   :where(.lf-playground-part) {
     display: contents;
@@ -498,16 +522,6 @@ lf-playground[controls="rail"] {
     justify-content: center;
     text-align: center;
     background-color: var(--lf-ground);
-    /* The band's green would be lost on the filled face. */
-    --lf-ring-at: var(--lf-focus-ring-gap);
-  }
-  /* The one press that sends is filled while there is something to send. */
-  :where(
-    [data-lf-playground-submit]:not([name], [aria-pressed="true"], [aria-disabled])
-  ) {
-    border-color: var(--lf-accent);
-    background-color: var(--lf-accent);
-    color: var(--lf-card);
   }
   /* A long sentence leaves the settings their room, and scrolls to the words that one
    * just changed (`showIn`, lf-playground.ts). */
@@ -530,6 +544,24 @@ lf-playground[controls="rail"] {
   }
 }
 
+/* Settings that run on under the finish fade into it: the footer, or on a phone the strip
+ * that holds its buttons. */
+@media screen {
+  lf-playground[controls] > form[data-lf-more-below] {
+    & > footer::before,
+    & .lf-playground-sends::before {
+      position: absolute;
+      inset: auto 0 calc(100% + 1px);
+      block-size: var(--lf-sp-5);
+      background: linear-gradient(transparent, var(--lf-ground));
+      pointer-events: none;
+    }
+    & > footer::before {
+      content: "";
+    }
+  }
+}
+
 /* A column of settings, each as wide as the column. */
 @container style(--lf-playground-stacks: 1) {
   @scope (lf-playground[controls="rail"] > form:first-of-type) to (lf-playground) {
@@ -544,19 +576,6 @@ lf-playground[controls="rail"] {
     :where(textarea) {
       inline-size: 100%;
     }
-    /* The button that sends takes the row, or what the reset leaves of it. Where they
-     * don't fit one, each takes its own. */
-    :where(.lf-playground-sends:has(> [data-lf-playground-submit]:not([name]))) {
-      & > [data-lf-playground-submit] {
-        flex: 999 1 auto;
-      }
-      & > [type="reset"] {
-        flex: 1 1 auto;
-      }
-      & .lf-playground-says {
-        justify-items: center;
-      }
-    }
     @media screen {
       :where(lf-playground-output[data-lf-playground-says]) {
         max-block-size: clamp(4lh, 100dvh - 33rem, 14lh);
@@ -564,7 +583,8 @@ lf-playground[controls="rail"] {
     }
   }
 }
-/* Options that take more than one row fill each of them, so the group keeps one edge. */
+/* In a column, options that take more than one row fill each of them, so the settings
+ * share both edges. */
 @container style(--lf-playground-fills: 1) {
   @scope (lf-playground[controls] > form) to (lf-playground) {
     :where(:scope fieldset:has(> label > input[type="radio"])) {
@@ -576,16 +596,34 @@ lf-playground[controls="rail"] {
     :where(legend) {
       flex: 1 0 100%;
     }
+    /* The button that sends takes the row that the reset's mark leaves it, and the mark's
+     * own drawing ends where the settings do. */
+    :where(.lf-playground-sends:has(> [data-lf-playground-submit]:not([name]))) {
+      & > [data-lf-playground-submit] {
+        flex: 1 1 0;
+      }
+      & > [type="reset"] {
+        margin-inline-end: calc((16px - var(--lf-icon-action-face)) / 2);
+      }
+    }
+    /* A box's own mark stands on the settings' edge, its padding outside it. */
+    :where(label:has(> input[type="checkbox"])) {
+      margin-inline-start: calc(-1 * var(--lf-choice-pad));
+    }
   }
 }
 
 /* Too narrow for the two side by side, as on a phone, the preview stands first and the
  * settings hold the window's lower half, so a finger on one never covers what it changes.
- * The deck's lower edge is as deep as the row Leaf's panel rests in, which covers nothing. */
+ * Under a tall strip of buttons they hold more, to leave a setting in view over it. The
+ * deck's lower edge is as deep as the row Leaf's panel rests in, which covers nothing. */
 @media screen and (height >= 30rem) {
   @container (width < 44rem) {
     lf-playground[controls] {
-      --lf-playground-deck: max(50dvh, 22rem);
+      --lf-playground-deck: max(
+        50dvh,
+        var(--lf-playground-foot-height, 0px) + var(--lf-foot-room) + 4rem
+      );
       display: flex;
       flex-direction: column;
       reading-flow: flex-visual;
@@ -603,7 +641,9 @@ lf-playground[controls="rail"] {
         border-block-end-width: var(--lf-foot-room);
         --lf-more-fade: 0px;
         border-radius: var(--lf-r) var(--lf-r) 0 0;
-        box-shadow: var(--lf-raise-2);
+        box-shadow:
+          0 0 0 1px var(--lf-rule),
+          var(--lf-raise-2);
       }
       & > form ~ form {
         margin-block-start: 0;
@@ -616,6 +656,21 @@ lf-playground[controls="rail"] {
         & * {
           scroll-margin-block-end: var(--lf-bottom);
         }
+      }
+    }
+    lf-playground[controls] > form[data-lf-more-below] {
+      & > footer::before {
+        content: none;
+      }
+      & .lf-playground-sends::before {
+        content: "";
+      }
+    }
+    /* A keyboard leaves too little of the window for both the field it types in and the
+     * words after the buttons. */
+    @media (pointer: coarse) {
+      lf-playground[controls] > form:has(:read-write:focus) {
+        --lf-playground-after: none;
       }
     }
     /* The buttons that send stay in reach on a strip of the deck. The sentence scrolls with
@@ -638,6 +693,13 @@ lf-playground[controls="rail"] {
         padding: var(--lf-sp-2) var(--lf-playground-pad);
         background: var(--lf-ground);
         border-block-start: 1px solid var(--lf-border);
+      }
+      /* Long words after the buttons leave the settings their room, and scroll. */
+      :where(.lf-playground-after) {
+        display: var(--lf-playground-after, block);
+        max-block-size: 5lh;
+        overflow-y: auto;
+        --lf-holds-height: 1;
       }
       /* Answers of many words stand two to a line, so the strip shows them all. */
       :where(.lf-playground-sends > [name]) {

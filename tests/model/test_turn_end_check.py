@@ -108,17 +108,17 @@ def caches(group: str = "cache") -> str:
 
 def test_the_check_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, capsys):
     """Each ask the fork names opens a thread of its own on the page, the agent's
-    message asking the whole question with nothing marking the fork, and lands On Me
-    until the user answers; the next tool boundary tells the agent each one and its
-    words, once. A question the agent withdrew is shown to the next fork as settled,
-    with its id, which is how the fork knows not to word it anew; an ask the fork
-    makes under the same title is still asked, as a new question."""
+    message asking the whole question with nothing marking the fork, and lands in
+    Questions until the user answers; the next tool boundary tells the agent each one
+    and its words, once. A question the agent withdrew is shown to the next fork as
+    settled, with its id, which is how the fork knows not to word it anew; an ask the
+    fork makes under the same title is still asked, as a new question."""
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
     question = asked()
     assert str(page) in question["prompt"]
     assert (
-        "On Me, what the page lists as waiting on the user:\n(none)"
+        "Questions, what the page lists as waiting on the user:\n(none)"
         in question["prompt"]
     )
 
@@ -155,14 +155,14 @@ def test_the_check_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, 
         ("agent", "s1")
     }
     assert not any("anchor" in record or "by" in record for record in wrote)
-    on_me = cmd_page_state(claimed)["on_lists"]["on_user"]
-    assert [row["id"] for row in on_me] == [
+    questions = cmd_page_state(claimed)["work_lists"]["questions"]
+    assert [row["id"] for row in questions] == [
         f"message:{record['id']}" for record in wrote
     ]
 
     context = hook(capsys, "PostToolBatch")
     assert (
-        f'Leaf\'s turn-end check asked the user "The retry limit" On Me, in a new '
+        f'Leaf\'s turn-end check asked the user "The retry limit" in Questions, in a new '
         f"thread on {page} as a whole," in context
     )
     assert "> The retry limit: which would you like?" in context
@@ -196,8 +196,8 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
     again in chat, as when the step they took didn't work. The next fork sees the
     closed question with its id, and an ask naming that id asks it again in its
     thread as the agent's message, which reopens the thread and puts the question
-    back On Me under its own id, standing on the new message. An id Leaf can't ask
-    again leaves the ask a thread of its own."""
+    back in Questions under its own id, standing on the new message. An id Leaf can't
+    ask again leaves the ask a thread of its own."""
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
     first = take_answer("s1", reply(page, "Reloading the plugin"), asked()["basis"])[
@@ -224,19 +224,19 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
     ]
     state = cmd_page_state(claimed)
     assert {t["id"]: t["resolved"] for t in state["threads"]}[first["id"]] is None
-    assert [(row["id"], row["also"]) for row in state["on_lists"]["on_user"]] == [
+    assert [(row["id"], row["also"]) for row in state["work_lists"]["questions"]] == [
         (question, [])
     ]
     [record] = [o for o in state["questions"] if o["id"] == question]
     assert (record["message"], record["next_actor"]) == (again[0]["id"], "user")
-    # The next fork reads it On Me in the words it is asked in now.
+    # The next fork reads it in Questions in the words it is asked in now.
     assert (
         '- a reply to the agent\'s message in "Reloading the plugin": Reloading the '
         "plugin in the other session: which would you like?" in asked()["prompt"]
     )
     context = hook(capsys, "PostToolBatch")
     assert (
-        f"On Me again, as {question}, with your message {again[0]['id']} in its "
+        f"Questions again, as {question}, with your message {again[0]['id']} in its "
         f"thread on {page}," in context
     )
     assert f"leaf thread resolve {page} {again[0]['id']}" in context
@@ -312,9 +312,9 @@ def test_an_ask_with_listable_answers_is_a_choice_the_user_presses(claimed, caps
     """Where the fork's message holds a choice of the answers the agent's reply
     offered, as `threads.md` has the agent ask ("Ask for a pick"), Leaf posts it as
     the agent's command would, so the choice draws and asks in place of a
-    question: it waits on the user On Me until they pick, and a reply in words
+    question: it waits on the user in Questions until they pick, and a reply in words
     doesn't answer it. The agent hears the choice it now owns, and the next fork sees
-    it On Me."""
+    it in Questions."""
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
     basis = asked()["basis"]
@@ -337,13 +337,13 @@ def test_an_ask_with_listable_answers_is_a_choice_the_user_presses(claimed, caps
         {"kind": "widget", "id": "cache", "tag": "lf-options"},
         "user",
     )
-    assert [row["id"] for row in cmd_page_state(claimed)["on_lists"]["on_user"]] == [
-        asking["id"]
-    ]
+    assert [
+        row["id"] for row in cmd_page_state(claimed)["work_lists"]["questions"]
+    ] == [asking["id"]]
 
     context = hook(capsys, "PostToolBatch")
     assert (
-        f'Leaf\'s turn-end check asked the user "LRU or TTL" On Me, in a new thread '
+        f'Leaf\'s turn-end check asked the user "LRU or TTL" in Questions, in a new thread '
         f"on {page} as a whole, opened by your message {record['id']}:\n> LRU or TTL: "
         'which would you like?\n> \n> <lf-options id="cache">\n'
     ) in context
@@ -437,14 +437,14 @@ def test_a_question_asked_again_with_listable_answers_is_a_choice_in_its_thread(
         "waiting",
     )
     assert (
-        f"On Me again, with your message {again['id']} in the thread of {question} "
+        f"Questions again, with your message {again['id']} in the thread of {question} "
         f"on {page}, which reopens the thread if it was closed:"
     ) in hook(capsys, "PostToolBatch")
 
 
 def test_a_choice_the_user_answered_with_a_question_stays_asked(claimed, capsys):
     """The user answers a choice with a question of their own, which hands the
-    choice to the agent until it answers them, so On Me lists nothing. The next fork
+    choice to the agent until it answers them, so Questions lists nothing. The next fork
     sees the choice as still open, which keeps it from asking the choice again when
     the agent restates it in chat. An ask that names the choice anyway posts nothing:
     the agent hears that the thread waits on its reply. The user's question is
@@ -466,7 +466,7 @@ def test_a_choice_the_user_answered_with_a_question_stays_asked(claimed, capsys)
     )
     hook(capsys, "PostToolBatch")
     prompt = asked()["prompt"]
-    assert "On Me, what the page lists as waiting on the user:\n(none)" in prompt
+    assert "Questions, what the page lists as waiting on the user:\n(none)" in prompt
     assert (
         "ask none of these again:\n- decision in the agent's message in \"LRU or "
         'TTL": LRU or TTL: which would you like?' in prompt
@@ -496,7 +496,7 @@ def test_a_choice_the_user_answered_with_a_question_stays_asked(claimed, capsys)
     )
     prompt = asked()["prompt"]
     assert (
-        "On Me, what the page lists as waiting on the user:\n- decision in the "
+        "Questions, what the page lists as waiting on the user:\n- decision in the "
         'agent\'s message in "LRU or TTL"' in prompt
     )
     assert "ask none of these again" not in prompt
@@ -540,9 +540,9 @@ def test_a_choice_the_user_closed_is_asked_again_in_its_thread(claimed, capsys, 
     # The agent hears the id the question now stands under: the reply's own where it
     # asks the choice's question anew in words.
     assert (
-        f"On Me again, as {record['id']}, with your message {again['id']} in its "
+        f"Questions again, as {record['id']}, with your message {again['id']} in its "
         if words
-        else f"On Me again, with your message {again['id']} in the thread of {question} "
+        else f"Questions again, with your message {again['id']} in the thread of {question} "
     ) in hook(capsys, "PostToolBatch")
     assert not words or record["id"] == f"message:{again['id']}"
 
@@ -635,15 +635,25 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
     """The fork reads the check as the skill ships it, the agent's guidance for
     asking as the agent reads it, then each page's facts, among
     them each item the agent has started with its line, which tells the fork what the
-    page shows under way."""
+    page shows under way, and its other open tasks with what each waits on, such as a
+    file the user said they'd bring on Monday."""
     hook(capsys, "UserPromptSubmit")
     own_task = tasks_model.cmd_create(claimed, "page", "Revise the plan")
     tasks_model.cmd_status(claimed, own_task["id"], "running", "revising the plan")
+    held = tasks_model.cmd_create(
+        claimed,
+        "page",
+        "Move the seating chart",
+        status="on_hold",
+        text="the plan file, on Monday",
+    )
     prompt = asked()["prompt"]
     assert turn_end_check_model.REFERENCE.read_text().strip() in prompt
     # What it asks follows the guidance the agent reads, each paragraph sent whole.
     rule, *rest = instructions_model.guidance(turn_end_check_model.GUIDANCE)
-    assert rule.startswith("The user's **On Me** list holds everything waiting on them")
+    assert rule.startswith(
+        "The user's **Questions** list holds everything waiting on them"
+    )
     assert rule.endswith("doesn't belong there.")
     assert f"## Leaf's guidance for asking\n\n{rule}\n\n" in prompt
     assert all(paragraph in prompt for paragraph in rest)
@@ -655,7 +665,9 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
     )
     assert (
         "Started items, which the page shows as under way, each with its line:\n"
-        f'- {own_task["id"]}, the agent\'s task "Revise the plan": "revising the plan"'
+        f'- {own_task["id"]}, the agent\'s task "Revise the plan": "revising the plan"\n'
+        "The agent's other open tasks, which the page lists in Tasks:\n"
+        f'- {held["id"]}, "Move the seating chart", on hold for: the plan file, on Monday\n'
     ) in prompt
     assert "each title short plain text" in prompt
 
@@ -774,8 +786,8 @@ def test_a_checks_lines_wait_for_its_asks_threads(claimed, capsys):
         "s1", {"basis": step["basis"], "text": in_writers_form(threads)}
     )
     [record] = done["wrote"]
-    [on_me] = cmd_page_state(claimed)["on_lists"]["on_user"]
-    assert on_me["id"] == f"message:{record['id']}"
+    [questions] = cmd_page_state(claimed)["work_lists"]["questions"]
+    assert questions["id"] == f"message:{record['id']}"
     asked_line, found_line = done["told"]
     assert "Leaf's turn-end check asked the user" in asked_line
     assert agent_queue_model.queued("s1") == [asked_line, found_line]
@@ -823,13 +835,13 @@ def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
         assert done["wrote"] == []
         unasked, found = done["told"]
         assert (
-            'Leaf\'s turn-end check would have asked the user "LRU or TTL" On Me in'
+            'Leaf\'s turn-end check would have asked the user "LRU or TTL" in Questions on'
             in unasked
         )
         assert "from these notes" in unasked and why in unasked
         assert "> LRU or TTL: which would you like?" in unasked
         assert "The benchmark job runs, and no page shows it." in found
-        assert cmd_page_state(claimed)["on_lists"]["on_user"] == []
+        assert cmd_page_state(claimed)["work_lists"]["questions"] == []
         assert agent_queue_model.queued("s1")[-2:] == [unasked, found]
 
 

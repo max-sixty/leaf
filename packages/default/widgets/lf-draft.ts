@@ -16,10 +16,12 @@
  * on the bottom border under a finger (draft.css): Edit (a pencil, whose tooltip names the ⌘-click
  * route) and Copy at rest, Save, Discard and Copy while editing. Copy copies
  * the Markdown source the box shows. Escape saves changed words, as a press away does,
- * so a stray back swipe sends a turn as a stray tap does (Max's decision). Both save only
+ * so a stray back swipe sends a turn as a stray tap does (Max's decision). The tick over
+ * an iPhone's keyboard is a press away too. All save only
  * words the user typed on this visit (`wrote`). Words kept from an earlier one, over
- * which the agent may have written since, stay in the open editor at a press away, and
- * words an undo gave back close with it; Save sends either. Saving changed
+ * which the agent may have written since, stay in the open editor at a press away, for
+ * Save to send. Words an undo took back wait for Resume writing, and Edit opens on what
+ * the draft shows. Saving changed
  * words shows a brief green Save icon (`SAVED_MS`) in the corner — alone when the toolbar
  * is hidden, and inside `.lf-draft-tools` beside Edit and Copy while the toolbar shows
  * (Max's decision). Discard has no key, and ⌘Z takes a discard back (records/undo.js). An
@@ -76,6 +78,7 @@ import {
   draft,
   focusDestination,
   scrollIntoView,
+  onPress,
   onPressAway,
   pageLinks,
   sourceById,
@@ -342,7 +345,10 @@ const drawBody = (h: Html.H<DraftMsg>, { saved, nodes }: typeof DrawnWords.Type)
 //   hovering prose with the modifier arms Edit; links, controls and selections keep
 //   their own gestures (`aimedAt`).
 // - While editing, a press on the frame keeps focus in the editor, and the editor's
-//   `input` events save its words to the draft store and report them.
+//   `input` events save its words to the draft store and report them. The tick over an
+//   iPhone's keyboard sends no press, only the editor's focus going nowhere, which a
+//   press on the draft's own marks also does. Where focus went is read a task later, as
+//   Firefox names a frame that took it only then.
 // - One `draft(id, "edit").watch` switches between `{ resume }` at rest (reopening when
 //   a save in flight returns words, or via Resume writing) and `{ input: editor }` while
 //   editing (reporting `ClearedEdit` / `ChangedElsewhere`).
@@ -481,13 +487,37 @@ const HostDraft = Mount.makeStream(
             arming.reset();
             if (!editor || event.target !== editor) return;
             const text = editor.value;
-            const kept = edit.read();
+            const kept = unsentEdit(args.id);
             if (kept?.text !== text)
-              edit.save(text, { over: besideEdit(args.id)?.over ?? over, typed: true });
+              edit.save(text, { over: kept?.over ?? over, typed: true });
             send(DraftMessage.TypedInEditor({ text }));
           },
           { signal },
         );
+        let pressed = false;
+        const stopPresses = onPress(() => {
+          pressed = true;
+          return () => () => {
+            pressed = false;
+          };
+        });
+        host.addEventListener(
+          "focusout",
+          (event) => {
+            if (pressed || event.relatedTarget || event.target !== editor) return;
+            setTimeout(() => {
+              if (
+                host.isConnected &&
+                document.hasFocus() &&
+                document.activeElement === document.body
+              )
+                send(DraftMessage.PressedAway());
+            });
+          },
+          { signal },
+        );
+        const withdrawn = (text: string | null) =>
+          text !== null && !unsentEdit(args.id);
         const watch = (input: Editor | null) => {
           standing?.();
           standing = input
@@ -495,7 +525,7 @@ const HostDraft = Mount.makeStream(
                 (text) => {
                   // The editor's own words, as its saves above give back, are no news;
                   // another tab's go into the editor, which the Model then follows.
-                  if (text === input.value) return;
+                  if (text === input.value || withdrawn(text)) return;
                   if (text === null) {
                     send(
                       DraftMessage.ClearedEdit({
@@ -511,7 +541,8 @@ const HostDraft = Mount.makeStream(
               )
             : edit.watch(
                 (text) => {
-                  if (text === null || args.submitted === null) return;
+                  if (text === null || args.submitted === null || withdrawn(text))
+                    return;
                   const here = document.activeElement;
                   send(
                     DraftMessage.ReturnedEdit({
@@ -527,6 +558,7 @@ const HostDraft = Mount.makeStream(
                           where: host,
                           input: () => null,
                           open: () => {
+                            takeUpEdit(args.id);
                             send(
                               DraftMessage.AskedToOpen({
                                 at: null,
@@ -594,6 +626,7 @@ const HostDraft = Mount.makeStream(
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             controller.abort();
+            stopPresses();
             arming.reset();
             standing?.();
             folding?.cancel();
@@ -615,21 +648,31 @@ export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, ()
   Effect.sleep(SAVED_MS).pipe(Effect.as(DraftMessage.ClearedSaved())),
 );
 
-// What the draft store keeps beside the unsent edit: the words it began from (`over`),
-// which an undo that gives an edit back names too, and `typed` once the user has typed in
-// the editor.
-const besideEdit = (id: string) =>
-  draft(id, "edit").read()?.payload as { over?: string; typed?: true } | undefined;
-
-// The unsent edit the draft store holds, which the editor opens on. An edit whose words
-// are the saved ones holds nothing unsent, so it goes, as a save of unchanged words
-// clears it. Such an edit stands here after another tab saves it, until this tab's
-// drafts read settles it, and an editor opened on it would close as that read arrives.
-const keptEdit = (id: string, saved: string) => {
+// The unsent edit the draft store holds, with the words it began from (`over`), which an
+// undo names too. Words an undo took back aren't one until the user asks for them by
+// Resume writing (`takeUpEdit`): only then, or once typed, are they `typed`.
+const unsentEdit = (id: string) => {
+  const kept = draft(id, "edit").read();
+  const beside = kept?.payload as { over?: string; typed?: true } | undefined;
+  return kept && beside?.typed ? { text: kept.text, over: beside.over } : null;
+};
+const takeUpEdit = (id: string) => {
   const edit = draft(id, "edit");
-  const kept = edit.read()?.text ?? null;
+  const kept = edit.read();
+  if (kept && !unsentEdit(id)) edit.save(kept.text, { ...kept.payload, typed: true });
+};
+const clearEdit = (id: string) => {
+  if (unsentEdit(id)) draft(id, "edit").clear();
+};
+
+// The unsent words the editor opens on. An edit whose words are the saved ones holds
+// nothing unsent, so it goes, as a save of unchanged words clears it. Such an edit stands
+// here after another tab saves it, until this tab's drafts read settles it, and an editor
+// opened on it would close as that read arrives.
+const keptEdit = (id: string, saved: string) => {
+  const kept = unsentEdit(id)?.text ?? null;
   if (kept !== saved) return kept;
-  edit.clear();
+  clearEdit(id);
   return null;
 };
 
@@ -679,9 +722,8 @@ export function mergeParagraphs(was: string, own: string, now: string) {
 // The words the open editor saves: those the user typed, with what changed in the saved
 // words since the ones the edit began from (`over`, kept beside it in the draft store).
 const wordsToSave = (id: string, saved: string) => {
-  const kept = draft(id, "edit").read();
-  if (!kept) return saved;
-  return mergeParagraphs(besideEdit(id)?.over ?? saved, kept.text, saved);
+  const kept = unsentEdit(id);
+  return kept ? mergeParagraphs(kept.over ?? saved, kept.text, saved) : saved;
 };
 
 // Saves the open editor's words: words left as they were close it, keeping nothing.
@@ -694,12 +736,11 @@ const SaveEdit = Command.make(
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
       const focused = Boolean(host?.contains(document.activeElement));
-      const edit = draft(id, "edit");
       if (text === saved) {
-        edit.clear();
+        clearEdit(id);
         return DraftMessage.ClosedEditor({ focused, fold: null });
       }
-      const attempt = edit.read()?.attempt;
+      const attempt = draft(id, "edit").read()?.attempt;
       return DraftMessage.StartedSave({
         text,
         focused,
@@ -709,14 +750,14 @@ const SaveEdit = Command.make(
 );
 
 // Closes the editor the user typed nothing in, keeping any unsent words it opened on for
-// Edit. A press away (`away`) leaves it open on words they typed on an earlier visit.
+// Edit. A press away (`away`) leaves it open on such words.
 const LeaveEdit = Command.make(
   "LeaveDraftEdit",
   { args: { id: Schema.String, saved: Schema.String, away: Schema.Boolean } },
   ({ id, saved, away }) =>
     Effect.gen(function* () {
       const kept = keptEdit(id, saved);
-      if (away && kept !== null && besideEdit(id)?.typed) return Component.noop;
+      if (away && kept !== null) return Component.noop;
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
       const focused = Boolean(host?.contains(document.activeElement));
@@ -741,9 +782,8 @@ const DiscardEdit = Command.make(
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
       const focused = Boolean(host?.contains(document.activeElement));
-      const edit = draft(id, "edit");
-      if (wordsToSave(id, saved) === saved) edit.clear();
-      else edit.discard();
+      if (wordsToSave(id, saved) === saved) clearEdit(id);
+      else draft(id, "edit").discard();
       const fold = pointer && host ? host.getBoundingClientRect().height : null;
       return DraftMessage.ClosedEditor({ focused, fold });
     }),
@@ -1026,13 +1066,9 @@ export const Draft = Html.component({
   // An unsent edit the draft store holds opens the editor on it as the draft first
   // draws, so the first `text` the draft holds is already its words: the user typed
   // them and never got them sent, so they survive as the anchored comment box's drafts do.
-  // One an undo gave back, not `typed` in since, waits for Edit.
   init: ($) => {
     const id = $.props.id ?? "";
-    const pending =
-      !$.props.exhibit && besideEdit(id)?.typed
-        ? (draft(id, "edit").read()?.text ?? null)
-        : null;
+    const pending = $.props.exhibit ? null : (unsentEdit(id)?.text ?? null);
     return {
       drawn: drawnWords(readingOf($.props.state).saved, `md:${id}`),
       editing: pending !== null,

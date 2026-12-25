@@ -35,7 +35,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from browser.controls.test_press_away import swipe
 from browser.threads import append_agent_reply, seated_reply
 from click.testing import CliRunner
 from in_page import diff_holds, page_holds_still
@@ -54,12 +53,14 @@ from render_harness import (
     wait_for_revision,
 )
 
+from journeys.controls import swipe
 from leaf.commands import cli as cli_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import (
     devtools,
     go_to_threads,
+    open_questions,
     settle,
     text_field,
 )
@@ -330,8 +331,9 @@ DECISIONS_PAGE = leaf_page(
 
 
 def decisions_page(serve):
-    """Fourteen decisions the page itself asks, one on each part but the first, so On
-    Me's cards hold widgets' questions and no message for Leaf's reader to draw."""
+    """Fourteen decisions the page itself asks, one on each part but the first, so
+    Questions' cards hold widgets' questions and no message for Leaf's reader to
+    draw."""
     return Built(live_url(serve(DECISIONS_PAGE)), serve.page_dir, DECISIONS_PAGE)
 
 
@@ -342,21 +344,21 @@ FLOATING_PAGE = leaf_page(
 
 def floating_page(serve):
     """Ninety paragraphs, with two threads on words of the page, which the margin shows
-    as rows and opens as cards: `told`, where the agent spoke last, so its next message
-    is news, and `asked`, where the user did, so its next message is the answer they
-    wait for."""
+    as rows and opens as cards: `told`, where the agent has answered the user, so its
+    next message is news, and `asked`, where it hasn't, so its next message is the answer
+    they wait for."""
     url = serve(FLOATING_PAGE)
     d = serve.page_dir
 
-    def turn(thread, author, text):
+    def turn(thread, author, text, responds=None):
         event = {"kind": "reply", "author": author, "parent": thread, "text": text}
         if author == "agent":
-            return append_agent_reply(d, thread, text)["id"]
+            return append_agent_reply(d, thread, text, responds=responds)["id"]
         return append_carried_log_record(d, event)["id"]
 
     told = panel_comment(d, "Does paragraph 20 hold?", {"element": "p-20"}, "agent")
-    turn(told, "user", "It does, I think.")
-    turn(told, "agent", "Good. " + WORDS)
+    said = turn(told, "user", "It does, I think.")
+    turn(told, "agent", "Good. " + WORDS, said)
     asked = panel_comment(d, "Does paragraph 22 hold?", {"element": "p-22"}, "agent")
     turn(asked, "agent", "It may. " + WORDS)
     turn(asked, "user", "Which part of it?")
@@ -977,11 +979,11 @@ def put_field(page, built):
     page.keyboard.type("Half a thought")
 
 
-def put_on_me_row(page, built):
-    """On Me open in the panel, its list scrolled past its first rows, the user on a
+def put_questions_row(page, built):
+    """Questions open in the panel, its list scrolled past its first rows, the user on a
     row in sight."""
-    page.locator(".lf-fp-leaf").click()
-    rows = page.locator(".lf-fp-on-item")
+    open_questions(page)
+    rows = page.locator(".lf-fp-work-item")
     expect(rows).to_have_count(ASKS)
     rows.first.evaluate(
         """row => {
@@ -991,7 +993,7 @@ def put_on_me_row(page, built):
               n.scrollTop = 3 * row.getBoundingClientRect().height;
               return;
             }
-          throw new Error('On Me does not scroll');
+          throw new Error('Questions does not scroll');
         }"""
     )
     row = rows.filter(has_text="Ask 6:")
@@ -1000,8 +1002,8 @@ def put_on_me_row(page, built):
     page.mouse.move(*ASIDE)
 
 
-def put_on_me(back_from=None, answer=None, finger=False, words=False):
-    """On Me open in the panel and scrolled with the wheel past its first cards, the
+def put_questions(back_from=None, answer=None, finger=False, words=False):
+    """Questions open in the panel and scrolled with the wheel past its first cards, the
     pointer resting on Ask 6's card, on its `answer` where one is named, or on its
     question's words with `words`, which a press there wouldn't act on. No card
     holds a message for Leaf's reader to draw, and nothing the user does after the
@@ -1010,24 +1012,24 @@ def put_on_me(back_from=None, answer=None, finger=False, words=False):
     the mouse is there, as on a device with both: the mouse's point is still where the
     user stands.
 
-    With `back_from`, On Me was first turned to that tab and back, which draws its list
-    afresh by one of two paths: back from On <agent>, the same view draws On Me's cards
-    again, and back from Threads, On Me opens in a new view. A card joining between
-    cards in sight moves those below it, which anchoring on the first card in view
-    leaves, so the answer under the pointer is the control the hold keeps."""
+    With `back_from`, Questions was first turned to that tab and back, which draws its
+    list afresh by one of two paths: back from Tasks, the same view draws Questions'
+    cards again, and back from Threads, Questions opens in a new view. A card joining
+    between cards in sight moves those below it, which anchoring on the first card in
+    view leaves, so the answer under the pointer is the control the hold keeps."""
 
     def put(page, built):
-        page.locator(".lf-fp-leaf").click()
-        cards = page.locator(".lf-fp-on-item")
+        open_questions(page)
+        cards = page.locator(".lf-fp-work-item")
         expect(cards).to_have_count(ASKS)
         if back_from:
             tabs = page.locator(".lf-fp-controls .lf-fp-filters button")
             tabs.filter(has_text=back_from).click()
             expect(cards).to_have_count(0)
-            tabs.filter(has_text="On Me").click()
+            tabs.filter(has_text="Questions").click()
             expect(cards).to_have_count(ASKS)
         # The wheel goes where the view stands once its opening clip has finished.
-        panel_settled(page, view="on-list")
+        panel_settled(page, view="work-list")
         view = page.locator(".lf-floating-panel .lf-fp-view")
         box = view.bounding_box()
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
@@ -1060,10 +1062,10 @@ def put_on_me(back_from=None, answer=None, finger=False, words=False):
     return put
 
 
-def on_me_north(ask):
+def questions_north(ask):
     """The answer North on the card of Ask `ask`: the control itself, so an answer
     moving inside a card that stands still moves the place too."""
-    return Found(f'.lf-fp-on-item[data-lf-key="widget:ways-{ask}"] button', "North")
+    return Found(f'.lf-fp-work-item[data-lf-key="widget:ways-{ask}"] button', "North")
 
 
 def lift_finger_over(page, control, scroller=None):
@@ -1110,12 +1112,12 @@ def lift_finger_over(page, control, scroller=None):
     scroll_settled(page, scroller)
 
 
-def put_on_me_swiped(page, built):
-    """On Me swiped by a finger and lifted, with Ask 6's North where the finger set
+def put_questions_swiped(page, built):
+    """Questions swiped by a finger and lifted, with Ask 6's North where the finger set
     off from and the cards from Ask 4 up in view, so a card joining between Ask 4 and
     Ask 5 stands below the card anchoring keeps."""
-    page.locator(".lf-fp-leaf").click()
-    cards = page.locator(".lf-fp-on-item")
+    open_questions(page)
+    cards = page.locator(".lf-fp-work-item")
     expect(cards).to_have_count(ASKS)
     north = cards.filter(has_text="Ask 6:").get_by_role("button", name="North")
     lift_finger_over(page, north, ".lf-floating-panel .lf-fp-view")
@@ -1206,8 +1208,7 @@ def floating_places():
     """The places in a thread's two floating boxes, the margin card and the floating
     panel's view: writing a reply, on Send with the reply written, the caret in the
     empty reply box, on the thread itself, where a send and Escape from the box leave
-    the user, which waits at its reply box (records/thread/reply-landing.js, `standsAt`), and
-    the pointer resting on Resolve at the box's head, with and without words in the
+    the user, and the pointer resting on Resolve at the box's head, with and without words in the
     reply box, in a thread whose next message answers the user (`asked`) and, in the
     panel, in one whose next message is news (`told`). The panel's view makes room
     for an answer at once (records/thread/answers.js), so it reads both threads; in the
@@ -1511,56 +1512,56 @@ PLACES = [
         {"page above": None, "on screen above": None, "removal above": None},
     ),
     Place(
-        "on-me-row",
+        "question-row",
         "queue",
-        put_on_me_row,
-        Found(".lf-fp-on-item", "Ask 6:"),
+        put_questions_row,
+        Found(".lf-fp-work-item", "Ask 6:"),
         {"ask above": "ask-0"},
     ),
     Place(
-        "on-me-turned-back",
+        "question-turned-back",
         "decisions",
-        put_on_me(back_from=re.compile(r"^\s*On (?!Me)")),
-        Found(".lf-fp-on-item", "Ask 6:"),
-        {"ask above": "ask-0"},
-        engines=BOTH_ENGINES,
-    ),
-    Place(
-        "on-me-back-from-threads",
-        "decisions",
-        put_on_me(back_from="Threads"),
-        Found(".lf-fp-on-item", "Ask 6:"),
+        put_questions(back_from="Tasks"),
+        Found(".lf-fp-work-item", "Ask 6:"),
         {"ask above": "ask-0"},
         engines=BOTH_ENGINES,
     ),
     Place(
-        "on-me-answer",
+        "question-back-from-threads",
         "decisions",
-        put_on_me(answer="North"),
-        on_me_north(6),
+        put_questions(back_from="Threads"),
+        Found(".lf-fp-work-item", "Ask 6:"),
+        {"ask above": "ask-0"},
+        engines=BOTH_ENGINES,
+    ),
+    Place(
+        "question-answer",
+        "decisions",
+        put_questions(answer="North"),
+        questions_north(6),
         {"ask above": "p-16"},
         engines=BOTH_ENGINES,
     ),
     Place(
-        "on-me-words",
+        "question-words",
         "decisions",
-        put_on_me(words=True),
-        Found(".lf-fp-on-item", "Ask 6:"),
+        put_questions(words=True),
+        Found(".lf-fp-work-item", "Ask 6:"),
         {"ask above": "p-16"},
         engines=BOTH_ENGINES,
     ),
     Place(
-        "on-me-answer-finger-cancelled",
+        "question-answer-finger-cancelled",
         "decisions",
-        put_on_me(answer="North", finger=True),
-        on_me_north(6),
+        put_questions(answer="North", finger=True),
+        questions_north(6),
         {"ask above": "p-16"},
     ),
     Place(
-        "on-me-swiped",
+        "question-swiped",
         "decisions",
-        put_on_me_swiped,
-        on_me_north(4),
+        put_questions_swiped,
+        questions_north(4),
         {"ask above": "p-16"},
     ),
     Place(
@@ -1818,14 +1819,14 @@ def new_thread(page, built, target, place):
 
 def ask(page, built, target, place):
     """The agent asks on `target`, a part of the page above the card the user is on,
-    whose card joins On Me above that card: the page's opening part, at On Me's head,
-    or a paragraph between two cards in sight."""
+    whose card joins Questions above that card: the page's opening part, at Questions'
+    head, or a paragraph between two cards in sight."""
     asked = ["--element", target, "--question", "--text", "One more ask?"]
     arriving(
         page,
         place,
         lambda: leaf("thread", "create", built.page_dir, "--title", "An ask", *asked),
-        lambda: expect(page.locator(".lf-fp-on-item")).to_have_count(ASKS + 1),
+        lambda: expect(page.locator(".lf-fp-work-item")).to_have_count(ASKS + 1),
     )
 
 

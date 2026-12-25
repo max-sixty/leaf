@@ -4,7 +4,7 @@
    platform draws, a code block's lines as its whitespace draws them, the state a
    question and the conversations about a place add are the browser's to
    show, and the browser test that hovers a link holds them
-   (`tests/browser/controls/test_previews.py`); which heading's part a conversation
+   (`tests/e2e/browser/controls/previews.spec.ts`); which heading's part a conversation
    counts in is the outline's, held here. */
 
 import assert from "node:assert/strict";
@@ -423,9 +423,9 @@ test("a node's trail names every part over it, outermost first", () => {
   );
 });
 
-test("a place with no name of its own is named by the part it stands in, as On Me groups it", () => {
-  // The name of each place below is the card's, and the part `partOver` gives, which On
-  // Me's "By place" bands are titled by, is the element that name comes from.
+test("a place with no name of its own is named by the part it stands in, as Questions groups it", () => {
+  // The name of each place below is the card's, and the part `partOver` gives, which
+  // Questions' "By place" bands are titled by, is the element that name comes from.
   /** @param {string} markup @param {string} name @param {string} part */
   const named = (markup, name, part) => {
     assert.equal(previewed(markup).parts[0]?.join(":"), `name:${name}`);

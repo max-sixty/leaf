@@ -49,12 +49,14 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { darkPreference, otherGround } from "../base/color-scheme.js";
 import { ringBox } from "../dom/focus-box.js";
 import { focused, onCurrentLocation, onPressTurn, visibleFocus } from "../dom/focus.js";
 import { onDocumentKeyboardFocus } from "../dom/focus-targets.js";
 import { onPress } from "../dom/press.js";
 import { overCharacter } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import { keeps } from "../lib/keeps.js";
 import {
   readingOrder,
   readingPlace,
@@ -82,6 +84,7 @@ import {
 import { pointedWords } from "./previews.js";
 import { closestAcross, holdingElement, shadowHost } from "../lib/shadow-tree.js";
 import { annotationsHiddenAtom } from "./annotation-layer.js";
+import { pageSourceDrawn } from "../state/page-source.js";
 import {                readAtom } from "../base/state-atom.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { eventSource, pointerAt, pressIsKeyboardActivation } from "../base/pointer.js";
@@ -92,7 +95,7 @@ import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
 import { boxDraftAtom } from "./composing/box.js";
 import { standingReactions } from "./margin-reactions.js";
-import { margin } from "./overlay.js";
+import { Margin } from "./overlay.js";
 import { commentOnTarget } from "./composing/box-acts.js";
 import { clicksPage } from "./composing/page-selection.js";
 import { designStands, designTarget } from "./design-mode.js";
@@ -364,15 +367,15 @@ const threadRow = (id        ) => {
     ? document.querySelector(`${THREAD_ROW}[data-lf-key="${CSS.escape(key)}"]`)
     : null;
 };
-// The thread the row or the margin control holding an element opens.
-const handleThread = (under                ) =>
-  rowThread(under) ?? margin.peek()?.marginThread(under) ?? null;
-
 const surfaceLayer = Layer.effect(
   CommentMarkSurface,
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
+    const margin = yield* Margin;
     const reading = () => registry.get(markReadingAtom);
+    // The thread the row or the margin control holding an element opens.
+    const handleThread = (under                ) =>
+      rowThread(under) ?? margin.marginThread(under);
     // The marks' highlights, under the syntax colours a token wears (-1) where a mark
     // only washes, and over them where it inks (lib/syntax-tokens.js).
     const highlights                              = {
@@ -407,12 +410,25 @@ const surfaceLayer = Layer.effect(
     // inheritance (browser/browser-support.md, "Highlight style inheritance"). The
     // element is the words' parent in their own tree, the light parent of slotted
     // words, which is the one element whose rule paints them in Firefox, or the host
-    // of a shadow tree holding them directly (`holdersOf`).
-    const holds                   = (element) =>
-      Effect.acquireRelease(
-        Effect.sync(() => element.toggleAttribute(MARKED_WORDS, true)),
-        () => Effect.sync(() => element.removeAttribute(MARKED_WORDS)),
+    // of a shadow tree holding them directly (`holdersOf`). Its ground is read again as
+    // each revision is drawn, since one that keeps the element may recolour what it
+    // stands on.
+    const holds                   = (element) => {
+      const name = () => keeps(element, MARKED_WORDS, otherGround(element) ?? "");
+      return Effect.acquireRelease(
+        Effect.sync(() => {
+          name();
+          darkPreference.addEventListener("change", name);
+          return registry.subscribe(pageSourceDrawn.atom, name);
+        }),
+        (unfollow) =>
+          Effect.sync(() => {
+            unfollow();
+            darkPreference.removeEventListener("change", name);
+            element.removeAttribute(MARKED_WORDS);
+          }),
       );
+    };
 
     // An element's moments draw its contour: a draft, an action, the pointer on the
     // thread's row in Threads, the thread the user is in, and the focus the page shows
@@ -637,7 +653,7 @@ const surfaceLayer = Layer.effect(
     const click = (event            ) => {
       if (!clicksPage(event)) return;
       if (designStands()) {
-        const target = designTarget(eventSource(event));
+        const target = designTarget(eventSource(event), margin);
         if (target) commentOnTarget(target);
         return;
       }

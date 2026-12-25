@@ -1,6 +1,6 @@
 /* Which headings the contents list, which row each part of the page belongs to, and how
    a row draws what it counts. The page's drawing of them is the browser suite's
-   (`tests/browser/widgets/test_contents.py`). */
+   (`tests/e2e/browser/widgets/contents.spec.ts`). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect } from "effect";
@@ -209,9 +209,9 @@ test("a version's marks stay beside their sections before the page says it is dr
   assert.deepEqual(rows(), [1, 2]);
 });
 
-test("a row counts what the rows under it off the map hold, On Me first", () =>
+test("a row counts what the rows under it off the map hold, Questions first", () =>
   Effect.gen(function* () {
-    const marks = { matches: 0, onMe: 0, threads: 0, changes: 0, active: 0 };
+    const marks = { matches: 0, questions: 0, threads: 0, changes: 0, active: 0 };
     const row = (/** @type {string} */ key, depth = 0, held = {}) => ({
       key,
       label: key,
@@ -222,7 +222,7 @@ test("a row counts what the rows under it off the map hold, On Me first", () =>
     const rows = [
       row("start"),
       row("a", 0, { threads: 2 }),
-      row("b", 1, { onMe: 1, changes: 1, matches: 3, active: 1 }),
+      row("b", 1, { questions: 1, changes: 1, matches: 3, active: 1 }),
       row("c"),
     ];
     const scene = yield* HtmlScene.make(Toc, { id: "toc", attrs: { open: "" } });
@@ -240,12 +240,12 @@ test("a row counts what the rows under it off the map hold, On Me first", () =>
     assert.deepEqual(drawn(), [
       none,
       ["thread", undefined, undefined],
-      ["on-me", "", "active"],
+      ["question", "", "active"],
       none,
     ]);
     scene.mounted(FollowPage, TocMessage.Fitted({ off: [2] }));
     scene.mounted(FollowPage, TocMessage.Read({ current: 2 }));
-    assert.deepEqual(drawn(), [none, ["on-me", "", "active"], none, none]);
+    assert.deepEqual(drawn(), [none, ["question", "", "active"], none, none]);
     assert.deepEqual(
       scene.all(Locator.tag("a")).map(({ attrs }) => attrs["aria-current"]),
       [undefined, "location", undefined, undefined],

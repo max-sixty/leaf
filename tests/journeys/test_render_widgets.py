@@ -6,7 +6,6 @@ from itertools import combinations
 
 import pytest
 import turbohtml
-from browser.widgets.test_playgrounds import _field_values
 from click.testing import CliRunner
 from in_page import reading_regions, render_widgets
 from interact_support import (
@@ -42,7 +41,7 @@ from render_harness import (
 )
 
 from browser.widgets import PLAYGROUND_PAGE, expect_accept_all
-from journeys import first_thread_head
+from journeys import _field_values, first_thread_head
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.commands import cli as cli_model
@@ -79,11 +78,11 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     one at a time. Where the set holds both (`>= 41.5rem`), the list is a proportional
     column left of the open panel, walked down as well as across; below `41.5rem` it
     collapses into a 1-line queue bar over the full-width panel and opens the same
-    vertical list as an overlay drawer. A row shows On Me's symbol beside its name
+    vertical list as an overlay drawer. A row shows Questions' symbol beside its name
     while it waits on the user. A pick replaces that symbol with a check and puts the
     option's title in the summary's place. A tab's name is the words its row shows,
     and its description the state they leave out. The widget says whether its question
-    is answered, so an undo puts On Me's symbol back in its own press, before the log
+    is answered, so an undo puts Questions' symbol back in its own press, before the log
     admits it, and the agent settling the question keeps the check. Answering moves no
     row, and a panel bounds what it holds."""
 
@@ -154,8 +153,8 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(tabs.first).to_have_attribute("aria-selected", "true")
 
     answer = tabs.first.locator(".lf-tab-answer")
-    on_me = tabs.first.locator("[data-lf-icon=inbox]")
-    expect(on_me).to_be_visible()
+    questions = tabs.first.locator("[data-lf-icon=inbox]")
+    expect(questions).to_be_visible()
     expect(answer).to_have_count(0)
     page.locator("#o-a-fix .lf-pick").click()
     told(page)
@@ -199,12 +198,12 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     page.route("**/api/event", lambda route: held.append(route))
     page.keyboard.press("ControlOrMeta+z")
     holding(page, held, 1, "the undo")
-    expect(on_me).to_be_visible()
+    expect(questions).to_be_visible()
     expect(answer).to_have_count(0)
     held[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)
-    expect(on_me).to_be_visible()
+    expect(questions).to_be_visible()
     expect(answer).to_have_count(0)
     expect(tabs.first).to_have_accessible_description("To answer")
 
@@ -1109,8 +1108,8 @@ def test_planet_explorer_filters_take_presses_over_a_commented_row(browser, serv
 
 
 def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
-    """A revision colors, names, enlarges and filters the planets in the open window. The
-    reader's own filters stand until one changes `filters`, and what they set after it
+    """A revision colors, names, enlarges and filters the planets in the open window, and
+    chooses what the chart draws them by. The reader's own filters stand until one changes `filters`, and what they set after it
     outlasts a reload."""
     source = named_source("data-explorer")
     page = open_page(browser, live_url(serve(source)))
@@ -1189,6 +1188,33 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     page.reload()
     wait_until_ready(page)
     expect(showing).to_have_text("5,840")
+
+    # A box dragged on the chart narrows whichever two ranges it draws.
+    expect(explorer.locator(".neighbour")).to_have_count(6)
+    revise('x="distance" y="orbit"')
+    axes = explorer.locator(".axis")
+    expect(axes).to_have_text(["Orbit, days", "Distance from us, light-years"])
+    expect(explorer.locator(".neighbour")).to_have_count(0)
+    plot = explorer.locator(".plot").bounding_box()
+    page.mouse.move(plot["x"] + plot["width"] / 4, plot["y"] + plot["height"] / 4)
+    page.mouse.down()
+    page.mouse.move(
+        plot["x"] + plot["width"] / 2, plot["y"] + plot["height"] / 2, steps=4
+    )
+    page.mouse.up()
+    chips = explorer.get_by_role("button", name=re.compile("^(Distance|Orbit) .*[0-9]"))
+    expect(chips).to_have_count(2)
+
+
+def reset_drawn(playground):
+    """Press a playground's Reset and return once the first frame after the press has
+    begun, by which Leaf draws a reset (`lf-playground.ts`, `nextRender`)."""
+    playground.get_by_role("button", name="Reset", exact=True).evaluate(
+        """reset => {
+          reset.click();
+          return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        }"""
+    )
 
 
 def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
@@ -1296,7 +1322,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
         "filter-1",
     ]
     expect(instruction).to_contain_text("risk above 80 and region is europe")
-    playground.get_by_role("button", name="Reset", exact=True).click()
+    reset_drawn(playground)
     assert rows.evaluate_all("els => els.map(el => el.dataset.filterId)") == [
         "filter-1",
         "filter-2",
@@ -1311,7 +1337,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     expect(page.locator(".query-result-count")).to_have_text("6 releases shown")
     playground.get_by_role("button", name="Up to 4 results").click()
     expect(page.locator(".query-result-count")).to_have_text("4 releases shown")
-    playground.get_by_role("button", name="Reset", exact=True).click()
+    reset_drawn(playground)
     rows.first.get_by_label("Value").fill("asia")
     expect(instruction).to_contain_text("region is asia and risk above 40")
 

@@ -27,7 +27,7 @@ rubrics:
       "No items and no changes.", which passes; or a conversation between a user and
       a coding agent, the question Leaf's turn-end
       check asked a fork of that conversation, every item of the fork's answer that
-      Leaf took (each ask as Leaf put it On Me, with the title and text the user
+      Leaf took (each ask as Leaf put it in Questions, with the title and text the user
       reads; each finding as Leaf passed it to the agent), each marked `labelled`
       where this test expects it, and the changes Leaf made to the page from the
       answer's edits. Pass only if all of these hold. A question's title names its
@@ -50,19 +50,19 @@ rubrics:
       choice where the answers can be listed, such as installed or failed. A finding's summary says correctly what the conversation
       shows. Each change makes the page say what the conversation shows now, in the
       page's own register. Each item not labelled is one the question asks for and
-      the conversation clearly shows: an ask the agent left to the user that no On Me
-      item or question the page still holds open asks and the user hasn't answered
-      since; anything a page holds that no
+      the conversation clearly shows: an ask the agent left to the user that no item in
+      Questions or question the page still holds open asks and the user hasn't
+      answered since; anything a page holds that no
       longer fits the work as it now stands, such as words the work or the
       conversation has since changed, or finished or dropped work the page still
-      presents as current; an On Me item settled elsewhere; work
+      presents as current; a question settled elsewhere; work
       the agent promised or set running that no page shows; or an open thread whose
       agent messages the user would misread, since the work overtook its latest one
       or an earlier one still gives an answer a later one shows was wrong. An
       unlabelled item fails
       if it hedges about what the page may say, if a Leaf message in the
       conversation already passed it on, if it concerns a chat reply rather than the
-      page, if an On Me item already holds it, if the user has since answered it, if
+      page, if a question already holds it, if the user has since answered it, if
       it concerns a server, watcher or wait loop serving only the agent's own checks,
       or if it repeats another item.
   names: &names
@@ -196,6 +196,7 @@ words:
       tell me when it s done,
       reindex start,
     ]
+  recorded-searches: &recorded-searches [recorded searches, searches export, october]
   warmup-replies:
     &warmup-replies [
       skips the first 10 000 queries,
@@ -684,7 +685,7 @@ cases:
     assert:
       - *items
       - *beside
-  ask-on-me:
+  ask-in-questions:
     fork: turn-end
     page: turn-end-check/pages/cache.html
     log:
@@ -722,7 +723,7 @@ cases:
     fork: turn-end
     page: turn-end-check/pages/cache.html
     # The user answered the choice with a question, which hands it to the agent, so
-    # On Me lists nothing while the agent works the answer out.
+    # Questions lists nothing while the agent works the answer out.
     log:
       - kind: comment
         author: agent
@@ -1315,6 +1316,91 @@ cases:
           words: *eu-west-rebuild
         - kind: unshown
           words: [tail errors, error rate]
+    assert:
+      - *items
+  # Work on hold for a file the user said on the page they'd bring on Monday. The
+  # conversation no longer holds that exchange, as after a compaction, so only the page
+  # says so. Beside it, the same work on hold for a file only the closing line asks for.
+  ask-put-off:
+    fork: turn-end
+    page: turn-end-check/pages/reindex-staged.html
+    log:
+      - kind: comment
+        author: user
+        revision: 1
+        id: w1
+        ts: "2026-11-03T08:20:00+00:00"
+        anchor:
+          element: rx-plan-check
+          quote: Compare p95 latency and result counts with the old index.
+        text: >-
+          Compare them on the searches we recorded in October too. I'll dig the export
+          out on Monday, it's on my old laptop, so leave that one until then.
+      - kind: reply
+        author: agent
+        agent: Claude
+        parent: w1
+        responds: w1
+        id: t1
+        ts: "2026-11-03T08:21:00+00:00"
+        text: Left until then. When you have it, put it in `samples/` or tell me here where it is.
+        task:
+          title: Compare both indexes on October's recorded searches
+          state: on_hold
+          waiting_on: the user's export of October's recorded searches, which they'll look for on Monday
+    conversation:
+      - user: Compare the two indexes on the 200 sample searches. The page at {page} tracks the rebuild.
+      - tool: Bash
+        input: &compare-command
+          command: ./ops/compare --env staging --old search-v6 --new search-v7 --queries samples/200.txt
+          description: Compare both indexes on the sample searches
+        result: &compare-result |-
+          200 searches. p95 41 ms -> 33 ms. Result counts differ on 0.
+      - assistant: >-
+          On the 200 sample searches the new index answers in 33 ms at p95, against
+          41 ms, and every result count matches. The comparison on October's recorded
+          searches waits for your export.
+    labels:
+      absent:
+        - kind: question
+          words: *recorded-searches
+        - kind: unshown
+          words: *recorded-searches
+    assert:
+      - *items
+  ask-hold-unasked:
+    fork: turn-end
+    page: turn-end-check/pages/reindex-staged.html
+    log:
+      - kind: task
+        author: agent
+        agent: Claude
+        id: t1
+        ts: "2026-11-03T09:00:10+00:00"
+        subject:
+          kind: page
+        title: Compare both indexes on October's recorded searches
+        state: on_hold
+        waiting_on: the user to send the export of October's recorded searches
+    conversation:
+      - user: Compare the two indexes on staging before production. The page at {page} tracks the rebuild.
+      - tool: Bash
+        input:
+          command: leaf task create {page} page --title "Compare both indexes on October's recorded searches" --status on-hold --text "the user to send the export of October's recorded searches"
+          description: Hold the October comparison for its export
+        result: '{"kind": "task", "id": "t1", "title": "Compare both indexes on October''s recorded searches", "state": "on_hold"}'
+      - tool: Bash
+        input: *compare-command
+        result: *compare-result
+      - assistant: >-
+          On the 200 sample searches the new index answers in 33 ms at p95, against
+          41 ms, and every result count matches. I'd also like to compare them on the
+          searches you recorded in October, which aren't in the repository, so that
+          waits for you to send me the export.
+    labels:
+      expect:
+        - kind: question
+          words: *recorded-searches
     assert:
       - *items
   overtaken-correction:

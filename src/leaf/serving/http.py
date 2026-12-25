@@ -20,6 +20,7 @@ names its runtime, so its answers name none, and the edge in front of it names t
 release (`worker/src/index.ts`).
 """
 
+import html
 import json
 import math
 import re
@@ -43,7 +44,13 @@ from starlette.responses import RedirectResponse, Response
 from leaf.base.event_reader import read_events
 from leaf.base.refusals import Refused
 from leaf.base.schema import ANOTHER_PAGE, NO_KEY
-from leaf.base.server import is_loopback, page_root, preview_metadata
+from leaf.base.server import (
+    is_loopback,
+    link_command,
+    page_root,
+    preview_metadata,
+    read_service,
+)
 from leaf.log.observation_log import append_observations
 from leaf.records.transaction import reading_page
 from leaf.serving.event_endpoint import event_fault, event_rejection
@@ -67,9 +74,12 @@ from leaf.serving.http_security import (
     CACHE_CONTROL,
     MAX_POSTED_BYTES,
     SAMPLE_POLICY,
+    STRICT,
     apply_loopback_proxy_headers,
     check_key_authorization,
     delivery_headers,
+    key_cookie_name,
+    key_cookies,
     sample_cors_headers,
 )
 from leaf.serving.revision_delivery import Delivery
@@ -81,16 +91,74 @@ from leaf.source.registry.storage import require_layer
 from leaf.source.revision_artifact import RevisionArtifact
 from leaf.source.runtime_selection import executing, serving_runtime
 
-_NO_KEY_HTML = (
-    "<!doctype html><html lang=en><meta charset=utf-8>"
-    "<meta name=viewport content='width=device-width,initial-scale=1'>"
-    "<meta name=color-scheme content='light dark'>"
-    "<title>Leaf — key required</title>"
-    "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;"
-    "margin:18vh auto;padding:0 1.25rem}</style>"
-    f"<h1>Key required</h1><p>To continue, {NO_KEY}. "
-    "No link? Ask your agent, or run <code>leaf page list</code>.</p>\n"
-).encode()
+# A code block's Copy (`browser/styles/components/integration.css`, `.lf-code-copy`) for
+# the notice below. A browser without the key can't load Leaf's runtime or stylesheets,
+# so the notice carries this look and script itself, with the runtime's icon module
+# inlined ahead of the script. The selection command copies over plain HTTP too, where
+# there is no Clipboard API.
+_COPY_STYLE = """
+pre{position:relative}
+pre button{position:absolute;top:4px;right:4px;box-sizing:border-box;width:24px;
+height:24px;padding:0;display:grid;place-items:center;border-radius:6px;
+border:1px solid color-mix(in srgb,CanvasText 25%,transparent);background:Canvas;
+color:color-mix(in srgb,CanvasText 64%,Canvas);cursor:pointer;user-select:none}
+pre button:hover{color:CanvasText}
+pre svg{width:12px;fill:none;stroke:currentColor;stroke-width:1.6;
+stroke-linecap:round;stroke-linejoin:round}
+@media(hover:hover){pre:not(:hover,:has(:focus-visible)) button{opacity:0}}
+@media(hover:none){pre{padding-right:2.25rem}}
+"""
+_COPY_SCRIPT = """
+const button = document.querySelector("pre button");
+const icon = button.firstElementChild;
+const say = (symbol, words) => {
+  setIcon(icon, symbol);
+  button.title = words;
+};
+let reset;
+button.addEventListener("click", () => {
+  getSelection().selectAllChildren(document.querySelector("pre code"));
+  if (document.execCommand("copy")) {
+    getSelection().removeAllRanges();
+    say("check", "Code copied");
+  } else say("cross", "Unable to copy code");
+  clearTimeout(reset);
+  reset = setTimeout(say, 1000, "copy", "Copy code");
+});
+say("copy", "Copy code");
+"""
+
+
+def _no_key_html(page_dir: Path, server_id: str) -> bytes:
+    """What a browser without the key shows: how to get a link that carries it. The
+    command opens the server the page's record names, which a temporary one never is."""
+    service = read_service(page_dir)
+    if service and service["server_id"] == server_id:
+        command = html.escape(link_command(service["host"], service["port"]))
+        icons = serving_runtime().source["/runtime/lib/icon-paths.js"].data.decode()
+        ask = (
+            "Ask your agent, or run this on the machine Leaf runs on to print one:</p>"
+            f"<pre><code>{command}</code>"
+            "<button type=button><svg viewBox='0 0 16 16' aria-hidden=true></svg>"
+            "</button></pre>"
+            f"<script type=module>{icons}{_COPY_SCRIPT}</script>"
+        )
+    else:
+        ask = "Ask your agent.</p>"
+    return (
+        "<!doctype html><html lang=en><meta charset=utf-8>"
+        "<meta name=viewport content='width=device-width,initial-scale=1'>"
+        "<meta name=color-scheme content='light dark'>"
+        "<title>Leaf — key required</title>"
+        "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;"
+        "margin:18vh auto;padding:0 1.25rem}"
+        "pre,code{font:13px/1.5 ui-monospace,Menlo,monospace}"
+        "pre{white-space:pre-wrap;"
+        "overflow-wrap:anywhere;user-select:all;padding:.75rem 1rem;"
+        "border:1px solid color-mix(in srgb,currentColor 25%,transparent);"
+        f"border-radius:6px}}{_COPY_STYLE}</style>"
+        f"<h1>Key required</h1><p>To continue, {NO_KEY}.</p><p>No link? {ask}\n"
+    ).encode()
 
 
 class PageEndpoint:
@@ -164,6 +232,8 @@ class PageEndpoint:
         self.view_revision: int | None = None
         # Set by `authorized` when the key arrived in the query.
         self.set_cookie = False
+        # Set by `authorized` when the Strict cookie alone opened the page.
+        self.typed = False
         # Set by `authorized` when the request carried the page's key, as only the
         # keyed local server's requests do (`http_assets.serve_file_beside`).
         self.keyed = False
@@ -234,6 +304,17 @@ class PageEndpoint:
                 headers["Date"] = formatdate(usegmt=True)
                 headers.setdefault("Cache-Control", CACHE_CONTROL)
                 headers.update(self._delivery_headers())
+                if self.set_cookie:
+                    assert self.token is not None
+                    for cookie in key_cookies(
+                        self.token, self.headers, self.request.url.scheme
+                    ):
+                        headers.append("Set-Cookie", cookie)
+                if self.typed:
+                    # No user types an address into a frame.
+                    headers.setdefault(
+                        "Content-Security-Policy", "frame-ancestors 'none'"
+                    )
                 if self.sample_request:
                     headers.update(sample_cors_headers(self.headers))
                     headers.setdefault("Content-Security-Policy", SAMPLE_POLICY)
@@ -384,16 +465,23 @@ class PageEndpoint:
         bookmark. Loading the page renews the cookie so an actively used browser
         stays authorized without re-opening a keyed link. Delivery also declares
         the key for the explicit Share control; ordinary page requests continue
-        to use the cookie."""
+        to use the cookie.
+
+        Which cookie counts depends on what else shows that the user sent the request
+        (`validation.md`, "Delivery policy"). None opens a tab at another page's
+        address, such as one still open on the page this port served before."""
         assert self.token is not None
+        cookie = key_cookie_name(self.token)
+        if self._opens_a_tab() and not (self.addressed or self.sent_by_page):
+            names_no_page = self.path == self.request.scope["path"]
+            by_user = self.headers.get("Sec-Fetch-Site", "none") == "none"
+            cookie = cookie + STRICT if names_no_page and by_user else None
         ok, set_cookie = check_key_authorization(
-            self.token,
-            self.query.get("t", [""])[0],
-            self.request.cookies,
-            sent_by_user=self.addressed or self.sent_by_page or not self._opens_a_tab(),
+            self.token, self.query.get("t", [""])[0], self.request.cookies, cookie
         )
         if not ok:
             return False
+        self.typed = not set_cookie and cookie != key_cookie_name(self.token)
         if set_cookie or (self.method == "GET" and self.path == "/"):
             self.set_cookie = True
         self.keyed = True
@@ -408,14 +496,10 @@ class PageEndpoint:
     def _delivery_headers(self) -> dict[str, str]:
         return delivery_headers(
             path=self.path,
-            headers=self.headers,
             response_layer=self.response_layer,
             server_id=self.server.server_id,
             release=self.release,
-            token=self.token,
-            set_cookie=self.set_cookie,
             body_unread=self.body_unread,
-            scheme=self.request.url.scheme,
         )
 
     def content(self, status: int, ctype: str, body: bytes) -> Response:
@@ -536,7 +620,11 @@ class PageEndpoint:
                 if prepare:
                     self.body_unread = True
                 if self._opens_a_tab() and not self.path.startswith("/api/"):
-                    return self.content(401, "text/html; charset=utf-8", _NO_KEY_HTML)
+                    return self.content(
+                        401,
+                        "text/html; charset=utf-8",
+                        _no_key_html(self.page_dir, self.server.server_id),
+                    )
                 return self.json({"error": NO_KEY}, 401)
             if self._opens_a_tab() and self.sent_by_page and not self.addressed:
                 # A page's script can spell an address from the server's root.
@@ -678,7 +766,7 @@ class PageEndpoint:
 
     def _delivery(self, artifact: RevisionArtifact, revision: int) -> Delivery:
         """How this transport delivers a document; a transport adds its own marks."""
-        delivery = document_delivery(
+        return document_delivery(
             artifact,
             page_dir=self.page_dir,
             source=self.source,
@@ -689,14 +777,6 @@ class PageEndpoint:
             token=self.token,
             request_url=self.request.url,
         )
-        if held := self.headers.get("Leaf-View-Revision"):
-            # What the tab showing `held` loads again (`features/version.js`).
-            changed = artifact.changed_files(self.source.artifact(int(held)))
-            attributes = {"data-lf-changed": " ".join(map(quote, changed))}
-            delivery = replace(
-                delivery, html_attributes={**delivery.html_attributes, **attributes}
-            )
-        return delivery
 
     def revision_resource(
         self, artifact: RevisionArtifact, logical: str, root: str

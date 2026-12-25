@@ -1,0 +1,271 @@
+/** iPhone WebKit touch selection and held-release response picker tests. */
+import { devices, type Page } from "playwright/test";
+import type * as RenderFloatingPanel from "../../in_page/render_floating_panel.ts";
+import {
+  openPanelThread,
+  PANEL_THREAD,
+  panelField,
+  selectionField,
+} from "../harness/actions.ts";
+import { expect, test } from "../harness/fixtures.ts";
+import { inPage } from "../harness/in-page.ts";
+import { leafPage, runLeaf } from "../harness/serve.ts";
+import { openPage, rendered, told } from "../harness/waits.ts";
+
+test.use({ ...devices["iPhone 15"], browserName: "webkit" });
+test.skip(
+  () => test.info().project.name !== "browser",
+  "iPhone WebKit tests run once under browser project",
+);
+
+const renderFloatingPanel = inPage<typeof RenderFloatingPanel>(
+  "tests/in_page/render_floating_panel.js",
+);
+
+const HARBOUR = leafPage("Harbour", '<p id="passage">The ferry leaves at noon.</p>');
+
+// What Safari on iOS 27 tells a page of a tap made after it held back an earlier finger's
+// release: a pointer that isn't primary, no release of its own until the next finger lands,
+// and a selection already let go when the click comes.
+const HELD_RELEASE = `(() => {
+  const touch = (event) => event.pointerType === "touch";
+  let late = null;
+  const hold = (event) => {
+    if (!touch(event) || !event.isTrusted) return;
+    event.stopImmediatePropagation();
+    const [target] = event.composedPath();
+    late = () => target.dispatchEvent(new PointerEvent(event.type, event));
+  };
+  for (const type of ["pointerup", "pointercancel"]) addEventListener(type, hold, true);
+  addEventListener("touchend", (event) => event.stopImmediatePropagation(), true);
+  addEventListener("pointerdown", (event) => {
+    if (!touch(event) || !(window.__held || late)) return;
+    Object.defineProperty(event, "isPrimary", { value: false });
+    late?.();
+    late = null;
+  }, true);
+  // A finger dragging a selection's handle sends the page no mouse event either.
+  for (const type of ["mousedown", "mouseup", "click"])
+    addEventListener(type, (event) => {
+      if (window.__dragging) event.stopImmediatePropagation();
+    }, true);
+  addEventListener("mouseup", () => getSelection().removeAllRanges(), true);
+})()`;
+
+interface HeldTouchWindow extends Window {
+  __dragging?: boolean;
+  __held?: boolean;
+}
+
+async function selectFerry(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const words = document.querySelector("#passage")!.firstChild!;
+    getSelection()!.setBaseAndExtent(words, 4, words, 16);
+  });
+}
+
+async function pendingText(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const highlight = CSS.highlights.get("lf-pending");
+    if (!highlight) return "";
+    return [...highlight]
+      .map((entry) => {
+        if (entry instanceof Range) return entry.toString();
+        const live = document.createRange();
+        live.setStart(entry.startContainer, entry.startOffset);
+        live.setEnd(entry.endContainer, entry.endOffset);
+        return live.toString();
+      })
+      .join("")
+      .trim()
+      .replace(/\s+/g, " ");
+  });
+}
+
+test("words a finger selects are offered before it lifts", async ({ page, serve }) => {
+  const served = await serve(HARBOUR);
+  await page.addInitScript(HELD_RELEASE);
+  await openPage(page, served.url);
+  await page.evaluate(() => {
+    (window as HeldTouchWindow).__dragging = true;
+  });
+  await page.locator("#passage").tap();
+  await selectFerry(page);
+  await expect(selectionField(page)).toHaveAttribute(
+    "placeholder",
+    "Comment on “ferry leaves”",
+  );
+});
+
+test("words a finger selects are offered over a standing error", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(HARBOUR);
+  await openPage(page, served.url);
+
+  const offerFerry = async () => {
+    await selectFerry(page);
+    await expect(selectionField(page)).toHaveAttribute(
+      "placeholder",
+      "Comment on “ferry leaves”",
+    );
+  };
+
+  const dot = page.locator(".lf-fp-leaf .lf-fp-error-dot");
+  await renderFloatingPanel.call("raiseError", page, "Unable to copy draft", false);
+  await expect(panelField(page)).toHaveAttribute("placeholder", "Unable to copy draft");
+
+  await offerFerry();
+  await expect(dot).toBeVisible();
+  await page.evaluate(() => getSelection()?.removeAllRanges());
+  await expect(panelField(page)).toHaveAttribute("placeholder", "Unable to copy draft");
+  await expect(dot).toBeHidden();
+
+  await offerFerry();
+  await selectionField(page).tap();
+  await expect(
+    page.locator(".lf-anchored-comment-box .lf-response-control"),
+  ).toBeFocused();
+  expect(await pendingText(page)).toBe("ferry leaves");
+});
+
+test("a tap comments on the offered words without the fingers release", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(HARBOUR);
+  await page.addInitScript(HELD_RELEASE);
+  await openPage(page, served.url);
+  await selectFerry(page);
+  await expect(selectionField(page)).toBeVisible();
+  await page.evaluate(() => {
+    (window as HeldTouchWindow).__held = true;
+  });
+  await selectionField(page).tap();
+  await expect(
+    page.locator(".lf-anchored-comment-box .lf-response-control"),
+  ).toBeFocused();
+  expect(await pendingText(page)).toBe("ferry leaves");
+});
+
+test("a tap whose release comes late keeps the box it opened", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(HARBOUR);
+  await page.addInitScript(HELD_RELEASE);
+  await openPage(page, served.url);
+  await selectFerry(page);
+  await selectionField(page).tap();
+  const field = page.locator(".lf-anchored-comment-box .lf-response-control");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("Which pier?");
+  await field.tap();
+  await rendered(page);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty("value", "Which pier?");
+});
+
+test("an answer to a reply sent over the keyboard comes into sight", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const said = (id: string, author: "user" | "agent", text: string) => ({
+    kind: id === "opening" ? "comment" : "reply",
+    id,
+    author,
+    ...(id === "opening" ? {} : { parent: "opening" }),
+    revision: 1,
+    text,
+  });
+  const long = "The new route has to carry a full week of traffic first. ".repeat(4);
+  const served = await serve(HARBOUR, {
+    events: [
+      said("opening", "user", "When does the old route close?"),
+      said("first", "agent", long),
+      said("again", "user", "Who decides that?"),
+      said("second", "agent", long),
+    ],
+  });
+  await openPage(page, served.url);
+  await page.evaluate(() => {
+    const whole = visualViewport!.height;
+    const keyboard = (up: boolean) => {
+      Object.defineProperty(visualViewport!, "height", {
+        configurable: true,
+        get: () => (up ? whole - 330 : whole),
+      });
+      visualViewport!.dispatchEvent(new Event("resize"));
+    };
+    Object.assign(window, { keyboard });
+  });
+  const keyboard = async (up: boolean) => {
+    await page.evaluate(
+      (shown) =>
+        (window as unknown as { keyboard: (up: boolean) => void }).keyboard(shown),
+      up,
+    );
+    await rendered(page);
+  };
+  const thread = await openPanelThread(page, "opening");
+  await page.locator('.lf-fp-field leaf-text[name="reply"]').tap();
+  await keyboard(true);
+  await page.keyboard.type("And after that week?");
+  await page.locator(".lf-floating-panel").getByRole("button", { name: "Send" }).tap();
+  await expect(thread.getByText("And after that week?")).toBeVisible();
+  await keyboard(false);
+
+  const answers = async (...how: string[]) => {
+    await runLeaf(
+      ["thread", "reply", served.pageDir, "opening", ...how],
+      isolatedSession.env,
+    );
+    await told(page);
+    await rendered(page);
+  };
+  await answers("--ephemeral", "--text", "Reading the plan");
+  await answers("--text", `It closes on Sunday. ${long}`);
+  await expect(
+    page.locator(PANEL_THREAD).getByText("It closes on Sunday."),
+  ).toBeInViewport();
+  await expect(page.locator(".lf-awaited")).toBeHidden();
+});
+
+test("a comment box keeps its place by its words as the keyboard pans the window", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Harbour",
+      `<div style="block-size: 9rem"></div><p id="passage">The ferry leaves at noon.</p>
+       <div style="block-size: 200vh"></div>`,
+    ),
+  );
+  await openPage(page, served.url);
+  await selectFerry(page);
+  await selectionField(page).tap();
+  const field = page.locator(".lf-anchored-comment-box .lf-response-control");
+  await expect(field).toBeFocused();
+  const gap = async () => {
+    const words = await page.locator("#passage").boundingBox();
+    const box = await field.boundingBox();
+    return box!.y - (words!.y + words!.height);
+  };
+  const stood = await gap();
+
+  // Safari before iOS 27.3 draws the keyboard over the window's foot and pans the page up
+  // behind it, so every box reads higher by the pan.
+  await page.evaluate(() => {
+    const pan = 99;
+    scrollTo(0, pan);
+    const shown = innerHeight - 330;
+    Object.defineProperty(visualViewport!, "height", { get: () => shown });
+    Object.defineProperty(visualViewport!, "offsetTop", { get: () => pan });
+    visualViewport!.dispatchEvent(new Event("resize"));
+  });
+  await rendered(page);
+  expect(await gap()).toBeCloseTo(stood, 0);
+});

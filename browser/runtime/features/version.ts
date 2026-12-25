@@ -32,12 +32,14 @@
  * revision, which Leaf's root draws; changed executable inputs require a fresh document.
  * Prose, styles, and media can change without reloading.
  *
- * A revision waits while the user is mid-gesture in what it would replace: an active
- * native editor, or a selected passage or open comment whose complete authored anchor
- * scope it changes (annotations/composing/engagement.js, `midComposition`). What it
- * would replace is read from the plan its install draws (records/leaf-root.js,
- * `planRevision`). A fresh document also waits while the user types or presses anywhere,
- * or has only just stopped (`dom/focus.js`, `midUse`). Runtime chrome stands through a revision and follows its
+ * A revision waits while the user moves the pointer or presses (`handsUnderWay`), which
+ * the panel says nothing of since the wait ends by itself, and while they are
+ * mid-gesture in what it would replace: an active native editor, or a selected passage
+ * or open comment whose complete authored anchor scope it changes
+ * (annotations/composing/engagement.js, `midComposition`). What it would replace is
+ * read from the plan its install draws (records/leaf-root.js, `planRevision`). A fresh
+ * document also waits while the user types, or has only just stopped using the page
+ * (`dom/focus.js`, `midUse`). Runtime chrome stands through a revision and follows its
  * own editor continuation. Unresolved delivery holds either install. Each candidate's
  * hold is one reading, which its admission reads and, while it holds, the state feed
  * follows (`rereads`), so the revision installs as the hold ends. A revision whose
@@ -67,13 +69,14 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { decoded } from "../base/anchor-coordinate.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
-import { focusDestination, midUse } from "../dom/focus.js";
-import { deepFocus } from "../dom/focus-targets.js";
+import { focused, midUse, recentPlaceInput } from "../dom/focus.js";
+import { typesText } from "../dom/focus-targets.js";
+import { pressHeld } from "../dom/press.js";
+import { handsBusy } from "../dom/user-inputs.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -230,11 +233,7 @@ const SOURCE_TEMPLATE_OPEN =
 function rawSourceTemplate(html: string): string | null {
   const open = SOURCE_TEMPLATE_OPEN.exec(html);
   if (!open) return null;
-  const start = open.index + open[0].length;
-  const bodyEnd = html.search(/<\/body\s*>/i);
-  const tail = bodyEnd === -1 ? html : html.slice(0, bodyEnd);
-  const close = tail.toLowerCase().lastIndexOf("</template>");
-  return close >= start ? html.slice(start, close) : null;
+  return html.slice(open.index + open[0].length, html.lastIndexOf("</template>"));
 }
 
 /** Fetch an inert revision/comparison document, unwrapping `<template id="lf-source">`
@@ -243,8 +242,11 @@ function rawSourceTemplate(html: string): string | null {
  *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
  *  elements run. `url` is the address state gives the revision or version, below the
  *  page's root. */
-async function authoredDocument(url: string, init: RequestInit) {
-  const response = await pageFetch(pageUrl(url.slice(1)), init);
+async function authoredDocument(url: string, signal?: AbortSignal) {
+  const response = await pageFetch(
+    pageUrl(url.slice(1)),
+    signal ? { signal } : undefined,
+  );
   if (!response.ok) throw new Error(`${url} not loaded (${response.status})`);
   const html = await response.text();
   const parsed = new DOMParser().parseFromString(html, "text/html");
@@ -269,7 +271,7 @@ const authoredDocumentEffect = (
   url: string,
 ): Effect.Effect<Document, VersionLoadError> =>
   Effect.tryPromise({
-    try: (signal) => authoredDocument(url, { signal }),
+    try: (signal) => authoredDocument(url, signal),
     catch: (cause) => new VersionLoadError({ message: `${url} not loaded`, cause }),
   });
 
@@ -343,33 +345,6 @@ function activateHead(
   }
   marker.content = String(revision.revision);
   return new Set(next);
-}
-
-/** The page files that the server says draw differently in the revision arriving
- *  (`changed_files`), each preview whose own files changed among them. */
-const changedFiles = (doc: Document): readonly string[] =>
-  doc.documentElement.dataset.lfChanged?.match(/\S+/g) ?? [];
-
-/** Load each frame again whose page draws differently in the revision arriving. */
-function reloadFrames(doc: Document) {
-  const changed = changedFiles(doc).map(decoded);
-  if (!changed.length) return;
-  document.querySelectorAll("iframe").forEach((frame) => {
-    // What a script or a link has put here since, unless the frame is sandboxed or lazy.
-    const inside = frame.contentDocument?.URL;
-    const address = inside?.includes("/page/") ? inside : frame.src;
-    const file = decoded(address);
-    if (!changed.some((path) => file.includes(path))) return;
-    const focused = deepFocus() === frame;
-    // Firefox reports focus lost as the frame goes, and a listener that reads the layout
-    // then finds the page a frame shorter and scrolled up to match.
-    if (focused) frame.blur();
-    const src = address.replace(/^.*?\/revisions\/[^/]+\//, layerRoot(doc)!);
-    if (frame.src !== src) frame.src = src;
-    // A frame sent to the new file where it stands would leave the old one to Back.
-    frame.replaceWith(frame);
-    if (focused) focusDestination(frame, "return");
-  });
 }
 
 // The version the user last saw, or the draft they left where no version is that old, as
@@ -796,6 +771,26 @@ export class RevisionHost extends Context.Service<RevisionHost, RevisionHostServ
   "leaf/RevisionHost",
 ) {}
 
+// A press lands on what is under it at its release, so the revision waits for its click.
+// A user moving the pointer is on their way to a press, whose control the revision may
+// move or take away, and at the page's top no scroll makes up for a fold above it. So it
+// waits until the pointer rests; a control it then rests on is kept under it
+// (readings/reading-place.js).
+const handsUnderWay = (get: AtomRead) =>
+  pressHeld(get) || (handsBusy(get) && recentPlaceInput() === "pointer");
+
+// The hold the newest revision waits on, whose end `rereads` follows: `hands` where it
+// ends by itself as the user's hands rest.
+const heldBy = Atom.make<Atom.Atom<boolean | "hands"> | null>(null).pipe(
+  Atom.keepAlive,
+);
+/** Whether the newest revision waits on more than the user's hands coming to rest, such
+ *  as words they have yet to send, which the floating panel then says. */
+export const revisionWaits = Atom.make((get) => {
+  const hold = get(heldBy);
+  return hold !== null && get(hold) === true;
+});
+
 // The newest revision's document and its body as Source, loaded and walked once however
 // often its admission is asked, until it draws or fails to load.
 type RevisionSource = Readonly<{
@@ -899,12 +894,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           return [link, sheet] as const;
         });
         const loadRevision = Effect.fn(function* (url: string) {
-          const doc = yield* Effect.promise((signal) =>
-            authoredDocument(url, {
-              signal,
-              headers: { "Leaf-View-Revision": String(runtime.currentRevision) },
-            }),
-          );
+          const doc = yield* Effect.promise((signal) => authoredDocument(url, signal));
           const source = pageDocument(doc);
           warmWidgetModules(source);
           const nodes = buildPageSource(source);
@@ -933,9 +923,6 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           if (older) yield* Scope.close(older, Exit.interrupt());
           return source;
         });
-        // The hold the newest revision waits on, whose end `rereads` follows.
-        const heldBy = Atom.make<Atom.Atom<boolean> | null>(null).pipe(Atom.keepAlive);
-
         // A revision's install in two steps. The capture runs before state application
         // adopts the reading that speaks for the revision, and returns the document that
         // reading adopts against; `draw` runs once it has, so a widget the revision
@@ -1044,11 +1031,10 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 Effect.provideService(Scheduler.Scheduler, syncScheduler),
                 Effect.provideService(AtomRegistry.AtomRegistry, registry),
               );
-              reloadFrames(doc);
               restoreSelection();
               restoreCarryScroll = restoreCarry(
                 carry.records,
-                carry.held,
+                carry,
                 currentIntent.handoff,
               );
               shown = { ...shown, source, root: layerRoot(doc) };
@@ -1131,7 +1117,11 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           // An answer a newer one has overtaken is dropped at the commit, so it says
           // nothing of what the newest revision waits on.
           const admitted =
-            <T>(engaged: (get: AtomRead) => boolean, install: () => T) =>
+            <T>(
+              engaged: (get: AtomRead) => boolean,
+              hands: (get: AtomRead) => boolean,
+              install: () => T,
+            ) =>
             () => {
               if (
                 runtime.currentRevision === null ||
@@ -1142,7 +1132,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               const hold = Atom.make(
                 (get) =>
                   get(runtimeAtoms.unresolved).length > 0 ||
-                  (!get(latestAsked.atom) && engaged(get)),
+                  (!get(latestAsked.atom) && (engaged(get) || (hands(get) && "hands"))),
               );
               const holds = registry.get(hold);
               registry.set(heldBy, holds ? hold : null);
@@ -1150,7 +1140,8 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             };
           if (!servedExecutable || target.executable !== servedExecutable)
             return admitted(
-              (get) => host.midComposition(get) || midUse(get),
+              (get) => host.midComposition(get) || typesText(focused(get)),
+              midUse,
               () => reloadInto(target),
             );
           const superseded = () => (arriving?.revision ?? 0) > target.revision;
@@ -1189,10 +1180,10 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               arriving: layerRoot(doc),
               pageRoot: PAGE_ROOT,
               priorRoots: seenAssetRoots,
-              changed: changedFiles(doc).map((path) => layerRoot(doc) + path.slice(1)),
             });
             return admitted(
               (get) => host.midComposition(get, plan.intact),
+              handsUnderWay,
               () => activateRevision(loaded, target, plan),
             )();
           };

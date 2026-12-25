@@ -27,21 +27,23 @@ would have to keep it matching the first.
 An export goes to people who shouldn't see what the user and the agent said to each
 other, so the file holds the page and none of the conversation. Its reading is folded
 from `_page_log`, the part of the log that changes the page, with no process facts
-(`capture_page_snapshot`'s `process`). Threads, questions, tasks, the On lists, activity
-and history are all readings of that log, so none of them has a message to carry, and
-a new kind of event stays out until `_page_log` names it. A widget in a message can
-bind a data source and an image can be attached to a message, so the file holds only
-the data the page's own markup binds (`_page_data`) and the media that markup and data
-name.
+(`capture_page_snapshot`'s `process`). Threads, questions, tasks, the work lists,
+activity and history are all readings of that log, so none of them has a message to
+carry, and a new kind of event stays out until `_page_log` names it. A widget in a
+message can bind a data source and an image can be attached to a message, so the file
+holds only the data the page's own markup binds (`_page_data`) and the media that markup
+and data name.
 
 Two other designs were rejected. Embedding the threads and turning their surface
 off hides the discussion from the page's reader and leaves it readable in the file's
 source. Showing the threads read-only would put the discussion in front of
 the same people.
 
-The bundle's resource owner allocates one object URL per embedded body before handing
-the composed document to the native HTML parser; Leaf's normal
-runtime then boots from that document. The normal composer also supplies the
+The bundle is one gzipped JSON object, since nothing else compresses a file opened from
+disk or sent as an attachment. Text stands in it as text, which gzip packs far better
+than its base64. Its unpacking (`runtime/base/offline-delivery.js`) allocates one object
+URL per embedded body before handing the composed document to the native HTML parser;
+Leaf's normal runtime then boots from that document. The normal composer also supplies the
 scripts-off record: authored text, layout and alt text, with an explanation that
 embedded graphics, fonts and recordings require JavaScript. Media is
 embedded in full, including recordings: no size cap silently removes content, and
@@ -50,13 +52,6 @@ the reported output byte count includes the base64 expansion.
 A file under `page/` that the page links or frames is embedded as its author wrote it.
 An HTML file is a document of its own there: it keeps its scripts, and what it names by
 a relative address, such as its stylesheet, isn't found, since the file holds no folder.
-
-Data is embedded beside media, not in the reading the composed document carries:
-the sources' values are one gzipped JSON object, embedded as one file, so they cost
-startup one request. The runtime decodes them when it reads the page's
-state, as a served page's first state answer brings them (`runtime/state/context.js`). A
-value inside the composed document would cross the bundle's JSON, the HTML parser
-and the reading's JSON before any widget read it, escaped again at each JSON layer.
 """
 
 from __future__ import annotations
@@ -142,17 +137,11 @@ def _embedded_type(resource: Resource) -> str:
     return f"{resource.mime};charset=utf-8" if alone else resource.mime
 
 
-def _data_body(values: dict) -> bytes:
-    """The one embedded file holding every source's value (the module header), which
-    the runtime reads (`offlineState` in `runtime/state/context.js`): a JSON object keyed by
-    source, gzipped. Nothing compresses a file opened from disk or sent as an
-    attachment, and gzip puts prose and code in the file at about 40% of their size,
-    base64 included, where uncompressed base64 takes 133%. Level 6 packs within 1% of
-    gzip's default 9 in a third to a half of the time."""
-    return gzip.compress(
-        json.dumps(values, ensure_ascii=False, separators=(",", ":")).encode(),
-        compresslevel=6,
-    )
+def _body(data: bytes) -> dict[str, str]:
+    try:
+        return {"text": data.decode()}
+    except UnicodeDecodeError:
+        return {"base64": base64.b64encode(data).decode()}
 
 
 @dataclass
@@ -452,22 +441,6 @@ def _compose_offline(
     reading, so the document needs nothing beyond those addresses wherever the page
     itself names no other server.
     """
-    # The reading leaves out the values, which the data file holds (the module header).
-    values = {
-        source: reading["value"]
-        for source, reading in state["data"]["sources"].items()
-        if "value" in reading
-    }
-    state = {
-        **state,
-        "data": {
-            **state["data"],
-            "sources": {
-                source: {key: item for key, item in reading.items() if key != "value"}
-                for source, reading in state["data"]["sources"].items()
-            },
-        },
-    }
     resources = {**artifact.resources, **data_resources}
     embedded_resources = {
         path: inliner.address(path)
@@ -476,13 +449,7 @@ def _compose_offline(
     }
     embedded_resources["/shadow.css"] = inliner.address("/shadow.css")
     embedded_resources["/registry.json"] = inliner.address("/registry.json")
-    payload = json_script(
-        {
-            "state": state,
-            "data": inliner.embed(Resource(_data_body(values), "application/gzip")),
-            "resources": embedded_resources,
-        }
-    )
+    payload = json_script({"state": state, "resources": embedded_resources})
 
     # An authored module is addressed at the same embedded URL the import map gives
     # its `leaf:` name, so a page module is one instance however it is reached.
@@ -552,19 +519,18 @@ def export_document(
     # Native attributes, inline styles, CSS imports and the runtime address table all
     # name the same tokens. Allocate their object URLs before this composed document
     # enters the HTML parser, so no consumer can fetch an unresolved reference.
-    bundle = json_script(
+    bundle = json.dumps(
         {
             "document": composed,
             "prefix": inliner.prefix,
             "resources": {
-                token: {
-                    "mime": _embedded_type(resource),
-                    "base64": base64.b64encode(resource.data).decode(),
-                }
+                token: {"mime": _embedded_type(resource), **_body(resource.data)}
                 for token, resource in inliner.embedded.items()
             },
-        }
+        },
+        ensure_ascii=False,
     )
+    packed = base64.b64encode(gzip.compress(bundle.encode())).decode()
     readable = ReadableAssets(inliner.resource)
     bootstrap = artifact.resources["/runtime/base/offline-delivery.js"].data.decode()
     fallback = compose_document(
@@ -581,7 +547,7 @@ def export_document(
             head=(
                 "<style>[data-lf-export-pending] body {visibility:hidden}</style>"
                 "<noscript><style>[data-lf-export-pending] body {visibility:visible}</style></noscript>"
-                f'<script type="application/json" data-lf-export>{bundle}</script>'
+                f'<script type="application/gzip" data-lf-export>{packed}</script>'
             ),
         ),
     )

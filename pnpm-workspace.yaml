@@ -4,10 +4,13 @@ packages:
 verifyDepsBeforeRun: error
 minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
+  - "@cfworker/json-schema@4.2.0" # temporary until 2026-12-27 (72h minimumReleaseAge window)
   - effect
+  - "@effect/platform-bun"
   - "@effect/platform-node"
   - "@effect/platform-node-shared"
   - "@effect/ui-devtools"
+  - "@effect/vitest"
 allowBuilds:
   "@anthropic-ai/claude-code": true
   esbuild: true

@@ -32,7 +32,10 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   or shown, the page can jump by its height; before Safari 27, so can anything above that
   grows or shrinks.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
-  Mac. Before iOS 27.3 the page can jump as the on-screen keyboard opens.
+  Mac. On an iPad, or an iPhone held sideways, the page can move as the on-screen
+  keyboard opens.
+- **Safari 26, on a Mac or an iPhone.** A picture pasted into the comment box at a
+  page's foot stands over its words.
 - **An iPhone or iPad before iOS 26.2.** Back, Forward and a reload don't return you to
   where you were reading, and Back doesn't close an open dialog. Tapping words someone
   commented on doesn't open their thread, which opens from its marker beside the words.
@@ -41,9 +44,11 @@ covers the gaps found so far, so a feature that isn't here may still differ.
 - **An iPhone or iPad on iOS 18.** The same as before 26.2. On 18.6, the floating panel
   starts a few pixels off the window's left edge, a question's comment button stands on
   the heading below it, and a comment box opened from that button doesn't follow its
-  question as the page scrolls. On 18.2, which is older than Leaf supports, the panel
-  stands at the foot of the page, so selected words can't be commented on, and a
-  question's comment box opens at the top of it. The versions between were not tried.
+  question as the page scrolls. The grey behind options joined in one strip runs on past
+  them where the heading over them is longer. On 18.2, which is older than Leaf
+  supports, the panel stands at the foot of the page, so selected words can't be
+  commented on, and a question's comment box opens at the top of it. The versions
+  between were not tried.
 - **Antigravity's built-in browser.** A menu of choices is as wide as the picked one, so
   picking can shift the controls beside it.
 
@@ -237,6 +242,40 @@ names also starts a transition that draws nothing (`lib/copied-controls.ts`). Be
 Safari 26 no box can be anchored in CSS, so there the tip never shows. Recheck by
 removing the transition and pointing at two options of an exported page in turn.
 
+### A fixed box hanging out of a clipped box on an iPhone
+
+Safari on an iPhone cuts off a fixed box that hangs out of an ancestor with
+`overflow: clip` and `isolation: isolate`, where the box's containing block is a box
+around that ancestor: it draws the box only as far as the ancestor's shadow reaches. A
+draft's pictures hang out of the floating panel's card this way, from a panel seated by a
+Leaf icon, whose `contain: layout` makes it their containing block, so a pasted
+screenshot showed only its top 20 px. The pictures have a layer of their own
+(`will-change: transform`, `floating-panel.css`), which Safari draws whole. Seen on an
+iPhone and in the iOS 26.1 simulator; Playwright's WebKit 26.4 (build 2272) and 27.2
+(build 2405) draw the box whole without the layer.
+
+Recheck in the simulator (`leaf-dev probe --browser ios`): a fixed `div` with
+`contain: layout`, holding a 60px box with `overflow: clip`, `isolation: isolate` and a
+shadow, which holds a fixed box 120px tall at `top: 60px`. The gap closes once that box
+draws whole.
+
+### A fixed box anchored inside a fixed box, in Safari 26
+
+A fixed box anchored to an element inside another fixed box ignores its anchor in Safari
+26 when the window is its containing block, and stands where its flow left it. A draft's
+pictures hang outside the floating panel's card this way, anchored to the panel's row, so
+in the panel at a page's foot they stand over the words. A panel seated by a Leaf icon
+contains its layout (`floating-panel.css`), which makes it the pictures' containing
+block, and there Safari 26 places them by their anchors. Leaf leaves the panel at a
+page's foot as it is. Containing that panel's layout would also move its resting outline
+(`.lf-fp-rest-box`), a fixed box inside it that keyboard motion reads and that has to
+stand by the window.
+
+Recheck in Playwright 1.59's WebKit 26.4 (build 2272): a fixed `div` holding a 60px row
+with `anchor-name: --row`, which holds a fixed box with `position-anchor: --row` and
+`bottom: anchor(top)`. The gap closes once the box stands on the row without
+`contain: layout` on the `div`. WebKit 27.2 (build 2405) places it either way.
+
 ## Layout and painting
 
 ### Frame margin trimming
@@ -372,11 +411,16 @@ Firefox has neither `calc-size()` ([bug
 animate `display` ([bug 1834877](https://bugzilla.mozilla.org/show_bug.cgi?id=1834877)).
 `foldBlock` and `unfoldBlock` (`browser/runtime/dom/motion.ts`) animate to or from a
 height measured in pixels there, and `foldBlock` sets `display` in the `style` of a
-block that is going away, to keep it drawn until its fold ends. The folds of a diff's
+block that is going away, to keep it drawn until its fold ends. `lf-deck`
+(`packages/deck/widgets/lf-deck.ts`, `animatesDisplay`) likewise holds a leaving card's
+or recap's computed `display` inline there so outgoing slides and the answer beat run as
+they do under CSS `display ... allow-discrete`. The folds of a diff's
 files (`packages/diff/styles/disclosure.css`) also need `interactivity`, which WebKit
 lacks too, so they close at once in both. When Firefox has `calc-size()`,
-`interpolate-size` and `display` animation, delete the pixel branches and the `display`
-that `foldBlock` sets. `test_a_decided_change_folds_away_rather_than_vanishing` runs in
+`interpolate-size` and `display` animation, delete the pixel branches, the `display`
+that `foldBlock` sets, and `lf-deck`'s `animatesDisplay` / `leavingDisplay` hold.
+`test_a_decided_change_folds_away_rather_than_vanishing` and
+`test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order` run in
 Chromium and Firefox.
 
 ### A stuck sticky box bounces with the page
@@ -570,8 +614,8 @@ an open comment box above the on-screen keyboard, arrives in [Safari
 27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/) (December 14,
 2026). An iPhone gets a new Safari only with a new iOS, so for the ones before 27.3 Leaf
 measures the keyboard from the visible viewport (`windowHeight` in
-`browser/runtime/lib/scroll-range.ts`, `browser/runtime/dom/on-screen-keyboard.ts`), which
-can go once most iPhones run 27.3. Playwright's Linux WebKit logs the unread viewport key
+`browser/runtime/lib/scroll-range.ts`, `watchOnScreenKeyboard` in
+`browser/runtime/dom/on-screen-keyboard.ts`), which can go once most iPhones run 27.3. Playwright's Linux WebKit logs the unread viewport key
 as a console error, which
 `src/leaf/pages/render_check/scheme.py` drops until Playwright bundles 27.3.
 
@@ -686,11 +730,12 @@ user's place in both.
 `#panel`, whose element has `tabindex="0"`, follow a link, go Back with a handler that
 scrolls elsewhere, and read `document.activeElement` and the offset two frames later.
 
-### `hashchange` for an intercepted step
+### `hashchange` and `:target` for an intercepted traversal
 
-Engines leave `hashchange` out of most steps `NavigateEvent.intercept()` takes, so
-`records/history.ts` fires it; its header lists what each engine does. Recheck: log
-`popstate` and `hashchange` on a page that intercepts every `navigate` event.
+Chromium 160 and WebKit 27.2 leave `hashchange` out of a traversal
+`NavigateEvent.intercept()` takes, so `records/history.ts` fires it. Chromium also moves
+no `:target` there, which Leaf leaves as it is. Recheck: log `popstate`, `hashchange` and
+`document.querySelector(":target")` on a page that intercepts every `navigate` event.
 
 ### A keyboard scroll's `scrollend` on every frame in WebKit
 

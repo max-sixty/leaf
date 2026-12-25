@@ -1,27 +1,26 @@
-"""Agent-facing page state: the On Me and On <agent> lists, and the questions and tasks
+"""Agent-facing page state: the Questions and Tasks lists, and the questions and tasks
 they select from.
 
 The reading uses one transaction and holds the two lists the active view serves
-(`served_state.on_lists`): On Me (`on_user`) holds the open questions on the user, and
-the tasks handed back to them; On <agent> (`on_agent`) holds the agent's open tasks,
-the updates' and its own. `page_state` returns the complete inventory
-(`questions` and `tasks`), finished ones included, each saying where it stands
-(`standing`), for internal callers such as `turn_end_facts`. Whole-page CLI reads
-(`cmd_page_state`) compact that projection by default unless `include_finished=True`
-(`--all`), omitting ended questions and tasks and settled resolved threads while
-reporting omitted counts under `omitted`.
-`activity.answers` names each answer the agent owes: its task's `id` and, as
-`answer`, the operation that answers it with the reference its delivery gave, so an
-agent recovers what it owes without the delivery. `source` states whether a document
-is live and whether an invalid source save leaves the last valid revision active. Its
-`digest` identifies the current index.html and complete page/ tree, even when invalid,
-for `page stamp --replace`. Before the first valid revision, an invalid candidate
-registry leaves no active document or readable vocabulary; its
-source error still remains readable. `page state` refuses a page at a protocol
-this Leaf cannot serve and names its repair, since reading the page's layer record
-refuses it (`registry.storage.layer_record`). Printing the reading anyway, with the
-refusal as `source.error`, would give the agent the page's context, but computed from
-a log this Leaf may misread.
+(`served_state.work_lists`): Questions (`questions`) holds the open questions on the
+user, and the tasks handed back to them; Tasks (`tasks`) holds the agent's open tasks,
+the updates' and its own. `page_state` returns the complete inventory (`questions` and
+`tasks`), finished ones included, each saying where it stands (`standing`), for internal
+callers such as `turn_end_facts`. Whole-page CLI reads (`cmd_page_state`) compact that
+projection by default unless `include_finished=True` (`--all`), omitting ended questions
+and tasks and settled resolved threads while reporting omitted counts under `omitted`.
+`activity.answers` names each answer the agent owes: its task's `id` and, as `answer`,
+the operation that answers it with the reference its delivery gave, so an agent recovers
+what it owes without the delivery. `source` states whether a document is live and
+whether an invalid source save leaves the last valid revision active. Its `digest`
+identifies the current index.html and complete page/ tree, even when invalid, for
+`page stamp --replace`. Before the first valid revision, an invalid candidate registry
+leaves no active document or readable vocabulary; its source error still remains
+readable. `page state` refuses a page at a protocol this Leaf cannot serve and names its
+repair, since reading the page's layer record refuses it
+(`registry.storage.layer_record`). Printing the reading anyway, with the refusal as
+`source.error`, would give the agent the page's context, but computed from a log this
+Leaf may misread.
 
 `turn_end_facts` reads this state for each page a session holds and hands it to the
 turn-end check, which selects from it what its fork is shown
@@ -149,7 +148,7 @@ def cmd_page_state(
             ):
                 undrawn_revision = context.active["revision"]
     if undrawn_revision is not None:
-        from leaf.pages.render_check.drawn_anchor import (
+        from leaf.pages.render_check.command import (
             drawn_visuals as draw_page_visuals,
         )
 
@@ -225,11 +224,11 @@ def _base_state(
         },
         # The local files bound to the page, each by its binding (`granted_files`).
         "files": granted_files(page_dir),
-        # What is on the user (On Me) and what is on the agent (On <agent>), each item
-        # naming its kind and subject (`served_state.on_lists`); and the complete
+        # What is on the user (Questions) and what is on the agent (Tasks), each item
+        # naming its kind and subject (`served_state.work_lists`); and the complete
         # canonical questions and tasks those lists select from, whose records a row
         # names by `id`, as a goal's `steps` do (`goals`).
-        "on_lists": {"on_user": [], "on_agent": []},
+        "work_lists": {"questions": [], "tasks": []},
         "questions": [],
         "tasks": [],
         # Current semantic facts only. A thread's history belongs to
@@ -478,8 +477,8 @@ def page_state(
     the page's current data (`render_reading.drawn_visuals`), the projection of the
     user's current state and the reports in force on the agent channel, each comment
     thread's current state, attention, and the agent messages in it the user has not
-    read, the questions on the user and the agent's tasks, the two lists, On Me and On
-    <agent>, that they and the workflows add up to (`served_state.on_lists`, the panel's
+    read, the questions on the user and the agent's tasks, the two lists, Questions and
+    Tasks, that they and the workflows add up to (`served_state.work_lists`, the panel's
     own counts), and presence beside what answers for it. It is a
     selection from the reading /api/state serves (`read_served_page`), with the parts,
     computed on demand from the log, revision, registry, source store and render
@@ -578,9 +577,9 @@ def page_state(
             thread["leading"] = served_threads[thread["id"]]["leading"]
         state["questions"] = view["questions"]
         state["tasks"] = view["tasks"]
-        served_lists = view["on_lists"]
-        state["on_lists"] = {
-            side: served_lists[side] for side in ("on_user", "on_agent")
+        served_lists = view["work_lists"]
+        state["work_lists"] = {
+            side: served_lists[side] for side in ("questions", "tasks")
         }
     subject = None
     if target is not None:

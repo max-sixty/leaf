@@ -3,7 +3,12 @@
 from typing import NamedTuple
 
 from leaf.base.standing import answered, is_open, leading
-from leaf.log.events import UndoReading, is_reaction_chip, updates_to_answer
+from leaf.log.events import (
+    UndoReading,
+    anchor_at,
+    is_reaction_chip,
+    updates_to_answer,
+)
 from leaf.log.history import history
 from leaf.log.projection import ThreadMarkupReading, page_reading
 from leaf.records.activity import start_holds
@@ -11,9 +16,9 @@ from leaf.records.document_reading import DocumentReading
 from leaf.records.work_state import WorkState
 from leaf.serving.served_state.context import PageRead
 from leaf.serving.served_state.document import browser_document, browser_undo_candidates
-from leaf.serving.served_state.on_lists import on_lists
 from leaf.serving.served_state.thread import browser_thread
 from leaf.serving.served_state.wire import browser_projection
+from leaf.serving.served_state.work_lists import work_lists
 from leaf.source.reading import SourceReading
 
 
@@ -35,8 +40,10 @@ def _view_threads(
     threads: list[dict],
     raw_threads: dict[str, dict],
     workflows: list[dict],
+    revision: int,
 ) -> list[dict]:
-    """Attach each served thread's `leading`, the browser's one reading of whose turn
+    """Each served thread as the view of `revision` shows it: with the `anchor` it stands
+    on there (`events.anchor_at`), and `leading`, the browser's one reading of whose turn
     it is and where it stands: the id of the open question or task that speaks for it
     (`standing.leading`), or None where nobody owes a move there. A resolved thread
     reads None whatever the agent still owes in it: the user took it off their list,
@@ -79,7 +86,14 @@ def _view_threads(
         speaks = leading(candidates)
         return speaks["id"] if speaks else None
 
-    return [{**thread, "leading": speaker(thread)} for thread in threads]
+    return [
+        {
+            **thread,
+            "anchor": anchor_at(raw_threads[thread["id"]], revision),
+            "leading": speaker(thread),
+        }
+        for thread in threads
+    ]
 
 
 def browser_state(
@@ -158,7 +172,9 @@ def browser_state(
                 "projection": browser_projection(
                     viewed.thread.projection, scope="thread", within={}, floors={}
                 ),
-                "threads": _view_threads(records, rendered, threads, workflows),
+                "threads": _view_threads(
+                    records, rendered, threads, workflows, revision
+                ),
             },
             "questions": questions,
             "tasks": tasks,
@@ -168,7 +184,7 @@ def browser_state(
                 viewed.thread.projection,
                 undo_reading=undo_reading,
             ),
-            "on_lists": on_lists(workflows, records, threads, reading.within),
+            "work_lists": work_lists(workflows, records, threads, reading.within),
         }
     wire = {
         "basis": {"through_seq": through_seq},

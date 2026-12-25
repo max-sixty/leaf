@@ -26,6 +26,7 @@ from render_cases_widgets import (
 )
 from render_harness import (
     expect_comment_notes,
+    judge_watches,
     leaf_page,
     open_page,
     resized,
@@ -39,17 +40,113 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.example_data import named_source
 from leaf_dev.in_page import control_name
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
-from browser.test_render_aim import (
-    AIM_PRESS_CASES,
-    ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE,
-    _draft_in_view,
-    _open_attachment_draft,
-    open_compact_comment,
+TAB_AIM_PAGE = leaf_page(
+    "tab aim",
+    """
+<h1>Review the route</h1>
+<lf-tabs id="aim-tabs">
+  <lf-tab id="aim-current" label="Current"><p>The current route is covered.</p></lf-tab>
+  <lf-tab id="aim-context" label="Context"><p>Rain moved the route.</p></lf-tab>
+</lf-tabs>
+""",
 )
+
+AIM_PRESS_CASES = (
+    (
+        "tabs",
+        TAB_AIM_PAGE,
+        frozenset({"tab click"}),
+    ),
+    (
+        "release-notes",
+        named_source("release-notes"),
+        frozenset({"draft mousedown", "suggestion margin control"}),
+    ),
+    (
+        "ship-review",
+        named_source("ship-review"),
+        frozenset({"option click", "existing mark"}),
+    ),
+)
+
+ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE = leaf_page(
+    "An open comment keeps its writer",
+    """<lf-toc id="bg-contents" max-level="2"></lf-toc>
+<h1 id="title">Resize an active comment</h1>
+<h2 id="first">First section</h2><p id="ordinary" tabindex="0">An ordinary paragraph remains visible at both widths.</p>
+<h2 id="second">Second section</h2><p>Another section gives the contents outline destinations.</p>
+<details id="disclosure" open><summary>Disclosure</summary><p id="detail-word" tabindex="0">A comment target inside a disclosure.</p></details>
+<section id="tabbed-section"><h2 id="views-title">A tabbed section</h2>
+<lf-tabs id="views"><lf-tab id="active-view" label="First view"><p id="tab-word" tabindex="0">A comment target in the first view.</p></lf-tab>
+<lf-tab id="other-view" label="Other view"><p>The other view can appear without closing a draft.</p></lf-tab></lf-tabs></section>
+<p id="offscreen-word" tabindex="0">A comment target whose paragraph can scroll away.</p>
+<p id="quote-holder" style="height:72px;overflow:auto">Quoted words stay attached to this paragraph.<br>
+ More lines inside its reading region.<br> More lines inside its reading region.<br> More lines inside its reading region.<br>
+ More lines inside its reading region.<br> More lines inside its reading region.<br> More lines inside its reading region.<br>
+ More lines inside its reading region.<br> More lines inside its reading region.<br> More lines inside its reading region.</p>
+<section id="reading-space" style="min-height:1400px"><h2 id="reading-title">Reading space</h2><p>Scroll downward while a comment remains open, then return.</p></section>
+""",
+    head="""<style>
+@media (max-width: 800px) { #bg-contents {display:none} }
+</style>""",
+)
+
+
+def open_compact_comment(page):
+    """Read the in-place comment field after an aimed press."""
+    bar = page.locator(".lf-anchored-comment-box")
+    field = page.locator(".lf-response-control")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
+    expect(bar).to_be_visible()
+    expect(field).to_be_visible()
+    expect(field).to_be_focused()
+    expect(anchored_comment_box).to_have_count(1)
+    return field
+
+
+def _draft_in_view(page, words, field=None):
+    if field is None:
+        field = page.locator(".lf-response-control")
+    box = field.bounding_box()
+    viewport = page.viewport_size
+    return (
+        field.is_visible()
+        and field.evaluate("el => el.value") == words
+        and field.evaluate("el => el.matches(':focus')")
+        and (box is not None)
+        and (
+            box["x"] >= 0
+            and box["y"] >= 0
+            and (box["x"] + box["width"] <= viewport["width"])
+            and (box["y"] + box["height"] <= viewport["height"])
+        )
+    )
+
+
+def _open_attachment_draft(browser, url, target):
+    page = open_page(browser, url)
+    rendered(page)
+    expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(
+        "data-lf-says", "notice"
+    )
+    destination = page.locator(target).first
+    for _ in range(50):
+        if destination.evaluate("el => el.matches(':focus-within')"):
+            break
+        page.keyboard.press("Tab")
+    assert destination.evaluate("el => el.matches(':focus-within')"), target
+    page.keyboard.press("c")
+    rendered(page)
+    words = "A draft about " + target
+    page.keyboard.type(words)
+    rendered(page)
+    judge_watches()
+    return (page, words)
 
 
 @pytest.mark.parametrize("placement, at", [("bottom-start", 0.15), ("top-start", 0.5)])

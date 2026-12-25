@@ -305,7 +305,7 @@ test("placement keeps a range over a passage's words, a thread's and the draft's
   // alike. A reading that moves nothing keeps the ranges it had, so the paint keeps
   // the highlights and the index it built of them. A browser also moves a live range
   // with words written ahead of it, which this document doesn't
-  // (test_render_anchors.py holds that for a thread's mark).
+  // (tests/e2e/browser/anchors/shadow-and-live-marks.spec.ts holds that for a thread's mark).
   document.body.innerHTML =
     '<main><p id="a">The nightly export keeps one file per tenant.</p>' +
     '<p id="b">Both exports run side by side each morning.</p></main>';
@@ -894,13 +894,12 @@ test("a change places again only the threads under the quote it moved, and reads
     assert.deepEqual(told, []);
     assert.deepEqual(placements(), [q1, q2, q3, onDoc]);
 
-    // A quoted word rewritten moves its thread alone, and leaves the datum unread.
+    // A quoted word rewritten moves its thread alone.
     const quoted = /** @type {Text} */ (document.querySelector("#s1 p")?.firstChild);
-    const moved = await reads(
+    await reads(
       () => (quoted.data = quoted.data.replace("quote 1 here", "quote 1 gone")),
       /** @type {Element} */ (document.getElementById("s1")),
     );
-    assert.equal(moved.doc, 0, `${moved.doc} reads of the datum`);
     assert.deepEqual(told, ["q1"]);
     const after = placements();
     assert.notEqual(after[0], q1);

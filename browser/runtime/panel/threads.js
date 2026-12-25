@@ -1,8 +1,15 @@
 /* Compiled from threads.ts by build/typescript.mjs; edit that file. */ /* Threads and its drafts, as the floating panel lists them (threads-list.ts): the rows it
    draws, the rows it holds still while news arrives, behind a notice that says what
    joined, until a press releases them (`settle`), and what a press of a draft does. */
-import { putAwayThen } from "./panel-nav.js";
-import { panelAtom, panelNow, panelShows, toggleUnfolded } from "./panel-state.js";
+import { closePanel, openPanel, putAwayThen } from "./panel-nav.js";
+import { inPanel, panelNodes, shownView } from "./panel-nodes.js";
+import {
+  closeThreadsSearch,
+  panelAtom,
+  panelNow,
+  panelShows,
+  toggleUnfolded,
+} from "./panel-state.js";
 import { threadByKey } from "./panel-routes.js";
 import { Atom, Equal, Option } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
@@ -13,6 +20,10 @@ import { byRenderedOrder } from "../lib/shadow-tree.js";
 import { counted } from "../lib/words.js";
 import { followFiling } from "../readings/passages.js";
 import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
+import {
+  registerListedDraftDestination,
+
+} from "../records/draft-editors.js";
 
 import { newsCount } from "../records/thread/held-news.js";
 import {
@@ -69,8 +80,8 @@ export function createThreads(
       : null;
   });
   // The open threads, then the resolved ones folded under Resolved,
-  // as what left On Me stands under Done, each unread row marked. The user chose this,
-  // with Threads as the On view's tab, over Open, Unread, Drafts and Resolved filters,
+  // as what left Questions stands under Done, each unread row marked. The user chose this,
+  // with Threads as the tabbed view's tab, over Open, Unread, Drafts and Resolved filters,
   // which a second row of tabs would have to hold. Each group reads newest first
   // (`threadsListing`). A search lists its matches (`threadHolds`) as one list. The
   // threads come in the log's order.
@@ -107,7 +118,7 @@ export function createThreads(
   // and the threads joining or changing section that it holds: `was` the section a
   // moving row still stands in, null for one the list didn't draw. The rows read newest
   // first, by each thread's last change (`lastChange`), so a resolved row's place agrees
-  // with the age it says, as Done's do in On Me. The user chose that over the page's
+  // with the age it says, as Done's do in Questions. The user chose that over the page's
   // order, the one the `t` walk steps through (records/thread/placement.js), down which
   // Resolved's ages read out of order.
   const threadSection = (thread              , searched         ) =>
@@ -341,7 +352,8 @@ export function createThreads(
     }).pipe(Atom.withEquality(Equal.equals)),
   );
   function list(get          ) {
-    const { rows, searched } = threadsListing(get);
+    const { rows, joined, searched } = threadsListing(get);
+    const drafts = draftsListing(get);
     const { threads, phase } = get(threadStateAtom).collection;
     const inSection = (resolved         ) =>
       rows
@@ -351,7 +363,9 @@ export function createThreads(
     const resolved = inSection(true);
     const resolvedOpen = get(panelAtom).unfolded.has("resolved");
     return {
-      drafts: draftsListing(get).rows,
+      drafts: drafts.rows,
+      // Rows the notice over the list holds, so a list drawing none isn't called empty.
+      held: joined.length + drafts.joined.length > 0,
       open,
       resolved: resolvedOpen ? resolved : [],
       hasResolved: resolved.length > 0,
@@ -368,5 +382,39 @@ export function createThreads(
       leavePageModes();
       void resumeDraft(context);
     });
-  return { list, notice, settle, resume };
+
+  // Destination for listed drafts that have no box on the page (orphaned reply/rewrite,
+  // displaced widget, or saved page comment): opens Threads with search cleared and held
+  // drafts settled so `showDraft` focuses the row without moving or mutating its words.
+  const bind = (read          ) =>
+    registerListedDraftDestination((context)                           => {
+      const host = panelNodes()?.host;
+      if (!host || !read(draftsAtom).some((draft) => draft.context === context))
+        return null;
+      const row = () =>
+        panelShows("threads")
+          ? (shownView()?.querySelector             (
+              `[data-lf-draft="${CSS.escape(context)}"]`,
+            ) ?? null)
+          : null;
+      let opening                          = null;
+      return {
+        where: row() ?? host,
+        input: () => null,
+        frame: row,
+        close: () => {
+          if (panelShows("threads") && !inPanel()) closePanel();
+        },
+        open: () => {
+          Atom.batch(() => {
+            closeThreadsSearch();
+            settle(false);
+            opening = openPanel({ view: "threads" }, { reopen: true, focus: false });
+          });
+        },
+        present: () => opening,
+      };
+    });
+
+  return { list, notice, settle, resume, bind };
 }

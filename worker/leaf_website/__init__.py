@@ -9,5 +9,6 @@ SITE_MANIFEST = "_leaf/site.json"
 
 # The package a site build adds to each page it publishes, relative to the checkout. It
 # restates Leaf's clauses for what a visitor sends where `hosted-agent.md` answers
-# differently, since the hosted model follows a clause over its instructions.
+# differently, since the hosted model follows a clause over its instructions, and styles
+# the site's routes above an example.
 HOSTED_PACKAGE = "worker/leaf_website/hosted-agent"

@@ -30,6 +30,7 @@
    continuity takes a reading at the end too. As in arrivals.js, this
    reads the document's own scrollers, not those inside a shadow root. */
 
+import { createStateAtom } from "../base/state-atom.js";
 import { nextFrame, sizeObserver } from "../lib/frame-pass.js";
 import {
   browserScrolls,
@@ -226,13 +227,23 @@ export const scrollChoices = () => choices;
 export const chosenSince = (box: Element, count: number) =>
   (chosen.get(box) ?? 0) > count;
 const chooseScroll = (box: Element) => chosen.set(box, ++choices);
+// The latest choice made by an input, a drag or a Leaf landing, rather than by a page's
+// script or a screen reader, which each move a box in one jump. One that glides instead,
+// as on a page that sets `scroll-behavior: smooth`, counts as the reader's, since nothing
+// tells it from a drag of the scrollbar.
+const steered = createStateAtom(0);
+/** Whether the reader has scrolled anything themselves after the `count`th choice. */
+export const steeredSince = (count: number) => steered.peek() > count;
 // How many moves Leaf has started in `box` (`startScroll`).
 export const scrollStarts = (box: Element) => starts.get(box) ?? 0;
 // Record a landing before native scroll events, even if it coincides with layout.
-export function startScroll(box: Element) {
+// One that glides to where focus went steers as it ends, since until it paints, focus may
+// still stand out of sight.
+export function startScroll(box: Element, { glides = false } = {}) {
   started.add(box);
   starts.set(box, (starts.get(box) ?? 0) + 1);
   chooseScroll(box);
+  if (!glides) steered.set(choices);
 }
 // The browser's travel into hidden content, until the sequence it starts has ended,
 // which is before the second frame after.
@@ -303,6 +314,7 @@ document.addEventListener(
     scrollSteps.set(box, (scrollSteps.get(box) ?? 0) + 1);
     if (scrollKeyLast) keyScrolled.add(box);
     else keyScrolled.delete(box);
+    if (readerScrolls(box)) steered.set(++choices);
   },
   {
     capture: true,
@@ -391,15 +403,16 @@ watchScrollEnds((box) => {
   const extent = extentOf(box);
   const repeated = (scrollSteps.get(box) ?? 0) > 1;
   scrollSteps.delete(box);
+  const travelled = leafStarted || repeated || travel !== null || opened?.contains(box);
   const chosenHere =
-    leafStarted ||
-    repeated ||
-    travel !== null ||
-    opened?.contains(box) ||
+    travelled ||
     (ended.get(box) !== box.scrollTop &&
       !layoutMoved.has(box) &&
       !changedExtent(extents.get(box), extent));
-  if (chosenHere && kept.get(box) !== box.scrollTop) chooseScroll(box);
+  if (chosenHere && kept.get(box) !== box.scrollTop) {
+    chooseScroll(box);
+    if (travelled) steered.set(choices);
+  }
   ended.set(box, box.scrollTop);
   layoutMoved.delete(box);
   extents.set(box, extent);
@@ -422,7 +435,7 @@ export function stepTo(box: Element, top: number, { glides = false } = {}) {
   // Go-to requests the edges with ±Infinity. The browser treats either as zero.
   const goal = Math.max(0, Math.min(scrollLimit(box), Math.round(top)));
   if (browserScrolls(box)) stopWhereItStands(box);
-  if (glides && motionPlays()) glideTo(box, goal, null);
+  if (glides && motionPlays()) glideTo(box, goal);
   else if (!setScroll(box, { top: goal })) return;
   startScroll(box);
 }
@@ -485,7 +498,7 @@ export function afterBrowserScroll(box: Element, then: () => void) {
 
 // Watch the size of a box and of each child it holds, as children come and go: what
 // changes a scroller's room, its end or what it holds.
-function watchHeld(
+export function watchHeld(
   box: Element,
   changed: (entries: ResizeObserverEntry[]) => void,
 ): () => void {

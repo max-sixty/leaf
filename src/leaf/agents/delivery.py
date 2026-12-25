@@ -30,10 +30,10 @@ an inline delivery (`inline_context`) or a pointer (`pointer_context`). The Code
 shows only the pointer's XML block. `inline_delivery` reads an inline delivery back from
 a harness's record of the model's context.
 
-A Pi hook's context is in the session once the hook returns, so the hook records
-the ack as it hands the delivery over. Claude Code and Codex read a hook's output only
-once the hook exits, and can drop it if the user interrupts first, so their hooks record
-only the opened pickup, which the page shows as Delivered at once. The ack follows
+A Pi or Antigravity hook's context is in the session once the hook returns, so the hook
+records the ack as it hands the delivery over. Claude Code and Codex read a hook's
+output only once the hook exits, and can drop it if the user interrupts first, so their
+hooks record only the opened pickup, which the page shows as Delivered at once. The ack follows
 once the harness's own record, its transcript, shows the handover in the model's
 context (`confirm_entered`, `Harness.delivery_ack == "transcript"`), which every later
 hook checks first, and Codex's adapter and the website's host once the turn has ended.
@@ -51,15 +51,15 @@ the page changes hands reaches the new owner in its next delivery (`deliverable`
 
 Admission messages a session no watch follows for input nothing else will carry
 (`wake.wake_page`). That message, and the line a watch
-wakes its session with, quote what the user said or chose in the input
-(`quoted_input`). Claude Code's auto mode judges each gated tool call from the
-session's user turns and tool calls, which hold those lines but not the delivery a
-prompt hook adds, so without the quote it found no request of the user's behind an
-action they had picked on the page, and denied it. The quote carries the input
-whole, put on one line: a cut quote would hide from the classifier a condition or
-withdrawal the user's last words make.
+wakes its session with, quote what the user said, chose or sent in the input
+(`quoted_input`), since Claude Code's auto mode judges each gated tool call from the
+session's user turns and tool calls and sees nothing of the delivery a prompt hook adds.
+The line holds what the user did and nothing they replaced, whole: a cut quote would
+hide a condition or withdrawal their last words make. Auto mode can still refuse what
+the line asks for, since it doesn't take it for words the user typed.
 """
 
+import json
 import re
 import secrets
 from collections.abc import Generator, Iterable
@@ -263,8 +263,8 @@ def batch_data(
         else None
     )
     in_thread = waiting_in_thread(questions, durable.threads)
-    # The user's words owed an answer in a thread about a page decision hold it off
-    # On Me until that answer, which the agent declares as it writes.
+    # The user's words owed an answer in a thread about a page decision hold it out of
+    # Questions until that answer, which the agent declares as it writes.
     speaking = {
         event["id"]
         for event in batch
@@ -339,7 +339,6 @@ def batch_data(
             "id": task["id"],
             "text": task["prompt"]["text"],
             "waiting_on": waits,
-            **({"following": task["following"]} if "following" in task else {}),
         }
         for task in durable.log.open_own_tasks
         if (waits := task["waiting_on"])
@@ -350,7 +349,9 @@ def batch_data(
         durable.threads,
         durable.thread,
         whole=whole,
-        beside_line=(claim := transaction.claim) is not None and lane_up(claim["id"]),
+        beside_line=(claim := transaction.claim) is not None
+        and claim["harness"] == "claude-code"
+        and lane_up(claim["id"]),
     )
     for digest in digests:
         if about := anchor_context(durable.threads[digest["id"]]):
@@ -534,7 +535,7 @@ def read_delivery(delivery_id: str) -> dict:
 
 # What recovers a delivery whose reader's harness cut its output, as Codex cuts the
 # middle out of a long one. It stands before the batches, and names no redirection,
-# since Codex's sandbox runs `leaf` without a shell (`mcp_tool`).
+# since Codex's sandbox runs `leaf` without a shell (`server/agents/mcp.ts`).
 CUT_SHORT = (
     "If your harness cut this output short, `leaf page state <page>` lists the answers "
     "you owe, and `leaf page state <page> <message>` prints one thread whole."
@@ -620,14 +621,10 @@ def reminded(events: list[dict], items: set[str], session: str | None) -> bool:
     the ids the work is written under (`activity.item_ids`), after the newest of its
     deliveries, its status changes and the start that set it running.
 
-    A start moves the item only where none was standing on it: one that restates an
-    item already running doesn't. So while an item stays running, a session is
-    reminded of it at most once (`activity.marked_running`): the agent answers a
-    running check by saying what carries the item, and that word stands rather than
-    arming another check. The item stops running at a status change, at a
-    `handover`, which puts down every start (`tasks.item_starts`), and at a new
-    delivery of an update, a new input it answers; a start after any of these moves
-    it again."""
+    A start moves the item only where none was standing on it, so a worker in a session
+    of its own that keeps restating its line brings the claimant no reminder for each.
+    A status change, a `handover`, which puts down every start (`tasks.item_starts`),
+    and a new delivery of an update each end the start that stood."""
     from leaf.records.tasks import start_reading
 
     named = moved = 0
@@ -650,11 +647,13 @@ def reminded(events: list[dict], items: set[str], session: str | None) -> bool:
     return named > moved
 
 
-def opened_input_ids(events: list[dict]) -> set[str]:
-    """The events recorded as entering a harness's context."""
+def opened_input_ids(events: list[dict], **into: str | None) -> set[str]:
+    """The events recorded as entering a harness's context, and with `into`, a pickup's
+    `session` or `turn`, only that one's."""
     return {
         input_id
         for pickup in select_pickups(events, phase="opened")
+        if into.items() <= pickup.items()
         for input_id in pickup["events"]
     }
 
@@ -880,63 +879,61 @@ def changes_since(events: list[dict], work: "WorkState", told: int) -> list[dict
 
 
 def quoted_input(events: list[dict], inputs: list[dict]) -> str:
-    """The user's own words and picks among `inputs`, quoted for the line that wakes
-    their session, or "" where they hold none. Each quote is the delivery's own fact
-    (`event_facts`): the text of the user's message or rewrite, or what the elements
-    an action names say (`says`) and the user's own words beside them (`words`).
+    """What the user wrote, chose, sent or took back in those of `inputs` that stand,
+    for the line that wakes their session, or "" where they hold none, in the delivery's
+    own facts (`event_facts`). A choice reads as its options' words, and any other act,
+    such as a table's Done or deciding a suggestion, as its JSON, since the words of the
+    elements it names don't say what the user did with them.
 
-    An action is quoted only where it answers its widget's question
-    (`meaning.answer`), as a pick does, and so is its undo: the words of the
-    elements another action names, such as a card moved between columns, would
-    read as a pick of that card's words."""
-    from leaf.log.action_words import own_words, rewrite
+    An action not sent yet (`$verbs.unsent`) is left out, and so is one that sets a
+    record and answers no question (`meaning.answer`), such as a card moved between
+    columns, whose words would read as a request."""
+    from leaf.log.action_words import action, own_words, rewrite
+    from leaf.log.events import turn_message, withdrawn_ids
 
     by_id = {event["id"]: event for event in events}
-
-    def answer(event: dict) -> dict | None:
-        """The action answering a question that `event` is, or takes back."""
-        acted = by_id[event["undoes"]] if event["kind"] == "undo" else event
-        return acted if "answer" in acted.get("meaning", {}) else None
-
-    user = [
-        event
-        for event in inputs
-        if event.get("author") == "user" and (event.get("text") or answer(event))
-    ]
-    # In log order, so a pick, its undo and a second pick read in the order the
-    # user made them; consecutive inputs of one verb share a clause.
-    clauses: list[tuple[str, list[str]]] = []
-    for event in user:
-        parts: list[tuple[str, list[str]]] = []
+    withdrawn = withdrawn_ids(events)
+    # Acts on a widget that asks replace one another, whatever their verbs.
+    standing = {
+        ("answered" in event and event.get("widget")) or turn_message(event): event[
+            "id"
+        ]
+        for event in events
+        if event.get("author") == "user"
+        and withdrawn.isdisjoint((event["id"], turn_message(event)))
+    }.values()
+    said = []
+    for event in inputs:
+        acted = by_id[event.get("undoes", event["id"])]
+        meaning, facts = acted.get("meaning"), acted.get("facts", {})
+        if event["id"] not in standing or "sent" in facts:
+            continue
         if text := event.get("text"):
-            parts = [("wrote", [text])]
-        elif rewrite(event) is not None:
-            parts = [("wrote", event["facts"].get("words", []))]
-        elif acted := answer(event):
-            picked, wrote = list(acted["facts"]["says"].values()), own_words(acted)
-            parts = (
-                [("took back", picked + wrote)]
-                if event["kind"] == "undo"
-                else [("chose", picked), ("wrote", wrote)]
-            )
-        for verb, words in parts:
-            if not words:
-                continue
-            if not clauses or clauses[-1][0] != verb:
-                clauses.append((verb, []))
-            clauses[-1][1].extend(f"“{_one_line(said)}”" for said in words)
-    quoted = "; ".join(f"the user {verb} {_listed(said)}" for verb, said in clauses)
-    return quoted[:1].upper() + quoted[1:]
+            parts = {"wrote": _quoted([text])}
+        elif not meaning or (meaning["state"]["record"] and "answer" not in meaning):
+            continue
+        elif rewrite(acted) is not None:
+            parts = {"wrote": _quoted(event.get("facts", {}).get("words", []))}
+        elif action(acted).get("chosen"):
+            parts = {
+                "chose": _quoted(facts["says"].values()),
+                "wrote": _quoted(own_words(acted)),
+            }
+        else:
+            act = {key: acted[key] for key in ("widget", "verb", "detail")}
+            act |= {key: facts[key] for key in ("says", "picked") if key in facts}
+            parts = {"sent": json.dumps(act, ensure_ascii=False, separators=(",", ":"))}
+        for did, words in parts.items():
+            if words:
+                did = "took back" if event["kind"] == "undo" else did
+                said.append(f"the user {did} {words}")
+    line = "; ".join(said)
+    return line[:1].upper() + line[1:]
 
 
-def _listed(items: list[str]) -> str:
-    """`items` as a list in a sentence: "a", "a and b", "a, b and c"."""
-    return " and ".join(filter(None, [", ".join(items[:-1]), items[-1]]))
-
-
-def _one_line(words: str) -> str:
-    """`words` on one line, whole."""
-    return " ".join(words.split())
+def _quoted(words: Iterable[str]) -> str:
+    """`words`, each whole, on one line and in quotes."""
+    return " and ".join(f"“{' '.join(said.split())}”" for said in words)
 
 
 def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
@@ -969,27 +966,16 @@ def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
     return pending
 
 
-def handed_into_turn(events: list[dict], session: str, turn: str) -> list[str]:
-    """The inputs a hook handed into `session`'s turn `turn`, by its opened pickups
-    (`record_pickup`). A prompt Escape dropped is submitted again as a turn of its
-    own (`ClaudeCodeHarness.hook_payload`), so what was handed into the dropped one
-    is no longer awaited."""
-    return [
-        event_id
-        for pickup in select_pickups(events, phase="opened")
-        if (pickup["session"], pickup["turn"]) == (session, turn)
-        for event_id in pickup["events"]
-    ]
-
-
 def awaiting_ack(page: PageTransaction) -> set[str]:
     """The updates past the page's cursor that a hook handed to its owner, whose ack
     waits for the harness's record of the model's context (`confirm_entered`): every one
-    handed into the owner's open turn (`handed_into_turn`), and once that turn reads
+    handed into the owner's open turn (`opened_input_ids`), and once that turn reads
     ended, closed by a Stop hook, interrupted as its harness's record says
     (`activity.claimant_turn`) or gone with its process, those that the record shows. An
     interrupt and a session's end run no hook to ack them, and what the record lacks
-    reached no model.
+    reached no model. A prompt Escape dropped is submitted again as a turn of its own
+    (`ClaudeCodeHarness.hook_payload`), so what was handed into the dropped one is no
+    longer awaited.
 
     Nothing records the end of a turn that a crash cut off. A harness whose adapter
     reads the transcript between turns (`Harness.adapter`) acks what the record shows
@@ -1003,9 +989,7 @@ def awaiting_ack(page: PageTransaction) -> set[str]:
     cursor = page.cursor
     handed = {
         event_id
-        for pickup in select_pickups(page.events, phase="opened")
-        if pickup["session"] == claim["id"]
-        for event_id in pickup["events"]
+        for event_id in opened_input_ids(page.events, session=claim["id"])
         if seqs[event_id] > cursor
     }
     if not handed:
@@ -1018,7 +1002,7 @@ def awaiting_ack(page: PageTransaction) -> set[str]:
         adapted = harness is not None and harness.adapter
         if turn.running if adapted else turn.ended is None:
             return handed.intersection(
-                handed_into_turn(page.events, claim["id"], claim["turn"])
+                opened_input_ids(page.events, session=claim["id"], turn=claim["turn"])
             )
     if harness is None or harness.adapter or harness.delivery_ack != "transcript":
         return set()
@@ -1082,12 +1066,7 @@ def confirm_entered(harness, payload: dict) -> None:
             ):
                 if page.claim_of(harness.session) is None:
                     continue
-                handed = {
-                    event_id
-                    for pickup in select_pickups(page.events, phase="opened")
-                    if pickup["session"] == harness.session
-                    for event_id in pickup["events"]
-                }
+                handed = opened_input_ids(page.events, session=harness.session)
                 record_pickup(
                     page,
                     [
@@ -1171,7 +1150,7 @@ def receive_batch(
         if not may_receive(page.page_dir, page.claim, session_id):
             raise DeliveryRefused(
                 f"delivery no longer owns its page: {page.page_dir}; another "
-                "session or Leaf version holds it, and `leaf server start "
+                "session or Leaf version holds it, and `leaf page claim "
                 f"{page.page_dir}` in an agent session takes it over"
             )
         if refusal := write_refusal(page.page_dir):

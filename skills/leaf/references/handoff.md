@@ -3,18 +3,18 @@
 ## Serve and claim
 
 Serve a page with `leaf server start <page>`: it activates saved source, connects
-delivery for this session, prints JSON with the keyed `url`, the On lists' counts
-(`on_user`, `on_agent`) and `source_error`, and returns. Don't run `leaf server run` in a
-turn, since it blocks. Run `leaf page claim <page>` to hold a page this
-session did not serve. See `serving-pages.md` for unreachable URLs, `--host`, keys, and
-lifetimes.
+delivery for this session, prints JSON with the keyed `url`, how much Questions and Tasks
+hold (`questions`, `tasks`) and `source_error`, and returns. Don't run `leaf server run` in a
+turn, since it blocks. A start refuses a page another live session holds: once the user
+asks for that page here, take it over with `leaf page claim <page>`. See
+`serving-pages.md` for unreachable URLs, `--host`, keys, and lifetimes.
 
 ## Hand over the page
 
 Before handing over, fix a non-null `source_error`; the counts aren't reliable until you
-do. Reconcile both On lists (`conversation-loop.md`, "The On lists") if a count differs
-from what you expect, if `on_agent` is nonzero, if the page asks for something no widget
-records, or if you are handing over a review with proposals.
+do. Reconcile both lists (`conversation-loop.md`, "Questions and Tasks") if a count
+differs from what you expect, if `tasks` is nonzero, if the page asks for something no
+widget records, or if you are handing over a review with proposals.
 
 From the first handoff on, each turn's final message sends the user to the page, which
 holds the options, findings, answers and results. If chat gives them too, the user reads
@@ -39,8 +39,14 @@ needn't be told, and one on another address opens only where the network reaches
 `leaf server start <page> --host <name>`, with this computer's name on a network, opens
 every Leaf page this computer serves to that network, where anyone who gets the link can
 read them all and act on them as the user, so ask first.
-`leaf page export <page> --draft -o <file>` makes a copy in one file, which keeps nothing
-done in it and doesn't follow the page.
+`leaf page export <page> --draft -o <file>` makes a copy in one file, which doesn't follow
+the page, sends you nothing and locks its controls. For a copy the user will tick off or
+fill in as they go, add `--runtime` rather than writing a separate file: plain HTML
+controls then work while it stays open, and Leaf's own choices stay locked. An iPhone
+previews a file without running its scripts, and neither `<noscript>` nor
+`@media (scripting: none)` applies there. Images and widgets drop out, and a link to
+another part of the page asks to leave the preview. So use plain tick boxes, and keep what
+needs a script, such as a count, `hidden` until the script shows it.
 
 Then end your turn. Your harness watches every page this session holds and delivers
 input mid-turn or by waking an idle session, so don't run `leaf wait`. Once the user is
@@ -57,7 +63,7 @@ is unavailable or the user declines access, the chat link is enough.
 **Session list (`claude agents`)** holds background sessions, the ones where
 `$CLAUDE_JOB_DIR` is set, and files each by the last line of its final chat message, on a
 line of its own, outside a code block and at most 200 characters. In one, end with
-`needs input: <what you want back>` while On Me holds anything, naming those items, and
+`needs input: <what you want back>` while Questions holds anything, naming those items, and
 with `result: <what you delivered>` once nothing waits on the user and no work is
 running. In any other session the line would only repeat your message, so leave it out.
 

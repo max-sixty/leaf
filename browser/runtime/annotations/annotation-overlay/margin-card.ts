@@ -52,8 +52,9 @@
    in view with the turn it answers, and its top stays where it stood, so a shorter thread
    brings it back down. Above, the window's head holds it over its subject's top, as over a
    screenshot that fills the window, so the answer shows whole rather than in a transcript
-   scrolling inside the room above the subject. While the user writes words in its
-   reply box (readings/user-place.js, `focusPlace`), a card beside its subject keeps the
+   scrolling inside the room above the subject. Below a subject that leaves the window no
+   room for a card clear of it, the card rises over it for the same reason. While the user writes words in its
+   reply box (readings/user-place.js, `focusInSight`), a card beside its subject keeps the
    top of that box instead (the placement's `under`): the conversation grows above that line, as above
    its subject, and the words typed grow the card down from it, as a field in the page
    grows, so neither moves the line the draft starts on or the turn it answers. A send
@@ -67,8 +68,8 @@
    to the words. The user chose this over letting the card drop, which moves both its
    edges and slides it out from under the pointer. A message's rewrite, whose field stands
    in the transcript, holds the top
-   as well, so the rewrite grows down. Below its subject the card keeps its top even while
-   the user writes, so it never grows up over the words it is about. Over its subject it
+   as well, so the rewrite grows down. Below a subject it has room to stand clear of, the
+   card keeps its top even while the user writes, so it never grows up over it. Over its subject it
    keeps its foot while the user writes too. What they type grows the card up, and once the
    card fills the room above those words, the draft takes its room from the transcript. A
    card that already covers those words, as where the window's head holds it over a section
@@ -102,7 +103,7 @@
    subject; and rising beside it for an answer, over keeping a read card's top, which
    scrolls the transcript once the card meets the window's foot and hides the question
    above the answer. Rising ends at the room's height. Past it, the thread keeps the
-   user's turn in sight and says New reply at the transcript's foot (thread-card.js), as
+   user's turn in sight, with New reply for an answer out of sight (answers.ts), as
    the floating panel does, to unify the two under the user's request for one thread view;
    the user did not pick it.
 
@@ -150,10 +151,9 @@
    read back stays where they are (dom/scrolling.js, `followEnd`). The user asked for
    that one keeper over two partial ones: one keeping the end through a change of room,
    and the fit following the growth a reading of the thread draws; growth after a reading,
-   such as a picture loading, reaches neither. An answer to the user's own turn instead
-   stays the thread's to place (`answering`), by the floating panel's rule: their turn
-   stays in sight above it, and New reply stands at the transcript's foot where it runs
-   past, or where they had read back. An opening that leaves a reply unread offers Next
+   such as a picture loading, reaches neither. The replies to the user's own turn are the
+   thread's to place instead, by the floating panel's rule (answers.ts). An opening that
+   leaves a reply unread offers Next
    unread on the head line. The thread's card draws both (card.js, answers.js): its
    transcript scrolls itself, its own end follower keeps the reader at the end, and the
    card here tells it it stands each time a placement lands (`FloatingThread`,
@@ -181,6 +181,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { scrollDrawn } from "../../dom/arrivals.js";
+import { roomChanged } from "../page-geometry.js";
 import { moveScrollerBy, scrollToEnd, scrollLimit } from "../../dom/scrolling.js";
 import {
   type AtomRead,
@@ -188,6 +189,7 @@ import {
   invalidate,
   invalidation,
   readAtom,
+  firstReading,
   until,
 } from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
@@ -208,12 +210,12 @@ import { leaveCommand, type Leaving } from "../../records/dialog-opening.js";
 import { holdFocus } from "../../dom/focus-holds.js";
 import { tabStops, typesText } from "../../dom/focus-targets.js";
 import { inputCount } from "../../dom/user-inputs.js";
-import { focusPlace, standingAt } from "../../readings/user-place.js";
+import { focusInSight, standingAt } from "../../readings/user-place.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
-import { drawnThreadsWithId } from "../../records/thread/selectors.js";
+import { drawnThreadsWithId, THREAD } from "../../records/thread/selectors.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { threadIdNamed, threadStateAtom } from "../../records/thread/state.js";
@@ -550,14 +552,16 @@ export function createMarginCard({
     readonly side: Side;
   } | null>(null);
   // Whether the card stands for `key` as its place now asks, by a landing after
-  // `before`: false once the reading puts another thread or none in the card.
-  const answered = (key: string, before: unknown = null) =>
-    until((get) => {
+  // `before`: false once the reading puts another thread or none in the card, and null
+  // until either holds.
+  const answered =
+    (key: string, before: unknown = null) =>
+    (get: AtomRead) => {
       const place = get(placedAtom);
       if (place?.threadKey !== key) return false;
       const stood = get(landed.atom);
       return stood && stood !== before && stood.route === place.route ? true : null;
-    });
+    };
 
   // Moved as the card's own nodes change, as it is built and as it is shown or made
   // inert to fade out, so a reading of its tab stops or of the thread it draws asks
@@ -616,7 +620,7 @@ export function createMarginCard({
   function keptLine(card: Element, side: Side) {
     const active = focused(readAtom);
     const typing = Boolean(
-      active && under(active, card) && typesText(active) && focusPlace(),
+      active && under(active, card) && typesText(active) && focusInSight(),
     );
     const words = typing
       ? closestAcross(active, ".lf-thread-reply")?.querySelector(TEXT_FIELD)
@@ -640,8 +644,11 @@ export function createMarginCard({
     if (!card || !standing || standing.key !== shown?.threadKey) return false;
     const { line } = keptLine(card, standing.side);
     const focusedNode = focused(readAtom);
-    const at = focusedNode && under(focusedNode, card) ? focusPlace() : null;
-    const inReply = Boolean(at && closestAcross(standingAt(at), ".lf-thread-reply"));
+    const at = focusedNode && under(focusedNode, card) ? focusInSight() : null;
+    const on = at && standingAt(at);
+    const inReply = Boolean(
+      on && (on.matches(THREAD) || closestAcross(on, ".lf-thread-reply")),
+    );
     return line !== "top"
       ? !inReply
       : inReply && replyIsEditing(readAtom, standing.key);
@@ -879,19 +886,15 @@ export function createMarginCard({
               };
 
               const autoUpdates = new WeakMap<
-                Awaited<ReturnType<typeof floatingUi>>["autoUpdate"],
+                typeof floatingUi.autoUpdate,
                 (
-                  ref: Parameters<
-                    Awaited<ReturnType<typeof floatingUi>>["autoUpdate"]
-                  >[0],
+                  ref: Parameters<typeof floatingUi.autoUpdate>[0],
                   fl: HTMLElement,
                   upd: () => void,
                   opts: { ancestorScroll: false },
                 ) => () => void
               >();
-              const cardAutoUpdate = (
-                base: Awaited<ReturnType<typeof floatingUi>>["autoUpdate"],
-              ) => {
+              const cardAutoUpdate = (base: typeof floatingUi.autoUpdate) => {
                 let wrapped = autoUpdates.get(base);
                 if (!wrapped) {
                   wrapped = (ref, fl, upd, opts) => {
@@ -1085,7 +1088,7 @@ export function createMarginCard({
                   driver.current(run) &&
                   Boolean(openerControl(readAtom));
                 const { element, place } = threadCardPlace(entry, thread, control);
-                const watch = (ui: Awaited<ReturnType<typeof floatingUi>>) =>
+                const watch = () =>
                   driver.watch(
                     element,
                     {
@@ -1105,8 +1108,8 @@ export function createMarginCard({
                         return new DOMRect(box.left, box.top, box.width, box.height);
                       },
                     },
-                    cardAutoUpdate(ui.autoUpdate),
-                    ui.getOverflowAncestors,
+                    cardAutoUpdate(floatingUi.autoUpdate),
+                    floatingUi.getOverflowAncestors,
                   );
                 if (!place) {
                   const withhold = () => {
@@ -1115,7 +1118,7 @@ export function createMarginCard({
                       card.style.visibility = "hidden";
                     }
                     cardAway.set(true);
-                    void floatingUi().then((ui) => stillCurrent() && watch(ui));
+                    watch();
                   };
                   const target = targetFor(entry);
                   if (target && !target.isConnected) {
@@ -1136,7 +1139,7 @@ export function createMarginCard({
                 });
                 active.context = place.contextNode;
                 if (!boundary.width || !boundary.height) {
-                  void floatingUi().then((ui) => stillCurrent() && watch(ui));
+                  watch();
                   return false;
                 }
                 const { scroller } = boundary;
@@ -1153,14 +1156,16 @@ export function createMarginCard({
                   coarse: coarsePointer.matches,
                 });
                 const { side, fresh, opening } = seat;
-                void floatingUi()
+                void Promise.resolve(floatingUi)
                   .then((ui) => {
                     if (!stillCurrent()) return null;
                     const kept = keptLine(card, side);
                     const line = seat.adopted ? attachedEdge(side) : kept.line;
                     const rises =
                       !seat.adopted &&
-                      (line === "top" ? kept.beside : line === "foot" && !kept.writing);
+                      (line === "top"
+                        ? kept.beside || seat.cramped
+                        : line === "foot" && !kept.writing);
                     keeps(card, "data-lf-rises", line !== "top" || rises ? "" : null);
                     const { reference, placement, middleware, plane } = seat.options(
                       ui,
@@ -1253,7 +1258,7 @@ export function createMarginCard({
                         rises,
                       },
                     );
-                    watch(ui);
+                    watch();
                     return driver.position(
                       ui.computePosition,
                       commentReference(place, reference),
@@ -1395,7 +1400,7 @@ export function createMarginCard({
                       if (driver.resized()) {
                         const before = landed.peek();
                         return placeNow(active)
-                          ? answered(active.threadKey, before)
+                          ? until(answered(active.threadKey, before))
                           : null;
                       }
                       // Tab can finish a walk and enter its card in one task.
@@ -1427,7 +1432,8 @@ export function createMarginCard({
               yield* registered(() =>
                 registry.subscribe(rowMoved, () => session && placeNow(session)),
               );
-              yield* registered(() => registry.subscribe(roomMoved, schedule));
+              for (const moved of [roomMoved, roomChanged])
+                yield* registered(() => registry.subscribe(moved, schedule));
               yield* Stream.runForEach(changes, (args) =>
                 Effect.sync(() => {
                   fadeOut(args.fading);
@@ -1636,9 +1642,9 @@ export function createMarginCard({
   // (`follows`), and the beacon toward a comment box a scroll carried away
   // (writing-beacon.js). The card follows the rail so that Tab reaches it from the rail's stop
   // and leaves it past the rail (`cardKeys`); their z-indexes, not this order, decide
-  // which paints over the other. The entry module builds it on Effect UI's sync
-  // Scheduler, with the root's other views (leaf.js, `views`): what the user types in
-  // the card's reply reaches its draft in the task they type in.
+  // which paints over the other. The application builds it on Effect UI's sync
+  // Scheduler, with the root's other views (application.js, `applicationLayer`): what
+  // the user types in the card's reply reaches its draft in the task they type in.
   const chrome = (
     rail: RailView,
     follows: Layer.Layer<never, never, AtomRegistry.AtomRegistry>,
@@ -1740,7 +1746,7 @@ export function createMarginCard({
     // The card stands once its placement has stood it beside its row, which may be a
     // row the margin has yet to draw (`CardMount`); a thread the reading doesn't put in
     // the card never stands there.
-    return answered(selectedKey);
+    return firstReading(answered(selectedKey));
   }
 
   // The transcript's scroll as a route moves the card's place, which the next fit holds
@@ -1833,7 +1839,6 @@ export function createMarginCard({
     close,
     yieldPlace,
     place: () => invalidate(rowMoved),
-    schedulePosition: () => invalidate(roomMoved),
     focusTarget,
     thread: () =>
       listOf(cardElement())?.querySelector<HTMLElement>(".lf-page-thread") ?? null,

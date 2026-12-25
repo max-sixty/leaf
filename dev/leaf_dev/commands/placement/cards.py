@@ -6,7 +6,7 @@ it is shaped.
 
 A case is one configuration a reader meets: the subject the thread is on (words quoted
 in a block, a whole block, or one part of a picture, such as a chart's point), the
-messages the thread holds, the route that opens its card (`m` from the page's top or
+messages the thread holds, the route that opens its card (`q` from the page's top or
 with the subject in view, a press on its margin marker or its words, by a finger in a
 touch window, or a comment the reader sends from the box they open on its words with
 `c` or on its whole block with ⌥-click, and may carry by its grip), what follows the
@@ -65,7 +65,7 @@ measured in the tab:
   a fault where card and block would fit in the boundary together, side by side for a
   card beside its subject and one above the other for any other, unless the reader
   carried it there;
-- how far the page scrolled from the input that opened the card, except where `m`
+- how far the page scrolled from the input that opened the card, except where `q`
   travelled from the page's top;
 - for a card Send opens, a fault where it stands by another edge than its box did, or
   while slim at another width.
@@ -83,7 +83,6 @@ from tempfile import TemporaryDirectory
 import click
 from playwright.sync_api import Page
 
-from leaf.base.event_reader import read_events
 from leaf.source.render_probes import SERVED_TIMEOUT_MS, wait_until_ready
 from leaf_dev import ROOT, gallery
 from leaf_dev.arms import base_option, choose_arms, run_directory
@@ -98,6 +97,7 @@ from leaf_dev.browser import (
 )
 from leaf_dev.in_page import card_placement
 from leaf_dev.page_css import KEPT_IN_VIEW
+from leaf_dev.page_io import read_events
 from leaf_dev.serving import PageClient, served_page
 from leaf_dev.states import OPEN_THREAD, State, open_card
 from leaf_dev.visits import said, visits
@@ -177,8 +177,8 @@ LAST = "Follow-up 10"
 
 # The routes that open a card (`ROUTES`), as the gallery names them.
 ROUTE_WORDS = {
-    "m": "opened by m from the page's top",
-    "m-near": "opened by m with its words already in the window's middle",
+    "q": "opened by q from the page's top",
+    "q-near": "opened by q with its words already in the window's middle",
     "marker": "opened from its margin marker",
     "tap": "opened by a press on its words",
     "comment": "the reader comments, and Send opens the card",
@@ -214,7 +214,7 @@ class Case:
     quote: str | None = None
     thread: tuple[str, ...] = (QUESTION,)
     part: str | None = None
-    route: str = "m"
+    route: str = "q"
     typed: str = "Why a week?"
     arrives: str | None = None
     scroll: int = 0
@@ -314,11 +314,11 @@ CASES = (
     ),
     Case("heading", "A question on a heading", "h-steps", None, (MEDIUM,)),
     Case("list-item", "A question on words in a list item", "step-1", STEP, (MEDIUM,)),
-    # The choice's own question waits on the reader, and On Me lists a thread about a
-    # decision on the decision's row (served_state/on_lists.py). So `m` arrives at the
-    # choice's controls without opening the card, and its marker opens it instead. For
-    # the same reason the fixture holds the choice below every subject `m` walks to from
-    # the page's top, whose walk would otherwise stop at the choice first.
+    # The choice's own question waits on the reader, and Questions lists a thread about
+    # a decision on the decision's row (served_state/work_lists.py). So `q` arrives at
+    # the choice's controls without opening the card, and its marker opens it instead.
+    # For the same reason the fixture holds the choice below every subject `q` walks to
+    # from the page's top, whose walk would otherwise stop at the choice first.
     Case(
         "widget",
         "A question on a choice widget",
@@ -357,12 +357,12 @@ CASES = (
         "p-medium",
         WARM,
         (LONG,),
-        route="m-near",
+        route="q-near",
         windows=(NARROW,),
     ),
     Case(
         "scrolled",
-        "A long question opened by m, then the page scrolled down 300 px",
+        "A long question opened by q, then the page scrolled down 300 px",
         "p-medium",
         WARM,
         (LONG,),
@@ -590,7 +590,7 @@ def centre(page: Page, case: Case) -> None:
 def by_walk(page: Page, case: Case, window: Window, boxes: list) -> float:
     page.locator("body").focus()
     before = page.evaluate("scrollY")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     page.wait_for_function(OPEN_THREAD)
     return before
 
@@ -657,8 +657,8 @@ def by_comment(page: Page, case: Case, window: Window, boxes: list) -> float:
 
 
 ROUTES = {
-    "m": by_walk,
-    "m-near": by_walk,
+    "q": by_walk,
+    "q-near": by_walk,
     "marker": by_marker,
     "tap": by_tap,
     "comment": by_comment,
@@ -694,7 +694,7 @@ def caught_up(page: Page) -> None:
 
 def converse(case: Case) -> None:
     """The turns after the agent's question, the reader's from another tab and the
-    agent's answers, the last of which waits on the reader, so `m` walks to it."""
+    agent's answers, the last of which waits on the reader, so `q` walks to it."""
     served = served_page.get()
     root = next(
         event["id"]
@@ -734,7 +734,7 @@ def journey(case: Case, window: Window):
         if len(case.thread) > 1:
             converse(case)
             caught_up(page)
-        if case.route != "m":
+        if case.route != "q":
             centre(page, case)
         boxes: list[dict] = []
         before = ROUTES[case.route](page, case, window, boxes)
@@ -937,8 +937,8 @@ def result(
         tags.append((tone, covered + fitting))
     if found["outside"]:
         tags.append(("danger", "partly outside the window"))
-    # `m` from the page's top travels to the thread, as the reader expects.
-    if scrolled and case.route != "m":
+    # `q` from the page's top travels to the thread, as the reader expects.
+    if scrolled and case.route != "q":
         tags.append(("", f"page scrolled {abs(scrolled)} px to open it"))
     if box and box["held"] != found["held"]:
         tags.append(("danger", f"the box was held by its {box['held']} edge"))

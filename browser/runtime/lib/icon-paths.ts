@@ -1,10 +1,10 @@
 /* Leaf's icons: one table of 16px strokes (`ICONS`, keyed by icon name), the actions
    that show them (`ACTIONS`, keyed by action name, each with its symbol and the words
    its press says), and both Effect UI (`iconSvg`, `actionSvg`) and plain DOM
-   (`setIcon`, `showAction`) drawings of them. It has no
+   (`setIcon`) drawings of them. It has no
    runtime imports, so a pure model such as the margin's names a symbol without pulling
    in a renderer. A press that shows a symbol names its action rather than an icon
-   (`offerAction`, `actionPress`, controls.js), so each action looks the
+   (`actionPress`, controls.js), so each action looks the
    same wherever it is offered; an icon an action doesn't name marks what something is
    or holds, such as a kind or a state, and draws no symbol readers know only as a
    press, such as Send's arrow, which would read as a press still owed. */
@@ -87,7 +87,8 @@ const ICONS: Record<string, readonly SvgShape[]> = {
     circle({ cx: "8", cy: "8", r: "1", ...SOLID }),
     circle({ cx: "12.5", cy: "8", r: "1", ...SOLID }),
   ],
-  // What waits on the user, an inbox's tray: On Me in the panel, tabs, margin, and Page Map.
+  // What waits on the user, an inbox's tray: Questions in the panel, tabs, margin, and
+  // Page Map.
   inbox: [
     path("M2.75 9.25h2.9l1 1.6h2.7l1-1.6h2.9M2.75 9.25 4.4 4h7.2l1.65 5.25v2.75H2.75z"),
   ],
@@ -134,7 +135,7 @@ const ICONS: Record<string, readonly SvgShape[]> = {
       "M7 5.5V2.75L2.25 7.25L7 11.75V9c3.25 0 5.25 1 6.75 3.75-.45-4.75-2.75-7.25-6.75-7.25Z",
     ),
   ],
-  retry: [path("M12.5 5.25V2.75M12.5 2.75H10M12.35 3.1A5 5 0 1 0 13 9")],
+  retry: [path("M12.5 6.75v-2.5M12.5 4.25H10M12.35 4.6A5 5 0 1 0 13 10.5")],
   save: [
     path(
       "M3 4.25A1.25 1.25 0 0 1 4.25 3h6.5L13 5.25v6.5A1.25 1.25 0 0 1 11.75 13h-7.5A1.25 1.25 0 0 1 3 11.75zM5.5 3v2.5h4V3",
@@ -204,14 +205,6 @@ const buildShape = (shape: SvgShape): SVGElement => {
   return node;
 };
 
-function iconElement(icon: string, className: string) {
-  const svg = document.createElementNS(SVG, "svg");
-  for (const [name, value] of Object.entries(iconAttributes(icon, className)))
-    svg.setAttribute(name, value);
-  svg.append(...iconShapes(icon).map(buildShape));
-  return svg;
-}
-
 /** Replace `svg`'s drawn shapes with `icon` and mark `data-lf-icon`. */
 export function setIcon(svg: Element, icon: string) {
   svg.replaceChildren(...iconShapes(icon).map(buildShape));
@@ -256,7 +249,7 @@ const ACTIONS: Record<string, { name: string; icon: string }> = {
   "expand-all": { name: "Expand all", icon: "unfold" },
   fit: { name: "Fit", icon: "fit" },
   minimize: { name: "Minimize", icon: "subtract" },
-  // The Leaf icon: the page's menu, under Leaf's own mark in the page's status tone.
+  // The Leaf icon: Leaf's own mark, in the page's status tone.
   menu: { name: "Menu", icon: "leaf" },
   more: { name: "More options", icon: "more" },
   move: { name: "Move", icon: "grip" },
@@ -267,7 +260,7 @@ const ACTIONS: Record<string, { name: string; icon: string }> = {
   // the page's own (panel/field.ts, `pressReading`), in the title case the
   // user asked for.
   "next-change": { name: "Next change", icon: "next" },
-  "next-on-me": { name: "Next On Me", icon: "inbox" },
+  "next-question": { name: "Next question", icon: "inbox" },
   "next-thread": { name: "Next thread", icon: "next" },
   // A thread's way between Leaf's two places for it, its card beside the passage and the
   // floating panel (records/thread/threads-in-panel.js).
@@ -277,7 +270,7 @@ const ACTIONS: Record<string, { name: string; icon: string }> = {
   "show-annotations": { name: "Show annotations", icon: "locate" },
   "show-changes": { name: "Show changes", icon: "locate" },
   "show-on-page": { name: "Show on page", icon: "locate" },
-  "on-me": { name: "On Me", icon: "inbox" },
+  question: { name: "Questions", icon: "inbox" },
   pause: { name: "Pause", icon: "pause" },
   play: { name: "Play", icon: "play" },
   previous: { name: "Previous", icon: "previous" },
@@ -317,21 +310,3 @@ export const actionName = (action: string) => namedAction(action).name;
 /** Effect UI `<svg>` element drawing `action`'s symbol as typed SVG nodes. */
 export const actionSvg = <Msg>(h: Html.H<Msg>, action: string, className: string) =>
   iconSvg(h, actionIcon(action), className);
-
-/** Draws `action`'s symbol as `control`'s first child, and leaves one that already
- * shows it, so a template's later renders write nothing and a control whose action
- * follows its state, as Expand all turns to Collapse all, swaps only the symbol.
- * Returns the symbol the control shows. */
-export function showAction(
-  control: Element,
-  action: string,
-  className: string = "lf-action-icon",
-): Element {
-  const icon = actionIcon(action);
-  const drawn = control.querySelector(":scope > svg[data-lf-icon]");
-  if (drawn?.getAttribute("data-lf-icon") === icon) return drawn;
-  const symbol = iconElement(icon, className);
-  if (drawn) drawn.replaceWith(symbol);
-  else control.prepend(symbol);
-  return symbol;
-}

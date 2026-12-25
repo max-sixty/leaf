@@ -1,4 +1,4 @@
-/* The browser's own back, for tests/browser/navigation/test_key_scopes.py: a close
+/* The browser's own back, for tests/e2e/browser/navigation/key-scopes.spec.ts: a close
    watcher standing before any of the page's, counting each close request in which
    Leaf took no step, which the test installs as an init script so that it stands
    before the page makes a watcher of its own. Chromium puts a watcher made with no
@@ -7,6 +7,11 @@
    in the same request as Leaf's, which goes nowhere in the browser. A step Leaf takes
    ends with its command's run (dom/keyboard/key-scopes.ts, `sayRan`).
 
+   The gesture's request comes as an Escape keydown (`backGestureWithBrowserBack`,
+   key-scopes.spec.ts).
+   A gesture presses no key, so the first listener on the window keeps that one from the
+   page's own, which take a key as the user's hands on the keyboard.
+
    It imports only types, so it compiles to a script a page runs before any module;
    `navigation_key_scopes.browserBacks` reads its count. */
 import type { COMMAND_INVOKED } from "/runtime/check-api.js";
@@ -14,7 +19,7 @@ import type { COMMAND_INVOKED } from "/runtime/check-api.js";
 (() => {
   // Held to the runtime's name, which a script that imports only types can't import.
   const RAN: typeof COMMAND_INVOKED = "lf-command-invoked";
-  const back = { taken: 0 };
+  const back = { taken: 0, gesture: false };
   let stepped = false;
   document.addEventListener(RAN, () => {
     stepped = true;
@@ -23,5 +28,13 @@ import type { COMMAND_INVOKED } from "/runtime/check-api.js";
   new CloseWatcher().addEventListener("close", () => {
     if (!stepped) back.taken += 1;
   });
+  addEventListener(
+    "keydown",
+    (event) => {
+      if (back.gesture) event.stopImmediatePropagation();
+      back.gesture = false;
+    },
+    true,
+  );
   Object.assign(window, { lfBrowserBack: back });
 })();

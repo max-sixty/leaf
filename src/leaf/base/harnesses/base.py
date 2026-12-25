@@ -120,7 +120,7 @@ class Harness:
     # outside the sandbox before a shell command naming `leaf` (`hooks.main`).
     # False where no sandbox confines `leaf` commands or the sandbox leaves no
     # road out (Codex and sandboxed Antigravity run confined commands through
-    # Leaf's MCP server instead, `mcp_tool.py`).
+    # Leaf's MCP server instead, `server/agents/mcp.ts`).
     sandbox_bridge: ClassVar[bool] = False
 
     @classmethod

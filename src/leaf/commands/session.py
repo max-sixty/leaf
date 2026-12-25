@@ -45,7 +45,7 @@ from leaf.base.sessions import (
     turn_closed,
 )
 from leaf.base.state import session_file, still_named
-from leaf.log.event_log import write_json_line
+from leaf.log.event_log import print_json
 from leaf.log.file_changes import FileChanges, target_paths
 from leaf.log.observation_log import record_command, record_watch
 from leaf.records.event_contracts import hand_over, write_refusal
@@ -529,7 +529,7 @@ def cmd_wait(page_dir: Path | None = None) -> int:
         """
         if not watch.holds():
             return False
-        write_json_line(with_held(delivery_record(reading, harness)))
+        print_json(with_held(delivery_record(reading, harness)))
         if harness and harness.hooks_silent():
             note_woken(harness.session)
         return True

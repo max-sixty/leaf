@@ -4,7 +4,7 @@
     <title>leaf · a living page between you and your agent</title>
     <meta
       name="description"
-      content="Generative UI for Claude Code, Codex and Antigravity. Your agent gives every plan, review and design an interface of its own, for you to explore, question and decide on."
+      content="Explorable plans, reviews and designs, composed by your agent and revised live as you think them through. For Claude Code, Codex and Antigravity."
     />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <style>
@@ -106,9 +106,8 @@
       <header class="hero" id="top">
         <h1 id="living-page">A living page between you and your agent</h1>
         <p class="lf-lede" id="lede">
-          Your agent gives every plan, review and design an interface of its own.
-          Explore it, question any part, decide on the page, and watch the work change
-          in response.
+          Explorable plans, reviews and designs, composed by your agent and revised live
+          as you think them through.
         </p>
         <p class="hero-actions">
           <a href="#install">Install Leaf for Claude Code, Codex or Antigravity</a>
@@ -122,8 +121,8 @@
         <div id="first-task">
           <h2 id="edit-this-page">Ask the agent to edit this page.</h2>
           <p id="try-intro">
-            Select any sentence, click the box that opens, and describe the change you
-            want. A demo agent revises your copy in about half a minute.
+            Select any sentence, press <strong>Comment</strong>, and describe the change
+            you want. A demo agent revises your copy in about half a minute.
           </p>
           <p id="try-data">
             leaf.page keeps your copy for seven days after your last visit, or less if
@@ -212,12 +211,13 @@
       <section id="install">
         <h2>Bring Leaf to your agent.</h2>
         <p id="requirements">
-          Leaf needs macOS or Linux, and
-          <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>.
+          Leaf needs macOS, Linux, or WSL 2 on Windows, with
+          <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a> and
+          <a href="https://bun.sh/docs/installation">Bun</a> 1.4.5 or later.
         </p>
         <div class="harnesses">
           <div>
-            <h3 id="claude-code">Claude Code 2.1.287 or later</h3>
+            <h3 id="claude-code">Claude Code 2.1.301 or later</h3>
             <pre
               id="claude-install"
             ><code class="language-bash">/plugin install leaf --marketplace max-sixty/leaf</code></pre>

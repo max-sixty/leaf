@@ -43,6 +43,7 @@ from render_harness import (
     CHROME_ROOT,
     FEATURE_GALLERY,
     carrying,
+    close_panel_menu,
     compare_with,
     consume_browser_errors,
     expect_open_threads,
@@ -55,6 +56,7 @@ from render_harness import (
     open_threads,
     page_comment,
     panel_menu,
+    render_revision,
     resized,
     root_overflow,
     select,
@@ -70,7 +72,6 @@ from leaf.base.event_reader import read_events
 from leaf.base.state import kernel_protocol
 from leaf.log.events import build_threads
 from leaf.pages import hosting as hosting_model
-from leaf.pages.render_check import version as render_check_model
 from leaf.records.transaction import acknowledged
 from leaf.serving.drafts import DRAFTS
 from leaf.serving.http_assets import resource_response
@@ -325,7 +326,7 @@ def test_published_product_page_renders(site, browser, name):
     product = site_build.product_page(site, f"{name}.html")
     with hosting_model.TemporaryPageServer(product) as server:
         url = f"{server.origin}/versions/v1.html?t={server.token}"
-        failures = render_check_model.render_revision(browser, url).failures
+        failures = render_revision(browser, url).failures
     assert failures == [], "\n".join(map(str, failures))
 
 
@@ -365,6 +366,8 @@ def test_published_examples_keep_the_site_theme_out_of_their_layer(site, monkeyp
 
 
 def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
+    """On a phone the site's first two routes stand above it, and it moves down by their
+    height."""
     source = named_source("wt-merge")
     normal = open_page(browser, serve(source))
     published = open_page(browser, f"{hosted}/examples/wt-merge/")
@@ -373,9 +376,12 @@ def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
         .map(selector => {
           const node = document.querySelector(selector);
           const box = node.getBoundingClientRect();
+          const routes = document.querySelector('body > .example-nav');
+          const above = node.closest('main') && routes
+            ? routes.getBoundingClientRect().height : 0;
           const style = getComputedStyle(node);
           return [selector, {
-            box: [box.x, box.y, box.width, box.height],
+            box: [box.x, box.y - above, box.width, box.height],
             padding: style.padding,
             font: style.fontFamily,
           }];
@@ -388,6 +394,22 @@ def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
             resized(page, width, 900)
             rendered(page)
         assert published.evaluate(layout) == normal.evaluate(layout)
+        routes = published.locator("body > .example-nav a:visible")
+        expect(routes).to_have_text(["leaf", "Examples"] if width == 390 else [])
+
+
+def test_an_example_on_a_phone_leads_back_to_its_own_card(hosted, browser):
+    """The front page and the gallery are long, and an app's own browser has no Back."""
+    page = browser.new_page(viewport={"width": 390, "height": 664})
+    example = "/examples/notification-playground/"
+    for name, route in (("leaf", "/"), ("Examples", "/examples/")):
+        page.goto(f"{hosted}{example}")
+        wait_until_ready(page)
+        routes = page.locator("body > .example-nav")
+        routes.get_by_role("link", name=name, exact=True).click()
+        page.wait_for_url(f"{hosted}{route}#example-notification-playground")
+        wait_until_ready(page)
+        expect(page.locator(f'a[href="{example}"]')).to_be_in_viewport()
 
 
 def test_product_pages_are_published_as_complete_page_records(site):
@@ -622,7 +644,8 @@ def test_the_edge_shell_is_the_document_and_runtime_the_leaf_server_serves(
 
 
 def test_every_published_page_keeps_its_canonical_page_record(site):
-    """Static routes are derived beside, rather than replacing, Leaf's page record."""
+    """Static routes are derived beside, rather than replacing, Leaf's page record,
+    whose every version is the authored one opened by the site's routes."""
     for source in published_pages():
         page_dir = site / "examples" / source.stem
         versions = example_versions(source)
@@ -631,12 +654,16 @@ def test_every_published_page_keeps_its_canonical_page_record(site):
         operations = data_operations(source)
         contracts = data_model.read_contracts(page_dir)
 
-        assert (page_dir / "index.html").read_bytes() == versions[-1].read_bytes()
+        published = [
+            site_build.with_site_nav(source.stem, authored.read_text())
+            for authored in versions
+        ]
+        assert (page_dir / "index.html").read_text() == published[-1]
         assert list(mappings) == list(range(1, len(versions) + 1))
         for number, authored in enumerate(versions, start=1):
             revision = artifact_model.revision_path(page_dir, mappings[number])
-            assert revision.read_bytes() == authored.read_bytes(), (
-                f"{authored.name} changed while it was published"
+            assert revision.read_text() == published[number - 1], (
+                f"{authored.name} changed otherwise than by the site's routes"
             )
 
         seed = source.with_suffix(".jsonl")
@@ -706,6 +733,7 @@ def test_a_website_example_keeps_its_version_identity_and_history(
     assert current["versions"] == versions
 
     expect(panel_menu(page, "versions").locator(".lf-fp-version")).to_have_count(2)
+    close_panel_menu(page)
     with page.expect_request(f"{url}versions/v1.html"):
         compare_with(page, 1)
     expect(page.locator("main [data-lf-ins-block]")).not_to_have_count(0)
@@ -1202,20 +1230,19 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
     takes its paper from the theme in both schemes, and nothing scrolls sideways at
     390px: the nav wraps, the screenshots scale, and a command too long for the
     column scrolls inside its own block, as the architecture diagram fits its box."""
-    page = browser.new_page()
     failed = []
-    page.on(
-        "response",
-        lambda response: (
+
+    def answered(response):
+        if response.status >= 400:
             failed.append(f"{response.status} {response.url}")
-            if response.status >= 400
-            else None
-        ),
-    )
+
     paper = "getComputedStyle(document.body).backgroundColor"
     for document in product_sources():
         name = document.name
-        page.set_viewport_size({"width": 1200, "height": 900})
+        # A tab each, since a page sends its samples' last records as it is left, by when
+        # their addresses can be gone.
+        page = browser.new_page(viewport={"width": 1200, "height": 900})
+        page.on("response", answered)
         page.goto(hosted + site_build.product_route(document), wait_until="load")
         wait_until_ready(page)
         assert page.evaluate("document.compatMode") == "CSS1Compat", name

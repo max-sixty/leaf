@@ -5,12 +5,6 @@ import re
 from datetime import datetime, timedelta
 
 import pytest
-from browser.startup.test_activity import (
-    LEAF,
-    expect_status_says,
-    thread_row_says,
-    workflow_of,
-)
 from browser.threads import open_panel_thread
 from click.testing import CliRunner
 from interact_support import (
@@ -27,6 +21,7 @@ from render_harness import (
     LONG_PAGE,
     expect_preview_words,
     open_page,
+    open_threads,
     panel_settled,
     told,
 )
@@ -41,6 +36,47 @@ from leaf_dev.browser import ticked
 from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+# Where the Leaf icon of the folded panel says the status's whole sentence: under its
+# name in its tooltip.
+PEEK = ".lf-preview .lf-preview-detail"
+LEAF = ".lf-fp-leaf"
+
+
+def expect_status_says(page, words):
+    """Fold the panel to its Leaf icon, the one seat that says the status's whole
+    sentence when pointed at, read it in the Leaf icon's tooltip, and unfold the
+    panel again. Folding puts away what stands open in the panel, and the pointer
+    leaves, so the next reading is a new one."""
+    close = page.locator(".lf-fp-close")
+    if close.is_visible():
+        close.click()
+        panel_settled(page, open=False)
+    page.evaluate("() => document.activeElement?.blur()")
+    page.keyboard.press(".")
+    panel = page.locator(".lf-floating-panel")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.locator(LEAF).hover()
+    expect(page.locator(PEEK)).to_have_text(words)
+    page.mouse.move(5, 5)
+    expect(page.locator(".lf-preview")).to_be_hidden()
+    page.keyboard.press(".")
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+
+
+def workflow_of(scope, message):
+    """The workflow line on `message`'s head where `scope` draws it."""
+    return scope.locator(
+        f'.lf-msg[data-lf-event="{message}"] > .lf-msg-head .lf-msg-sending'
+    )
+
+
+def thread_row_says(page, thread, resolved=False):
+    """Open the panel's Threads and return what `thread`'s row says of where it stands,
+    beside its name, among the open threads or, where `resolved`, under Resolved."""
+    open_threads(page)
+    state = "[data-lf-resolved]" if resolved else ":not([data-lf-resolved])"
+    return page.locator(f'.lf-fp-thread[data-lf-key="{thread}"]{state} .lf-row-end')
 
 
 def test_a_thread_says_what_the_agent_is_doing_about_it(
@@ -298,7 +334,7 @@ def test_the_leaf_says_the_served_activity(browser, serve):
     declare_work(serve.page_dir, "Writing the page")
     told(page)
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", "Menu · Writing the page"
+        "aria-label", "Threads · Writing the page"
     )
     expect_status_says(
         page,

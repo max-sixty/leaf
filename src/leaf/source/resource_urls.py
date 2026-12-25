@@ -6,7 +6,9 @@ Logical resource URLs are rooted at the page (``/page/app.js``,
 strings, which Tree-sitter reads (`javascript_imports`); a stylesheet's URLs are
 `styles.read_css`'s. Only the declared public layer entry points (`PUBLIC_MODULES`) and
 `/widgets/` modules may cross from authored code into the layer (`resolve_dependency`),
-and an authored module's imports are read through that gate (`authored_imports`). A
+and an authored module's literal imports are read through that gate (`authored_imports`).
+A specifier the reading can't follow, one written with an escape or computed as the page
+runs, passes it unread, and the browser then resolves it among whatever Leaf serves. A
 reference no revision can hold is refused as a capture problem (`capture_refusals`),
 whoever reads it."""
 
@@ -142,7 +144,6 @@ def authored_imports(
         problems.append(capture_finding("script-not-utf8", path))
     for start, end, specifier in named:
         try:
-            refuse_bare_import(specifier, path)
             target = resolve_dependency(specifier, path, module=True)
         except ArtifactError as error:
             problems.extend(error.findings)
@@ -156,24 +157,17 @@ def authored_imports(
     return tuple(imports)
 
 
-def refuse_bare_import(specifier: str, importer: str) -> None:
-    """Refuse a module's import of a bare name, which no import map resolves."""
-    if not specifier.startswith(("/", "./", "../")) and URL.parse(specifier) is None:
-        raise artifact_error("module-not-local", importer, specifier)
-
-
 @lru_cache(maxsize=512)
 def javascript_imports(data: bytes) -> tuple[tuple[int, int, str], ...]:
-    """The exact string-literal spans of static exports/imports and import().
+    """The string-literal spans of the static exports/imports and import() calls that
+    name a file or a web address.
 
-    A computed import() binds when it runs, so capture neither follows nor refuses it:
-    a CDN module named that way loads, and a page file it names is in the revision
-    as every file under `page/` is (`revision_artifact.page_files`).
+    Every other name is the browser's to judge when the import runs, and its error
+    reaches the agent through `page check` or the watcher: a package's name, a scheme
+    such as `node:`, which a library that also runs in Node imports on a branch no
+    browser takes, and a computed import(). A page file that a computed one names is in
+    the revision as every file under `page/` is (`revision_artifact.page_files`).
 
-    This reads imports, not syntax: the browser judges the module, and its error
-    reaches the agent through `page check` or the watcher. An escape in a specifier
-    isn't decoded, so it names no file and is refused rather than left for the browser
-    to resolve to a module a page may not import.
     Raises UnicodeDecodeError for a module that isn't UTF-8.
 
     A layer's modules are the same bytes in every page that selects them, and parsing
@@ -212,8 +206,10 @@ def javascript_imports(data: bytes) -> tuple[tuple[int, int, str], ...]:
                 "utf-8"
             )
             absolute = URL.parse(specifier)
-            if absolute is not None:
+            if absolute is not None and absolute.protocol in {"http:", "https:"}:
                 specifier = absolute.href
+            elif not specifier.startswith(("/", "./", "../")):
+                continue
             imports.append((literal.start_byte, literal.end_byte, specifier))
     return tuple(imports)
 
@@ -227,15 +223,6 @@ def javascript_language():
     from tree_sitter import Language
 
     return Language(tree_sitter_javascript.language())
-
-
-def javascript_nodes(root):
-    """Named nodes in source order, including the root, at any nesting depth."""
-    stack = [root]
-    while stack:
-        node = stack.pop()
-        yield node
-        stack.extend(reversed(node.named_children))
 
 
 @cache

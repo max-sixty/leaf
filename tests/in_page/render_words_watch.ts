@@ -1,4 +1,4 @@
-/* What tests/browser/test_render_words_watch.py runs inside the page: rendering work
+/* What tests/e2e/browser/render-words-watch.spec.ts runs inside the page: rendering work
    scheduled by each of the runtime's schedulers (lib/frame-pass.ts, `nextRender`;
    base/rendering.ts, `afterScript`), as a press or nothing at all asks for it. */
 import { afterScript } from "/runtime/check-api.js";

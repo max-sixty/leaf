@@ -19,7 +19,14 @@ session on the repository shares GitHub's runners.
   `uv run pre-commit run -a --hook-stage manual` for `wt lint`. `gh pr` is refused, so the
   builder pushes a branch and someone opens its pull request from another machine.
 - **A `claude` the builder starts itself**, as for a trial, joins the builder's own session
-  unless the session's `CLAUDE*` variables are unset for it first.
+  if it inherits the session's variables. Start it with `env -i` and only `HOME`, `PATH`
+  and `TERM`, which is enough for it to reach the model, plus the proxy and certificate
+  variables (`HTTPS_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` and the like) that its other tools
+  need for the network. A new home asks for a theme and then whether to trust the
+  folder, where the answer already chosen is "No, exit".
+- **Other repositories.** `git clone https://github.com/<owner>/<repo>` works for public
+  repositories, though `gh` reaches only Leaf's. GitLab's projects, though not their job
+  logs, and packages from PyPI and npm are open.
 - **Sound.** Firefox's audio and video test (`tests/journeys/test_render_export.py`)
   fails without a sound output. It passes once PulseAudio is started as the
   `test-firefox` job in `.github/workflows/ci.yaml` starts it.

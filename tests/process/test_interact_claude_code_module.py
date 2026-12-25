@@ -250,23 +250,27 @@ def test_leaves_own_rows_in_the_conversation_stay_quiet(spawn, sessionless):
     driven.quit()
 
 
-@pytest.mark.parametrize("ssh", [False, True], ids=["local", "ssh"])
+@pytest.mark.parametrize("where", ["local", "wsl", "ssh"])
 def test_the_band_opens_a_page_from_the_keyboard(
-    page_dir, monkeypatch, spawn, sessionless, tmp_path, ssh
+    page_dir, monkeypatch, spawn, sessionless, tmp_path, where
 ):
     """In the terminal each line of the band ends with a button, the first focused
     as the band takes the keyboard. On the user's own machine it opens the page in
-    the browser. Over SSH a browser started here would open on the wrong machine,
-    so it copies the link to the user's clipboard instead, and says so."""
+    the browser, which in WSL is Windows's. Over SSH a browser started here would
+    open on the wrong machine, so it copies the link to the user's clipboard instead,
+    and says so."""
     opened = tmp_path / "opened"
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    # Whichever opener the platform runs records the address it was given.
-    for opener in ["open", "xdg-open"]:
+    # Whichever opener the platform runs records the address it was given, its last word.
+    for opener in ["rundll32.exe"] if where == "wsl" else ["open", "xdg-open"]:
         stub = bin_dir / opener
-        stub.write_text(f'#!/bin/sh\nprintf %s "$1" > {opened}\n')
+        stub.write_text(
+            f'#!/bin/sh\nfor last; do :; done\nprintf %s "$last" > {opened}\n'
+        )
         stub.chmod(0o755)
     env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    ssh = where == "ssh"
     if ssh:
         env["SSH_CONNECTION"] = "192.0.2.1 50000 192.0.2.2 22"
     driven = ClaudeCode(spawn, "cc-open", {"env": env})
@@ -303,10 +307,10 @@ def test_the_band_opens_a_page_from_the_keyboard(
     driven.quit()
 
 
-def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
+def test_the_band_lists_questions_under_a_pages_line_and_folds_it_back(
     spawn, sessionless, tmp_path
 ):
-    """While something is On the user, a page's line has a button that lists On Me
+    """While Questions has entries, a page's line has a button that lists Questions
     under the line, a name to a row, leaving the line to the agent's status and the
     unread threads; pressed again, it folds the list back into the line."""
     launcher = tmp_path / "bin" / "leaf"
@@ -316,8 +320,8 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
         "page_key": "k",
         "url": url,
         "title": "Release",
-        "on_user": 3,
-        "on_user_names": ["Which route?", "Poll interval"],
+        "questions": 3,
+        "question_names": ["Which route?", "Poll interval"],
         "threads": {"open": 2, "unread": 1},
         "preview": False,
         "activity": {
@@ -354,13 +358,13 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
         }
 
     folded = [
-        ("Leaf Release · On Me 3: Which route? · Writing the notes · 1 unread", url)
+        ("Leaf Release · Questions 3: Which route? · Writing the notes · 1 unread", url)
     ]
     driven.send({"press": band(folded)["[more]"]})
     listed = band(
         [
             ("Leaf Release · Writing the notes · 1 unread", url),
-            ("On Me 3: Which route?",),
+            ("Questions 3: Which route?",),
             ("Poll interval",),
         ]
     )
@@ -380,8 +384,8 @@ def test_the_band_warns_when_an_unheld_page_needs_reclaim(spawn, sessionless, tm
             "page_key": "k-reclaim",
             "url": "http://127.0.0.1:1/?t=k1",
             "title": "Reclaim",
-            "on_user": 0,
-            "on_user_names": [],
+            "questions": 0,
+            "question_names": [],
             "threads": {"open": 0, "unread": 0},
             "preview": False,
             "activity": {
@@ -396,8 +400,8 @@ def test_the_band_warns_when_an_unheld_page_needs_reclaim(spawn, sessionless, tm
             "page_key": "k-idle",
             "url": "http://127.0.0.1:2/?t=k2",
             "title": "Idle",
-            "on_user": 0,
-            "on_user_names": [],
+            "questions": 0,
+            "question_names": [],
             "threads": {"open": 0, "unread": 0},
             "preview": False,
             "activity": {
@@ -438,7 +442,7 @@ def test_the_band_warns_when_an_unheld_page_needs_reclaim(spawn, sessionless, tm
 
 
 @pytest.mark.parametrize("option", [True, False], ids=["on", "off"])
-def test_the_module_renames_the_session_to_show_its_on_me_count(
+def test_the_module_renames_the_session_to_show_its_questions_count(
     spawn, sessionless, tmp_path, option
 ):
     """Where the user turns the plugin option on, the module renames the session
@@ -454,8 +458,8 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
         "page_key": "k",
         "url": "http://127.0.0.1:1/?t=k",
         "title": "Release",
-        "on_user": 2,
-        "on_user_names": ["Which route?", "Poll interval"],
+        "questions": 2,
+        "question_names": ["Which route?", "Poll interval"],
         "threads": {"open": 0, "unread": 0},
         "preview": False,
         "activity": {
@@ -501,7 +505,7 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
     driven = ClaudeCode(
         spawn,
         "cc-titled",
-        {"pluginRoot": str(tmp_path), "pluginOptions": {"on_me_in_title": option}},
+        {"pluginRoot": str(tmp_path), "pluginOptions": {"questions_in_title": option}},
     )
     driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
     renames = []
@@ -959,8 +963,8 @@ def test_a_follower_that_ends_to_be_renewed_starts_again(spawn, sessionless, tmp
         "page_key": "k",
         "url": "http://127.0.0.1:1/?t=k",
         "title": "Release",
-        "on_user": 0,
-        "on_user_names": [],
+        "questions": 0,
+        "question_names": [],
         "threads": {"open": 0, "unread": 0},
         "preview": False,
         "activity": {
@@ -1039,7 +1043,7 @@ def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
     """As a main-loop turn the model answered ends in a session holding a live page,
     the module forks the conversation with the turn-end check's question and hands the answer
     back, makes the completion that writes the thread for each ask it names, and
-    Leaf asks it On Me, in a thread of its own. A subagent's turn, or an interrupted
+    Leaf adds it to Questions in a thread of its own. A subagent's turn, or an interrupted
     one, forks nothing."""
     page = page_dir.resolve()
     reply = json.dumps(

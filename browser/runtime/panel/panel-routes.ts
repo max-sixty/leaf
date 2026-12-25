@@ -2,7 +2,7 @@
    which its state and every part of it share (`panel.ts`). */
 import type { AtomRead } from "../base/state-atom.js";
 import { inlineText } from "../lib/inline.js";
-import { onList } from "../state/on-lists.js";
+import { WORK_LIST_NAMES, type WorkListOwner } from "../state/work-lists.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadNamed, type ThreadState } from "../records/thread/state.js";
 import type { RaisedError } from "../transport/errors.js";
@@ -15,32 +15,32 @@ export const GROUPS = Object.freeze([
 
 export type MenuGroup = (typeof GROUPS)[number];
 
-// The On view's tabs, in their strip's order (`onTabsProps`), which ← and → turn
+// The tabbed view's tabs, in their strip's order (`tabsProps`), which ← and → turn
 // (`SteppedTab`/`TurnedTab`, `panel-view.ts`), and the Go-to door to each list
 // (page-keys/go-to-sequence.js), which its tab names.
-export const ON_TABS = Object.freeze(["menu", "user", "agent", "threads"] as const);
+export const PANEL_TABS = Object.freeze(["menu", "user", "agent", "threads"] as const);
 
-export type PanelTabId = (typeof ON_TABS)[number];
+export type PanelTabId = (typeof PANEL_TABS)[number];
 
-export const ON_DOORS = Object.freeze({
+// What each tab is called.
+export const TAB_LABELS = Object.freeze({
+  menu: "Menu",
+  ...WORK_LIST_NAMES,
+  threads: "Threads",
+} as const);
+
+export const TAB_DOORS = Object.freeze({
   user: "navigation.panel.user",
   agent: "navigation.panel.agent",
   threads: "navigation.panel.threads",
 } as const);
 
-// The On view's tabs, each a view of its own, which the Leaf icon opens and puts away.
-export const ON_VIEW: ReadonlySet<PanelRoute["view"]> = new Set([
+// The tabbed view's tabs, each a view of its own.
+export const TABBED_VIEWS: ReadonlySet<PanelRoute["view"]> = new Set([
   "menu",
-  "on-list",
+  "work-list",
   "threads",
 ]);
-
-// What a press on the Leaf icon opens (leaf-press.js, `opens`), by the name its label and tooltip give it.
-export const LEAF_PRESSES = Object.freeze({
-  menu: "Menu",
-  user: "On Me",
-  threads: "Threads",
-} as const);
 
 // Rows held elsewhere, so the menu and its groups leave them out: by the menu's foot.
 export const FOLD = "panel.floating.fold";
@@ -55,13 +55,8 @@ export const HELD_ELSEWHERE: readonly string[] = Object.freeze([
   `command:${FOLD}`,
 ]);
 
-export type OnListTab = "user" | "agent";
-/** The name of an On list's tab, for the page's `agent`. */
-export const tabLabel = (tab: OnListTab, agent: string) =>
-  onList(tab === "agent" ? agent : "me");
-
-// What a door of the panel opens (`openDoor`): one of its views, or one of On's lists.
-export type PanelDoor = "menu" | "threads" | OnListTab | "versions";
+// What a door of the panel opens (`openDoor`): one of its views, or one of the work lists.
+export type PanelDoor = "threads" | WorkListOwner | "versions";
 
 export type PanelRoute = (
   | { view: "thread"; thread: string }
@@ -69,7 +64,7 @@ export type PanelRoute = (
   | { view: "errors"; errors: readonly RaisedError[] }
   | { view: "menu" }
   | { view: "threads" }
-  | { view: "on-list" }
+  | { view: "work-list" }
   | { view: "versions" }
 ) & {
   thread?: string;
@@ -92,9 +87,9 @@ export function panelRouteKey(route: PanelRoute): string {
 }
 
 const ROUTE_OVER: Partial<
-  Record<PanelRoute["view"], readonly ("threads" | "on-list" | "menu")[]>
+  Record<PanelRoute["view"], readonly ("threads" | "work-list" | "menu")[]>
 > = Object.freeze({
-  thread: ["threads", "on-list", "menu"],
+  thread: ["threads", "work-list", "menu"],
   versions: ["menu"],
   errors: ["menu"],
   group: ["menu"],
@@ -102,7 +97,7 @@ const ROUTE_OVER: Partial<
 
 export function panelRouteOver(
   route: PanelRoute,
-): readonly ("threads" | "on-list" | "menu")[] | undefined {
+): readonly ("threads" | "work-list" | "menu")[] | undefined {
   return ROUTE_OVER[route.view];
 }
 

@@ -1,10 +1,10 @@
 """Tasks, the work the agent owes, and the item the agent is working on.
 
-A task is on the agent's side, on its On <agent> list: a record that says where it
+A task is on the agent's side, on its Tasks list: a record that says where it
 stands as every record does (`standing`), and whose `source` says what opened it. An
 update the user handed over opens one (`source.kind` `update`, `update_task`), which the
 answer to that update settles; the agent opens its own (`source.kind` `task`), which
-only the agent ends. Nothing is a task on the user: everything On Me
+only the agent ends. Nothing is a task on the user: everything in Questions
 is a question whose source says how the user answers it, a widget's own controls or a
 reply in a thread (`questions`), or a task the harness handed back for the user to send
 again, so Leaf adds no Done of its own to any of them. The user chose this over a task
@@ -29,7 +29,7 @@ gives it a terminal state (`done`, `failed` or `dropped`), with a detail saying 
 the result is or why there is none. A reply, a resolution, another revision, or the end
 of the session that opened it leaves it open; that is what an own task adds over an
 update's task, which its answer settles. An open own task keeps its thread the agent's
-(`standing.leading`), counts under `on_lists.on_agent` in `page state`, and shows in the
+(`standing.leading`), counts under `work_lists.tasks` in `page state`, and shows in the
 page's status.
 `../../../skills/leaf/references/conversation-loop.md` tells the agent which work gets
 a task of its own.
@@ -39,12 +39,10 @@ Any open own task can start, change state or end. A new one waits for the agent
 external dependency (`on_hold`). Only waiting work without a live start wakes
 the agent on idle. Each delivery lists the work on hold (`delivery.batch_data`).
 
-The agent names the dependency in `waiting_on` and can also give the other
-task's page directory and id in `following`. A page never reads another
-to fold its own log. Only the agent decides when that wait is over. A start
-promotes deferred or parked work to `waiting` and clears the wait. A status
-change clears the start and sets the new state. An ended own task reads `ended` with
-its outcome (`standing.ended`).
+The agent names the dependency in `waiting_on`. Only the agent decides when that
+wait is over. A start promotes deferred or parked work to `waiting` and clears the
+wait. A status change clears the start and sets the new state. An ended own task reads
+`ended` with its outcome (`standing.ended`).
 
 `gates` on a `task`, open `task_status`, or `reply` carrying `task` lists widget
 question ids (`widget:<id>`) that wait on the own task (`questions.apply_task_gates`).
@@ -323,7 +321,6 @@ class TaskReading:
                 identity := start["item"]
             ) in own_tasks:
                 own_tasks[identity].update(state="waiting", waiting_on=None)
-                own_tasks[identity].pop("following", None)
             elif (
                 event["kind"] == "task_status"
                 and (identity := event["item"]) in own_tasks
@@ -331,10 +328,6 @@ class TaskReading:
                 own_task = own_tasks[identity]
                 target = event["state"]
                 own_task["waiting_on"] = event.get("waiting_on")
-                if "following" in event:
-                    own_task["following"] = event["following"]
-                else:
-                    own_task.pop("following", None)
                 if target in _TERMINAL_STATES:
                     own_task.update(ended(target))
                     own_task["end"] = _end(event, event.get("detail"))

@@ -9,6 +9,7 @@ import time
 from datetime import datetime
 
 import pytest
+from click.testing import CliRunner
 from interact_support import (
     PLUGIN_ROOT,
     STATED_TIMEOUT,
@@ -41,6 +42,7 @@ from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses import codex as codex_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
+from leaf.commands.cli import cli
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
@@ -174,6 +176,51 @@ def test_dead_session_sweep_retires_only_unclaimed_ended_or_dead_sessions(
     assert "lifecycle" in _session_suffixes("live-unclaimed")
 
 
+def test_a_session_replaces_its_list_of_changes_and_leaves_others_alone(
+    monkeypatch, tmp_path, dead_pid
+):
+    """`leaf session set` keeps exactly what it was last given, for a session that
+    holds no page too, whose list goes once its process has ended."""
+    repository = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repository)], check=True)
+    (repository / "src").mkdir()
+    other = tmp_path / "other"
+    subprocess.run(["git", "init", "-q", str(other)], check=True)
+    monkeypatch.chdir(repository / "src")
+
+    def run(session, pid, *args):
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", session)
+        monkeypatch.setenv("CLAUDE_PID", str(pid))
+        result = CliRunner().invoke(cli, ["session", *args])
+        assert result.exit_code == 0, result.output
+        return json.loads(result.stdout)
+
+    first = run(
+        "s1",
+        os.getpid(),
+        *("set", "--worktree", ".", "--worktree", str(other), "--branch", "cloud"),
+    )
+    assert first == {
+        "session": "s1",
+        # A directory inside a worktree names the worktree.
+        "worktrees": [str(repository), str(other)],
+        "branches": [{"repository": str(repository / ".git"), "branch": "cloud"}],
+    }
+    gone = run("s2", dead_pid, "set", "--worktree", str(other))
+    listed = run("s1", os.getpid(), "list")["sessions"]
+    assert sorted(listed, key=lambda entry: entry["session"]) == [first, gone]
+
+    # A directory outside Git would show nothing, so it is refused and changes nothing.
+    refused = CliRunner().invoke(cli, ["session", "set", "--worktree", str(tmp_path)])
+    assert refused.exit_code == 1
+    assert len(run("s1", os.getpid(), "list")["sessions"]) == 2
+
+    emptied = run("s1", os.getpid(), "set")
+    assert emptied == {"session": "s1", "worktrees": [], "branches": []}
+    service_model.retire_dead_sessions()
+    assert run("s1", os.getpid(), "list") == {"sessions": [emptied]}
+
+
 def test_desktop_codex_unloading_keeps_the_chat_page_owned(page_dir, native_codex_chat):
     """Desktop unloads idle running instances without ending the user's chat."""
     native_codex_chat("s1")
@@ -299,6 +346,28 @@ def start(session: str = "s1", source: str = "resume") -> None:
         "claude-code",
         {"hook_event_name": "SessionStart", "session_id": session, "source": source},
     )
+
+
+def test_a_stated_end_ends_a_background_job_until_it_is_resumed(
+    claimed, monkeypatch, tmp_path
+):
+    """A job `claude stop` stopped keeps its record, so only `leaf session end` says it
+    ended. Its page is then held by nobody, until the job is resumed."""
+    background_job(monkeypatch, tmp_path, "s1", None)
+    prompt(prompt_id="last")
+    claim_page(claimed)
+    sessions_model.end_harness_instance("s1")
+    assert service_model.claim_is_active(service_model.page_claim(claimed))
+
+    ended = CliRunner().invoke(cli, ["session", "end", "s1"])
+    assert (ended.exit_code, json.loads(ended.stdout)) == (0, {"session": "s1"})
+    assert not service_model.claim_is_active(service_model.page_claim(claimed))
+
+    start()
+    assert service_model.claim_is_active(service_model.page_claim(claimed))
+
+    unknown = CliRunner().invoke(cli, ["session", "end", "s9"])
+    assert unknown.exit_code == 1 and "no record" in unknown.output
 
 
 @pytest.mark.parametrize("ending", ["session end", "crash"])

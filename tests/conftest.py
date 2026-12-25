@@ -8,6 +8,7 @@ import itertools
 import json
 import os
 import re
+import reprlib
 import shutil
 import signal
 import subprocess
@@ -22,6 +23,7 @@ import greenlet
 import psutil
 import pytest
 from click.testing import CliRunner
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Frame, Page, sync_playwright
 
 from leaf.base import harness as harness_model
@@ -37,7 +39,12 @@ from leaf.source import layer as layer_model
 from leaf.source.registry.schema import schema_error, with_leaf_resources
 from leaf_dev import LEAF_COMMAND as SOURCE_LEAF_COMMAND
 from leaf_dev import ensure_typescript
-from leaf_dev.browser import FIREFOX_PREFS, linux_font_environment, shell_executable
+from leaf_dev.browser import (
+    FIREFOX_PREFS,
+    linux_font_environment,
+    playwright_disabled_features,
+    shell_executable,
+)
 from leaf_dev.page_fixtures import leaf_in_process, package_selection_args
 
 __all__ = ["LEAF_COMMAND"]
@@ -259,7 +266,8 @@ _GREENLET_DUMP_LEAD_S = 60
 
 
 def _dump_greenlets(stream):
-    """Print the stack of every suspended greenlet to `stream`.
+    """Print the stack of every suspended greenlet to `stream`, and what the suite's own
+    functions on it hold, such as which of a page's tabs a sweep had reached.
 
     Playwright's sync API runs the test in a greenlet and switches to its event loop
     while a call waits, so faulthandler's dump of every thread shows the event loop
@@ -269,6 +277,13 @@ def _dump_greenlets(stream):
         if isinstance(each, greenlet.greenlet) and each.gr_frame is not None:
             stream.write(f"\n{each!r}\n")
             traceback.print_stack(each.gr_frame, file=stream)
+            for frame, _ in traceback.walk_stack(each.gr_frame):
+                if Path(frame.f_code.co_filename).is_relative_to(Path(__file__).parent):
+                    held = {
+                        name: reprlib.repr(value)
+                        for name, value in frame.f_locals.items()
+                    }
+                    stream.write(f"{frame.f_code.co_name} holds {held}\n")
     stream.flush()
 
 
@@ -327,19 +342,19 @@ TIERS = {
 }
 
 
-def run_tier(item):
-    """The tier of the directory a test module lives in. A module anywhere else is a
+def run_directory(item):
+    """The directory under `tests/` a test module lives in. A module anywhere else is a
     usage error, so a new file cannot fall outside every tier."""
     directory = item.path.relative_to(TESTS).parts[0]
     if directory not in TIERS:
         raise pytest.UsageError(
             f"{item.path}: a test module lives in tests/<tier>/, one of {', '.join(TIERS)}"
         )
-    return TIERS[directory]
+    return directory
 
 
 def pytest_collection_modifyitems(config, items):
-    """Broad discovery runs the tests whose `run_tier` is the first and the tiers its
+    """Broad discovery runs the tests whose tier (`TIERS`) is the first and the tiers its
     flags reach; explicit selections run what they name. Tests marked `network`
     require an explicit selection or the nightly run, even when their source changes.
     So without external network access, after setup, this runs every tier but those,
@@ -381,9 +396,15 @@ def pytest_collection_modifyitems(config, items):
         or config.getoption("lf")
         or any(_names_tests(Path(arg.split("::", 1)[0])) for arg in config.args)
     )
-    if config.getoption("--run-nightly") or selected:
+    if selected:
         return
-    tiers = [run_tier(item) for item in items]
+    # By directory in the order `TIERS` lists them, so a run cut short leaves out the
+    # fewest tests: `model` holds nearly half of them and takes minutes.
+    order = list(TIERS)
+    items.sort(key=lambda item: order.index(run_directory(item)))
+    if config.getoption("--run-nightly"):
+        return
+    tiers = [TIERS[run_directory(item)] for item in items]
     reached = {"main"} if config.getoption("--run-main") else set()
     changed = None
     if since := config.getoption("--changed-since"):
@@ -599,17 +620,17 @@ def fast_checks_open_no_browser(request, monkeypatch):
 
         monkeypatch.setattr(command, "browser_check", drawn)
         monkeypatch.setattr(command, "starting_browser", contextlib.nullcontext)
+        monkeypatch.setattr(command, "starting_render_check", contextlib.nullcontext)
 
 
 @pytest.fixture(autouse=True)
 def commands_leave_the_workers_signals(monkeypatch):
     """A command a test runs in process through `CliRunner` is its process's entry
     point, and takes signals as one: `leaf wait` unwinds on SIGTERM and SIGHUP
-    (`leases.release_on_termination`), and `leaf page events` exits quietly on
-    SIGTERM. In process those would be the worker's handlers for every later test, so
-    each invocation's handlers last only while it runs, as `CliRunner` already keeps
-    its streams. A test of how a command ends on a signal runs it as a process
-    (`test_claims`)."""
+    (`leases.release_on_termination`). In process those would be the worker's
+    handlers for every later test, so each invocation's handlers last only while it
+    runs, as `CliRunner` already keeps its streams. A test of how a command ends on
+    a signal runs it as a process (`test_claims`)."""
     isolation = CliRunner.isolation
 
     @contextlib.contextmanager
@@ -818,8 +839,16 @@ def _chromium(_playwright):
     With no channel named, Playwright uses its separate headless shell rather than
     installed Chrome's platform-window path. Session scope gives xdist one browser
     per worker that requests it; the broad selection's smoke requests one, and the complete
-    run can occupy all eight."""
-    b = _playwright.chromium.launch()
+    run can occupy all eight.
+
+    Chromium resamples a finger's scroll to the frame, extrapolating where the finger
+    will be from when its moves arrived. A test's moves arrive when the host gets to
+    them, so with resampling on, the same drag scrolls a few pixels more or less from
+    run to run. Off, a drag scrolls exactly as far as its finger travels."""
+    features = playwright_disabled_features(_playwright)
+    b = _playwright.chromium.launch(
+        ignore_default_args=[features], args=[f"{features},ResamplingScrollEvents"]
+    )
     yield b
     b.close()
 
@@ -860,7 +889,10 @@ def _lent(engine, request):
     finally:
         for context in reversed(engine.contexts):
             for page in context.pages:
-                page.unroute_all(behavior="ignoreErrors")
+                # The handlers have stopped by the time Playwright's Firefox fails here,
+                # as it does once a page has navigated away from a request it held.
+                with contextlib.suppress(PlaywrightError):
+                    page.unroute_all(behavior="ignoreErrors")
             context.unroute_all(behavior="ignoreErrors")
             context.close()
 

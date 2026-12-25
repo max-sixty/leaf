@@ -1,4 +1,4 @@
-"""Append-only event storage, locking, attempt identity, and following a log.
+"""Append-only event storage, locking, and attempt identity.
 
 Stored events carry private native session context. It shares the event's durable
 append and is stripped from application readings (`event_reader`), returned records and
@@ -8,19 +8,15 @@ attempt comparisons.
 import json
 import os
 import secrets
-import signal
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
 
-from leaf.base.event_reader import Tail, read_events
-from leaf.base.files import file_stamp
+from leaf.base.event_reader import read_events as read_events
 from leaf.base.findings import Finding, Rejected
-from leaf.base.leases import release_on_termination
-from leaf.base.refusals import Refused
 from leaf.base.sessions import session_record
-from leaf.base.state import EVENTS_FILE, replace_bytes
+from leaf.base.state import EVENTS_FILE, json_bytes, replace_bytes
 from leaf.source.registry.kernel import kernel_event_ownership, kinds_declaring
 
 
@@ -29,8 +25,8 @@ def jsonl_line(event: dict) -> str:
     JSON strings and line breaks to any splitlines()-shaped reader, so they are
     written as escapes — a pasted comment carrying one must not decide where an
     event ends. The log's own reader splits on the "\\n" the writer puts between
-    events either way; the escape is for what `wait` and `page events` print, which
-    stays one event per line for every consumer. json.dumps escapes every other
+    events either way; the escape keeps `events.jsonl` and JSON-line CLI output
+    one record per line for every consumer. json.dumps escapes every other
     line-breaking character on its own."""
     line = json.dumps(event, ensure_ascii=False)
     for ch in "\u2028\u2029\u0085":
@@ -45,6 +41,22 @@ def write_json_line(record: dict) -> int:
     line = (jsonl_line(record) + "\n").encode()
     click.echo(line, nl=False)
     return len(line)
+
+
+def print_json(record: dict) -> int:
+    """Print the one object a command answers with, as `write_json_line` does, but
+    indented for a person reading it in a terminal. An agent gets the line, since
+    indenting adds a third to a page's state. A terminal alone doesn't tell the two
+    apart: Antigravity runs its agent's commands in one."""
+    import click
+
+    from leaf.base.harness import session_harness
+
+    if not (sys.stdout and sys.stdout.isatty()) or session_harness() is not None:
+        return write_json_line(record)
+    indented = json_bytes(record, indent=2)
+    click.echo(indented, nl=False)
+    return len(indented)
 
 
 class EventRefused(Rejected):
@@ -254,67 +266,3 @@ def session_context(session: str | None, claim: dict | None = None) -> dict | No
         "turn": lifecycle["turn"] if lifecycle else None,
         "provider": lifecycle["provider"] if lifecycle else None,
     }
-
-
-def follow_events(page_dir: Path, after: int) -> Iterator[dict]:
-    """Every event after seq `after`, then each one appended from here on, forever.
-
-    It waits on the page's native subscription (`file_changes.page_changes`), so an
-    event any process appends wakes it, and each wake compares the log's own stamp
-    with the one taken before the last read. A moved stamp reads on from the
-    follower's place in the log (`Tail`), and a log that is another file now or
-    gone ends the follower.
-    """
-    # Only a follower waits on the page's changes, so the log's other readers, the
-    # cold hooks among them, don't load the page's inputs.
-    from leaf.log.file_changes import page_changes
-
-    log = page_dir / EVENTS_FILE
-    gone = FileNotFoundError(f"{log} is gone")
-    tail = Tail(log)
-    stamp = file_stamp(log)
-    while True:
-        if stamp is None:
-            raise gone
-        try:
-            events = tail.read_on(after)
-        except FileNotFoundError:
-            raise gone from None
-        yield from events
-        seen = stamp
-        while (stamp := file_stamp(log)) == seen:
-            # The generation is taken before the stamp it confirms, so an append
-            # between the two still ends the wait.
-            changes, generation = page_changes(page_dir)
-            if file_stamp(log) == seen:
-                # A signal may reach a watcher thread while Python's main thread
-                # waits here, leaving its handler pending until this wait ends.
-                changes.wait(generation, 1.0)
-
-
-def cmd_events(
-    page_dir: Path, after: int, write: Callable[[dict], None], *, follow: bool = False
-) -> None:
-    """Print each event after `after` as the log reads back, and with `follow` each
-    one appended from then on, until stopped.
-
-    A reader that goes away is the ordinary end rather than a failure, whether
-    `head` closed the pipe or a follower's consumer stopped it: SIGINT, SIGTERM, and
-    a closed stdout all exit 0. Each line is flushed as it is printed, since a
-    follower's stdout is a pipe whose reader waits on that line.
-    """
-    release_on_termination((signal.SIGINT, signal.SIGTERM), status=0)
-    records = (
-        follow_events(page_dir, after)
-        if follow
-        else (event for event in read_events(page_dir) if event["seq"] > after)
-    )
-    try:
-        for event in records:
-            write(event)
-    except BrokenPipeError:
-        # The interpreter flushes stdout again on exit, into the same closed pipe.
-        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
-        sys.exit(0)
-    except FileNotFoundError as error:
-        raise Refused(str(error)) from error

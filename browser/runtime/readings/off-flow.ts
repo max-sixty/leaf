@@ -25,9 +25,12 @@
      focused text box the window showed, as an on-screen keyboard does whether it resizes
      the layout viewport or stands over its foot. Under a finger, whose shrink is a
      keyboard's, the words the box is about (`subject`) come back with it. A shrink moves
-     only the window's foot, so it covers no box the user had scrolled out of the window.
-     Such a box stays where the user left it, as when a phone turns on its side or the
-     window is made shorter.
+     only the window's foot, so it covers no box the user had scrolled out of the window,
+     and such a box stays where the user left it. A phone turned while its user types
+     wraps the whole page again, which can leave the box screens away whichever way the
+     window's height went, so a turn brings it back from wherever it stands;
+   - a version that carries what a text box the user is typing in stands by out of the
+     window, where the window showed that box before it (features/version-continuity.js).
 
    A surface that lays out more than it paints names the box the user sees of it
    (`box`), as the comment box lays out the frame of the card it grows into in
@@ -42,7 +45,9 @@
    answers with the landing of the placement that stands it (`standing`), and is
    judged then, unless it closed instead. A surface half under the panel is as unseen there as one scrolled off
    altogether. What a scroller inside the surface hides is the browser's to reveal, so
-   the control is measured within the surface's own box.
+   the control is measured within the surface's own box. One in a popover opened from the
+   surface, as the comment box's other responses are, stands past that box, so it is
+   measured by itself.
 
    A surface hears no keys of its own. A key reaches it only as what the keyboard makes
    of it, so a page key such as `g` or `j` acts around a surface the user is still
@@ -51,12 +56,15 @@
 import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../base/pointer.js";
 import type { AtomRead } from "../base/state-atom.js";
+import { watchScrolls } from "../dom/arrivals.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
-import { seenRect } from "../dom/geometry.js";
+import { layoutWindow, seenRect } from "../dom/geometry.js";
+import { userCaret } from "../dom/native-selection.js";
+import { onUserInput } from "../dom/user-inputs.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { windowHeight } from "../lib/scroll-range.js";
-import { under } from "../lib/shadow-tree.js";
+import { nativeLayerHolding, under } from "../lib/shadow-tree.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { alreadyShown, landTarget } from "./landing-scroll.js";
 import { carriersOf } from "./scroll-containers.js";
@@ -98,7 +106,11 @@ function follow(
     if (about && !alreadyShown(about))
       return landTarget(about, { block: "nearest", sideways: false });
     if (caret && cutFrom(caret(), surface) === 0) return;
-    const cut = cutFrom(node.getBoundingClientRect(), surface);
+    // By itself rather than within the popover, whose own box can have no height.
+    const opened = nativeLayerHolding(node);
+    const within =
+      opened && opened !== surface && under(opened, surface) ? node : surface;
+    const cut = cutFrom(node.getBoundingClientRect(), within);
     if (cut === 0) return;
     const [carrier] = carriersOf(surface);
     if (caret && carrier && cut !== null) moveScrollerBy(carrier, cut);
@@ -169,37 +181,70 @@ export function bringBackSurfaceOf(node: Element, withSubject = false) {
     if (under(node, reading.surface)) follow(reading, node, { withSubject });
 }
 
+// The caret in `box`, a text box in the page's flow, or null where the browser keeps it
+// to itself, as in a native field.
+function caretIn(box: Element) {
+  if (box.matches("leaf-text"))
+    return (box as HTMLElementTagNameMap["leaf-text"]).caret;
+  const caret = userCaret();
+  return caret && under(caret.node, box) ? (caret.letter ?? caret.element) : null;
+}
+
 /** Reveal the focused off-flow text box when the window's room shrinks over it, as an
  *  on-screen keyboard makes it do (lib/scroll-range.js, `windowHeight`), leaving it outside
- *  the window or covered by the floating panel. */
+ *  the window or covered by the floating panel, or when a phone is turned. A box in the
+ *  page's flow can reach past the keyboard, as a file or a draft does, so there it is the
+ *  caret that is revealed. */
 export const revealOnShrink = Layer.effectDiscard(
   Effect.gen(function* () {
     const atoms = yield* AtomRegistry.AtomRegistry;
     const signal = yield* Effect.abortSignal;
     const read: AtomRead = (atom) => atoms.get(atom);
     let lastHeight = windowHeight();
+    let lastWidth = layoutWindow().right;
     let frame = 0;
+    // The box being typed in as the phone was turned, until the user's next input. The
+    // browser scrolls the page more than once as it turns, and an editor scrolls it again
+    // by what its lines gained or lost at the new width, so each scroll is answered.
+    let turned: Element | null = null;
     yield* Effect.addFinalizer(() => Effect.sync(() => cancelRender(frame)));
+    const reveal = (box: Element) => {
+      cancelRender(frame);
+      frame = nextRender(() => {
+        frame = 0;
+        if (focused(read) !== box || !box.isConnected) return;
+        if (offFlow(box)) bringBackSurfaceOf(box, coarsePointer.matches);
+        else landTarget(caretIn(box), { block: "nearest", sideways: false });
+      });
+    };
+    const stopInputs = onUserInput(() => (turned = null));
+    const stopScrolls = watchScrolls(() => turned && reveal(turned));
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        stopInputs();
+        stopScrolls();
+      }),
+    );
     for (const target of [window, window.visualViewport])
       target?.addEventListener(
         "resize",
         () => {
-          const was = lastHeight;
+          const height = lastHeight;
+          const width = lastWidth;
           lastHeight = windowHeight();
-          if (lastHeight >= was) return;
+          lastWidth = layoutWindow().right;
           const active = focused(read);
           if (!active || !typesText(active)) return;
+          if (coarsePointer.matches && lastWidth !== width) turned = active;
+          if (turned === active) return reveal(active);
+          if (lastHeight >= height) return;
           // A box beside its words stands where it stood before the shrink until a later
-          // frame places it again, so a text box outside the window the shrink started
-          // from is one the shrink didn't cover.
-          const { top, bottom } = active.getBoundingClientRect();
-          if (bottom <= 0 || top >= was) return;
-          cancelRender(frame);
-          frame = nextRender(() => {
-            frame = 0;
-            if (focused(read) === active && active.isConnected)
-              bringBackSurfaceOf(active, coarsePointer.matches);
-          });
+          // frame places it again, so a text box, or a caret, outside the window the
+          // shrink started from is one the shrink didn't cover.
+          const stood = offFlow(active) ? active : caretIn(active);
+          if (!stood) return;
+          const { top, bottom } = stood.getBoundingClientRect();
+          if (bottom > 0 && top < height) reveal(active);
         },
         { passive: true, signal },
       );

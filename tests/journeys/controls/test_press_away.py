@@ -1,6 +1,5 @@
 """Tests scheduled by the measured cost of their boundary."""
 
-from browser.controls.test_press_away import centre, drag, tap
 from browser.test_render_reactions import select_paragraph
 from in_page import controls_press_away
 from playwright.sync_api import expect
@@ -9,6 +8,8 @@ from render_harness import (
     leaf_page,
     open_page,
 )
+
+from journeys.controls import centre, drag, tap
 
 
 def test_a_press_away_puts_the_anchored_comment_box_away(browser, serve):

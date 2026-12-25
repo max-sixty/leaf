@@ -1,6 +1,6 @@
 /* Shared stateless Effect UI helpers, schemas and mounts for the floating panel's
    views (`panel-view.ts`, `menu-view.ts`, `threads-list.ts`,
-   `on-list-view.ts`, `errors-list.ts`, `versions-list.ts`):
+   `work-list-view.ts`, `errors-list.ts`, `versions-list.ts`):
 
    - `VoiceWord` / `StatusWord`: schemas for speaker-attributed runs (`base/voice.js`,
      `state/activity-words.js`) so panel views receive pure, structurally comparable
@@ -26,8 +26,8 @@ import { drawInline, InlineSchema, inlineText, type Inline } from "../lib/inline
 import { clockWords } from "../state/clock-words.js";
 
 const ROW_REF_NAME = "FloatingPanel.row";
-// Walk stops in the panel's lists span `<button>` and `<section>` (On cards). Both share
-// one ref name so `PanelWalk` and `HtmlCommand.focus` resolve any stop by key.
+// Walk stops in the panel's lists span `<button>` and `<section>` (work-list cards).
+// Both share one ref name so `PanelWalk` and `HtmlCommand.focus` resolve any stop by key.
 export const PanelRowRef = Html.ref(ROW_REF_NAME, "button");
 export const PanelRowSectionRef = Html.ref(ROW_REF_NAME, "section");
 export const PanelRowAnyRef = Renderer.ref<HTMLElement>(ROW_REF_NAME);
@@ -236,7 +236,12 @@ export const BandedGroups = <Msg, T, R = never>(
               .attr("aria-expanded", isOpen ? "true" : "false")
               .on("click", () => onToggle?.(group.key))
               .children(
-                h.span.class("lf-row-main").children(drawInline(h, group.title)),
+                // A folded title opens with Leaf's own word in a `bdi`, which WebKit
+                // passes over for `dir` and not for `unicode-bidi: plaintext`.
+                h.span
+                  .class("lf-row-main")
+                  .attr("dir", "auto")
+                  .children(drawInline(h, group.title)),
                 group.count === undefined
                   ? null
                   : h.span.class("lf-row-end").children(String(group.count)),

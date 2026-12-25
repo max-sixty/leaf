@@ -451,7 +451,7 @@ def visit(key):
     left = [{k: e.get(k) for k in ("kind", "widget", "verb", "text", "detail")} for e in events if e.get("author") == "user"]
     row = {"request": name, "side": side, "run": run, "right": right, "answers": marks["answers"], "report": report, "chat": chat, "copied": copied, "events": left, "player": written(told["trace"]), "dollars": trace_summary(told["trace"])["cost_usd"], "load": os.getloadavg()[0], "started": round(started), "opened": opened, "height": browser.height, "steps": browser.steps}
     OUT.mkdir(exist_ok=True)
-    out.write_text(json.dumps(row, indent=1, ensure_ascii=False) + "\n")
+    out.write_text(re.sub(r"[?&]t=[A-Za-z0-9_-]{12,}", "?t=(key)", json.dumps(row, indent=1, ensure_ascii=False)) + "\n")
     print(slug, right, "answered", next((s["t0"] for s in browser.steps if s["do"] == "answers"), None), "ended", browser.steps[-1]["t1"], "steps", len(browser.steps), round(row["dollars"] or 0, 2), flush=True)
 
 

@@ -1,5 +1,5 @@
-/* What tests/browser/test_render_anchors.py and its journeys namesake do inside the
-   page. */
+/* What tests/e2e/browser/anchors/ and tests/journeys/test_render_anchors.py do inside
+   the page. */
 import {
   anchorForRange,
   COMMENT_MARK,
@@ -195,24 +195,6 @@ export function enterForwarding(arrival: "native" | "return"): void {
   });
   if (arrival === "return") focusDestination(one, "return");
   else one.focus();
-}
-
-/** The words the anchor of a range from the start of the paragraph before `host` to
- *  the host's own start quotes, and of one from after the host to the end of the
- *  paragraph after it: neither takes the words the host's stage shows. */
-export function quotesBeside(host: Element): [string | null, string | null] {
-  const before = host.previousElementSibling?.firstChild;
-  const after = host.nextElementSibling?.firstChild;
-  if (!before || !after) throw new Error("the host stands between no paragraphs");
-  const range = document.createRange();
-  range.setStart(before, 0);
-  range.setEnd(host, 0);
-  const leading = anchorForRange(range)?.quote ?? null;
-  // An empty light DOM has just offset zero, before its shadow words; the trailing
-  // range starts outside the host to leave those words out.
-  range.setStartAfter(host);
-  range.setEnd(after, after.textContent?.length ?? 0);
-  return [leading, anchorForRange(range)?.quote ?? null];
 }
 
 /** Stage a paragraph into a host made by another window's document, as a live sample's

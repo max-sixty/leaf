@@ -1379,10 +1379,8 @@ export async function serverVendorOutputs(
 
   // @cfworker/json-schema declares MIT in package.json but keeps LICENSE.md at its
   // monorepo root instead of inside the published package tarball.
-  // @humanwhocodes/momoa declares Apache-2.0 there and publishes no license file.
   const serverLicenseFallbacks = {
     "@cfworker/json-schema": input("entries/cfworker-json-schema.LICENSE.txt"),
-    "@humanwhocodes/momoa": input("entries/momoa.LICENSE.txt"),
   };
   /** @type {Map<string, Buffer>} */
   const outputs = new Map();

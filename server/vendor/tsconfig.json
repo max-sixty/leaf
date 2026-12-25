@@ -13,9 +13,6 @@
       "@effect/platform-bun": [
         "./effect.js"
       ],
-      "@humanwhocodes/momoa": [
-        "./effect.js"
-      ],
       "@jmespath-community/jmespath": [
         "./effect.js"
       ],

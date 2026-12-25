@@ -123,13 +123,12 @@ describe("records/markup-checks & records/source-checks", () => {
         });
         yield* fs.writeFileString(
           pathService.join(regPage, "page", "registry.json"),
-          '{\n  "lf-a": {},\n}\n',
+          "{not valid json",
         );
         const regChecked = yield* checkSource(regPage, []);
         expect(regChecked.errors).toHaveLength(1);
         expect(regChecked.errors[0]?.code).toBe("registry-json");
         expect(regChecked.errors[0]?.text).toContain("must be a JSON object");
-        expect(regChecked.errors[0]?.text).toContain("line 3, column 1");
         expect(regChecked.errors[0]?.text).toContain("refused so that");
       }),
     );

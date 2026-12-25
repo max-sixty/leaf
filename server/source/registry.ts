@@ -22,7 +22,6 @@ import {
   formatFindingText,
   formatQuoted,
 } from "../platform/refusals";
-import { parseWrittenJson } from "./json";
 import {
   checkSchema,
   dereferenceSchema,
@@ -945,11 +944,16 @@ export const parseRegistryDeclarations = (
   source: string,
 ): Result.Result<RegistryObject, ReadonlyArray<RegistryFinding>> => {
   const fail = declaredRefusal(source);
-  const read = parseWrittenJson(text);
-  if (Result.isFailure(read)) {
-    return Result.fail([fail("registry-json", { error: read.failure })]);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    return Result.fail([
+      fail("registry-json", {
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    ]);
   }
-  const parsed = read.success;
   if (!Predicate.isObject(parsed)) {
     return Result.fail([fail("registry-json", { error: "not an object" })]);
   }

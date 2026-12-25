@@ -8,6 +8,7 @@
 import {
   Duration,
   Effect,
+  Exit,
   FileSystem,
   Option,
   Path,
@@ -699,6 +700,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       yield* endServer(canonicalDir);
     }
 
+    const listening = yield* Scope.fork(scope);
     const handle = yield* startPageServer({
       mode: "live",
       pageDir: canonicalDir,
@@ -707,6 +709,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       port: requestedPort,
       token,
     }).pipe(
+      Scope.provide(listening),
       Effect.mapError((err) =>
         err._tag === "ServeError"
           ? new RefusedError({
@@ -724,6 +727,8 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     const lockPath = pathService.join(canonicalDir, SERVER_LOCK);
     const serverLease = yield* fileLock.acquire(lockPath);
     yield* writeLeaseFd(serverLease.fd, handle.serverId);
+    // The next server takes this one's address as soon as it has the lease.
+    yield* Scope.addFinalizer(scope, Scope.close(listening, Exit.void));
 
     yield* pageServices.writeService(canonicalDir, {
       host: serviceOptions.host,
@@ -760,21 +765,26 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
 
     const sigExitOpt = yield* Effect.serviceOption(SignalExit);
 
+    // A start that comes while this server closes finds none running, and replaces it.
+    const end = (status: number, reason: string) =>
+      writeLeaseFd(serverLease.fd, "").pipe(
+        Effect.ignore,
+        Effect.andThen(handle.shutdown),
+        Effect.andThen(recordServerExit(canonicalDir, status, reason)),
+      );
+
     const waitUntilEnded: Effect.Effect<string> = Effect.raceFirst(
       handle.awaitShutdown.pipe(Effect.as("shutdown")),
       watchServiceLifetime(canonicalDir, handle.serverId),
     ).pipe(
-      Effect.tap((reason) =>
-        handle.shutdown.pipe(Effect.andThen(recordServerExit(canonicalDir, 0, reason))),
-      ),
+      Effect.tap((reason) => end(0, reason)),
       Effect.onInterrupt(() =>
         Effect.gen(function* () {
           const sig = Option.isSome(sigExitOpt)
             ? yield* sigExitOpt.value.receivedSignal
             : undefined;
           const status = sig !== undefined ? signalExitCode(sig) : 143;
-          yield* handle.shutdown;
-          yield* recordServerExit(canonicalDir, status, "signal");
+          yield* end(status, "signal");
         }).pipe(Effect.ignore),
       ),
       Effect.provideContext(watchDeps),

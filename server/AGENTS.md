@@ -9,7 +9,8 @@ staged migration from `src/leaf/`.
   stdout/stderr separation, JSONL line formatting, refusals, and `effect/cli` refusal
   presentation.
 - `storage/`: plugin root discovery, canonical page resolution, Leaf-owned symlink
-  checks, machine `StateHome`, and `@<since>` record readers.
+  checks, machine `StateHome`, `@<since>` record readers, and the shipped files a
+  server holds in memory (`loaded-copy.ts`).
 - `records/`: event-log and observation-log parsing, `FileSystem.File`-backed
   incremental tail reading, pure domain folds (standing, threads, state projection,
   questions, tasks, goals, workflows, canonical activity, recorded facts), pure event

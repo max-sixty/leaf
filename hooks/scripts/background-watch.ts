@@ -78,14 +78,12 @@ child.on("close", (code, signal) => {
   }
   if (code !== 0) {
     const message = `Leaf watch failed (exit ${code ?? "null"}): ${errors}`.trimEnd();
-    process.stderr.write(`${message}\n`);
-    process.exit(1);
+    process.stderr.write(`${message}\n`, () => process.exit(1));
+  } else if (woke.trim().length > 0) {
+    process.stderr.write(woke, () => process.exit(2));
+  } else {
+    process.exit(0);
   }
-  if (woke.trim().length > 0) {
-    process.stderr.write(woke);
-    process.exit(2);
-  }
-  process.exit(0);
 });
 
 child.stdin?.on("error", () => {});

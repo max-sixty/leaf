@@ -48,6 +48,7 @@ import {
 import type { PreparationPhase } from "../base/rendering.js";
 import { setScroll, watchScrollEnds } from "../dom/arrivals.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
   SCROLL_SLACK,
@@ -85,6 +86,7 @@ import {
   inPage,
   pageDocument,
 } from "../readings/passages.js";
+import { bringBackSurfaceOf } from "../readings/off-flow.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
   capturePlace,
@@ -178,7 +180,9 @@ export function createVersionContinuity({
   // (features/thread-routes.js, passive moves).
   function captureEditingContinuity() {
     const draftEditing = captureDraftEditing();
+    const input = draftEditing?.input;
     return {
+      inputInView: input && seenRect(input, new Map()) ? input : null,
       draftEditing: draftEditing?.mirrored ? null : draftEditing,
       // Question location is the fallback for unnamed controls. An exact editor already
       // has a replacement identity, so its parent question does not also own focus.
@@ -202,7 +206,9 @@ export function createVersionContinuity({
     currentIntent: UserIntent,
   ) {
     if (!currentIntent()) return;
-    const { draftEditing, questionCurrentLocation } = continuity;
+    const { inputInView, draftEditing, questionCurrentLocation } = continuity;
+    // The view restored held the box where the words it is about marked the place.
+    if (inputInView?.isConnected) bringBackSurfaceOf(inputInView);
     currentIntent.handoff(() =>
       restoreQuestionCurrentLocation(questionCurrentLocation),
     );

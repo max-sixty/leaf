@@ -31,9 +31,10 @@
      wraps the whole page again, which can leave the box screens away whichever way the
      window's height went, so a turn brings it back from wherever it stands.
 
-   A version that lands scrolls the page so that what the surface is about (`subject`)
-   stays where the user sees it while they are on the surface (reading-place.js,
-   `capturePlace`), so the surface stays too and needs no bringing back.
+   A version that lands holds what a surface is about (`subject`) where the user sees it
+   while they are on the surface (reading-place.js, `capturePlace`), and so the surface too.
+   Where that marked no place, the version brings back the box they are typing in
+   (features/version-continuity.js).
 
    A surface that lays out more than it paints names the box the user sees of it
    (`box`), as the comment box lays out the frame of the card it grows into in
@@ -48,9 +49,8 @@
    answers with the landing of the placement that stands it (`standing`), and is
    judged then, unless it closed instead. A surface half under the panel is as unseen there as one scrolled off
    altogether. What a scroller inside the surface hides is the browser's to reveal, so
-   the control is measured within the surface's own box. One in a popover opened from the
-   surface, as the comment box's other responses are, stands past that box, so it is
-   measured by itself.
+   the control is measured within the surface's own box. One that stands past that box, as
+   the comment box's other responses do, is measured by itself.
 
    A surface hears no keys of its own. A key reaches it only as what the keyboard makes
    of it, so a page key such as `g` or `j` acts around a surface the user is still

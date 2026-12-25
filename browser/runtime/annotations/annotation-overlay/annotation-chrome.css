@@ -160,7 +160,9 @@
     z-index: calc(var(--lf-z-margin-preview) - 1);
   }
   /* Its options can reach past the room it stands in, over the floating panel. */
-  .lf-anchored-comment-box[data-lf-options]:not([data-lf-paint-plane="chrome"]) {
+  .lf-anchored-comment-box:has(.lf-response-options):not(
+      [data-lf-paint-plane="chrome"]
+    ) {
     z-index: calc(var(--lf-z-panel) + 1);
   }
   /* Over a picture's own presses (controls.css, `.lf-mark-action`). */

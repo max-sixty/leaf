@@ -631,8 +631,7 @@ export const AnchoredCommentBox = Html.component({
       // In flow, as an outlet and the floating panel's row stand it, or floating.
       .attr("data-lf-presentation", floating ? undefined : "inline")
       .attr("data-lf-paint-plane", plane ?? undefined)
-      .attr("data-lf-rest", rest ? "" : undefined)
-      .attr("data-lf-options", offer.open ? "" : undefined);
+      .attr("data-lf-rest", rest ? "" : undefined);
     return (floating ? shell.onMount(FloatingPlace({ subject })) : shell).children(
       open
         ? h.div

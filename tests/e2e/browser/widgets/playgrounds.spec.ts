@@ -2128,12 +2128,13 @@ test("a playground's fields wear Leaf's border on a page without a theme", async
   });
   expect(faces).toEqual(["tone", "words", "size", "notes", "off"]);
   await expect(page.getByLabel("Off")).toHaveCSS("opacity", "0.5");
-  // Its text box is as wide as its `cols` and as tall as its `rows` inside that border.
+  // Its text box is as wide as its `cols`, give or take how a system rounds a digit's
+  // width, and as tall as its `rows` inside that border.
   const notes = page.getByLabel("Notes");
   const box = () =>
     notes.evaluate((el) => [el.clientWidth, el.clientHeight, el.scrollHeight]);
   const empty = await box();
-  await notes.fill(`${"0".repeat(20)}\n${"0".repeat(20)}`);
+  await notes.fill(`${"0".repeat(19)}\n${"0".repeat(19)}`);
   expect(await box()).toEqual(empty);
 });
 

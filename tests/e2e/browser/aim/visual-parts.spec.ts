@@ -450,6 +450,7 @@ test("a widget's Comment button opens the box on a part of its drawing", async (
   expect((await lastComment(served)).anchor).toEqual({
     element: "plan",
     part: "thing:sofa",
+    shown: { label: "Sofa" },
   });
 });
 
@@ -552,7 +553,7 @@ test("a press on a mark over a shadow visual takes the part under the mark", asy
   await page.locator(".lf-margin-marker").click();
   await openCompactComment(page, "This runs past the edge.");
   await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
-  expect((await lastComment(served)).anchor).toEqual({
+  expect((await lastComment(served)).anchor).toMatchObject({
     element: "shadow-visual",
     part: "wide",
   });
@@ -608,7 +609,7 @@ test("a declared flowchart node keeps its comment across renderings", async ({
     page.keyboard.press("ControlOrMeta+Enter"),
   );
   const { id, anchor } = await lastComment(served);
-  expect(anchor).toEqual({ element: "flow", part: "node:S" });
+  expect(anchor).toMatchObject({ element: "flow", part: "node:S" });
   await openPanelThread(page, id);
   await expect(page.locator(PANEL_THREAD).locator(".lf-quote-label")).toHaveText(
     "§ diagram · Start request",

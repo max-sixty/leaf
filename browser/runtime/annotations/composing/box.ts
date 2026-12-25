@@ -61,6 +61,7 @@ import {
   elementOf,
   lightSeat,
   resolveAnchor,
+  withShown,
 } from "../../readings/anchor-resolution.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
@@ -616,13 +617,14 @@ const make = Effect.gen(function* () {
   );
 
   // ---------- opening ----------
-  /** Opens the box on `anchor`'s own draft, whatever gesture asked, leaving the words of a
-   *  box open elsewhere with their passage. A pointing gesture gives the row inside the
+  /** Opens the box on the draft of the anchor `to`, whatever gesture asked, leaving the words
+   *  of a box open elsewhere with their passage. A pointing gesture gives the row inside the
    *  target it landed on (`point`), or null; a route that names none leaves the box where
    *  it stands on this anchor, and one that takes no focus leaves the user on their way
-   *  there. `drawing` is a change to the draft, which its history holds. */
+   *  there. `drawing` is a change to the draft, which its history holds. A kept draft keeps
+   *  the words its place showed when it was begun. */
   const open = (
-    anchor: Anchor | null,
+    to: Anchor | null,
     {
       captured = false,
       drawing,
@@ -637,7 +639,12 @@ const make = Effect.gen(function* () {
       revision?: number | null;
     } = {},
   ) => {
-    const draft = anchoredCommentBoxCtx(anchor);
+    const draft = anchoredCommentBoxCtx(to);
+    const kept = keptDraft(get, draft);
+    const begun = kept?.text || kept?.drawing ? kept.anchor : null;
+    const anchor =
+      to &&
+      (begun ? { ...to, ...(begun.shown && { shown: begun.shown }) } : withShown(to));
     const at = get(box.atom);
     const same = at.on && at.on.draft === draft ? at : null;
     const about = pageModeStands(get, "design") ? ("design" as const) : null;

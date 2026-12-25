@@ -158,7 +158,7 @@ import { createThreadWalk } from "./panel/thread-walk.js";
 import { GoToSequence } from "./panel/page-keys/go-to-sequence.js";
 import { commandReferenceDoors } from "./panel/page-keys/command-reference.js";
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
-import { elementNamed } from "./readings/anchor-resolution.js";
+import { elementNamed, withShown } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
 import { elementById } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
@@ -592,7 +592,10 @@ export function applicationLayer({
           // only while the user hasn't moved on.
           startThread: (command               ) => {
             const intent = retainUserIntent();
-            const started = threadActions.create(command);
+            const started = threadActions.create({
+              ...command,
+              ...(command.anchor && { anchor: withShown(command.anchor) }),
+            });
             if (started)
               void threadActions.open(started.key, {
                 part: "thread",

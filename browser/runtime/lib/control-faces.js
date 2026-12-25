@@ -46,7 +46,7 @@
      an external field-end action with no adjacent control (`data-lf-control`, with
      `data-lf-tone="user"` for Questions or `"thread"` for Threads) wears a compact framed
      button face that stays strictly within one line height so swapping occupants never
-     resizes the row, and a clickable walk pip (`data-lf-pip`, records/walk-position.js)
+     resizes the row, and a clickable walk pip (`data-lf-pip`, records/walk-pips.js)
      takes a transparent hit target around its inner `.lf-stop` mark. One that opens the
      item its words name elsewhere (`data-lf-link`), as an own task's word opens its row
      in Tasks (records/thread/messages.js), is underlined at rest as a link is.

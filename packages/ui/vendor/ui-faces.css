@@ -224,7 +224,7 @@
 }
 
 /* Region "Face: Field" */
-:where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"])), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"])) {
+:where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"])), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"])), :where(textarea:not([data-lf-offer], .lf-chrome *)) {
   height: var(--lf-line);
   padding: 0 var(--lf-control-pad);
   border: 1px solid var(--lf-border);
@@ -234,7 +234,7 @@
   cursor: text;
 }
 
-:where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"]):disabled), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"]):disabled) {
+:where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"]):disabled), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"]):disabled), :where(textarea:not([data-lf-offer], .lf-chrome *):disabled) {
   opacity: .5;
   cursor: not-allowed;
 }
@@ -252,13 +252,18 @@
   height: auto;
 }
 
-:where(select:not([data-lf-offer], .lf-chrome *)), :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]):not([data-lf-offer], .lf-chrome *)) {
+:where(textarea:not([data-lf-offer], .lf-chrome *)) {
+  height: auto;
+  padding-block: var(--lf-sp-2);
+}
+
+:where(select:not([data-lf-offer], .lf-chrome *)), :where(textarea:not([data-lf-offer], .lf-chrome *)), :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]):not([data-lf-offer], .lf-chrome *)) {
   box-sizing: border-box;
   --lf-ring-at: 0px;
   width: auto;
 }
 
-:where(select:not([data-lf-offer], .lf-chrome *):focus-visible), :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]):not([data-lf-offer], .lf-chrome *):focus-visible) {
+:where(select:not([data-lf-offer], .lf-chrome *):focus-visible), :where(textarea:not([data-lf-offer], .lf-chrome *):focus-visible), :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]):not([data-lf-offer], .lf-chrome *):focus-visible) {
   border-color: #0000;
 }
 
@@ -330,7 +335,7 @@
   }
 }
 
-:where(input:not([data-lf-offer], .lf-chrome *))::placeholder {
+:where(input:not([data-lf-offer], .lf-chrome *))::placeholder, :where(textarea:not([data-lf-offer], .lf-chrome *))::placeholder {
   color: var(--lf-quiet);
   opacity: 1;
 }

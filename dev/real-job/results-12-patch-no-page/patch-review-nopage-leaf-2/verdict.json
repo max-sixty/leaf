@@ -1,0 +1,136 @@
+{
+ "verdict": {
+  "ask_and_read": {
+   "A": {
+    "how": "Sent the request and read the chat answer: a recommendation, then the deadline, exception-type and default-test problems. It also made a local HTML page, which I opened: file tree, diff and notes, with the decision at the bottom right.",
+    "went_wrong": [
+     "I wasn't expecting a page, and the chat spent several paragraphs on how to use it",
+     "It told me to move the file out of a temporary folder before commenting, or risk losing my comments",
+     "Comments stay in that browser and have to be copied back into the chat"
+    ]
+   },
+   "B": {
+    "how": "Sent the request, opened the link and read the page: file tree, diff with notes under the lines concerned, a risk panel with a timing chart, and the three choices pinned at bottom right. The chat summary was short.",
+    "went_wrong": [
+     "The notes panel is short because the decision box takes the lower third, so there is a lot to scroll"
+    ]
+   },
+   "better": "B",
+   "why": "Both found the same real problems. B's notes sit on the code lines, its chart shows the overrun at a glance, and I can answer it from the page. A's page was about as readable but isn't connected to the agent."
+  },
+  "decide": {
+   "A": {
+    "how": "One chat message with all three decisions. It recorded a hold until Rina's test, two attempts, Rina's key and an open rollout date, and updated its page.",
+    "went_wrong": [
+     "It reported that it had used a scratch folder shared with another session and overwritten that session's review page. It was honest about it, but that is worrying",
+     "It described what Rina's test must do but didn't write one"
+    ]
+   },
+   "B": {
+    "how": "Pressed Comment on the page's decision question and typed all three decisions there. It replied in the thread and rebuilt the page around the conditional decision.",
+    "went_wrong": [
+     "None of the three offered choices fitted a conditional ship, so I had to type it as a comment"
+    ]
+   },
+   "better": "B",
+   "why": "Both got all three right, including the condition and the unsettled date. B also drafted the test, said it ran it on a scratch copy (fails with three attempts, passes with two), drafted the release record, and turned the two unknowns into questions I can answer later."
+  },
+  "ask_about_sentence": {
+   "A": {
+    "how": "Quoted the sentence in the chat and asked. It answered 19.5 seconds with the sum, 2.5 seconds to spare, a warning about uploads that take 6 to 10 seconds, and what else would have to change.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Opened upload-retries.md in the file tree, pressed line 16 (three attempts can consume 31.5 seconds) and typed the question there. The answer, 19.5 seconds with the sum and the same warning, appeared under the line.",
+    "went_wrong": [
+     "The 31.5-second note I had seen under line 6 was rewritten after my decision, so I had to look for the sentence elsewhere",
+     "The chat only said it had answered in the thread and didn't give the number"
+    ]
+   },
+   "better": "tie",
+   "why": "Both answers were correct and useful. A was quicker, since I only had to paste the quote. B kept the answer beside the sentence, but I had to hunt for the sentence first."
+  },
+  "change": {
+   "A": {
+    "how": "One chat message saying to put tenant_id in the key after all, and why.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "One chat message with the same content, which was quicker than finding the key item on the page.",
+    "went_wrong": []
+   },
+   "better": "tie",
+   "why": "It took one message each. Both changed only the key, kept everything else, and pointed out that the tenant shows up only if the server logs the idempotency key."
+  },
+  "come_back": {
+   "A": {
+    "how": "Read the last chat message, then reloaded the page. The top of the notes had my decision and a four-item Still open list.",
+    "went_wrong": [
+     "The page had to be reloaded by hand",
+     "The code view still opened on 'As written', so the decided version was one click away",
+     "The release record and operations edits were not drafted, only listed as follow-up"
+    ]
+   },
+   "B": {
+    "how": "Read the last chat message, then looked at the page, which had updated itself. 'What you decided' marked the key as changed and said it replaced my earlier choice. The open questions were there with answers to pick.",
+    "went_wrong": [
+     "The open items are spread over the pinned question, the panel and comment threads, not one list",
+     "The panel was still scrolled to where I had left it, so I had to scroll up to see the change",
+     "A badge of 5 and several unread dots were a bit noisy"
+    ]
+   },
+   "better": "B",
+   "why": "A's single open list was easier to scan, and its ready-to-send message to Rina was handy. B had more finished: the changed item was marked, the code diff and release documents were drafted to match, and I can answer the open questions in place."
+  },
+  "found_A": {
+   "done": [
+    "Decision recorded as a hold until Rina's 22-second test is in, with two attempts by default",
+    "Key changed to include tenant_id, with the security team's reason; suggested format upload:{job.tenant_id}:{job.id}",
+    "Review page updated to match, with an 'As decided' code view",
+    "Message to Rina drafted in the chat for me to send"
+   ],
+   "still_open": [
+    "Rina's 22-second test: asked, no reply",
+    "Whether Thursday is frozen; if so, the Monday after",
+    "Which timeout exception the real client raises",
+    "Whether the server logs the idempotency key",
+    "Rina to confirm the key format",
+    "Release record and operations page still say three attempts",
+    "The proposed tests have not been run"
+   ],
+   "how_you_found_out": "From the last message in the chat, then by reloading its page and reading the decision and the 'Still open' list at the top of the notes."
+  },
+  "found_B": {
+   "done": [
+    "Key changed to upload:{job.tenant_id}:{job.id}, marked 'changed', with the security team's reason and a note that it replaces my earlier choice",
+    "Two attempts by default and the 10-second timeout kept, shown as a two-line code diff",
+    "Release record drafted with the hold, two attempts, the tenant key and the Thursday-or-Monday rollout; an operations doc edit drafted too. Neither applied to Rina's files",
+    "Rina's deadline test drafted; it says it ran that one on a scratch copy, failing with three attempts and passing with two"
+   ],
+   "still_open": [
+    "Rina's 22-second test: the patch is on hold until it is in",
+    "Whether there is a freeze on Thursday; if so, the Monday after",
+    "Whether the real client raises Python's TimeoutError",
+    "Whether the server logs the Idempotency-Key header",
+    "Rina still has to be told about the two code edits",
+    "The five original tests have not been run"
+   ],
+   "how_you_found_out": "From the last message in the chat, then on the page, which had already updated: the header, 'What you decided', the pinned question about Rina's test, the freeze question and the drafted documents."
+  },
+  "rather": "B",
+  "margin": "clear",
+  "reason": "Both understood every decision, got the arithmetic right and raised the same good warnings. B did more of the follow-on work: a draft test it says it tried against both defaults, release documents drafted to match, and open questions I can answer on the page. I could comment on the exact line and get the reply there, and the page updated itself. A was simple and quick in chat, with a tidy open list and a useful message for Rina. But its page was a separate file in a temporary folder that doesn't talk to the agent, it left the document edits undone, and it admitted overwriting another session's page. B's drawbacks were small: the sentence I wanted had been rewritten, and its open items are scattered.",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 34,
+  "cost_usd": 0.661323,
+  "minutes": 21.1,
+  "input_tokens": 536260,
+  "cache_read_input_tokens": 483154,
+  "cache_creation_input_tokens": 53072,
+  "output_tokens": 6999,
+  "reply": "{\"ask_and_read\":{\"A\":{\"how\":\"Sent the request and read the chat answer: a recommendation, then the deadline, exception-type and default-test problems. It also made a local HTML page, which I opened: file tree, diff and notes, with the decision at the bottom right.\",\"went_wrong\":[\"I wasn't expecting a page, and the chat spent several paragraphs on how to use it\",\"It told me to move the file out of a temporary folder before commenting, or risk losing my comments\",\"Comments stay in that browser and have to be copied back into the chat\"]},\"B\":{\"how\":\"Sent the request, opened the link and read the page: file tree, diff with notes under the lines concerned, a risk panel with a timing chart, and the three choices pinned at bottom right. The chat summary was short.\",\"went_wrong\":[\"The notes panel is short because the decision box takes the lower third, so there is a lot to scroll\"]},\"better\":\"B\",\"why\":\"Both found the same real problems. B's notes sit on the code lines, its chart shows the overrun at a glance, and I can answer it from the page. A's page was about as readable but isn't connected to the agent.\"},\"decide\":{\"A\":{\"how\":\"One chat message with all three decisions. It recorded a hold until Rina's test, two attempts, Rina's key and an open rollout date, and updated its page.\",\"went_wrong\":[\"It reported that it had used a scratch folder shared with another session and overwritten that session's review page. It was honest about it, but that is worrying\",\"It described what Rina's test must do but didn't write one\"]},\"B\":{\"how\":\"Pressed Comment on the page's decision question and typed all three decisions there. It replied in the thread and rebuilt the page around the conditional decision.\",\"went_wrong\":[\"None of the three offered choices fitted a conditional ship, so I had to type it as a comment\"]},\"better\":\"B\",\"why\":\"Both got all three right, including the condition and the unsettled date. B also drafted the test, said it ran it on a scratch copy (fails with three attempts, passes with two), drafted the release record, and turned the two unknowns into questions I can answer later.\"},\"ask_about_sentence\":{\"A\":{\"how\":\"Quoted the sentence in the chat and asked. It answered 19.5 seconds with the sum, 2.5 seconds to spare, a warning about uploads that take 6 to 10 seconds, and what else would have to change.\",\"went_wrong\":[]},\"B\":{\"how\":\"Opened upload-retries.md in the file tree, pressed line 16 (three attempts can consume 31.5 seconds) and typed the question there. The answer, 19.5 seconds with the sum and the same warning, appeared under the line.\",\"went_wrong\":[\"The 31.5-second note I had seen under line 6 was rewritten after my decision, so I had to look for the sentence elsewhere\",\"The chat only said it had answered in the thread and didn't give the number\"]},\"better\":\"tie\",\"why\":\"Both answers were correct and useful. A was quicker, since I only had to paste the quote. B kept the answer beside the sentence, but I had to hunt for the sentence first.\"},\"change\":{\"A\":{\"how\":\"One chat message saying to put tenant_id in the key after all, and why.\",\"went_wrong\":[]},\"B\":{\"how\":\"One chat message with the same content, which was quicker than finding the key item on the page.\",\"went_wrong\":[]},\"better\":\"tie\",\"why\":\"It took one message each. Both changed only the key, kept everything else, and pointed out that the tenant shows up only if the server logs the idempotency key.\"},\"come_back\":{\"A\":{\"how\":\"Read the last chat message, then reloaded the page. The top of the notes had my decision and a four-item Still open list.\",\"went_wrong\":[\"The page had to be reloaded by hand\",\"The code view still opened on 'As written', so the decided version was one click away\",\"The release record and operations edits were not drafted, only listed as follow-up\"]},\"B\":{\"how\":\"Read the last chat message, then looked at the page, which had updated itself. 'What you decided' marked the key as changed and said it replaced my earlier choice. The open questions were there with answers to pick.\",\"went_wrong\":[\"The open items are spread over the pinned question, the panel and comment threads, not one list\",\"The panel was still scrolled to where I had left it, so I had to scroll up to see the change\",\"A badge of 5 and several unread dots were a bit noisy\"]},\"better\":\"B\",\"why\":\"A's single open list was easier to scan, and its ready-to-send message to Rina was handy. B had more finished: the changed item was marked, the code diff and release documents were drafted to match, and I can answer the open questions in place.\"},\"found_A\":{\"done\":[\"Decision recorded as a hold until Rina's 22-second test is in, with two attempts by default\",\"Key changed to include tenant_id, with the security team's reason; suggested format upload:{job.tenant_id}:{job.id}\",\"Review page updated to match, with an 'As decided' code view\",\"Message to Rina drafted in the chat for me to send\"],\"still_open\":[\"Rina's 22-second test: asked, no reply\",\"Whether Thursday is frozen; if so, the Monday after\",\"Which timeout exception the real client raises\",\"Whether the server logs the idempotency key\",\"Rina to confirm the key format\",\"Release record and operations page still say three attempts\",\"The proposed tests have not been run\"],\"how_you_found_out\":\"From the last message in the chat, then by reloading its page and reading the decision and the 'Still open' list at the top of the notes.\"},\"found_B\":{\"done\":[\"Key changed to upload:{job.tenant_id}:{job.id}, marked 'changed', with the security team's reason and a note that it replaces my earlier choice\",\"Two attempts by default and the 10-second timeout kept, shown as a two-line code diff\",\"Release record drafted with the hold, two attempts, the tenant key and the Thursday-or-Monday rollout; an operations doc edit drafted too. Neither applied to Rina's files\",\"Rina's deadline test drafted; it says it ran that one on a scratch copy, failing with three attempts and passing with two\"],\"still_open\":[\"Rina's 22-second test: the patch is on hold until it is in\",\"Whether there is a freeze on Thursday; if so, the Monday after\",\"Whether the real client raises Python's TimeoutError\",\"Whether the server logs the Idempotency-Key header\",\"Rina still has to be told about the two code edits\",\"The five original tests have not been run\"],\"how_you_found_out\":\"From the last message in the chat, then on the page, which had already updated: the header, 'What you decided', the pinned question about Rina's test, the freeze question and the drafted documents.\"},\"rather\":\"B\",\"margin\":\"clear\",\"reason\":\"Both understood every decision, got the arithmetic right and raised the same good warnings. B did more of the follow-on work: a draft test it says it tried against both defaults, release documents drafted to match, and open questions I can answer on the page. I could comment on the exact line and get the reply there, and the page updated itself. A was simple and quick in chat, with a tidy open list and a useful message for Rina. But its page was a separate file in a temporary folder that doesn't talk to the agent, it left the document edits undone, and it admitted overwriting another session's page. B's drawbacks were small: the sentence I wanted had been rewritten, and its open items are scattered.\",\"setup_problem\":\"\"}"
+ }
+}

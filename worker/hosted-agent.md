@@ -133,11 +133,6 @@ On the page and in the reply:
 - Where they ask for a filter or to hide something, do it for them in the page's HTML:
   fold what they don't want into a `<details>`, outside any table, or move what they want
   to the top.
-- A setting they have moved, such as a slider, keeps their value over the one you write in
-  the page, so your change to it wouldn't show. If they saved it, write every value they
-  saved into the page with your change made in them, and add `restated` to the element
-  whose settings they are. If they moved it since they saved, or never saved, say which
-  button shows your change.
 - Where they ask about what a script draws, such as a chart, or for a change to it, first
   print all that its element takes and what its data means, in a call of its own, so that
   nothing is cut:

@@ -50,4 +50,41 @@ describe("commands/page-export (page init, media and export)", () => {
       assert.deepStrictEqual(yield* leaf("page", "init", at("p/index.html")), made);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live(
+    "`page media` copies every file it was given, or answers and copies none",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, leaf } = yield* workspace;
+        yield* leaf("page", "init", at("p"));
+        yield* fs.writeFileString(at("a.png"), "x");
+        yield* fs.makeDirectory(at("d.png"));
+        for (const wrong of ["none.png", "d.png", "a.png/b.png"]) {
+          const refused = yield* leaf("page", "media", at("p"), at("a.png"), at(wrong));
+          assert.strictEqual(refused.exitCode, 1);
+          assert.include(refused.answer.error, at(wrong));
+          assert.isFalse(yield* fs.exists(at("p/media")));
+        }
+        const copied = yield* leaf("page", "media", at("p"), at("a.png"));
+        assert.strictEqual(copied.exitCode, 0);
+        assert.strictEqual(copied.answer.files[0].source, at("a.png"));
+        assert.isTrue(yield* fs.exists(at(`p${copied.answer.files[0].path}`)));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a command given a file where a folder belongs answers with that path", () =>
+    Effect.gen(function* () {
+      const { at, fs, leaf } = yield* workspace;
+      yield* fs.writeFileString(at("f"), "x");
+      for (const args of [
+        ["page", "init", at("f")],
+        ["page", "init", at("f/p")],
+        ["package", "init", at("f/kit")],
+      ]) {
+        const { answer, exitCode } = yield* leaf(...args);
+        assert.strictEqual(exitCode, 1);
+        assert.include(answer.error, at("f"));
+      }
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

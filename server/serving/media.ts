@@ -152,7 +152,7 @@ export const storeUploadedMedia = Effect.fn("media.storeUploadedMedia")(function
   return yield* storeMedia(pageDir, data, declared.suffix);
 });
 
-/** Copy author-chosen media files into `<pageDir>/media/`. */
+/** Copy author-chosen media files into `<pageDir>/media/`, or none if one can't be read. */
 export const cmdMedia = Effect.fn("media.cmdMedia")(function* (
   pageDir: string,
   files: ReadonlyArray<string>,
@@ -163,18 +163,19 @@ export const cmdMedia = Effect.fn("media.cmdMedia")(function* (
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const out: Array<{ readonly path: string; readonly source: string }> = [];
-  for (const src of files) {
-    const suffix = pathService.extname(src).toLowerCase();
-    if (!(suffix in MEDIA_TYPES)) {
-      const allowed = Object.keys(MEDIA_TYPES).sort().join(", ");
-      return yield* new RefusedError({
-        reason: `${src}: not a media type leaf serves — ${allowed}`,
-      });
-    }
-    const data = yield* fs.readFile(src);
-    const pageMediaPath = yield* storeMedia(pageDir, data, suffix);
-    out.push({ path: pageMediaPath, source: src });
-  }
-  return out;
+  const read = yield* Effect.forEach(files, (src) =>
+    Effect.gen(function* () {
+      const suffix = pathService.extname(src).toLowerCase();
+      if (!(suffix in MEDIA_TYPES)) {
+        const allowed = Object.keys(MEDIA_TYPES).sort().join(", ");
+        return yield* new RefusedError({
+          reason: `${src}: not a media type leaf serves — ${allowed}`,
+        });
+      }
+      return { source: src, suffix, data: yield* fs.readFile(src) };
+    }),
+  );
+  return yield* Effect.forEach(read, ({ data, source, suffix }) =>
+    storeMedia(pageDir, data, suffix).pipe(Effect.map((path) => ({ path, source }))),
+  );
 });

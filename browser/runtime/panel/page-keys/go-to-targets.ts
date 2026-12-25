@@ -35,7 +35,7 @@ import { overlaps } from "../../lib/rect.js";
 import { closestAcross, drawn } from "../../lib/shadow-tree.js";
 import { labelWords } from "../../lib/words.js";
 import { addressableSays } from "../../readings/addressable-names.js";
-import { codedHints } from "../../readings/key-badges/hints.js";
+import { codedHints, type HeldCodes } from "../../readings/key-badges/hints.js";
 import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { inPage, pageQueryAll } from "../../readings/passages.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
@@ -187,7 +187,7 @@ export function targetReading({
   heldByMode: (element: Element) => boolean;
   /** The keys the sequence's own rows bind, which no letter takes. */
   ownKeys: (get: AtomRead) => ReadonlySet<string>;
-}): () => GoToCandidate[] {
+}): (held: HeldCodes) => GoToCandidate[] {
   const enterField = (field: HTMLElement) => {
     const id = field.getAttribute("data-lf-command");
     const destination = destinationRows(read).find(({ command }) => command === id);
@@ -338,7 +338,7 @@ export function targetReading({
       : null;
   }
 
-  return () => {
+  return (held) => {
     const own = ownKeys(read);
     const alphabet = goToHintKeys(own);
     const placement = targetBoxes();
@@ -356,13 +356,16 @@ export function targetReading({
       }
     found.sort(screenOrder);
 
-    // One target wears each page key: the first that isn't already spoken for.
-    const worn = new Set<string>();
+    // One target wears each page key: the first to come to it, while no code already
+    // held begins with it.
+    const worn = [...found.flatMap(({ member }) => held.code(member) ?? []), ...held.spent];
     const named = found.map((one) => {
       const code = one.named?.binding && one.named.code;
-      if (!code) return one;
-      if (worn.has(code)) return { ...one, named: null };
-      worn.add(code);
+      const had = held.code(one.member);
+      if (!code || had === code) return one;
+      if (had || worn.some((other) => other.startsWith(code)))
+        return { ...one, named: null };
+      worn.push(code);
       return one;
     });
     const free = (scene: typeof named) =>
@@ -380,6 +383,8 @@ export function targetReading({
     return [
       ...codedHints(
         scene.filter((one) => one.named === null),
+        ({ member }) => member,
+        held,
         free(scene).join(""),
       ),
       ...scene.flatMap((one) => (one.named ? [{ ...one, code: one.named.code }] : [])),

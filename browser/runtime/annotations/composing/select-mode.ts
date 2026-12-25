@@ -32,6 +32,7 @@ import {
   createHintSession,
   HINT_KEYS,
   codedHints,
+  type HeldCodes,
   hintChips,
   hintState,
   hintWalkRows,
@@ -137,13 +138,13 @@ function shownOf(page: readonly AimTarget[]) {
   );
 }
 // The targets the letters stand on.
-function lettered() {
+function lettered(held: HeldCodes) {
   const page = targetsOfPage();
   // Every element the test of view reads, so a target out of view is heard too, through a
   // label scrolled apart from its control as well (dom/arrivals.js, `hearScrollsAround`).
   for (const target of page)
     for (const face of facesOf(target)) hearScrollsAround(face);
-  return codedHints(shownOf(page));
+  return codedHints(shownOf(page), hintElement, held);
 }
 
 // How much further than the nearest target one it holds may stand from a point beside

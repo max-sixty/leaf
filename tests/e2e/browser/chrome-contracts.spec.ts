@@ -2072,7 +2072,7 @@ test(
     const served = await serve(
       leafPage(
         "Roof",
-        `<h1>Roof</h1>${words.repeat(12)}<textarea id="own" rows="4"></textarea>${words.repeat(12)}`,
+        `<h1>Roof</h1>${words.repeat(12)}<textarea id="own" rows="2"></textarea>${words.repeat(12)}`,
       ),
     );
     const page = await openIphoneWithKeyboard(browser, served.url);
@@ -2290,6 +2290,9 @@ test(
     await reply.evaluate((node) => (node as HTMLElement).blur());
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(0));
     await expect.poll(() => page.locator(PANEL).boundingBox()).toEqual(seated);
+    // The script's own blur takes the panel back to its seat.
+    await rendered(page);
+    drainBrowserErrors(page, { code: "moved-without-input" });
   },
 );
 
@@ -2335,6 +2338,7 @@ test(
 
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(0));
     await page.setViewportSize({ width: 402, height: 714 });
+    await writeField(reply, "");
     await reply.evaluate((node) => (node as HTMLElement).blur());
     await rendered(page);
     const message = thread.locator(".lf-msg").nth(4);

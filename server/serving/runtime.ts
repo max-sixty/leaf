@@ -35,6 +35,7 @@ import {
   readPackageFiles,
 } from "../source/layer";
 import {
+  collectImportedSheets,
   composeLayerFiles,
   expandCssSheet,
   KERNEL_ASSET_FILES,
@@ -363,6 +364,11 @@ const collectLocalPackageCopies = Effect.fn("servingRuntime.collectLocalPackageC
   },
 );
 
+const browserPackageBytes = (
+  bytes: ReadonlyMap<string, Uint8Array>,
+): ReadonlyMap<string, Uint8Array> =>
+  new Map([...bytes].filter(([rel]) => !rel.startsWith("instructions/")));
+
 const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
   function* (
     packages: ReadonlyArray<PackageSnapshot>,
@@ -377,7 +383,10 @@ const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
         entries.set(`${index}:${pkg.name}`, new Uint8Array(0));
       } else {
         const { bytes } = yield* readPackageBytes(pkg.root);
-        entries.set(`${index}:${pkg.name}`, textEncoder.encode(filesIdentity(bytes)));
+        entries.set(
+          `${index}:${pkg.name}`,
+          textEncoder.encode(filesIdentity(browserPackageBytes(bytes))),
+        );
       }
     }
     return filesIdentity(entries).slice(7, 23);
@@ -422,17 +431,30 @@ export class ServingRuntime extends Context.Service<
   ServingRuntime,
   ServingRuntimeService
 >()("leaf/server/serving/ServingRuntime") {
+  static layerFor(
+    explicitRootDir?: string,
+  ): Layer.Layer<
+    ServingRuntime,
+    RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    return Layer.effect(ServingRuntime, ServingRuntime.make(explicitRootDir)).pipe(
+      Layer.provide(RevisionCache.layer),
+    );
+  }
+
   static readonly layer: Layer.Layer<
     ServingRuntime,
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
-  > = Layer.effect(
-    ServingRuntime,
-    Effect.gen(function* () {
+  > = ServingRuntime.layerFor();
+
+  private static make(explicitRootDir?: string) {
+    return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const revisions = yield* RevisionCache;
-      const rootDir = yield* pluginRoot();
+      const rootDir = explicitRootDir ?? (yield* pluginRoot());
       const assetsDir = yield* canonicalPath(pathService.join(rootDir, "browser"));
       const bundledPackagesDir = yield* canonicalPath(
         pathService.join(rootDir, "packages"),
@@ -451,6 +473,7 @@ export class ServingRuntime extends Context.Service<
         kernelBrowserFiles.set(rel, data);
         if (rel.startsWith("widgets/")) kernelWidgets.set(rel, data);
       }
+      yield* collectImportedSheets(assetsDir, kernelBrowserFiles);
       const { kernel, replaces } = yield* readKernelIfCurrent(
         rootDir,
         source,
@@ -480,7 +503,7 @@ export class ServingRuntime extends Context.Service<
         const { bytes } = yield* readPackageBytes(
           pathService.join(bundledPackagesDir, pkgName),
         );
-        for (const [rel, data] of bytes) {
+        for (const [rel, data] of browserPackageBytes(bytes)) {
           identityInputs.set(`layer:/${pkgName}/${rel}`, data);
         }
       }
@@ -748,6 +771,6 @@ export class ServingRuntime extends Context.Service<
         executingByIdentity,
         layerMetadata,
       });
-    }),
-  ).pipe(Layer.provide(RevisionCache.layer));
+    });
+  }
 }

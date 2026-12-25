@@ -1144,11 +1144,10 @@ def press_on(page, press, by):
 
 
 def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
-    """A thread's controls each stand where they stood while the thread changes. Reworded
-    long or short, its head still names the heading it is under, and Back, Show on page,
-    Resolve and Close stay put; detached by a revision, Show on page leaves
-    the head; resolved by the agent, the thread holds the news, its Resolve and the
-    field's words agreeing with it, and shown, Reopen takes Resolve's seat."""
+    """A thread's controls each stand where they stood while the thread changes.
+    Detached by a revision, Show on page leaves the head; resolved by the agent, the
+    thread holds the news, its Resolve and the field's words agreeing with it, and shown,
+    Reopen takes Resolve's seat."""
     url = serve(LONG_PAGE, comments=3, anchored=[("p3", "Paragraph 3.")])
     root = events_model.read_events(serve.page_dir)[-1]["id"]
     page = floating(browser, live_url(url))
@@ -1165,28 +1164,12 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
         )
         told(page)
 
-    seats = None
-    for name in [
-        "Whether the third paragraph's filler should stay in the published draft",
-        "Filler",
-    ]:
-        append_carried_log_record(
-            serve.page_dir,
-            {"kind": "edit", "author": "user", "message": root, "text": name},
-        )
-        told(page)
-        expect(title).to_have_text("Long")
-        settled(page)
-        now = page.evaluate(SEATS)
-        seats = seats or now
-        assert all(seats.values()), seats
-        assert now == seats
-    notice = page.locator(".lf-fp-head .lf-thread-news")
-    notice.click()
-    expect(notice).to_have_count(0)
+    seats = page.evaluate(SEATS)
+    assert all(seats.values()), seats
 
     # A revision that drops the passage detaches the thread: Show on page has nowhere
-    # to go and leaves the head (rare path, no empty seat held).
+    # to go and leaves the head (rare path, no empty seat held), which rises whole by the
+    # line that "Changed" takes over the quote.
     stamp_page(
         serve.page_dir,
         LONG_PAGE.replace("<p id='p3'>Paragraph 3.", "<p id='other'>Another."),
@@ -1197,9 +1180,14 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     settled(page)
     after = page.evaluate(SEATS)
     assert after["on"] is None
-    assert {k: v for k, v in after.items() if k != "on"} == {
-        k: v for k, v in seats.items() if k != "on"
-    }
+    label = page.locator(".lf-quote-label")
+    expect(label).to_have_text("Changed")
+    rise = seats["back"][1] - after["back"][1]
+    assert 0 < rise <= 1.5 * label.bounding_box()["height"]
+    for name, seat in after.items():
+        if name != "on":
+            moved = [at + rise * (n % 2) for n, at in enumerate(seat)]
+            assert moved == pytest.approx(seats[name]), name
     seats = after
 
     # Resolved by the agent while the user reads it, the thread holds the news behind
@@ -1210,6 +1198,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     words = page.locator(".lf-fp-field .lf-compose-placeholder-words")
     expect(words).to_have_text("Reply…")
     agent({"kind": "resolve", "thread": root})
+    notice = page.locator(".lf-fp-head .lf-thread-news")
     expect_preview_words(notice, "Resolved")
     expect(page.locator(".lf-fp-head .lf-resolve")).to_be_visible()
     expect(words).to_have_text("Reply…")

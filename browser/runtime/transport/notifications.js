@@ -46,8 +46,8 @@
      threads"), what a press did out of sight ("Draft kept", "Link copied"), which
      gesture ⌘Z took back, and what changed while the user was away ("3 changes since
      v2").
-   The live region hears all three. The user asked for this, so that the peek says
-   nothing they can already tell from the Leaf icon. Only the panel knows which surface draws
+   The live region hears all three, a notice as it takes the seat. The user asked for
+   this, so that the peek says nothing they can already tell from the Leaf icon. Only the panel knows which surface draws
    the seat, so a notice a surface leaves out still holds it for its moment, with news
    waiting behind it. News that offers no press holds it only until newer news comes.
 
@@ -317,6 +317,7 @@ export class Notifications extends Context.Service
         function showNotice(message       , options               ) {
           const {
             background = false,
+            announce: speak = true,
             press = null,
             opens = null,
             stands = null,
@@ -351,6 +352,7 @@ export class Notifications extends Context.Service
             ),
           );
           presentNotice({ ...reading, held: false });
+          if (speak) announceInLayer(message);
           options.shown?.();
           if (!background) gestureInLayer("notice");
           const premises = [stands, press?.stands].filter((premise) => premise != null);
@@ -372,9 +374,8 @@ export class Notifications extends Context.Service
         }
 
         function noticeInLayer(message       , options                = {}) {
-          const { background, announce: speak = true, press, stands } = options;
+          const { background, press, stands } = options;
           if (!premisesHold(readInRegistry, stands ?? null, press ?? null)) return;
-          if (speak) announceInLayer(message);
           const replaces =
             seat.kind === "notice" &&
             seat.news &&

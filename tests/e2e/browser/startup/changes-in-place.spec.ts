@@ -725,6 +725,106 @@ test(
   },
 );
 
+test(
+  "a left draft's note is heard as it shows, keyed by its place, and pressed by a key",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, page, serve }) => {
+    const served = await serve(PAGE);
+    await openPage(page, served.baseUrl);
+    const box = page.locator(".lf-anchored-comment-box .lf-response-control");
+    const live = page.locator(".lf-live");
+    const comeBack = async () => {
+      await page.keyboard.press("Escape");
+      await expect(box).toHaveCount(0);
+      await page.reload();
+      await waitUntilReady(page);
+    };
+    const draw = async (passage: string) => {
+      const at = (await page.locator(passage).boundingBox())!;
+      await page.keyboard.press("w");
+      await page.mouse.move(at.x + 20, at.y + 4);
+      await page.mouse.down();
+      await page.mouse.move(at.x + 90, at.y + 12, { steps: 4 });
+      await page.mouse.up();
+      await expect(box).toBeFocused();
+    };
+
+    await test.step("heard after the changes, as it takes their place", async () => {
+      await compose(page, "#b");
+      await writeField(box, "Say why");
+      await attention(page, false);
+      await waitForSeen(served, [1]);
+      await revise(served, DELTA);
+      await waitForRevision(page, 2);
+      await comeBack();
+      await expectPanelSays(page, "1 change since v1");
+      await expect(live).toHaveText("1 change since v1");
+      await expectPanelSays(page, "Draft “Say why”");
+      await expect(live).toHaveText("Draft “Say why”");
+    });
+
+    await test.step("the same words in another place are another draft", async () => {
+      await compose(page, "#a");
+      await writeField(box, "Say why");
+      await comeBack();
+      await expectPanelSays(page, "Draft “Say why”");
+    });
+
+    await test.step("each drawing without words is said as one", async () => {
+      for (const passage of ["#c", "#d"]) {
+        await draw(passage);
+        await comeBack();
+        await expectPanelSays(page, "A drawing");
+        await expect(live).toHaveText("A drawing");
+      }
+    });
+
+    await test.step("in a second browser, which g i opens it from", async () => {
+      const other = await browser.newContext();
+      const second = await other.newPage();
+      await openPage(second, served.baseUrl);
+      await expectPanelSays(second, "4 drafts, last a drawing");
+      await pressKeys(second, "g", "i");
+      await expect(
+        second.locator(".lf-anchored-comment-box .lf-response-control"),
+      ).toBeFocused();
+      await other.close();
+    });
+
+    await test.step("on the folded Leaf icon, as a button within a finger's reach", async () => {
+      await compose(page, "#a");
+      await writeField(box, "Say why not");
+      await page.evaluate(() => {
+        document.cookie = `lf-chrome-rest=${encodeURIComponent('"mark"')}; Path=/`;
+      });
+      await comeBack();
+      const note = page.getByRole("button", { name: "Draft “Say why not”" });
+      await expect(note).toBeVisible();
+      const reach = await note.evaluate((button) => {
+        (button as HTMLElement).style.setProperty("--lf-aim-floor", "44px");
+        const { left, top, height } = button.getBoundingClientRect();
+        const middle = top + height / 2;
+        return [-21, 21].map((off) =>
+          button.contains(document.elementFromPoint(left + 20, middle + off)),
+        );
+      });
+      expect(reach).toEqual([true, true]);
+      await note.press("Enter");
+      await expect(box).toBeFocused();
+      await expect(box).toHaveJSProperty("value", "Say why not");
+    });
+
+    await test.step("which hands its focus to the Leaf icon as it leaves", async () => {
+      await writeField(box, "Say who");
+      await comeBack();
+      const note = page.getByRole("button", { name: "Draft “Say who”" });
+      await note.focus();
+      await expect(note).toHaveCount(0);
+      await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+    });
+  },
+);
+
 test("section rewritten whole is grouped as one change separated by untouched blocks", async ({
   page,
   serve,

@@ -117,17 +117,13 @@ export type SinceSeenOptions = Readonly<{
   // Whether the floating panel's Versions stands open (panel/panel-state.js).
   versionsShown: (get: AtomRead) => boolean;
   // Says a draft left on the page (panel/left-drafts.js).
-  leftDraftTeller: Effect.Effect<
-    () => Effect.Effect<void>,
-    never,
-    AtomRegistry.AtomRegistry | Notifications
-  >;
+  sayLeftDraft: Effect.Effect<void, never, AtomRegistry.AtomRegistry | Notifications>;
 }>;
 
 export const sinceSeenLayer = ({
   markSeen,
   versionsShown,
-  leftDraftTeller,
+  sayLeftDraft,
 }: SinceSeenOptions) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -136,10 +132,12 @@ export const sinceSeenLayer = ({
       const serverClient = yield* ServerClient;
       const notifications = yield* Notifications;
       const read: AtomRead = (atom) => registry.get(atom);
-      const sayLeftDraft = yield* leftDraftTeller;
 
       // A load or a return the user hasn't yet been told about.
       let arriving = true;
+      // Whether the draft left on the page is still to be said, as it is where a later
+      // arrival stops the count before it.
+      let opening = true;
       // The newest live revision this tab showed the user, or the one a reload handed over.
       let shown = (read(handedOn) ?? null) as Seen | null;
       registry.set(handedOn, undefined);
@@ -150,7 +148,7 @@ export const sinceSeenLayer = ({
       // in flight.
       const arrival = createStateAtom(0, { registry });
       const runTell = yield* FiberHandle.makeRuntime<
-        AtomRegistry.AtomRegistry | ServerClient,
+        AtomRegistry.AtomRegistry | ServerClient | Notifications,
         never,
         void
       >().pipe(Effect.map(unhandledRunner));
@@ -235,7 +233,12 @@ export const sinceSeenLayer = ({
               showComparison(revisionBase(since));
             else endComparison({ spoken: false });
           const told = since && missed ? tell(revisionBase(since), mine) : Effect.void;
-          runTell(told.pipe(Effect.andThen(sayLeftDraft())));
+          runTell(
+            told.pipe(
+              Effect.andThen(opening ? sayLeftDraft : Effect.void),
+              Effect.andThen(Effect.sync(() => void (opening = false))),
+            ),
+          );
         }
         if ((shown?.revision ?? 0) < current) shown = active;
       }

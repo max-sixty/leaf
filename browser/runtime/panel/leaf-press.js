@@ -1,11 +1,11 @@
 /* Compiled from leaf-press.ts by build/typescript.mjs; edit that file. */ /* The Leaf icon as the floating panel reads and presses it (panel.js): the marks it
    carries, what a press does, and what it says of itself. */
 import { openDoor, putPanelAway } from "./panel-nav.js";
-import { hasFieldDraft, panelRow, panelTop } from "./panel-state.js";
+import { leftDraftsAtom } from "./left-drafts.js";
+import { panelRow, panelTop } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
 
 import { counted } from "../lib/words.js";
-import { putAwayDraftsAtom } from "../records/draft-editors.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { threadLeading } from "../records/thread/workflow.js";
 import { questionsCountAtom } from "../state/work-list-api.js";
@@ -21,20 +21,17 @@ export function createLeaf(field                                ) {
   // the user put away (records/draft-editors.js, `putAwayDraftsAtom`), and pressing the
   // Leaf icon opens Threads, which lists them. The user asked for both, so a put-away draft
   // stays in sight without opening Threads. A draft whose box is open doesn't count, so
-  // typing in a box doesn't dot the Leaf icon. The page's own draft is on no list, since
-  // the field shows it, so it counts while the folded panel hides the field, as a draft
-  // put away elsewhere on the page does. A count is a reading of the saved inventory, so
-  // the Leaf icon says one only once it has arrived.
+  // typing in a box doesn't dot the Leaf icon. A count is a reading of the saved
+  // inventory, so the Leaf icon says one only once it has arrived.
   const marks = Atom.make((get) => {
     const { collection } = get(threadStateAtom);
     const news = collection.phase === "ready" ? collection.threads.filter(isNews) : [];
     const agent = get(agentAtom);
-    const hidden = panelRow(get).folded && hasFieldDraft(get);
     return {
       questions: get(questionsCountAtom),
       news: news.length,
       newsOnUser: news.some((thread) => threadLeading(thread, agent)?.turn === "user"),
-      kept: news.length ? 0 : get(putAwayDraftsAtom).length + (hidden ? 1 : 0),
+      kept: news.length ? 0 : get(leftDraftsAtom).length,
       // Whether an error waits unseen that the field doesn't say.
       unseen: errorsWaiting(get, get(field.said)),
     };

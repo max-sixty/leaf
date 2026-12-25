@@ -366,6 +366,10 @@ export const TakeLatest = Command.make(
   {},
   runs(showLatest),
 );
+/** A press on the folded Leaf icon's peek, which opens what its notice names. */
+export class OpenNotice extends Command.Service<OpenNotice>()(
+  "FloatingPanel.openNotice",
+) {}
 /** The press at the field's end (field.js, `pressEnd`). */
 export class PressFieldEnd extends Command.Service<PressFieldEnd>()(
   "FloatingPanel.fieldEnd",

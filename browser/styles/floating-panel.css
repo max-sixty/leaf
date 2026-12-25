@@ -2389,14 +2389,15 @@
       opacity: 0;
     }
   }
-  /* Its words take a press where the notice opens something (transport/notifications.ts,
-     `opens`). */
-  .lf-fp-peek[data-lf-presses] {
+  /* A button where the notice opens something (transport/notifications.ts, `opens`). */
+  :where(button).lf-fp-peek {
+    text-align: start;
     pointer-events: auto;
     cursor: pointer;
     @media (hover: hover) {
       &:hover {
         color: var(--lf-ink);
+        text-decoration: none;
       }
     }
   }

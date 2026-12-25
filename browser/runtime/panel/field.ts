@@ -906,12 +906,10 @@ export function createField({
       void resumeDraft(PAGE_DRAFT, { caret: atEnd(PAGE_DRAFT), travel: false });
     });
 
-  // The press at the field's end, as the field reads it now, or on the words the folded
-  // Leaf icon's peek says, whose field stands unseen.
+  // The press at the field's end, as the field reads it now.
   function pressEnd() {
-    const { end, opens } = readAtom(reading);
+    const { end } = readAtom(reading);
     if (isPress(end) && "run" in end) end.run();
-    else opens?.();
   }
   return {
     pageWaits,

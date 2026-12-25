@@ -1405,7 +1405,8 @@ export const draftSends = (draft: ListedDraft) =>
 
 // ---------- writing place ----------
 // Resume writing is mechanical page state: only a content edit changes its destination;
-// focus, draft mirroring and automatic recovery do not. Each entry pairs its context
+// focus, draft mirroring and automatic recovery do not. Where there is none, a draft left
+// in another browser becomes it as the page names it (panel/left-drafts.ts). Each entry pairs its context
 // and caret with the active draft attempt so a stored selection applies only to that
 // generation, and settling a draft clears its matching entry. No editor node is stored
 // as identity. The stack holds the current place first followed by up to eight earlier

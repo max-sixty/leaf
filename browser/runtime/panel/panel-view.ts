@@ -85,7 +85,7 @@ import {
   ScopeKeys,
   type ScopeKeysParts,
 } from "../dom/keyboard/shown-keys.js";
-import { actionPress } from "../lib/controls.js";
+import { actionPress, pressAttributes } from "../lib/controls.js";
 import { contents, noop, Press } from "../lib/effect-helpers.js";
 import { tooltipFace } from "../lib/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
@@ -140,6 +140,7 @@ import {
   LandOnReply,
   NextUnread,
   OfferUnread,
+  OpenNotice,
   OpenErrors,
   OpenGroup,
   OpenThreadRow,
@@ -2087,6 +2088,7 @@ export const FloatingPanelView = (
       PageSent: ($, { raw, lands }) => $.run(SendPage.make({ raw, lands })),
       PressedSave: ($) => $.run(SavePage.make()),
       PressedFieldEnd: ($) => $.run(PressFieldEnd.make()),
+      PressedNotice: ($) => $.run(OpenNotice.make()),
       PressedReady: ($) => $.run(TakeLatest.make()),
       PressedWalkStop: ($, { destination }) => $.run(JumpToStop.make({ destination })),
       ReplySent: ($, { thread }) => $.run(LandOnReply.make({ thread })),
@@ -2404,12 +2406,14 @@ export const FloatingPanelView = (
               ),
             ),
           h.div.key("rest-box").class("lf-fp-rest-box").attr("aria-hidden", "true"),
-          h.div
+          (peek?.opens
+            ? h.button
+                .attrs(pressAttributes("inline", "lf-fp-peek"))
+                .on("click", FloatingPanelMessage.PressedNotice())
+            : h.div.class("lf-fp-peek")
+          )
             .key("peek")
-            .class("lf-fp-peek")
             .attr("data-lf-shown", peek !== null ? "" : undefined)
-            .attr("data-lf-presses", peek?.opens ? "" : undefined)
-            .on("click", FloatingPanelMessage.PressedFieldEnd())
             .children(peek === null ? [] : statusNodes(h, peek.words)),
           actionPress(
             h,

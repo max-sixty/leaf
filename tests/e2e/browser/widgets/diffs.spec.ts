@@ -3249,15 +3249,17 @@ test("a reader on a file keeps their line as a file above leaves", async ({
   expectClose((await line.boundingBox())!.y, before, 1);
 });
 
-test("a comment on several lines opens with their starts beside the line numbers", async ({
+test("comments on code open with their starts beside the line numbers", async ({
   page,
   serve,
 }) => {
   const indent = " ".repeat(16);
+  const first =
+    'log.warning("booking %s: its text was refused, so the next run has it", booking)';
   const filler = Array.from({ length: 60 }, (_, i) => `line_${i} = ${i}`);
   const patch = patchFile("reminders.py", 1, [
     ...filler,
-    `${indent}log.warning("booking %s: its text was refused, so the next run has it", booking)`,
+    `${indent}${first}`,
     `${indent}release(connection, booking)`,
     `${indent}failed += 1`,
     ...filler,
@@ -3269,36 +3271,46 @@ test("a comment on several lines opens with their starts beside the line numbers
     ),
   );
   const line = (text: string) => JSON.stringify(["reminders.py", "new", indent + text]);
-  const root = appendComment(served, "Which runs?", {
-    anchor: {
-      element: "patch",
-      from: line(
-        'log.warning("booking %s: its text was refused, so the next run has it", booking)',
-      ),
-      datum: line("failed += 1"),
-      quote:
-        'log.warning("booking %s: its text was refused, so the next run has it", booking) release(connection, booking) failed += 1',
-      prefix: "",
-      suffix: "",
-    },
-  });
+  const on = (quote: string, datum: string, from?: string) =>
+    appendComment(served, "Which runs?", {
+      anchor: {
+        element: "patch",
+        datum: line(datum),
+        ...(from && { from: line(from) }),
+        quote,
+        prefix: "",
+        suffix: "",
+      },
+    });
+  const lines = on(
+    `${first} release(connection, booking) failed += 1`,
+    "failed += 1",
+    first,
+  );
+  const middle = on("its text was", first);
+  const end = on("booking)", first);
+  const short = on("failed += 1", "failed += 1");
   await resized(page, 390, 700);
   await openPage(page, served.url);
-  await (await threadRow(page, root)).click();
   const last = page.locator("#patch .lf-diff-line", { hasText: "failed += 1" });
-  await expect(last).toBeInViewport();
-  await scrollSettled(page, "#patch code[data-code]");
-  const [start, numbers] = await last.evaluate((row) => {
-    const words = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
-    while (!words.nextNode()!.textContent!.includes("failed"));
-    const range = document.createRange();
-    const node = words.currentNode;
-    range.setStart(node, node.textContent!.indexOf("failed"));
-    range.setEnd(node, range.startOffset + 1);
-    return [
-      range.getBoundingClientRect().left,
-      row.querySelector(".lf-diff-line-number")!.getBoundingClientRect().right,
-    ];
-  });
-  expect(start!).toBeGreaterThanOrEqual(numbers!);
+  // Each opens from where the one before it left the code.
+  for (const root of [lines, middle, short, end, lines]) {
+    await (await threadRow(page, root)).click();
+    await rendered(page);
+    await scrollSettled(page, "#patch code[data-code]");
+    if (root === middle || root === end) continue;
+    const [start, numbers] = await last.evaluate((row) => {
+      const words = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      while (!words.nextNode()!.textContent!.includes("failed"));
+      const range = document.createRange();
+      const node = words.currentNode;
+      range.setStart(node, node.textContent!.indexOf("failed"));
+      range.setEnd(node, range.startOffset + 1);
+      return [
+        range.getBoundingClientRect().left,
+        row.querySelector(".lf-diff-line-number")!.getBoundingClientRect().right,
+      ];
+    });
+    expect(start!).toBeGreaterThanOrEqual(numbers!);
+  }
 });

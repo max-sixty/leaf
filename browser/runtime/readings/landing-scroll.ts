@@ -191,14 +191,11 @@ function scrollMargin(where: Destination, side: MarginSide = "Top"): number {
         getComputedStyle(where).getPropertyValue(`scroll-margin-${side.toLowerCase()}`),
       ) || 0
     );
-  const { startContainer, startOffset, endContainer, endOffset } = where;
   const edges = [
-    startContainer instanceof Text
-      ? startContainer.parentElement
-      : startContainer.childNodes[startOffset],
-    endContainer instanceof Text
-      ? endContainer.parentElement
-      : endContainer.childNodes[endOffset - 1],
+    where.startContainer.childNodes[where.startOffset] ??
+      where.startContainer.parentElement,
+    where.endContainer.childNodes[where.endOffset - 1] ??
+      where.endContainer.parentElement,
   ].filter((edge) => edge instanceof Element);
   return edges.length ? Math.max(...edges.map((edge) => scrollMargin(edge, side))) : 0;
 }
@@ -433,6 +430,12 @@ function shownHere(
   }
   const sees = (want: Box) => seesWhole(seen, box, want, room);
   if (!sees(landable(shown, box))) return false;
+  // Words show where a landing would move no box sideways: clear of what sticks over
+  // them (their margin), and from their start where they are wider than their room.
+  if (where instanceof Range)
+    for (const { box, by } of innerMoves(target, null, null, true))
+      if (scrollMoves(box, { top: box.scrollTop, left: box.scrollLeft + by.left }))
+        return false;
   if (box.width > room.width && seen.right - seen.left < room.width) return false;
   const tall = box.height > room.height;
   if (!tall && (out === box || sees(landable(shown, out)))) return true;
@@ -669,12 +672,14 @@ function* innerMoves(
       const { left, right } = band;
       const byX = !sideways
         ? 0
-        : nearestScrollBy(
-            destination.left - scrollMargin(where, "Left"),
-            destination.right + scrollMargin(where, "Right"),
-            left,
-            right,
-          );
+        : where instanceof Range && destination.width > right - left
+          ? destination.left - scrollMargin(where, "Left") - left
+          : nearestScrollBy(
+              destination.left - scrollMargin(where, "Left"),
+              destination.right + scrollMargin(where, "Right"),
+              left,
+              right,
+            );
       const byY = inside
         ? placementBy(
             where,

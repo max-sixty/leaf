@@ -238,6 +238,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
     if (Result.isFailure(capturedRes)) {
       return yield* new RefusedError({
         reason: capturedRes.failure.map((f) => f.text).join("; "),
+        findings: capturedRes.failure,
       });
     }
     dataResources.set(url, {

@@ -269,7 +269,7 @@ function read(kind               , all                         )       {
     case "multiple":
       return Object.freeze(picked());
     case "select":
-      return picked()[0] ?? "";
+      return picked()[0] ?? null;
     case "texts":
       return Object.freeze(controls.map((control) => control.value));
     default:
@@ -335,6 +335,7 @@ function holds(field       , value         ) {
   const listed = () => field.options.some((option) => option === value);
   switch (field.kind) {
     case "radios":
+    case "select":
       return value === null || listed();
     case "checkbox":
       return typeof value === "boolean";
@@ -353,8 +354,6 @@ function holds(field       , value         ) {
         Array.isArray(value) &&
         value.every((item) => typeof item === "string" && field.options.includes(item))
       );
-    case "select":
-      return typeof value === "string" && listed();
     case "texts":
       return Array.isArray(value) && value.every((item) => typeof item === "string");
     default:
@@ -366,12 +365,10 @@ function holds(field       , value         ) {
 }
 
 /** What a field holds of a value: all it can, the picks a list still has, or else what it
- *  starts on. A select whose pick a page's script disables or takes away reads as "", and
- *  holds that: put back on what it starts on, which it may not be able to pick either, it
- *  would read as "" again, and the form and the model would go round without end. */
+ *  starts on. Every value `read` gives must hold here: a field put back on a start it
+ *  can't read as would have the form and the model go round without end. */
 function fitted(field       , value         )       {
-  if (holds(field, value) || (field.kind === "select" && value === ""))
-    return value        ;
+  if (holds(field, value)) return value        ;
   const { kind, options, initial } = field;
   const left =
     (kind === "checkboxes" || kind === "multiple") && Array.isArray(value)

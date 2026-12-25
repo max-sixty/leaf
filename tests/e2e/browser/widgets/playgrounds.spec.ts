@@ -3471,6 +3471,22 @@ for (const sends of [true, false]) {
   });
 }
 
+test("a select whose sent option the author withdraws goes back to its start", async ({
+  page,
+  serve,
+}) => {
+  const source = (none: string) =>
+    leafPage(
+      "Friday",
+      `<h1>Friday</h1><lf-playground id="friday" label="What for Friday?"><form><select name="dish" aria-label="Dish">${none}<option selected>Curry</option></select><button>Save</button></form></lf-playground>`,
+    );
+  const served = await openLive(serve, page, source('<option value="">None</option>'));
+  await page.getByLabel("Dish").selectOption("");
+  await sending(page, "none", () => btn(page, "Save").click());
+  await publish(served, page, 2, source(""), "drops none");
+  await expect(page.getByLabel("Dish")).toHaveValue("Curry");
+});
+
 test("a settled form says nothing is unsent", async ({ page, serve }) => {
   const source = (attrs: string, fields: string) =>
     leafPage(
@@ -3604,7 +3620,7 @@ test("a form sends what the browser would, including fields shadowing form membe
     expect((await lastAction(served)).detail.values).toEqual({
       food: ["fruit"],
       day: null,
-      size: "",
+      size: null,
       porch: "The back door",
     });
   });
@@ -3682,7 +3698,7 @@ for (const [how, takes] of [
     await sending(page, "the shelf", () => btn(page, "Build it").click());
     expect((await lastAction(served)).detail.values).toEqual({
       design: "old",
-      edge: "",
+      edge: null,
     });
   });
 

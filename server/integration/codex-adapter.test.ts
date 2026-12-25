@@ -29,8 +29,12 @@ const PAGE_HTML = `<!doctype html>
 <body><main><p id="words">The north feeder runs out by noon.</p></main></body></html>
 `;
 
-/** A `codex queue` that refuses a message while the file `refuses` stands beside it. */
+/**
+ * A `codex queue` that adds the task it is given a message for to the file `queued`, and
+ * refuses the message while the file `refuses` stands beside it.
+ */
 const FAKE_CODEX = `#!/bin/sh
+[ "$2" = --thread ] && echo "$3" >> "$(dirname "$0")/queued"
 [ "$2" = --thread ] && [ -e "$(dirname "$0")/refuses" ] || exit 0
 echo "queue response lost" >&2
 exit 1
@@ -44,6 +48,11 @@ const eventually = <A, E, R>(read: Effect.Effect<A | undefined, E, R>) =>
       schedule: Schedule.spaced("50 millis"),
     }),
     Effect.map((value) => value as A),
+  );
+
+const readOrUndefined = (path: string) =>
+  FileSystem.FileSystem.use((fs) => fs.readFileString(path)).pipe(
+    Effect.orElseSucceed(() => undefined),
   );
 
 /** A Codex task that serves a page: a shell named `codex` runs its commands. */
@@ -165,7 +174,7 @@ const codexTask = Effect.gen(function* () {
   };
 });
 
-describe("integration/codex-adapter", () => {
+describe.concurrent("integration/codex-adapter", () => {
   it.live("ends once Codex quits, though a claim still names its task", () =>
     Effect.gen(function* () {
       const task = yield* codexTask;
@@ -200,6 +209,29 @@ describe("integration/codex-adapter", () => {
         ),
       );
       assert.strictEqual(again.port, died.port);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("queues a comment in a task whose hooks haven't run since it came back", () =>
+    Effect.gen(function* () {
+      const task = yield* codexTask;
+      const hook = (event: string) =>
+        JSON.stringify({
+          hook_event_name: event,
+          session_id: task.session,
+          turn_id: "turn-1",
+        });
+      yield* task.leaf(["hook", "--harness", "codex"], hook("UserPromptSubmit"));
+      yield* task.leaf(["hook", "--harness", "codex"], hook("Stop"));
+      yield* task.leaf(["session-end"], hook("SessionEnd"));
+      yield* task.leaf(["server", "start", task.page]);
+
+      yield* task.comment("Why thistle?");
+
+      assert.strictEqual(
+        yield* eventually(readOrUndefined(task.at("bin", "queued"))),
+        `${task.session}\n`,
+      );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

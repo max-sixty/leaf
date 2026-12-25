@@ -191,7 +191,7 @@ const makeOffers = (codexPath: string, harness: HarnessInstance): OffersHandle =
     if (!waits) return false;
 
     const state = yield* sessions.readState(sessionId);
-    const hooksHaveRun = state?.hookRoot !== undefined;
+    const hooksHaveRun = state?.hooksRan === true;
     const transcript = observed?.transcriptPath;
     if (hooksHaveRun || transcript !== undefined) {
       const nowMs = yield* Clock.currentTimeMillis;

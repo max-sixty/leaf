@@ -8,7 +8,7 @@ the readings Python makes of the log, and of the log's events only those a tab r
 folds the log itself, such as the render check or the agent journey, reads it as
 logged from `GET /api/events`.
 
-`state.schema.json` beside this module declares its shape and is each field's home: a
+`server/serving/state.schema.json` declares its shape and is each field's home: a
 field's meaning is its description there. The tests hold real readings to it
 (`interact_support.served_state_error`), and the browser build generates the type the
 runtime and the Worker read it by.

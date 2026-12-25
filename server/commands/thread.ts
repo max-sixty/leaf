@@ -5,6 +5,7 @@ import type { DeliveryRefusedError } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { ANSWER_REF_RE, parseAnswerRef, taskFields } from "../agents/page-ops";
 import { type OwedAnswerError, Thread } from "../agents/thread";
+import { writablePageDir } from "../pages/renewal";
 import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
@@ -12,7 +13,6 @@ import { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
 import { type DuplicateEventIdError, refusingWrites } from "../records/transaction";
 import { collapse, drawnMarkup } from "../source/passages";
-import { resolvePageDir } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { readBodyInput } from "./body-input";
 
@@ -76,7 +76,9 @@ const threadCreateCommand = resultCommand(
     part: Flag.optional(
       Flag.String("part").pipe(
         Flag.withMetavar("ID"),
-        Flag.withDescription("a part of the picture --element draws"),
+        Flag.withDescription(
+          "a part of the picture --element draws, from its `parts` in `leaf page state`",
+        ),
       ),
     ),
     text: Flag.optional(
@@ -85,11 +87,13 @@ const threadCreateCommand = resultCommand(
     file: Flag.optional(
       Flag.String("file").pipe(
         Flag.withMetavar("PATH"),
-        Flag.withDescription("read the comment's text from PATH, - for stdin"),
+        Flag.withDescription(
+          "read the comment's text from PATH, - for stdin; with neither option, from piped stdin",
+        ),
       ),
     ),
     title: Flag.String("title").pipe(
-      Flag.withDescription("the thread's subject, in a few words"),
+      Flag.withDescription("the thread's subject, in a few words (required)"),
     ),
     question: Flag.Boolean("question").pipe(
       Flag.withDefault(false),
@@ -113,7 +117,7 @@ const threadCreateCommand = resultCommand(
           exitCode: 2,
         });
       }
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       const body = (yield* readBodyInput(text, file)) ?? "";
       yield* checkDraws(pageDir, "comment", body);
       const thread = yield* Thread;
@@ -130,7 +134,8 @@ const threadCreateCommand = resultCommand(
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Open a thread on the words --quote gives or on --element, or on the page as a whole.",
+    "Open a thread on the words --quote gives or on --element, or, with neither, on the page as a whole. The printed record's `id` is the thread's.\n\n" +
+      "The text is Markdown. HTML in it draws, and is checked before the thread opens. A --question is answered by a widget in the text that asks (such as an `lf-options` choice), or else by the user's next message in the thread. The saved source goes live first, so --quote its words. A quote Leaf doesn't find exactly once in the page's files is noted; unless the page as drawn shows it once, the thread stands on its element or, with none, in Threads.",
   ),
   Command.withShortDescription("Open a thread on words, an element or the whole page."),
 );
@@ -186,12 +191,14 @@ const threadReplyCommand = resultCommand(
   "reply",
   {
     destination: Argument.String("reference_or_page").pipe(
-      Argument.withDescription("An `answer.ref`, or PAGE when also passing MESSAGE."),
+      Argument.withDescription(
+        "The `answer.ref` of the update to answer, or a page directory with MESSAGE.",
+      ),
     ),
     message: Argument.optional(
       Argument.String("message").pipe(
         Argument.withDescription(
-          "Message id in PAGE's thread (when replying by PAGE MESSAGE).",
+          "With a page: the id of a message in the thread to add to.",
         ),
       ),
     ),
@@ -201,11 +208,13 @@ const threadReplyCommand = resultCommand(
     ),
     noReply: Flag.Boolean("no-reply").pipe(
       Flag.withDefault(false),
-      Flag.withDescription("answer: settle the update with no message"),
+      Flag.withDescription("answer: settle the update with no message, as for thanks"),
     ),
     resolve: Flag.Boolean("resolve").pipe(
       Flag.withDefault(false),
-      Flag.withDescription("then resolve the thread"),
+      Flag.withDescription(
+        "then resolve the thread; with --done, --no-reply, or PAGE MESSAGE",
+      ),
     ),
     text: Flag.optional(
       Flag.String("text").pipe(Flag.withDescription("the reply's text")),
@@ -213,7 +222,9 @@ const threadReplyCommand = resultCommand(
     file: Flag.optional(
       Flag.String("file").pipe(
         Flag.withMetavar("PATH"),
-        Flag.withDescription("read the reply's text from PATH, - for stdin"),
+        Flag.withDescription(
+          "read the reply's text from PATH, - for stdin; with neither option, from piped stdin",
+        ),
       ),
     ),
     emoji: Flag.optional(
@@ -225,13 +236,17 @@ const threadReplyCommand = resultCommand(
     task: Flag.optional(
       Flag.String("task").pipe(
         Flag.withMetavar("TITLE"),
-        Flag.withDescription("answer: open a task of yours under the reply's id"),
+        Flag.withDescription(
+          "answer: you owe more work; opens a task of yours under the reply's id, not yet started, which `leaf task status` updates",
+        ),
       ),
     ),
     running: Flag.optional(
       Flag.String("running").pipe(
         Flag.withMetavar("LINE"),
-        Flag.withDescription("with --task: start it now with LINE"),
+        Flag.withDescription(
+          "with --task: you are on it now; LINE says what you are doing",
+        ),
       ),
     ),
     later: Flag.Boolean("later").pipe(
@@ -241,42 +256,58 @@ const threadReplyCommand = resultCommand(
     onHold: Flag.optional(
       Flag.String("on-hold").pipe(
         Flag.withMetavar("WHAT"),
-        Flag.withDescription("with --task: park on_hold waiting on WHAT"),
+        Flag.withDescription(
+          "with --task: it waits on WHAT, which you don't control, with no reminders",
+        ),
       ),
     ),
     gates: Flag.String("gates").pipe(
       Flag.withMetavar("widget:ID"),
       Flag.atLeast(0),
-      Flag.withDescription("with --task: gate widget questions until the task ends"),
+      Flag.withDescription(
+        "with --task: keep widget ID's question out of Questions until the task ends; repeat for more",
+      ),
     ),
     ephemeral: Flag.Boolean("ephemeral").pipe(
       Flag.withDefault(false),
-      Flag.withDescription("post a one-line progress message, answering nothing"),
+      Flag.withDescription("post a one-line progress message, which answers nothing"),
     ),
     question: Flag.String("question").pipe(
       Flag.withMetavar("[ID]"),
       Flag.withOptionalValue(""),
       Flag.atLeast(0),
       Flag.withDescription(
-        "answer: the reply asks the user something, and stays in Questions until they answer it; with the ID of a question their reply left standing, ask that again (repeat for more)",
+        "answer: the reply asks the user something, and stays in Questions until they answer it; with the ID of a question their reply left standing, ask that again, repeated for more. Write it after the arguments, or it takes the next one as ID",
       ),
     ),
     parentTask: Flag.optional(
       Flag.String("parent").pipe(
         Flag.withMetavar("ID"),
-        Flag.withDescription("with --task or --question: parent own task id"),
+        Flag.withDescription(
+          "with --task, or --question without an ID: the task of yours it is a step of",
+        ),
       ),
     ),
     quote: Flag.optional(
       Flag.String("quote").pipe(
-        Flag.withDescription("move the thread onto exact words"),
+        Flag.withDescription("move the thread onto these exact words on the page"),
       ),
     ),
-    element: Flag.optional(Flag.String("element").pipe(Flag.withMetavar("ID"))),
-    part: Flag.optional(Flag.String("part").pipe(Flag.withMetavar("ID"))),
+    element: Flag.optional(
+      Flag.String("element").pipe(
+        Flag.withMetavar("ID"),
+        Flag.withDescription("move it onto this element, or find --quote in it"),
+      ),
+    ),
+    part: Flag.optional(
+      Flag.String("part").pipe(
+        Flag.withMetavar("ID"),
+        Flag.withDescription("move it onto this part of the picture --element draws"),
+      ),
+    ),
     detach: Flag.Boolean("detach").pipe(
       Flag.withDefault(false),
-      Flag.withDescription("detach the thread anchor, leaving it in Threads"),
+      Flag.withDescription("take the thread off the page, leaving it in Threads"),
     ),
   },
   EventRecord,
@@ -372,7 +403,7 @@ const threadReplyCommand = resultCommand(
             });
           }
         }
-        const pageDir = yield* resolvePageDir(args.destination);
+        const pageDir = yield* writablePageDir(args.destination);
         yield* checkDraws(pageDir, "reply", said);
         return yield* mapThreadErrors(
           thread.postReply(pageDir, { parent: message }, replyOpts),
@@ -398,7 +429,12 @@ const threadReplyCommand = resultCommand(
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Answer an update by `answer.ref`, or add a message to a thread.",
+    "Answer an update, or add a message to a thread.\n\n" +
+      "leaf thread reply REF ...           answers the update whose `answer.ref` is REF, in its delivery and, once you have received that, in `activity.answers` in `leaf page state`\n" +
+      "leaf thread reply PAGE MESSAGE ...  adds to MESSAGE's thread, and answers nothing\n\n" +
+      "An answer needs exactly one of --done, --no-reply, --task and --question, which say who acts next. PAGE MESSAGE needs none of them, takes --done only where the thread owes no answer, and refuses --no-reply.\n\n" +
+      "The text is Markdown. HTML in it draws, and is checked before the reply posts. Any reply but --ephemeral activates the saved source, and is refused while that is invalid.\n\n" +
+      "A message reopens a thread you resolved, unless --resolve closes it again. One the user resolved stays resolved unless the reply asks something or you run `leaf thread reopen`. Only the reply's own record is printed.",
   ),
   Command.withShortDescription("Answer an update, or add a message to a thread."),
 );
@@ -406,15 +442,21 @@ const threadReplyCommand = resultCommand(
 const threadEditCommand = resultCommand(
   "edit",
   {
-    page: Argument.String("page"),
-    message: Argument.String("message"),
+    page: Argument.String("page").pipe(
+      Argument.withDescription("Page directory or PAGE/index.html."),
+    ),
+    message: Argument.String("message").pipe(
+      Argument.withDescription("The id of the message to edit."),
+    ),
     text: Flag.optional(
       Flag.String("text").pipe(Flag.withDescription("the replacement text")),
     ),
     file: Flag.optional(
       Flag.String("file").pipe(
         Flag.withMetavar("PATH"),
-        Flag.withDescription("read replacement text from PATH, - for stdin"),
+        Flag.withDescription(
+          "read replacement text from PATH, - for stdin; with neither option, from piped stdin",
+        ),
       ),
     ),
     title: Flag.optional(
@@ -426,7 +468,7 @@ const threadEditCommand = resultCommand(
   Schema.Struct({ records: Schema.Array(EventRecord) }),
   ({ file, message, page, text, title }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       const renamesOnly =
         Option.isSome(title) && Option.isNone(text) && Option.isNone(file);
       const body = renamesOnly ? undefined : yield* readBodyInput(text, file);
@@ -441,7 +483,7 @@ const threadEditCommand = resultCommand(
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Replace the text of MESSAGE, rename its thread with --title, or both.",
+    "Replace the text of MESSAGE, which you wrote, rename its thread with --title, or do both. --title alone leaves the text as it is, and takes a message by anyone.",
   ),
   Command.withShortDescription("Edit a message's text, or its thread's title."),
 );
@@ -449,14 +491,16 @@ const threadEditCommand = resultCommand(
 const threadSummarizeCommand = resultCommand(
   "summarize",
   {
-    page: Argument.String("page"),
+    page: Argument.String("page").pipe(
+      Argument.withDescription("Page directory or PAGE/index.html."),
+    ),
     fromMessage: Flag.String("from").pipe(
       Flag.withMetavar("MESSAGE"),
-      Flag.withDescription("the first message to fold"),
+      Flag.withDescription("the first message to fold (required)"),
     ),
     throughMessage: Flag.String("through").pipe(
       Flag.withMetavar("MESSAGE"),
-      Flag.withDescription("the last message to fold"),
+      Flag.withDescription("the last message to fold (required)"),
     ),
     text: Flag.optional(
       Flag.String("text").pipe(Flag.withDescription("the summary's Markdown")),
@@ -464,7 +508,9 @@ const threadSummarizeCommand = resultCommand(
     file: Flag.optional(
       Flag.String("file").pipe(
         Flag.withMetavar("PATH"),
-        Flag.withDescription("read the summary's Markdown from PATH, - for stdin"),
+        Flag.withDescription(
+          "read the summary's Markdown from PATH, - for stdin; with neither option, from piped stdin",
+        ),
       ),
     ),
     label: Flag.optional(
@@ -478,7 +524,7 @@ const threadSummarizeCommand = resultCommand(
   EventRecord,
   ({ file, fromMessage, label, page, text, throughMessage }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       const body = yield* readBodyInput(text, file);
       const thread = yield* Thread;
       const record = yield* mapThreadErrors(
@@ -492,7 +538,9 @@ const threadSummarizeCommand = resultCommand(
       return record;
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
-  Command.withDescription("Fold a run of messages in one thread under a summary."),
+  Command.withDescription(
+    "Fold a run of messages in one thread under a summary. The user can unfold them. An empty summary, `--text ''`, folds them without words. A later summary that overlaps this one replaces it.",
+  ),
   Command.withShortDescription(
     "Fold a run of messages under a summary, to shorten a thread.",
   ),
@@ -501,41 +549,56 @@ const threadSummarizeCommand = resultCommand(
 const threadResolveCommand = resultCommand(
   "resolve",
   {
-    page: Argument.String("page"),
-    message: Argument.String("message"),
+    page: Argument.String("page").pipe(
+      Argument.withDescription("Page directory or PAGE/index.html."),
+    ),
+    message: Argument.String("message").pipe(
+      Argument.withDescription("The id of any message in the thread."),
+    ),
   },
   EventRecord,
   ({ message, page }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       const thread = yield* Thread;
       return yield* mapThreadErrors(thread.cmdResolve(pageDir, message));
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
-  Command.withDescription("Resolve the thread MESSAGE is in."),
+  Command.withDescription(
+    "Resolve the thread MESSAGE is in.\n\n" +
+      'This takes the questions asked in it out of Questions, as where the user answered one elsewhere, and drops any answer you owe there, until the thread is reopened. The user ordinarily closes a thread; the Leaf skill\'s references/threads.md, "Keeping a thread current", says when you may. To add a last word in the same step, use `leaf thread reply --resolve` instead.',
+  ),
   Command.withShortDescription("Resolve a thread as the agent."),
 );
 
 const threadReopenCommand = resultCommand(
   "reopen",
   {
-    page: Argument.String("page"),
-    message: Argument.String("message"),
+    page: Argument.String("page").pipe(
+      Argument.withDescription("Page directory or PAGE/index.html."),
+    ),
+    message: Argument.String("message").pipe(
+      Argument.withDescription("The id of any message in the thread."),
+    ),
   },
   EventRecord,
   ({ message, page }) =>
     Effect.gen(function* () {
-      const pageDir = yield* resolvePageDir(page);
+      const pageDir = yield* writablePageDir(page);
       const thread = yield* Thread;
       return yield* mapThreadErrors(thread.cmdReopen(pageDir, message));
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
-  Command.withDescription("Reopen the resolved thread MESSAGE is in."),
+  Command.withDescription(
+    "Reopen the thread MESSAGE is in, which puts one the user resolved back in their list. It brings back the questions your resolving ended, but not those the user's resolving ended. The Leaf skill's references/threads.md, \"Keeping a thread current\", says when to.",
+  ),
   Command.withShortDescription("Reopen a resolved thread as the agent."),
 );
 
 export const threadCommand = Command.make("thread").pipe(
-  Command.withDescription("Create and answer threads as the agent, and maintain them."),
+  Command.withDescription(
+    "Create and answer threads as the agent, and maintain them. MESSAGE is the id of any message in the thread; `leaf page state` lists each thread by its first message's.",
+  ),
   Command.withShortDescription("Create, answer, edit, summarize, or resolve a thread."),
   Command.withSubcommands([
     threadCreateCommand,

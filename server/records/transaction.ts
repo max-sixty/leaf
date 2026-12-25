@@ -4,9 +4,11 @@
  *
  * Reads the locked descriptor once, repairs a valid trailing JSON line missing
  * its LF, and appends atomically via `pwrite` + `fsync` with `ftruncate`
- * rollback on failure. Session context is passed explicitly by callers.
+ * rollback on failure. Each record a session wrote is stored with that session's
+ * `SessionContext`, which a caller neither passes nor sees.
  */
 import {
+  Context,
   Duration,
   Effect,
   FileSystem,
@@ -53,15 +55,21 @@ export const refusingWrites = <A, E, R>(
         : err,
   );
 
+/** The harness's details of a session, stored as `context` beside what it writes. */
+export const SessionContext = Context.Reference<
+  (
+    pageDir: string,
+    session: string,
+  ) => Effect.Effect<Readonly<Record<string, unknown>> | null>
+>("leaf/server/records/SessionContext", {
+  defaultValue: () => () => Effect.succeed(null),
+});
+
 export interface PageTransactionOptions {
   /** Maximum duration to wait for `events.jsonl`'s lock. `<= 0` fails immediately. */
   readonly deadline?: Duration.Input | undefined;
   /** Clock override for stamped event timestamps (defaults to `DateTime.now`). */
   readonly now?: Effect.Effect<string> | undefined;
-  /** Session context stored beside each record (decoupled from claims). */
-  readonly sessionContext?:
-    | ((record: EventRecord) => Readonly<Record<string, unknown>> | null)
-    | undefined;
 }
 
 interface AppendAdmittedOptions {
@@ -170,10 +178,13 @@ export const withPageTransaction = <A, E, R>(
               });
             }
 
+            const contextOf = yield* SessionContext;
             const lines: Array<string> = [];
             for (const record of records) {
               const { seq: _seq, ...withoutSeq } = record;
-              const context = options.sessionContext?.(record) ?? null;
+              const context = Predicate.isString(record.session)
+                ? yield* contextOf(resolvedPageDir, record.session)
+                : null;
               const stored = context !== null ? { ...withoutSeq, context } : withoutSeq;
               lines.push(`${jsonlLine(stored)}\n`);
             }

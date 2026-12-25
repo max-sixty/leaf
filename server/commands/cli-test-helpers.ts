@@ -48,10 +48,14 @@ export const runMainCli = (
 
 export const runMainCliWithStdin = (
   args: ReadonlyArray<string>,
-  stdinText: string,
+  stdin: string | Uint8Array,
   options?: { readonly env?: Record<string, string | undefined> },
 ) =>
   spawnMainCli(args, {
     env: { [STDIN_PIPED_ENV]: "1", ...options?.env },
-    stdin: { stream: Stream.make(utf8Encoder.encode(stdinText)) },
+    stdin: {
+      stream: Stream.make(
+        typeof stdin === "string" ? utf8Encoder.encode(stdin) : stdin,
+      ),
+    },
   });

@@ -66,7 +66,7 @@ import {
   STDIN_PIPED_ENV,
   randomBase64Url,
   readEnv,
-  readStdin,
+  readStdinBytes,
   timingSafeEqualString,
 } from "../platform/util";
 import { pluginRoot } from "../storage/files";
@@ -92,7 +92,7 @@ const BridgeRunRequestSchema = Schema.Struct({
   args: Schema.Array(Schema.String),
   cwd: Schema.NonEmptyString,
   env: Schema.Record(Schema.String, Schema.String),
-  stdin: Schema.optionalKey(Schema.String),
+  stdin: Schema.optionalKey(Schema.Uint8ArrayFromBase64),
 });
 type BridgeRunRequest = typeof BridgeRunRequestSchema.Type;
 
@@ -115,6 +115,7 @@ export class BridgeError extends Schema.TaggedError<
 
 const textEncoder = new TextEncoder();
 const decodeRunRequest = Schema.decodeUnknownEffect(BridgeRunRequestSchema);
+const encodeRunRequest = Schema.encodeSync(BridgeRunRequestSchema);
 
 const exitStatusToCode = (status: ChildProcessSpawner.ExitStatus): number =>
   status._tag === "Exited" ? Number(status.code) : 128 + signalNumber(status.signal);
@@ -282,7 +283,7 @@ export class SandboxBridge extends Context.Service<
                           ? "ignore"
                           : runReq.stdin.length === 0
                             ? Stream.empty
-                            : Stream.make(textEncoder.encode(runReq.stdin)),
+                            : Stream.make(runReq.stdin),
                       stdout: "pipe",
                       stderr: "pipe",
                       forceKillAfter: "5 seconds",
@@ -408,7 +409,7 @@ export class SandboxBridge extends Context.Service<
             authorization: `Bearer ${options.token}`,
             "content-type": "application/json",
           }),
-          HttpClientRequest.bodyJsonUnsafe(options.request),
+          HttpClientRequest.bodyJsonUnsafe(encodeRunRequest(options.request)),
         );
 
         const response = yield* client.execute(request).pipe(
@@ -783,14 +784,16 @@ export const runBridgeClient = (
     }
     env[STDERR_APART_ENV] = (yield* stdoutStderrApart) ? "1" : "0";
 
-    let stdinText: string | undefined;
+    let stdin: Uint8Array | undefined;
     if (wantsExplicitStdin(rawArgs)) {
-      stdinText = yield* readStdin.pipe(Effect.orElseSucceed(() => ""));
+      stdin = yield* readStdinBytes.pipe(Effect.orElseSucceed(() => new Uint8Array()));
     } else if (wantsPipedStdin(rawArgs)) {
       const relayed = yield* readEnv(STDIN_PIPED_ENV);
       const piped = relayed !== undefined ? relayed === "1" : yield* stdinIsPipeOrFile;
       if (piped) {
-        stdinText = yield* readStdin.pipe(Effect.orElseSucceed(() => ""));
+        stdin = yield* readStdinBytes.pipe(
+          Effect.orElseSucceed(() => new Uint8Array()),
+        );
       }
     }
 
@@ -801,7 +804,7 @@ export const runBridgeClient = (
       args: [...spec.args],
       cwd: process.cwd(),
       env,
-      ...(stdinText !== undefined ? { stdin: stdinText } : {}),
+      ...(stdin !== undefined ? { stdin } : {}),
     };
 
     const lockPath = home.bridgePath(bridgeKey, "lock");

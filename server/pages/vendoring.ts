@@ -1,16 +1,24 @@
 /**
  * Page initialization, layer package selection/vendoring into `package-copies/`,
- * and protocol renewal.
+ * and protocol renewal (`renewal.ts`).
  *
  * Validates selections before writing anything, refuses directories inside a
  * selected package or with stray symlinks, clears stale host grants/readings on
  * fresh creation, restarts any running server across re-initialization, and
  * re-activates valid saved source under the new layer.
  */
-import { Effect, Equal, FileSystem, Path, type PlatformError } from "effect";
+import {
+  type Duration,
+  Effect,
+  Equal,
+  FileSystem,
+  Path,
+  type PlatformError,
+} from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { Claims, claimantMatches } from "../agents/claims";
-import { Harnesses } from "../agents/harnesses/index";
+import { type HarnessInstance, Harnesses } from "../agents/harnesses/index";
+import { agentFindings } from "../agents/page-ops";
 import { actingOn } from "../platform/command-result";
 import {
   FileLock,
@@ -58,6 +66,7 @@ import {
 } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { hideFromGit, withRestartingServer } from "./hosting";
+import { canRenew } from "./renewal";
 
 const PACKAGE_NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -351,6 +360,44 @@ const initOrReinitUnlocked = Effect.fn("vendoring.initOrReinit")(function* (
         errors: checked.errors.map((e) => e.text),
       };
     }),
+  );
+});
+
+/** What `renewLayer` (`renewal.ts`) does to a page it may renew. */
+export const renewPage = Effect.fn("vendoring.renewPage")(function* (
+  pageDir: string,
+  harness: HarnessInstance | null,
+  options?: { readonly deadline?: Duration.Input | undefined },
+) {
+  const claims = yield* Claims;
+  const fileLock = yield* FileLock;
+  const leases = yield* Leases;
+  if (
+    harness !== null &&
+    claimantMatches((yield* claims.read(pageDir))?.claim, harness)
+  ) {
+    yield* claims.refusePastHooks(pageDir, harness);
+  }
+  yield* refuseUnreadable(pageDir);
+  return yield* Effect.scoped(
+    Effect.gen(function* () {
+      yield* planPage(pageDir, undefined, false);
+      const lock = yield* leases.acquireServing(pageDir, options);
+      if (!(yield* canRenew(pageDir, harness))) return null;
+      const { errors } = yield* withRestartingServer(
+        pageDir,
+        lock,
+        fileLock.withLock(pageDir, () => initOrReinitUnlocked(pageDir, undefined), {
+          directory: true,
+        }),
+        options,
+      );
+      return errors.length > 0 ? agentFindings.unreadyReinit(pageDir, errors) : null;
+    }),
+  ).pipe(
+    Effect.catch((error) =>
+      Effect.succeed(agentFindings.renewalRefused(pageDir, error.message)),
+    ),
   );
 });
 

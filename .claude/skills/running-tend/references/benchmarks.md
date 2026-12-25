@@ -13,8 +13,9 @@ available for 30 days; `dev/bench/data.js` on `gh-pages` tracks 64-section CPU a
 
 Compare the newest run against the run before it:
 
-- **Counts (over-limit readings).** Runner speed barely shifts counts, so a new reading
-  flagged with `(> n^limit)` points to commits since the prior run.
+- **Counts and server CPU (over-limit readings).** Browser counts barely shift with
+  runner speed, and server paths (`--read server`) fit growth on Bun process CPU time;
+  a new reading flagged with `(> n^limit)` points to commits since the prior run.
 - **Firefox CPU.** Firefox reports only CPU (no growth fits); treat a reading that more
   than triples per page doubling as over limit.
 - **Same-size timings.** A timing that rises at the same size by more than runner noise

@@ -25,8 +25,10 @@ option to click, reads none of that input, and the report names it as missing.
 
 `--read` chooses what is read, by default `count`, `cpu` and `paint`, and in Firefox
 `cpu`. With `--base` and no `--profile`, the default is `count` alone. A run beside a
-base answers for growth (root `AGENTS.md`, "Responsiveness"), and only counts carry
-growth fits; the timing passes, which take most of a run's time, report levels only.
+base answers for growth (root `AGENTS.md`, "Responsiveness"), where only browser counts
+carry growth fits; the browser timing passes, which take most of a run's time, report
+levels only. `--read server` fits growth on Bun process CPU time, since the server has
+no count pass.
 
 - `count` counts the work of the page's load and of each input in a tab of its own
   (`count_pass`): the blocks of script V8 runs, the elements Blink styles, its style
@@ -59,11 +61,12 @@ to attribute every request in the window to its starter, and which names the POS
 attempt.
 
 Each reading is a row of its page's table, with a column for each size and arm. With
-three sizes or more, each count has an exponent `k` fitted from its growth across the
-sizes (`exponent`), printed as `n^k`, with `(> n^limit)` appended when `k` exceeds the
-count's `limit` (for example `n^1.89 (> n^1.5)`). A busy host slows the page but
-scarcely changes what it counts, so two runs flag the same readings, and a time is a
-level for the reader, with no growth fit. A span's script grows as fast as its steepest
+three sizes or more, each browser count and each `--read server` CPU reading has an
+exponent `k` fitted from its growth across the sizes (`exponent`), printed as `n^k`,
+with `(> n^limit)` appended when `k` exceeds its `limit` (for example
+`n^1.89 (> n^1.5)`). A busy host slows the page but scarcely changes what the browser
+counts, so browser timing passes report levels only, with no growth fit. A span's
+script grows as fast as its steepest
 function once the page is large enough. Where that function's exponent is steeper than
 the span's own, the span's `blocks` cell shows the span's growth and then the
 function's, as in `n^0.48, n^2.25 (> n^1.5)`, and checks the function's against the
@@ -292,7 +295,7 @@ def bench(
                 write()
     if "server" in chosen:
         sized = sorted(map(int, sizes.split(","))) if sizes else list(SERVER_SIZES)
-        results["server"] = bench_server(pages or SERVER_AXES, sized, rounds, run)
+        results["server"] = bench_server(pages or SERVER_AXES, sized, rounds)
         write()
     click.echo(
         f"load average {load_average()} after; results in {run.relative_to(ROOT)}"

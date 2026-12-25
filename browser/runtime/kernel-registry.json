@@ -1,6 +1,6 @@
 {
   "$public-modules": {
-    "description": "The module paths a page or package may import. Admission, linting and bundling read `paths` together with every `.js` module directly under each directory in `prefixes`. extending-leaf.md names the source that describes each of Leaf's own modules. `/runtime/lib/` is the library of shared web code, each module described in its own header (browser/runtime/AGENTS.md, \"The library of shared web code\").",
+    "description": "The modules of Leaf's that a page or package can build on; any other file of Leaf's can change or go in any Leaf update. Of Leaf's modules, a page script may import only these and those under `/widgets/` (`module-outside-page`). Page checks, linting and bundling read `paths` together with every `.js` module directly under each directory in `prefixes`. extending-leaf.md names the source that describes each of Leaf's own modules. `/runtime/lib/` is the library of shared web code, each module described in its own header (browser/runtime/AGENTS.md, \"The library of shared web code\").",
     "paths": [
       "/vendor/effect-ui.js",
       "/runtime/widget-api.js",

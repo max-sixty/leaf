@@ -1,6 +1,5 @@
 """Pure folds over the append-only event model."""
 
-import re
 from bisect import insort
 from collections import OrderedDict
 from collections.abc import Iterator
@@ -11,7 +10,7 @@ from operator import itemgetter
 from typing import NamedTuple
 
 from leaf.base.findings import Finding
-from leaf.source.passages import drawn_markup, fitted, message_words
+from leaf.source.passages import collapse, drawn_markup, fitted, message_words
 from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.structure import SourceDocument
 
@@ -284,25 +283,27 @@ def thread_structure(events: list) -> ThreadStructure:
 NAME_CHARS = 120
 
 
-def thread_name(thread: dict) -> str | None:
-    """What every surface calls `thread`: its opening words, less a command they lead
-    with, and then what they are about, the passage or element they stand on. So a short
-    opening, a drawing or a reaction is told apart by what it is on, and a long one fills
-    the name alone. No reply changes the name, which would redraw it over a thread the
-    user is reading and say news Leaf holds back for them. None where nothing says
-    anything. The browser names a thread its server hasn't read yet by its opening words
-    alone (`records/thread/messages.js`, `threadName`)."""
-    spoken = (
-        message_words(message.get("text", ""), message["author"] == "agent")
-        or message.get("emoji")
-        or ("Drawing" if "drawing" in message else "")
-        for message in conversation_turns(thread)
+def thread_name(thread: dict) -> str:
+    """What every surface calls `thread`: what its opening message says, then what it is
+    about, the words it quotes or the name of the element it stands on. An opening that
+    shows no words, as one the user deleted shows none, reads "Comment", so a name is
+    never empty. The browser gives a comment it is sending the same name
+    (`records/thread/messages.js`, `threadName`; `tests/thread_name_cases.json`)."""
+    root = thread["root"]
+    words = root.get("text", "")
+    opening = (
+        root.get("emoji")
+        or (
+            collapse(words)
+            if root.get("suggestion")
+            else message_words(words, root["author"] == "agent")
+        )
+        or ("Drawing" if "drawing" in root else "Comment")
     )
-    opening = re.sub(r"^/[\w:-]+ ", "", next(filter(None, spoken), ""))
-    element = thread["root"].get("facts", {}).get("element", {})
-    quote = (thread["root"].get("anchor") or {}).get("quote")
-    about = f"“{quote}”" if quote else element.get("name") or element.get("says")
-    return fitted(" · ".join(filter(None, (opening, about))), NAME_CHARS) or None
+    quote = (root.get("anchor") or {}).get("quote")
+    named = root.get("facts", {}).get("element", {}).get("name")
+    about = f"“{quote}”" if quote else named
+    return fitted(" · ".join(filter(None, (opening, about))), NAME_CHARS)
 
 
 def build_threads(

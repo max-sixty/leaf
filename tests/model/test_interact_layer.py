@@ -620,7 +620,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert leaf("page", "open", page_dir).exit_code == 2
     assert leaf("page", "claim", page_dir, "--manual-delivery").exit_code == 2
 
-    # The comment's id is the thread's; --title names it in the same command.
+    # The comment's id is the thread's.
     opened = written(
         [
             "thread",

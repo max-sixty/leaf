@@ -310,11 +310,12 @@ def markdown_markup(source: str) -> str:
 @lru_cache(maxsize=4096)
 def message_words(text: str, html: bool) -> str:
     """The words a message shows, collapsed, with the `html` an agent's may hold read as
-    markup. Cached, since every fold of the log names its threads by their messages'
-    (`log.events.thread_name`)."""
-    return collapse(
-        _rendered_words(markdown_dialect(html=html).render(text), image_alt=True)
-    )
+    markup and a picture read as its alt text, or "Image" (lib/markdown.js,
+    `replaceImagesWithAlt`). Cached, since every fold of the log names its threads by
+    their messages' (`log.events.thread_name`)."""
+    reader = _Reader(image_alt=True)
+    reader.visit(_rendered(markdown_dialect(html=html).render(text)))
+    return "".join(reader.runs)
 
 
 @lru_cache(maxsize=16)
@@ -368,13 +369,15 @@ def collapse(text: str) -> str:
 
 
 def fitted(words: str, limit: int) -> str:
-    """`words` on one line, cut at a word to fit `limit` characters, ending in an
-    ellipsis where it was cut, for derived excerpts such as section previews and
-    threads' names."""
+    """`words` on one line, cut to fit `limit` characters as the browser cuts them
+    (lib/words.js, `excerptWords`): at a word where one ends in the second half, ending
+    in an ellipsis. For derived excerpts such as section previews and threads' names."""
     line = " ".join(words.split())
     if len(line) <= limit:
         return line
-    return line[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+    kept = line[: limit - 1]
+    boundary = kept.rfind(" ")
+    return (kept[:boundary] if boundary >= limit / 2 else kept) + "…"
 
 
 # The elements a line of words runs through (`$passages.phrasing`), as the runtime's
@@ -438,7 +441,8 @@ class _Reader:
 
     `popovers_open` reads each popover's words where they stand, a block of their own,
     as the page shows them once the reader opens it, for a reader of everything the
-    page can show rather than of the words a quote stands on."""
+    page can show rather than of the words a quote stands on. `image_alt` reads each
+    picture's alt text where it stands."""
 
     def __init__(
         self,
@@ -446,11 +450,13 @@ class _Reader:
         decided=None,
         rewrites=None,
         popovers_open=False,
+        image_alt=False,
     ):
         self.registry = registry or {}
         self.decided = decided or {}
         self.rewrites = rewrites or {}
         self.popovers_open = popovers_open
+        self.image_alt = image_alt
         self.runs = []  # collapsed text, one entry per run that contributes words
         self.owner = []  # per character: the tuple of enclosing ids
         self.spans = {}  # id → [first, end): the characters it holds
@@ -527,6 +533,8 @@ class _Reader:
         if tag in VOID_TAGS:
             if tag == "br" and parent and parent.reads_text:
                 self._write(" ", parent)
+            if tag == "img" and self.image_alt and parent and parent.reads_text:
+                self._write((attrs.get("alt") or "").strip() or "Image", parent)
             # A foreign element sharing a void tag's name can have children.
             for child in node.children:
                 self.visit(child, parent)

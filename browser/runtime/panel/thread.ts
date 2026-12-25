@@ -24,7 +24,7 @@ import {
   viewArrival,
 } from "./panel-nav.js";
 import { threadQuestion } from "../records/thread/thread-keys.js";
-import { threadName } from "../records/thread/messages.js";
+import { threadSubject } from "../records/thread/messages.js";
 import { resolutionProps } from "../records/thread/thread-card.js";
 import { panelDrawnAtom } from "../records/thread/card.js";
 import { landSent } from "../records/thread/landing.js";
@@ -495,7 +495,7 @@ export function createPanelThread({
       key: thread.key,
       id: thread.id,
       question: threadQuestion(get, thread),
-      heading: threadName(thread),
+      heading: threadSubject(get, thread),
       controls: shown && {
         resolved: shown.resolved,
         news: shown.news,

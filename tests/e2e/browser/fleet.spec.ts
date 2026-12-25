@@ -74,7 +74,7 @@ function sessionPages(
         threads: { open: unread, unread },
         unread_threads: Array.from({ length: unread }, (_, t) => ({
           id: `t${t}`,
-          title: null,
+          title: `Thread ${t}`,
           last_unread: `m${t}`,
         })),
       };

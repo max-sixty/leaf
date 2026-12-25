@@ -54,7 +54,7 @@ const isObject = (value         )                  =>
 // ---------------------------------------------------------------------------
 
 /** The margin card's head line (card.ts, `line`): the title words
- *  (messages.js, `threadName`) and the thread's position in its row (`index` of
+ *  (messages.js, `threadSubject`) and the thread's position in its row (`index` of
  *  `count`). */
 
 

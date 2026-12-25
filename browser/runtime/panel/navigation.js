@@ -180,12 +180,11 @@ const threadWalkStopsAtom = Atom.make((get)        => {
     const thread = drafts.has(key) ? null : threadNamed(key, state);
     if (!thread) return DRAFT_MARK;
     const reading = threadTurn(thread);
-    const label = threadName(thread);
     return {
       mark: thread.resolved ? "settled" : reading?.turn === "user" ? "user" : "thread",
       unread: isNews(thread),
       working: reading?.turn === "agent" && reading.record.state === "running",
-      ...(label ? { label } : {}),
+      label: threadName(thread),
     };
   });
   return { keys, state, placeOf, drafts, marks };

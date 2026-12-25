@@ -434,8 +434,8 @@ leaves `seen` out of what it serves.
   widget's id, so it applies to whatever markup an edit leaves under that id. No other
   message or revision may use an id that any wording of a message held, or the action
   would land on another element.
-- **Names.** No event names a thread. It goes by its opening words and what they are
-  about (`events.thread_name`).
+- **Names.** No event names a thread. It goes by its opening message's words and what
+  they are about (`events.thread_name`).
 - **Summaries.** A summary covers the messages from `from` through `through`. It
   replaces every earlier summary it overlaps, whole, and an edit under it leaves it
   standing. One whose first or last message has left the thread no longer applies. It

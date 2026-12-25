@@ -4012,7 +4012,7 @@ def fleet_row(
         ],
         "threads": {"open": unread, "unread": unread},
         "unread_threads": [
-            {"id": f"t{n}", "title": None, "last_unread": f"m{n}"}
+            {"id": f"t{n}", "title": f"Thread {n}", "last_unread": f"m{n}"}
             for n in range(unread)
         ],
     }

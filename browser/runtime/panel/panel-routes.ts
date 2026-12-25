@@ -1,7 +1,6 @@
 /* The floating panel's routes, the record of the view it has open, and thread lookup,
    which its state and every part of it share (`panel.ts`). */
 import type { AtomRead } from "../base/state-atom.js";
-import { inlineText } from "../lib/inline.js";
 import { WORK_LIST_NAMES, type WorkListOwner } from "../state/work-lists.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadNamed, type ThreadState } from "../records/thread/state.js";
@@ -124,5 +123,5 @@ export const threadOf = (route: PanelRoute | null | undefined, state: ThreadStat
 
 export const threadTitle = (key: string, state: ThreadState) => {
   const thread = threadByKey(key, state);
-  return thread ? inlineText(threadName(thread)) : "this thread";
+  return thread ? threadName(thread) : "this thread";
 };

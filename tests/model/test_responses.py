@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from conftest import LEAF_COMMAND
@@ -89,75 +90,78 @@ def test_reply_is_fenced_to_the_exact_current_question(page_dir):
     assert events_model.read_events(page_dir)[-1]["responds"] == second["id"]
 
 
-def test_a_thread_goes_by_its_opening_words_and_what_they_are_about(page_dir):
-    """One rule names every thread, wherever it shows: its opening words, less a
-    command they lead with, and then the passage they stand on, the name of the
-    part they are on, or, on neither, what was said next. The name follows an edit of
-    the opening, and an answer needs no title."""
+NAME_CASES = json.loads(
+    Path(__file__).parents[1].joinpath("thread_name_cases.json").read_text()
+)
 
-    def named(**opening) -> str:
-        opened = append_command(
-            page_dir, {"kind": "comment", "author": "user", "revision": 1, **opening}
-        )
-        ids.append(opened["id"])
-        return names()[opened["id"]]
 
-    def names() -> dict:
-        events = events_model.read_events(page_dir)
-        return {
-            thread: read["title"]
-            for thread, read in active_threads(page_dir, events).items()
-        }
-
-    ids: list[str] = []
+@pytest.fixture
+def named(page_dir):
+    """Post a comment on a page holding `#it`, a section headed "Plan", and `#plain`, a
+    paragraph, and read what its thread is called."""
     source = page_dir / "index.html"
     source.write_text(
         source.read_text().replace(
             "</main>",
-            '<p id="room">The Harbour Room holds sixty.</p>'
-            '<section id="floor"><h2>Floor plan</h2><p>A stage.</p></section></main>',
+            '<section id="it"><h2>Plan</h2><p>Restores are tested weekly. abc</p>'
+            '</section><p id="plain">Plain words.</p></main>',
         )
     )
     revisioning_model.activate_source(page_dir)
-    passage = {"element": "room", "quote": "The Harbour Room holds sixty."}
-    part = {"element": "floor"}
-    drawing = {
-        "strokes": [[[0, 0], [10, 10]]],
-        "box": [100, 100],
-        "viewport": [1200, 900],
-        "scheme": "light",
-    }
-    assert named(text="cut", anchor=passage) == "cut · “The Harbour Room holds sixty.”"
-    assert named(text="**ok**", anchor=part) == "ok · Floor plan"
-    assert named(emoji="👍", anchor=passage) == "👍 · “The Harbour Room holds sixty.”"
-    assert named(drawing=drawing, anchor=part) == "Drawing · Floor plan"
-    long = "Could we seat " + "the late arrivals " * 12
-    cut = named(text=long, anchor=passage)
-    assert cut.startswith("Could we seat the late arrivals")
-    assert (len(cut) <= NAME_CHARS, cut[-1]) == (True, "…")
 
-    assert named(text="why?") == "why?"
-    asked = ids[-1]
+    def post(**opening) -> tuple[str, str]:
+        """The thread's id and its name."""
+        opened = append_command(
+            page_dir, {"kind": "comment", "author": "user", "revision": 1, **opening}
+        )
+        return opened["id"], name_of(page_dir, opened["id"])
+
+    return post
+
+
+def name_of(page_dir: Path, thread: str) -> str:
+    events = events_model.read_events(page_dir)
+    return active_threads(page_dir, events)[thread]["title"]
+
+
+@pytest.mark.parametrize("case", NAME_CASES, ids=lambda case: case["id"])
+def test_a_thread_is_named_as_the_browser_names_it_on_send(named, case):
+    """`thread-reading.test.mjs` holds the browser to the same cases, so the name it
+    draws on Send stays once the server answers."""
+    comment = {
+        key: value for key, value in case["comment"].items() if value is not None
+    }
+    assert named(**comment)[1] == case["name"]
+    assert len(case["name"]) <= NAME_CHARS
+
+
+def test_a_threads_name_follows_its_opening_message_alone(page_dir, named):
+    """An answer leaves the name as it was, an edit of the opening changes it, and an
+    opening the user deleted reads "Comment", whatever was said after it."""
+    passage = {"element": "it", "quote": "Restores are tested weekly."}
+    asked, name = named(text="why?", anchor=passage)
+    assert name == "why? · “Restores are tested weekly.”"
     thread_model.post_reply(
         page_dir, {"responds": asked}, "The hall is free on the ninth.", done=True
     )
-    assert names()[asked] == "why?"
-    append_command(
-        page_dir,
-        {"kind": "edit", "author": "user", "message": asked, "text": "why the ninth?"},
-    )
-    assert names()[asked] == "why the ninth?"
+    assert name_of(page_dir, asked) == "why? · “Restores are tested weekly.”"
+    edit = {"kind": "edit", "author": "user", "message": asked}
+    append_command(page_dir, {**edit, "text": "why weekly?"})
+    assert name_of(page_dir, asked) == "why weekly? · “Restores are tested weekly.”"
+    append_command(page_dir, {**edit, "text": ""})
+    assert name_of(page_dir, asked) == "Comment · “Restores are tested weekly.”"
 
-    opened = leaf("thread", "create", page_dir, "--text", "Shall I book **the hall**?")
+    # A widget an agent's message holds reads as words apart from the ones above it.
+    question = "Which window should finance get?"
+    choices = (
+        '<lf-options id="window"><lf-option id="long">Seven years</lf-option>'
+        '<lf-option id="short">Thirty days</lf-option></lf-options>'
+    )
+    opened = leaf("thread", "create", page_dir, "--text", f"{question}\n\n{choices}")
     assert opened.exit_code == 0, opened.output
-    assert names()[json.loads(opened.output)["id"]] == "Shall I book the hall?"
-
-    # A command the opening leads with is left out, and stands where it says all.
-    assert named(text="/dispatch leaf: the table runs off") == (
-        "leaf: the table runs off"
+    assert name_of(page_dir, json.loads(opened.output)["id"]) == (
+        f"{question} Seven years Thirty days"
     )
-    assert named(text="/done", anchor=part) == "/done · Floor plan"
-    assert named(text="/usr/bin is missing") == "/usr/bin is missing"
 
 
 def test_question_unifies_widget_and_prose_asks_on_thread_reply(

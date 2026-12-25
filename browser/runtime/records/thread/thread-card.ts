@@ -19,8 +19,8 @@
    and Next unread on its own head line outside the scroller, using the same controls
    as a margin card (thread-head.js). Its reply box stands in the row's field and its
    messages quote the words the thread is about, since nothing beside it shows them.
-   A margin card's head line stands above its messages. Each container draws its
-   thread's name (`threadName`, messages.js), and in both each
+   A margin card's head line stands above its messages. Each container's head
+   says what the thread is about (`threadSubject`, messages.js), and in both each
    message's head scrolls with its words. The user chose the card's title line over
    the name of the message in view pinned on the line of the card's presses, so the
    card and the panel draw a thread one way and the card keeps no code to pin names.
@@ -108,7 +108,7 @@ import { partTrail, placedThread } from "./placement.js";
 import { addressableLabelWith } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
 import { inlineOfSegments } from "../../readings/passages.js";
-import { inlineText, joinInline } from "../../lib/inline.js";
+import { joinInline } from "../../lib/inline.js";
 import type { Immutable } from "../../base/snapshot.js";
 import type { Said } from "../../base/voice.js";
 import type { Workflow } from "../../../types/domain.js";
@@ -418,7 +418,7 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
     );
   return Object.freeze({
     key: threadKey(thread),
-    name: inlineText(threadName(thread)),
+    name: threadName(thread),
     id: thread.id,
     attempt: thread.root.attempt ?? null,
     resolved,

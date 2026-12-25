@@ -1435,7 +1435,7 @@
       "type": "object",
       "properties": {
         "id": { "type": "string" },
-        "title": { "type": ["string", "null"] },
+        "title": { "type": "string" },
         "anchor": { "$ref": "#/$defs/Anchor" },
         "gone_element": {
           "description": "The element the thread is about, where the active revision doesn't hold it, as the message that placed the thread on it recorded it (`served_state.thread.gone_element`); else null.",
@@ -1795,7 +1795,7 @@
             "type": "object",
             "properties": {
               "id": { "type": "string" },
-              "title": { "type": ["string", "null"] },
+              "title": { "type": "string" },
               "last_unread": { "type": "string" }
             },
             "required": ["id", "title", "last_unread"]

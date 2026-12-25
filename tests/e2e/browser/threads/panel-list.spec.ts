@@ -1,13 +1,48 @@
 /** The panel's Threads list: what each row says about owed action, unread answers,
  *  thread names, the room a name keeps, and stalled pickup. */
-import { threadRow } from "../../harness/actions.ts";
+import { openThreads, selectWords, threadRow } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import { runLeaf } from "../../harness/serve.ts";
-import { openPage, rendered, resized, told } from "../../harness/waits.ts";
+import {
+  holdMatching,
+  openPage,
+  rendered,
+  resized,
+  roundTrip,
+  told,
+} from "../../harness/waits.ts";
 import { appendAgentReply, appendComment, optionsGroup } from "./support.ts";
 
 test.use({ watchShifts: false });
+
+test("the name a comment is sent under stays once the server answers", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  await openPage(page, served.url);
+  await resized(page, 1440, 900);
+  await selectWords(page, "#how-store");
+  await page.keyboard.press("c");
+  await page.keyboard.insertText("Use `eight` **workers** here");
+  const held = await holdMatching(page, (req) => req.method() === "POST");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  const send = await held.next();
+  await expect(page.locator(".lf-margin-thread-title")).toHaveText(
+    "A queue holds every edit until the connection comes back.",
+  );
+  await openThreads(page);
+  const label = page.locator(".lf-fp-thread .lf-fp-label");
+  const name =
+    "Use eight workers here · “A queue holds every edit until the connection comes back.”";
+  await expect(label).toHaveText(name);
+  await send.continue();
+  await held.release();
+  await roundTrip(page);
+  await expect(label).toHaveText(name);
+  await expect(label.locator("strong, code")).toHaveCount(0);
+});
 
 test("thread rows name action owed and unread answers", async ({
   isolatedSession,

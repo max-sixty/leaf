@@ -57,7 +57,7 @@ type ThreadsBaseline = Readonly<{
  *  quotes them (`threadPassage`). */
 export const threadHolds = (get: AtomRead, thread: ThreadRecord, words: string) =>
   [
-    inlineText(threadName(thread)),
+    threadName(thread),
     inlineText(anchorLabelWith(get, threadPassage(thread), thread.root.about)),
     ...thread.msgs.map(messageText),
     ...thread.summaries.map(messageText),

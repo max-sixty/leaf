@@ -254,7 +254,7 @@ test("the thread panel and a page thread carry names", async ({ page, serve }) =
   await page.keyboard.type("Is this landmark stable?");
   await page.keyboard.press("Enter");
   await expect(page.locator(".lf-page-thread")).toHaveAccessibleName(
-    "Thread, Is this landmark stable?",
+    "Thread, Is this landmark stable? · “Left start”",
   );
 });
 

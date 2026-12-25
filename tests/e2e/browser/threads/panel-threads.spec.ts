@@ -165,7 +165,7 @@ test.describe("panel thread navigation, names, and rewrites", () => {
     ).toBe(true);
   });
 
-  test("a renamed thread keeps the user's draft", async ({
+  test("a thread whose opening is reworded keeps the user's draft", async ({
     isolatedSession,
     page,
     serve,
@@ -187,7 +187,7 @@ test.describe("panel thread navigation, names, and rewrites", () => {
     await openPage(page, served.url);
     await openPanelThread(page, root.id);
     const title = page.locator(".lf-fp-head .lf-fp-title");
-    await expect(title).toHaveText(`${opening} · How it works`);
+    await expect(title).toHaveText("heading · How it works");
 
     const editor = panelField(page);
     await writeField(editor, "Keep this unfinished reply");
@@ -197,7 +197,7 @@ test.describe("panel thread navigation, names, and rewrites", () => {
         isolatedSession.env,
       );
       await told(page);
-      await expect(title).toHaveText(`${name} · How it works`);
+      await expect(title).toHaveText("heading · How it works");
       await expect(editor).toHaveJSProperty("value", "Keep this unfinished reply");
     }
 
@@ -218,7 +218,7 @@ test.describe("panel thread navigation, names, and rewrites", () => {
     await waitUntilReady(page);
     await openPanelThread(page, root.id);
     await expect(page.locator(".lf-fp-head .lf-fp-title")).toHaveText(
-      "Terrace accessibility · How it works",
+      "heading · How it works",
     );
   });
 

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { setImmediate as afterTask } from "node:timers/promises";
 import { servedReading, servedThread, servedWorkflow } from "../served.mjs";
@@ -8,9 +9,17 @@ const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
 const { Effect, Equal } = await import("/vendor/effect-ui.js");
 const { threadLeading } = await import("/runtime/records/thread/workflow.js");
-const { threadName, prepareAuthoredMessage, messageReading, threadPassage, movedOff } =
-  await import("/runtime/records/thread/messages.js");
-const { inlineText } = await import("/runtime/lib/inline.js");
+const {
+  threadName,
+  threadSubject,
+  prepareAuthoredMessage,
+  messageReading,
+  threadPassage,
+  movedOff,
+} = await import("/runtime/records/thread/messages.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const { walkSource } = await import("/runtime/readings/authored-tree.js");
+const { pageSourceAtom } = await import("/runtime/state/page-source.js");
 const { createStateAtom, readAtom } = await import("/runtime/base/state-atom.js");
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
 const { createThreadDestinations } =
@@ -343,40 +352,44 @@ test("a message moves when it is edited", () => {
   assert.deepEqual(moved(edited), { seq: 7, ts: "2026-03-02T09:00:00Z" });
 });
 
-test("a thread the server hasn't named goes by the words its opening renders, everywhere it is named", async () => {
-  // Reached until the server has read a thread the user just opened. The floating
-  // panel's row, the margin, Page Map, Questions and the activity feed all name it by
-  // this one reading, so none shows the opening's Markdown source and another its words.
-  const named = (root, changes = {}) =>
-    readThreadRecords(
-      [servedThread([root], { title: null, ...changes })],
-      NO_DOCUMENT,
-      new Map(),
-      [],
-    )[0];
-  const user = (extra) =>
-    agent("opening", { kind: "comment", author: "user", ...extra });
-  const prose = named(user({ text: "Is **this** the\n\n`retry` path?" }));
-  assert.deepEqual(threadName(prose), [
-    "Is ",
-    { tag: "strong", children: ["this"] },
-    " the ",
-    { tag: "code", children: ["retry"] },
-    " path?",
-  ]);
-  assert.equal(inlineText(threadName(prose)), "Is this the retry path?");
-  // A drawing with no words still has a name to stand under.
-  assert.equal(
-    threadName(named(user({ text: "", drawing: { strokes: [] } }))),
-    "Drawing",
-  );
-  // The server's name for it, once it has one, is the name.
-  assert.equal(
-    threadName(
-      named(user({ text: "Is **this** it?" }), { title: "Is this it? · Retries" }),
-    ),
-    "Is this it? · Retries",
-  );
+// The cases the server's `events.thread_name` answers too.
+const NAME_CASES = JSON.parse(
+  readFileSync(new URL("../thread_name_cases.json", import.meta.url), "utf8"),
+);
+const recordOf = (root, title = null) =>
+  readThreadRecords([servedThread([root], { title })], NO_DOCUMENT, new Map(), [])[0];
+const comment = (extra) => ({
+  ...agent(`opening-${JSON.stringify(extra)}`, { kind: "comment", author: "user" }),
+  text: "",
+  ...extra,
+});
+// A page holding `#it`, a section headed "Plan", and `#plain`, a paragraph.
+const drawPage = () => {
+  document.body.innerHTML =
+    '<main><section id="it"><h2>Plan</h2><p>Restores are tested weekly. abc</p>' +
+    '</section><p id="plain">Plain words.</p></main>';
+  documentRuntime.registry.set(pageSourceAtom, walkSource(document.body));
+};
+
+for (const { id, comment: opening, name } of NAME_CASES)
+  test(`a comment being sent takes the name its server gives it: ${id}`, () => {
+    drawPage();
+    assert.equal(threadName(recordOf(comment(opening))), name);
+  });
+
+test("the name the server gives a thread is its name", () => {
+  const thread = recordOf(comment({ text: "Is **this** it?" }), "Comment · Plan");
+  assert.equal(threadName(thread), "Comment · Plan");
+});
+
+test("an open thread's head says what the thread is about, not what it says", () => {
+  drawPage();
+  const head = (anchor) =>
+    threadSubject(readAtom, recordOf(comment({ text: "Why this?", anchor })));
+  assert.equal(head({ element: "it", quote: "tested weekly" }), "tested weekly");
+  assert.equal(head({ element: "it" }), "section · Plan");
+  assert.equal(head({ element: "plain" }), "paragraph · Plain words.");
+  assert.equal(head(null), "The page");
 });
 
 // The records the server publishes for a question the agent asked and for the task an

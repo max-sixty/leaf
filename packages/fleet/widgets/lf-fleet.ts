@@ -1630,7 +1630,7 @@ function pageMenuItems(
             .attr("data-lf-tone", "accent")
             .children("Unread threads"),
           unread.map(({ id, title }) =>
-            item(`thread:${id}`, "•", title || id, null, {
+            item(`thread:${id}`, "•", title, null, {
               target: null,
               thread: id,
             }),

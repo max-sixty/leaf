@@ -264,8 +264,7 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
         return " ".join(text.split())[:300]
 
     def thread_named(thread: str) -> str:
-        title = (threads.get(thread) or {}).get("title")
-        return f'"{title}"' if title else "a thread"
+        return f'"{threads[thread]["title"]}"'
 
     def question(record: dict) -> str:
         """A question the agent asked, as the fork reads it: in words, by a widget in

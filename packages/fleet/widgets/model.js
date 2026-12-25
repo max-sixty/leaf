@@ -600,9 +600,7 @@ function pageMatches(page           , needle        )          {
     page.agent.toLowerCase().includes(needle) ||
     page.standing.text.toLowerCase().includes(needle) ||
     page.questions.some((item) => (item.title ?? "").toLowerCase().includes(needle)) ||
-    page.unread_threads.some((thread) =>
-      (thread.title ?? "").toLowerCase().includes(needle),
-    )
+    page.unread_threads.some((thread) => thread.title.toLowerCase().includes(needle))
   );
 }
 

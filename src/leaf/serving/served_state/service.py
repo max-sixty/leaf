@@ -195,7 +195,7 @@ def _question_rows(view: dict) -> list[dict]:
     """Questions' rows in the served `view`, in Questions' order
     (`PageListing.questions` in `state.schema.json`). A row in a thread takes its
     thread's name (`events.thread_name`), never the Markdown it was asked in; any other
-    row takes its record's prompt. Each names its record's source kind, which says what
+    row takes its record's prompt, which is null for a widget that asks without words. Each names its record's source kind, which says what
     asks or opened it."""
     records = {item["id"]: item for item in (*view["questions"], *view["tasks"])}
     titles = {item["id"]: item["title"] for item in view["thread"]["threads"]}
@@ -203,7 +203,7 @@ def _question_rows(view: dict) -> list[dict]:
     for row in view["work_lists"]["questions"]:
         record = records[row["id"]]
         thread_id = record["thread"]
-        name = record["prompt"]["text"] if thread_id is None else titles.get(thread_id)
+        name = record["prompt"]["text"] if thread_id is None else titles[thread_id]
         items.append(
             {
                 "id": record["id"],
@@ -226,7 +226,7 @@ def _unread_threads(threads: list[dict]) -> list[dict]:
     return [
         {
             "id": thread["id"],
-            "title": collapse(thread["title"]) if thread["title"] else None,
+            "title": collapse(thread["title"]),
             "last_unread": [*thread["unread"]][-1],
         }
         for thread in unread_open_threads(threads)

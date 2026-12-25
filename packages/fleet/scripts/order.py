@@ -299,7 +299,7 @@ def order_request(
                 listed("waiting on the user", asked),
                 listed(
                     "unread threads",
-                    [t["title"] or t["id"] for t in row["unread_threads"]],
+                    [t["title"] for t in row["unread_threads"]],
                 ),
             ):
                 if line:
@@ -411,7 +411,7 @@ def what_changed(before: dict | None, row: dict) -> str:
     if answered := len(set(before["questions"]) - set(after["questions"])):
         changes.append(f"{answered} question{'s' if answered > 1 else ''} answered")
     changes += [
-        f'new messages in "{clip(thread["title"] or "an untitled thread", 90)}"'
+        f'new messages in "{clip(thread["title"], 90)}"'
         for thread in row["unread_threads"]
         if thread["last_unread"] not in before["unread"]
     ]

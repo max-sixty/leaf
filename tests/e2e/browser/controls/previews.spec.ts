@@ -203,9 +203,7 @@ test("walk landings open no tooltip until Tab steps back onto the row", async ({
   await page.keyboard.press("Shift+Tab");
   await expect(row).toBeFocused();
   await dwelt(page);
-  await expect(page.locator(NAME)).toHaveText(
-    /^Which day suits the launch\? · The lede/,
-  );
+  await expect(page.locator(NAME)).toHaveText("Which day suits the launch?");
 });
 
 test("a back gesture after dismissing a tooltip closes the native popover under it", async ({
@@ -303,7 +301,7 @@ test("truncated panel rows expand in tooltips while untruncated menu rows and au
   await page.locator(".lf-fp-tab[data-lf-tab=agent]").click();
   await page.locator(".lf-fp-work-line").hover();
   await dwelt(page);
-  await expect(page.locator(NAME)).toHaveText(`${words} · The lede.`);
+  await expect(page.locator(NAME)).toHaveText(words);
   await page.locator(".lf-fp-tab[data-lf-tab=menu]").click();
   await page.locator(".lf-fp-item[data-lf-opens]").first().hover();
   await dwelt(page);
@@ -514,7 +512,7 @@ test("Threads rows preview their thread and omit status and age once the row sho
     [stepped, "Question one on the lede?"],
     [hovered, "Question two on the lede?"],
   ] as const) {
-    expect(parts[0]?.startsWith(`${name} · `)).toBe(true);
+    expect(parts[0]).toBe(name);
     expect(parts[1]?.startsWith("Me · ")).toBe(true);
     expect(parts.at(-1)).toBe("1 message");
   }

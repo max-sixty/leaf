@@ -259,7 +259,7 @@ NOTICE_WHOLE = """notice => {
 def test_a_card_s_head_line_cuts_its_title_beside_a_whole_notice(browser, serve):
     """A card at its least width, with Previous and Next for its target's two threads,
     holding news while the user writes: the notice reads whole on the head line, and
-    the thread's name gives way before it, cut with an ellipsis."""
+    what the thread is about gives way before it, cut with an ellipsis."""
     url = serve(PANEL_PAGE)
     root = append_carried_log_record(
         serve.page_dir,
@@ -268,11 +268,11 @@ def test_a_card_s_head_line_cuts_its_title_beside_a_whole_notice(browser, serve)
             "author": "user",
             "revision": 1,
             "text": "Make the banner quieter against the status line and the logo",
-            "anchor": {"element": "h-how"},
+            "anchor": {"element": "how-store"},
         },
     )["id"]
     first = append_agent_reply(serve.page_dir, root, "Quieter how?")
-    panel_comment(serve.page_dir, "Keep the logo where it is", {"element": "h-how"})
+    panel_comment(serve.page_dir, "Keep the logo where it is", {"element": "how-store"})
     page = open_page(browser, url)
     resized(page, 1200, 900)
     page.locator(".lf-margin-marker").first.click()
@@ -302,7 +302,7 @@ def test_a_card_s_head_line_cuts_its_title_beside_a_whole_notice(browser, serve)
     assert notice.evaluate(NOTICE_WHOLE)
     title = preview.locator(".lf-margin-thread-title")
     expect(title).to_have_text(
-        re.compile("^Make the banner quieter against the status line and the logo")
+        "paragraph · A queue holds every edit until the connection comes back."
     )
     assert title.evaluate("node => node.scrollWidth > node.clientWidth")
     assert title.evaluate("node => getComputedStyle(node).textOverflow") == "ellipsis"

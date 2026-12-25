@@ -38,6 +38,7 @@ import {
   drawInline,
   excerptInline,
   inlineFromNodes,
+  inlineText,
   joinInline,
   type Inline,
 } from "../../lib/inline.js";
@@ -93,6 +94,7 @@ import {
 } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
 import {
+  addressableName,
   kindWordWith,
   LABEL_WORDS,
   registeredTag,
@@ -375,15 +377,29 @@ export function messageWords(
   );
 }
 
-// A thread's name, as every surface reads it: the one the server reads for it
-// (`thread_name` in `src/leaf/log/events.py`), or its opening message's words
-// (`messageWords`) while the server hasn't read it. A surface clips it to its own room,
-// draws it with `drawInline`, and reads `inlineText` for search, accessible names and
-// logs.
+// A thread's name, as every surface that lists it reads it: the one the server reads for
+// it (`thread_name` in `src/leaf/log/events.py`), or, while the server hasn't read a
+// comment being sent, the same words read here, so the name drawn on Send stays
+// (`tests/thread_name_cases.json`). A surface clips it to its own room.
 export const threadName = (thread: {
   readonly title: string | null;
-  readonly root: Parameters<typeof messageWords>[0];
-}): Inline => thread.title ?? messageWords(thread.root);
+  readonly root: Parameters<typeof messageWords>[0] & {
+    readonly anchor?: Anchor | null;
+  };
+}): string => {
+  if (thread.title !== null) return thread.title;
+  const { anchor } = thread.root;
+  const named = anchor?.element && !anchor.datum ? anchor.element : "";
+  const about = anchor?.quote
+    ? `“${anchor.quote}”`
+    : addressableName(elementById(named));
+  return excerptWords(
+    [inlineText(messageWords(thread.root)), about].filter(Boolean).join(" · "),
+    NAME_CHARS,
+  );
+};
+// The most characters of a thread's name (`NAME_CHARS` in `src/leaf/log/events.py`).
+const NAME_CHARS = 120;
 
 // A message's opening line, as a preview reads it: its first line of words, else
 // Drawing for one drawn without words, preserving inline markup for Markdown prose.
@@ -1047,3 +1063,14 @@ export const anchorLabel = (
   anchor: Anchor | null | undefined,
   about?: string | null | undefined,
 ): Inline => anchorLabelWith(readAtom, anchor, about);
+
+// What an open thread is about, as its head line reads it: the words it quotes, else
+// where it stands, without the section sign, or the whole page. The head stands over
+// the opening message, so it doesn't read the thread's name, which repeats that
+// message's words.
+export const threadSubject = (get: AtomRead, thread: ThreadRecord): string => {
+  const about = threadPassage(thread);
+  if (about?.quote) return about.quote;
+  const place = anchorPlaceWith(get, about, thread.root.about, goneLabel(thread));
+  return inlineText(place).replace(/^§\s*/, "") || "The page";
+};

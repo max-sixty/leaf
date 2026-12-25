@@ -718,36 +718,36 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     )
     expect(you_button).to_be_focused()
 
-    for view, thread, name in (
+    for view, thread, about in (
         (
             "you",
             "2be2443f0bb6cc49fc86b52f340e6073",
-            "Gallery thread: I moved the practice exercise before lunch",
+            "The sample agenda has room for one more topic.",
         ),
         (
             "resolved",
             "bab3cdfcfb8c02aacbb27da731de947a",
-            "Gallery thread: can the facilitator show a map? · “The room has a projector.”",
+            "The room has a projector.",
         ),
         (
             "summary",
             "9ee465bb3f9c1fa309ea9cb1767fa365",
-            "Workshop planning: how should we use the afternoon?",
+            "paragraph · A summarized discussion.",
         ),
         (
             "progress",
             "bg-progress-question",
-            "Can you check that the workshop fits the afternoon?",
+            "paragraph · Progress messages.",
         ),
         (
             "overview",
             "72e031c5bf0d485ba9054628e09869d4",
-            "Is lunch provided, or should attendees make their own plans? · “The workshop schedule leaves lunch open.”",
+            "The workshop schedule leaves lunch open.",
         ),
     ):
         page.locator(f'#bg-panel-presets [data-view="{view}"]').click()
         expect(shown).to_have_attribute("data-lf-thread", thread)
-        expect(frame.locator(".lf-fp-title")).to_contain_text(name)
+        expect(frame.locator(".lf-fp-title")).to_contain_text(about)
 
     page.locator('#bg-panel-presets [data-view="resolved"]').click()
     expect(shown).to_have_attribute(
@@ -780,8 +780,8 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
         }"""
     )
     summary.click()
-    expect(frame.locator(".lf-fp-title")).to_have_text(
-        "Workshop planning: how should we use the afternoon?"
+    expect(frame.locator(".lf-fp-title")).to_contain_text(
+        "paragraph · A summarized discussion."
     )
 
     panel_control(page, "versions").click()

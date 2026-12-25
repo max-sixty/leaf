@@ -1,0 +1,148 @@
+[
+  {
+    "id": "formatting is dropped and the passage follows",
+    "comment": {
+      "text": "Use `eight` **workers** here",
+      "anchor": {
+        "element": "it",
+        "quote": "Restores are tested weekly."
+      }
+    },
+    "name": "Use eight workers here · “Restores are tested weekly.”"
+  },
+  {
+    "id": "a named element follows",
+    "comment": {
+      "text": "Why this?",
+      "anchor": {
+        "element": "it"
+      }
+    },
+    "name": "Why this? · Plan"
+  },
+  {
+    "id": "an element with no name adds nothing",
+    "comment": {
+      "text": "Why this?",
+      "anchor": {
+        "element": "plain"
+      }
+    },
+    "name": "Why this?"
+  },
+  {
+    "id": "a comment on the page is its words alone",
+    "comment": {
+      "text": "Is this current?",
+      "anchor": null
+    },
+    "name": "Is this current?"
+  },
+  {
+    "id": "a word that looks like a command stays",
+    "comment": {
+      "text": "/settings page still shows the old plan",
+      "anchor": null
+    },
+    "name": "/settings page still shows the old plan"
+  },
+  {
+    "id": "blocks and list items stand apart",
+    "comment": {
+      "text": "Two things:\n\n- the size\n- the colour\n\n> and this\n\nend",
+      "anchor": null
+    },
+    "name": "Two things: the size the colour and this end"
+  },
+  {
+    "id": "table cells stand apart",
+    "comment": {
+      "text": "|a|b|\n|-|-|\n|c|d|",
+      "anchor": null
+    },
+    "name": "a b c d"
+  },
+  {
+    "id": "lines stand apart, and formatting inside a word doesn't split it",
+    "comment": {
+      "text": "set**up** the\nhall",
+      "anchor": null
+    },
+    "name": "setup the hall"
+  },
+  {
+    "id": "a picture reads as its alt text",
+    "comment": {
+      "text": "See ![the hall](media/hall.png)",
+      "anchor": null
+    },
+    "name": "See the hall"
+  },
+  {
+    "id": "a picture with no alt text alone",
+    "comment": {
+      "text": "![](media/hall.png)",
+      "anchor": null
+    },
+    "name": "Image"
+  },
+  {
+    "id": "a suggestion's words aren't Markdown",
+    "comment": {
+      "text": "a*b*c",
+      "suggestion": true,
+      "anchor": {
+        "element": "it",
+        "quote": "abc"
+      }
+    },
+    "name": "a*b*c · “abc”"
+  },
+  {
+    "id": "a reaction",
+    "comment": {
+      "emoji": "👍",
+      "anchor": {
+        "element": "it",
+        "quote": "Restores are tested weekly."
+      }
+    },
+    "name": "👍 · “Restores are tested weekly.”"
+  },
+  {
+    "id": "a drawing without words",
+    "comment": {
+      "drawing": {
+        "strokes": [
+          [
+            [0, 0],
+            [10, 10]
+          ]
+        ],
+        "box": [100, 100],
+        "viewport": [1200, 900],
+        "scheme": "light"
+      },
+      "anchor": {
+        "element": "it"
+      }
+    },
+    "name": "Drawing · Plan"
+  },
+  {
+    "id": "a long opening is cut at a word",
+    "comment": {
+      "text": "Could we seat the late arrivals, the late arrivals, the late arrivals, the late arrivals, the late arrivals, the late arrivals, the late arrivals, the late arrivals, the late arrivals, the late arrivals, the late arrivals, the late arrivals, ",
+      "anchor": null
+    },
+    "name": "Could we seat the late arrivals, the late arrivals, the late arrivals, the late arrivals, the late arrivals, the late…"
+  },
+  {
+    "id": "a long word is cut inside it",
+    "comment": {
+      "text": "a xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "anchor": null
+    },
+    "name": "a xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+  }
+]

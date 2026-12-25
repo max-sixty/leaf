@@ -1344,8 +1344,8 @@
   .lf-fp-facts:empty {
     display: none;
   }
-  /* A newer page's words leave their room to the thread's name on a phone or beside Next
-     unread, where its press says enough alone. Where the name's part has no room for that
+  /* A newer page's words leave their room to what the thread is about on a phone or beside Next
+     unread, where its press says enough alone. Where those words have no room for that
      either, as on a small phone beside Next unread, it waits until the unread is read. */
   .lf-fp-name:has(.lf-fp-ready) {
     container-type: inline-size;

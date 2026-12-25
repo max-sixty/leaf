@@ -4661,7 +4661,8 @@ leaf thread create ./review --question --parent &lt;task> --text "…"</code></p
               <h2>Thread names</h2>
               <p id="titles-rule" class="gist">
                 Every list names a thread by the opening words of its first message and
-                the passage or element it is on.
+                the passage or named element it is on. An open thread's head says what
+                the thread is about: the passage or element, or “The page”.
               </p>
             </section>
             <section id="summaries">
@@ -5517,7 +5518,7 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                   <pre>
 sequenceDiagram
   accTitle: The turn-end check, from the turn's end to the main thread
-  accDescr: leaf hook is Leaf's Python; the hooks module, the turn-end fork, the writer and the main thread run in Claude Code. The main thread ends a turn with a reply, and the hooks module tells leaf hook. leaf hook answers with a fork to make and the check's prompt, and the module makes the turn-end fork with $.model.fork, which answers in JSON with notes for each ask and with findings. The module hands that answer to leaf hook. Where the fork named asks, leaf hook answers with a completion to make from the notes. The module makes it with $.model.complete, and the writer answers with each ask's title and message, which the module hands to leaf hook, and leaf hook posts each ask in Questions as the agent's message. leaf hook swaps in any fix of a few stale words. It queues a line for the main thread for each record it wrote, each change it made and each finding the agent owes, and each waits for the main thread's next step.
+  accDescr: leaf hook is Leaf's Python; the hooks module, the turn-end fork, the writer and the main thread run in Claude Code. The main thread ends a turn with a reply, and the hooks module tells leaf hook. leaf hook answers with a fork to make and the check's prompt, and the module makes the turn-end fork with $.model.fork, which answers in JSON with notes for each ask and with findings. The module hands that answer to leaf hook. Where the fork named asks, leaf hook answers with a completion to make from the notes. The module makes it with $.model.complete, and the writer answers with each ask's message, which the module hands to leaf hook, and leaf hook posts each ask in Questions as the agent's message. leaf hook swaps in any fix of a few stale words. It queues a line for the main thread for each record it wrote, each change it made and each finding the agent owes, and each waits for the main thread's next step.
   participant U as User
   box Leaf's Python
     participant H as leaf hook
@@ -5537,7 +5538,7 @@ sequenceDiagram
     opt the fork named asks
     H-&gt;&gt;K: a completion, with the notes
     K-&gt;&gt;W: $.model.complete
-    W-&gt;&gt;K: each ask's title and message
+    W-&gt;&gt;K: each ask's message
     K-&gt;&gt;H: the threads
     H-&gt;&gt;U: each ask, in Questions
   end
@@ -5576,39 +5577,39 @@ sequenceDiagram
               <p id="fork-excludes">
                 Among asks, the fork leaves out what an item in Questions already holds,
                 what the user has answered since, and what the agent will settle itself.
-                For each ask it gives a working title, the words of the passage it
-                concerns, if one does, and the id of a question it asks again, if any,
-                such as a step the user took that didn't work. It also gives notes, from
-                which a second model call, the <dfn>writer</dfn>, writes the ask's
-                thread: the question, each answer and what choosing it does, the agent's
-                advice if it gave any, and whatever else the decision rests on that the
-                passage doesn't show, quoted. Where the agent proposed words it hadn't
-                yet written, the notes draft those words in full.
+                For each ask it gives the words of the passage it concerns, if one does,
+                and the id of a question it asks again, if any, such as a step the user
+                took that didn't work. It also gives notes, from which a second model
+                call, the <dfn>writer</dfn>, writes the ask's thread: the question, each
+                answer and what choosing it does, the agent's advice if it gave any, and
+                whatever else the decision rests on that the passage doesn't show,
+                quoted. Where the agent proposed words it hadn't yet written, the notes
+                draft those words in full.
               </p>
               <p id="fork-writer">
-                The writer writes each ask's title and message. It sees each ask's
-                notes, working title and passage, and neither the conversation nor the
-                page. A fork made late in a long session writes as that session's
-                replies do, and the agent's guidance in its prompt didn't change that.
-                The writer reads no conversation, so only the guidance it is given
-                shapes how it writes. Leaf gives it the agent's own paragraphs on how a
-                question and a thread read, quoted from the references the agent reads,
-                so a rule for how an ask reads has one statement, which the agent and
-                the writer both read. Where the agent left answers the user picks among,
-                or the go-ahead for an action it takes once the user agrees, such as
-                merging a pull request, the message usually asks with a choice the user
-                presses. A step only the user can take, such as trying a build, says
-                what to do, and asks for the user's answer only for what they alone can
-                report or the agent's next step waits on, usually as a choice where its
-                answers can be listed, such as installed or failed.
+                The writer writes each ask's message. It sees each ask's notes and
+                passage, and neither the conversation nor the page. A fork made late in
+                a long session writes as that session's replies do, and the agent's
+                guidance in its prompt didn't change that. The writer reads no
+                conversation, so only the guidance it is given shapes how it writes.
+                Leaf gives it the agent's own paragraphs on how a question and a thread
+                read, quoted from the references the agent reads, so a rule for how an
+                ask reads has one statement, which the agent and the writer both read.
+                Where the agent left answers the user picks among, or the go-ahead for
+                an action it takes once the user agrees, such as merging a pull request,
+                the message usually asks with a choice the user presses. A step only the
+                user can take, such as trying a build, says what to do, and asks for the
+                user's answer only for what they alone can report or the agent's next
+                step waits on, usually as a choice where its answers can be listed, such
+                as installed or failed.
               </p>
               <details id="turn-end-writer-prompt">
                 <summary>The writer's prompt</summary>
                 <p id="turn-end-writer-prompt-values">
                   Leaf asks Opus, whatever model the session runs. The system prompt is
                   Leaf's instruction followed by the agent's paragraphs. The one message
-                  holds each ask's working title, passage and notes, and the reply's
-                  form. The ask here is illustrative.
+                  holds each ask's passage and notes, and the reply's form. The ask here
+                  is illustrative.
                 </p>
                 <lf-text-document
                   id="prompt-turn-end-writer-system"

@@ -222,7 +222,7 @@ import { threadIdNamed, threadStateAtom } from "../../records/thread/state.js";
 import { THREAD_CARD, seatedThreadsAtom } from "../../records/thread/outlets.js";
 import {
   anchorLabel,
-  threadName,
+  threadSubject,
   threadPassage,
 } from "../../records/thread/messages.js";
 import { inlineText } from "../../lib/inline.js";
@@ -603,7 +603,7 @@ export function createMarginCard({
         ariaLabel: cardAriaLabel(shown.entry, shown.item),
         grows: Boolean(shown.intent.origin),
         line: {
-          title: threadName(shown.item.thread),
+          title: threadSubject(get, shown.item.thread),
           index: shown.index,
           count: shown.choice.items.length,
         },

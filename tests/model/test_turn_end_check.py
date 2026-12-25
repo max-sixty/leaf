@@ -625,7 +625,7 @@ def test_a_widget_in_a_message_reads_as_its_own_question(claimed, capsys):
         },
     )
     assert (
-        '\n- decision in the agent\'s message in "The benchmark is complete. Please answer below. Which cache should we use? LRUTTL": Which cache should we '
+        '\n- decision in the agent\'s message in "The benchmark is complete. Please answer below. Which cache should we use? LRU TTL": Which cache should we '
         "use?\n" in asked()["prompt"]
     )
 

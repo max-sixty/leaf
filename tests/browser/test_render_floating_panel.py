@@ -523,7 +523,7 @@ def test_a_resolve_s_notice_stands_for_that_resolve_alone(browser, serve):
     thread = page.locator(panel_view("thread"))
     title = page.locator(".lf-fp-head .lf-fp-title")
     expect(thread).to_be_visible()
-    expect(title).to_have_text(first)
+    expect(title).to_have_text("The page")
     expect(opening(page)).to_have_text(first)
     said = page.locator(".lf-fp-field .lf-compose-placeholder-words")
     undo = field_press(page)
@@ -613,8 +613,6 @@ def test_resolve_opens_the_next_thread_as_tall_as_it_holds(browser, serve):
     page = floating(browser, url)
     open_threads(page)
     page.locator(".lf-fp-thread", has_text="Is the window long enough?").click()
-    title = page.locator(".lf-fp-head .lf-fp-title")
-    expect(title).to_have_text("Is the window long enough?")
     expect(opening(page)).to_have_text("Is the window long enough?")
     thread = page.locator(panel_view("thread"))
     settle = page.locator(".lf-fp-head .lf-resolve")
@@ -1143,8 +1141,8 @@ def press_on(page, press, by):
 
 def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     """A thread's controls each stand where they stood while the thread changes. Reworded
-    long or short, the name over the view gives or takes room at its own end, and Back,
-    Show on page, Resolve and Close stay put; detached by a revision, Show on page leaves
+    long or short, its head still says the passage it is on, and Back, Show on page,
+    Resolve and Close stay put; detached by a revision, Show on page leaves
     the head; resolved by the agent, the thread holds the news, its Resolve and the
     field's words agreeing with it, and shown, Reopen takes Resolve's seat."""
     url = serve(LONG_PAGE, comments=3, anchored=[("p3", "Paragraph 3.")])
@@ -1154,7 +1152,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     open_threads(page)
     page.locator(".lf-fp-thread", has_text="About this bit.").click()
     title = page.locator(".lf-fp-head .lf-fp-title")
-    expect(title).to_have_text("About this bit. · “Paragraph 3.”")
+    expect(title).to_have_text("Paragraph 3.")
     settled(page)
 
     def agent(event):
@@ -1173,7 +1171,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
             {"kind": "edit", "author": "user", "message": root, "text": name},
         )
         told(page)
-        expect(title).to_contain_text(name)
+        expect(title).to_have_text("Paragraph 3.")
         settled(page)
         now = page.evaluate(SEATS)
         seats = seats or now

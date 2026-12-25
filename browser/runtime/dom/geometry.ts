@@ -520,7 +520,7 @@ export function headerCuts(item: Element, clips: ClipCache = new Map()) {
 // stuck box stands at the
 // edge of the scroller it sticks in, or is pushed past it by its holder's end, rather
 // than at its own place in its holder, whose edge has scrolled beyond it: a page tab
-// strip over its panel's sixtieth paragraph, an open thread's name over the turns read
+// strip over its panel's sixtieth paragraph, an open thread's head over the turns read
 // below it, a reply row pinned at the foot of a long thread. It rides along with every
 // scroll, so being in view says nothing about where in its holder the user is. Whatever
 // a stuck box holds rides with it, a control in a scroller of its own included, such as

@@ -15,11 +15,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import {
-  addTestWidgetPackage,
-  leafPage,
-  LONG_PAGE,
-} from "../../harness/serve.ts";
+import { addTestWidgetPackage, leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   allowClipboard,

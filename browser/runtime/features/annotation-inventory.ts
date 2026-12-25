@@ -721,7 +721,7 @@ export function createAnnotationInventory({
             // row whose identity changed there would be rebuilt — taking with it the
             // reply box the send had just put them in.
             id: marginThreadItem(thread),
-            text: inlineText(threadName(thread)),
+            text: threadName(thread),
             thread,
             ...(hasDraft ? { drafted: true as const } : {}),
             ...(markOutlet ? { markOutlet } : {}),

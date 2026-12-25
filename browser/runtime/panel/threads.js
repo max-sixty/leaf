@@ -57,7 +57,7 @@ import { isNews, lastChange, newestFirst } from "../state/thread/model.js";
  *  quotes them (`threadPassage`). */
 export const threadHolds = (get          , thread              , words        ) =>
   [
-    inlineText(threadName(thread)),
+    threadName(thread),
     inlineText(anchorLabelWith(get, threadPassage(thread), thread.root.about)),
     ...thread.msgs.map(messageText),
     ...thread.summaries.map(messageText),

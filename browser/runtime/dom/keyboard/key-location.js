@@ -46,6 +46,7 @@ import { invalidate, invalidation,               } from "../../base/state-atom.j
 import { focused } from "../focus.js";
 import { takesLetters, controlNavigationKeys } from "../focus-targets.js";
 import { nativeLayers } from "../layer-stack.js";
+import { selectedPanel } from "../../lib/controls.js";
 import {
   nativeLayerHolding,
   nativeLayerKind,
@@ -101,10 +102,7 @@ function locationAt(get                  , on                )              {
   const details = on?.matches("details > summary") ? on.parentElement : null;
   const tab = on?.closest('[role="tab"]') ?? null;
   const reported = nativeLayers(get);
-  const panel =
-    tab?.getAttribute("aria-selected") === "true"
-      ? (tab.ariaControlsElements?.[0] ?? null)
-      : null;
+  const panel = selectedPanel(on);
   let controlled                = null;
   let tabHost                 = null;
   if (tab && panel && nativeLayerHolding(tab) === nativeLayerHolding(panel)) {

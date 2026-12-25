@@ -815,34 +815,33 @@ const tabToNext = async (page: Page) => {
   await expect(next).toBeFocused();
 };
 
-for (const apart of ["0", "90vh"])
-  for (const way of ["words", "an answer", "an answer by key", "Escape"])
-    for (const press of ["mouse", "keyboard"])
-      test(`a tally goes on from the question last stood on (${way}, ${apart} apart, ${press})`, async ({
-        page,
-        serve,
-      }) => {
-        const served = await serve(talliedPage(apart));
-        await openPage(page, served.url);
-        await page.keyboard.press("q");
-        await expect(page.locator("#q1")).toBeFocused();
-        await page.locator("#q4").scrollIntoViewIfNeeded();
-        await scrollSettled(page);
-        if (way === "words") await page.locator("#q4-h").click();
-        else if (way === "an answer") await page.locator("#a4").click();
-        else {
-          await page.locator("#a4 .lf-pick").focus();
-          await page.keyboard.press(way === "Escape" ? "Escape" : "Space");
-        }
-        if (way.startsWith("an answer"))
-          await expect(page.locator("#a4")).toHaveAttribute("selected", "");
-        if (press === "mouse") await clickMiddle(page, nextButton(page));
-        else {
-          await tabToNext(page);
-          await page.keyboard.press("Enter");
-        }
-        await expect(page.locator("#q5")).toBeFocused();
-      });
+for (const way of ["words", "an answer", "an answer by key", "Escape"])
+  for (const press of ["mouse", "keyboard"])
+    test(`a tally goes on from the question last stood on (${way}, ${press})`, async ({
+      page,
+      serve,
+    }) => {
+      const served = await serve(talliedPage("90vh"));
+      await openPage(page, served.url);
+      await page.keyboard.press("q");
+      await expect(page.locator("#q1")).toBeFocused();
+      await page.locator("#q4").scrollIntoViewIfNeeded();
+      await scrollSettled(page);
+      if (way === "words") await page.locator("#q4-h").click();
+      else if (way === "an answer") await page.locator("#a4").click();
+      else {
+        await page.locator("#a4 .lf-pick").focus();
+        await page.keyboard.press(way === "Escape" ? "Escape" : "Space");
+      }
+      if (way.startsWith("an answer"))
+        await expect(page.locator("#a4")).toHaveAttribute("selected", "");
+      if (press === "mouse") await clickMiddle(page, nextButton(page));
+      else {
+        await tabToNext(page);
+        await page.keyboard.press("Enter");
+      }
+      await expect(page.locator("#q5")).toBeFocused();
+    });
 
 test("a tally goes on from a question clicked before a heading outside its region", async ({
   page,

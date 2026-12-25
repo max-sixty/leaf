@@ -637,7 +637,7 @@ def _tab_walk(page, stem):
 AIM_SURFACES = (
     ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
     ".lf-fp-chooser > select",
-    '.lf-inspection-dialog button[aria-label="Copy Preview"]',
+    '.lf-about-dialog button[aria-label="Copy Link"]',
     ".lf-react-strip .lf-react",
     ".lf-fp-compare",
     ".lf-command-reference-command",
@@ -685,7 +685,7 @@ def _each_aim_surface(page, page_dir):
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # The Leaf menu, Questions' chooser, the preview's facts in About, and Versions
+    # The Leaf menu, Questions' chooser, About's link, and Versions
     # with Compare.
     menu = panel_menu(page)
     yield
@@ -694,9 +694,9 @@ def _each_aim_surface(page, page_dir):
     yield
     page.locator(".lf-fp-filters button", has_text="Menu").click()
     panel_settled(page, view="menu")
-    menu.locator('[data-lf-row="inspection"]').click()
-    preview = page.get_by_role("button", name="Copy Preview", exact=True)
-    expect(preview).to_be_visible()
+    menu.locator('[data-lf-row="about"]').click()
+    link = page.get_by_role("button", name="Copy Link", exact=True)
+    expect(link).to_be_visible()
     yield
     page.keyboard.press("Escape")
     panel_menu(page, "versions")

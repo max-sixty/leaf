@@ -296,7 +296,11 @@ test("interactive export runs captured local behavior without a host", async ({
   // Export from a snapshot copy whose mutable widget source is broken so the live tab
   // stays undisturbed while proving export resolves only the stamped artifact.
   const copyDir = path.join(session.dir, "export-source");
-  fs.cpSync(served.pageDir, copyDir, { recursive: true });
+  fs.cpSync(served.pageDir, copyDir, {
+    recursive: true,
+    // The page's server stages a file under such a name and renames it away.
+    filter: (source) => !path.basename(source).startsWith(".leaf-"),
+  });
   fs.writeFileSync(
     path.join(copyDir, "page", "widgets", "lf-offline-test.js"),
     'throw new Error("mutable widget source escaped its revision");',

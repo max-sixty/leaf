@@ -20,22 +20,18 @@ test.use({ watchShifts: false });
 const controlsFocus = inPage<typeof ControlsFocus>("tests/in_page/controls_focus.js");
 const ENGINES = { tag: ["@firefox", "@webkit"] };
 
-const onMac = (browserName: string) =>
-  browserName === "webkit" && process.platform === "darwin";
-
-// Playwright's WebKit focuses a pressed button on Linux, as Safari doesn't, so a button that
-// keeps focus off itself stands for Safari's.
+// Playwright's WebKit focuses a pressed button, as Safari doesn't, so a button that keeps
+// focus off itself stands for Safari's.
 test(
   "the readers hear each press once, where the browser's focus ends",
   ENGINES,
-  async ({ browserName, page, serve }) => {
-    test.skip(onMac(browserName), "a pressed button takes no focus on a Mac");
+  async ({ page, serve }) => {
     const served = await serve(
       leafPage(
         "press",
         '<h1>Press</h1><p><input id="one" name="n" type="text">' +
           '<label id="words"><input id="two" type="text"> <span>Two</span></label>' +
-          '</p><p><button id="act" type="button">Act</button>' +
+          '</p><p><button id="act" type="button" tabindex="0">Act</button>' +
           '<button id="safari" type="button">Safari</button></p>' +
           '<p id="prose">Words to press.</p>',
         {
@@ -75,8 +71,7 @@ test(
 );
 
 // A tab panel holds the browser's focus until the key lets go of it, after which WebKit's
-// Tab starts at the top of the page, as after any `blur()`. On a Mac, Playwright's arrow
-// keys scroll nothing in WebKit, on any page.
+// Tab starts at the top of the page, as after any `blur()`.
 test(
   "Tab and the scroll keys go on from the words a press was on",
   ENGINES,
@@ -123,7 +118,8 @@ test(
         }),
       ).toBeFocused();
     }
-    const arrows = !onMac(browserName);
+    // Under Playwright, WebKit on a Mac scrolls nothing at an arrow key, on any page.
+    const arrows = !(browserName === "webkit" && process.platform === "darwin");
     for (const [words, pane] of [
       ["inner", "within"],
       ["scrolled", "bare"],

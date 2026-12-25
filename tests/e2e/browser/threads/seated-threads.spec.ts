@@ -709,6 +709,28 @@ test("an agent settling a diff thread above the screen moves nothing below", asy
   }
 });
 
+test("a link to a late reply under a diff line stops at the reply", async ({
+  page,
+  serve,
+}) => {
+  const { served, root } = await longDiffThread(serve);
+  for (let i = 0; i < 6; i++)
+    appendAgentReply(
+      served,
+      root,
+      `Reply ${i}.\n\n${"The guard covers it.\n\n".repeat(12)}`,
+    );
+  const last = appendAgentReply(served, root, "The last reply.").id;
+  await resized(page, 1280, 800);
+  const address = new URL(served.url);
+  address.searchParams.set("thread", last);
+  await openPage(page, address.href);
+  const message = page.locator(`lf-diff .lf-msg[data-lf-message="${last}"]`);
+  await expect(message).toBeFocused();
+  await rendered(page);
+  await expect(message).toBeInViewport({ ratio: 1 });
+});
+
 test("a reaction list closes once its trigger is out of sight", async ({
   page,
   serve,

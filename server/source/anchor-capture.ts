@@ -125,11 +125,12 @@ const quoteContext = (passages: Passages, lo: number, hi: number): QuoteContext 
   const before = passages.text.slice(start, lo).replace(/^ +| +$/g, "");
   const after = passages.text.slice(hi, end).replace(/^ +| +$/g, "");
   return {
-    prefix:
-      before.length > ANCHOR_CONTEXT_CHARS
-        ? before.slice(before.length - ANCHOR_CONTEXT_CHARS)
-        : before,
-    suffix: after.slice(0, ANCHOR_CONTEXT_CHARS),
+    prefix: [...before.slice(-2 * ANCHOR_CONTEXT_CHARS)]
+      .slice(-ANCHOR_CONTEXT_CHARS)
+      .join(""),
+    suffix: [...after.slice(0, 2 * ANCHOR_CONTEXT_CHARS)]
+      .slice(0, ANCHOR_CONTEXT_CHARS)
+      .join(""),
   };
 };
 

@@ -333,7 +333,8 @@ export const advanceTail = (
   };
 };
 
-const readRange = Effect.fnUntraced(function* (
+/** Up to `length` bytes of `file` from `offset`, fewer where it ends sooner. */
+export const readRange = Effect.fnUntraced(function* (
   file: FileSystem.File,
   offset: number,
   length: number,

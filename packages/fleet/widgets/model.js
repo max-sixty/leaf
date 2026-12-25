@@ -18,14 +18,14 @@
  * each of those groups (`agentOrder`, from the `fleet-order` data that
  * `scripts/order.py` writes); a page no session holds keeps Fleet's own order. One move
  * rule covers both: a change of an existing entry's band or `idle`, like a new order,
- * applies whenever the reader's pointer and focus are outside the sidebar, and while
- * either is in it the move is held (`syncRailOrder`'s `held`) until they leave or look
- * away (`lf-fleet.ts`). An entry held above its own band draws a muted title
- * (`isHeld`), and one held in a folded band draws its row under that band's heading
- * (`drawn`), since the fold would hide a session that has come to need the user. A new
- * entry is the exception: it places at once, at the end of its group
- * until the agent ranks it, since holding it would hide it. A filter shows the entries
- * it matches in that same order.
+ * applies whenever the reader is outside the sidebar, and while their pointer or focus
+ * is in it, or it stands open over the page as on a phone, the move is held
+ * (`syncRailOrder`'s `held`) until they leave or look away (`lf-fleet.ts`). An entry
+ * held above its own band draws a muted title (`isHeld`), and one held in a folded band
+ * draws its row under that band's heading (`drawn`), since the fold would hide a
+ * session that has come to need the user. A new entry is the exception: it places at
+ * once, at the end of its group until the agent ranks it, since holding it would hide
+ * it. A filter shows the entries it matches in that same order.
  *
  * An entry in Needs attention shows the agent's reason for its place as its second line
  * while something waits on the user there and nothing changed since the agent read it

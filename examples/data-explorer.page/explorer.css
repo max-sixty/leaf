@@ -2,7 +2,10 @@
    filter on the scale its values are drawn on. The chart is a night sky in both schemes,
    so a star's colour reads the same in each. */
 
+/* The theme's own ground, named here because visitors ask the demo agent for a darker one:
+   the page, its filters and Leaf's controls all draw this value. */
 :root {
+  --lf-paper: light-dark(#f6f7f9, #131417);
   --lf-accent: light-dark(#2563c9, #7db0ff);
 }
 #explorer {

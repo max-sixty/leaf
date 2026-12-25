@@ -1418,4 +1418,15 @@ describe("what a live page's server answers", () => {
         );
       }),
     ));
+
+  it("refuses a comparison past the end of the log", () =>
+    onLivePage(({ ask }) =>
+      Effect.gen(function* () {
+        const response = yield* ask("/api/view?revision=1&through_seq=999");
+        expect(response.status).toBe(400);
+        expect(yield* json(response)).toEqual({
+          error: "view sequence 999 is newer than log sequence 1",
+        });
+      }),
+    ));
 });

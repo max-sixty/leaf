@@ -39,7 +39,6 @@ import {
 import { sourceHandedOver, workState } from "../records/activity";
 import { type EventRecord, readEvents } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
-import { pageReading as foldPageReading } from "../records/projection";
 import {
   type DuplicateEventIdError,
   withPageTransaction,
@@ -92,7 +91,7 @@ import {
   type ServingResource,
   ServingRuntime,
 } from "./runtime";
-import { browserDocument, buildServedReading, neededRevisions } from "./served-page";
+import { buildServedReading, neededRevisions, servedView } from "./served-page";
 import { makeTailStore } from "./tail";
 
 export type PageSourceError =
@@ -743,9 +742,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           });
         }
         const loaded = yield* revisionCache.load(canonicalDir, revision, events);
-        const filteredEvents = events.filter((e) => e.seq <= throughSeq);
-        const folded = foldPageReading(loaded.reading, filteredEvents, revision);
-        return { document: browserDocument(folded) };
+        return yield* servedView(loaded.reading, events, revision, throughSeq);
       }),
     );
 

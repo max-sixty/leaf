@@ -952,4 +952,23 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live(
+    "reading a delivery names the page that another session has since claimed",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-lost-" });
+        const { env, stateHome, moved, kept, delivery } = yield* deliveryOverTwo(dir);
+        yield* leafJson(sessionEnv(stateHome, "taker"), "page", "claim", moved);
+
+        const read = yield* leafJson(env, "delivery", "read", delivery);
+        assert.deepStrictEqual(
+          read.batches.map((batch: { page: string }) => batch.page),
+          [kept],
+        );
+        assert.strictEqual(read.findings[0].code, "delivery-partly-acknowledged");
+        assert.include(read.findings[0].text, `leaf page claim ${moved}`);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

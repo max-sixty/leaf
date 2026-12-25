@@ -2031,7 +2031,11 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         const record = yield* recordedDelivery(deliveryId);
         const batches = yield* receiveDelivery(record, { reads: true }).pipe(
           Effect.map((list) => list.map(batchToRecord)),
-          Effect.catchTag("PartlyReceivedError", (err) => Effect.succeed(err.batches)),
+          Effect.catchTag("PartlyReceivedError", (err) =>
+            noteFindings(
+              agentFindings.deliveryPartlyAcknowledged(deliveryId, err.reason),
+            ).pipe(Effect.as(err.batches)),
+          ),
         );
         return presented({ id: deliveryId, batches }, null, { printed: true });
       });

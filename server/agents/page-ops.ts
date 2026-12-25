@@ -435,6 +435,13 @@ export const agentFindings = {
       `${page}'s server stays down; \`leaf server start ${page}\` serves it again.`,
       { page },
     ),
+  deliveryPartlyAcknowledged: (delivery: string, refusal: string): StructuredFinding =>
+    makeStructuredFinding(
+      "delivery-partly-acknowledged",
+      "advice",
+      `delivery ${delivery} acknowledged except on a page that refused it: ${refusal}`,
+      { delivery, refusal },
+    ),
   deliveryPageUnread: (page: string, error: string): StructuredFinding =>
     makeStructuredFinding(
       "delivery-page-unread",

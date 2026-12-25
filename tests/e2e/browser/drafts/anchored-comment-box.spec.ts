@@ -433,16 +433,21 @@ test("the page settles only once the uploaded picture stands in the shelf", asyn
   expect(await shelf.getAttribute("src")).toContain("/media/");
 });
 
-test("a box takes no words while its picture uploads", async ({ page, serve }) => {
+test("a picture that finishes uploading joins the words typed since its paste", async ({
+  page,
+  serve,
+}) => {
   const { box, held, uploadRoute } = await pictureUploading(page, serve);
   await expect(box).toBeFocused();
-  await page.keyboard.type("Early");
-  await expect(box).toHaveJSProperty("value", "");
+  await page.keyboard.type("Ely");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
   await uploadRoute.continue();
   await held.release();
   await expect(box).not.toHaveAttribute("aria-busy", "true");
-  await page.keyboard.type("Later");
-  await expect(box).toHaveJSProperty("value", "Later");
+  await expect(page.locator(".lf-compose-media img")).toHaveCount(1);
+  await page.keyboard.type("ar");
+  await expect(box).toHaveJSProperty("value", "Early");
 });
 
 test("pictures uploading for two passages each join their own comment", async ({
@@ -504,20 +509,20 @@ for (const [label, through] of [
     await compose(page, "#p3");
     await expect(box).toHaveJSProperty("value", "Kept");
     await expect(box).toHaveAttribute("aria-busy", "true");
-    await page.keyboard.type("Early");
-    await expect(box).toHaveJSProperty("value", "Kept");
+    await page.keyboard.insertText(" early");
+    await expect(box).toHaveJSProperty("value", "Kept early");
     await uploadRoute.continue();
     await held.release();
     const shelf = page.locator(".lf-compose-media img");
     await expect(shelf).toHaveCount(1);
     await expect(box).not.toHaveAttribute("aria-busy", "true");
     await page.keyboard.insertText(" words");
-    await expect(box).toHaveJSProperty("value", "Kept words");
+    await expect(box).toHaveJSProperty("value", "Kept early words");
     await page.keyboard.press("ControlOrMeta+z");
-    await expect(box).toHaveJSProperty("value", "Kept");
+    await expect(box).toHaveJSProperty("value", "Kept early");
     await page.keyboard.press("ControlOrMeta+z");
     await expect(shelf).toHaveCount(0);
-    await expect(box).toHaveJSProperty("value", "Kept");
+    await expect(box).toHaveJSProperty("value", "Kept early");
   });
 }
 

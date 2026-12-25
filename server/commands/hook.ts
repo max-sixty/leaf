@@ -96,6 +96,7 @@ export const hookCommand = Command.make(
         );
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
+  Command.unlisted,
   printsItself,
   usageExitCode(1),
   Command.withDescription(
@@ -133,6 +134,7 @@ export const sessionEndCommand = Command.make(
         .pipe(Effect.mapError(asRefusal));
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
+  Command.unlisted,
   printsItself,
   Command.withDescription(
     "End the harness instance named by the JSON payload on stdin.",
@@ -184,6 +186,7 @@ const codexRunCommand = Command.make(
 );
 
 export const codexCommand = Command.make("codex").pipe(
+  Command.unlisted,
   Command.withDescription("Run Leaf's Codex delivery adapter."),
   Command.withSubcommands([codexRunCommand]),
 );

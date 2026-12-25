@@ -21,6 +21,7 @@ import {
 } from "../source/anchor-capture";
 import { declaredDataBindings, readContracts } from "../source/data";
 import { type SourceDocument, parseSourceDocument } from "../source/html";
+import { parseWrittenJson } from "../source/json";
 import { readPageCandidate } from "../source/layer";
 import { layerServedPaths, readPublicModules } from "../source/layer-sheets";
 import { parseMarkdownTokens } from "../source/passages";
@@ -384,10 +385,7 @@ export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")
       "body" in scripts[0]! && Predicate.isString(scripts[0]!.body)
         ? scripts[0]!.body
         : "";
-    const parsedJson = Result.try({
-      try: () => JSON.parse(body) as unknown,
-      catch: (err) => (err instanceof Error ? err.message : String(err)),
-    });
+    const parsedJson = parseWrittenJson(body);
     if (Result.isFailure(parsedJson)) {
       return yield* fixtureRefused("sample-history", {
         reference,

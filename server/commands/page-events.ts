@@ -123,6 +123,7 @@ const pageEventsCommand = linesCommand(
     ),
 ).pipe(
   printsItself,
+  Command.withShortDescription("Print the event log as JSON lines."),
   Command.withDescription(
     "Print the page's event log, one JSON record a line, in order of `seq`. This only reads: it acknowledges no update.",
   ),
@@ -173,7 +174,13 @@ const pageClaimCommand = resultCommand(
       const pageDir = yield* resolvePageDir(page);
       return yield* cmdClaim(pageDir, { alongside });
     }).pipe(Effect.provide(LiveLayer)),
-).pipe(Command.withDescription("Hold a page, so its updates come to this session."));
+).pipe(
+  Command.withShortDescription("Hold a page, so its updates come to this session."),
+  Command.withDescription(
+    "Claim PAGE for this session, without starting or stopping its server. The user's updates there then come to this session.\n\n" +
+      "A session that held PAGE loses it without being asked, so first see in `leaf page list` whether that session is alive (`session_alive`). Activates the saved source, and prints how many items wait on the user (`questions`) and on you (`tasks`), and why the saved source can't go live (`source_error`). Refuses while this session holds another page, unless --alongside.",
+  ),
+);
 
 const pageReleaseCommand = resultCommand(
   "release",
@@ -188,7 +195,13 @@ const pageReleaseCommand = resultCommand(
       const pageDir = yield* resolvePageDir(page);
       return yield* cmdRelease(pageDir);
     }).pipe(Effect.provide(LiveLayer)),
-).pipe(Command.withDescription("Stop holding a page, whatever is left undone."));
+).pipe(
+  Command.withShortDescription("Stop holding a page, whatever is left undone."),
+  Command.withDescription(
+    "Drop this session's claim on PAGE, whatever it leaves undone.\n\n" +
+      "Notes the unread updates, owed answers and open tasks left behind; `leaf page close` refuses while any remain. A session server stops once no session holds its page; a persistent one keeps running. Works on a page this Leaf can't read. Refuses while another session holds PAGE.",
+  ),
+);
 
 const pageCloseCommand = resultCommand(
   "close",
@@ -203,10 +216,20 @@ const pageCloseCommand = resultCommand(
       const pageDir = yield* writablePageDir(page);
       return yield* cmdClose(pageDir);
     }).pipe(Effect.provide(LiveLayer)),
-).pipe(Command.withDescription("Stop holding a page whose work is done."));
+).pipe(
+  Command.withShortDescription("Stop holding a page whose work is done."),
+  Command.withDescription(
+    "Drop this session's claim on a page whose work is done.\n\n" +
+      "Refuses while updates, workers' reports or page errors are unread, an answer is owed, a task of yours is open, or another session holds PAGE. Questions on the user stay open and don't prevent it. A session server stops once no session holds its page; a persistent one keeps running.",
+  ),
+);
 
 export const pageCommand = Command.make("page").pipe(
-  Command.withDescription("Create, check, stamp, and read pages."),
+  Command.withShortDescription("Create, check, stamp, and read pages."),
+  Command.withDescription(
+    "Create, check, stamp, and read pages.\n\n" +
+      "The author writes PAGE/index.html and PAGE/page/. A valid save goes live without a command where the page is served, and otherwise when a command such as `leaf page state` or `leaf thread reply` next activates it. An invalid save leaves the last valid one live; an error only a browser finds doesn't make a save invalid.",
+  ),
   Command.withSubcommands([
     pageCheckCommand,
     pageClaimCommand,

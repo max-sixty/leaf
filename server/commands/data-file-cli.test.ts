@@ -178,6 +178,31 @@ describe("commands/data and commands/file CLI", () => {
         const storedFrontmatter = yield* readData(pageDir, candidate!.registry);
         assert.strictEqual(storedFrontmatter.sources["notes"]?.value, frontmatter);
 
+        // Bytes that aren't UTF-8 are refused, and the last good value stays.
+        const notUtf8 = Uint8Array.of(0xff, 0xfe, 0x20, 0x6e, 0x6f, 0x74);
+        const notUtf8Path = pathService.join(dir, "latin.txt");
+        yield* fs.writeFile(notUtf8Path, notUtf8);
+        const rawArgs = ["data", "set", pageDir, "notes", "--raw"];
+        for (const [refused, named] of [
+          [
+            yield* runMainCli([...rawArgs, "--file", notUtf8Path], { env }),
+            notUtf8Path,
+          ],
+          [yield* runMainCliWithStdin(rawArgs, notUtf8, { env }), "stdin"],
+          [
+            yield* runMainCliWithStdin([...rawArgs, "--file", "-"], notUtf8, { env }),
+            "stdin",
+          ],
+        ] as const) {
+          assert.strictEqual(refused.exitCode, 1, refused.stdout);
+          assert.strictEqual(
+            JSON.parse(refused.stdout).error,
+            `${named} must be UTF-8`,
+          );
+        }
+        const kept = yield* readData(pageDir, candidate!.registry);
+        assert.strictEqual(kept.sources["notes"]?.value, frontmatter);
+
         // 4. `--contract` publishes an unbound source and refuses mismatch on bound source.
         const unboundOk = yield* runMainCli(
           ["data", "set", pageDir, "builds", "--contract", "rows", "--text", '["ok"]'],
@@ -274,6 +299,8 @@ describe("commands/data and commands/file CLI", () => {
         });
         const payloadPath = pathService.join(dir, "payload.json");
         yield* fs.writeFileString(payloadPath, "[]");
+        const brokenPath = pathService.join(dir, "broken.json");
+        yield* fs.writeFileString(brokenPath, '[\n  "api",\n]\n');
 
         const checks = [
           [
@@ -291,6 +318,13 @@ describe("commands/data and commands/file CLI", () => {
             "invalid JSON",
           ],
           [
+            runMainCli(["data", "set", pageDir, "deployments", "--file", brokenPath], {
+              env,
+            }),
+            1,
+            "line 3, column 1)",
+          ],
+          [
             runMainCli(["data", "set", pageDir, "deployments", "--text", "NaN"], {
               env,
             }),
@@ -303,6 +337,21 @@ describe("commands/data and commands/file CLI", () => {
             }),
             1,
             "non-finite number",
+          ],
+          [
+            runMainCli(
+              [
+                "data",
+                "set",
+                pageDir,
+                "deployments",
+                "--text",
+                '[{"id": 12345678901234567890}]',
+              ],
+              { env },
+            ),
+            1,
+            "12345678901234567890 is past 2^53",
           ],
           [
             runMainCli(["data", "set", pageDir, "deployments"], { env }),

@@ -80,6 +80,7 @@ import {
 import type { RecordCorruptError } from "../storage/records";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
+import { sessionContext } from "./session-context";
 import { Sessions } from "./sessions";
 
 export const PAGE_SUBJECT = "page";
@@ -559,7 +560,6 @@ export const recordCommandObservation = Effect.fn("pageOps.recordCommandObservat
     if (summary.pages.length === 0) return;
     const pathService = yield* Path.Path;
     const harnesses = yield* Harnesses;
-    const sessions = yield* Sessions;
 
     const writable: Array<string> = [];
     for (const pageDir of summary.pages) {
@@ -574,22 +574,7 @@ export const recordCommandObservation = Effect.fn("pageOps.recordCommandObservat
 
     const harness = yield* harnesses.fromEnv.pipe(Effect.orElseSucceed(() => null));
     const session = harness?.session ?? null;
-    let context: Readonly<Record<string, unknown>> | null = null;
-    if (session !== null) {
-      const lifecycle = yield* sessions
-        .readLifecycle(session)
-        .pipe(Effect.orElseSucceed(() => null));
-      context = {
-        harness: harness?.name ?? null,
-        cwd: null,
-        transcript_path: lifecycle?.transcriptPath ?? null,
-        turn:
-          lifecycle === null || lifecycle.turn.kind === "unstarted"
-            ? null
-            : lifecycle.turn.id,
-        provider: lifecycle?.providerNamedTurns ?? null,
-      };
-    }
+    const context = session === null ? null : yield* sessionContext(session, null);
 
     const durationMs =
       Math.round(Math.max(0, summary.endedMs - summary.startedMs) * 10) / 10;

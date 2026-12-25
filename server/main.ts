@@ -154,7 +154,9 @@ if (!enforceBunFloor(rawArgs) && !handleFastMainFlags(rawArgs)) {
 
     const leafCommand = Command.make("leaf").pipe(
       Command.withDescription(
-        "Build and run interactive pages a session shares with its user.",
+        "Build and run interactive pages a session shares with its user.\n\n" +
+          "PAGE is a page's directory; `leaf page list` prints each one served or claimed. Most commands print one JSON object on stdout; one that is refused prints `error` there and exits non-zero.\n\n" +
+          "The Leaf skill says when to use each command and what makes a good page. It is skills/leaf/SKILL.md in the directory `leaf --root` prints, with its references/ beside it.",
       ),
       Command.withGlobalFlags([rootFlag]),
       Command.withSubcommands(subcommands),

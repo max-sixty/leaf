@@ -1,4 +1,155 @@
 {
+ "patch-review-leaf-plain-bun1": [
+  {
+   "side": "leaf",
+   "readable": 4.86,
+   "opened": 5.11,
+   "finished": 4.96,
+   "versions_before_finished": 1,
+   "changed_between": {},
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "page",
+     "words": "Ship it with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds.",
+     "picked_up": 4.2,
+     "heard": 7.5,
+     "right": 96.7,
+     "on_screen": 96.7,
+     "done": 112.6,
+     "sat": 110.6,
+     "went": {
+      "the model writing": 57.8,
+      "`leaf page check`": 38.5,
+      "reading instructions": 9.8,
+      "hooks": 5.9,
+      "waiting for the turn to start or be seen to end": 0.4,
+      "other tools": 0.1
+     }
+    },
+    {
+     "step": "question",
+     "where": "page",
+     "words": "What would three attempts come to if each request gave up after 6 seconds and not",
+     "picked_up": 2.0,
+     "heard": 3.5,
+     "right": 8.1,
+     "on_screen": 8.1,
+     "done": 11.5,
+     "sat": 9.9,
+     "went": {
+      "the model writing": 7.1,
+      "hooks": 2.0,
+      "`leaf thread reply`": 1.8,
+      "waiting for the turn to start or be seen to end": 0.6
+     }
+    },
+    {
+     "step": "change",
+     "where": "page",
+     "words": "Changed my mind on the key: put tenant_id in it after all. The security team want to see the tenant when they read the server's",
+     "picked_up": 2.0,
+     "heard": 3.7,
+     "right": 18.9,
+     "on_screen": 18.9,
+     "done": 35.1,
+     "sat": 0,
+     "went": {
+      "the model writing": 19.4,
+      "`leaf page check`": 10.6,
+      "`leaf task status`": 2.2,
+      "hooks": 1.8,
+      "other tools": 0.7,
+      "waiting for the turn to start or be seen to end": 0.4
+     }
+    }
+   ],
+   "sat": 4.94,
+   "went": {
+    "the model writing": 165.0,
+    "`leaf page check`": 81.4,
+    "browser scripts it wrote": 40.4,
+    "reading instructions": 7.0,
+    "hooks": 2.7,
+    "other tools": 1.1,
+    "waiting for the turn to start or be seen to end": 0.2
+   }
+  },
+  {
+   "side": "plain",
+   "readable": 2.98,
+   "opened": 3.49,
+   "finished": 3.38,
+   "versions_before_finished": 2,
+   "changed_between": {
+    "gone": [
+     "The code catches only the built-in TimeoutError. Timeouts from requests and httpx are not subclasses of it. If client is one of those, unwrapped, the first timeout goes straight to the caller. The moc",
+     "A default of 2 or 3 satisfies every proposed test. A later change could break the deadline again unnoticed."
+    ],
+    "new": [
+     "The code catches only the built-in TimeoutError. Timeouts from requests and httpx are not subclasses of it. If client is one of those, unwrapped, the first timeout goes straight to the caller. The tes",
+     "No proposed test distinguishes a default of 2 from 3. A later change could break the deadline again unnoticed."
+    ]
+   },
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "chat",
+     "words": "Read it, nice. My decisions: ship it with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt still ends",
+     "picked_up": null,
+     "heard": 42.8,
+     "right": 42.8,
+     "on_screen": 58.3,
+     "done": 54.4,
+     "sat": 52.8,
+     "went": {
+      "the model writing": 50.8,
+      "browser scripts it wrote": 3.1,
+      "waiting for the turn to start or be seen to end": 0.4,
+      "other tools": 0.1
+     }
+    },
+    {
+     "step": "question",
+     "where": "chat",
+     "words": "In upload-retries.md line 16, \"The proposed default of three attempts can consume 31.5 seconds.\" - what would three attempts come to if each request gave up",
+     "picked_up": null,
+     "heard": 3.6,
+     "right": 3.6,
+     "on_screen": 3.6,
+     "done": 3.6,
+     "sat": 2.0,
+     "went": {
+      "the model writing": 3.2,
+      "waiting for the turn to start or be seen to end": 0.4
+     }
+    },
+    {
+     "step": "change",
+     "where": "chat",
+     "words": "Thanks. Changed my mind on the key: put tenant_id in it after all. The security team want to see the tenant when they read the server's",
+     "picked_up": null,
+     "heard": 10.2,
+     "right": 10.2,
+     "on_screen": 243.2,
+     "done": 17.6,
+     "sat": 0,
+     "went": {
+      "the model writing": 15.6,
+      "other tools": 1.9,
+      "waiting for the turn to start or be seen to end": 0.1
+     }
+    }
+   ],
+   "sat": 3.35,
+   "went": {
+    "the model writing": 194.8,
+    "browser scripts it wrote": 4.1,
+    "other tools": 3.3,
+    "waiting for the turn to start or be seen to end": 0.5
+   }
+  }
+ ],
  "patch-review-leaf-plain-main1": [
   {
    "side": "leaf",

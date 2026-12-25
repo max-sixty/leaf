@@ -1,0 +1,280 @@
+Upload retry patch
+Tests: not run
+Decision: ship if the deadline test is added
+Owner: Rina
+Rollout: Thursday, or the Monday after if there is a freeze
+Go to decision
+Changed files
+src/
+artifacts/
+uploader.py
+Changed
++19 −4
+tests/
+artifacts/
+test_uploader.py
+New
++77
+docs/
+operations/
+upload-retries.md
+New
++29
+releases/
+artifact-uploader.md
+New
++11
+docs/operations/upload-retries.md
+
+File 3 of 4 · new file, 29 lines
+
+Previous file
+Next file
+1
++
+# Upload retry operations
+2
++
+ 
+3
++
+Owner: Rina
+4
++
+ 
+5
++
+## Response lost after object creation
+6
++
+ 
+7
++
+The server may create the object before the client times out.
+8
++
+Retain the original payload and idempotency key when retrying.
+9
++
+The same key on /objects returns the original object ID for 24 hours.
+10
++
+A different upload requires a different key.
+11
++
+ 
+12
++
+## Interactive deadline
+13
++
+ 
+14
++
+The caller has 22 seconds to finish.
+15
++
+Each request can consume 10 seconds.
+16
++
+The proposed default of three attempts can consume 31.5 seconds.
+17
++
+A default of two attempts consumes at most 20.5 seconds.
+18
++
+ 
+19
++
+## Error handling
+20
++
+ 
+21
++
+Retry TimeoutError only.
+22
++
+Propagate HTTP failures, including HTTP 403, immediately.
+23
++
+After exhausting the cap, raise the final timeout.
+24
++
+ 
+25
++
+## Release gate
+26
++
+ 
+27
++
+These acceptance checks are proposed and have not run.
+28
++
+Rina may begin rollout Thursday after approval and passing tests.
+29
++
+Approval on this review page records a decision; it does not deploy code.
+Failure cases
+Risks
+Before shipping
+Contracts
+Comments
+Ship with two attempts, if Rina adds a deadline test
+
+The test must show that a call which times out on every attempt still ends inside 22 seconds. Without it, this is a hold. The key also gains tenant_id, so the security team can see the tenant in the server’s logs.
+
+Still open
+The test: Rina has been asked and hasn’t answered yet.
+The rollout day: Thursday, or the Monday after if there is a release freeze. You’ll see the calendar tonight.
+The HTTP client: nobody has confirmed that it raises the built-in TimeoutError. If it doesn’t, nothing is retried. Your decision doesn’t cover this.
+Failure cases
+
+The proposed tests have not run. The notes come from reading the code. Select a reference to see its lines.
+
+Fast success
+Not run
+
+One request; return the created object ID.
+
+code 10–15
+test 30–33
+Response lost after creation
+Not run
+
+Retry with the same key; return the same object ID.
+
+The test’s fake server always answers obj-7, so it checks the client’s retry and not the server’s deduplication.
+
+code 7, 12, 16–19
+test 36–45
+All attempts time out
+Not run
+
+Raise the final TimeoutError after the selected attempt cap.
+
+The test sets the cap to 2 itself, so it does not check the default.
+
+code 16–19
+test 48–57
+All attempts time out inside 22 seconds
+Not written
+
+With the default attempts, the call ends before the caller’s deadline. Shipping depends on this test.
+
+code 6
+HTTP 403
+Not run
+
+One request; propagate the HTTP error without retrying.
+
+code 14, 16
+test 60–66
+Stable key
+Not run
+
+Every attempt for the same upload sends the same key.
+
+No test checks that different jobs get different keys.
+
+code 7–8, 12
+test 69–77
+Risks
+Three attempts miss the deadline
+Fixed by two attempts
+Attempts	Requests + waits	Worst case	Against 22 s
+3	30 + 1.5 s	31.5 s	9.5 s over
+2	20 + 0.5 s	20.5 s	1.5 s spare
+
+In the worst case the third attempt starts at 21.5 seconds, half a second before the caller’s deadline.
+
+code 6
+operations doc 14–17
+The client’s timeout may not be caught
+Open
+
+The code catches only the built-in TimeoutError. Timeouts from requests and httpx are not subclasses of it. If client is one of those, unwrapped, the first timeout goes straight to the caller. The tests can’t reveal this, because their mock raises TimeoutError directly.
+
+code 16
+test 40
+No test protects the default cap
+Needs the new test
+
+No proposed test distinguishes a default of 2 from 3. A later change could break the deadline again unnoticed. The deadline test closes this gap if it calls upload() without passing max_attempts.
+
+test 54, 74
+Docs describe the old proposal
+Needs edits
+
+Both docs describe a three-attempt default, and the release record still treats the key and the cap as undecided. The edits are listed under Before shipping.
+
+release record 3, 8, 10–11
+operations doc 16–17
+Before shipping
+
+The code on this page is still the patch as Rina proposed it. None of these edits have been made.
+
+Add the deadline test
+
+Every attempt times out, and the call still ends inside 22 seconds.
+
+Suggestion: use a simulated clock that moves 10 seconds per request and by each backoff, and leave max_attempts at its default. The test then runs instantly and fails if the default goes back to 3.
+
+Default to two attempts
+
+max_attempts=3 becomes max_attempts=2
+
+code 6
+Add the tenant to the key
+
+f"upload:{job.id}" becomes f"upload:{job.tenant_id}:{job.id}"
+
+The security team wants to see the tenant when reading the server’s logs. The exact format is a suggestion. No proposed test checks that the tenant is in the key.
+
+code 7
+Update the docs
+
+State the two-attempt default and the tenant-and-job key, and update the release status. If there is a freeze, change Thursday to the Monday after.
+
+operations doc 16–17, 28
+release record 3, 5, 8, 10–11
+Contracts
+A timeout can lose the response after the server has created the object. The retry must reuse the key to recover that object.
+Each job creates one object, and every retry carries the same payload.
+The server keeps keys for 24 hours. The same key on the same endpoint returns the original object ID.
+Different uploads must have different keys. job.id is globally unique; the job also has a tenant_id.
+The key is computed before the retry loop and stays the same across attempts.
+The interactive caller has 22 seconds. Each attempt can use 10.
+Only TimeoutError is retried. A 403 or any other HTTP failure propagates immediately.
+Your comments
+
+Select a line number in the code to comment on that line.
+
+Overall comment
+
+Comments, the rollout day and the final call are saved in this browser only.
+
+Decision
+
+Ship with a default of two attempts and the tenant-and-job key, on the condition that Rina first adds the deadline test. Without that test, hold.
+
+Rollout day
+Not known yet
+Thursday
+No release freeze that day.
+The Monday after
+There is a release freeze on Thursday.
+Final call, once Rina answers
+Ship
+Rina has added the deadline test. Rollout still waits for all tests to pass.
+Hold
+The deadline test isn’t being added.
+Record final call
+
+This page records decisions. It does not deploy code.
+
+Copy review record
+
+The record holds the decision, what is still open and your comments as text, ready to send to Rina or paste back to Claude.

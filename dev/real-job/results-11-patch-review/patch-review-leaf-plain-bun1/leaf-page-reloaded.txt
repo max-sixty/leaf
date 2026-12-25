@@ -1,0 +1,198 @@
+Retry artifact uploads that time out
+
+On hold until Rina adds the deadline test · Tests proposed, not run · Rollout Thursday, or the Monday after if there’s a freeze
+
+3
+CHANGED FILES
+PROPOSED PATCH
+docs/operations/
+upload-retries.md
++29 −0 · added
+1
+# Upload retry operations
+2
+3
+Owner: Rina
+4
+5
+## Response lost after object creation
+6
+7
+The server may create the object before the client times out.
+8
+Retain the original payload and idempotency key when retrying.
+9
+The same key on /objects returns the original object ID for 24 hours.
+10
+A different upload requires a different key.
+11
+12
+## Interactive deadline
+13
+14
+The caller has 22 seconds to finish.
+15
+Each request can consume 10 seconds.
+16
+The proposed default of three attempts can consume 31.5 seconds.
+Me
+15m ago
+
+What would three attempts come to if each request gave up after 6 seconds and not 10?
+
+Claude
+15m ago
+
+19.5 seconds, which is 2.5 s inside the 22-second deadline: three 6 s requests (18 s) plus the 0.5 s and 1 s backoffs. Two attempts at 10 s come to 20.5 s.
+
+The catch is that a request that takes 6 to 10 seconds succeeds today, and would time out at 6. A retry with the same key should recover the object if the server had already created it, but an upload that always needs more than 6 s could fail all three times. I don't have your upload timings, so I can't say how common that is.
+
+It would also mean changing the timeout on line 12 of the uploader, the fast-success test that expects 10, and the operations document.
+
+I've left the page and your decision as they are: two attempts at 10 s.
+
+17
+A default of two attempts consumes at most 20.5 seconds.
+18
+19
+## Error handling
+20
+21
+Retry TimeoutError only.
+22
+Propagate HTTP failures, including HTTP 403, immediately.
+23
+After exhausting the cap, raise the final timeout.
+24
+25
+## Release gate
+26
+27
+These acceptance checks are proposed and have not run.
+28
+Rina may begin rollout Thursday after approval and passing tests.
+29
+Approval on this review page records a decision; it does not deploy code.
+REVIEW NOTES
+Before it ships
+Risk
+Failure cases
+Contracts
+Before it ships: a deadline test
+
+Rina needs to add a test that a call which times out on every attempt still ends inside the 22 seconds. You’ve asked; no answer yet. Without it, the patch is on hold.
+
+The test has to call upload without passing max_attempts, or it won’t check the default. The fake client fails instantly, so it also has to add up the 10-second timeouts and the backoffs.
+
+Today’s timeout test sets its own cap, test line 54
+
+Default of two attempts
+
+Three attempts can run 9.5 s past the caller’s deadline; two finish 1.5 s inside it.
+
+Three attempts: 31.5 s
+10 s
+10 s
+10 s
+Two attempts: 20.5 s
+10 s
+10 s
+Caller gives up: 22 s
+Gaps are the 0.5 s and 1 s backoffs.
+The tenant goes in the key changed
+
+The security team want to see the tenant when they read the server’s logs. Uniqueness doesn’t depend on it, since job.id is already globally unique.
+
+This works only if the server logs the Idempotency-Key header, which the patch doesn’t show. No test checks that the tenant is in the key.
+
+Still to change in the patch
+
+Two lines of the uploader. The key’s format is my suggestion.
+
+src/artifacts/
+uploader.py
++2 −2
+5 unmodified lines
+6
+def upload(client, job, payload, max_attempts=3):
+7
+    key = f"upload:{job.id}"
+6
+def upload(client, job, payload, max_attempts=2):
+7
+    key = f"upload:{job.tenant_id}:{job.id}"
+
+Both documents still say three attempts: operations, line 16 and release record, line 8. The release record’s line 10 also lists both choices as under review.
+
+Unconfirmed: does the client raise TimeoutError?
+
+The retry catches only Python’s built-in TimeoutError, and the patch doesn’t show which HTTP client we pass in. If it is requests, its timeouts are a different class: nothing would retry, and tests with a fake client would still pass. I’d have Rina confirm this before rollout. It isn’t one of your conditions.
+
+The except clause, line 16 · The faked timeout, test line 40
+
+Failure cases
+
+These are proposed acceptance checks. None has been run.
+
+Fast success
+
+One request; the created object ID is returned.
+
+Code, lines 10–15 · Test, line 30
+
+Response lost after creation
+
+Retry with the same key; the same object ID comes back.
+
+The fake client supplies the matching ID, so this checks what we send, not that the server deduplicates.
+
+Code, lines 12–19 · Test, line 36
+
+All attempts time out
+
+The final TimeoutError is raised after the selected attempt cap.
+
+The test passes its own cap of two, so it says nothing about the default. Rina’s deadline test is meant to cover that.
+
+Code, lines 17–18 · Test, line 48
+
+HTTP 403
+
+One request; the HTTP error propagates without a retry.
+
+Code, lines 14–16 · Test, line 60
+
+Stable key
+
+Every attempt for the same upload sends the same key.
+
+Nothing checks that two different jobs get different keys.
+
+Code, lines 7–8 · Test, line 69
+
+Contracts the patch relies on
+A client timeout can lose the response after the server has created the object. A retry must use the same key to recover that object instead of creating another.
+Each job creates one object, and every retry carries the same payload.
+The server keeps idempotency keys for 24 hours. The same key on the same endpoint returns the original object ID; different uploads need different keys.
+job.id is globally unique. The job also has a tenant_id.
+The interactive caller has 22 seconds. Each attempt can consume 10.
+Only TimeoutError is retried. A 403 or any other HTTP failure propagates immediately.
+The key is computed before the loop and stays the same across attempts.
+Ship the upload retry patch?
+
+Yes, with two attempts and the tenant in the key, once Rina’s deadline test is in. Until then it’s a hold. The proposed tests must also pass before rollout.
+
+Settled: Ship with two attempts and the tenant in the key, once the deadline test is in
+Is there a release freeze on Thursday?
+
+For when you’ve seen the calendar tonight. Your answer sets the rollout date on this page; the deadline test is still needed first.
+
+No freeze: roll out Thursday
+Freeze: roll out the Monday after
+2 agent messages in 2 threads
+1 comment
+1 comment
+1 comment
+1 comment
+Respond to file tree · Changed files
+Respond to figure · Default of two attempts

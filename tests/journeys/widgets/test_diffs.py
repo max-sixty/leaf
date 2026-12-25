@@ -3,12 +3,18 @@
 import pytest
 from in_page import widget_trips
 from interact_support import append_carried_log_record
+from leaf_support import set_data
 from playwright.sync_api import expect
 from render_cases_navigation import line_key
-from render_harness import leaf_page, open_page, sending, tab_onto, told, write
-
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import wait_until_ready
+from render_harness import (
+    leaf_page,
+    open_page,
+    sending,
+    tab_onto,
+    told,
+    wait_until_ready,
+    write,
+)
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -73,7 +79,7 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
             "</lf-diff>",
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    set_data(serve.page_dir, "review-patch", manifest)
     page = open_page(browser, url)
     diff = page.locator("#patch")
     app_file = diff.locator('.lf-diff-file[data-lf-path="app.py"]')

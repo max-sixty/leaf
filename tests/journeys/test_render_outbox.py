@@ -3,6 +3,7 @@
 import re
 
 import pytest
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE, live_url
 from render_cases_layout import unfolded_button
@@ -34,7 +35,6 @@ from render_harness import (
     write,
 )
 
-from leaf.log import event_log as events_model
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -83,13 +83,11 @@ def test_a_tab_whose_key_is_refused_keeps_its_moves_and_names_the_link(browser, 
     leaf.click()
     expect(pick).to_have_attribute("aria-checked", "true")
     assert len(_traffic(page).pending) == 2
-    assert [
-        e for e in events_model.read_events(serve.page_dir) if e["kind"] == "comment"
-    ] == []
+    assert [e for e in read_events(serve.page_dir) if e["kind"] == "comment"] == []
 
     open_page(browser, url, context=context)
     round_trip(page)
-    logged = events_model.read_events(serve.page_dir)
+    logged = read_events(serve.page_dir)
     assert [e["text"] for e in logged if e["kind"] == "comment"] == [
         "Words the server never read"
     ]
@@ -282,6 +280,6 @@ def test_a_second_tab_takes_the_decision_back_too(browser, serve):
     expect(one.locator("#sug-refill lf-new")).to_be_hidden()
     assert [
         e["detail"]["outcome"] if e["kind"] == "action" else e["kind"]
-        for e in events_model.read_events(serve.page_dir)
+        for e in read_events(serve.page_dir)
         if e["kind"] in ("action", "undo")
     ] == ["accept", "undo", "reject"]

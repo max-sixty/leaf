@@ -1,6 +1,11 @@
 /** Page modes (Draw, Go-to, Search), row geometry, panel cover/popovers, row-seated comments, column axis, field focus/lists, media shelf, and dictation. */
 import type { Browser, Locator, Page } from "playwright/test";
-import { openThreads, selectWords, writeField } from "../../harness/actions.ts";
+import {
+  openThreads,
+  pastePngFromClipboard,
+  selectWords,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { ringFaults, ringsDrawn, tokenColour } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
@@ -59,7 +64,6 @@ import {
   threadsInPanel,
   viewOf,
   waitTwoFrames,
-  withPage,
 } from "./helpers.ts";
 
 const ORANGE = solidPng(40, 30, [255, 128, 64]);
@@ -70,7 +74,7 @@ const hearDictation = (page: Page, words: string) =>
     });
   }, words);
 
-test("entering Draw closes a panel thread while Go-to and page search keep it open", async ({
+test("entering Draw closes a panel thread while Go-to keeps it open and read-only", async ({
   page,
   serve,
 }) => {
@@ -85,58 +89,39 @@ test("entering Draw closes a panel thread while Go-to and page search keep it op
   const isReadOnly = () =>
     field(page).evaluate((el) => (el as HTMLTextAreaElement).readOnly);
 
-  await test.step("Draw mode closes thread and owns row; Go-to keeps thread open and read-only", async () => {
-    await fromBody(page, "t");
-    await expect(thread).toBeVisible();
-    await thread.focus();
-    await press(page, "w");
-    await expect(html).toHaveAttribute("data-lf-draw-mode", "");
-    await expect(thread).toHaveCount(0);
-    await expect(name).toHaveText("Draw");
-    expect(await isReadOnly()).toBe(true);
-    await expect(lead(page)).not.toHaveText(/Draw/);
-    const leave = page.locator('.lf-fp-row > .lf-fp-exit[aria-label="Exit Draw mode"]');
-    const [named, seat] = [await boxOf(name), await boxOf(leave)];
-    expect(seat.x - (named.x + named.width)).toBeGreaterThanOrEqual(0);
-    expect(seat.x - (named.x + named.width)).toBeLessThan(12);
+  await fromBody(page, "t");
+  await expect(thread).toBeVisible();
+  await thread.focus();
+  await press(page, "w");
+  await expect(html).toHaveAttribute("data-lf-draw-mode", "");
+  await expect(thread).toHaveCount(0);
+  await expect(name).toHaveText("Draw");
+  expect(await isReadOnly()).toBe(true);
+  await expect(lead(page)).not.toHaveText(/Draw/);
+  const leave = page.locator('.lf-fp-row > .lf-fp-exit[aria-label="Exit Draw mode"]');
+  const [named, seat] = [await boxOf(name), await boxOf(leave)];
+  expect(seat.x - (named.x + named.width)).toBeGreaterThanOrEqual(0);
+  expect(seat.x - (named.x + named.width)).toBeLessThan(12);
 
-    await press(page, "Escape");
-    await expect(html).not.toHaveAttribute("data-lf-draw-mode", "");
-    await expect(name).toBeHidden();
-    await expect(leave).toHaveCount(0);
-    expect(await isReadOnly()).toBe(false);
+  await press(page, "Escape");
+  await expect(html).not.toHaveAttribute("data-lf-draw-mode", "");
+  await expect(name).toBeHidden();
+  await expect(leave).toHaveCount(0);
+  expect(await isReadOnly()).toBe(false);
 
-    await fromBody(page, "t");
-    await expect(thread).toBeVisible();
-    await thread.focus();
-    await press(page, "g");
-    await expect(name).toHaveText("Go to");
-    await expectSays(page, "turn");
-    await expect(field(page)).not.toHaveAttribute("placeholder", /Reply/);
-    expect(await isReadOnly()).toBe(true);
-    await page.locator('.lf-fp-row > .lf-fp-exit[aria-label="Close Go to"]').click();
-    await expect(page.locator("body")).not.toHaveAttribute("data-lf-go-to-active", "");
-    await expect(thread).toBeVisible();
-    await expectPlaceholder(page, /^Reply/);
-    expect(await isReadOnly()).toBe(false);
-  });
-
-  await test.step("page search from panel thread keeps reply and typed words", async () => {
-    await field(page).click();
-    await page.keyboard.type("Long enough for now");
-    await press(page, "Escape");
-    await expect(thread).toBeFocused();
-    await press(page, "/");
-    await expect(page.locator(".lf-page-search").getByRole("searchbox")).toBeFocused();
-    await expect(thread).toBeVisible();
-    await press(page, "Escape");
-    await expect(page.locator(".lf-page-search")).toBeHidden();
-    await expect(thread).toBeFocused();
-    await expect(field(page)).toHaveAccessibleName(
-      "Reply to Is the window long enough?",
-    );
-    await expectValue(page, "Long enough for now");
-  });
+  await fromBody(page, "t");
+  await expect(thread).toBeVisible();
+  await thread.focus();
+  await press(page, "g");
+  await expect(name).toHaveText("Go to");
+  await expectSays(page, "turn");
+  await expect(field(page)).not.toHaveAttribute("placeholder", /Reply/);
+  expect(await isReadOnly()).toBe(true);
+  await page.locator('.lf-fp-row > .lf-fp-exit[aria-label="Close Go to"]').click();
+  await expect(page.locator("body")).not.toHaveAttribute("data-lf-go-to-active", "");
+  await expect(thread).toBeVisible();
+  await expectPlaceholder(page, /^Reply/);
+  expect(await isReadOnly()).toBe(false);
 });
 
 test("page search stands on the bottom row at every width and selects clicked matches", async ({
@@ -239,79 +224,77 @@ for (const touch of [false, true] as const) {
   }) => {
     const served = await serve(AGENDA_PAGE);
     agendaThreads(served);
-    const pagePromise = touch
-      ? openTouchPage(browser, served.url, { width: 1280, height: 800 })
-      : floating(
+    const page = touch
+      ? await openTouchPage(browser, served.url, { width: 1280, height: 800 })
+      : await floating(
           await browser.newPage({ viewport: { width: 1280, height: 800 } }),
           served.url,
         );
-    await withPage(pagePromise, async (page) => {
-      expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(
-        touch,
-      );
-      const { foot, rowH, below, line } = await page.evaluate(() => {
-        const measure = (token: string) => {
-          const d = document.createElement("div");
-          d.style.height = `var(${token})`;
-          document.body.append(d);
-          const h = d.getBoundingClientRect().height;
-          d.remove();
-          return h;
-        };
-        const r = document.querySelector(".lf-fp-row")!.getBoundingClientRect();
-        return {
-          foot: measure("--lf-foot-room"),
-          rowH: r.height,
-          below: innerHeight - r.bottom,
-          line: measure("--lf-floating-row"),
-        };
-      });
-      expectClose(foot, rowH + 2 * below, 0.5);
-
-      const row = page.locator(".lf-fp-row");
-      const heights: number[] = [(await boxOf(row)).height];
-
-      await fromBody(page, "/");
-      await expect(page.locator(".lf-page-search")).toBeVisible();
-      const shared = page.getByRole("searchbox", { name: "Search page text" });
-      await shared.fill("two words ");
-      await expect(page.locator(".lf-page-search-status")).toHaveAttribute(
-        "aria-label",
-        "No matches",
-      );
-      await expect(shared).toHaveValue("two words ");
-      const searchField = (await shared.elementHandle())!;
-      try {
-        heights.push((await boxOf(row)).height);
-        await press(page, "Escape");
-        await expect(page.locator(".lf-page-search")).toBeHidden();
-
-        await threadsInPanel.call("choose", page);
-        await openThreads(page);
-        const rows = viewOf(page, "threads").locator(".lf-fp-thread");
-        await page.getByRole("button", { name: "Find a thread or message" }).click();
-        await expect(page.locator("input.lf-fp-search")).toBeVisible();
-        const threadSearch = page.getByRole("combobox", { name: "Search threads" });
-        await expect(threadSearch).toHaveValue("");
-        expect(await threadSearch.evaluate((n, orig) => n === orig, searchField)).toBe(
-          true,
-        );
-        heights.push((await boxOf(row)).height);
-        await press(page, "Escape");
-        await expect(page.locator("input.lf-fp-search")).toBeHidden();
-
-        await rows.first().click();
-        await expect(viewOf(page, "thread")).toBeVisible();
-        await expect(field(page)).toBeVisible();
-        heights.push((await boxOf(row)).height);
-        await press(page, "Escape", "Escape");
-        await expect(page.locator(".lf-fp-view")).toHaveCount(0);
-        heights.push((await boxOf(row)).height);
-      } finally {
-        await searchField.dispose();
-      }
-      for (const h of heights) expectClose(h, line, 0.5);
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(
+      touch,
+    );
+    const { foot, rowH, below, line } = await page.evaluate(() => {
+      const measure = (token: string) => {
+        const d = document.createElement("div");
+        d.style.height = `var(${token})`;
+        document.body.append(d);
+        const h = d.getBoundingClientRect().height;
+        d.remove();
+        return h;
+      };
+      const r = document.querySelector(".lf-fp-row")!.getBoundingClientRect();
+      return {
+        foot: measure("--lf-foot-room"),
+        rowH: r.height,
+        below: innerHeight - r.bottom,
+        line: measure("--lf-floating-row"),
+      };
     });
+    expectClose(foot, rowH + 2 * below, 0.5);
+
+    const row = page.locator(".lf-fp-row");
+    const heights: number[] = [(await boxOf(row)).height];
+
+    await fromBody(page, "/");
+    await expect(page.locator(".lf-page-search")).toBeVisible();
+    const shared = page.getByRole("searchbox", { name: "Search page text" });
+    await shared.fill("two words ");
+    await expect(page.locator(".lf-page-search-status")).toHaveAttribute(
+      "aria-label",
+      "No matches",
+    );
+    await expect(shared).toHaveValue("two words ");
+    const searchField = (await shared.elementHandle())!;
+    try {
+      heights.push((await boxOf(row)).height);
+      await press(page, "Escape");
+      await expect(page.locator(".lf-page-search")).toBeHidden();
+
+      await threadsInPanel.call("choose", page);
+      await openThreads(page);
+      const rows = viewOf(page, "threads").locator(".lf-fp-thread");
+      await page.getByRole("button", { name: "Find a thread or message" }).click();
+      await expect(page.locator("input.lf-fp-search")).toBeVisible();
+      const threadSearch = page.getByRole("combobox", { name: "Search threads" });
+      await expect(threadSearch).toHaveValue("");
+      expect(await threadSearch.evaluate((n, orig) => n === orig, searchField)).toBe(
+        true,
+      );
+      heights.push((await boxOf(row)).height);
+      await press(page, "Escape");
+      await expect(page.locator("input.lf-fp-search")).toBeHidden();
+
+      await rows.first().click();
+      await expect(viewOf(page, "thread")).toBeVisible();
+      await expect(field(page)).toBeVisible();
+      heights.push((await boxOf(row)).height);
+      await press(page, "Escape", "Escape");
+      await expect(page.locator(".lf-fp-view")).toHaveCount(0);
+      heights.push((await boxOf(row)).height);
+    } finally {
+      await searchField.dispose();
+    }
+    for (const h of heights) expectClose(h, line, 0.5);
   });
 }
 
@@ -352,6 +335,7 @@ for (const [destination, opening] of [
       }
       const search = page.getByRole("searchbox", { name: "Search page text" });
       await expect(search).toBeFocused();
+      if (destination === "reply") await expect(viewOf(page, "thread")).toBeVisible();
       await search.fill("a phrase absent from the document");
       await expect(page.locator(".lf-page-search-status")).toHaveAttribute(
         "aria-label",
@@ -367,6 +351,12 @@ for (const [destination, opening] of [
         await page.getByRole("button", { name: "Close search", exact: true }).click();
       else await press(page, "Escape");
       await expect(search).toBeHidden();
+      if (destination === "reply") {
+        await expect(viewOf(page, "thread")).toBeFocused();
+        await expect(field(page)).toHaveAccessibleName(
+          "Reply to Is the window long enough?",
+        );
+      }
       await expectValue(page, draft);
       expect(await field(page).evaluate((el, orig) => el === orig, editor)).toBe(true);
       expect(
@@ -480,6 +470,7 @@ test("an open view covers the page beneath it, yields to top-layer popovers, and
         (h as HTMLElement).style.setProperty(m, "3s");
     });
     await leafBtn(page).click();
+    await viewOf(page, "threads").waitFor();
     await page.locator("#before").focus();
     await press(page, "Tab");
     await expect(page.locator("#foot")).toBeFocused();
@@ -603,62 +594,54 @@ test("row-seated comment box on page-annotated pages keeps the row line, corners
   const served = await serve(PAGE_ANNOTATED);
 
   await test.step("desktop: comment box sits in row, keeps Dictate/Send/attachment shelf, and sends into panel", async () => {
-    await withPage(
-      openWithScript(browser, served.url, FAKE_RECOGNITION),
-      async (page) => {
-        const [response, row, card] = [
-          page.locator(".lf-fp-response"),
-          page.locator(".lf-fp-row"),
-          page.locator(".lf-fp-card"),
-        ];
-        const rest = (await boxOf(row)).height;
-        await selectWords(page, "#p3");
-        await press(page, "c");
-        const box = response.locator("leaf-text");
-        await expect(box).toBeVisible();
-        await expect(box).toBeFocused();
-        expectClose((await boxOf(row)).height, rest, 0.5);
-        await expect(page.locator(".lf-fp-field")).toBeHidden();
-        await expect(response.locator(".lf-compose-dictate")).toBeVisible();
+    const page = await openWithScript(browser, served.url, FAKE_RECOGNITION);
+    const [response, row, card] = [
+      page.locator(".lf-fp-response"),
+      page.locator(".lf-fp-row"),
+      page.locator(".lf-fp-card"),
+    ];
+    const rest = (await boxOf(row)).height;
+    await selectWords(page, "#p3");
+    await press(page, "c");
+    const box = response.locator("leaf-text");
+    await expect(box).toBeVisible();
+    await expect(box).toBeFocused();
+    expectClose((await boxOf(row)).height, rest, 0.5);
+    await expect(page.locator(".lf-fp-field")).toBeHidden();
+    await expect(response.locator(".lf-compose-dictate")).toBeVisible();
 
-        await page.keyboard.type("Is this paragraph needed?");
-        const [send, words] = [
-          await boxOf(response.locator(".lf-compose-submit")),
-          await boxOf(box),
-        ];
-        expect(send.y).toBeGreaterThanOrEqual(words.y);
-        expect(send.y + send.height).toBeLessThanOrEqual(words.y + words.height);
-        expect(send.x).toBeGreaterThan(words.x + words.width / 2);
-        expect(send.x + send.width).toBeLessThanOrEqual(words.x + words.width);
+    await page.keyboard.type("Is this paragraph needed?");
+    const [send, words] = [
+      await boxOf(response.locator(".lf-compose-submit")),
+      await boxOf(box),
+    ];
+    expect(send.y).toBeGreaterThanOrEqual(words.y);
+    expect(send.y + send.height).toBeLessThanOrEqual(words.y + words.height);
+    expect(send.x).toBeGreaterThan(words.x + words.width / 2);
+    expect(send.x + send.width).toBeLessThanOrEqual(words.x + words.width);
 
-        const before = [await boxOf(card), await boxOf(box)];
-        await pasteImage(box, ORANGE);
-        const picture = response.locator(".lf-compose-media-open");
-        await expect(picture).toHaveCount(1);
-        expect([await boxOf(card), await boxOf(box)]).toEqual(before);
-        const tile = await boxOf(picture);
-        expect(tile.y + tile.height).toBeLessThanOrEqual(before[0]!.y);
+    const before = [await boxOf(card), await boxOf(box)];
+    await pasteImage(box, ORANGE);
+    const picture = response.locator(".lf-compose-media-open");
+    await expect(picture).toHaveCount(1);
+    expect([await boxOf(card), await boxOf(box)]).toEqual(before);
+    const tile = await boxOf(picture);
+    expect(tile.y + tile.height).toBeLessThanOrEqual(before[0]!.y);
 
-        await press(page, "Enter");
-        await expect(viewOf(page, "thread").locator(".lf-msg")).toContainText(
-          "Is this paragraph needed?",
-        );
-        await expect(response).toBeHidden();
-      },
+    await press(page, "Enter");
+    await expect(viewOf(page, "thread").locator(".lf-msg")).toContainText(
+      "Is this paragraph needed?",
     );
+    await expect(response).toBeHidden();
   });
 
   await test.step("touch: seated comment box keeps the coarse-pointer row line", async () => {
-    await withPage(
-      openTouchPage(browser, served.url, { width: 1280, height: 800 }),
-      async (page) => {
-        const rest = (await boxOf(page.locator(".lf-fp-row"))).height;
-        await selectWords(page, "#p3");
-        await press(page, "c");
-        await expect(page.locator(".lf-fp-response leaf-text")).toBeFocused();
-        expectClose((await boxOf(page.locator(".lf-fp-row"))).height, rest, 0.5);
-      },
-    );
+    const page = await openTouchPage(browser, served.url, { width: 1280, height: 800 });
+    const rest = (await boxOf(page.locator(".lf-fp-row"))).height;
+    await selectWords(page, "#p5");
+    await press(page, "c");
+    await expect(page.locator(".lf-fp-response leaf-text")).toBeFocused();
+    expectClose((await boxOf(page.locator(".lf-fp-row"))).height, rest, 0.5);
   });
 });
 
@@ -762,42 +745,6 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
       await expect(field(page)).toBeFocused();
     }
 
-    await writeField(field(page), "");
-    let reachedCorner = false;
-    for (const word of "the words run on toward the corner where Send stands "
-      .repeat(4)
-      .trim()
-      .split(/\s+/)) {
-      await page.keyboard.insertText(`${word} `);
-      await rendered(page);
-      if (await field(page).evaluate((node) => node.matches(":state(corner-taken)"))) {
-        reachedCorner = true;
-        break;
-      }
-    }
-    expect(reachedCorner, "the words never reached Send's corner").toBe(true);
-    const sendBtn = await boxOf(inField(page, ".lf-compose-submit"));
-    await page.mouse.move(
-      sendBtn.x + sendBtn.width / 2,
-      sendBtn.y + sendBtn.height / 2,
-    );
-    await expect(inField(page, ".lf-compose-field")).toHaveAttribute(
-      "data-lf-send-armed",
-      "",
-    );
-    await rendered(page);
-    expect(ringFaults(await ringsDrawn(page), "with Send over the words")).toEqual([]);
-
-    await raisedErrors.call(
-      "raiseAbout",
-      field(page),
-      "Draft kept; can't be edited here",
-    );
-    await expect(inField(page, ".lf-compose-error")).toBeVisible();
-    await rendered(page);
-    expect(ringFaults(await ringsDrawn(page), "under an error")).toEqual([]);
-
-    await press(page, "Enter");
     await writeField(field(page), "line");
     for (let i = 0; i < 20; i += 1) await press(page, "Shift+Enter");
     const handle = (await field(page).elementHandle())!;
@@ -863,6 +810,46 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
     await rendered(page);
     await expect(page.getByText("Draft kept")).toHaveCount(0);
   });
+
+  // Ring checks run last because `ringsDrawn` skips on non-Chromium engines.
+  await test.step("ring stands whole over Send and over an error covering the field", async () => {
+    await floating(page, (await serve(LONG_PAGE)).url);
+    await fromBody(page, "c");
+    await expect(field(page)).toBeFocused();
+    let reachedCorner = false;
+    for (const word of "the words run on toward the corner where Send stands "
+      .repeat(4)
+      .trim()
+      .split(/\s+/)) {
+      await page.keyboard.insertText(`${word} `);
+      await rendered(page);
+      if (await field(page).evaluate((node) => node.matches(":state(corner-taken)"))) {
+        reachedCorner = true;
+        break;
+      }
+    }
+    expect(reachedCorner, "the words never reached Send's corner").toBe(true);
+    const sendBtn = await boxOf(inField(page, ".lf-compose-submit"));
+    await page.mouse.move(
+      sendBtn.x + sendBtn.width / 2,
+      sendBtn.y + sendBtn.height / 2,
+    );
+    await expect(inField(page, ".lf-compose-field")).toHaveAttribute(
+      "data-lf-send-armed",
+      "",
+    );
+    await rendered(page);
+    expect(ringFaults(await ringsDrawn(page), "with Send over the words")).toEqual([]);
+
+    await raisedErrors.call(
+      "raiseAbout",
+      field(page),
+      "Draft kept; can't be edited here",
+    );
+    await expect(inField(page, ".lf-compose-error")).toBeVisible();
+    await rendered(page);
+    expect(ringFaults(await ringsDrawn(page), "under an error")).toEqual([]);
+  });
 });
 
 test("Dictate stays reachable on Tab, keeps Stop while running, and stays beside caret on view close", async ({
@@ -871,49 +858,41 @@ test("Dictate stays reachable on Tab, keeps Stop while running, and stays beside
 }) => {
   await test.step("Tab from field reaches Dictate and Stop stays when focus leaves panel", async () => {
     const served = await serve(LONG_PAGE);
-    await withPage(
-      openWithScript(browser, served.url, FAKE_RECOGNITION),
-      async (page) => {
-        const dictate = inField(page, ".lf-compose-dictate");
-        await expect(dictate).toBeHidden();
-        await field(page).click();
-        await expect(dictate).toBeVisible();
-        await press(page, "Tab");
-        await waitTwoFrames(page);
-        await expect(dictate).toBeVisible();
-        await expect(dictate).toBeFocused();
+    const page = await openWithScript(browser, served.url, FAKE_RECOGNITION);
+    const dictate = inField(page, ".lf-compose-dictate");
+    await expect(dictate).toBeHidden();
+    await field(page).click();
+    await expect(dictate).toBeVisible();
+    await press(page, "Tab");
+    await waitTwoFrames(page);
+    await expect(dictate).toBeVisible();
+    await expect(dictate).toBeFocused();
 
-        await press(page, "Enter");
-        await expect(dictate).toHaveAttribute("aria-pressed", "true");
-        const inPanel = () =>
-          panel(page).evaluate((el) => el.contains(document.activeElement));
-        for (let i = 0; i < 4; i += 1) {
-          await press(page, "Tab");
-          if (!(await inPanel())) break;
-        }
-        expect(await inPanel()).toBe(false);
-        await expect(dictate).toBeVisible();
-        await expect(dictate).toHaveAttribute("aria-pressed", "true");
-        await expectSays(page, "destination");
-      },
-    );
+    await press(page, "Enter");
+    await expect(dictate).toHaveAttribute("aria-pressed", "true");
+    const inPanel = () =>
+      panel(page).evaluate((el) => el.contains(document.activeElement));
+    for (let i = 0; i < 4; i += 1) {
+      await press(page, "Tab");
+      if (!(await inPanel())) break;
+    }
+    expect(await inPanel()).toBe(false);
+    await expect(dictate).toBeVisible();
+    await expect(dictate).toHaveAttribute("aria-pressed", "true");
+    await expectSays(page, "destination");
   });
 
   await test.step("clicking page field closes Threads and leaves Dictate beside the caret", async () => {
     const served = await serve(QUESTION_PAGE);
-    await withPage(
-      openWithScript(browser, served.url, FAKE_RECOGNITION),
-      async (page) => {
-        const dictate = inField(page, ".lf-compose-dictate");
-        await fromBody(page, "o");
-        const close = page.locator(".lf-fp-close").first();
-        await expect(close).toBeVisible();
-        await field(page).click();
-        await expect(close).toBeHidden();
-        await expect(field(page)).toBeFocused();
-        await expect(dictate).toBeVisible();
-      },
-    );
+    const page = await openWithScript(browser, served.url, FAKE_RECOGNITION);
+    const dictate = inField(page, ".lf-compose-dictate");
+    await fromBody(page, "o");
+    const close = page.locator(".lf-fp-close").first();
+    await expect(close).toBeVisible();
+    await field(page).click();
+    await expect(close).toBeHidden();
+    await expect(field(page)).toBeFocused();
+    await expect(dictate).toBeVisible();
   });
 });
 
@@ -924,23 +903,18 @@ test("words written in another tab bring no Send under a resting pointer", async
   const served = await serve(LONG_PAGE);
   const page = await floating(await browser.newPage(), served.url);
   const other = await floating(await browser.newPage(), served.url);
-  try {
-    const box = await boxOf(field(page));
-    await page.mouse.move(box.x + box.width - 12, box.y + box.height / 2);
-    await writeField(field(other), "Written in the other tab");
-    await expectValue(page, "Written in the other tab");
-    const send = inField(page, ".lf-compose-submit");
-    await expect(send).toBeHidden();
-    await page.mouse.down();
-    await page.mouse.up();
-    await expect(field(page)).toBeFocused();
-    await expectValue(page, "Written in the other tab");
-    await expect(page.locator(".lf-fp-opened")).toBeHidden();
-    await expect(send).toBeVisible();
-  } finally {
-    await other.context().close();
-    await page.context().close();
-  }
+  const box = await boxOf(field(page));
+  await page.mouse.move(box.x + box.width - 12, box.y + box.height / 2);
+  await writeField(field(other), "Written in the other tab");
+  await expectValue(page, "Written in the other tab");
+  const send = inField(page, ".lf-compose-submit");
+  await expect(send).toBeHidden();
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(field(page)).toBeFocused();
+  await expectValue(page, "Written in the other tab");
+  await expect(page.locator(".lf-fp-opened")).toBeHidden();
+  await expect(send).toBeVisible();
 });
 
 test("a long draft shares the window and leaves an open view its head", async ({
@@ -1121,7 +1095,6 @@ for (const by of ["key", "menu", "menu-after-send"] as const) {
     await settled(page);
 
     if (by === "menu-after-send") {
-      await page.emulateMedia({ reducedMotion: "no-preference" });
       const count = await view.locator(".lf-msg").count();
       await page.keyboard.insertText("And the weekend?");
       await sending(page, "the reply", () => press(page, "Enter"));
@@ -1136,32 +1109,13 @@ for (const by of ["key", "menu", "menu-after-send"] as const) {
     };
     const [before, words] = [await foot(), await boxOf(field(page))];
     expect(before[0]).toBeGreaterThanOrEqual(0);
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    const picture = solidPng(240, 120, [255, 128, 64]);
     if (by === "key") {
-      await page.evaluate((encoded: string) => {
-        document.addEventListener(
-          "keydown",
-          function paste(event) {
-            if (event.key !== "v") return;
-            document.removeEventListener("keydown", paste, true);
-            event.preventDefault();
-            const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
-            const dt = new DataTransfer();
-            dt.items.add(new File([bytes], "pasted-0.png", { type: "image/png" }));
-            const ev = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-            Object.defineProperty(ev, "clipboardData", { value: dt });
-            document.querySelector(".lf-fp-field leaf-text")!.dispatchEvent(ev);
-          },
-          true,
-        );
-      }, picture.toString("base64"));
       await Promise.all([
         page.waitForResponse((r) => r.url().endsWith("/api/media")),
-        press(page, "ControlOrMeta+v"),
+        pastePngFromClipboard(page, 240, 120),
       ]);
     } else {
-      await pasteImage(field(page), picture);
+      await pasteImage(field(page), solidPng(240, 120, [255, 128, 64]));
     }
 
     const shelf = inField(page, ".lf-compose-media-item");
@@ -1232,37 +1186,35 @@ test("dictation under a thread returns as one undo step and stops on external dr
   serve,
 }) => {
   await test.step("words dictated under a thread return as one undo step", async () => {
-    await withPage(dictatingUnderThread(browser, serve), async (page) => {
-      await hearDictation(page, "Keep the reaper");
-      await press(page, "Escape");
-      await expect(viewOf(page, "thread")).toBeHidden();
-      await expectValue(page, "Keep the reaper");
-      await hearDictation(page, "Keep the reaper running");
-      await expectValue(page, "Keep the reaper running");
-      expect(
-        await page.evaluate(() =>
-          (window as EditorRootsWindow).lfRecognizers!.map((r) => r.aborted),
-        ),
-      ).toEqual([false]);
-      await field(page).click();
-      await press(page, "ControlOrMeta+z");
-      await expectValue(page, "Keep the reaper");
-      await press(page, "ControlOrMeta+z");
-      await expectValue(page, "Keep the");
-    });
+    const page = await dictatingUnderThread(browser, serve);
+    await hearDictation(page, "Keep the reaper");
+    await press(page, "Escape");
+    await expect(viewOf(page, "thread")).toBeHidden();
+    await expectValue(page, "Keep the reaper");
+    await hearDictation(page, "Keep the reaper running");
+    await expectValue(page, "Keep the reaper running");
+    expect(
+      await page.evaluate(() =>
+        (window as EditorRootsWindow).lfRecognizers!.map((r) => r.aborted),
+      ),
+    ).toEqual([false]);
+    await field(page).click();
+    await press(page, "ControlOrMeta+z");
+    await expectValue(page, "Keep the reaper");
+    await press(page, "ControlOrMeta+z");
+    await expectValue(page, "Keep the");
   });
 
   await test.step("words written elsewhere under a thread stop the dictation", async () => {
-    await withPage(dictatingUnderThread(browser, serve), async (page) => {
-      await writeDraftElsewhere(page, "general", "Written elsewhere");
-      await told(page);
-      await press(page, "Escape");
-      await expect(viewOf(page, "thread")).toBeHidden();
-      await expectValue(page, "Written elsewhere");
-      await hearDictation(page, "Keep the reaper");
-      await rendered(page);
-      await expectValue(page, "Written elsewhere");
-    });
+    const page = await dictatingUnderThread(browser, serve);
+    await writeDraftElsewhere(page, "general", "Written elsewhere");
+    await told(page);
+    await press(page, "Escape");
+    await expect(viewOf(page, "thread")).toBeHidden();
+    await expectValue(page, "Written elsewhere");
+    await hearDictation(page, "Keep the reaper");
+    await rendered(page);
+    await expectValue(page, "Written elsewhere");
   });
 });
 
@@ -1271,115 +1223,114 @@ test("a draft draws a list at the exact inset, height, and markers the sent mess
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  await withPage(openWithScript(browser, served.url, EDITOR_ROOTS), async (page) => {
-    await field(page).click();
-    await page.keyboard.insertText(
-      `Notes:\n- ${"an item long enough to wrap in the field ".repeat(2)}` +
-        `\n- parent\n      deeper\n    - child\n\n1. one\n\n       indented\n\n\`\`\`\ncode\n\`\`\`\nend`,
-    );
-    await settled(page);
+  const page = await openWithScript(browser, served.url, EDITOR_ROOTS);
+  await field(page).click();
+  await page.keyboard.insertText(
+    `Notes:\n- ${"an item long enough to wrap in the field ".repeat(2)}` +
+      `\n- parent\n      deeper\n    - child\n\n1. one\n\n       indented\n\n\`\`\`\ncode\n\`\`\`\nend`,
+  );
+  await settled(page);
 
-    const readDrafted = () =>
-      field(page).evaluate((host) => {
-        const root = (window as EditorRootsWindow).editorRoots!.get(host)!;
-        const box = root.querySelector(".cm-content")!.getBoundingClientRect();
-        return [...root.querySelectorAll(".cm-line:has(.lf-md-marker)")].map((line) => {
-          const mark = line.querySelector(".lf-md-marker")!;
-          const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
-          const texts: Text[] = [];
-          while (walk.nextNode()) {
-            const n = walk.currentNode as Text;
-            if (mark.compareDocumentPosition(n) & 4 && !mark.contains(n)) texts.push(n);
-          }
-          const words = document.createRange();
-          words.setStart(texts[0]!, 0);
-          words.setEnd(texts.at(-1)!, texts.at(-1)!.length);
-          const rows = [...words.getClientRects()];
-          let item: Element | null = line;
-          while (item && getComputedStyle(item).display !== "list-item")
-            item = item.parentElement?.closest(".cm-content *") ?? null;
-          const lst = item ? getComputedStyle(item).listStyleType : "none";
-          return {
-            words: rows[0]!.left - box.left,
-            top: rows[0]!.top - box.top,
-            wrapped: rows.at(-1)!.left - box.left,
-            marker: lst !== "none" ? lst : null,
-            source: getComputedStyle(mark).webkitTextFillColor !== "rgba(0, 0, 0, 0)",
-            height: box.height,
-          };
-        });
-      });
-
-    const wordOffsets = (loc: Locator, inEditor: boolean) =>
-      loc.evaluate((el, editor: boolean) => {
-        const box = editor
-          ? (window as EditorRootsWindow)
-              .editorRoots!.get(el)!
-              .querySelector(".cm-content")!
-          : el;
-        return ["deeper", "indented"].map((word) => {
-          const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
-          while (walk.nextNode()) {
-            const n = walk.currentNode as Text;
-            const at = n.data.indexOf(word);
-            if (at < 0) continue;
-            const r = document.createRange();
-            r.setStart(n, at);
-            r.setEnd(n, at + word.length);
-            return Math.round(
-              r.getBoundingClientRect().left - box.getBoundingClientRect().left,
-            );
-          }
-          return null;
-        });
-      }, inEditor);
-
-    const [away, draftedWords] = [
-      await readDrafted(),
-      await wordOffsets(field(page), true),
-    ];
-    expect(away.map((i) => i.marker)).toEqual(["disc", "disc", "circle", "decimal"]);
-    expect(away.some((i) => i.source)).toBe(false);
-    expect(away[0]!.wrapped).toBe(away[0]!.words);
-
-    await press(page, "ControlOrMeta+Home", "ArrowDown", "Home");
-    const near = await readDrafted();
-    expect([near[0]!.marker, near[0]!.source]).toEqual([null, true]);
-    expect(near[0]!.words).toBe(away[0]!.words);
-
-    await press(page, "ControlOrMeta+Enter");
-    const sent = viewOf(page, "thread").locator(".lf-msg-text");
-    await expect(sent.locator("li")).toHaveCount(4);
-    const shown = await sent.evaluate((text) => {
-      const box = text.getBoundingClientRect();
-      return [...text.querySelectorAll("li")].map((li) => {
-        const walk = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
-        while (walk.nextNode() && !walk.currentNode.textContent?.trim()) {
-          /* skip whitespace */
+  const readDrafted = () =>
+    field(page).evaluate((host) => {
+      const root = (window as EditorRootsWindow).editorRoots!.get(host)!;
+      const box = root.querySelector(".cm-content")!.getBoundingClientRect();
+      return [...root.querySelectorAll(".cm-line:has(.lf-md-marker)")].map((line) => {
+        const mark = line.querySelector(".lf-md-marker")!;
+        const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+        const texts: Text[] = [];
+        while (walk.nextNode()) {
+          const n = walk.currentNode as Text;
+          if (mark.compareDocumentPosition(n) & 4 && !mark.contains(n)) texts.push(n);
         }
         const words = document.createRange();
-        words.selectNodeContents(walk.currentNode);
-        const row = words.getClientRects()[0]!;
+        words.setStart(texts[0]!, 0);
+        words.setEnd(texts.at(-1)!, texts.at(-1)!.length);
+        const rows = [...words.getClientRects()];
+        let item: Element | null = line;
+        while (item && getComputedStyle(item).display !== "list-item")
+          item = item.parentElement?.closest(".cm-content *") ?? null;
+        const lst = item ? getComputedStyle(item).listStyleType : "none";
         return {
-          words: row.left - box.left,
-          top: row.top - box.top,
-          marker: getComputedStyle(li).listStyleType,
+          words: rows[0]!.left - box.left,
+          top: rows[0]!.top - box.top,
+          wrapped: rows.at(-1)!.left - box.left,
+          marker: lst !== "none" ? lst : null,
+          source: getComputedStyle(mark).webkitTextFillColor !== "rgba(0, 0, 0, 0)",
           height: box.height,
         };
       });
     });
 
-    type Placed = { words: number; top: number; marker: string | null; height: number };
-    const placed = (items: readonly Placed[]) =>
-      items.map(({ words, top, marker, height }) => ({
-        words: Math.round(words),
-        top: Math.round(top),
-        marker,
-        height: Math.round(height),
-      }));
+  const wordOffsets = (loc: Locator, inEditor: boolean) =>
+    loc.evaluate((el, editor: boolean) => {
+      const box = editor
+        ? (window as EditorRootsWindow)
+            .editorRoots!.get(el)!
+            .querySelector(".cm-content")!
+        : el;
+      return ["deeper", "indented"].map((word) => {
+        const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) {
+          const n = walk.currentNode as Text;
+          const at = n.data.indexOf(word);
+          if (at < 0) continue;
+          const r = document.createRange();
+          r.setStart(n, at);
+          r.setEnd(n, at + word.length);
+          return Math.round(
+            r.getBoundingClientRect().left - box.getBoundingClientRect().left,
+          );
+        }
+        return null;
+      });
+    }, inEditor);
 
-    expect(placed(away)).toEqual(placed(shown));
-    expect(draftedWords).toEqual(await wordOffsets(sent, false));
-    expect(draftedWords[0]).toBe(Math.round(away[1]!.words));
+  const [away, draftedWords] = [
+    await readDrafted(),
+    await wordOffsets(field(page), true),
+  ];
+  expect(away.map((i) => i.marker)).toEqual(["disc", "disc", "circle", "decimal"]);
+  expect(away.some((i) => i.source)).toBe(false);
+  expect(away[0]!.wrapped).toBe(away[0]!.words);
+
+  await press(page, "ControlOrMeta+Home", "ArrowDown", "Home");
+  const near = await readDrafted();
+  expect([near[0]!.marker, near[0]!.source]).toEqual([null, true]);
+  expect(near[0]!.words).toBe(away[0]!.words);
+
+  await press(page, "ControlOrMeta+Enter");
+  const sent = viewOf(page, "thread").locator(".lf-msg-text");
+  await expect(sent.locator("li")).toHaveCount(4);
+  const shown = await sent.evaluate((text) => {
+    const box = text.getBoundingClientRect();
+    return [...text.querySelectorAll("li")].map((li) => {
+      const walk = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode() && !walk.currentNode.textContent?.trim()) {
+        /* skip whitespace */
+      }
+      const words = document.createRange();
+      words.selectNodeContents(walk.currentNode);
+      const row = words.getClientRects()[0]!;
+      return {
+        words: row.left - box.left,
+        top: row.top - box.top,
+        marker: getComputedStyle(li).listStyleType,
+        height: box.height,
+      };
+    });
   });
+
+  type Placed = { words: number; top: number; marker: string | null; height: number };
+  const placed = (items: readonly Placed[]) =>
+    items.map(({ words, top, marker, height }) => ({
+      words: Math.round(words),
+      top: Math.round(top),
+      marker,
+      height: Math.round(height),
+    }));
+
+  expect(placed(away)).toEqual(placed(shown));
+  expect(draftedWords).toEqual(await wordOffsets(sent, false));
+  expect(draftedWords[0]).toBe(Math.round(away[1]!.words));
 });

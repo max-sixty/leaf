@@ -6,6 +6,7 @@ import { openThreads, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
+  panelSettled,
   panelTab,
   PREVIEW,
   rendered,
@@ -138,6 +139,12 @@ test(
       await page.mouse.wheel(0, -200);
       await renderFloatingPanel.waitFor("scrollEnded", page);
       if (!(await renderFloatingPanel.call("scrollsHeard", page))) {
+        // The box's sequence ended with no scroll heard in it: the quiet spell ran
+        // out before the browser applied the wheel, as a Firefox starved of CPU
+        // does, and the move the view owed, made at that end, cancelled the wheel.
+        // That loss is accepted as a corner case (dom/arrivals.js, `SETTLE_MS`): no
+        // event says the browser won't scroll. The move this test guards against,
+        // made at the wheel, scrolls the box before its sequence ends.
         test.fixme(true, "the browser applied the wheel after the reader's wait ended");
       }
       moved[String(giving) as "false" | "true"] =
@@ -506,9 +513,13 @@ test("Threads search finds quotes, rendered messages, and summaries while preser
     await expect(rows).toHaveCount(4);
     await press(page, "Escape");
     await expect(search).toBeHidden();
+    await expect(viewOf(page, "threads")).toBeFocused();
     await expectValue(page, "Keep my page comment");
     expect(await field(page).evaluate((el, orig) => el === orig, editor)).toBe(true);
+    await press(page, "Escape");
+    await expect(viewOf(page, "threads")).toHaveCount(0);
 
+    await openThreads(page);
     await find.click();
     await search.fill("wider view");
     await rows.click();
@@ -615,19 +626,6 @@ test("keys in Threads page, search, wrap, and escape cleanly back to Threads", a
   await expectSelected(rows.first());
   await press(page, "Enter");
   await expect(page.locator(".lf-margin-preview")).toContainText("Is lunch provided?");
-
-  await openThreads(page);
-  await page.getByRole("button", { name: "Find a thread or message" }).click();
-  await search.fill("schedule leaves");
-  await expect(rows).toHaveCount(1);
-  await press(page, "Escape");
-  await expect(search).toHaveValue("");
-  await expect(rows).toHaveCount(15);
-  await press(page, "Escape");
-  await expect(search).toBeHidden();
-  await expect(view).toBeFocused();
-  await press(page, "Escape");
-  await expect(view).toHaveCount(0);
 });
 
 test("a thread picked from Threads over its card closes the list and leaves the row", async ({
@@ -830,6 +828,7 @@ test("each view list is one tab stop walked by arrows even after wheeling off-sc
     await fromBody(page, "g", "Shift+T");
     const rows = viewOf(page, "threads").locator(".lf-fp-thread");
     await expect(rows.first()).toBeFocused();
+    await panelSettled(page, true, "threads");
     const box = await boxOf(rows.nth(3));
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.wheel(0, 3000);

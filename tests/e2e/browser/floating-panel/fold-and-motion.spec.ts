@@ -8,6 +8,7 @@ import {
   oneFrame,
   panelMenu,
   panelTab,
+  preferredRest,
   putPreviewAway,
   rendered,
   resized,
@@ -16,6 +17,11 @@ import {
 import { pasteImage, solidPng } from "../drafts/helpers.ts";
 import { appendComment, expectClose } from "../threads/support.ts";
 import { boxOf } from "../widgets/helpers.ts";
+
+// Disable trace DOM snapshots in this motion spec so Playwright does not pause
+// between a key press and a held-animation seek (`Animation.setPlaybackRate(0)`),
+// which otherwise paints a frozen `t = 0` frame before the seek jumps `currentTime`.
+test.use({ trace: { mode: "retain-on-failure", snapshots: false } });
 import {
   agentSaid,
   commandsRan,
@@ -36,7 +42,6 @@ import {
   openWithScript,
   panel,
   pausePanelTransitions,
-  preferredRest,
   press,
   QUESTION_PAGE,
   raisedErrors,
@@ -46,7 +51,6 @@ import {
   userSaid,
   viewOf,
   waitTwoFrames,
-  withPage,
 } from "./helpers.ts";
 
 type Rgb = readonly [number, number, number];
@@ -152,7 +156,8 @@ async function typeLines(
   }
 }
 
-test("folding persists across reload, writes dot once from Menu, and corner minimize folds from row or view", async ({
+test("folding persists across reload and writes the Leaf error dot once from Menu", async ({
+  browser,
   page,
   serve,
 }) => {
@@ -192,66 +197,64 @@ test("folding persists across reload, writes dot once from Menu, and corner mini
   });
 
   await test.step("folding from Menu with an error writes the Leaf error dot once", async () => {
-    await floating(page, (await serve(LONG_PAGE)).url);
-    await raisedErrors.call("raiseAll", page, ["Link not copied"]);
-    await expectSays(page, "error");
-    const dot = page.locator(".lf-fp-leaf .lf-fp-error-dot");
+    const fresh = await floating(await browser.newPage(), (await serve(LONG_PAGE)).url);
+    await raisedErrors.call("raiseAll", fresh, ["Link not copied"]);
+    await expectSays(fresh, "error");
+    const dot = fresh.locator(".lf-fp-leaf .lf-fp-error-dot");
     await expect(dot).toBeHidden();
-    const menu = await panelMenu(page);
+    const menu = await panelMenu(fresh);
     await expect(dot).toBeVisible();
     await menu.locator(".lf-fp-item", { hasText: "Fold to the Leaf icon" }).click();
-    await expectRest(page, "mark");
+    await expectRest(fresh, "mark");
     await expect(dot).toBeVisible();
   });
+});
 
-  await test.step("corner minimize button shows only near bottom-left and runs panel.floating.fold", async () => {
-    await floating(page, (await serve(LONG_PAGE, { comments: 1 })).url);
-    const minimize = page.locator(".lf-fp-minimize");
-    await page.mouse.move(5, 5);
-    await expect(minimize).toBeHidden();
-    await expect(minimize).toHaveAttribute("tabindex", "-1");
-    const card = await boxOf(page.locator(".lf-fp-card"));
-    await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
-    await expect(minimize).toBeHidden();
-    await leafBtn(page).hover();
-    await expect(minimize).toBeHidden();
-    await page.mouse.move(card.x + 20, card.y + 6);
-    await expect(minimize).toBeHidden();
-    await page.mouse.move(card.x + 20, card.y + card.height - 6);
-    await expect(
-      page.getByRole("button", { name: "Fold to the Leaf icon" }),
-    ).toBeVisible();
-    const button = await boxOf(minimize);
-    const overhang = await page.evaluate(() =>
-      Number.parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue(
-          "--lf-mark-overhang",
-        ),
-      ),
-    );
-    expectClose(button.x, card.x - overhang, 1);
-    expectClose(button.y + button.height, card.y + card.height + overhang, 1);
+test("corner minimize button shows only near bottom-left and runs panel.floating.fold", async ({
+  page,
+  serve,
+}) => {
+  await floating(page, (await serve(LONG_PAGE, { comments: 1 })).url);
+  const minimize = page.locator(".lf-fp-minimize");
+  await page.mouse.move(5, 5);
+  await expect(minimize).toBeHidden();
+  await expect(minimize).toHaveAttribute("tabindex", "-1");
+  const card = await boxOf(page.locator(".lf-fp-card"));
+  await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
+  await expect(minimize).toBeHidden();
+  await leafBtn(page).hover();
+  await expect(minimize).toBeHidden();
+  await page.mouse.move(card.x + 20, card.y + 6);
+  await expect(minimize).toBeHidden();
+  await page.mouse.move(card.x + 20, card.y + card.height - 6);
+  await expect(
+    page.getByRole("button", { name: "Fold to the Leaf icon" }),
+  ).toBeVisible();
+  const button = await boxOf(minimize);
+  const overhang = await page.evaluate(() =>
+    Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue("--lf-mark-overhang"),
+    ),
+  );
+  expectClose(button.x, card.x - overhang, 1);
+  expectClose(button.y + button.height, card.y + card.height + overhang, 1);
 
-    await fromBody(page, "g", "Shift+T");
-    await expect(page.locator(".lf-fp-view")).toHaveAttribute(
-      "data-lf-route",
-      "threads",
-    );
-    await expect(minimize).toBeVisible();
-    expect(await boxOf(minimize)).toEqual(button);
-    const openCard = await boxOf(page.locator(".lf-fp-card"));
-    await page.mouse.move(openCard.x + 20, openCard.y + 6);
-    await expect(minimize).toBeHidden();
-    await page.mouse.move(openCard.x + 20, openCard.y + openCard.height - 6);
-    await expect(minimize).toBeVisible();
+  await fromBody(page, "g", "Shift+T");
+  await expect(page.locator(".lf-fp-view")).toHaveAttribute("data-lf-route", "threads");
+  await expect(minimize).toBeVisible();
+  expect(await boxOf(minimize)).toEqual(button);
+  const openCard = await boxOf(page.locator(".lf-fp-card"));
+  await page.mouse.move(openCard.x + 20, openCard.y + 6);
+  await expect(minimize).toBeHidden();
+  await page.mouse.move(openCard.x + 20, openCard.y + openCard.height - 6);
+  await expect(minimize).toBeVisible();
 
-    await commandsRan.call("record", page);
-    await minimize.click();
-    await expectRest(page, "mark");
-    await expect(page.locator(".lf-fp-view")).toHaveCount(0);
-    await expect(minimize).toBeHidden();
-    expect(await commandsRan.call("ids", page)).toEqual(["panel.floating.fold"]);
-  });
+  await commandsRan.call("record", page);
+  await minimize.click();
+  await expectRest(page, "mark");
+  await expect(page.locator(".lf-fp-view")).toHaveCount(0);
+  await expect(minimize).toBeHidden();
+  expect(await commandsRan.call("ids", page)).toEqual(["panel.floating.fold"]);
 });
 
 test("Questions opened from the folded Leaf icon closes back to folded across every exit", async ({
@@ -327,7 +330,7 @@ for (const scheme of ["light", "dark"] as const) {
   }) => {
     await floating(page, (await serve(LONG_PAGE, { comments: 1 })).url);
     await resized(page, 675, 898);
-    await page.emulateMedia({ reducedMotion: "no-preference", colorScheme: scheme });
+    await page.emulateMedia({ colorScheme: scheme });
     await field(page).click();
     await pasteImage(field(page), solidPng(240, 120, [255, 128, 64]));
     const shelf = page.locator(".lf-fp-box .lf-compose-media-item");
@@ -364,14 +367,21 @@ for (const scheme of ["light", "dark"] as const) {
       expect(high - low).toBeGreaterThan(32);
     };
 
+    const expectAt = (
+      got: { x: number; y: number; opacity: number },
+      want: { x: number; y: number; opacity: number },
+    ) => {
+      expectClose(got.x, want.x, 1);
+      expectClose(got.y, want.y, 1);
+      expectClose(got.opacity, want.opacity, 1);
+    };
+
     const cdp = await holdPageMotion(page);
     try {
       const row = await reading();
       await press(page, ".");
       await expectRest(page, "mark");
-      const first = await seek(0);
-      expectClose(first.x, row.x, 1);
-      expectClose(first.y, row.y, 1);
+      expectAt(await seek(0), row);
       const middle = await seek(0.3);
       await assertPaints();
       const folded = await seek(1);
@@ -384,12 +394,12 @@ for (const scheme of ["light", "dark"] as const) {
       await leafBtn(page).focus();
       await press(page, ".");
       await expectRest(page, "row");
-      expectClose((await seek(0)).x, folded.x, 1);
+      expectAt(await seek(0), folded);
       await assertPaints();
       const midOpen = await seek(0.3);
       expect(row.x).toBeLessThan(midOpen.x);
       expect(midOpen.x).toBeLessThan(folded.x);
-      expectClose((await seek(1)).x, row.x, 1);
+      expectAt(await seek(1), row);
 
       await press(page, ".");
       await expectRest(page, "mark");
@@ -397,7 +407,7 @@ for (const scheme of ["light", "dark"] as const) {
       await leafBtn(page).focus();
       await press(page, ".");
       await expectRest(page, "row");
-      expectClose((await seek(0)).x, midReverse.x, 1);
+      expectAt(await seek(0), midReverse);
       await assertPaints();
       await expect(leafBtn(page)).toBeFocused();
       const back = await seek(0.3);
@@ -405,7 +415,7 @@ for (const scheme of ["light", "dark"] as const) {
       expect(row.x).toBeLessThan(back.x);
       expect(back.x).toBeLessThan(midReverse.x);
       expect(back.opacity).toBe(1);
-      expectClose((await seek(1)).x, row.x, 1);
+      expectAt(await seek(1), row);
 
       await settled(page);
       await expect(shelf).toBeVisible();
@@ -424,139 +434,133 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
-test("folded Leaf keeps its badge and resting contour through motion and paints inside its focus ring", async ({
+test("folded Leaf keeps its badge and resting contour through motion", async ({
   page,
   serve,
 }) => {
-  await test.step("badge travels with Leaf through reversed fold and resting contour matches final frame", async () => {
-    await floating(page, (await serve(QUESTION_PAGE)).url);
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await writeField(
-      field(page),
-      "A tall draft\nwith several\nlines to keep\nwhile the panel\nfolds away.",
-    );
-    for (let i = 0; i < 4; i += 1) {
-      await press(page, "Tab");
-      if (await leafBtn(page).evaluate((n) => n === document.activeElement)) break;
+  await floating(page, (await serve(QUESTION_PAGE)).url);
+  await writeField(
+    field(page),
+    "A tall draft\nwith several\nlines to keep\nwhile the panel\nfolds away.",
+  );
+  for (let i = 0; i < 4; i += 1) {
+    await press(page, "Tab");
+    if (await leafBtn(page).evaluate((n) => n === document.activeElement)) break;
+  }
+  await expect(leafBtn(page)).toBeFocused();
+  await putPreviewAway(page);
+  await settled(page);
+
+  const attachment = () =>
+    page.locator(".lf-fp-badge").evaluate((badge) => {
+      const mark = document.querySelector(".lf-fp-leaf")!.getBoundingClientRect();
+      const count = badge.getBoundingClientRect();
+      return { x: count.right - mark.right, y: count.top - mark.top };
+    });
+  const expectAttached = async (offset: { x: number; y: number }) => {
+    const now = await attachment();
+    expectClose(now.x, offset.x, 0.25);
+    expectClose(now.y, offset.y, 0.25);
+  };
+
+  const cdp = await holdPageMotion(page);
+  try {
+    await press(page, ".");
+    await expect(page.locator(".lf-fp-badge")).toHaveText("2");
+    await seekPanelFrac(page, 0.2, true);
+    const offset = await attachment();
+    const first = (await boxOf(leafBtn(page))).x;
+    const [surface, leaf] = [
+      await boxOf(page.locator(".lf-fp-card")),
+      await boxOf(leafBtn(page)),
+    ];
+    expect(leaf.x).toBeGreaterThanOrEqual(surface.x - 0.5);
+    expect(leaf.y).toBeGreaterThanOrEqual(surface.y - 0.5);
+    expect(leaf.x + leaf.width).toBeLessThanOrEqual(surface.x + surface.width + 0.5);
+    expect(leaf.y + leaf.height).toBeLessThanOrEqual(surface.y + surface.height + 0.5);
+
+    await seekPanelFrac(page, 0.8, true);
+    await expectAttached(offset);
+    expect((await boxOf(leafBtn(page))).x).toBeGreaterThan(first);
+
+    await press(page, "Enter");
+    await seekPanelFrac(page, 0.3, true);
+    await press(page, ".");
+    await seekPanelFrac(page, 0.2, true);
+    await expectAttached(offset);
+
+    await seekPanelFrac(page, 1 - 1e-4, true);
+    await expectAttached(offset);
+    const clip = await boxOf(leafBtn(page));
+    const beforePng = await decodePngRgba(page, await page.screenshot({ clip }));
+    await finishPanelTransitions(page);
+    const afterPng = await decodePngRgba(page, await page.screenshot({ clip }));
+    let maxDiff = 0;
+    for (let i = 0; i < beforePng.data.length; i += 4) {
+      for (let c = 0; c < 3; c += 1) {
+        maxDiff = Math.max(
+          maxDiff,
+          Math.abs(beforePng.data[i + c]! - afterPng.data[i + c]!),
+        );
+      }
     }
-    await expect(leafBtn(page)).toBeFocused();
-    await putPreviewAway(page);
-    await settled(page);
+    expect(maxDiff).toBeLessThanOrEqual(8);
+  } finally {
+    await cdp.detach().catch(() => {});
+  }
+});
 
-    const attachment = () =>
-      page.locator(".lf-fp-badge").evaluate((badge) => {
-        const mark = document.querySelector(".lf-fp-leaf")!.getBoundingClientRect();
-        const count = badge.getBoundingClientRect();
-        return { x: count.right - mark.right, y: count.top - mark.top };
-      });
-    const expectAttached = async (offset: { x: number; y: number }) => {
-      const now = await attachment();
-      expectClose(now.x, offset.x, 0.25);
-      expectClose(now.y, offset.y, 0.25);
-    };
+test("pointer and keyboard folds paint the Leaf mark centred inside its focus ring", async ({
+  page,
+  serve,
+}) => {
+  await floating(page, (await serve(leafPage("fold", '<h1 id="title">Fold</h1>'))).url);
+  const colours = await readMarkColours(leafBtn(page));
 
-    const cdp = await holdPageMotion(page);
-    try {
-      await press(page, ".");
-      await expect(page.locator(".lf-fp-badge")).toHaveText("2");
-      await seekPanelFrac(page, 0.2, true);
-      const offset = await attachment();
-      const first = (await boxOf(leafBtn(page))).x;
-      const [surface, leaf] = [
-        await boxOf(page.locator(".lf-fp-card")),
-        await boxOf(leafBtn(page)),
-      ];
-      expect(leaf.x).toBeGreaterThanOrEqual(surface.x - 0.5);
-      expect(leaf.y).toBeGreaterThanOrEqual(surface.y - 0.5);
-      expect(leaf.x + leaf.width).toBeLessThanOrEqual(surface.x + surface.width + 0.5);
-      expect(leaf.y + leaf.height).toBeLessThanOrEqual(
-        surface.y + surface.height + 0.5,
-      );
-
-      await seekPanelFrac(page, 0.8, true);
-      await expectAttached(offset);
-      expect((await boxOf(leafBtn(page))).x).toBeGreaterThan(first);
-
-      await press(page, "Enter");
-      await seekPanelFrac(page, 0.3, true);
-      await press(page, ".");
-      await seekPanelFrac(page, 0.2, true);
-      await expectAttached(offset);
-
-      await seekPanelFrac(page, 1 - 1e-4, true);
-      await expectAttached(offset);
-      const clip = await boxOf(leafBtn(page));
-      const beforePng = await decodePngRgba(page, await page.screenshot({ clip }));
-      await finishPanelTransitions(page);
-      const afterPng = await decodePngRgba(page, await page.screenshot({ clip }));
-      let maxDiff = 0;
-      for (let i = 0; i < beforePng.data.length; i += 4) {
-        for (let c = 0; c < 3; c += 1) {
-          maxDiff = Math.max(
-            maxDiff,
-            Math.abs(beforePng.data[i + c]! - afterPng.data[i + c]!),
-          );
-        }
-      }
-      expect(maxDiff).toBeLessThanOrEqual(8);
-    } finally {
-      await cdp.detach().catch(() => {});
+  for (const [route, action] of [
+    ["keyboard", "."],
+    ["keyboard", "."],
+    ["pointer", ".lf-fp-minimize"],
+  ] as const) {
+    const rested = await panel(page).getAttribute("data-lf-rest");
+    if (action === ".lf-fp-minimize") {
+      const card = await boxOf(page.locator(".lf-fp-card"));
+      await page.mouse.move(card.x + 20, card.y + card.height - 6);
     }
-  });
-
-  await test.step("pointer and keyboard folds paint the Leaf mark centred inside its focus ring", async () => {
-    await floating(
-      page,
-      (await serve(leafPage("fold", '<h1 id="title">Fold</h1>'))).url,
-    );
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    const colours = await readMarkColours(leafBtn(page));
-
-    for (const [route, action] of [
-      ["keyboard", "."],
-      ["keyboard", "."],
-      ["pointer", ".lf-fp-minimize"],
-    ] as const) {
-      const rested = await panel(page).getAttribute("data-lf-rest");
-      if (action === ".lf-fp-minimize") {
-        const card = await boxOf(page.locator(".lf-fp-card"));
-        await page.mouse.move(card.x + 20, card.y + card.height - 6);
-      }
-      if (route === "keyboard" && rested === "row") {
-        await field(page).click();
-        await press(page, "Tab", "Tab");
-        await expect(leafBtn(page)).toBeFocused();
-        colours.ring = (await readMarkColours(leafBtn(page))).ring;
-      }
-      if (route === "keyboard") await press(page, action);
-      else await page.locator(action).click();
-      await settled(page);
+    if (route === "keyboard" && rested === "row") {
+      await field(page).click();
+      await press(page, "Tab", "Tab");
       await expect(leafBtn(page)).toBeFocused();
-      await expect(panel(page)).toHaveAttribute(
-        "data-lf-rest",
-        rested === "row" ? "mark" : "row",
-      );
-
-      const box = await boxOf(leafBtn(page));
-      const shot = await decodePngRgba(page, await page.screenshot());
-      const scale = shot.width / page.viewportSize()!.width;
-      const mark = inkBoxInRegion(shot, box, colours.mark, 4, scale);
-      expect(mark).not.toBeNull();
-      const mc = [(mark![0] + mark![2]) / 2, (mark![1] + mark![3]) / 2] as const;
-      expectClose(mc[0], box.x + box.width / 2, 2);
-      expectClose(mc[1], box.y + box.height / 2, 2);
-      if (route === "keyboard") {
-        const ring = inkBoxInRegion(shot, box, colours.ring, -8, scale);
-        expect(ring).not.toBeNull();
-        expect(ring![0]).toBeLessThanOrEqual(mark![0]);
-        expect(mark![2]).toBeLessThanOrEqual(ring![2]);
-        expect(ring![1]).toBeLessThanOrEqual(mark![1]);
-        expect(mark![3]).toBeLessThanOrEqual(ring![3]);
-        expectClose(mc[0], (ring![0] + ring![2]) / 2, 2);
-        expectClose(mc[1], (ring![1] + ring![3]) / 2, 2);
-      }
+      colours.ring = (await readMarkColours(leafBtn(page))).ring;
     }
-  });
+    if (route === "keyboard") await press(page, action);
+    else await page.locator(action).click();
+    await settled(page);
+    await expect(leafBtn(page)).toBeFocused();
+    await expect(panel(page)).toHaveAttribute(
+      "data-lf-rest",
+      rested === "row" ? "mark" : "row",
+    );
+
+    const box = await boxOf(leafBtn(page));
+    const shot = await decodePngRgba(page, await page.screenshot());
+    const scale = shot.width / page.viewportSize()!.width;
+    const mark = inkBoxInRegion(shot, box, colours.mark, 4, scale);
+    expect(mark).not.toBeNull();
+    const mc = [(mark![0] + mark![2]) / 2, (mark![1] + mark![3]) / 2] as const;
+    expectClose(mc[0], box.x + box.width / 2, 2);
+    expectClose(mc[1], box.y + box.height / 2, 2);
+    if (route === "keyboard") {
+      const ring = inkBoxInRegion(shot, box, colours.ring, -8, scale);
+      expect(ring).not.toBeNull();
+      expect(ring![0]).toBeLessThanOrEqual(mark![0]);
+      expect(mark![2]).toBeLessThanOrEqual(ring![2]);
+      expect(ring![1]).toBeLessThanOrEqual(mark![1]);
+      expect(mark![3]).toBeLessThanOrEqual(ring![3]);
+      expectClose(mc[0], (ring![0] + ring![2]) / 2, 2);
+      expectClose(mc[1], (ring![1] + ring![3]) / 2, 2);
+    }
+  }
 });
 
 test("panel height motion keeps row, controls, reply outlet, and header unclipped across send, switch, and close", async ({
@@ -566,7 +570,6 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
   await test.step("tab switching, bare comment send, and reply unfold stay unclipped from frame 0 to rest", async () => {
     await floating(page, (await serve(LONG_PAGE, { comments: 6 })).url);
     await resized(page, 1280, 800);
-    await page.emulateMedia({ reducedMotion: "no-preference" });
     const cardLoc = page.locator(".lf-fp-card");
 
     await openThreads(page);
@@ -594,22 +597,13 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
     await expect(page.locator(".lf-fp-view")).toHaveCount(0);
 
     await field(page).click();
-    await typeLines(page, "Opening a page thread", "that spans", "several lines");
-    await settled(page);
+    await writeField(field(page), "Opening a page thread from the panel bar.");
+    await rendered(page);
     const bareBefore = (await boxOf(cardLoc)).height;
     await holdPanelHeight(page);
     await sending(page, "bare page comment", () => press(page, "Enter"));
     await expect(page.locator(".lf-floating-panel .lf-msg")).toHaveCount(1);
     await pausePanelTransitions(page);
-
-    const readReplySeat = () =>
-      page
-        .locator(".lf-fp-reply-outlet")
-        .evaluate((el) => [
-          el.getBoundingClientRect().top,
-          getComputedStyle(el).clipPath,
-        ]);
-    const replySeatFrame0 = await readReplySeat();
     for (const ms of [0, 50]) {
       await seekPanelMs(page, ms);
       const [card, row] = await rects(page, ".lf-fp-card", ".lf-fp-row");
@@ -617,40 +611,27 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
       if (ms === 0) expectClose(card!.height, bareBefore, 1);
     }
     await finishPanelTransitions(page);
-    expect(replySeatFrame0).toEqual(await readReplySeat());
     const [cardAfter, headAfter] = await rects(page, ".lf-fp-card", ".lf-fp-head");
+    expect(cardAfter!.height).toBeGreaterThan(bareBefore + 10);
     expect(headAfter!.top).toBeGreaterThanOrEqual(cardAfter!.top - 1);
 
-    await writeField(field(page), "And the mobile cohort too.\nAnd the weekend shift.");
+    await field(page).click();
+    await writeField(field(page), "Second turn unfolding below turn one.");
     await rendered(page);
     const replyBefore = (await boxOf(cardLoc)).height;
     await holdPanelHeight(page);
-    await sending(page, "panel reply", () => press(page, "ControlOrMeta+Enter"));
+    await sending(page, "panel reply", () => press(page, "Enter"));
     await expect(page.locator(".lf-floating-panel .lf-msg")).toHaveCount(2);
-    await page.waitForFunction(() => {
-      const held = (window as EditorRootsWindow).__lfHeld ?? [];
-      const has = (sel: string, prop: string) =>
-        held.some((a) => {
-          const eff = a.effect as KeyframeEffect | null;
-          return (
-            eff?.target instanceof Element &&
-            eff.target.matches(sel) &&
-            eff.getKeyframes().some((k) => prop in k)
-          );
-        });
-      return has(".lf-msg", "blockSize") && has(".lf-thread-reply", "height");
-    });
-    expect(
-      await page.evaluate(() => {
-        const card = document.querySelector(".lf-fp-card");
-        return ((window as EditorRootsWindow).__lfHeld ?? []).some(
-          (a) =>
-            (a.effect as KeyframeEffect | null)?.target === card &&
-            (a.effect as KeyframeEffect).getKeyframes().some((k) => "height" in k),
-        );
-      }),
-    ).toBe(false);
-
+    await page.waitForFunction(() =>
+      document
+        .querySelectorAll(".lf-floating-panel .lf-msg")[1]!
+        .getAnimations()
+        .some((a) =>
+          (a.effect as KeyframeEffect | null)
+            ?.getKeyframes?.()
+            .some((k) => "blockSize" in k),
+        ),
+    );
     for (const ms of [0, 50]) {
       await seekPanelMs(page, ms);
       const [card, viewR, head, row] = await rects(
@@ -688,7 +669,49 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
     ];
     expectClose(m1.y, m0.y + m0.height, 0.5);
     expectClose(m1.y + m1.height, vw.y + vw.height, 0.5);
-    expect((await boxOf(cardLoc)).height).toBeGreaterThan(replyBefore + 10);
+    expect((await boxOf(cardLoc)).height).toBeGreaterThan(replyBefore + 30);
+
+    await writeField(field(page), "And the mobile cohort too.\nAnd the weekend shift.");
+    await rendered(page);
+    const preMultiH = (await boxOf(cardLoc)).height;
+    await holdPanelHeight(page);
+    await sending(page, "multi-line reply", () => press(page, "ControlOrMeta+Enter"));
+    await expect(msgs).toHaveCount(3);
+    await page.waitForFunction(() => {
+      const held = (window as EditorRootsWindow).__lfHeld ?? [];
+      const has = (sel: string, prop: string) =>
+        held.some((a) => {
+          const eff = a.effect as KeyframeEffect | null;
+          return (
+            eff?.target instanceof Element &&
+            eff.target.matches(sel) &&
+            eff.getKeyframes().some((k) => prop in k)
+          );
+        });
+      return has(".lf-msg", "blockSize") && has(".lf-thread-reply", "height");
+    });
+    const replied = await page.evaluate(() => {
+      const card = document.querySelector(".lf-fp-card")!;
+      const held = (window as EditorRootsWindow).__lfHeld ?? [];
+      const cardAnim = held.some(
+        (a) =>
+          (a.effect as KeyframeEffect | null)?.target === card &&
+          (a.effect as KeyframeEffect).getKeyframes().some((k) => "height" in k),
+      );
+      held.forEach((a) => {
+        a.pause();
+        a.currentTime = 0;
+      });
+      const start = card.getBoundingClientRect().height;
+      [...held].forEach((a) => {
+        if (a.playState !== "idle") a.finish();
+      });
+      return { cardAnim, start, end: card.getBoundingClientRect().height };
+    });
+    expect(replied.cardAnim).toBe(false);
+    expectClose(replied.start, preMultiH, 1);
+    expect(replied.end).toBeGreaterThan(replied.start + 10);
+    await finishPanelTransitions(page);
 
     const measureRow = () => rects(page, ".lf-fp-card", ".lf-fp-row", ".lf-fp-leaf");
     const stood = await measureRow();
@@ -708,6 +731,26 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
     expectPinned(await measureRow());
   });
 
+  await test.step("multi-line bare comment seats reply outlet in place from frame 0 to rest", async () => {
+    await floating(page, (await serve(LONG_PAGE)).url);
+    await field(page).click();
+    await typeLines(page, "A comment", "that opens", "its thread");
+    await settled(page);
+    await holdPanelHeight(page);
+    await press(page, "Enter");
+    await pausePanelTransitions(page);
+    const readSeat = () =>
+      page
+        .locator(".lf-fp-reply-outlet")
+        .evaluate((el) => [
+          el.getBoundingClientRect().top,
+          getComputedStyle(el).clipPath,
+        ]);
+    const first = await readSeat();
+    await finishPanelTransitions(page);
+    expect(first).toEqual(await readSeat());
+  });
+
   await test.step("sending into a capped full thread view keeps box top and title steady", async () => {
     const served = await serve(LONG_PAGE);
     const root = appendComment(served, "Is the window long enough?");
@@ -717,7 +760,6 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
       else userSaid(served, root, text);
     }
     await floating(page, served.url);
-    await page.emulateMedia({ reducedMotion: "no-preference" });
     await fromBody(page, "t");
     const view = viewOf(page, "thread");
     await expect(view).toBeVisible();
@@ -741,276 +783,267 @@ test("More room and Less room carry shelf, focus ring, unclipped short lines, an
   browser,
   serve,
 }) => {
-  const served = await serve(LONG_PAGE);
-
   await test.step("More/Less room carries attachment shelf with top edge and Backspace lands without tween", async () => {
-    await withPage(openWithScript(browser, served.url, EDITOR_ROOTS), async (page) => {
-      await page.emulateMedia({ reducedMotion: "no-preference" });
-      await field(page).click();
-      await typeLines(page, "A first line", "second", "third", "fourth");
-      await pasteImage(field(page), solidPng(40, 30, [255, 128, 64]));
-      const [cardLoc, expand, shelf] = [
-        page.locator(".lf-fp-card"),
-        page.locator(".lf-fp-expand"),
-        page.locator(".lf-fp-box .lf-compose-media-item"),
-      ];
-      await expect(shelf).toHaveCount(1);
-      await expect(shelf.locator("img")).toHaveJSProperty("complete", true);
-      await waitTwoFrames(page);
-      await settled(page);
+    const served = await serve(LONG_PAGE);
+    const page = await openWithScript(browser, served.url, EDITOR_ROOTS);
+    await field(page).click();
+    await typeLines(page, "A first line", "second", "third", "fourth");
+    await pasteImage(field(page), solidPng(40, 30, [255, 128, 64]));
+    const [cardLoc, expand, shelf] = [
+      page.locator(".lf-fp-card"),
+      page.locator(".lf-fp-expand"),
+      page.locator(".lf-fp-box .lf-compose-media-item"),
+    ];
+    await expect(shelf).toHaveCount(1);
+    await expect(shelf.locator("img")).toHaveJSProperty("complete", true);
+    await waitTwoFrames(page);
+    await settled(page);
 
-      const readDrawn = () =>
-        page.evaluate(() => {
-          const edge = document
-            .querySelector(".lf-fp-card")!
-            .getBoundingClientRect().top;
-          const tile = document
-            .querySelector(".lf-fp-box .lf-compose-media-item")!
-            .getBoundingClientRect().top;
-          const host = document.querySelector(".lf-fp-field leaf-text")!;
-          const words = (window as EditorRootsWindow)
-            .editorRoots!.get(host)!
-            .querySelector(".cm-line")!
-            .getBoundingClientRect().top;
-          return { edge, shelf: tile, words };
-        });
-      const expectGaps = (
-        s: { edge: number; shelf: number; words: number },
-        r: readonly [number, number],
-      ) => {
-        expectClose(s.shelf - s.edge, r[0], 1);
-        expectClose(s.words - s.edge, r[1], 1);
-      };
-      const init = await readDrawn();
-      const resting = [init.shelf - init.edge, init.words - init.edge] as const;
+    const readDrawn = () =>
+      page.evaluate(() => {
+        const edge = document.querySelector(".lf-fp-card")!.getBoundingClientRect().top;
+        const tile = document
+          .querySelector(".lf-fp-box .lf-compose-media-item")!
+          .getBoundingClientRect().top;
+        const host = document.querySelector(".lf-fp-field leaf-text")!;
+        const words = (window as EditorRootsWindow)
+          .editorRoots!.get(host)!
+          .querySelector(".cm-line")!
+          .getBoundingClientRect().top;
+        return { edge, shelf: tile, words };
+      });
+    const expectGaps = (
+      s: { edge: number; shelf: number; words: number },
+      r: readonly [number, number],
+    ) => {
+      expectClose(s.shelf - s.edge, r[0], 1);
+      expectClose(s.words - s.edge, r[1], 1);
+    };
+    const init = await readDrawn();
+    const resting = [init.shelf - init.edge, init.words - init.edge] as const;
 
-      await expand.click();
-      await settled(page);
-      const card = await boxOf(cardLoc);
-      const stood = await readDrawn();
-      await holdPanelHeight(page);
-      await expand.click();
-      await pausePanelTransitions(page);
-      const first = await readDrawn();
-      expectClose(first.edge, stood.edge, 1);
-      expectClose(first.shelf, stood.shelf, 1);
-      expectClose(first.words, stood.words, 1);
+    await expand.click();
+    await settled(page);
+    const card = await boxOf(cardLoc);
+    const stood = await readDrawn();
+    await holdPanelHeight(page);
+    await expand.click();
+    await pausePanelTransitions(page);
+    const first = await readDrawn();
+    expectClose(first.edge, stood.edge, 1);
+    expectClose(first.shelf, stood.shelf, 1);
+    expectClose(first.words, stood.words, 1);
 
-      await seekPanelFrac(page, 0.5);
-      const mid = await readDrawn();
-      expect(mid.edge).toBeGreaterThan(stood.edge + 1);
-      expectGaps(mid, resting);
-      await finishPanelTransitions(page);
-      expect((await boxOf(cardLoc)).height).toBeLessThan(card.height - 15);
-      expectGaps(await readDrawn(), resting);
+    await seekPanelFrac(page, 0.5);
+    const mid = await readDrawn();
+    expect(mid.edge).toBeGreaterThan(stood.edge + 1);
+    expectGaps(mid, resting);
+    await finishPanelTransitions(page);
+    expect((await boxOf(cardLoc)).height).toBeLessThan(card.height - 15);
+    expectGaps(await readDrawn(), resting);
 
-      await field(page).click();
-      await press(page, "Shift+Enter");
-      await settled(page);
-      const beforeBs = (await boxOf(cardLoc)).height;
-      await press(page, "Backspace");
-      await page.waitForFunction(
-        (h: number) =>
-          document.querySelector(".lf-fp-card")!.getBoundingClientRect().height <
-          h - 10,
-        beforeBs,
-      );
-      expect(await hasCssHeightTransition(page)).toBe(false);
-      expectGaps(await readDrawn(), resting);
-    });
+    await field(page).click();
+    await press(page, "Shift+Enter");
+    await settled(page);
+    const beforeBs = (await boxOf(cardLoc)).height;
+    await press(page, "Backspace");
+    await page.waitForFunction(
+      (h: number) =>
+        document.querySelector(".lf-fp-card")!.getBoundingClientRect().height < h - 10,
+      beforeBs,
+    );
+    expect(await hasCssHeightTransition(page)).toBe(false);
+    expectGaps(await readDrawn(), resting);
   });
 
   await test.step("field focus ring survives leaving and returning mid-tween, and typing/Backspace/menu search land without tween", async () => {
-    await withPage(openWithScript(browser, served.url, EDITOR_ROOTS), async (page) => {
-      await page.emulateMedia({ reducedMotion: "no-preference" });
-      await field(page).click();
-      await typeLines(
-        page,
-        "The first line of a draft",
-        "and its second line",
-        "and its third",
-      );
-      await settled(page);
-      const [cardLoc, fieldBox, expand] = [
-        page.locator(".lf-fp-card"),
-        page.locator(".lf-fp-field"),
-        page.locator(".lf-fp-expand"),
-      ];
+    const served = await serve(LONG_PAGE);
+    const page = await openWithScript(browser, served.url, EDITOR_ROOTS);
+    await field(page).click();
+    await typeLines(
+      page,
+      "The first line of a draft",
+      "and its second line",
+      "and its third",
+    );
+    await settled(page);
+    const [cardLoc, fieldBox, expand] = [
+      page.locator(".lf-fp-card"),
+      page.locator(".lf-fp-field"),
+      page.locator(".lf-fp-expand"),
+    ];
 
-      const belowEdge = () =>
-        page.evaluate(() => {
-          const edge = document
-            .querySelector(".lf-fp-card")!
-            .getBoundingClientRect().top;
-          const host = document.querySelector(".lf-fp-field leaf-text")!;
-          const words = (window as EditorRootsWindow)
-            .editorRoots!.get(host)!
-            .querySelector(".cm-line")!;
-          const mark = document.querySelector(".lf-fp-expand")!;
-          return {
-            words: words.getBoundingClientRect().top - edge,
-            mark: mark.getBoundingClientRect().top - edge,
-            offered: getComputedStyle(mark).visibility === "visible",
-          };
-        });
-
-      const three = await belowEdge();
-      expect(three.offered).toBe(false);
-      const top = (await boxOf(fieldBox)).y;
-      await press(page, "Shift+Enter");
-      await page.waitForFunction(
-        (y: number) =>
-          document.querySelector(".lf-fp-field")!.getBoundingClientRect().top < y - 10,
-        top,
-      );
-      await oneFrame(page);
-      expect(await hasCssHeightTransition(page)).toBe(false);
-      const four = await belowEdge();
-      expectClose(four.words, three.words, 1);
-      expectClose(four.mark, three.mark, 1);
-      await settled(page);
-      expect((await belowEdge()).offered).toBe(true);
-
-      const fourTop = (await boxOf(fieldBox)).y;
-      await press(page, "Backspace");
-      await page.waitForFunction(
-        (y: number) =>
-          document.querySelector(".lf-fp-field")!.getBoundingClientRect().top > y + 10,
-        fourTop,
-      );
-      await oneFrame(page);
-      expect(await hasCssHeightTransition(page)).toBe(false);
-      const backThree = await belowEdge();
-      expectClose(backThree.words, three.words, 1);
-      expectClose(backThree.mark, three.mark, 1);
-      expect(backThree.offered).toBe(false);
-      await settled(page);
-      expect((await belowEdge()).offered).toBe(false);
-
-      // Menu search shrinks in one frame without tween.
-      await panelMenu(page);
-      await settled(page);
-      const search = page.locator("input.lf-fp-search");
-      await expect(search).toBeVisible();
-      await search.click();
-      const beforeSearch = (await boxOf(cardLoc)).height;
-      await page.keyboard.type("z");
-      await page.waitForFunction(
-        (h: number) =>
-          document.querySelector(".lf-fp-card")!.getBoundingClientRect().height <
-          h - 20,
-        beforeSearch,
-      );
-      expect(await hasCssHeightTransition(page)).toBe(false);
-      await settled(page);
-      await press(page, "Escape", "Escape");
-
-      // Mid-tween focus ring and unclipped short lines + send hides mark with zero exit transition.
-      await field(page).click();
-      await press(page, "Shift+Enter");
-      await page.keyboard.type("Line 4");
-      await settled(page);
-      const ringColour = () =>
-        fieldBox.evaluate((n) => getComputedStyle(n, "::after").outlineColor);
-      const ringContent = () =>
-        fieldBox.evaluate((n) => getComputedStyle(n, "::after").content);
-      await press(page, "Tab", "Shift+Tab");
-      await expect(field(page)).toBeFocused();
-      const worn = await ringColour();
-      expect(await ringContent()).not.toBe("none");
-      expect(worn).not.toBe("rgba(0, 0, 0, 0)");
-
-      await holdPanelHeight(page);
-      await expand.click();
-      await pausePanelTransitions(page);
-      const frame = await page.evaluate(() => {
+    const belowEdge = () =>
+      page.evaluate(() => {
+        const edge = document.querySelector(".lf-fp-card")!.getBoundingClientRect().top;
         const host = document.querySelector(".lf-fp-field leaf-text")!;
-        const root = (window as EditorRootsWindow).editorRoots!.get(host)!;
-        const inner = root.querySelector(".lf-field")!;
-        const lines = [...root.querySelectorAll(".cm-line")];
-        const margin =
-          Number.parseFloat(getComputedStyle(inner).overflowClipMargin) || 0;
+        const words = (window as EditorRootsWindow)
+          .editorRoots!.get(host)!
+          .querySelector(".cm-line")!;
+        const mark = document.querySelector(".lf-fp-expand")!;
         return {
-          lineCount: lines.length,
-          lastLineBottom: lines.at(-1)!.getBoundingClientRect().bottom,
-          overflowBottom: inner.getBoundingClientRect().bottom + margin,
+          words: words.getBoundingClientRect().top - edge,
+          mark: mark.getBoundingClientRect().top - edge,
+          offered: getComputedStyle(mark).visibility === "visible",
         };
       });
-      expect(frame.lineCount).toBe(4);
-      expect(frame.lastLineBottom).toBeLessThanOrEqual(frame.overflowBottom + 0.5);
 
-      await leafBtn(page).focus();
-      await expect(field(page)).not.toBeFocused();
-      expect(await ringContent()).toBe("none");
-      await press(page, "c");
-      await expect(field(page)).toBeFocused();
-      expect(await ringColour()).toBe(worn);
-      await finishPanelTransitions(page);
-      expect(await ringColour()).toBe(worn);
+    const three = await belowEdge();
+    expect(three.offered).toBe(false);
+    const top = (await boxOf(fieldBox)).y;
+    await press(page, "Shift+Enter");
+    await page.waitForFunction(
+      (y: number) =>
+        document.querySelector(".lf-fp-field")!.getBoundingClientRect().top < y - 10,
+      top,
+    );
+    await oneFrame(page);
+    expect(await hasCssHeightTransition(page)).toBe(false);
+    const four = await belowEdge();
+    expectClose(four.words, three.words, 1);
+    expectClose(four.mark, three.mark, 1);
+    await settled(page);
+    expect((await belowEdge()).offered).toBe(true);
 
-      await expand.hover();
-      await expect(expand).toHaveCSS("opacity", "1");
-      await field(page).focus();
-      await holdPanelHeight(page);
-      await press(page, "Enter");
-      await pausePanelTransitions(page);
-      expect(
-        await page.evaluate(() => {
-          const el = document.querySelector(".lf-fp-expand")!;
-          return {
-            visibility: getComputedStyle(el).visibility,
-            transitions: el.getAnimations().filter((a) => a instanceof CSSTransition)
-              .length,
-          };
-        }),
-      ).toEqual({ visibility: "hidden", transitions: 0 });
-      await finishPanelTransitions(page);
+    const fourTop = (await boxOf(fieldBox)).y;
+    await press(page, "Backspace");
+    await page.waitForFunction(
+      (y: number) =>
+        document.querySelector(".lf-fp-field")!.getBoundingClientRect().top > y + 10,
+      fourTop,
+    );
+    await oneFrame(page);
+    expect(await hasCssHeightTransition(page)).toBe(false);
+    const backThree = await belowEdge();
+    expectClose(backThree.words, three.words, 1);
+    expectClose(backThree.mark, three.mark, 1);
+    expect(backThree.offered).toBe(false);
+    await settled(page);
+    const rest = await belowEdge();
+    expectClose(rest.words, three.words, 1);
+    expectClose(rest.mark, three.mark, 1);
+    expect(rest.offered).toBe(false);
+
+    // Menu search shrinks in one frame without tween.
+    await panelMenu(page);
+    await settled(page);
+    const search = page.locator("input.lf-fp-search");
+    await expect(search).toBeVisible();
+    await search.click();
+    const beforeSearch = (await boxOf(cardLoc)).height;
+    await page.keyboard.type("z");
+    await page.waitForFunction(
+      (h: number) =>
+        document.querySelector(".lf-fp-card")!.getBoundingClientRect().height < h - 20,
+      beforeSearch,
+    );
+    expect(await hasCssHeightTransition(page)).toBe(false);
+    await settled(page);
+    await press(page, "Escape", "Escape");
+
+    // Mid-tween focus ring and unclipped short lines + send hides mark with zero exit transition.
+    await field(page).click();
+    await press(page, "Shift+Enter");
+    await page.keyboard.type("Line 4");
+    await settled(page);
+    const ringColour = () =>
+      fieldBox.evaluate((n) => getComputedStyle(n, "::after").outlineColor);
+    const ringContent = () =>
+      fieldBox.evaluate((n) => getComputedStyle(n, "::after").content);
+    await press(page, "Tab", "Shift+Tab");
+    await expect(field(page)).toBeFocused();
+    const worn = await ringColour();
+    expect(await ringContent()).not.toBe("none");
+    expect(worn).not.toBe("rgba(0, 0, 0, 0)");
+
+    await holdPanelHeight(page);
+    await expand.click();
+    await pausePanelTransitions(page);
+    const frame = await page.evaluate(() => {
+      const host = document.querySelector(".lf-fp-field leaf-text")!;
+      const root = (window as EditorRootsWindow).editorRoots!.get(host)!;
+      const inner = root.querySelector(".lf-field")!;
+      const lines = [...root.querySelectorAll(".cm-line")];
+      const margin = Number.parseFloat(getComputedStyle(inner).overflowClipMargin) || 0;
+      return {
+        lineCount: lines.length,
+        lastLineBottom: lines.at(-1)!.getBoundingClientRect().bottom,
+        overflowBottom: inner.getBoundingClientRect().bottom + margin,
+      };
     });
+    expect(frame.lineCount).toBe(4);
+    expect(frame.lastLineBottom).toBeLessThanOrEqual(frame.overflowBottom + 0.5);
+
+    await leafBtn(page).focus();
+    await expect(field(page)).not.toBeFocused();
+    expect(await ringContent()).toBe("none");
+    await press(page, "c");
+    await expect(field(page)).toBeFocused();
+    expect(await ringColour()).toBe(worn);
+    await finishPanelTransitions(page);
+    expect(await ringColour()).toBe(worn);
+
+    await expand.hover();
+    await expect(expand).toHaveCSS("opacity", "1");
+    await field(page).focus();
+    await holdPanelHeight(page);
+    await press(page, "Enter");
+    await pausePanelTransitions(page);
+    expect(
+      await page.evaluate(() => {
+        const el = document.querySelector(".lf-fp-expand")!;
+        return {
+          visibility: getComputedStyle(el).visibility,
+          transitions: el.getAnimations().filter((a) => a instanceof CSSTransition)
+            .length,
+        };
+      }),
+    ).toEqual({ visibility: "hidden", transitions: 0 });
+    await finishPanelTransitions(page);
   });
 
   await test.step("Less room over a tall scrolled draft keeps end in view on every frame", async () => {
-    await withPage(floating(await browser.newPage(), served.url), async (page) => {
-      await page.emulateMedia({ reducedMotion: "no-preference" });
-      await field(page).click();
-      await page.keyboard.type("Line 1");
-      while (!(await field(page).evaluate((b) => b.scrollTop > 100))) {
-        await press(page, "Shift+Enter");
-        await page.keyboard.type("Another line");
-      }
-      await settled(page);
-      const expand = page.locator(".lf-fp-expand");
-      await expand.click();
-      await settled(page);
-      expect(await field(page).evaluate((b) => b.scrollTop)).toBe(0);
-      await page.evaluate(() => {
-        const win = window as Window & { landed?: number; hidden?: number };
-        const p = document.querySelector(".lf-floating-panel")!;
-        const box = p.querySelector(".lf-fp-field leaf-text")!;
-        new MutationObserver(() => {
-          if (!p.hasAttribute("data-lf-expand-motion")) win.landed = box.scrollTop;
-        }).observe(p, { attributeFilter: ["data-lf-expand-motion"] });
-        win.hidden = 0;
-        new ResizeObserver(() => {
-          win.hidden = Math.max(
-            win.hidden!,
-            box.scrollHeight - box.clientHeight - box.scrollTop,
-          );
-        }).observe(box);
-      });
-      await expand.click();
-      await settled(page);
-      const res = await page.evaluate(() => {
-        const win = window as Window & { landed?: number; hidden?: number };
-        return {
-          hidden: win.hidden ?? 999,
-          landed: win.landed ?? 0,
-          scrollTop: document.querySelector(".lf-fp-field leaf-text")!.scrollTop,
-        };
-      });
-      expect(res.hidden).toBeLessThanOrEqual(1);
-      expect(res.landed).toBeGreaterThan(90);
-      expect(res.scrollTop).toBeGreaterThan(90);
+    const served = await serve(LONG_PAGE);
+    const page = await floating(await browser.newPage(), served.url);
+    await field(page).click();
+    await page.keyboard.type("Line 1");
+    while (!(await field(page).evaluate((b) => b.scrollTop > 100))) {
+      await press(page, "Shift+Enter");
+      await page.keyboard.type("Another line");
+    }
+    await settled(page);
+    const expand = page.locator(".lf-fp-expand");
+    await expand.click();
+    await settled(page);
+    expect(await field(page).evaluate((b) => b.scrollTop)).toBe(0);
+    await page.evaluate(() => {
+      const win = window as Window & { landed?: number; hidden?: number };
+      const p = document.querySelector(".lf-floating-panel")!;
+      const box = p.querySelector(".lf-fp-field leaf-text")!;
+      new MutationObserver(() => {
+        if (!p.hasAttribute("data-lf-expand-motion")) win.landed = box.scrollTop;
+      }).observe(p, { attributeFilter: ["data-lf-expand-motion"] });
+      win.hidden = 0;
+      new ResizeObserver(() => {
+        win.hidden = Math.max(
+          win.hidden!,
+          box.scrollHeight - box.clientHeight - box.scrollTop,
+        );
+      }).observe(box);
     });
+    await expand.click();
+    await settled(page);
+    const res = await page.evaluate(() => {
+      const win = window as Window & { landed?: number; hidden?: number };
+      return {
+        hidden: win.hidden ?? 999,
+        landed: win.landed ?? 0,
+        scrollTop: document.querySelector(".lf-fp-field leaf-text")!.scrollTop,
+      };
+    });
+    expect(res.hidden).toBeLessThanOrEqual(1);
+    expect(res.landed).toBeGreaterThan(90);
+    expect(res.scrollTop).toBeGreaterThan(90);
   });
 });
 
@@ -1025,7 +1058,6 @@ test("a tall thread view expands from its head and collapses from its wide heigh
   for (let i = 0; i < 18; i += 1) agentSaid(served, threadId, `Turn ${i}.`);
   await floating(page, served.url);
   await resized(page, 1280, 800);
-  await page.emulateMedia({ reducedMotion: "no-preference" });
   await threadsInPanel.call("choose", page);
   await openThreads(page);
   await page.locator(".lf-fp-thread").first().click();

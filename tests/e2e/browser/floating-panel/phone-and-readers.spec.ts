@@ -1,6 +1,5 @@
 /** Phone/touch floating-panel layouts and selection unfolding, plus package
  *  `PrimaryReader` and `ThreadPart` integration. */
-import fs from "node:fs";
 import path from "node:path";
 import type { Browser, Locator, Page } from "playwright/test";
 import { openThreads, selectionField, writeField } from "../../harness/actions.ts";
@@ -38,7 +37,6 @@ import {
   tabBtn,
   viewOf,
   waitTwoFrames,
-  withPage,
 } from "./helpers.ts";
 
 const readerFiles = (tag: string, fixture: string): Record<string, string> => ({
@@ -53,8 +51,8 @@ const readerFiles = (tag: string, fixture: string): Record<string, string> => ({
   [`page/widgets/${tag}.js`]: widgetFixture(fixture),
 });
 
-const withPhone = <T>(browser: Browser, url: string, fn: (page: Page) => Promise<T>) =>
-  withPage(openTouchPage(browser, url, { isMobile: true }), fn);
+const openPhone = (browser: Browser, url: string) =>
+  openTouchPage(browser, url, { isMobile: true });
 const phoneMenu = (page: Page, at?: "navigate" | "annotate" | "versions") =>
   panelMenuAt(page, at, { touch: true });
 const FOLD_ROW = '[data-lf-row="command:panel.floating.fold"]';
@@ -78,42 +76,35 @@ test("on a phone, thread head held news, long task statuses, and presses keep co
       "Which jobs should start first once the export and the reconciler have landed?",
       { anchor: { element: "p0" }, author: "agent" },
     );
-    await withPage(
-      openTouchPage(browser, served.url, { width: 300, height: 700 }),
-      async (page) => {
-        await openThreads(page);
-        await page
-          .locator(".lf-fp-thread", { hasText: "Which jobs should start first" })
-          .click();
-        await expect(viewOf(page, "thread").locator(".lf-msg")).toHaveCount(1);
-        await expect(headOf(page, ".lf-fp-work-page")).toBeVisible();
-        await field(page).tap();
-        await writeField(field(page), "I think the export");
-        agentSaid(served, root, "The export first.");
-        agentSaid(served, root, "Then the reconciler.");
-        await told(page);
-        const notice = headOf(page, ".lf-thread-news");
-        await expect(notice).toBeVisible();
-        await settled(page);
-        expect(
-          await page
-            .locator(".lf-fp-head")
-            .evaluate((h) => h.scrollWidth <= h.clientWidth),
-        ).toBe(true);
-        const [card, close] = [
-          await boxOf(page.locator(".lf-fp-card")),
-          await boxOf(headOf(page, ".lf-fp-close")),
-        ];
-        expect(close.x + close.width).toBeLessThanOrEqual(card.x + card.width);
-        await expect(notice).toHaveText("2 new");
-        expect(
-          await notice.evaluate(
-            (n) =>
-              n.firstElementChild!.scrollWidth <= n.firstElementChild!.clientWidth + 1,
-          ),
-        ).toBe(true);
-      },
-    );
+    const page = await openTouchPage(browser, served.url, { width: 300, height: 700 });
+    await openThreads(page);
+    await page
+      .locator(".lf-fp-thread", { hasText: "Which jobs should start first" })
+      .click();
+    await expect(viewOf(page, "thread").locator(".lf-msg")).toHaveCount(1);
+    await expect(headOf(page, ".lf-fp-work-page")).toBeVisible();
+    await field(page).tap();
+    await writeField(field(page), "I think the export");
+    agentSaid(served, root, "The export first.");
+    agentSaid(served, root, "Then the reconciler.");
+    await told(page);
+    const notice = headOf(page, ".lf-thread-news");
+    await expect(notice).toBeVisible();
+    await settled(page);
+    expect(
+      await page.locator(".lf-fp-head").evaluate((h) => h.scrollWidth <= h.clientWidth),
+    ).toBe(true);
+    const [card, close] = [
+      await boxOf(page.locator(".lf-fp-card")),
+      await boxOf(headOf(page, ".lf-fp-close")),
+    ];
+    expect(close.x + close.width).toBeLessThanOrEqual(card.x + card.width);
+    await expect(notice).toHaveText("2 new");
+    expect(
+      await notice.evaluate(
+        (n) => n.firstElementChild!.scrollWidth <= n.firstElementChild!.clientWidth + 1,
+      ),
+    ).toBe(true);
   });
 
   await test.step("a long on-hold reason leaves each thread its name on a phone", async () => {
@@ -137,23 +128,22 @@ test("on a phone, thread head held news, long task statuses, and presses keep co
       state: "on_hold",
       waiting_on: "the merge, then a week with nothing branched from it",
     });
-    await withPage(openTouchPage(browser, served.url), async (page) => {
-      await openThreads(page);
-      const rows = viewOf(page, "threads").locator(".lf-fp-thread");
-      await expect(rows).toHaveCount(2);
-      await expect(rows.filter({ hasText: "Waiting on the merge" })).toHaveCount(1);
-      await settled(page);
-      const boxes = await rows.evaluateAll((list) =>
-        list.map((row) => {
-          const [name, end] = [
-            row.querySelector(".lf-row-main")!.getBoundingClientRect(),
-            row.querySelector(".lf-row-end")!.getBoundingClientRect(),
-          ];
-          return { name: name.width, clear: end.left - name.right };
-        }),
-      );
-      expect(boxes.every((b) => b.name > 130 && b.clear >= 0)).toBe(true);
-    });
+    const page = await openTouchPage(browser, served.url);
+    await openThreads(page);
+    const rows = viewOf(page, "threads").locator(".lf-fp-thread");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.filter({ hasText: "Waiting on the merge" })).toHaveCount(1);
+    await settled(page);
+    const boxes = await rows.evaluateAll((list) =>
+      list.map((row) => {
+        const [name, end] = [
+          row.querySelector(".lf-row-main")!.getBoundingClientRect(),
+          row.querySelector(".lf-row-end")!.getBoundingClientRect(),
+        ];
+        return { name: name.width, clear: end.left - name.right };
+      }),
+    );
+    expect(boxes.every((b) => b.name > 130 && b.clear >= 0)).toBe(true);
   });
 });
 
@@ -176,114 +166,103 @@ for (const width of [260, 402] as const) {
       title: "Reasons for adding and reverting",
     });
     agentSaid(served, root, `The export first. ${"The reports read it. ".repeat(120)}`);
-    await withPage(
-      openTouchPage(browser, served.url, { width, height: 700 }),
-      async (page) => {
-        await openThreads(page);
-        await page
-          .locator(".lf-fp-thread", { hasText: "Reasons for adding and reverting" })
-          .click();
-        const unread = headOf(page, ".lf-next-unread");
-        await expect(unread).toBeVisible();
-        await expect(headOf(page, ".lf-fp-work-page")).toBeVisible();
-        await settled(page);
+    const page = await openTouchPage(browser, served.url, { width, height: 700 });
+    await openThreads(page);
+    await page
+      .locator(".lf-fp-thread", { hasText: "Reasons for adding and reverting" })
+      .click();
+    const unread = headOf(page, ".lf-next-unread");
+    await expect(unread).toBeVisible();
+    await expect(headOf(page, ".lf-fp-work-page")).toBeVisible();
+    await settled(page);
 
-        const head = page.locator(".lf-fp-head");
-        expect(
-          await head.evaluate((h) =>
-            [...h.querySelectorAll("*")]
-              .filter(
-                (n) =>
-                  n.getBoundingClientRect().right > h.getBoundingClientRect().right,
-              )
-              .map((n) => n.getAttribute("class") ?? n.tagName),
-          ),
-        ).toEqual([]);
+    const head = page.locator(".lf-fp-head");
+    expect(
+      await head.evaluate((h) =>
+        [...h.querySelectorAll("*")]
+          .filter(
+            (n) => n.getBoundingClientRect().right > h.getBoundingClientRect().right,
+          )
+          .map((n) => n.getAttribute("class") ?? n.tagName),
+      ),
+    ).toEqual([]);
 
-        const card = await boxOf(page.locator(".lf-fp-card"));
-        const sels = [
-          ".lf-fp-back",
-          ".lf-next-unread",
-          ".lf-fp-work-page",
-          ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
-          ".lf-fp-close",
-        ] as const;
-        const [back, ...presses] = await Promise.all(
-          sels.map((s) => boxOf(page.locator(`.lf-fp-head ${s}`))),
-        );
-        for (const box of [back!, ...presses]) {
-          expect(box.x).toBeGreaterThanOrEqual(card.x);
-          expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
-        }
-        const middles = presses.map((b) => b.y + b.height / 2);
-        expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(1);
-        expect(presses.map((b) => b.x)).toEqual(
-          [...presses.map((b) => b.x)].sort((a, b) => a - b),
-        );
-        const [stage, headBox] = [
-          await boxOf(page.locator(".lf-fp-stage")),
-          await boxOf(head),
-        ];
-        expect(stage.y).toBeGreaterThanOrEqual(headBox.y + headBox.height - 0.5);
-        expect(stage.y).toBeGreaterThanOrEqual(
-          presses.at(-1)!.y + presses.at(-1)!.height - 0.5,
-        );
-        expect(
-          await page.evaluate(() => {
-            const close = document.querySelector(".lf-fp-head .lf-fp-close")!;
-            const r = close.getBoundingClientRect();
-            const hit = document.elementFromPoint(
-              r.x + r.width / 2,
-              r.y + r.height / 2,
-            );
-            return hit !== null && close.contains(hit);
-          }),
-        ).toBe(true);
-        for (const icon of [back!, ...presses.slice(1)])
-          expectClose(icon.width, 34, 0.5);
-
-        if (width === 260) {
-          expect(presses[0]!.y).toBeGreaterThanOrEqual(back!.y + back!.height - 1);
-          return;
-        }
-        expectClose(middles[0]!, back!.y + back!.height / 2, 1);
-
-        const title = headOf(page, ".lf-fp-title");
-        const beforeW = await title.evaluate((el) => el.clientWidth);
-        const view = viewOf(page, "thread");
-        await sending(page, "the reply read", async () => {
-          while (
-            !(await view.evaluate(
-              (v) => v.scrollTop + v.clientHeight >= v.scrollHeight - 1,
-            ))
-          ) {
-            await view.evaluate((v) => {
-              v.scrollTop += 160;
-            });
-            await waitTwoFrames(page);
-          }
-        });
-        await expect(unread).toBeHidden();
-        await settled(page);
-        expect(await unread.evaluate((el) => getComputedStyle(el).display)).toBe(
-          "none",
-        );
-        const [afterW, afterClipped] = await title.evaluate(
-          (el) => [el.clientWidth, el.scrollWidth > el.clientWidth] as const,
-        );
-        expect(afterW).toBeGreaterThanOrEqual(180);
-        expect(afterW).toBeGreaterThan(beforeW);
-        expect(afterW - beforeW >= 100 || !afterClipped).toBe(true);
-
-        const beforeBoxes = [back!, ...presses];
-        for (let i = 0; i < sels.length; i += 1) {
-          if (sels[i] === ".lf-next-unread") continue;
-          const afterBox = await boxOf(page.locator(`.lf-fp-head ${sels[i]}`));
-          expectClose(afterBox.x, beforeBoxes[i]!.x, 0.5);
-          expectClose(afterBox.y, beforeBoxes[i]!.y, 0.5);
-        }
-      },
+    const card = await boxOf(page.locator(".lf-fp-card"));
+    const sels = [
+      ".lf-fp-back",
+      ".lf-next-unread",
+      ".lf-fp-work-page",
+      ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
+      ".lf-fp-close",
+    ] as const;
+    const [back, ...presses] = await Promise.all(
+      sels.map((s) => boxOf(page.locator(`.lf-fp-head ${s}`))),
     );
+    for (const box of [back!, ...presses]) {
+      expect(box.x).toBeGreaterThanOrEqual(card.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
+    }
+    const middles = presses.map((b) => b.y + b.height / 2);
+    expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(1);
+    expect(presses.map((b) => b.x)).toEqual(
+      [...presses.map((b) => b.x)].sort((a, b) => a - b),
+    );
+    const [stage, headBox] = [
+      await boxOf(page.locator(".lf-fp-stage")),
+      await boxOf(head),
+    ];
+    expect(stage.y).toBeGreaterThanOrEqual(headBox.y + headBox.height - 0.5);
+    expect(stage.y).toBeGreaterThanOrEqual(
+      presses.at(-1)!.y + presses.at(-1)!.height - 0.5,
+    );
+    expect(
+      await page.evaluate(() => {
+        const close = document.querySelector(".lf-fp-head .lf-fp-close")!;
+        const r = close.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return hit !== null && close.contains(hit);
+      }),
+    ).toBe(true);
+    for (const icon of [back!, ...presses.slice(1)]) expectClose(icon.width, 34, 0.5);
+
+    if (width === 260) {
+      expect(presses[0]!.y).toBeGreaterThanOrEqual(back!.y + back!.height - 1);
+      return;
+    }
+    expectClose(middles[0]!, back!.y + back!.height / 2, 1);
+
+    const title = headOf(page, ".lf-fp-title");
+    const beforeW = await title.evaluate((el) => el.clientWidth);
+    const view = viewOf(page, "thread");
+    await sending(page, "the reply read", async () => {
+      while (
+        !(await view.evaluate(
+          (v) => v.scrollTop + v.clientHeight >= v.scrollHeight - 1,
+        ))
+      ) {
+        await view.evaluate((v) => {
+          v.scrollTop += 160;
+        });
+        await waitTwoFrames(page);
+      }
+    });
+    await expect(unread).toBeHidden();
+    await settled(page);
+    expect(await unread.evaluate((el) => getComputedStyle(el).display)).toBe("none");
+    const [afterW, afterClipped] = await title.evaluate(
+      (el) => [el.clientWidth, el.scrollWidth > el.clientWidth] as const,
+    );
+    expect(afterW).toBeGreaterThanOrEqual(180);
+    expect(afterW).toBeGreaterThan(beforeW);
+    expect(afterW - beforeW >= 100 || !afterClipped).toBe(true);
+
+    const beforeBoxes = [back!, ...presses];
+    for (let i = 0; i < sels.length; i += 1) {
+      if (sels[i] === ".lf-next-unread") continue;
+      const afterBox = await boxOf(page.locator(`.lf-fp-head ${sels[i]}`));
+      expectClose(afterBox.x, beforeBoxes[i]!.x, 0.5);
+      expectClose(afterBox.y, beforeBoxes[i]!.y, 0.5);
+    }
   });
 }
 
@@ -293,116 +272,112 @@ test("on a phone turning the tabbed view tabs moves nothing and reveals clipped 
 }) => {
   const served = await serve(LONG_PAGE);
   appendComment(served, "Is the window long enough?");
-  await withPhone(browser, served.url, async (page) => {
-    await leafBtn(page).tap();
-    const strip = page.locator(".lf-fp-controls .lf-fp-filters");
-    const close = page.locator(".lf-fp-controls .lf-fp-close");
-    const readTabs = () =>
-      strip.evaluate((s) =>
-        [...s.querySelectorAll("button")].map((el) => {
-          const r = el.getBoundingClientRect();
-          return [Math.round((r.x + s.scrollLeft) * 10) / 10, r.y, r.width];
-        }),
-      );
-    const fitsIn = (
-      inner: { x: number; width: number },
-      outer: { x: number; width: number },
-    ) => {
-      expect(inner.x).toBeGreaterThanOrEqual(outer.x);
-      expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
-    };
+  const page = await openPhone(browser, served.url);
+  await leafBtn(page).tap();
+  const strip = page.locator(".lf-fp-controls .lf-fp-filters");
+  const close = page.locator(".lf-fp-controls .lf-fp-close");
+  const readTabs = () =>
+    strip.evaluate((s) =>
+      [...s.querySelectorAll("button")].map((el) => {
+        const r = el.getBoundingClientRect();
+        return [Math.round((r.x + s.scrollLeft) * 10) / 10, r.y, r.width];
+      }),
+    );
+  const fitsIn = (
+    inner: { x: number; width: number },
+    outer: { x: number; width: number },
+  ) => {
+    expect(inner.x).toBeGreaterThanOrEqual(outer.x);
+    expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+  };
 
-    for (const width of [420, 360] as const) {
-      await test.step(`width=${width}`, async () => {
-        await resized(page, width, 844);
-        let stood: number[][] | null = null;
-        let closed: Awaited<ReturnType<typeof boxOf>> | null = null;
-        for (const [tab, view] of [
-          ["Menu", "menu"],
-          ["Questions", "work-list"],
-          ["Tasks", "work-list"],
-          ["Threads", "threads"],
-          ["Menu", "menu"],
-        ] as const) {
-          await tabBtn(page, tab).tap();
-          await panelSettled(page, true, view);
-          await page.waitForFunction(
-            () => !document.querySelector(".lf-fp-controls :active"),
-          );
-          expect(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
-            width === 420,
-          );
-          const insets = await strip.evaluate((s) =>
-            [...s.querySelectorAll(".lf-fp-tab")].map((b) => {
-              const [br, wr] = [
-                b.getBoundingClientRect(),
-                b.querySelector(".lf-fp-tab-words")!.getBoundingClientRect(),
-              ];
-              return Math.abs(wr.left - br.left - (br.right - wr.right));
-            }),
-          );
-          expect(insets.every((d) => d <= 0.5)).toBe(true);
-          const now = await readTabs();
-          if (stood) expect(now).toEqual(stood);
-          stood = now;
-          const box = await boxOf(close);
-          expectClose(box.width, 34, 0.5);
-          if (closed) expect(box).toEqual(closed);
-          closed = box;
-          const [line, activeBox] = [
-            await boxOf(strip),
-            await boxOf(tabBtn(page, tab)),
-          ];
-          const midY = box.y + box.height / 2;
-          expect(midY).toBeGreaterThanOrEqual(line.y);
-          expect(midY).toBeLessThanOrEqual(line.y + line.height);
-          fitsIn(activeBox, line);
-        }
+  for (const width of [420, 360] as const) {
+    await test.step(`width=${width}`, async () => {
+      await resized(page, width, 844);
+      let stood: number[][] | null = null;
+      let closed: Awaited<ReturnType<typeof boxOf>> | null = null;
+      for (const [tab, view] of [
+        ["Menu", "menu"],
+        ["Questions", "work-list"],
+        ["Tasks", "work-list"],
+        ["Threads", "threads"],
+        ["Menu", "menu"],
+      ] as const) {
+        await tabBtn(page, tab).tap();
+        await panelSettled(page, true, view);
+        await page.waitForFunction(
+          () => !document.querySelector(".lf-fp-controls :active"),
+        );
+        expect(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+          width === 420,
+        );
+        const insets = await strip.evaluate((s) =>
+          [...s.querySelectorAll(".lf-fp-tab")].map((b) => {
+            const [br, wr] = [
+              b.getBoundingClientRect(),
+              b.querySelector(".lf-fp-tab-words")!.getBoundingClientRect(),
+            ];
+            return Math.abs(wr.left - br.left - (br.right - wr.right));
+          }),
+        );
+        expect(insets.every((d) => d <= 0.5)).toBe(true);
+        const now = await readTabs();
+        if (stood) expect(now).toEqual(stood);
+        stood = now;
+        const box = await boxOf(close);
+        expectClose(box.width, 34, 0.5);
+        if (closed) expect(box).toEqual(closed);
+        closed = box;
+        const [line, activeBox] = [await boxOf(strip), await boxOf(tabBtn(page, tab))];
+        const midY = box.y + box.height / 2;
+        expect(midY).toBeGreaterThanOrEqual(line.y);
+        expect(midY).toBeLessThanOrEqual(line.y + line.height);
+        fitsIn(activeBox, line);
+      }
 
-        if (width === 360) {
-          await expect(strip).toHaveAttribute("data-lf-more-after", "");
-          await (await panelTab(page, "Menu")).focus();
-          await press(page, "ArrowRight");
-          await panelSettled(page, true, "work-list");
-          expect(
-            await page.evaluate(() => {
-              const aux = document.querySelector(".lf-fp-controls .lf-fp-aux")!;
-              const first = aux.querySelector("button, .lf-fp-chooser");
-              if (!first || first.classList.contains("lf-fp-close")) return false;
-              const r = first.getBoundingClientRect();
-              const hit = document.elementFromPoint(r.x + 1, r.y + r.height / 2);
-              return hit !== null && aux.contains(hit);
-            }),
-          ).toBe(true);
-          await press(page, "ArrowRight", "ArrowRight");
-          await panelSettled(page, true, "threads");
-          expect(await strip.evaluate((el) => el.scrollLeft > 0)).toBe(true);
-          const line = await boxOf(strip);
-          fitsIn(await boxOf(tabBtn(page, "Threads")), line);
-          await expect(strip).not.toHaveAttribute("data-lf-more-after", "");
-          await press(page, "ArrowLeft", "ArrowLeft", "ArrowLeft");
-          await panelSettled(page, true, "menu");
-          expect(await strip.evaluate((el) => el.scrollLeft)).toBe(0);
+      if (width === 360) {
+        await expect(strip).toHaveAttribute("data-lf-more-after", "");
+        await (await panelTab(page, "Menu")).focus();
+        await press(page, "ArrowRight");
+        await panelSettled(page, true, "work-list");
+        expect(
+          await page.evaluate(() => {
+            const aux = document.querySelector(".lf-fp-controls .lf-fp-aux")!;
+            const first = aux.querySelector("button, .lf-fp-chooser");
+            if (!first || first.classList.contains("lf-fp-close")) return false;
+            const r = first.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.x + 1, r.y + r.height / 2);
+            return hit !== null && aux.contains(hit);
+          }),
+        ).toBe(true);
+        await press(page, "ArrowRight", "ArrowRight");
+        await panelSettled(page, true, "threads");
+        expect(await strip.evaluate((el) => el.scrollLeft > 0)).toBe(true);
+        const line = await boxOf(strip);
+        fitsIn(await boxOf(tabBtn(page, "Threads")), line);
+        await expect(strip).not.toHaveAttribute("data-lf-more-after", "");
+        await press(page, "ArrowLeft", "ArrowLeft", "ArrowLeft");
+        await panelSettled(page, true, "menu");
+        expect(await strip.evaluate((el) => el.scrollLeft)).toBe(0);
 
-          const [threadsBefore, auxBefore] = [
-            await boxOf(tabBtn(page, "Threads")),
-            await boxOf(page.locator(".lf-fp-controls .lf-fp-aux")),
-          ];
-          expectClose(auxBefore.width, 70, 0.5);
-          expect(threadsBefore.x + threadsBefore.width).toBeGreaterThan(
-            line.x + line.width,
-          );
-          const tapX = Math.min(threadsBefore.x + 8, auxBefore.x - 8);
-          expect(tapX).toBeGreaterThanOrEqual(threadsBefore.x);
-          expect(tapX).toBeLessThan(auxBefore.x);
-          await page.touchscreen.tap(tapX, threadsBefore.y + threadsBefore.height / 2);
-          await panelSettled(page, true, "threads");
-          expect(await strip.evaluate((el) => el.scrollLeft > 0)).toBe(true);
-          fitsIn(await boxOf(tabBtn(page, "Threads")), line);
-        }
-      });
-    }
-  });
+        const [threadsBefore, auxBefore] = [
+          await boxOf(tabBtn(page, "Threads")),
+          await boxOf(page.locator(".lf-fp-controls .lf-fp-aux")),
+        ];
+        expectClose(auxBefore.width, 70, 0.5);
+        expect(threadsBefore.x + threadsBefore.width).toBeGreaterThan(
+          line.x + line.width,
+        );
+        const tapX = Math.min(threadsBefore.x + 8, auxBefore.x - 8);
+        expect(tapX).toBeGreaterThanOrEqual(threadsBefore.x);
+        expect(tapX).toBeLessThan(auxBefore.x);
+        await page.touchscreen.tap(tapX, threadsBefore.y + threadsBefore.height / 2);
+        await panelSettled(page, true, "threads");
+        expect(await strip.evaluate((el) => el.scrollLeft > 0)).toBe(true);
+        fitsIn(await boxOf(tabBtn(page, "Threads")), line);
+      }
+    });
+  }
 });
 
 test("touch menu hides key badges, keeps Show annotations and Comment tappable, lists Navigate routes, and wraps version notes", async ({
@@ -413,60 +388,70 @@ test("touch menu hides key badges, keeps Show annotations and Comment tappable, 
   const note =
     "Moved the rollout decision into its own section and reordered shutdown so cleanup runs after the supervisor collects output";
   await served.publish(2, LONG_PAGE.replace("Paragraph 0.", "Paragraph zero."), note);
-  await withPhone(browser, served.url, async (page) => {
-    await test.step("Hide/Show annotations without key badge", async () => {
-      await leafBtn(page).tap();
-      await (await panelTab(page, "Menu")).tap();
-      await page.locator(".lf-fp-item", { hasText: "Annotations" }).first().tap();
-      await page.locator(".lf-fp-item", { hasText: "Hide annotations" }).tap();
-      const hidden = page.locator(".lf-chrome[data-lf-annotations-hidden]");
-      await expect(hidden).toHaveCount(1);
-      const endPress = inField(page, ".lf-compose-press");
-      await expect(endPress.locator(".lf-compose-press-word")).toHaveText(
-        "Show annotations",
-      );
-      await expect(endPress.locator("kbd")).toHaveCount(0);
-      await endPress.tap();
-      await expect(hidden).toHaveCount(0);
-    });
+  const page = await openPhone(browser, served.url);
+  await test.step("Hide/Show annotations without key badge", async () => {
+    await leafBtn(page).tap();
+    await (await panelTab(page, "Menu")).tap();
+    await page.locator(".lf-fp-item", { hasText: "Annotations" }).first().tap();
+    await page.locator(".lf-fp-item", { hasText: "Hide annotations" }).tap();
+    const hidden = page.locator(".lf-chrome[data-lf-annotations-hidden]");
+    await expect(hidden).toHaveCount(1);
+    const endPress = inField(page, ".lf-compose-press");
+    await expect(endPress.locator(".lf-compose-press-word")).toHaveText(
+      "Show annotations",
+    );
+    await expect(endPress.locator("kbd")).toHaveCount(0);
+    await endPress.tap();
+    await expect(hidden).toHaveCount(0);
+  });
 
-    await test.step("Navigate lists Search page and Align current item at top", async () => {
-      const listed = (await phoneMenu(page, "navigate")).locator(
-        ".lf-fp-item .lf-fp-label",
-      );
-      await expect(listed.filter({ hasText: "Search page" })).toHaveCount(1);
-      await expect(listed.filter({ hasText: "Align current item at top" })).toHaveCount(
-        1,
-      );
-    });
+  await test.step("Navigate lists Search page and Align current item at top on phone and wide touch", async () => {
+    const listed = (await phoneMenu(page, "navigate")).locator(
+      ".lf-fp-item .lf-fp-label",
+    );
+    await expect(listed.filter({ hasText: "Search page" })).toHaveCount(1);
+    await expect(listed.filter({ hasText: "Align current item at top" })).toHaveCount(
+      1,
+    );
+    const wide = await openTouchPage(browser, served.url, { width: 1280, height: 800 });
+    expect(await wide.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(
+      true,
+    );
+    const wideListed = (await panelMenuAt(wide, "navigate", { touch: true })).locator(
+      ".lf-fp-item .lf-fp-label",
+    );
+    await expect(wideListed.filter({ hasText: "Search page" })).toHaveCount(1);
+    await expect(
+      wideListed.filter({ hasText: "Align current item at top" }),
+    ).toHaveCount(1);
+  });
 
-    await test.step("Versions wraps long version notes whole under touch", async () => {
-      const words = (await phoneMenu(page, "versions")).locator(".lf-fp-note", {
-        hasText: "supervisor",
-      });
-      await expect(words).toHaveText(note);
-      expect(
-        await words.evaluate((n) => {
-          const row = n.closest(".lf-fp-label")!.getBoundingClientRect();
-          const range = document.createRange();
-          range.selectNodeContents(n);
-          return [...range.getClientRects()].every(
-            (l) => l.right <= row.right + 0.5 && l.bottom <= row.bottom + 0.5,
-          );
-        }),
-      ).toBe(true);
+  await test.step("Versions wraps long version notes whole under touch", async () => {
+    const words = (await phoneMenu(page, "versions")).locator(".lf-fp-note", {
+      hasText: "supervisor",
     });
+    await expect(words).toHaveText(note);
+    expect(
+      await words.evaluate((n) => {
+        const row = n.closest(".lf-fp-label")!.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        return [...range.getClientRects()].every(
+          (l) => l.right <= row.right + 0.5 && l.bottom <= row.bottom + 0.5,
+        );
+      }),
+    ).toBe(true);
+  });
 
-    await test.step("Menu Comment on the page taps into field without key badge", async () => {
-      const row = (await phoneMenu(page)).locator(
-        '.lf-fp-item[data-lf-row="command:comment.page"]',
-      );
-      await expect(row.locator(".lf-fp-label")).toHaveText("Comment on the page");
-      await expect(row.locator("kbd.lf-key-badge")).toHaveCount(0);
-      await row.tap();
-      await panelSettled(page, false);
-      await expect(field(page)).toBeFocused();
-    });
+  await test.step("Menu Comment on the page taps into field without key badge", async () => {
+    const row = (await phoneMenu(page)).locator(
+      '.lf-fp-item[data-lf-row="command:comment.page"]',
+    );
+    await expect(row.locator(".lf-fp-label")).toHaveText("Comment on the page");
+    await expect(row.locator("kbd.lf-key-badge")).toHaveCount(0);
+    await row.tap();
+    await panelSettled(page, false);
+    await expect(field(page)).toBeFocused();
   });
 });
 
@@ -481,38 +466,37 @@ test("touch selection unfolds folded panel unless over selected words or holding
       { layout: null },
     );
     const served = await serve(html);
-    await withPhone(browser, served.url, async (page) => {
-      await selectOnTap(page.locator("main"));
-      const select = async (selector: string, words: string) => {
-        await page.locator(selector).tap();
-        await expectRest(page, "row");
-        await expect(selectionField(page)).toHaveAttribute(
-          "placeholder",
-          `Comment on “${words}”`,
-        );
-        expect(await selectionText(page)).toBe(words);
-      };
+    const page = await openPhone(browser, served.url);
+    await selectOnTap(page.locator("main"));
+    const select = async (selector: string, words: string) => {
+      await page.locator(selector).tap();
+      await expectRest(page, "row");
+      await expect(selectionField(page)).toHaveAttribute(
+        "placeholder",
+        `Comment on “${words}”`,
+      );
+      expect(await selectionText(page)).toBe(words);
+    };
 
-      await expectRest(page, "mark");
-      await select("#passage", "The ferry leaves at noon.");
-      await page.locator("#title").tap();
-      await expectRest(page, "mark");
+    await expectRest(page, "mark");
+    await select("#passage", "The ferry leaves at noon.");
+    await page.locator("#title").tap();
+    await expectRest(page, "mark");
 
-      await select("#passage", "The ferry leaves at noon.");
-      await (await phoneMenu(page)).locator(FOLD_ROW).tap();
-      await expectRest(page, "mark");
-      await rendered(page);
-      await expectRest(page, "mark");
-      expect(await selectionText(page)).toBe("The ferry leaves at noon.");
+    await select("#passage", "The ferry leaves at noon.");
+    await (await phoneMenu(page)).locator(FOLD_ROW).tap();
+    await expectRest(page, "mark");
+    await rendered(page);
+    await expectRest(page, "mark");
+    expect(await selectionText(page)).toBe("The ferry leaves at noon.");
 
-      await page.locator("#title").tap();
-      await select("#passage", "The ferry leaves at noon.");
-      await select("#other", "The tide turns at four.");
-      await selectionField(page).tap();
-      await expect(page.locator(".lf-response-control")).toBeFocused();
-      await expectRest(page, "mark");
-      expect(await pendingText(page)).toBe("The tide turns at four.");
-    });
+    await page.locator("#title").tap();
+    await select("#passage", "The ferry leaves at noon.");
+    await select("#other", "The tide turns at four.");
+    await selectionField(page).tap();
+    await expect(page.locator(".lf-response-control")).toBeFocused();
+    await expectRest(page, "mark");
+    expect(await pendingText(page)).toBe("The tide turns at four.");
   });
 
   await test.step("words at window foot leave panel folded; Leaf icon offers them without losing selection", async () => {
@@ -521,60 +505,58 @@ test("touch selection unfolds folded panel unless over selected words or holding
       (_, i) => `<p id="line-${i}">Harbour note ${i}.</p>`,
     ).join("");
     const served = await serve(leafPage("harbour", lines, { layout: null }));
-    await withPhone(browser, served.url, async (page) => {
-      await expectRest(page, "mark");
-      const words = page.locator("#line-30");
-      await selectOnTap(words);
-      const targetTop = (await boxOf(panel(page))).y - (await boxOf(words)).height - 8;
-      await page.evaluate((top: number) => {
-        scrollBy({
-          top: document.querySelector("#line-30")!.getBoundingClientRect().top - top,
-          behavior: "instant",
-        });
-      }, targetTop);
-      await scrollSettled(page);
+    const page = await openPhone(browser, served.url);
+    await expectRest(page, "mark");
+    const words = page.locator("#line-30");
+    await selectOnTap(words);
+    const targetTop = (await boxOf(panel(page))).y - (await boxOf(words)).height - 8;
+    await page.evaluate((top: number) => {
+      scrollBy({
+        top: document.querySelector("#line-30")!.getBoundingClientRect().top - top,
+        behavior: "instant",
+      });
+    }, targetTop);
+    await scrollSettled(page);
 
-      await words.tap();
-      await rendered(page);
-      expect(await selectionText(page)).toBe("Harbour note 30.");
-      await expect(selectionField(page)).toHaveCount(1);
-      await expectRest(page, "mark");
+    await words.tap();
+    await rendered(page);
+    expect(await selectionText(page)).toBe("Harbour note 30.");
+    await expect(selectionField(page)).toHaveCount(1);
+    await expectRest(page, "mark");
 
-      await leafBtn(page).tap();
-      await expect(panel(page)).toHaveAttribute("data-lf-open", "threads");
-      await expect(selectionField(page)).toHaveAttribute(
-        "placeholder",
-        "Comment on “Harbour note 30.”",
-      );
+    await leafBtn(page).tap();
+    await expect(panel(page)).toHaveAttribute("data-lf-open", "threads");
+    await expect(selectionField(page)).toHaveAttribute(
+      "placeholder",
+      "Comment on “Harbour note 30.”",
+    );
 
-      await leafBtn(page).tap();
-      await expect(viewOf(page, "threads")).toHaveCount(0);
-      await expectRest(page, "mark");
-      await rendered(page);
-      await expectRest(page, "mark");
-      expect(await selectionText(page)).toBe("Harbour note 30.");
-    });
+    await leafBtn(page).tap();
+    await expect(viewOf(page, "threads")).toHaveCount(0);
+    await expectRest(page, "mark");
+    await rendered(page);
+    await expectRest(page, "mark");
+    expect(await selectionText(page)).toBe("Harbour note 30.");
   });
 
   await test.step("folded panel holding a draft stays folded when selecting words", async () => {
     const served = await serve(
       leafPage("harbour", '<p id="passage">Harbour note.</p>', { layout: null }),
     );
-    await withPhone(browser, served.url, async (page) => {
-      await expectRest(page, "mark");
-      await leafBtn(page).tap();
-      await field(page).tap();
-      await page.keyboard.type("Ask about the tide");
-      await (await phoneMenu(page)).locator(FOLD_ROW).tap();
-      await expectRest(page, "mark");
+    const page = await openPhone(browser, served.url);
+    await expectRest(page, "mark");
+    await leafBtn(page).tap();
+    await field(page).tap();
+    await page.keyboard.type("Ask about the tide");
+    await (await phoneMenu(page)).locator(FOLD_ROW).tap();
+    await expectRest(page, "mark");
 
-      const passage = page.locator("#passage");
-      await selectOnTap(passage);
-      await passage.tap();
-      await rendered(page);
-      await expect(selectionField(page)).toHaveCount(1);
-      await expectRest(page, "mark");
-    });
+    const passage = page.locator("#passage");
+    await selectOnTap(passage);
+    await passage.tap();
+    await rendered(page);
+    await expect(selectionField(page)).toHaveCount(1);
+    await expectRest(page, "mark");
   });
 });
 
@@ -592,32 +574,31 @@ for (const over of ["a question", "words Safari drops"] as const) {
       { layout: null },
     );
     const served = await serve(html);
-    await withPhone(browser, served.url, async (page) => {
-      await expectRest(page, "mark");
-      if (over !== "a question") {
-        await selectOnTap(page.locator("#passage"));
-        await page.locator("#passage").tap();
-        await expectRest(page, "row");
-      }
-      const menu = await phoneMenu(page);
-      if (over !== "a question") {
-        await page.evaluate(() => getSelection()?.removeAllRanges());
-        await rendered(page);
-      }
-      const fold = menu.locator(FOLD_ROW);
-      await expect(fold).toContainText("Unfold the panel");
-      await fold.tap();
+    const page = await openPhone(browser, served.url);
+    await expectRest(page, "mark");
+    if (over !== "a question") {
+      await selectOnTap(page.locator("#passage"));
+      await page.locator("#passage").tap();
       await expectRest(page, "row");
+    }
+    const menu = await phoneMenu(page);
+    if (over !== "a question") {
+      await page.evaluate(() => getSelection()?.removeAllRanges());
       await rendered(page);
-      await expectRest(page, "row");
+    }
+    const fold = menu.locator(FOLD_ROW);
+    await expect(fold).toContainText("Unfold the panel");
+    await fold.tap();
+    await expectRest(page, "row");
+    await rendered(page);
+    await expectRest(page, "row");
 
-      await phoneMenu(page);
-      await expect(fold).toContainText("Fold to the Leaf icon");
-      await fold.tap();
-      await expectRest(page, "mark");
-      await rendered(page);
-      await expectRest(page, "mark");
-    });
+    await phoneMenu(page);
+    await expect(fold).toContainText("Fold to the Leaf icon");
+    await fold.tap();
+    await expectRest(page, "mark");
+    await rendered(page);
+    await expectRest(page, "mark");
   });
 }
 
@@ -643,15 +624,6 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     );
 
   await test.step("shipped lf-conversation-workspace takes threads opened from Threads", async () => {
-    const companion = path.join(
-      REPO_ROOT,
-      "examples",
-      "developer",
-      "feature-gallery.page",
-    );
-    const reg = JSON.parse(
-      fs.readFileSync(path.join(companion, "registry.json"), "utf8"),
-    ) as Record<string, unknown>;
     const served = await serve(
       leafPage(
         "Package reader",
@@ -659,16 +631,12 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
         { head: '<style>@import url("/page/theme.css");</style>' },
       ),
       {
-        files: {
-          "page/registry.json": JSON.stringify({
-            "lf-conversation-workspace": reg["lf-conversation-workspace"],
-          }),
-          "page/widgets/lf-conversation-workspace.js": fs.readFileSync(
-            path.join(companion, "widgets", "lf-conversation-workspace.js"),
-            "utf8",
-          ),
-          "page/theme.css": fs.readFileSync(path.join(companion, "theme.css"), "utf8"),
-        },
+        pageFilesDir: path.join(
+          REPO_ROOT,
+          "examples",
+          "developer",
+          "feature-gallery.page",
+        ),
         events: [
           {
             id: "channel-question",
@@ -744,6 +712,20 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
         .locator(`#late-reader .lf-msg[data-lf-message="${stoodOn}"]`)
         .getByRole("button", { name: "Edit message" }),
     ).toBeFocused();
+  });
+
+  await test.step("unfocused whole-thread PrimaryReader over LONG_PAGE holds news beside first message head", async () => {
+    const served = await serveReader(serve, "lf-whole-reader", "whole-reader.js");
+    const root = appendComment(served, "Is the window long enough?");
+    await floating(page, served.url);
+    const reader = page.locator("#reader");
+    await expect(reader.locator(".lf-msg")).toContainText("Is the window long enough?");
+    agentSaid(served, root, "Forty-eight hours covers the first cohort.");
+    await told(page);
+    await expect(reader.locator(".lf-thread-content > .lf-thread-news")).toHaveText(
+      "1 new",
+    );
+    await expect(reader.locator(".lf-msg")).toHaveCount(1);
   });
 
   await test.step("whole-thread PrimaryReader holds news notice and handles data-annotations=page", async () => {

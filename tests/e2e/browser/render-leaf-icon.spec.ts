@@ -15,6 +15,7 @@ import {
   panelMenu,
   panelSettled,
   panelView,
+  preferredRest,
   rendered,
   sending,
   told,
@@ -79,12 +80,6 @@ async function preferRest(page: Page, value: "mark" | "row") {
   await page.reload({ waitUntil: "load" });
   await waitUntilReady(page);
 }
-
-const preferredRest = (p: Page) =>
-  p.evaluate(() => {
-    const c = document.cookie.split("; ").find((s) => s.startsWith("lf-chrome-rest="));
-    return c ? (JSON.parse(decodeURIComponent(c.slice(15))) as string) : null;
-  });
 
 test("leaf icon seats leaf, toggles cleanly, and isolates chrome rest", async ({
   page,

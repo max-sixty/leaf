@@ -181,18 +181,6 @@ export async function floating(page: Page, url: string): Promise<Page> {
   return page;
 }
 
-export async function withPage<T>(
-  pagePromise: Promise<Page>,
-  fn: (page: Page) => Promise<T>,
-): Promise<T> {
-  const page = await pagePromise;
-  try {
-    return await fn(page);
-  } finally {
-    await page.context().close();
-  }
-}
-
 export async function openWithScript(
   browser: Browser,
   url: string,
@@ -272,43 +260,11 @@ export async function panelMenuAt(
   at?: "navigate" | "annotate" | "versions",
   options?: { readonly touch?: boolean },
 ): Promise<Locator> {
-  const touch = options?.touch ?? false;
-  let menu: Locator;
-  if (!touch) {
-    menu = await panelMenu(page);
-  } else {
-    const host = panel(page);
-    const tap = async (c: Locator) => {
-      if ((await host.getAttribute("data-lf-open")) !== null) {
-        await panelSettled(page);
-        await c.scrollIntoViewIfNeeded();
-      }
-      await pressVisible(page, c, { touch: true });
-    };
-    const open = await host.getAttribute("data-lf-open");
-    if (open !== "menu") {
-      const back = page
-        .locator(".lf-fp-head")
-        .getByRole("button", { name: "Back to Menu", exact: true });
-      if ((await back.count()) > 0) await tap(back);
-      else {
-        if (open !== "work-list" && open !== "threads") {
-          await tap(leafBtn(page));
-          if ((await host.getAttribute("data-lf-open")) === null)
-            await tap(leafBtn(page));
-        }
-        await tap(tabBtn(page, "Menu"));
-      }
-    }
-    await panelSettled(page, true, "menu");
-    menu = viewOf(page, "menu");
-  }
+  const menu = await panelMenu(page, options);
   if (!at) return menu;
   const route = at === "versions" ? "versions" : "group";
   const door = at === "versions" ? "versions" : `group:${at}`;
-  await pressVisible(page, menu.locator(`.lf-fp-item[data-lf-row="${door}"]`), {
-    touch,
-  });
+  await pressVisible(page, menu.locator(`.lf-fp-item[data-lf-row="${door}"]`), options);
   await panelSettled(page, true, route);
   return viewOf(page, route);
 }
@@ -454,12 +410,6 @@ export async function holdPageMotion(page: Page): Promise<CDPSession> {
   return session;
 }
 
-export const preferredRest = (page: Page): Promise<string | null> =>
-  page.evaluate(() => {
-    const c = document.cookie.split("; ").find((e) => e.startsWith("lf-chrome-rest="));
-    return c ? (JSON.parse(decodeURIComponent(c.slice(15))) as string) : null;
-  });
-
 export async function leafJson<T = Record<string, unknown>>(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
@@ -481,10 +431,10 @@ export async function runPy<T = unknown>(
   return stdout.trim() ? (JSON.parse(stdout) as T) : (undefined as T);
 }
 
-const CLAIM_PY = `import json,os,secrets,sys; from pathlib import Path; from leaf.base import harness,service,sessions,state
+const CLAIM_PY = `import json,secrets,sys; from pathlib import Path; from leaf.base import harness,service,sessions,state
 p=json.loads(sys.argv[1]); page,fields=Path(p["d"]),p["f"]
 obs=sessions.session_record(fields.get("id","s1")); obs=obs if obs and obs["provider"] else None
-r={"page":str(page.resolve()),"id":"s1","harness":harness.HARNESSES["claude-code"].name,"pid":os.getpid(),"agent":"Claude","cwd":str(Path.cwd()),"ts":state.now_iso(),"turn":obs["turn"] if obs else "turn-1","turn_opened":obs["turn_opened"] if obs else state.now_iso(),"turn_closed":obs["turn_closed"] if obs else None,**fields}
+r={"page":str(page.resolve()),"id":"s1","harness":harness.HARNESSES["claude-code"].name,"pid":p["pid"],"agent":"Claude","cwd":str(Path.cwd()),"ts":state.now_iso(),"turn":obs["turn"] if obs else "turn-1","turn_opened":obs["turn_opened"] if obs else state.now_iso(),"turn_closed":obs["turn_closed"] if obs else None,**fields}
 s=sessions.write_session({**sessions.ensure_session(r["id"],{"pid":r["pid"]}),**{k:r[k] for k in ("turn","turn_opened","turn_closed")}})
 c={k:v for k,v in r.items() if k not in ("pid","turn","turn_opened","turn_closed")}; c["generation"]=s["generation"]; c["acquisition"]=fields.get("acquisition",secrets.token_hex(16))
 service.publish_claim(page,c); print(json.dumps(service.page_claim(page)))`;
@@ -495,7 +445,7 @@ export const recordClaim = (
   fields?: Readonly<Record<string, unknown>>,
 ) =>
   runPy<Record<string, unknown>>(CLAIM_PY, env, [
-    JSON.stringify({ d: pageDir, f: fields ?? {} }),
+    JSON.stringify({ d: pageDir, f: fields ?? {}, pid: process.pid }),
   ]);
 
 const WORKING_PY = `import json,sys; from pathlib import Path; from click.testing import CliRunner

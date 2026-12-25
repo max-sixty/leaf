@@ -1,11 +1,10 @@
 /** Leaf menu, submenus, combobox search, copy link, Versions travel, failed-save reporting, and tabbed Questions/Tasks views in the floating panel. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import {
   openQuestions,
   openThreads,
   overPlainHttp,
+  saveSource,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -60,7 +59,6 @@ import {
   UNDO_PAGE,
   userSaid,
   viewOf,
-  withPage,
   working,
 } from "./helpers.ts";
 
@@ -95,57 +93,50 @@ test("Copy link works from Menu, over plain HTTP, and falls back to About when r
   });
 
   await test.step("plain HTTP without Clipboard API still copies link in one press", async () => {
+    await page.evaluate(() => navigator.clipboard.writeText(""));
     const { context: remoteCtx, url: remoteUrl } = await overPlainHttp(
       browser,
       served.baseUrl,
     );
-    try {
-      await allowClipboard(remoteCtx);
-      const remote = await openPage(await remoteCtx.newPage(), remoteUrl);
-      expect(
-        await remote.evaluate(
-          () => !isSecureContext && navigator.clipboard === undefined,
-        ),
-      ).toBe(true);
-      const row = menuRow(await panelMenu(remote), "share");
-      await expect(row).toHaveText("Copy link");
-      await row.click();
-      await panelSettled(remote, false);
-      await expectPlaceholder(remote, /^Link copied/);
-      await openPage(remote, served.baseUrl);
-      expect(await remote.evaluate(() => navigator.clipboard.readText())).toMatch(
-        /^http:\/\/.*[?&]t=/,
-      );
-    } finally {
-      await remoteCtx.close();
-    }
+    await allowClipboard(remoteCtx);
+    const remote = await openPage(await remoteCtx.newPage(), remoteUrl);
+    expect(
+      await remote.evaluate(
+        () => !isSecureContext && navigator.clipboard === undefined,
+      ),
+    ).toBe(true);
+    const row = menuRow(await panelMenu(remote), "share");
+    await expect(row).toHaveText("Copy link");
+    await row.click();
+    await panelSettled(remote, false);
+    await expectPlaceholder(remote, /^Link copied/);
+    await openPage(remote, served.baseUrl);
+    expect(await remote.evaluate(() => navigator.clipboard.readText())).toMatch(
+      /^http:\/\/.*[?&]t=/,
+    );
   });
 
   await test.step("refused clipboard opens About on the selectable link and records Errors", async () => {
-    await withPage(
-      openWithScript(
-        browser,
-        served.url,
-        "Clipboard.prototype.writeText = () => Promise.reject(new Error('refused'));",
-      ),
-      async (refused) => {
-        await menuRow(await panelMenu(refused), "share").click();
-        const about = refused.getByRole("dialog", {
-          name: "About this page",
-          exact: true,
-        });
-        await expect(about.getByLabel("Link", { exact: true })).toContainText(
-          /^http:\/\/.*[?&]t=/,
-        );
-        await expect(
-          about.getByRole("button", { name: "Copy Link", exact: true }),
-        ).toBeVisible();
-        await press(refused, "Escape");
-        await (await panelMenu(refused)).locator('[data-lf-row="errors"]').click();
-        await expect(viewOf(refused, "errors").locator(".lf-fp-error")).toContainText(
-          "Link not copied · select it to copy",
-        );
-      },
+    const refused = await openWithScript(
+      browser,
+      served.url,
+      "Clipboard.prototype.writeText = () => Promise.reject(new Error('refused'));",
+    );
+    await menuRow(await panelMenu(refused), "share").click();
+    const about = refused.getByRole("dialog", {
+      name: "About this page",
+      exact: true,
+    });
+    await expect(about.getByLabel("Link", { exact: true })).toContainText(
+      /^http:\/\/.*[?&]t=/,
+    );
+    await expect(
+      about.getByRole("button", { name: "Copy Link", exact: true }),
+    ).toBeVisible();
+    await press(refused, "Escape");
+    await (await panelMenu(refused)).locator('[data-lf-row="errors"]').click();
+    await expect(viewOf(refused, "errors").locator(".lf-fp-error")).toContainText(
+      "Link not copied · select it to copy",
     );
   });
 });
@@ -487,9 +478,7 @@ for (const reduceMotion of [false, true] as const) {
     serve,
   }) => {
     await floating(page, (await serve(LONG_PAGE, { comments: 1 })).url);
-    await page.emulateMedia({
-      reducedMotion: reduceMotion ? "reduce" : "no-preference",
-    });
+    if (reduceMotion) await page.emulateMedia({ reducedMotion: "reduce" });
     await leafBtn(page).click();
     await press(page, "ArrowRight");
     const search = menuSearch(page);
@@ -552,16 +541,7 @@ test("the Leaf menu states agent status once in ink and holds rows still under a
     ).toHaveText("2");
     await expect(tabBtn(page, "Tasks").locator(".lf-fp-count")).toHaveText("1");
     await expect(head.locator("> *")).toHaveCount(1);
-    expect(
-      await summary.evaluate((line) => {
-        const ink = Object.assign(document.createElement("span"), { hidden: true });
-        ink.style.color = "var(--lf-ink)";
-        line.append(ink);
-        const worn = getComputedStyle(ink).color === getComputedStyle(line).color;
-        ink.remove();
-        return worn;
-      }),
-    ).toBe(true);
+    await expect(summary).toHaveCSS("color", await tokenColour(page, "--lf-ink"));
   });
 
   await test.step("news under open menu moves neither head nor rows until reopened", async () => {
@@ -597,8 +577,7 @@ test("the Leaf menu states agent status once in ink and holds rows still under a
       expect(await readBoxes()).toEqual(before);
     }
 
-    const source = fs.readFileSync(path.join(served.pageDir, "index.html"), "utf8");
-    await served.publish(2, source.replaceAll("Filler.", "Filler!"), "revised");
+    await served.publish(2, LONG_PAGE.replaceAll("Filler.", "Filler!"), "revised");
     await told(page);
     expect(await readBoxes()).toEqual(before);
     await closePanelMenu(page);
@@ -708,12 +687,7 @@ test("a failed save surfaces as an error in field, Errors, and Versions until fi
   const served = await serve(first);
   await floating(page, served.baseUrl);
 
-  fs.writeFileSync(
-    path.join(served.pageDir, "index.html"),
-    second.replace("</main>", ""),
-    "utf8",
-  );
-  await told(page);
+  await saveSource(served, page, second.replace("</main>", ""));
   await expectSays(page, "error");
   await expect(page.locator("#saved-text")).toHaveText("First valid save.");
   await expectPlaceholder(page, /^Latest edit not shown/);
@@ -728,8 +702,7 @@ test("a failed save surfaces as an error in field, Errors, and Versions until fi
   await press(page, "Escape");
   await panelSettled(page, false);
 
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-  await told(page);
+  await saveSource(served, page, second);
   await expect(page.locator("#saved-text")).toHaveText("Next valid save.");
   await expect(field(page)).not.toHaveAttribute("data-lf-says", "error");
   await expect((await panelMenu(page)).locator('[data-lf-row="errors"]')).toHaveCount(
@@ -914,9 +887,12 @@ test("Questions answers in place with Undo and Comment button opens the anchored
     ).toBeVisible();
     await expect(owed).toHaveText("2");
     expect(await boxOf(show)).toEqual(shown);
+    await press(page, "Escape");
+    await expect(view).toHaveCount(0);
   });
 
   await test.step("Comment beside Show travels and opens anchored comment box", async () => {
+    await openQuestions(page);
     const [commentBtn, showBtn] = [
       cards.first().locator(".lf-fp-comment"),
       cards.first().locator(".lf-fp-show"),
@@ -1161,61 +1137,55 @@ test("arriving answers and badge counts move nothing under mouse or finger", asy
         questionMarkup,
         isolatedSession.env,
       );
-      const pagePromise = touch
-        ? openTouchPage(browser, served.url, { width: 1280, height: 800 })
-        : floating(
+      const page = touch
+        ? await openTouchPage(browser, served.url, { width: 1280, height: 800 })
+        : await floating(
             await browser.newPage({ viewport: { width: 1280, height: 800 } }),
             served.url,
           );
-      await withPage(pagePromise, async (page) => {
-        await openQuestions(page);
-        const answers = viewOf(page, "work-list").locator(".lf-fp-answers").first();
-        await expect(answers).toBeVisible();
-        const [wordsH, withBtnH] = await answers.evaluate((line) => {
-          line.replaceChildren("Answered.");
-          const words = line.getBoundingClientRect().height;
-          const btn = Object.assign(document.createElement("button"), {
-            type: "button",
-            className: "lf-btn lf-fp-reply lf-ui lf-ui-face",
-            textContent: "Undo",
-          });
-          btn.dataset["lfOffer"] = "button";
-          line.append(btn);
-          return [words, line.getBoundingClientRect().height] as const;
+      await openQuestions(page);
+      const answers = viewOf(page, "work-list").locator(".lf-fp-answers").first();
+      await expect(answers).toBeVisible();
+      const [wordsH, withBtnH] = await answers.evaluate((line) => {
+        line.replaceChildren("Answered.");
+        const words = line.getBoundingClientRect().height;
+        const btn = Object.assign(document.createElement("button"), {
+          type: "button",
+          className: "lf-btn lf-fp-reply lf-ui lf-ui-face",
+          textContent: "Undo",
         });
-        expectClose(withBtnH, wordsH, 0.5);
+        btn.dataset["lfOffer"] = "button";
+        line.append(btn);
+        return [words, line.getBoundingClientRect().height] as const;
       });
+      expectClose(withBtnH, wordsH, 0.5);
     });
   }
 
   await test.step("badge count arriving under a finger moves neither field nor Leaf icon", async () => {
     const served = await serve(LONG_PAGE);
     const root = appendComment(served, "Should the rollout wait?");
-    await withPage(
-      openTouchPage(browser, served.url, { width: 1280, height: 800 }),
-      async (page) => {
-        expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(
-          true,
-        );
-        await expect(leafBtn(page).locator(".lf-fp-badge")).toHaveText("");
-        const before = [
-          await boxOf(page.locator(".lf-fp-field")),
-          await boxOf(leafBtn(page)),
-        ];
-        await postReply(
-          served.pageDir,
-          { responds: root },
-          questionMarkup,
-          isolatedSession.env,
-        );
-        await told(page);
-        await expect(leafBtn(page).locator(".lf-fp-badge")).toHaveText("1");
-        expect([
-          await boxOf(page.locator(".lf-fp-field")),
-          await boxOf(leafBtn(page)),
-        ]).toEqual(before);
-      },
+    const page = await openTouchPage(browser, served.url, { width: 1280, height: 800 });
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(
+      true,
     );
+    await expect(leafBtn(page).locator(".lf-fp-badge")).toHaveText("");
+    const before = [
+      await boxOf(page.locator(".lf-fp-field")),
+      await boxOf(leafBtn(page)),
+    ];
+    await postReply(
+      served.pageDir,
+      { responds: root },
+      questionMarkup,
+      isolatedSession.env,
+    );
+    await told(page);
+    await expect(leafBtn(page).locator(".lf-fp-badge")).toHaveText("1");
+    expect([
+      await boxOf(page.locator(".lf-fp-field")),
+      await boxOf(leafBtn(page)),
+    ]).toEqual(before);
   });
 });
 

@@ -710,27 +710,32 @@ export async function pressVisible(
   }
 }
 
-async function pressPanelTarget(page: Page, control: Locator): Promise<void> {
+async function pressPanelTarget(
+  page: Page,
+  control: Locator,
+  options?: { readonly touch?: boolean },
+): Promise<void> {
   if ((await page.locator(PANEL).getAttribute("data-lf-open")) !== null) {
     await panelSettled(page);
     await control.scrollIntoViewIfNeeded();
   }
-  await pressVisible(page, control);
+  await pressVisible(page, control, options);
 }
 
 /** Open the tabbed floating panel if closed and return the tab button `name`. */
 export async function panelTab(
   page: Page,
   name: "Menu" | "Questions" | "Threads",
+  options?: { readonly touch?: boolean },
 ): Promise<Locator> {
   await rendered(page);
   const host = page.locator(PANEL);
   const open = await host.getAttribute("data-lf-open");
   if (open !== "menu" && open !== "work-list" && open !== "threads") {
     const leaf = page.locator(LEAF_ICON);
-    await pressPanelTarget(page, leaf);
+    await pressPanelTarget(page, leaf, options);
     if ((await host.getAttribute("data-lf-open")) === null) {
-      await pressPanelTarget(page, leaf);
+      await pressPanelTarget(page, leaf, options);
     }
   }
   return page
@@ -738,19 +743,31 @@ export async function panelTab(
     .filter({ hasText: name });
 }
 
-/** Open the Leaf menu by pointer and return its view once settled. */
-export async function panelMenu(page: Page): Promise<Locator> {
+/** Open the Leaf menu by pointer (or touch tap) and return its view once settled. */
+export async function panelMenu(
+  page: Page,
+  options?: { readonly touch?: boolean },
+): Promise<Locator> {
   const menu = page.locator(panelView("menu"));
   if ((await page.locator(PANEL).getAttribute("data-lf-open")) !== "menu") {
     const back = page
       .locator(".lf-fp-head")
       .getByRole("button", { name: "Back to Menu", exact: true });
-    const target = (await back.count()) > 0 ? back : await panelTab(page, "Menu");
-    await pressPanelTarget(page, target);
+    const target =
+      (await back.count()) > 0 ? back : await panelTab(page, "Menu", options);
+    await pressPanelTarget(page, target, options);
   }
   await menu.waitFor();
   await panelSettled(page, true, "menu");
   return menu;
+}
+
+/** Read the floating panel's persisted `lf-chrome-rest` cookie preference. */
+export function preferredRest(page: Page): Promise<string | null> {
+  return page.evaluate(() => {
+    const c = document.cookie.split("; ").find((s) => s.startsWith("lf-chrome-rest="));
+    return c ? (JSON.parse(decodeURIComponent(c.slice(15))) as string) : null;
+  });
 }
 
 /** Open the Leaf menu (and optional submenu `at`) and return its visible control row `key`. */

@@ -123,6 +123,11 @@ test("one field starts a thread, replies, resolves, leaves on Escape, and preser
   });
 
   await test.step("notice over thread field ends in Reply and its key", async () => {
+    const fresh = await serve(LONG_PAGE);
+    appendComment(fresh, "Is the window long enough?");
+    await floating(page, fresh.url);
+    await fromBody(page, "t");
+    await expect(thread).toBeVisible();
     await thread.focus();
     const ph = inField(page, ".lf-compose-placeholder");
     await expect(ph.locator(".lf-compose-placeholder-words")).toHaveText("");

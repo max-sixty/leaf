@@ -1325,6 +1325,7 @@ export default [
       "oxfmt.config.ts",
       ".config/playwright.config.ts",
       "tests/e2e/**/*.ts",
+      "tests/served-records.ts",
       ...compiledJs,
     ],
   },

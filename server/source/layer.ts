@@ -54,7 +54,7 @@ export const LAYER_FILE = "layer.json";
 
 export const INSTRUCTIONS_DIR = "instructions";
 
-const HTML_NAME_RE = new RegExp(`^${HTML_NAME}$`);
+export const HTML_NAME_RE = new RegExp(`^${HTML_NAME}$`);
 const INSTRUCTIONS_FILE_RE = new RegExp(`^${HTML_NAME}\\.md$`);
 const LAYER_WIDGET_ENTRY_RE = /^widgets\/lf-[^/]*\.js$/;
 const PAGE_WIDGET_ENTRY_RE = /^lf-.*\.js$/;

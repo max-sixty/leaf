@@ -48,6 +48,7 @@ import {
 } from "./html";
 import {
   type ComposedPage,
+  HTML_NAME_RE,
   LAYER_FILE,
   composePageFromSnapshots,
   packageStamp,
@@ -1088,7 +1089,8 @@ const loadRevisionByActivation = Effect.fn("revisions.loadRevisionByActivation")
 );
 
 class VocabularyKey extends Data.Class<{
-  readonly pageDir: string;
+  /** Where a package chosen by path is found, or null where each is chosen by name. */
+  readonly pageDir: string | null;
   readonly pkgStamp: string;
   readonly packages: string;
   readonly declarations: string | undefined;
@@ -1098,15 +1100,14 @@ class VocabularyKey extends Data.Class<{
 const composeVocabulary = Effect.fn("revisions.composeVocabulary")(function* (
   key: VocabularyKey,
 ) {
-  const pathService = yield* Path.Path;
   const packageNames = JSON.parse(key.packages) as ReadonlyArray<string>;
   return yield* composePageFromSnapshots({
-    packages: yield* readLayerPackages({ packages: packageNames }, key.pageDir),
+    packages: yield* readLayerPackages({ packages: packageNames }, key.pageDir ?? ""),
     packageNames,
     rawPageRegistry: key.declarations,
     pageRegistryPath: "page/registry.json",
     pageWidgets: JSON.parse(key.widgets) as ReadonlyArray<string>,
-    layerPath: pathService.join(key.pageDir, LAYER_FILE),
+    layerPath: LAYER_FILE,
   });
 });
 
@@ -1178,7 +1179,9 @@ export class RevisionCache extends Context.Service<
           );
         }
         const key = new VocabularyKey({
-          pageDir,
+          pageDir: artifact.packages.every((name) => HTML_NAME_RE.test(name))
+            ? null
+            : pageDir,
           pkgStamp: yield* packageStamp(artifact.packages, pageDir),
           packages: JSON.stringify(artifact.packages),
           declarations: declarations.success,

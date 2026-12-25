@@ -403,7 +403,9 @@ While the agent owes an answer in a thread, the widget questions that thread is 
 are the agent's to move, so they leave Questions: the question of a page widget the
 thread is anchored on, and those of widgets in its earlier messages. They return once
 the agent replies, unless an open task names them in `gates`. The delivery lists them as
-`discussed`, so the agent can choose which to gate.
+`discussed`, so the agent can choose which to gate. A thread on one `datum` or `part`
+that the asking widget draws takes no question off the list, since the widget's other
+items still wait on the user (`questions.heldBy`).
 
 A `resolve` by either side ends every question asked in the thread before it, and a
 reply that reopens the thread doesn't bring them back. A `reopen`, or an undo of the

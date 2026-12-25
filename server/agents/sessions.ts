@@ -351,6 +351,8 @@ export interface SessionsService {
     sessionId: string,
     transcriptPath?: string,
   ) => Effect.Effect<SessionLifecycle | null, SessionError>;
+  /** The file whose changes are the session's prompts, stops and end. */
+  readonly lifecycleFile: (sessionId: string) => string;
   readonly retireDead: (
     ownerLives: (session: SessionLifecycle) => Effect.Effect<boolean>,
   ) => Effect.Effect<number, SessionError>;
@@ -377,6 +379,8 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const lifecyclePath = (sessionId: string) =>
         home.sessionFile(sessionId, LIFECYCLE_SUFFIX);
+      const lifecycleFile = (sessionId: string) =>
+        SESSION_LIFECYCLE.file(lifecyclePath(sessionId), pathService);
       const statePath = (sessionId: string) =>
         home.sessionFile(sessionId, STATE_SUFFIX);
 
@@ -1218,6 +1222,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         takeQueuedLines,
         listChanges,
         syncTranscriptTurn,
+        lifecycleFile,
         retireDead,
       });
     }),

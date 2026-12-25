@@ -632,17 +632,38 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
   },
 );
 
+// What an element or a stylesheet draws from a file, so its new bytes reach an open page
+// by its address. Only a script reads any other type.
+const DRAWN_TYPES = [
+  "text/html",
+  "text/css",
+  "image/",
+  "audio/",
+  "video/",
+  "font/",
+  "application/pdf",
+];
+
 /**
  * Digest of inputs an open document cannot patch in place
- * (`revision_artifact.executable_identity`).
+ * (`revision_artifact.executable_identity`): among them, on a page with a script, each
+ * file the script may read, such as JSON or CSV, since nothing tells it to read the file
+ * again.
  */
 export const executableIdentity = (
   document: SourceDocument,
   artifact: Pick<RevisionArtifact, "packages" | "hasLayerPackages" | "resources">,
 ): string => {
+  const scripted = [...document.inlineScripts, ...document.externalScripts].some(
+    ({ attrs }) => ["module", "classic"].includes(scriptKind(attrs)),
+  );
   const modules: Record<string, string> = {};
   for (const [logical, resource] of artifact.resources) {
-    if (resourceType(logical) === "application/javascript") {
+    const type = resourceType(logical);
+    const data =
+      logical.startsWith("/page/") &&
+      !DRAWN_TYPES.some((drawn) => type.startsWith(drawn));
+    if (type === "application/javascript" || (scripted && data)) {
       modules[logical] = resource.digest;
     }
   }

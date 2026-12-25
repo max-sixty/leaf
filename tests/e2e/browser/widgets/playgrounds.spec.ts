@@ -4835,6 +4835,8 @@ test("aiming at an option pictures every option, and leaves the page as it was",
   await tabOnto(calm);
   await expect(pictures).toHaveCount(3);
   await expect(pointed).toContainText("calm means this");
+  // The keyboard hears that a tooltip stands as the page next draws.
+  await rendered(page);
   await page.keyboard.press("Escape");
   await expect(pictures).toHaveCount(0);
   await expect(calm).toBeFocused();

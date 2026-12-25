@@ -321,7 +321,8 @@ const composeLayerSheets = Effect.fnUntraced(function* (
   ]);
 });
 
-const collectImportedSheets = Effect.fnUntraced(function* (
+/** Add to `sheetBytes` every in-package sheet its sheets `@import`, recursively. */
+export const collectImportedSheets = Effect.fnUntraced(function* (
   pkgRoot: string,
   sheetBytes: Map<string, Uint8Array>,
 ): Effect.fn.Return<

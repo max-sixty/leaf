@@ -15,6 +15,7 @@ import {
   Duration,
   Effect,
   Exit,
+  Fiber,
   FileSystem,
   Option,
   Path,
@@ -362,8 +363,8 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
         }
       });
 
-      yield* Effect.forkIn(watcherLoop, entryScope);
-      yield* Deferred.await(ready);
+      const watcher = yield* Effect.forkIn(watcherLoop, entryScope);
+      yield* Effect.raceFirst(Deferred.await(ready), Fiber.await(watcher));
       return entryScope;
     });
 

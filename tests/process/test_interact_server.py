@@ -1073,14 +1073,33 @@ def test_document_startup_and_media_ranges_do_not_read_whole_recordings(
             reads.append(len(result))
             return result
 
+    # Starlette opens a served file with `os.open` and reads it through the
+    # descriptor, so a descriptor counts as media when `os.open` gave it out for one.
+    original_os_open = os.open
+    media_descriptors = set()
+
+    def is_media(file):
+        return isinstance(file, (str, bytes, os.PathLike)) and (
+            Path(os.fsdecode(file)).suffix == ".mp4"
+        )
+
+    def observe_descriptor(file, *args, **kwargs):
+        descriptor = original_os_open(file, *args, **kwargs)
+        if is_media(file):
+            media_descriptors.add(descriptor)
+        else:
+            media_descriptors.discard(descriptor)
+        return descriptor
+
     def observe(file, *args, **kwargs):
         stream = original_open(file, *args, **kwargs)
         return (
             ObservedFile(stream)
-            if isinstance(file, (str, os.PathLike)) and Path(file).suffix == ".mp4"
+            if is_media(file) or (isinstance(file, int) and file in media_descriptors)
             else stream
         )
 
+    monkeypatch.setattr(os, "open", observe_descriptor)
     monkeypatch.setattr(builtins, "open", observe)
     monkeypatch.setattr(io, "open", observe)
     assert fetch(server)[0] == 200

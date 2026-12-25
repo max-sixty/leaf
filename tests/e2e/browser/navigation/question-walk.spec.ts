@@ -37,6 +37,7 @@ import {
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { expectQuestionsAnswered, suggestionControl } from "../projection/helpers.ts";
 import {
+  BINDING_BADGE_PAGE,
   expectKeyFaces,
   expectWalkPosition,
   KEPT_IN_VIEW,
@@ -147,25 +148,6 @@ async function seedShipReview(served: ServedPage): Promise<void> {
     );
   }
 }
-
-const BINDING_BADGE_PAGE = leafPage(
-  "binding badges",
-  `
-<h1 id="h">Two questions, two forms</h1>
-<lf-group id="cards-decision" label="How should the bath be heated?"><h2 id="cards-decision-h">How should the bath be heated?</h2>
-<lf-options id="cards">
-  <lf-option id="c-heater" label="Immersion heater"><strong>Immersion heater</strong> Drops into the basin.</lf-option>
-  <lf-option id="c-cable" label="Heated cable"><strong>Heated cable</strong> A cord across the base.</lf-option>
-  <lf-option id="c-hand" label="Break the ice"><strong>Break the ice</strong> Someone goes out each morning.</lf-option>
-</lf-options></lf-group>
-<p id="plan">The camera mount is the part nobody has costed.</p>
-<lf-group id="rows-decision" label="When should it be costed?"><h2 id="rows-decision-h">When should it be costed?</h2>
-<lf-options id="rows">
-  <lf-option id="r-now" for="plan">Cost it now</lf-option>
-  <lf-option id="r-later" for="plan">Leave it for the spring</lf-option>
-</lf-options></lf-group>
-`,
-);
 
 const QUESTION_THREAD_PAGE = leafPage(
   "an ask and its thread",

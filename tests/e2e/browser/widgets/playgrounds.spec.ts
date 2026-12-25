@@ -3280,6 +3280,22 @@ for (const sends of [true, false]) {
   });
 }
 
+test("a select whose sent option the author withdraws goes back to its start", async ({
+  page,
+  serve,
+}) => {
+  const source = (none: string) =>
+    leafPage(
+      "Friday",
+      `<h1>Friday</h1><lf-playground id="friday" label="What for Friday?"><form><select name="dish" aria-label="Dish">${none}<option selected>Curry</option></select><button>Save</button></form></lf-playground>`,
+    );
+  const served = await openLive(serve, page, source('<option value="">None</option>'));
+  await page.getByLabel("Dish").selectOption("");
+  await sending(page, "none", () => btn(page, "Save").click());
+  await publish(served, page, 2, source(""), "drops none");
+  await expect(page.getByLabel("Dish")).toHaveValue("Curry");
+});
+
 test("a settled form says nothing is unsent", async ({ page, serve }) => {
   const source = (attrs: string, fields: string) =>
     leafPage(
@@ -3412,7 +3428,7 @@ test("a form sends what the browser would, including fields shadowing form membe
     expect((await lastAction(served)).detail.values).toEqual({
       food: ["fruit"],
       day: null,
-      size: "",
+      size: null,
       porch: "The back door",
     });
   });
@@ -3461,6 +3477,57 @@ test("a select a page's script disables keeps its value", async ({ page, serve }
     edge: "Round",
   });
 });
+
+test("a preset puts a select back on its disabled prompt", async ({ page, serve }) => {
+  await openDoc(
+    serve,
+    page,
+    "Tile",
+    `<h1>Tile</h1><lf-playground id="tile" label="Which tile?"><form>
+<button id="undecided" commandfor="tile" command="--set" value="edge=">Undecided</button>
+<select name="edge" aria-label="Edge"><option value="" disabled selected>Choose</option><option>Round</option></select>
+<button>Build it</button></form></lf-playground>`,
+  );
+  const preset = btn(page, "Undecided");
+  await expect(preset).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("Edge").selectOption("Round");
+  await expect(preset).toHaveAttribute("aria-pressed", "false");
+  await preset.click();
+  await expect(page.getByLabel("Edge")).toHaveValue("");
+  await expect(preset).toHaveAttribute("aria-pressed", "true");
+});
+
+for (const [how, takes] of [
+  ["disables the option", "edge.options[0].disabled = true"],
+  ["empties the list", "edge.replaceChildren()"],
+] as const)
+  test(`a select whose pick a page's script takes away holds none (${how})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await openDoc(
+      serve,
+      page,
+      "Shelf",
+      `<h1>Shelf</h1><lf-playground id="shelf" label="Which shelf?"><form id="shelf-form">
+<label><input type="radio" name="design" value="old"> Old</label>
+<select name="edge" aria-label="Edge"><option>Square</option><option>Round</option></select>
+<button>Build it</button></form></lf-playground>
+<script>
+  const form = document.getElementById("shelf-form");
+  form.addEventListener("change", () => {
+    const { design, edge } = form.elements;
+    if (design.checked) ${takes};
+  });
+</script>`,
+    );
+    await page.getByRole("radio", { name: "Old" }).click();
+    await sending(page, "the shelf", () => btn(page, "Build it").click());
+    expect((await lastAction(served)).detail.values).toEqual({
+      design: "old",
+      edge: null,
+    });
+  });
 
 test("what a page's own button sets is undone in one step", async ({ page, serve }) => {
   const served = await openDoc(

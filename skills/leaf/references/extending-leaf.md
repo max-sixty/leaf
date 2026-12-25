@@ -78,15 +78,14 @@ members, and a member set to `null` is deleted.
 ### Declaring a widget
 
 A declaration needs a `description`. Give it an `example` as well, for the check below
-to draw. A widget that only frames what the author wrote needs its declaration and CSS,
-and no module.
+to draw. A widget that only frames what the author wrote needs only its declaration
+and CSS.
 
 ### Checking before handoff
 
 `leaf package check PACKAGE --render` draws each example and presses its controls, but
 it refuses what the presses record. So try whatever appears only after an answer
-yourself, on a served copy of a page. Fix its `css-` and `js-` findings too, though they
-are only advice.
+yourself, on a served copy of a page. Fix its `css-` and `js-` advice too.
 
 ## Widget components and lifecycle
 
@@ -111,13 +110,13 @@ These mistakes pass every check:
   show.
 - **Give `children` a flat list**, as `rows.flatMap((row) => [term(row), words(row)])`.
   An array inside another, such as `drawSource` gives for `h.props.children`, fails the
-  widget, sometimes only at a later draw.
+  widget.
 - **Read `$.props` before the first step in `update`.** `$.evolve(…)` and `$.run(…)`
   return the next step, which has no `props`.
 - **Read what a handler gets, not a browser event**: `.on("input", ({ value }) => …)`.
   One that throws fails the widget, and loses typed words that no draft holds.
 - **Name an input's `property` apart from Leaf's own props**, such as `id`, `children`,
-  `kept` or `activeView`, which it would replace (`widgetProps` in `effect-widget.ts`).
+  `kept` or `activeView`, which it would replace.
 
 Put listeners, observers, timers and libraries in a `Mount`, which cleans up after them.
 Its Effect returns a message or `Component.noop`: one that returns nothing fails the
@@ -161,8 +160,8 @@ and `init` reading `props.kept?.[name]`. An open `<details>` needs only a
 `data-lf-open-key` that names it and an `id` on the widget, and is not kept where it has
 a `name`.
 
-Words such as "12m ago", and an "overdue" worked out from `Date.now()`, go stale. For a
-mark that time turns, read `Clock` under `reads`.
+Words such as "12m ago" or "overdue" go stale. For what time changes, read `Clock` under
+`reads`.
 
 ### Verbs, `state`, questions, and bound data
 
@@ -176,9 +175,8 @@ verb with a `unit` gives for each unit in `units[id]`.
 options, or the lists say only "Answered".
 
 **What Undo says.** Give `RecordAction` a `says`, such as `"asked the school about
-Friday"`, and Undo names the press by it in the tab that made it. In another tab, Undo
-says `recorded “ask”`, with the verb's own name, so name a verb in a word the user would
-know.
+Friday"`, and Undo names the press by it in the tab that made it. In another tab, it says
+`recorded “ask”`, so name a verb in a word the user would know.
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
 verb's draft, so half-typed words survive a reload and its keys, errors and Send are
@@ -339,8 +337,8 @@ before the widget's `reads` are bound.
 - **Other live pages**: `readLivePages(get)` is `null` until read, and only a
   component's `get` asks for it. `ServedLivePage` in `browser/types/contract.ts` lists
   what each page holds. To link to an item, set the URL's fragment to its `target`, or
-  to `thread=<id>`. Leave the URL's query as it is, since it holds the key that opens
-  the page.
+  to `thread=<id>`. Keep its query, which holds the key that opens the
+  page.
 
 `sourceInline` and `detail` give words that can hold markup, such as `<code>`. Draw them
 with `drawInline` from `/runtime/lib/inline.js`.

@@ -1550,11 +1550,17 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
     --pad: 0px;
     inline-size: auto;
     max-inline-size: none;
-    margin-inline: 0;
+    /* The room a focus ring takes at the edge, which the clip would cut. */
+    margin-inline: calc(-1 * var(--lf-focus-ring-room));
+    padding-inline: var(--lf-focus-ring-room);
     justify-self: stretch;
     overflow-x: clip;
     border-inline: 0;
     border-radius: 0;
+  }
+  /* Few papers found still leave the page room to bring the box typed in to the top. */
+  .sheet:has(.sought) {
+    min-block-size: 100dvh;
   }
   .scroll {
     margin: 0;

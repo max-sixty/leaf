@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <title>Course page design</title>
+    <meta
+      name="description"
+      content="A print studio picks the look of its course pages. Point at any option to see every option of that setting drawn side by side."
+    />
+    <style>
+      :root {
+        --lf-paper: light-dark(#f3f4f6, #16181c);
+        --lf-ink: light-dark(#17191d, #eceef2);
+        --lf-accent: light-dark(#2f3fb0, #a3b0ff);
+      }
+      body {
+        font: 1rem/1.5 var(--lf-sans);
+      }
+      main {
+        container-type: inline-size;
+        max-inline-size: 90rem;
+        margin: 0 auto;
+        padding: 1.5rem clamp(1rem, 3vw, 2.5rem) 6rem;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.5rem;
+        line-height: 1.25;
+        letter-spacing: -0.01em;
+      }
+      #intro {
+        margin: 0.25rem 0 0;
+        max-inline-size: 54rem;
+        color: var(--lf-ink-2);
+      }
+
+      @media (hover: none) {
+        #intro span {
+          display: none;
+        }
+      }
+
+      #look {
+        margin-block-end: 0;
+      }
+
+      /* The page being designed. The studio prints its flyers in two inks, and the site
+         takes the same two. */
+      #course {
+        --paper: #ffffff;
+        --light: #ff5cb8;
+        --deep: #1c5fae;
+        --words: #20242c;
+        --title:
+          800 var(--size) / 0.95 "Avenir Next Condensed", "Roboto Condensed",
+          "Arial Narrow", sans-serif;
+        --size: 3.9rem;
+        container: course / inline-size;
+        overflow: clip;
+        border-radius: 6px;
+        background: var(--paper);
+        color: var(--words);
+        color-scheme: light;
+        font:
+          1rem/1.5 "Avenir Next",
+          "Segoe UI",
+          system-ui,
+          sans-serif;
+      }
+      #look[data-lf-playground-field-inks="moss"] #course {
+        --paper: #f1f3e6;
+        --light: #edb71f;
+        --deep: #22583f;
+      }
+      #look[data-lf-playground-field-inks="cobalt"] #course {
+        --paper: #eef2fb;
+        --light: #ff7a45;
+        --deep: #2434a6;
+      }
+      #look[data-lf-playground-field-inks="black"] #course {
+        --light: #c4c4c4;
+        --deep: #161616;
+      }
+      #look[data-lf-playground-field-title="slab"] #course {
+        --title: 700 var(--size) / 1 Rockwell, "Roboto Slab", Georgia, serif;
+        --size: 3.1rem;
+      }
+      #look[data-lf-playground-field-title="modern"] #course {
+        --title: 400 var(--size) / 1 "Bodoni 72", Didot, "Playfair Display", serif;
+        --size: 3.7rem;
+      }
+
+      #course > header {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.9rem 2rem;
+        color: var(--deep);
+        font-size: 0.9rem;
+      }
+      #course > header b {
+        font-weight: 700;
+      }
+      #course nav {
+        display: flex;
+        gap: 1.25rem;
+      }
+      .top {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .top canvas {
+        display: block;
+        inline-size: 100%;
+        block-size: 24rem;
+        object-fit: cover;
+        background: var(--paper);
+      }
+      .said {
+        display: grid;
+        align-content: center;
+        gap: 0.9rem;
+        padding: 1.75rem 2rem;
+      }
+      #course h2 {
+        margin: 0;
+        color: var(--deep);
+        font: var(--title);
+        letter-spacing: -0.01em;
+        text-wrap: balance;
+      }
+      .said p {
+        margin: 0;
+        max-inline-size: 34rem;
+      }
+      .facts {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1.5rem;
+      }
+      .facts dl {
+        display: contents;
+      }
+      .facts dl div {
+        display: grid;
+      }
+      .facts dt {
+        font-size: 0.8rem;
+        opacity: 0.75;
+      }
+      .facts dd {
+        margin: 0;
+        font-weight: 600;
+      }
+      .book {
+        padding: 0.7rem 1.3rem;
+        border-radius: 3px;
+        background: var(--deep);
+        color: var(--paper);
+        font-weight: 600;
+      }
+
+      .evenings {
+        margin: 0;
+        padding: 1.5rem 2rem 2rem;
+        list-style: none;
+      }
+      .evenings li {
+        margin: 0;
+        display: grid;
+        grid-template-columns: 5.5rem 12rem minmax(0, 1fr);
+        gap: 0.25rem 1.25rem;
+        padding-block: 0.7rem;
+        border-block-start: 1.5px solid color-mix(in srgb, var(--deep) 30%, transparent);
+      }
+      .evenings time {
+        color: var(--deep);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .evenings b {
+        font-weight: 600;
+      }
+      .evenings p {
+        margin: 0;
+      }
+      #look[data-lf-playground-field-window="phone"] #course {
+        inline-size: 24.5rem;
+        margin-inline: auto;
+      }
+
+      /* A label pasted on the picture. */
+      #look[data-lf-playground-field-arrange="poster"] .top {
+        & > * {
+          grid-area: 1 / 1;
+        }
+        & canvas {
+          block-size: 34rem;
+        }
+        & .said {
+          place-self: end start;
+          max-inline-size: 38rem;
+          margin: 1.5rem;
+          padding: 1.4rem 1.6rem 1.6rem;
+          background: var(--paper);
+        }
+        & h2 {
+          font-size: calc(var(--size) * 1.2);
+        }
+      }
+      #look[data-lf-playground-field-evenings="weeks"] .evenings {
+        display: grid;
+        gap: 0.75rem;
+
+        & li {
+          grid-template-columns: minmax(0, 1fr);
+          align-content: start;
+          padding: 0.8rem;
+          border: 0;
+          background: color-mix(in srgb, var(--light) 26%, var(--paper));
+        }
+        & time {
+          font-size: 1.15rem;
+          font-weight: 700;
+        }
+        & p {
+          font-size: 0.88rem;
+          line-height: 1.4;
+        }
+      }
+      #look[data-lf-playground-field-evenings="names"] .evenings {
+        & li {
+          grid-template-columns: 5.5rem minmax(0, 1fr);
+          break-inside: avoid;
+          padding-block: 0.35rem;
+          border: 0;
+        }
+        & p {
+          display: none;
+        }
+      }
+
+      @container course (width >= 40rem) {
+        #look[data-lf-playground-field-arrange="beside"] .top {
+          grid-template-columns: 1fr 1.05fr;
+
+          & canvas {
+            block-size: 100%;
+            min-block-size: 27rem;
+          }
+        }
+        #look[data-lf-playground-field-evenings="weeks"] .evenings {
+          grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+        }
+        #look[data-lf-playground-field-evenings="names"] .evenings {
+          columns: 2;
+          column-gap: 2rem;
+        }
+      }
+      @container course (width < 40rem) {
+        #course > header {
+          padding-inline: 1.1rem;
+        }
+        #course nav {
+          display: none;
+        }
+        #look .top h2 {
+          font-size: calc(var(--size) * 0.68);
+        }
+        #look .top .said {
+          padding: 1.1rem;
+        }
+        /* The text comes first where it stands beside the picture on a wide screen. */
+        #look[data-lf-playground-field-arrange="beside"] canvas {
+          order: 1;
+          block-size: 14rem;
+        }
+        #look[data-lf-playground-field-arrange="poster"] .top {
+          & .said {
+            margin: 0.7rem;
+            padding: 0.9rem;
+          }
+          & h2 {
+            font-size: calc(var(--size) * 0.7);
+          }
+        }
+        .evenings {
+          padding: 0.5rem 1.1rem 1.25rem;
+        }
+        .evenings li {
+          grid-template-columns: 5.5rem minmax(0, 1fr);
+        }
+        .evenings p {
+          grid-column: 2;
+        }
+        #look[data-lf-playground-field-evenings="weeks"] .evenings p {
+          grid-column: 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="question">How should a course look on the studio’s new site?</h1>
+      <p id="intro">
+        Every course gets this page.
+        <span
+          >Point at an option to see what it does, and press the ones you want.</span
+        >
+      </p>
+      <lf-playground
+        id="look"
+        label="Which design for the course pages?"
+        controls="rail"
+      >
+        <form>
+          <fieldset>
+            <button
+              id="look-handbill"
+              commandfor="look"
+              command="--set"
+              value="arrange=poster&amp;inks=pink&amp;title=condensed&amp;print=halftone&amp;evenings=weeks"
+            >
+              Handbill
+            </button>
+            <button
+              id="look-prospectus"
+              commandfor="look"
+              command="--set"
+              value="arrange=beside&amp;inks=moss&amp;title=modern&amp;print=line&amp;evenings=rows"
+            >
+              Prospectus
+            </button>
+            <button
+              id="look-notice"
+              commandfor="look"
+              command="--set"
+              value="arrange=over&amp;inks=black&amp;title=slab&amp;print=flat&amp;evenings=names"
+            >
+              Noticeboard
+            </button>
+          </fieldset>
+          <fieldset>
+            <fieldset id="look-arrange">
+              <legend>Layout</legend>
+              <label id="arrange-beside"
+                ><input type="radio" name="arrange" value="beside" checked /> Side by
+                side
+                <small>The price and Book stand level with the picture</small></label
+              >
+              <label id="arrange-over"
+                ><input type="radio" name="arrange" value="over" /> Picture on top
+                <small>The picture pushes the price and Book below it</small></label
+              >
+              <label id="arrange-poster"
+                ><input type="radio" name="arrange" value="poster" /> Poster
+                <small
+                  >The name is set over the picture, so it needs a picture with
+                  room</small
+                ></label
+              >
+            </fieldset>
+            <fieldset id="look-inks">
+              <legend>Inks</legend>
+              <label id="inks-pink"
+                ><input type="radio" name="inks" value="pink" checked /> Pink
+                <small>The two inks on this year’s flyers</small></label
+              >
+              <label id="inks-moss"
+                ><input type="radio" name="inks" value="moss" /> Moss
+                <small>Nearest to the sign over the door</small></label
+              >
+              <label id="inks-cobalt"
+                ><input type="radio" name="inks" value="cobalt" /> Cobalt
+                <small>Two new inks to buy for the flyers</small></label
+              >
+              <label id="inks-black"
+                ><input type="radio" name="inks" value="black" /> Black
+                <small>The flyer needs one screen in place of two</small></label
+              >
+            </fieldset>
+            <fieldset id="look-title" data-pictures="one">
+              <legend>Course name</legend>
+              <label id="title-condensed"
+                ><input type="radio" name="title" value="condensed" checked /> Condensed
+                <small>Fits the longest course name on two lines</small></label
+              >
+              <label id="title-slab"
+                ><input type="radio" name="title" value="slab" /> Slab
+                <small>The face on the studio’s letterpress cards</small></label
+              >
+              <label id="title-modern"
+                ><input type="radio" name="title" value="modern" /> Modern
+                <small>Its hairlines fill in when we print them small</small></label
+              >
+            </fieldset>
+            <fieldset id="look-print">
+              <legend>Picture</legend>
+              <label id="print-halftone"
+                ><input type="radio" name="print" value="halftone" checked /> Halftone
+                <small>What students print in week three</small></label
+              >
+              <label id="print-flat"
+                ><input type="radio" name="print" value="flat" /> Cut paper
+                <small>What students print on their first evening</small></label
+              >
+              <label id="print-line"
+                ><input type="radio" name="print" value="line" /> Lines
+                <small>The halftone with a line screen in place of dots</small></label
+              >
+            </fieldset>
+            <fieldset id="look-evenings">
+              <legend>Evenings</legend>
+              <label id="evenings-rows"
+                ><input type="radio" name="evenings" value="rows" checked /> Rows
+                <small>Each evening’s plan reads as a sentence</small></label
+              >
+              <label id="evenings-weeks"
+                ><input type="radio" name="evenings" value="weeks" /> Weeks
+                <small>Five weeks across, for five-week courses only</small></label
+              >
+              <label id="evenings-names"
+                ><input type="radio" name="evenings" value="names" /> Names
+                <small>The plans go in the booking email</small></label
+              >
+            </fieldset>
+          </fieldset>
+          <footer>
+            <button>Use this design</button>
+            <button type="reset">Reset</button>
+          </footer>
+        </form>
+        <form>
+          <fieldset>
+            <fieldset id="look-window">
+              <legend>Window</legend>
+              <label
+                ><input type="radio" name="window" value="laptop" checked />
+                Laptop</label
+              >
+              <label><input type="radio" name="window" value="phone" /> Phone</label>
+            </fieldset>
+          </fieldset>
+        </form>
+        <article id="course">
+          <header>
+            <b>Tidemill Print Room</b>
+            <nav><span>Courses</span><span>Open studio</span><span>Visit</span></nav>
+          </header>
+          <div class="top">
+            <canvas
+              id="lemons"
+              width="1200"
+              height="800"
+              role="img"
+              aria-label="A two-colour screenprint of lemons, two of them cut, among leaves"
+            ></canvas>
+            <div class="said">
+              <h2 id="course-name"><span>Screenprinting for beginners</span></h2>
+              <p id="course-lede">
+                Five Tuesday evenings at the press. You cut, expose and print, and go
+                home with an edition of ten in two colours.
+              </p>
+              <div class="facts" id="course-facts">
+                <dl>
+                  <div>
+                    <dt>Starts</dt>
+                    <dd>12 January, 18:30</dd>
+                  </div>
+                  <div>
+                    <dt>Price</dt>
+                    <dd>£165, ink and paper included</dd>
+                  </div>
+                </dl>
+                <span class="book">Book a place</span>
+              </div>
+            </div>
+          </div>
+          <ol class="evenings">
+            <li id="evening-1">
+              <time datetime="2027-01-12">12 January</time><b>Cut paper</b>
+              <p>Print two flat colours through a stencil you cut yourself.</p>
+            </li>
+            <li id="evening-2">
+              <time datetime="2027-01-19">19 January</time><b>Drawing fluid</b>
+              <p>Paint straight onto the mesh, and print the brush marks.</p>
+            </li>
+            <li id="evening-3">
+              <time datetime="2027-01-26">26 January</time><b>Photo emulsion</b>
+              <p>Expose a screen from a photograph, broken into dots.</p>
+            </li>
+            <li id="evening-4">
+              <time datetime="2027-02-02">2 February</time><b>Registration</b>
+              <p>Line up a second colour so that its edges meet the first.</p>
+            </li>
+            <li id="evening-5">
+              <time datetime="2027-02-09">9 February</time><b>The edition</b>
+              <p>Print ten alike, sign them, and swap one with each neighbour.</p>
+            </li>
+          </ol>
+        </article>
+      </lf-playground>
+    </main>
+    <script>
+      /* The picture, printed as the form says: the light ink, then the deep one over it, as
+         a screenprint is. Each ink's plate is drawn small in greys, and the print reads how
+         much ink to lay from it. */
+      const form = document.querySelector("#look form");
+      const canvas = document.querySelector("#lemons");
+      const print = canvas.getContext("2d");
+      const { width, height } = canvas;
+      const INKS = {
+        pink: ["#ff5cb8", "#1c5fae"],
+        moss: ["#edb71f", "#22583f"],
+        cobalt: ["#ff7a45", "#2434a6"],
+        black: ["#c4c4c4", "#161616"],
+      };
+
+      const lemon = new Path2D(
+        "M-126 4C-106-14-92-84 0-84S96-26 122-4C132 4 130 12 120 14 98 34 84 84 0 84S-100 28-126 4Z",
+      );
+      const leaf = new Path2D("M0 0C40-52 118-54 176 0 118 46 44 44 0 0Z");
+      const vein = new Path2D("M6 0C60-8 110-6 164 0");
+      const at = (plate, [x, y, turn = 0, size = 1], draw) => {
+        plate.save();
+        plate.translate(x, y);
+        plate.rotate((turn * Math.PI) / 180);
+        plate.scale(size, size);
+        draw();
+        plate.restore();
+      };
+      const whole = [
+        [250, 250, -24, 1.5],
+        [820, 210, 18, 1.35],
+        [1040, 560, -38, 1.45],
+        [120, 640, 30, 1.2],
+      ];
+      const cut = [
+        [520, 520, 12, 1.7],
+        [1130, 130, 40, 1.1],
+      ];
+      const leaves = [
+        [330, 90, 12, 1.25],
+        [390, 330, 38, 1.1],
+        [690, 330, -160, 1.2],
+        [900, 330, 74, 1.2],
+        [960, 90, -30, 1],
+        [220, 480, 100, 1.05],
+        [700, 700, -14, 1.35],
+        [20, 420, -40, 1.1],
+      ];
+
+      const plates = [
+        (plate, tone) => {
+          for (const place of whole)
+            at(plate, place, () => {
+              plate.fillStyle = tone(-90, -60, 150, 0.35, 1);
+              plate.fill(lemon);
+            });
+          for (const place of cut)
+            at(plate, place, () => {
+              plate.fillStyle = "#000";
+              plate.beginPath();
+              plate.arc(0, 0, 100, 0, 7);
+              plate.arc(0, 0, 90, 7, 0, true);
+              plate.fill("evenodd");
+              for (let wedge = 0; wedge < 9; wedge++) {
+                const from = (wedge * 2 * Math.PI) / 9;
+                plate.fillStyle = tone(0, 0, 84, 0.35, 0.95);
+                plate.beginPath();
+                plate.moveTo(9 * Math.cos(from + 0.35), 9 * Math.sin(from + 0.35));
+                plate.arc(0, 0, 80, from + 0.06, from + 0.64);
+                plate.fill();
+              }
+            });
+        },
+        (plate, tone) => {
+          for (const place of leaves)
+            at(plate, place, () => {
+              plate.fillStyle = tone(170, 0, 190, 0.45, 1);
+              plate.fill(leaf);
+              plate.globalCompositeOperation = "destination-out";
+              plate.lineWidth = 5;
+              plate.stroke(vein);
+            });
+          for (const place of whole)
+            at(plate, place, () => {
+              plate.clip(lemon);
+              plate.fillStyle = tone(-50, -60, 190, 0, 0.75, 0.45);
+              plate.fillRect(-140, -90, 280, 180);
+            });
+        },
+      ];
+
+      const plateOf = (draw, flat, scale) => {
+        const small = new OffscreenCanvas(width * scale, height * scale);
+        const plate = small.getContext("2d");
+        plate.scale(scale, scale);
+        draw(plate, (x, y, radius, light, dark, from = 0) => {
+          if (flat) return dark > 0.8 ? "#000" : "transparent";
+          const fade = plate.createRadialGradient(x, y, 0, x, y, radius);
+          fade.addColorStop(from, `rgb(0 0 0 / ${light})`);
+          fade.addColorStop(1, `rgb(0 0 0 / ${dark})`);
+          return fade;
+        });
+        return small;
+      };
+
+      // A plate through a screen of dots or lines, turned so that the two never line up.
+      function screened(draw, turn, lines) {
+        const scale = 1 / 4;
+        const tones = plateOf(draw, false, scale);
+        const { data } = tones
+          .getContext("2d")
+          .getImageData(0, 0, tones.width, tones.height);
+        const step = lines ? 14 : 15;
+        const along = lines ? 4 : step;
+        const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+        const reach = Math.hypot(width, height) / 2;
+        const screen = new OffscreenCanvas(width, height);
+        const marks = screen.getContext("2d");
+        for (let v = -reach; v < reach; v += step)
+          for (let u = -reach; u < reach; u += along) {
+            const x = width / 2 + u * cos - v * sin;
+            const y = height / 2 + u * sin + v * cos;
+            if (x < 0 || y < 0 || x >= width || y >= height) continue;
+            const tone =
+              data[
+                (Math.floor(y * scale) * tones.width + Math.floor(x * scale)) * 4 + 3
+              ] / 255;
+            if (tone < 0.06) continue;
+            const radius = lines ? (step * tone) / 2 : step * 0.72 * Math.sqrt(tone);
+            marks.moveTo(x + radius, y);
+            marks.arc(x, y, radius, 0, 7);
+          }
+        marks.fill();
+        return screen;
+      }
+
+      // Each look's two plates are made once, and then only inked.
+      const made = {};
+      const platesFor = (how) =>
+        (made[how] ??= plates.map((draw, at) =>
+          how === "flat"
+            ? plateOf(draw, true, 1)
+            : screened(draw, at ? 1.31 : 0.26, how === "line"),
+        ));
+      const inked = new OffscreenCanvas(width, height).getContext("2d");
+
+      function draw() {
+        const how = form.elements.print.value;
+        print.clearRect(0, 0, width, height);
+        print.globalCompositeOperation = "multiply";
+        for (const [at, plate] of platesFor(how).entries()) {
+          inked.globalCompositeOperation = "copy";
+          inked.drawImage(plate, 0, 0);
+          inked.globalCompositeOperation = "source-in";
+          inked.fillStyle = INKS[form.elements.inks.value][at];
+          inked.fillRect(0, 0, width, height);
+          // Cut paper is laid by hand, a little out of line.
+          const slip = how === "flat" ? at : 0;
+          print.drawImage(inked.canvas, slip * 7, slip * -5);
+        }
+      }
+      form.addEventListener("input", draw);
+      draw();
+    </script>
+  </body>
+</html>

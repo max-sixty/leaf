@@ -353,6 +353,24 @@ export const strayLink = Effect.fn("files.strayLink")(function* (
   return undefined;
 });
 
+/** Refuse a page directory holding a `strayLink`. */
+export const refuseStrayLink = Effect.fn("files.refuseStrayLink")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  void,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const link = yield* strayLink(pageDir);
+  if (link !== undefined) {
+    return yield* new RefusedError({
+      reason:
+        `${link} is a symbolic link, and Leaf keeps the page's own files there;` +
+        " put what it leads to in its place, or remove it",
+    });
+  }
+});
+
 export const expandHome = (rawPath: string, pathService: Path.Path): string => {
   if (rawPath === "~") return homeDir();
   if (rawPath.startsWith("~/")) return pathService.join(homeDir(), rawPath.slice(2));
@@ -414,14 +432,7 @@ export const resolvePageDir = Effect.fn("files.resolvePageDir")(function* (
       : expanded;
   const pageDir = yield* canonicalPath(candidate);
 
-  const link = yield* strayLink(pageDir);
-  if (link !== undefined) {
-    return yield* new RefusedError({
-      reason:
-        `${link} is a symbolic link, and Leaf keeps the page's own files there;` +
-        " put what it leads to in its place, or remove it",
-    });
-  }
+  yield* refuseStrayLink(pageDir);
 
   const logStat = yield* statIfExists(pathService.join(pageDir, EVENTS_FILE));
   if (logStat?.type !== "File") {

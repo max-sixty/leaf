@@ -52,9 +52,9 @@ import {
   initialized,
   isAbsentError,
   isWithinDir,
+  refuseStrayLink,
   startLog,
   statIfExists,
-  strayLink,
 } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { hideFromGit, withRestartingServer } from "./hosting";
@@ -169,10 +169,7 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
-  const badLink = yield* strayLink(pageDir);
-  if (badLink !== undefined) {
-    return yield* new RefusedError({ reason: badLink });
-  }
+  yield* refuseStrayLink(pageDir);
 
   let previousPackages: ReadonlyArray<string> | null = null;
   if (!fresh) {

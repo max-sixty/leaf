@@ -55,7 +55,8 @@
  * beside a tipped or titled mark by omitting both or setting `title: null`.
  *
  * Plot's tip chooses the rows, their order and their formats. The first line
- * becomes the bold heading. A title supplies the lines itself. */
+ * becomes the bold heading. A title supplies the lines itself. The chart leaves out a
+ * row that says only how its mark is painted (`PAINTS`). */
 
 import type { Mark } from "@observablehq/plot";
 
@@ -82,6 +83,10 @@ const PLOT_NAMES = new Set([
   "symbol",
   "z",
 ]);
+// The channels Plot draws as they are given, reading them through no scale: pixels and
+// degrees. A function that works one out names no column, so its value is only how the
+// mark is painted. Plot leaves out a literal colour, opacity or symbol itself.
+const PAINTS = new Set(["fontSize", "height", "rotate", "strokeWidth", "width"]);
 const readerName = (channel: string) =>
   PLOT_NAMES.has(channel) ? "" : channel.replace(/^([xy])[12]$/, "$1");
 
@@ -728,6 +733,7 @@ export function sayPoint({ i, drawn }: Point): { name: string; detail: string[] 
   // Plot's tip says each label once, as its drawing does.
   const labelled = new Set<string>();
   const lines = [...drawn.rows(i, drawn, sources, scales, drawn.values)]
+    .filter(({ label }) => !label || !(unnamed.has(label) && PAINTS.has(label)))
     .filter(({ label }) => !label || (!labelled.has(label) && labelled.add(label)))
     // A line as Plot's tip draws it: the label, then the value, a nullish one as none
     // (its `renderLine`).

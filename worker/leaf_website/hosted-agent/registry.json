@@ -3,7 +3,7 @@
     "answering": {
       "reply": [
         {
-          "text": "Post one line of progress first, then change the page and answer, each as your instructions say under “Answers”."
+          "text": "Say in `commentary` what you will change, then change the page, and send your answer last, each as your instructions say under “Answers”."
         },
         {
           "when": {

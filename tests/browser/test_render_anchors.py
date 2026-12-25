@@ -5920,7 +5920,7 @@ def test_a_revision_that_moves_marked_words_moves_where_their_mark_is_found(
     page.mouse.move(now["left"] + 4, now["top"] + now["height"] / 2, steps=2)
     expect(page.locator("[data-lf-over-mark]")).to_have_count(1)
     expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
-        "About the phrase?"
+        "About the phrase? · “marked phrase”"
     )
     page.mouse.click(now["left"] + 4, now["top"] + now["height"] / 2)
     expect(page.locator(".lf-margin-preview:not([hidden])")).to_be_visible()
@@ -5992,7 +5992,7 @@ def test_words_a_script_writes_ahead_of_a_mark_move_where_it_is_found(browser, s
     page.mouse.move(now["left"] + 4, now["top"] + now["height"] / 2, steps=2)
     expect(page.locator("[data-lf-over-mark]")).to_have_count(1)
     expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
-        "About the phrase?"
+        "About the phrase? · “marked phrase”"
     )
     page.mouse.click(now["left"] + 4, now["top"] + now["height"] / 2)
     card = page.locator(".lf-margin-preview:not([hidden])")
@@ -6063,7 +6063,7 @@ def test_words_a_split_carries_into_a_new_text_node_keep_their_mark(browser, ser
             "() => document.querySelector('[data-lf-over-mark]') !== null"
         ), word
         expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
-            "About the phrase?"
+            "About the phrase? · “marked phrase”"
         )
 
 
@@ -6221,7 +6221,7 @@ def test_a_mark_whose_text_node_lost_the_words_before_it_is_still_found(browser,
     box = page.evaluate(PHRASE_AT, "marked")
     assert _rest_on(page, box)
     expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
-        "About the phrase?"
+        "About the phrase? · “marked phrase”"
     )
     page.mouse.click(box["left"] + 4, box["top"] + box["height"] / 2)
     expect(page.locator(".lf-margin-preview:not([hidden])")).to_be_visible()
@@ -6248,7 +6248,7 @@ def test_a_mark_whose_text_node_a_script_replaced_is_found_in_the_new_one(
     box = page.evaluate(PHRASE_AT, "marked")
     assert _rest_on(page, box)
     expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
-        "About the phrase?"
+        "About the phrase? · “marked phrase”"
     )
     page.mouse.click(box["left"] + 4, box["top"] + box["height"] / 2)
     expect(page.locator(".lf-margin-preview:not([hidden])")).to_be_visible()
@@ -6302,7 +6302,7 @@ def test_a_mark_whose_words_a_script_puts_back_is_marked_again(browser, serve):
     page.wait_for_function(f"() => ({MARKED})() === 'marked phrase'")
     assert _rest_on(page, box)
     expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
-        "About the phrase?"
+        "About the phrase? · “marked phrase”"
     )
 
 
@@ -7285,7 +7285,9 @@ def test_a_passage_running_into_a_shadow_tree_previews_by_the_line_pointed_at(
     page.mouse.move(line["left"] - 30, line["top"] - 30)
     page.mouse.move(line["left"] + 6, line["top"] + line["height"] / 2, steps=3)
     tip = page.locator(".lf-preview")
-    expect(tip.locator(".lf-preview-word")).to_have_text("Across the root?")
+    expect(tip.locator(".lf-preview-word")).to_have_text(
+        re.compile(r"^Across the root\? · “passage ends here")
+    )
     box = tip.bounding_box()
     # The positioner snaps the card to whole device pixels, so it may stand up to half
     # of one into a line that ends at a fractional offset.
@@ -7511,7 +7513,7 @@ def test_a_thread_takes_the_pointer_only_on_the_words_its_mark_paints(
     page.mouse.move(bold["x"] + bold["width"] / 2, middle, steps=2)
     dwelt(page)
     expect(hand).to_have_count(1)
-    expect(said).to_have_text("About bold?")
+    expect(said).to_have_text(re.compile(r"^About bold\?"))
     page.mouse.move(bold["x"] + bold["width"] + 35, middle, steps=2)
     dwelt(page)
     expect(hand).to_have_count(0)

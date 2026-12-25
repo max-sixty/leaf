@@ -392,7 +392,7 @@ def test_a_thread_s_words_where_something_else_takes_the_pointer_preview_that(
         "equal": "Destination details",
         "titled": None,
         "gloss": "a gate",
-        "prose": "On prose",
+        "prose": "On prose · “marked words”",
     }
     assert explained == ["Check every gate before expanding."]
 
@@ -418,10 +418,10 @@ def test_a_thread_s_words_in_a_widget_preview_it_unless_the_widget_draws_them(
     }
     assert readings == {
         "code": None,
-        "chip": "On o1",
+        "chip": "On o1 · “small cohort”",
         "link": "Destination details",
-        "old": "On old",
-        "preview": "On pg-words",
+        "old": "On old · “every feeder”",
+        "preview": "On pg-words · “candidate banner”",
     }
 
 
@@ -586,13 +586,19 @@ def test_a_passage_entered_by_bold_words_lets_the_link_and_gloss_in_it_preview(
 
     page.mouse.move(2, 2)
     onto("#lead", "rollout")
-    expect(word).to_have_text("Should we expand this rollout?")
+    expect(word).to_have_text(
+        "Should we expand this rollout? · "
+        "“The rollout starts with a small cohort and uses a gate”"
+    )
     onto("#linked", "cohort")
     expect(word).to_have_text("Destination details")
     onto("#gloss", "gate")
     expect(word).to_have_text("a gate")
     onto("#lead", "rollout")
-    expect(word).to_have_text("Should we expand this rollout?")
+    expect(word).to_have_text(
+        "Should we expand this rollout? · "
+        "“The rollout starts with a small cohort and uses a gate”"
+    )
 
     # The card under the first line covers the next one, so it goes first.
     page.mouse.move(2, 2)
@@ -600,7 +606,9 @@ def test_a_passage_entered_by_bold_words_lets_the_link_and_gloss_in_it_preview(
     onto("#partial-link", "first")
     expect(word).to_have_text("Destination details")
     onto("#partial", "section")
-    expect(word).to_have_text("Check the first group only.")
+    expect(word).to_have_text(
+        "Check the first group only. · “This section keeps the first”"
+    )
     onto("#partial-link", "first")
     expect(word).to_have_text("Destination details")
 

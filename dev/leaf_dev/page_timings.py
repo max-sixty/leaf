@@ -95,7 +95,6 @@ from leaf_dev.page_io import (
     observation_time,
     read_observations,
     revision_events,
-    thread_names,
 )
 from leaf_dev.reply_phases import (
     claude_code_records,
@@ -251,7 +250,6 @@ def page_timings(
     }
     messages = kinds_declaring("message")
     events = [observation["event"] for observation in semantic]
-    thread_names(events)
     structure = thread_structure(events)
     folded = build_threads(events, {}, structure=structure)
     # Canonical thread settlement (`events.settle`): each agent answer or failure

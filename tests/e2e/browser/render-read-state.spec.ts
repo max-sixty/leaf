@@ -121,11 +121,9 @@ const editAgentMessage = async (
   messageId: string,
   text: string,
 ) =>
-  (
-    (
-      await leafJson(["thread", "edit", served.pageDir, messageId, "--text", text], env)
-    )["records"] as Array<{ id: string }>
-  )[0]!.id;
+  (await leafJson(["thread", "edit", served.pageDir, messageId, "--text", text], env))[
+    "id"
+  ] as string;
 
 test("opening threads acknowledges the first visible answer", async ({
   page,

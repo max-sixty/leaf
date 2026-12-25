@@ -587,7 +587,7 @@ def test_the_journey_chart_draws_each_targets_latest_version_from_kept_samples()
     """`journey chart` charts the samples the journey kept, so a later reading needs
     no transcription: each target's latest version only, each sign a sample saw."""
 
-    def sample(target, version, titled, picked_up, progress, replied, **named):
+    def sample(target, version, picked_up, progress, replied, **named):
         seconds = {
             "opened": picked_up,
             "progress": progress,
@@ -614,19 +614,19 @@ def test_the_journey_chart_draws_each_targets_latest_version_from_kept_samples()
     old, new = "a" * 40, "b" * 40 + "+working-tree"
     adapter = "website-adapter"
     samples = [
-        sample("claude-code", old, 1800, 7000, None, 17500),
-        sample("codex", old, 4700, 200, None, 69600),
-        sample("claude-code", new, 1300, 7000, 6900, 18600),
-        sample("codex", old, 4600, 300, None, 102900),
+        sample("claude-code", old, 7000, None, 17500),
+        sample("codex", old, 200, None, 69600),
+        sample("claude-code", new, 7000, 6900, 18600),
+        sample("codex", old, 300, None, 102900),
         # A user end over HTTP is a row of its own, at its own latest version.
-        sample("claude-code", old, 1300, 7000, 6900, 15000, userEnd="http"),
+        sample("claude-code", old, 7000, 6900, 15000, userEnd="http"),
         # Each local run serves on a port of its own, but is the same target.
-        sample(adapter, old, 900, 300, None, 30000, origin="http://127.0.0.1:8080"),
-        sample(adapter, new, 800, 300, None, 25000, origin="http://127.0.0.1:9090"),
+        sample(adapter, old, 300, None, 30000, origin="http://127.0.0.1:8080"),
+        sample(adapter, new, 300, None, 25000, origin="http://127.0.0.1:9090"),
     ]
     # A sample kept before the journey read its milestones as response-times does
     # is left out.
-    unread = sample("pi", new, 900, 300, None, 9000)
+    unread = sample("pi", new, 300, None, 9000)
     unread["comment"] = {"sinceAdmissionMs": {"replied": 9000}}
     path = journey.samples_path()
     path.parent.mkdir(parents=True)
@@ -1275,7 +1275,8 @@ def test_the_page_a_turn_has_just_written_waits_for_its_revision_after_presentat
         ),
     )
     # One sample sets `agent_session`'s rollout deadline; in the journey, one bounds
-    # the wait for the reply the page has already shown, and two surround the revision wait this case measures.
+    # the wait for the reply the page has already shown, and two surround the revision
+    # wait this case measures.
     with monkeypatch.context() as timing:
         timing.setattr(website, "time", SimpleNamespace(monotonic=lambda: 0.0))
         timing.setattr(

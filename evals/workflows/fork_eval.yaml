@@ -27,10 +27,12 @@ rubrics:
       "No items and no changes.", which passes; or a conversation between a user and
       a coding agent, the question Leaf's turn-end
       check asked a fork of that conversation, every item of the fork's answer that
-      Leaf took (each ask as Leaf put it in Questions, with the text the user reads; each finding as Leaf passed it to the agent), each marked `labelled`
+      Leaf took (each ask as Leaf put it in Questions, with the text the user reads;
+      each finding as Leaf passed it to the agent), each marked `labelled`
       where this test expects it, and the changes Leaf made to the page from the
       answer's edits. Pass only if all of these hold. A question's opening words, by
-      which Questions lists it, name its subject, and its text asks what the conversation leaves to the user, correctly,
+      which Questions lists it, name its subject, and its text asks what the
+      conversation leaves to the user, correctly,
       in a way the user can answer from the card and the page passage it stands on, with
       each point in a short paragraph or item of its own and the question on its own
       line rather than one unbroken block. An ask whose text holds an `lf-options` group

@@ -544,7 +544,7 @@ export const tooltip =                                                          
           [...(keys.length ? keys : tip.keys)].map((steps) => [steps.join(" "), steps]),
         ).values(),
       ];
-      const name = words.name || drawInline(h, tip.cut);
+      const name = words.name || (face ? "" : drawInline(h, tip.cut));
       return contents(h, [
         tip.trigger(control),
         tip.open

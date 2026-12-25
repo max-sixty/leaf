@@ -202,7 +202,10 @@ test("walk landings open no tooltip until Tab steps back onto the row", async ({
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
   await expect(row).toBeFocused();
-  await expect(page.locator(NAME)).toHaveText("Which day suits the launch?");
+  await dwelt(page);
+  await expect(page.locator(NAME)).toHaveText(
+    /^Which day suits the launch\? · The lede/,
+  );
 });
 
 test("a back gesture after dismissing a tooltip closes the native popover under it", async ({
@@ -265,9 +268,7 @@ test("truncated panel rows expand in tooltips while untruncated menu rows and au
 }) => {
   const words =
     "Should the rollout wait for " +
-    ["first", "second", "third", "fourth"]
-      .map((n) => `the ${n} region's sign-off`)
-      .join(" and ") +
+    ["first", "second"].map((n) => `the ${n} region's sign-off`).join(" and ") +
     "?";
   const served = await serve(
     leafPage(
@@ -297,12 +298,12 @@ test("truncated panel rows expand in tooltips while untruncated menu rows and au
   await expect(page.locator(PREVIEW)).toHaveCount(0);
   await expect(titled).toHaveAttribute("title", "The author's words");
 
-  // Truncated work-line row shows its whole text; untruncated menu row shows no tooltip.
+  // Truncated work-line row shows its whole name; untruncated menu row shows no tooltip.
   await page.locator(".lf-fp-leaf").click();
   await page.locator(".lf-fp-tab[data-lf-tab=agent]").click();
   await page.locator(".lf-fp-work-line").hover();
   await dwelt(page);
-  await expect(page.locator(NAME)).toHaveText(words);
+  await expect(page.locator(NAME)).toHaveText(`${words} · The lede.`);
   await page.locator(".lf-fp-tab[data-lf-tab=menu]").click();
   await page.locator(".lf-fp-item[data-lf-opens]").first().hover();
   await dwelt(page);
@@ -326,7 +327,9 @@ test(
     await page.mouse.move(line.left - 20, line.top - 20);
     await page.mouse.move(x, y, { steps: 3 });
     await dwelt(page);
-    await expect(tip.locator(".lf-preview-word")).toHaveText("Why ship with that?");
+    await expect(tip.locator(".lf-preview-word")).toHaveText(
+      `Why ship with that? · “${MARKED}”`,
+    );
     const lines = tip.locator(".lf-preview-detail");
     await expect(lines).toHaveText([
       "Claude · 3h ago",
@@ -435,7 +438,9 @@ test(
 
     await page.mouse.move(line.left + 30, line.top + line.height / 2, { steps: 3 });
     await dwelt(page);
-    await expect(preview.locator(".lf-preview-word")).toHaveText("Why ship with that?");
+    await expect(preview.locator(".lf-preview-word")).toHaveText(
+      `Why ship with that? · “${MARKED}”`,
+    );
   },
 );
 
@@ -509,7 +514,7 @@ test("Threads rows preview their thread and omit status and age once the row sho
     [stepped, "Question one on the lede?"],
     [hovered, "Question two on the lede?"],
   ] as const) {
-    expect(parts[0]).toBe(name);
+    expect(parts[0]?.startsWith(`${name} · `)).toBe(true);
     expect(parts[1]?.startsWith("Me · ")).toBe(true);
     expect(parts.at(-1)).toBe("1 message");
   }

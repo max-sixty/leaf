@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { PageSearch } from "/runtime/annotations/composing/select-mode.js";
+import { PageSearch } from "/runtime/annotations/composing/page-search.js";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import {
@@ -205,10 +205,10 @@ test("a search match counts in each panel around it, shadow trees and closed pan
   /** @param {any} state */
   const search = (state) => registry.getNodes().get(PageSearch.atom)?.setValue(state);
 
-  search({ open: true, query: "copper", finding: false, active: 4, matches });
+  search({ open: true, query: "copper", active: 4, matches });
   assert.deepEqual(registry.get(parts), { open: true, counts: [5, 1], active: 0 });
   assert.deepEqual(registry.get(inner), { open: true, counts: [2, 1], active: 1 });
-  search({ open: true, query: "copper", finding: false, active: 5, matches });
+  search({ open: true, query: "copper", active: 5, matches });
   assert.equal(registry.get(parts).active, 1);
   assert.equal(registry.get(inner).active, -1);
   search(EMPTY_PAGE_SEARCH);

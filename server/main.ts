@@ -1,13 +1,12 @@
 /**
  * Bun + Effect v4 CLI entrypoint for Leaf (`bun server/main.ts ...`).
  *
- * Enforces the Bun version floor and answers `--root` / `--version` before
- * importing `effect`, then dynamically imports only the invoked top-level
- * subcommand module so hooks and lightweight CLI calls avoid loading unrelated
- * serving, browser, and command graphs.
+ * Answers `--root` before importing `effect`, then dynamically imports only the
+ * invoked top-level subcommand module so hooks and lightweight CLI calls avoid loading
+ * unrelated serving, browser, and command graphs.
  */
 import kernelRegistry from "../browser/runtime/kernel-registry.json";
-import { enforceBunFloor, handleFastMainFlags } from "./platform/fast-entry";
+import { handleFastMainFlags } from "./platform/fast-entry";
 
 const rawArgs = process.argv.slice(2);
 const protocol = kernelRegistry.$events.protocol;
@@ -15,7 +14,7 @@ const protocol = kernelRegistry.$events.protocol;
 // Bun compiles a bundle to bytecode only where no module awaits at its top level
 // (`server/platform/build.ts`).
 const main = async () => {
-  if (enforceBunFloor(rawArgs) || handleFastMainFlags(rawArgs)) return;
+  if (handleFastMainFlags(rawArgs)) return;
   // A command ends before the code that Bun would optimize pays for its compiling.
   if (rawArgs[1] !== "_serve") Bun.unsafe.setJITPolicy(8);
 

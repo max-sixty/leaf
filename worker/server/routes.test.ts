@@ -798,4 +798,57 @@ describe("worker/server/routes + live-shell + manifest", () => {
       ).pipe(Effect.provide(BunServices.layer)),
     );
   });
+
+  it("exits 0 when it is stopped", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-stop-" });
+          yield* writeTestManifest(root, {});
+          const server = yield* Effect.acquireRelease(
+            Effect.sync(() =>
+              Bun.spawn(
+                [
+                  process.execPath,
+                  pathService.resolve("worker/server/main.ts"),
+                  "serve",
+                  "--host",
+                  "127.0.0.1",
+                  "--port",
+                  "0",
+                  "--site-root",
+                  root,
+                ],
+                {
+                  env: {
+                    ...process.env,
+                    XDG_STATE_HOME: root,
+                    LEAF_PAGE_STORE_URL: undefined,
+                  },
+                  stdout: "pipe",
+                },
+              ),
+            ),
+            (child) =>
+              Effect.promise(() => {
+                child.kill("SIGKILL");
+                return child.exited;
+              }),
+          );
+          yield* Effect.promise(async () => {
+            let log = "";
+            for await (const part of server.stdout) {
+              log += new TextDecoder().decode(part);
+              if (log.includes("container_http_ready")) break;
+            }
+            expect(log).toContain("container_http_ready");
+          });
+          server.kill("SIGTERM");
+          expect(yield* Effect.promise(() => server.exited)).toBe(0);
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
 });

@@ -984,7 +984,7 @@ def local_worker() -> Generator[LocalWorker]:
                 try:
                     yield worker
                 except BaseException:
-                    # Keep Python's restore/startup evidence beside the Worker
+                    # Keep the server's restore/startup evidence beside the Worker
                     # trace before this verifier removes its containers.
                     try:
                         for container in worker.containers(include_stopped=True):

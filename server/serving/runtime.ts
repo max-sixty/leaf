@@ -28,9 +28,7 @@ import {
   type SourceDocument,
 } from "../source/html";
 import {
-  composePageFromSnapshots,
   isShippedPackage,
-  LAYER_FILE,
   type PackageSnapshot,
   packageStamp,
   readLayerPackages,
@@ -48,9 +46,8 @@ import { type ComposedRegistry, MODULES } from "../source/registry";
 import {
   type CapturedResource,
   executableIdentity,
-  PAGE_DECLARATIONS,
-  PAGE_WIDGET_LOGICAL_RE,
   type RevisionArtifact,
+  RevisionCache,
 } from "../source/revisions";
 import {
   decodeUtf8Strict,
@@ -387,6 +384,12 @@ const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
   },
 );
 
+class LayerKey extends Data.Class<{
+  readonly pageDir: string;
+  readonly pkgStamp: string;
+  readonly packages: string;
+}> {}
+
 class ExecCacheKey extends Data.Class<{
   readonly canonicalDir: string;
   readonly digest: string;
@@ -428,6 +431,7 @@ export class ServingRuntime extends Context.Service<
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
+      const revisions = yield* RevisionCache;
       const rootDir = yield* pluginRoot();
       const assetsDir = yield* canonicalPath(pathService.join(rootDir, "browser"));
       const bundledPackagesDir = yield* canonicalPath(
@@ -559,6 +563,42 @@ export class ServingRuntime extends Context.Service<
         eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
       ): Effect.Effect<A, E> => Effect.provideContext(eff, fsCtx);
 
+      const layers = yield* Cache.make({
+        capacity: 16,
+        lookup: (key: LayerKey) =>
+          provideFs(
+            Effect.gen(function* () {
+              const packages = yield* readLayerPackages(
+                { packages: JSON.parse(key.packages) as ReadonlyArray<string> },
+                key.pageDir,
+              );
+              const files = yield* composeLayerFiles(packages);
+              return {
+                files,
+                digest: filesIdentity(
+                  new Map([...files].map(([logical, { data }]) => [logical, data])),
+                ),
+                identity: yield* computeLayerIdentity(packages),
+                packageCopies: yield* collectLocalPackageCopies(packages, key.pageDir),
+              };
+            }),
+          ),
+      });
+
+      const heldLayer = Effect.fnUntraced(function* (
+        packages: ReadonlyArray<string>,
+        pageDir: string,
+      ) {
+        const key = new LayerKey({
+          pageDir,
+          pkgStamp: yield* provideFs(packageStamp(packages, pageDir)),
+          packages: JSON.stringify(packages),
+        });
+        return yield* Cache.get(layers, key).pipe(
+          Effect.tapError(() => Cache.invalidate(layers, key)),
+        );
+      });
+
       const computeExecuting = Effect.fnUntraced(function* (
         artifact: RevisionArtifact,
         canonicalDir: string,
@@ -568,51 +608,19 @@ export class ServingRuntime extends Context.Service<
       > {
         return yield* provideFs(
           Effect.gen(function* () {
-            const packages = yield* readLayerPackages(
-              { packages: artifact.packages },
+            const layer = yield* heldLayer(artifact.packages, canonicalDir);
+            const { registry: baseRegistry } = yield* revisions.vocabulary(
+              artifact,
               canonicalDir,
             );
-            const layerFiles = yield* composeLayerFiles(packages);
 
-            const rawPageRegBytes = artifact.resources.get(PAGE_DECLARATIONS)?.data;
-            let rawPageRegistry: string | undefined;
-            if (rawPageRegBytes !== undefined) {
-              const decoded = decodeUtf8Strict(rawPageRegBytes);
-              if (Result.isFailure(decoded)) {
-                return yield* new RefusedError({
-                  reason: `page/registry.json is not UTF-8: ${decoded.failure}`,
-                });
-              }
-              rawPageRegistry = decoded.success;
-            }
-            const pageWidgets = [...artifact.resources.keys()]
-              .filter((logical) => PAGE_WIDGET_LOGICAL_RE.test(logical))
-              .map((logical) => logical.slice(1))
-              .sort();
-            const composed = yield* composePageFromSnapshots({
-              packages,
-              packageNames: artifact.packages,
-              rawPageRegistry,
-              pageRegistryPath: "page/registry.json",
-              pageWidgets,
-              layerPath: pathService.join(canonicalDir, LAYER_FILE),
-            });
-            const baseRegistry = composed.registry;
-
-            const layerId = yield* computeLayerIdentity(packages);
             const registry: ComposedRegistry = {
               ...baseRegistry,
-              $layer: { packages: [...artifact.packages], identity: layerId },
+              $layer: { packages: [...artifact.packages], identity: layer.identity },
             };
             const browserRegistryBytes = textEncoder.encode(
               JSON.stringify(browserRegistry(registry)),
             );
-            const layerBytes = new Map<string, Uint8Array>();
-            for (const [logical, res] of layerFiles) {
-              layerBytes.set(logical, res.data);
-            }
-            const layerDigest = filesIdentity(layerBytes);
-
             const document = parseSourceDocument(
               Result.getOrElse(decodeUtf8Strict(artifact.html), () => ""),
             );
@@ -627,28 +635,23 @@ export class ServingRuntime extends Context.Service<
               }
             }
 
-            const packageCopies = yield* collectLocalPackageCopies(
-              packages,
-              canonicalDir,
-            );
-
             return {
               artifact,
               document,
-              layerFiles,
+              layerFiles: layer.files,
               resources: selectResources(
-                layerFiles,
+                layer.files,
                 browserRegistryBytes,
                 artifact.resources,
               ),
-              packageCopies,
+              packageCopies: layer.packageCopies,
               identity: computeExecIdentity(
-                layerDigest,
+                layer.digest,
                 browserRegistryBytes,
                 artifact,
               ),
-              layerIdentity: layerId,
-              layerDigest,
+              layerIdentity: layer.identity,
+              layerDigest: layer.digest,
               executable: executableIdentity(document, artifact),
               registry,
               browserRegistryBytes,
@@ -746,5 +749,5 @@ export class ServingRuntime extends Context.Service<
         layerMetadata,
       });
     }),
-  );
+  ).pipe(Layer.provide(RevisionCache.layer));
 }

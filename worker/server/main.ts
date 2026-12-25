@@ -9,6 +9,7 @@ import { LiveServingLayer } from "../../server/serving-layer";
 import { runLeafCliMain } from "../../server/platform/cli-presenter";
 import { writeFdLine } from "../../server/platform/fs-ops";
 import { RefusedError } from "../../server/platform/refusals";
+import { SignalExit } from "../../server/platform/run-main";
 import { readEnv } from "../../server/platform/util";
 import { HOSTED_MODEL, WebsiteCodexHarness, makeWebsiteCodexHarness } from "./agent";
 import { startWebsiteServer } from "./http";
@@ -76,6 +77,7 @@ const serveCommand = Command.make(
           port,
         }).pipe(Effect.provide(websiteServices));
 
+        yield* (yield* SignalExit).setExitCode(["SIGTERM", "SIGINT"], 0);
         yield* logAgent("container_http_ready", { port: server.port });
         yield* watchStalls(server.port);
         yield* harness.prewarm;

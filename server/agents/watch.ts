@@ -265,6 +265,13 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   const leasePaths = leasePathsFor(harness, explicit, home, pathService);
   yield* flushCommandObservation("wait");
   const findings: Array<StructuredFinding> = [];
+  const say = (finding: StructuredFinding): Effect.Effect<void> => {
+    findings.push(finding);
+    return writeFdLine(2, finding.text).pipe(
+      Effect.catchTag("BrokenPipeError", () => Effect.void),
+      Effect.orDie,
+    );
+  };
   const servers = new Map<string, ServerStatus>();
   let handedOver = false;
   let passes = 0;
@@ -274,7 +281,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
       const maybeHeld = yield* acquireWatchLeases(leasePaths, false);
       if (Option.isNone(maybeHeld)) {
         const target = harness !== null ? "this session" : explicit.join(", ");
-        findings.push(agentFindings.waitActive(target));
+        yield* say(agentFindings.waitActive(target));
         return { exitCode: 2, findings };
       }
       const heldLeases = maybeHeld.value;
@@ -286,7 +293,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
       while (options?.maxPasses === undefined || passes < options.maxPasses) {
         passes += 1;
         if (!(yield* checkLeasesHeld(heldLeases))) {
-          findings.push(agentFindings.watchTakenOver());
+          yield* say(agentFindings.watchTakenOver());
           return { exitCode: 2, findings };
         }
 
@@ -378,7 +385,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 ),
               ),
             );
-            if (finding !== undefined) findings.push(finding);
+            if (finding !== undefined) yield* say(finding);
             readStep = yield* readPage;
           }
 
@@ -395,7 +402,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 readStep.holder !== null
                   ? `session ${readStep.holder.claim.id}`
                   : "another session";
-              findings.push(
+              yield* say(
                 harness === null
                   ? agentFindings.heldForSession(candidate, holderName)
                   : agentFindings.notOwned([candidate]),
@@ -406,7 +413,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
           }
           if (readStep.kind === "deliver") {
             if (!(yield* checkLeasesHeld(heldLeases))) {
-              findings.push(agentFindings.watchTakenOver());
+              yield* say(agentFindings.watchTakenOver());
               return { exitCode: 2, findings };
             }
             const out: Readonly<Record<string, unknown>> = {
@@ -431,7 +438,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
           if (readStep.lost) {
             lostPages.push(candidate);
             if (explicit.includes(candidate)) {
-              findings.push(agentFindings.serverDown(candidate));
+              yield* say(agentFindings.serverDown(candidate));
               return { exitCode: 2, findings };
             }
           } else {
@@ -442,14 +449,14 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         if (livePages.length === 0) {
           if (lostPages.length > 0) {
             for (const p of lostPages) {
-              findings.push(agentFindings.serverDown(p));
+              yield* say(agentFindings.serverDown(p));
             }
           } else if (unreadable !== undefined) {
             return yield* unreadable;
           } else if (unownedPages.length > 0) {
-            findings.push(agentFindings.notOwned(unownedPages));
+            yield* say(agentFindings.notOwned(unownedPages));
           } else {
-            findings.push(agentFindings.nothingToWatch(explicit[0] ?? null));
+            yield* say(agentFindings.nothingToWatch(explicit[0] ?? null));
           }
           return { exitCode: 2, findings };
         }

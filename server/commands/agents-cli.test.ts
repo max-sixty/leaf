@@ -10,6 +10,7 @@ import {
   Path,
   Schedule,
 } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { answerRef } from "../records/tasks-workflows";
@@ -23,7 +24,7 @@ import {
   KERNEL_PROTOCOL,
   PACKAGES_DIR,
 } from "../storage/files";
-import { runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
+import { getMainTs, runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
 
 const SERVED_PAGE =
   '<!doctype html><html lang="en"><head><title>P</title></head><body><main class="layout-column"><h1 id="top">P</h1><p id="words">Some words.</p></main></body></html>';
@@ -1044,6 +1045,34 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         assert.isTrue(yield* answers, "the page answers at the address it had");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a wait says at once that it started a page's server again", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-said-" });
+      const env = sessionEnv(`${dir}/state`, "said");
+      const { page, url } = yield* servedPage(env, `${dir}/page`);
+      assert.isTrue(Bun.spawnSync(["pkill", "-KILL", "-f", page]).success);
+
+      const said = `${dir}/said`;
+      const waiting = yield* spawner.spawn(
+        ChildProcess.make(
+          "sh",
+          ["-c", 'exec "$@" 2>"$0"', said, process.execPath, yield* getMainTs, "wait"],
+          { env, extendEnv: true, stdin: "ignore", stdout: "ignore" },
+        ),
+      );
+      while (!(yield* readEvents(page)).some((event) => event.kind === "handover")) {
+        assert.isTrue(yield* waiting.isRunning, "the wait ended with no handover");
+        yield* Effect.sleep(Duration.millis(50));
+      }
+      assert.strictEqual(
+        yield* fs.readFileString(said),
+        `${page}: server had died; restarted at ${url}\n`,
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live("a wait with no session and no page exits 2, saying nothing is watched", () =>

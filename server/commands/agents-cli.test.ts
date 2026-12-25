@@ -170,7 +170,7 @@ const madePage = Effect.fn("test.madePage")(function* (
             readonly id: string;
             readonly error: string;
             readonly turn?: string;
-            readonly records?: ReadonlyArray<{ readonly revision?: number }>;
+            readonly revision?: number;
             readonly widget?: {
               readonly parts?: ReadonlyArray<{ readonly id: string }>;
             };
@@ -1591,7 +1591,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const ended = JSON.parse((yield* fork({ turn_end: true })).stdout);
       assert.include(
         ended.do[0].request.prompt,
-        `message:${id}, in "Tea", closed by the user: Green or black?`,
+        `message:${id}, in "Green or black?", closed by the user: Green or black?`,
       );
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
@@ -2007,7 +2007,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       assert.strictEqual(started?.turn, reply.turn);
 
       const edit = yield* leaf("thread", "edit", pageDir, id, "--text=<b>y</b>");
-      assert.strictEqual(edit.records?.[0]?.revision, 1);
+      assert.strictEqual(edit.revision, 1);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

@@ -178,9 +178,8 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
 ): Effect.fn.Return<PageFacts> {
   const work = reading.work;
   const durable = work.durable;
-  const threadNamed = (tid: string | null): string => {
-    return `"${threadName(durable.threads.get(tid!)!)}"`;
-  };
+  const threadNamed = (tid: string | null): string =>
+    `"${threadName(durable.threads.get(tid!)!)}"`;
 
   const edited = editedTexts(reading.events);
 

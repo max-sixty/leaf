@@ -978,11 +978,13 @@ export const mergeLayerDeclarations = (
 ): void => {
   for (const [name, rawEntry] of Object.entries(declarations)) {
     const earlier = merged[name];
-    if (!(
-      name.startsWith("$") &&
-      Predicate.isObject(earlier) &&
-      Predicate.isObject(rawEntry)
-    )) {
+    if (
+      !(
+        name.startsWith("$") &&
+        Predicate.isObject(earlier) &&
+        Predicate.isObject(rawEntry)
+      )
+    ) {
       merged[name] = rawEntry;
       continue;
     }

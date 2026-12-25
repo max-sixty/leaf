@@ -153,15 +153,6 @@ def _ask(socket, thread_id: str, request: str, schema: dict, deadline: float) ->
     }
 
 
-def rate_limited(error: dict) -> bool:
-    """Whether Codex's `error` says the model refused a request for its rate limit. Each
-    variant of `codexErrorInfo` that has an HTTP status carries it as `httpStatusCode`."""
-    info = error.get("codexErrorInfo")
-    return isinstance(info, dict) and any(
-        variant.get("httpStatusCode") == 429 for variant in info.values()
-    )
-
-
 def app_server_generate(endpoint: str) -> Callable[..., dict]:
     """A structured request as an ephemeral thread on the App Server at
     `endpoint`, run in the page directory."""

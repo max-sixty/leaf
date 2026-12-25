@@ -358,6 +358,7 @@ import {
   ShowItem,
   ShowNews,
   ShowThreadOnPage,
+  StepThread,
   ToggleGroup,
   UndoAnswer,
 } from "./presses.js";
@@ -927,6 +928,13 @@ function panelCore({
         ),
         ShowNews.toLayer(({ thread: id }) => Effect.sync(() => thread.showNews(id))),
         ShowThreadOnPage.toLayer(() => Effect.sync(thread.showOpenOnPage)),
+        StepThread.toLayer(
+          Effect.gen(function* () {
+            const registry = yield* AtomRegistry.AtomRegistry;
+            return ({ delta }) =>
+              Effect.sync(() => thread.stepThread(delta, (atom) => registry.get(atom)));
+          }),
+        ),
         LandOnReply.toLayer(() => Effect.sync(thread.replySent)),
         ResumeDraft.toLayer(({ context }) =>
           Effect.sync(() => threads.resume(context)),
@@ -971,7 +979,7 @@ function panelCore({
     // Leaf icon, and nothing while a search's own ✕ stands there (`modeOwnsExit`). Read
     // from the dispatcher, as `modeSays` is, so it answers in the task that arms a mode,
     // before the row draws it. Go-to, itself a mode, leaves these controls out of its
-    // map (page-keys/go-to-sequence.js), since each would only end it.
+    // map (page-keys/go-to-targets.ts), since each would only end it.
     heldByMode: (element: Element) =>
       modeSays(readAtom) !== null &&
       modeOwnsExit(panelSearch()) &&

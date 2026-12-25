@@ -913,6 +913,10 @@ def test_questions_shows_a_question_as_its_message_and_reply_comes_back(browser,
     expect(card.locator(".lf-msg")).to_have_count(1)
     expect(card.locator("li")).to_have_count(2)
     expect(card).to_contain_text("#4812 manual")
+    # The height the card holds is the whole message's.
+    held = "(c) => [parseFloat(c.style.minHeight), c.getBoundingClientRect().height]"
+    least, height = card.evaluate(held)
+    assert least == pytest.approx(height, abs=1)
 
     card.locator(".lf-fp-work-head .lf-fp-reply").click()
     expect(page.locator(panel_view("thread"))).to_be_visible()

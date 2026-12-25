@@ -1,7 +1,7 @@
 /**
  * The hosted agent's start from the edge, and the `leaf-agent` records that trace it.
  *
- * The fetch handler hands an accepted event that owes a reply to `dispatchAgentTask`,
+ * The fetch handler hands an accepted event that needs the agent to `dispatchAgentTask`,
  * which reserves the source's capacity and asks the user's container to start the
  * turn, or to write the rate-limit or startup failure answer the user reads in its
  * place. `prewarmContainer` starts a visitor's container while they type their first

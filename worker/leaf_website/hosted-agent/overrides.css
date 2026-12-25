@@ -20,3 +20,30 @@ nav.example-nav {
     font-weight: 600;
   }
 }
+
+/* The demo agent's answer right after the control the visitor pressed (`with_answer` in
+ * worker/leaf_website/saved_choice.py). The control may fill the window, so the answer
+ * stands over its foot until the reader closes it or scrolls to where it is written. The
+ * box is a dialog, which the browser hides once closed. A page's own reset of its
+ * elements outranks this layer, and would leave the words bare over the page's, so each
+ * declaration is important. */
+.demo-choice-after[open] {
+  box-sizing: border-box !important;
+  display: flex !important;
+  gap: var(--lf-sp-3) !important;
+  align-items: flex-start !important;
+  position: sticky !important;
+  inset: auto auto var(--lf-foot-room) !important;
+  z-index: 50 !important;
+  width: fit-content !important;
+  max-width: min(24rem, 100% - 2rem) !important;
+  margin: 0 1rem 0 auto !important;
+  padding: var(--lf-sp-3) !important;
+  color: var(--lf-ink) !important;
+  background: var(--lf-card) !important;
+  border: 1px solid var(--lf-border) !important;
+  border-radius: var(--lf-r) !important;
+}
+.demo-choice-after > :is(p, button) {
+  margin: 0 !important;
+}

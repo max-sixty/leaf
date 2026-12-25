@@ -66,7 +66,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { contents } from "../../lib/effect-helpers.js";
+import { contents, registered } from "../../lib/effect-helpers.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 import { keyWords, leafSays, wordsText,               } from "../../base/voice.js";
 import {
@@ -77,7 +77,8 @@ import {
 import { clamp, overlaps, overlapsAcross } from "../../lib/rect.js";
 import { chipBox, chipItem, chipSeats, homed } from "./chip-seats.js";
 import { paintHomes } from "../target-paint-geometry.js";
-import { coverBoxes, layoutWindow } from "../../dom/geometry.js";
+import { coverBoxes, layoutWindow, watchCovers } from "../../dom/geometry.js";
+import { watchLayerChanges } from "../../dom/layer-stack.js";
 import { scrollDrawn, scrolling, watchScrollEnds } from "../../dom/arrivals.js";
 import { cancelRender, nextFrame, nextRender } from "../../lib/frame-pass.js";
 import { layoutPx } from "../../lib/keeps.js";
@@ -565,6 +566,8 @@ const placeHints =    (
         yield* Renderer.onFlush({ after: scene.drawn });
         const stopScrolls = watchScrollEnds(scene.moved);
         window.addEventListener("resize", scene.moved, { passive: true });
+        yield* registered(() => watchCovers(scene.moved));
+        yield* registered(() => watchLayerChanges(scene.moved));
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             stopScrolls();

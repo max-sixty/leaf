@@ -233,13 +233,18 @@ const FIRST_PAINT_PAGE = leafPage(
     "<p id='after'>After the diffs.</p>",
 );
 
-const notedDiffPage = () =>
+// The rules an author writes for their own disclosures and code.
+const OWN_CODE_RULES =
+  "<style>details { margin: 40px 0; padding: 12px; border: 3px solid }" +
+  " pre { margin: 20px 0; padding: 16px; background: #112; color: #eee }" +
+  " code { padding: 2px 5px; background: #ddd; font-size: 9px }</style>";
+const notedDiffPage = (rules = "", beside = "") =>
   leafPage(
     "noted",
-    "<h1>Review</h1>" +
+    `${rules}<h1>Review</h1><details id="mine"><summary>More</summary></details>` +
       `<lf-diff id="patch" collapsed><pre>${patchFile("src/app.py", 1, ["x = 1", "y = 2"])}${patchFile("src/util.py", 1, ["z = 3"])}</pre>` +
       '<lf-diff-note file="src/app.py" side="new" at="2">One.</lf-diff-note>' +
-      '<lf-diff-note file="src/app.py" side="new" at="3">Two.</lf-diff-note></lf-diff>',
+      `<lf-diff-note file="src/app.py" side="new" at="3">Two.</lf-diff-note></lf-diff>${beside}`,
   );
 
 const LONG_ADDED_FILE =
@@ -393,6 +398,40 @@ const twoDiffPage = (serve: ServeFixture) =>
       '<lf-diff id="patch" source="review-patch"></lf-diff><lf-diff id="manifest-patch" source="review-manifest"></lf-diff>',
     ),
   );
+
+test("the page's rules for its own details and code stop at those widgets draw", async ({
+  page,
+  serve,
+}) => {
+  const beside =
+    '<lf-text-document id="listing" label="config.toml"><pre>a = 1\nb = 2</pre></lf-text-document>' +
+    '<lf-worktree-diffs id="trees"><lf-worktree id="tree" label="Change" path="/work/leaf"' +
+    ' status="changed" files="1" additions="1" deletions="1"><p>Evidence.</p></lf-worktree></lf-worktree-diffs>';
+  const faces = async (rules: string) => {
+    await openPage(page, (await serve(notedDiffPage(rules, beside))).url);
+    await page.locator(".lf-diff-head", { hasText: "app.py" }).click();
+    await expect(page.locator("lf-diff [data-line]").first()).toBeVisible();
+    await expect(page.locator("#listing .lf-text-document-run")).toBeVisible();
+    return page.locator("main").evaluate((main) =>
+      [
+        ".lf-diff-body details",
+        ".lf-diff-body details > pre",
+        ".lf-diff-body details > pre > code",
+        "#listing .lf-text-document-listing > pre",
+        "#listing .lf-text-document-listing > pre > code",
+        "#tree details",
+        "#tree .lf-worktree-path > code",
+      ].map((drawn) => {
+        const { margin, padding, border, color, backgroundColor, fontSize } =
+          getComputedStyle(main.querySelector(drawn)!);
+        return { drawn, margin, padding, border, color, backgroundColor, fontSize };
+      }),
+    );
+  };
+  const plain = await faces("");
+  expect(await faces(OWN_CODE_RULES)).toEqual(plain);
+  await expect(page.locator("#mine")).toHaveCSS("margin-top", "40px");
+});
 
 test("a closed file says how many notes it holds", async ({ page, serve }) => {
   await openPage(page, (await serve(notedDiffPage())).url);

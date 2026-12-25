@@ -77,7 +77,6 @@ import { CARD_SCOPE, createMarginCard,                       } from "./margin-ca
 import { floatingEditorFollows } from "./floating.js";
 import {
   decideCardTransition,
-  findThreadEntry,
   pickThreadEntryForTarget,
 
 
@@ -119,6 +118,7 @@ import {
 } from "../../features/contribution-controls.js";
 import {
   entryEngaged,
+  findThreadEntry,
   markedOutletOf,
   primaryReading,
   railOnlyRow,

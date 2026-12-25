@@ -1889,9 +1889,10 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
       const editor = page.getByRole("textbox", { name: "File contents", exact: true });
       await expect(editor).toHaveAttribute("aria-readonly", "false");
       await page.locator("#jump").tap();
-      await expect(editor).toBeFocused();
       const line = editor.locator(".cm-activeLine");
       await expect(line).toHaveText("Line 40");
+      await line.tap();
+      await expect(editor).toBeFocused();
       await rendered(page);
       const before = (await line.boundingBox())!;
       expect(before.y + before.height).toBeGreaterThan(367);
@@ -2272,6 +2273,82 @@ test(
         .getBoundingClientRect();
       return bottom > 360 && bottom <= 384;
     });
+  },
+);
+
+test(
+  "a phone turned sideways with the keyboard up still shows the typed line and Send",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, serve }) => {
+    const served = await serve(PHONE_PAGE);
+    const page = await openPage(
+      await browser.newPage({ hasTouch: true, viewport: { width: 754, height: 276 } }),
+      served.url,
+    );
+
+    const expectInWindow = async (field: Locator) => {
+      const reading = await field.evaluate((node) => {
+        const lt = node as HTMLElement & { caretBox?: DOMRect };
+        const cb = lt.caretBox;
+        const caretHit = cb
+          ? document.elementFromPoint(cb.left, (cb.top + cb.bottom) / 2)
+          : null;
+        const sendEl = document.querySelector(".lf-fp-field .lf-compose-submit");
+        const sb = sendEl?.getBoundingClientRect();
+        const sendHit = sb
+          ? document.elementFromPoint(sb.left + sb.width / 2, sb.top + sb.height / 2)
+          : null;
+        return {
+          caretTop: cb?.top ?? null,
+          caretBottom: cb?.bottom ?? null,
+          caretHit: Boolean(caretHit && (caretHit === lt || lt.contains(caretHit))),
+          sendTop: sb?.top ?? null,
+          sendBottom: sb?.bottom ?? null,
+          sendHit: Boolean(
+            sendHit && sendEl && (sendHit === sendEl || sendEl.contains(sendHit)),
+          ),
+        };
+      });
+      expect(reading.caretTop, JSON.stringify(reading)).toBeGreaterThanOrEqual(-0.5);
+      expect(reading.caretBottom, JSON.stringify(reading)).toBeLessThanOrEqual(41.5);
+      expect(reading.caretHit, JSON.stringify(reading)).toBe(true);
+      expect(reading.sendTop, JSON.stringify(reading)).toBeGreaterThanOrEqual(-0.5);
+      expect(reading.sendBottom, JSON.stringify(reading)).toBeLessThanOrEqual(41.5);
+      expect(reading.sendHit, JSON.stringify(reading)).toBe(true);
+    };
+
+    await page.locator(".lf-fp-leaf").tap();
+    await page.locator(".lf-fp-tab", { hasText: "Menu" }).tap();
+    await page
+      .locator(".lf-fp-view .lf-fp-item", { hasText: "Comment on the page" })
+      .tap();
+    const field = page.locator('.lf-fp-field leaf-text[name="comment"]');
+    await expect(field).toBeFocused();
+    await panelSettled(page, false);
+
+    await resized(page, 754, 41);
+    await page.keyboard.type("Keep the retry count");
+    await rendered(page);
+    await expectInWindow(field);
+    await sending(page, "the comment", () =>
+      page.locator(".lf-fp-field .lf-compose-submit").tap(),
+    );
+
+    const reply = page.locator('.lf-fp-field leaf-text[name="reply"]');
+    await expect(reply).toBeVisible();
+    await reply.tap();
+    await expect(reply).toBeFocused();
+    await page.keyboard.type("Follow-up line");
+    await rendered(page);
+    await expectInWindow(reply);
+    await sending(page, "the reply", () =>
+      page.locator(".lf-fp-field .lf-compose-submit").tap(),
+    );
+
+    const texts = (await served.readEvents())
+      .filter((e) => e.kind === "comment" || e.kind === "reply")
+      .map((e) => e["text"]);
+    expect(texts).toEqual(["Keep the retry count", "Follow-up line"]);
   },
 );
 

@@ -2516,6 +2516,39 @@ test(
   },
 );
 
+test(
+  "a finger's comment on a file opens clear of the keyboard",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(LONG_LINE_DIFF_PAGE);
+    await served.setData("review-patch", LONG_ADDED_FILE);
+    const page = await openPage(
+      await browser.newPage({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      }),
+      served.url,
+    );
+    await rendered(page);
+    const last = page.locator("lf-diff [data-line]", { hasText: "value_300 " });
+    await last.evaluate((el) => {
+      el.scrollIntoView({ block: "end" });
+      scrollBy(0, 200);
+    });
+    await scrollSettled(page);
+    await rendered(page);
+
+    await page.locator("lf-diff .lf-diff-file-comment").tap();
+    const field = page.locator("lf-diff .lf-diff-file-thread-outlet leaf-text");
+    await expect(field).toBeFocused();
+    const name = (await page.locator("lf-diff summary.lf-diff-head").boundingBox())!;
+    const box = (await field.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(name.y + name.height);
+    expect(box.y).toBeLessThan(name.y + name.height + 24);
+  },
+);
+
 test("a press in a file conversation lands where it aims", async ({ page, serve }) => {
   const datum = JSON.stringify(["long.py", "file"]);
   const served = await serve(LONG_LINE_DIFF_PAGE, {

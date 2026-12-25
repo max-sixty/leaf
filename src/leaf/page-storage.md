@@ -170,7 +170,7 @@ The page's root serves the active revision. Revision and version addresses go th
 the same delivery, and all name the root as canonical (`revision_delivery.py`). When a
 new revision goes live, an open tab patches its document if the revision's `executable`
 digest is unchanged. It reloads if the digest differs, as it does after a change to a
-script or to the layer selection (`revision_artifact.py`). `features/version.js` decides
+script, to data a script reads, or to the layer selection (`revision_artifact.py`). `features/version.js` decides
 which widgets a patch keeps.
 
 ## Page state

@@ -9,16 +9,17 @@ import { randomHex } from "../platform/util";
 import { RefusedError, type StructuredFinding } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
-import { noteObservation } from "../records/observations";
 import type { EventRecord } from "../records/events";
+import { noteObservation } from "../records/observations";
 import { type QuestionRecord, questionIds } from "../records/questions";
 import { withPageTransaction } from "../records/transaction";
 import { collapse, pagePassages } from "../source/passages";
-import { type RevisionCache, loadRevision } from "../source/revisions";
+import { type RevisionCache, loadRevision, requireRevision } from "../source/revisions";
 import { isAbsentError, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { queueAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
+import type { DeliveryWriteError } from "./delivery";
 import {
   type ForkInstruction,
   WordsSchema,
@@ -47,7 +48,7 @@ import {
   fixPage,
   repairPrompt,
 } from "./page-repair";
-import { Presence } from "./presence";
+import type { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
 
@@ -446,7 +447,7 @@ const repairInstruction = (
   pageDir: string,
   items: ReadonlyArray<CheckFindingItem>,
   asked: TurnBasis | null,
-  revision: number | null,
+  revision: number,
 ): ForkInstruction =>
   spawnFork(`repair:${randomHex(16)}`, repairPrompt(pageDir, items), {
     kind: "repair",
@@ -628,7 +629,6 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
   const fileLock = yield* FileLock;
   const home = yield* StateHome;
   const claims = yield* Claims;
-  const presence = yield* Presence;
   const threadService = yield* Thread;
 
   const held = yield* claims.held(sessionId).pipe(Effect.orElseSucceed(() => []));
@@ -784,14 +784,11 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
                 }
 
                 if (unfixed.length > 0) {
-                  const reading = yield* presence
-                    .readWork(txn.pageDir, txn.events)
-                    .pipe(Effect.orElseSucceed(() => undefined));
                   const instruction = repairInstruction(
                     pageDir,
                     unfixed,
                     asked,
-                    reading?.active?.revision ?? null,
+                    yield* requireRevision(pageDir, txn.events),
                   );
                   repairs.push(instruction);
                   hereRepair = instruction.id;
@@ -1092,7 +1089,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
   payload: Readonly<Record<string, unknown>>,
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
-  never,
+  DeliveryWriteError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Sessions
 > {
   const held = Predicate.isObject(payload["basis"])
@@ -1103,7 +1100,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
   const items = Array.isArray(held["findings"])
     ? (held["findings"] as ReadonlyArray<CheckFindingItem>)
     : [];
-  const startRevision = typeof held["revision"] === "number" ? held["revision"] : null;
+  const startRevision = Number(held["revision"]);
   const run: Readonly<Record<string, unknown>> = {
     run: payload["done"],
     ...runFacts(payload),
@@ -1118,19 +1115,16 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
       { ...run, outcome: "failed", failed },
       "page_repair",
     );
-    const compare =
-      startRevision === null
-        ? "."
-        : yield* loadRevision(pageDir, startRevision).pipe(
-            Effect.map(
-              ({ htmlRelPath }) =>
-                `: compare index.html with ${pageDir}/${htmlRelPath} before you build on it.`,
-            ),
-            Effect.orElseSucceed(() => "."),
-          );
+    const compare = yield* loadRevision(pageDir, startRevision).pipe(
+      Effect.map(
+        ({ htmlRelPath }) =>
+          `: compare index.html with ${pageDir}/${htmlRelPath} before you build on it.`,
+      ),
+      Effect.orElseSucceed(() => "."),
+    );
     const line =
       `Leaf's turn-end check started a fork to repair ${pageDir}/index.html at ` +
-      `revision ${String(startRevision)} and couldn't read what came of it ` +
+      `revision ${startRevision} and couldn't read what came of it ` +
       `(${String(payload["failed"] ?? "")}). The page may hold edits Leaf hasn't activated${compare}`;
     yield* queueAgentLines(sessionId, [line]).pipe(Effect.ignore);
     return { changed: [], told: [line], log: `the page repair: ${failed}` };
@@ -1167,21 +1161,10 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
             if (activation.error !== null) {
               why = `${pageDir}/index.html doesn't pass its check now, so Leaf activated nothing the repair fork saved: ${activation.error}`;
             } else {
-              const beforeLoaded =
-                startRevision !== null
-                  ? yield* loadRevision(pageDir, startRevision).pipe(
-                      Effect.catchTag("RefusedError", () => Effect.succeed(null)),
-                    )
-                  : null;
-              const beforeText =
-                beforeLoaded !== null
-                  ? passagesLines(
-                      pagePassages(
-                        beforeLoaded.reading.document,
-                        beforeLoaded.reading.registry,
-                      ),
-                    )
-                  : "";
+              const { reading: before } = yield* loadRevision(pageDir, startRevision);
+              const beforeText = passagesLines(
+                pagePassages(before.document, before.registry),
+              );
               const afterText =
                 activeReading !== null
                   ? passagesLines(
@@ -1207,7 +1190,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
         ),
       { directory: true },
     )
-    .pipe(Effect.ignore);
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.void));
 
   if (lines.length > 0) {
     yield* queueAgentLines(sessionId, lines).pipe(Effect.ignore);

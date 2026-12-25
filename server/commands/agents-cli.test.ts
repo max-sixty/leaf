@@ -1468,6 +1468,26 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
   );
 
   it.live(
+    "fails a repair's report that Leaf can't compare with the page it began from",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { fork, page } = yield* heldPage("cli-repair-unread");
+        for (const name of yield* fs.readDirectory(`${page}/revisions`)) {
+          if (name.endsWith(".html")) yield* fs.remove(`${page}/revisions/${name}`);
+        }
+        const html = yield* fs.readFileString(`${page}/index.html`);
+        yield* fs.writeFileString(
+          `${page}/index.html`,
+          html.replace("T</h1>", "U</h1>"),
+        );
+        const ran = yield* fork({ ...repairReport(page), answer: '{"undone": null}' });
+        assert.notStrictEqual(ran.exitCode, 0, ran.stdout);
+        assert.include(ran.stderr, "lacks the files of r1-");
+      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live(
     "sends the agent back to the skill at a path it can open after a compaction",
     () =>
       Effect.gen(function* () {

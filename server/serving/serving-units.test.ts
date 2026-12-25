@@ -685,6 +685,11 @@ describe("server/serving/listing-publisher & lifetime", () => {
           const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-untold-" });
           const pageDir = pathService.join(temp, "page");
           yield* cmdInit(pageDir, { selected: [] });
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            "<!doctype html><html><head><title>Untold</title></head><body><main><p>Hello</p></main></body></html>",
+          );
+          yield* activateSource(pageDir);
           const notifier = yield* WakeNotifier;
           const live = yield* (yield* Presence).liveFacts(pageDir, null);
           const { record } = yield* withPageTransaction(pageDir, {}, (tx) =>

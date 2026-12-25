@@ -835,4 +835,94 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live("hands Codex a comment as the page moves, not at its next look", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-idle-" });
+      const page = yield* canonicalPath(pathService.join(dir, "page"));
+      yield* fs.makeDirectory(page);
+      yield* fs.writeFileString(pathService.join(page, EVENTS_FILE), "");
+      yield* fs.writeFileString(
+        pathService.join(page, "layer.json"),
+        JSON.stringify({
+          format: `leaf-layer/${KERNEL_PROTOCOL}`,
+          packages: ["default"],
+        }),
+      );
+      yield* fs.writeFileString(
+        pathService.join(page, "index.html"),
+        "<!doctype html><html><head><title>Feeder</title></head><body><p>Thistle</p></body></html>",
+      );
+      const codex = pathService.join(dir, "codex");
+      const queued = pathService.join(dir, "queued");
+      yield* fs.writeFileString(
+        codex,
+        `#!/bin/sh\n[ "$2" = --thread ] && echo "$3" >> "${queued}"\nexit 0\n`,
+        { mode: 0o755 },
+      );
+
+      yield* Effect.gen(function* () {
+        yield* withActivatedPage(page, () => Effect.void);
+        const session = yield* Sessions.use((sessions) =>
+          sessions.ensure("cx-idle", { kind: "pid", pid: process.pid }),
+        );
+        const claims = yield* Claims;
+        yield* claims.publish(page, {
+          page,
+          ts: yield* DateTime.now,
+          id: "cx-idle",
+          generation: session.generation,
+          acquisition: "acq-idle",
+          harness: "codex",
+          agent: "Codex",
+          cwd: dir,
+        });
+
+        // The adapter's looks between changes never come due.
+        const looked = yield* Deferred.make<void>();
+        let ready = false;
+        const clock = yield* Clock.clockWith(Effect.succeed);
+        const adapter = yield* runAdapter(
+          { name: "codex", session: "cx-idle", agent: "Codex" },
+          codex,
+          { onReady: () => Effect.sync(() => (ready = true)) },
+        ).pipe(
+          Effect.provideService(Clock.Clock, {
+            ...clock,
+            currentTimeMillisUnsafe: () => clock.currentTimeMillisUnsafe(),
+            currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe(),
+            sleep: (duration) =>
+              Duration.toSeconds(duration) < 1
+                ? clock.sleep(duration)
+                : Effect.suspend(() =>
+                    ready ? Deferred.succeed(looked, undefined) : Effect.void,
+                  ).pipe(Effect.andThen(Effect.never)),
+          }),
+          Effect.forkChild,
+        );
+        yield* Deferred.await(looked);
+
+        yield* withPageTransaction(page, {}, (txn) =>
+          txn.appendAdmitted({
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            text: "Why thistle?",
+          }),
+        );
+        while (!(yield* fs.exists(queued))) yield* Effect.sleep("20 millis");
+        assert.strictEqual(yield* fs.readFileString(queued), "cx-idle\n");
+        yield* Fiber.interrupt(adapter);
+      }).pipe(
+        Effect.provide(
+          makeHooksLayer({
+            HOME: pathService.join(dir, "home"),
+            XDG_STATE_HOME: pathService.join(dir, "state"),
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

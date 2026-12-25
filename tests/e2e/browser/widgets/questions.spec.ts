@@ -175,7 +175,7 @@ test(
     const drawing = '<svg viewBox="0 0 40 20" role="img" aria-label="A sign">';
     const option = (id: string, name: string) =>
       `<lf-option id="${id}" label="${name}"><strong>${name}</strong>` +
-      `<svg class="icon" width="20" height="20" aria-hidden="true"><rect width="20" height="20"></rect></svg>` +
+      `<svg class="icon" width="20" height="20" role="presentation"><rect width="20" height="20"></rect></svg>` +
       `<figure>${drawing}<rect width="40" height="20" fill="teal"></rect></svg>` +
       `<figcaption>At the stile · <a href="#whole">whole photo</a></figcaption></figure>` +
       `<div class="alone">${drawing}<rect width="40" height="20" fill="olive"></rect></svg></div>` +
@@ -184,7 +184,9 @@ test(
       leafPage(
         "Signs",
         `<lf-group id="q" label="Which sign?"><h2>Which sign?</h2><lf-options id="sign">${option("oak", "Oak")}${option("slate", "Slate")}</lf-options></lf-group>`,
-        { head: "<style>figure svg, .alone svg { width: 200px; display: block }</style>" },
+        {
+          head: "<style>figure svg, .alone svg { width: 200px; display: block }</style>",
+        },
       ),
     );
     const page = await openPage(

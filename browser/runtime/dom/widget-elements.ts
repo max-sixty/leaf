@@ -264,7 +264,8 @@ document.addEventListener(HOLD, (event) => {
 // A titled element is the container's words still, whose author's gesture is the
 // container's.
 const PICTURES =
-  "figure, canvas, video, img:not([alt='']), svg:not([aria-hidden='true'])";
+  ":is(figure, canvas, video, svg, img:not([alt='']))" +
+  ":not([aria-hidden='true'], [role='presentation'], [role='none'])";
 export function worksInside(node: Element, container: Element) {
   // The closure, not one level: "what this container is made of" includes a
   // part's own parts — a column's cards are the board's, and one level deep a

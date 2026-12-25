@@ -282,16 +282,22 @@ def deduplicate_tree(
         os.link(existing, path)
 
 
-def with_site_nav(markup: str) -> str:
-    """An example's markup, opened by the site's first two routes. A phone can show an
-    example in an app's own browser, with no Back button and no address to edit; the
-    hosted package's `overrides.css` shows the routes there alone."""
+def with_site_nav(name: str, markup: str) -> str:
+    """An example's markup, opened by the site's first two routes, each at the example's
+    card, or at the page's top where it has none. A phone can show an example in an
+    app's own browser, with no Back button and no address to edit; the hosted package's
+    `overrides.css` shows the routes there alone."""
     document = SourceDocument(markup)
     body = document.tree.select_one("body")
     assert body is not None and body.source_location is not None
     _, start = document.offsets(body.source_location.start_tag)
-    links = "".join(docs.site_nav("")[:2])
-    nav = f'<nav class="example-nav" aria-label="Site">{links}</nav>'
+    (home, leaf), (gallery, examples) = docs.SITE_NAV[:2]
+    card = f"#example-{name}"
+    nav = (
+        '<nav class="example-nav" aria-label="Site">'
+        f'<a class="brand" href="{home}{card}">{leaf}</a>'
+        f'<a href="{gallery}{card}">{examples}</a></nav>'
+    )
     return splice(markup, [(start, start, nav)])
 
 
@@ -310,7 +316,11 @@ def publish_pages(
             replace(fixture, packages=(*fixture.packages, HOSTED_PACKAGE)),
             run,
             current_note="As published",
-            dressed=None if product_document(source) else with_site_nav,
+            dressed=(
+                None
+                if product_document(source)
+                else partial(with_site_nav, source.stem)
+            ),
             assets=assets,
         )
         pages[root] = target

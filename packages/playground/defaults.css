@@ -418,7 +418,8 @@ lf-playground[controls="rail"] {
 
 /* Too narrow for the two side by side, as on a phone, the preview stands first and the
  * settings hold the window's lower half, so a finger on one never covers what it changes.
- * The deck's lower edge is as deep as the row Leaf's panel rests in. */
+ * Under a tall strip of buttons they hold more, to leave a setting in view over it. The
+ * deck's lower edge is as deep as the row Leaf's panel rests in. */
 @media screen and (height >= 30rem) {
   @container (width < 44rem) {
     lf-playground[controls] {
@@ -438,7 +439,7 @@ lf-playground[controls="rail"] {
         order: 1;
         margin-block-start: auto;
         inset-block: auto 0;
-        max-block-size: max(50dvh, 22rem);
+        max-block-size: max(50dvh, var(--lf-playground-foot-height, 0px) + 5rem);
         /* As in the column beside the preview. */
         scroll-padding-block-end: calc(7rem + var(--lf-playground-foot));
         /* A fade at its edge would show the preview under it. */

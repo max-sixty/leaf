@@ -5,8 +5,8 @@
  *
  * Bytecode serves only the Bun that made it (another reads the JavaScript instead), so
  * each installed copy builds its own. `bin/leaf` starts this in the background when
- * `start.js.jsc` is missing, and leaf.page's image runs it as it is made. A new version
- * brings its own `start.js`, so a bundle never outlives the source it was made from. A
+ * `start.js.jsc` is missing, and leaf.page's image runs it as it is made. An update brings
+ * its own `start.js`, so a bundle doesn't outlive the source it was made from. A
  * checkout's files change, so it runs from source.
  */
 import * as fs from "node:fs";
@@ -23,10 +23,16 @@ const { flock } = openFlock(process.platform as "darwin" | "linux");
 // process ends.
 const first = flock(fs.openSync(".", "r"), LOCK_EX | LOCK_NB) === 0;
 
+// Stands as `start.js` while the build runs. An update then writes the shipped file over it,
+// Git's included, which leaves a file nobody changed alone, and the build sees that its
+// source is gone.
+const building = 'import "../main.ts"; // build.ts is bundling this.\n';
+
 if (first && bunMeetsFloor(Bun.version) && !fs.existsSync("start.js.jsc")) {
   try {
     // Fails before the work where this copy can't be written.
-    fs.writeFileSync("start.js.tmp", "");
+    fs.writeFileSync("start.js.tmp", building);
+    fs.renameSync("start.js.tmp", "start.js");
     const { outputs } = await Bun.build({
       entrypoints: [path.join(server, "main.ts")],
       target: "bun",
@@ -39,20 +45,24 @@ if (first && bunMeetsFloor(Bun.version) && !fs.existsSync("start.js.jsc")) {
       define: { "import.meta.dirname": "module.path" },
     });
     for (const [kind, file] of [
-      ["bytecode", "start.js.jsc"],
-      ["entry-point", "start.js"],
+      ["bytecode", "start.js.jsc.tmp"],
+      ["entry-point", "start.js.tmp"],
     ]) {
       const output = outputs.find((each) => each.kind === kind);
       if (!output)
         throw new Error(`Bun made no ${kind}, as for a module with import.meta`);
-      fs.writeFileSync("start.js.tmp", new Uint8Array(await output.arrayBuffer()), {
+      fs.writeFileSync(file!, new Uint8Array(await output.arrayBuffer()), {
         flush: true,
       });
-      fs.renameSync("start.js.tmp", file!);
+    }
+    if (fs.readFileSync("start.js", "utf8") === building) {
+      fs.renameSync("start.js.jsc.tmp", "start.js.jsc");
+      fs.renameSync("start.js.tmp", "start.js");
     }
   } catch {
     // This copy goes on from source, and no command builds again.
-    fs.rmSync("start.js.tmp", { force: true });
     fs.writeFileSync("start.js.jsc", "");
   }
+  for (const left of ["start.js.tmp", "start.js.jsc.tmp"])
+    fs.rmSync(left, { force: true });
 }

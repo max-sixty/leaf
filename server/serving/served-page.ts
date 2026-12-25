@@ -401,7 +401,10 @@ export const buildBrowserState = (
         }),
         threads: renderedThreads.map((t) => ({
           ...t,
-          anchor: anchorAt(durable.threads.get(t.id)!, revision) as ServedThread["anchor"],
+          anchor: anchorAt(
+            durable.threads.get(t.id)!,
+            revision,
+          ) as ServedThread["anchor"],
           leading: leadingByThread.get(t.id) ?? null,
         })),
       },

@@ -17,7 +17,10 @@ import {
   Schema,
 } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import type { Claims } from "../agents/claims";
+import type { Harnesses } from "../agents/harnesses/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
+import { mayAnswer } from "../agents/page-ops";
 import { type PagePresence, Presence } from "../agents/presence";
 import { resultCommand } from "../platform/command-result";
 import {
@@ -1218,7 +1221,14 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
   | LockTimeoutError
   | FileLockError
   | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Presence | PageServices
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | RevisionCache
+  | Presence
+  | PageServices
+  | Harnesses
+  | Claims
 > {
   const { after, limit, nowIso, drawVisuals } = options;
   const includeFinished = options.includeFinished ?? false;
@@ -1285,7 +1295,12 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
         );
 
         if (subject === null) {
-          const held = loggedId(ctx.pageDir, ctx.work, target);
+          const held = loggedId(
+            ctx.pageDir,
+            ctx.work,
+            target,
+            yield* mayAnswer(ctx.pageDir),
+          );
           return yield* new RefusedError({
             reason:
               `${formatQuoted(target)} names no thread or widget on this page` +

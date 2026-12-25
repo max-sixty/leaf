@@ -764,7 +764,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     const termWs = workState("/tmp/p", events, reading, 1, terminalPresent, NOW);
     expect(termWs.activity.intervention).toBe("terminal");
     expect(termWs.replyOwed("c1")?.kind).toBe("reply");
-    expect(answerCommand(termWs.answers[0]!.answer, "/tmp/p")).toContain(
+    expect(answerCommand(termWs.answers[0]!.answer, "/tmp/p", true)).toContain(
       "leaf thread reply",
     );
 

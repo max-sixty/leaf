@@ -124,8 +124,9 @@ _VERB_DETAIL_SCHEMA = {
 # Each verb declares its coordinate and a recorded effect or custom detail schema.
 # `writer: "agent"` makes it a report through `leaf page report`; otherwise the
 # user writes it. The writers differ in what their state may be, not its shape. The
-# served state hands the browser each admitted event's verb in this shape, and the
-# browser build generates its type from this schema (`build/browser/contract-types.mjs`).
+# served state hands the browser each admitted event's verb in this shape; the
+# browser build generates `ServedVerb` from `VerbSpecSchema` in
+# `server/source/registry.ts`.
 # A declaration may leave out `unit` and a record's `kind`: composition writes each
 # default in (`registry.contract.complete_declarations`), so this schema requires both
 # and every reader finds them.

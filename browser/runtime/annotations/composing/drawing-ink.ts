@@ -1,39 +1,19 @@
 /* The page's ink: each drawing the user has sent, each one drafted and not sent, and the
  * stroke being drawn, over what it was drawn on.
  *
- * A drawing's strokes are coordinates in its target's local frame
- * (drawing-record.js), and each mark draws them as they are: the view draws an `<svg>`
- * whose `viewBox` is the strokes' extent in that frame and whose path is the strokes
- * (`DrawingInk`, which the chrome draws, document-root.js), so a mark is drawn again only
- * as its drawing changes. Where the frame stands on screen is the placement's: one Mount
- * on the layer reads each target's frame (dom/element-frame.js) and stands the mark's
- * box over it (readings/target-paint-geometry.js, `paintHomes`), sized to the frame's
- * scale along each axis, the `viewBox` stretching the strokes to it, and turned by
- * whatever turns the frame. The path's stroke doesn't scale (`vector-effect`), which
- * holds for a `viewBox`'s stretch in every engine and for a CSS transform's turn, but
- * not for a transform's scale, so the scale goes to the box's size and only the turn to
- * its transform. A frame sheared by a page's skew turns its ink with the shear, its
- * stroke a little uneven.
+ * A drawing's strokes are coordinates in its target's local frame (drawing-record.js), and
+ * each mark is an `<svg>` whose `viewBox` is the strokes' extent there, so it is drawn
+ * again only as its drawing changes. One Mount stands each mark's box over its target's
+ * frame (dom/element-frame.js), scaled and turned as the frame is, in the planes of what
+ * carries the target (readings/target-paint-geometry.js, `paintHomes`), so a scroll
+ * carries the ink and a pane cuts it at its edge. Ink still being drawn is cut by nothing.
+ * The scale goes to the box's size rather than its transform, since the path's stroke
+ * keeps its width through a `viewBox`'s stretch (`vector-effect`) and not through a
+ * transform's. Text that reflows moves under a mark and can leave its circle.
  *
- * Each mark stands in the frames that cut its target, anchored to it, so every scroll
- * that moves the target carries it without extending the document's overflow, and a
- * pane scrolling its target away cuts it at its edge. Ink still being drawn is cut by
- * nothing, since the pen goes where the user puts it. HTML layout growth does not
- * stretch ink, since an HTML frame is its box in CSS pixels; text that reflows moves
- * under a mark and can leave its circle. A picture's intrinsic frame carries its ink as
- * it resizes.
- *
- * What the page shows (`inkAtom`): the sent drawings, on a page whose annotations Leaf
- * presents (state/context.js, `annotationMode`) while they aren't hidden
- * (annotations/annotation-layer.js), each where placement stands its thread
- * (records/thread/anchor-placement.js); every draft holding a drawing, the open box's as
- * pending and the others parked (composing/box.js, `heldDrawings`), and
- * a draft whose element a revision took away parked in the section that held it, where
- * the element stood (the record's `at`), which placement says again as it places the
- * draft; and the stroke being drawn (`liveStroke`), with the drawing it adds to, in
- * place of that draft's own mark. A draft or stroke the user can see stands in the
- * gesture's own task. The draft or ordinary thread is the accessible representation of
- * its ink, so the layer is hidden from assistive technology. */
+ * A draft whose element a revision took away stands parked in the section that held it,
+ * where the element stood (the record's `at`). The thread or draft is the accessible
+ * representation of its ink, so assistive technology never meets the layer. */
 import {
   Atom,
   Component,
@@ -197,24 +177,31 @@ const inkAtom = Atom.make((get): readonly Mark[] => {
           return sent ? [sent] : [];
         })
       : [];
-  const drafts = heldDrawings(get).flatMap(({ anchor, drawing: held, open }) => {
+  const held = heldDrawings(get);
+  const drafts = held.flatMap(({ anchor, drawing, open }) => {
     if (adding !== null && anchoredCommentBoxCtx(anchor) === adding) return [];
-    const draft = draftMark(get, anchor, held, open);
+    const draft = draftMark(get, anchor, drawing, open);
     return draft ? [draft] : [];
   });
   const active =
-    live && mark("active", "lf-drawing-active", live.drawing, live.target, {});
+    live &&
+    mark(
+      "active",
+      "lf-drawing-active",
+      {
+        strokes: [
+          ...(held.find(({ anchor }) => anchoredCommentBoxCtx(anchor) === adding)
+            ?.drawing.strokes ?? []),
+          live.points,
+        ],
+        ...(live.reference && { frame: live.reference }),
+      },
+      live.target,
+      {},
+    );
   return [...posted, ...drafts, ...(active ? [active] : [])];
 });
 
-// What the view draws of a mark.
-const Face = Schema.Struct({
-  key: Schema.String,
-  className: Schema.String,
-  thread: Schema.NullOr(Schema.String),
-  viewBox: Schema.String,
-  d: Schema.String,
-});
 const FacesShare = UiAtom.share(
   Atom.make((get) =>
     get(inkAtom).map(({ key, className, thread, box, d }) => ({
@@ -321,71 +308,49 @@ const PlaceInk = Mount.make("DrawingInk.place", {}, (layer: HTMLElement) =>
   }),
 );
 
-// A mark: its strokes in their own frame, stretched to the box the placement stands.
-const InkMark = Html.component({
-  name: "DrawingInk.mark",
-  props: Face,
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    h.svg
-      .attrs({
-        class: `lf-drawing-mark ${h.props.className}`,
-        "data-lf-thread": h.props.thread ?? undefined,
-        viewBox: h.props.viewBox,
-        preserveAspectRatio: "none",
-        "aria-hidden": "true",
-      })
-      .onMount(ink.Stand({ key: h.props.key }))
-      .children(
-        h.path.attrs({
-          d: h.props.d,
-          fill: "none",
-          "vector-effect": "non-scaling-stroke",
-        }),
-      ),
-});
-
-// The marks' stands, each mark bound once and standing in the stand the last pass stood
-// it in.
-const Stands = Html.component({
-  name: "DrawingInk.stands",
-  props: Schema.Struct({ faces: Schema.Array(Face) }),
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: { homes: Homes },
-  children: ($) => {
-    const faces = new Map($.props.faces.map((face) => [face.key, face]));
-    return {
-      marks: Component.childMany(InkMark, {
-        keys: [...faces.keys()],
-        props: (key) => faces.get(key)!,
-      }),
-    };
-  },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    h.div
-      .attrs({ class: "lf-ui lf-drawings", "aria-hidden": "true" })
-      .onMount(PlaceInk({}))
-      .children(
-        drawStands(h, h.reads.homes, (key) => h.children.marks(key), ink.Stand),
-      ),
-});
-
-/** The page's ink, which the chrome draws (document-root.js). */
+/** The page's ink, which the chrome draws (document-root.js), each mark in the stand the
+ *  last pass stood it in. */
 export const DrawingInk = Html.component({
   name: "leaf/DrawingInk",
   model: Schema.Null,
   message: Schema.Never,
-  reads: { faces: FacesShare },
+  reads: { faces: FacesShare, homes: Homes },
 }).make({
   init: () => null,
   update: {},
-  view: (h) => Stands(h, { key: "stands", props: { faces: h.reads.faces } }),
+  view: (h) => {
+    const faces = new Map(h.reads.faces.map((face) => [face.key, face]));
+    return h.div
+      .attrs({ class: "lf-ui lf-drawings", "aria-hidden": "true" })
+      .onMount(PlaceInk({}))
+      .children(
+        drawStands(
+          h,
+          h.reads.homes,
+          (key) => {
+            const face = faces.get(key);
+            return face
+              ? h.svg
+                  .key(key)
+                  .attrs({
+                    class: `lf-drawing-mark ${face.className}`,
+                    "data-lf-thread": face.thread ?? undefined,
+                    viewBox: face.viewBox,
+                    preserveAspectRatio: "none",
+                    "aria-hidden": "true",
+                  })
+                  .onMount(ink.Stand({ key }))
+                  .children(
+                    h.path.attrs({
+                      d: face.d,
+                      fill: "none",
+                      "vector-effect": "non-scaling-stroke",
+                    }),
+                  )
+              : null;
+          },
+          ink.Stand,
+        ),
+      );
+  },
 });

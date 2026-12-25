@@ -7,7 +7,7 @@
  * each installed copy builds its own. `bin/leaf` starts this in the background when
  * `start.js.jsc` is missing, and leaf.page's image runs it as it is made. An update brings
  * its own `start.js`, so a bundle doesn't outlive the source it was made from. A
- * checkout's files change, so it runs from source.
+ * clone's files change under it, so it runs from source.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -23,9 +23,8 @@ const { flock } = openFlock(process.platform as "darwin" | "linux");
 // process ends.
 const first = flock(fs.openSync(".", "r"), LOCK_EX | LOCK_NB) === 0;
 
-// Stands as `start.js` while the build runs. An update then writes the shipped file over it,
-// Git's included, which leaves a file nobody changed alone, and the build sees that its
-// source is gone.
+// Stands as `start.js` while the build runs. An update writes the shipped file over it, so
+// the build sees that its source is gone.
 const building = 'import "../main.ts"; // build.ts is bundling this.\n';
 
 if (first && bunMeetsFloor(Bun.version) && !fs.existsSync("start.js.jsc")) {

@@ -1137,11 +1137,10 @@ def test_the_registered_hook_runs_through_bun_without_python_or_uv(
         ("work/leaf", True, False),
         (".codex/leaf", False, True),
         (".codex/plugins/cache/leaf/leaf/local", True, True),
-        (".gemini/config/plugins/leaf", True, True),
-        (".pi/agent/git/github.com/max-sixty/leaf", True, True),
+        (".gemini/config/plugins/leaf", True, False),
     ],
 )
-def test_an_installed_copy_builds_its_bundle_and_a_checkout_does_not(
+def test_an_installed_copy_builds_its_bundle_and_a_clone_does_not(
     place, git, builds, tmp_path
 ):
     root = tmp_path / place

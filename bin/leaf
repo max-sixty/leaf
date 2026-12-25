@@ -119,10 +119,11 @@ _watch-rewake)
     exec "$bun" --no-install --no-env-file --config=/dev/null "$root/hooks/scripts/background-watch.ts" "$@"
     ;;
 esac
-# A harness's copy of Leaf, which some keep with its `.git`, rather than a checkout.
+# Rather than a clone, whose files a `git pull` changes in place. Codex's cache holds a
+# whole new folder for each version, with the marketplace's `.git` in it.
 installed() {
     case "$root" in
-    */plugins/cache/* | */.gemini/* | */.pi/*) ;;
+    */plugins/cache/*) ;;
     *) [ ! -e "$root/.git" ] ;;
     esac
 }

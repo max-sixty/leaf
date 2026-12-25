@@ -150,9 +150,11 @@ test("a row's menu puts words to its session's mark", async ({ page, serve }) =>
     leafPage("Fleet", '<lf-fleet id="fleet"></lf-fleet>', { layout: "workspace" }),
     { packages: ["ui", "fleet"], reading: false },
   );
-  const [asks, idle] = sessionPages(new URL(served.url).origin, {
+  const [asks, idle, silent, recent] = sessionPages(new URL(served.url).origin, {
     "Cut the film": { questions: 1 },
     "Fit the baffles": { unread: 1 },
+    "Count the nests": {},
+    "Map the feeders": { unread: 1 },
   });
   await listPages(page, [
     {
@@ -161,12 +163,24 @@ test("a row's menu puts words to its session's mark", async ({ page, serve }) =>
       activity: { ...(asks?.activity as object), state: "running" },
     },
     idle,
+    // One session, silent on its lead page, whose other page was active since.
+    {
+      ...silent,
+      claim_session: "survey",
+      activity: {
+        ...(silent?.activity as object),
+        state: "stalled",
+        ts: new Date(Date.now() - 20 * 60_000).toISOString(),
+      },
+    },
+    { ...recent, claim_session: "survey" },
   ]);
   await openPage(page, served.url);
 
   for (const [title, words, waits] of [
     ["Cut the film", "Working", "Questions"],
     ["Fit the baffles", "Idle", "Unread threads"],
+    ["Map the feeders", "Last checked in 20m ago", "Unread threads"],
   ] as const) {
     const name = `Details and actions for ${title}`;
     await page.locator("lf-fleet .lf-fleet-row", { hasText: title }).hover();

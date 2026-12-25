@@ -182,7 +182,6 @@ import {
   rowSubtitle,
   rowTooltipDetail,
   nextSweepStop,
-  type Standing,
   type StandingMark,
   type SweepStop,
   sweepStopAnswered,
@@ -1073,16 +1072,13 @@ function rowMenu(
 }
 
 /** The head of a row's menu: its title over where its session works, its agent and its
- *  age, then the session's mark with the words for it, since a finger opens no
- *  tooltip. */
+ *  age, then its session's mark, its lead page's (`leadPage`), with the words for it,
+ *  since a finger opens no tooltip. */
 function menuHead(
   h: Html.H<FleetMessage>,
   title: string,
   meta: readonly string[],
-  {
-    ts = null,
-    standing = null,
-  }: { readonly ts?: string | null; readonly standing?: Standing | null } = {},
+  { ts = null, lead }: { readonly ts?: string | null; readonly lead?: FleetPage } = {},
 ) {
   const age = liveAge(h, ts);
   return h.div
@@ -1094,17 +1090,17 @@ function menuHead(
             .class("lf-fleet-pop-meta")
             .children(meta.join(" · "), meta.length > 0 && age ? " · " : null, age)
         : null,
-      standing
+      lead
         ? h.div
             .class("lf-fleet-pop-standing")
             .children(
               h.span
                 .class("lf-fleet-mark")
-                .attr("data-lf-mark-kind", standing.mark)
+                .attr("data-lf-mark-kind", lead.standing.mark)
                 .attr("aria-hidden", "true"),
               h.span.children(
-                standing.text,
-                standing.dated ? [" ", liveAge(h, ts)] : null,
+                lead.standing.text,
+                lead.standing.dated ? [" ", liveAge(h, lead.activity.ts)] : null,
               ),
             )
         : null,
@@ -1345,7 +1341,7 @@ function renderPageRow(
     menu.box.children(
       menuHead(h, page.title, pageMetaParts(page), {
         ts: page.activity.ts,
-        standing: lead.standing,
+        lead,
       }),
       pageMenuItems(h, page, menu.popId, exhibit),
       menuChanges(h, changes),
@@ -1439,10 +1435,7 @@ function renderSession(
         : row,
       menu.trigger,
       menu.box.children(
-        menuHead(h, entry.title, meta, {
-          ts: lead.activity.ts,
-          standing: lead.standing,
-        }),
+        menuHead(h, entry.title, meta, { ts: lead.activity.ts, lead }),
         menuChanges(h, changes),
         h.div
           .class("lf-fleet-pop-foot")

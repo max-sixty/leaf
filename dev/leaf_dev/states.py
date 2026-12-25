@@ -4242,9 +4242,6 @@ def fleet_session_menu(page: Page) -> None:
     it takes."""
     fleet_agent_order(page)
     row = page.locator('lf-fleet [data-lf-row="session"]').first
-    if not row.is_visible():
-        # A phone folds the sidebar behind the shown page's title.
-        page.locator(".lf-fleet-ribbon-trigger").click()
     row.hover()
     row.get_by_role("button", name="Details and actions for Importer release").click()
     expect(
@@ -4260,9 +4257,6 @@ def fleet_sessions(page: Page) -> None:
     `···`."""
     fleet_agent_order(page)
     group = page.get_by_role("button", name=re.compile(r"^Sessions without a page"))
-    if not group.is_visible():
-        # A phone folds the sidebar behind the shown page's title.
-        page.locator(".lf-fleet-ribbon-trigger").click()
     group.click()
     first = group.locator("xpath=..").locator(".lf-fleet-row-shell").first
     first.hover()

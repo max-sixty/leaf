@@ -141,7 +141,14 @@ export const DATA_CONTRACT_NAME = "[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)*";
 export const RANK = "[0-9a-z]*[1-9a-z]";
 
 export const MODULES = "$modules";
-export const INPUT_BINDINGS = ["source", "reference"] as const;
+const INPUT_BINDINGS = ["source", "reference"] as const;
+
+/** Whether markup with these `attrs` binds the input `spec`. */
+export const bindsInput = (
+  spec: InputSpec,
+  attrs: Readonly<Record<string, string>>,
+): boolean => INPUT_BINDINGS.some((key) => Boolean(attrs[spec[key] ?? ""]));
+
 const LAYER_OWNED_EVENTS = ["handling", "answering"] as const;
 const LAYER_OWNED_EVENTS_SET: ReadonlySet<string> = new Set(LAYER_OWNED_EVENTS);
 const KERNEL_FACTS: ReadonlySet<string> = new Set([

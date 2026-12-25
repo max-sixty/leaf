@@ -905,7 +905,7 @@
               "type": "object",
               "properties": {
                 "says": {
-                  "description": "The words of each element an action or report names, by id, cut short with `…` where they are long. Five are only in `names`: an element that encloses another one named, the list a move puts a unit into, a widget whose members the user picks, one whose unsent work changes, and one whose own words the action sets. A Done has the words of the pick it confirms.",
+                  "description": "The words of each element an action or report names, by id, cut short with `…` where they are long. These are only in `names`: an element that encloses another one named, the list a move puts a unit into, a widget whose members the user picks, one whose unsent work changes, one whose own words the action sets, and the widget acted on where it draws data (`inputs`). A Done has the words of the pick it confirms.",
                   "type": "object",
                   "additionalProperties": { "type": "string" }
                 },

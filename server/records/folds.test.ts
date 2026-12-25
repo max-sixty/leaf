@@ -926,6 +926,48 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(viewed.log).toBe(work.log);
   });
 
+  test("says only the name of a widget that draws data as the user acts on it", () => {
+    const registry: ComposedRegistry = {
+      ...EMPTY_COMPOSED_REGISTRY,
+      "lf-contract": {
+        inputs: {
+          text: {
+            contract: "contract-text",
+            source: "source",
+            reference: "for",
+            property: "text",
+          },
+        },
+        verbs: { sign: { unit: "widget", attention: true } },
+      },
+    };
+    const document = parseSourceDocument(
+      '<main><lf-contract id="terms" label="The supply contract" source="terms">' +
+        '<p>Laying the contracts side by side.</p><section id="tone" aria-label="Tone">' +
+        "<p>Firm or warm?</p></section></lf-contract>" +
+        '<lf-contract id="edited" label="Edited contract" for="draft"><p>Loading.</p></lf-contract>' +
+        '<lf-contract id="note" label="Side note"><p>Pay in 30 days.</p></lf-contract></main>',
+    );
+    const signed = ["terms", "edited", "note"].map((widget) => ({
+      kind: "action",
+      author: "user",
+      revision: 1,
+      widget,
+      verb: "sign",
+      detail: {},
+    }));
+    const admitted = Result.getOrThrow(
+      admitEvents(createMemoryPageView({ document, registry }), [], signed, {
+        now: NOW,
+      }),
+    );
+    expect(admitted.map((event) => (event as EventMap["action"]).facts)).toEqual([
+      { says: {}, names: { terms: "The supply contract" } },
+      { says: {}, names: { edited: "Edited contract" } },
+      { says: { note: "Pay in 30 days." }, names: { note: "Side note" } },
+    ]);
+  });
+
   test("widgetFacts computes paragraph diffs via diffArrays (including \\x1c-\\x1f whitespace), plus actionSummary, anchorContext", () => {
     const doc = parseSourceDocument(
       `<main><section id="sec"><h2>Draft</h2><lf-draft id="d1" label="Memo"><pre>Paragraph one.\n\nParagraph two.\n\nParagraph three.</pre></lf-draft></section></main>`,

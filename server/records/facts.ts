@@ -10,7 +10,7 @@ import type { ServedHistoryRow } from "../../browser/types/contract";
 import type { AuthoringElement, AuthoringNode } from "../source/html";
 import { type Passages, elementName, fitted } from "../source/passages";
 import type { SourceReading } from "../source/reading";
-import { elementDeclaration, verbWriters } from "../source/registry";
+import { bindsInput, elementDeclaration, verbWriters } from "../source/registry";
 import {
   type EventMap,
   type EventRecord,
@@ -278,7 +278,13 @@ export const widgetFacts = (
       const namedOnly = new Set<string>(
         rec?.["kind"] === "position" ? [String(event.detail["value"])] : [],
       );
-      if (acted.unsent === true || rec?.["kind"] === "attribute") {
+      // A widget that draws data shows the user that rather than the words its markup
+      // holds, such as its loading line or a question it encloses.
+      const { attrs } = byId.get(event.widget)!;
+      const drawsData =
+        entry.verbatim !== true &&
+        Object.values(entry.inputs ?? {}).some((spec) => bindsInput(spec, attrs));
+      if (acted.unsent === true || rec?.["kind"] === "attribute" || drawsData) {
         namedOnly.add(event.widget);
       }
       const computed = saidFacts(depends, reading, passages, namedOnly);

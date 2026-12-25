@@ -40,7 +40,7 @@ import {
   type ComposedRegistry,
   type ElementDeclaration,
   GOAL_ATTRIBUTE,
-  INPUT_BINDINGS,
+  bindsInput,
   bodyIsData,
   composedElements,
   elementDeclaration,
@@ -675,12 +675,7 @@ const widgetErrors = (
     const allowed = membersOf.get(tag) ?? new Set<string>();
     const stray = [...new Set(rec.children.filter((c) => !allowed.has(c)))].sort();
     const specs = Object.values(entry.inputs ?? {});
-    const binds = specs.map((spec) =>
-      INPUT_BINDINGS.some((key) => {
-        const attr = spec[key];
-        return attr !== undefined && Boolean(rec.attrs[attr]);
-      }),
-    );
+    const binds = specs.map((spec) => bindsInput(spec, rec.attrs));
     const texts = specs.map((spec) => spec.property === "value");
     const bound = binds.some((on, idx) => on && texts[idx]);
     const anyTexts = texts.some(Boolean);

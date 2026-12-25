@@ -522,6 +522,7 @@ lf-flat-hunt > .side {
   grid-row: 1;
   outline: none;
   overflow-y: auto;
+  --lf-holds-height: 1;
   padding: 20px 36px 28px 24px;
   scrollbar-width: thin;
 }

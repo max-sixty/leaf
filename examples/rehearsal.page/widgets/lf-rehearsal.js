@@ -41,7 +41,9 @@ import {
 } from "/runtime/effect-widget.js";
 import { ComposeThread, readThreads } from "/runtime/threads.js";
 import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { PRESS } from "/runtime/lib/keys.js";
+import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { hold } from "/runtime/lib/widget-events.js";
 import { draft } from "/runtime/widget-api.js";
 import {
@@ -615,8 +617,10 @@ const Measure = Mount.makeStream("lf-rehearsal/Measure", {}, (host) =>
       );
       if (width) send(Msg.Sized({ width, room, narrow: podium.matches }));
     };
-    const sizes = new ResizeObserver(size);
+    // The scores are laid out again for a new width, which a size's delivery may not do.
+    const sizes = sizeObserver(() => nextRender(size));
     sizes.observe(host);
+    size();
     addEventListener("resize", size);
     return () => {
       sizes.disconnect();
@@ -864,7 +868,8 @@ const Show = Command.make(
         if (!place || (opening && scrollY)) return;
         const strip = document.querySelector("lf-rehearsal .pieces");
         const tab = strip.querySelector(".on");
-        strip.scrollLeft = tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2;
+        const left = tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2;
+        if (scrollMoves(strip, { left })) strip.scrollLeft = left;
         const box = place.getBoundingClientRect();
         const { head: top, foot } = clearing();
         const inSight = !whole && box.top > top + 30 && box.bottom < foot - 20;
@@ -2315,9 +2320,9 @@ function people(h, model, reading) {
                 .children(
                   all
                     .toSorted((a, b) => Number(sings(b, now)) - Number(sings(a, now)))
-                    .map((singer) =>
+                    .map((singer, place) =>
                       h.i
-                        .key(singer.id)
+                        .key(String(place))
                         .class(sings(singer, now) ? "head" : "head open"),
                     ),
                 ),

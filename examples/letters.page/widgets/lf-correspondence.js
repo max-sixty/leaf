@@ -42,7 +42,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { afterPresentation, focusDestination } from "/runtime/widget-api.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
-import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { nextFrame, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
 import {
   answered,
@@ -379,10 +379,14 @@ const Line = Mount.makeStream("lf-correspondence/Line", {}, (host) =>
 
 const Sizes = Mount.makeStream("lf-correspondence/Sizes", {}, (host) =>
   listenEvents((send) => {
-    const sizes = sizeObserver(([{ contentRect }]) =>
-      send(Msg.Sized({ width: Math.round(contentRect.width) })),
-    );
+    const measure = () => {
+      const width = Math.round(host.getBoundingClientRect().width);
+      if (width) send(Msg.Sized({ width }));
+    };
+    // The letters are laid out again for a new width, which a size's delivery may not do.
+    const sizes = sizeObserver(() => nextRender(measure));
     sizes.observe(host);
+    measure();
     return () => sizes.disconnect();
   }),
 );

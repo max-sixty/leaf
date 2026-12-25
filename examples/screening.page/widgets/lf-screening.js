@@ -37,6 +37,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { readThreads } from "/runtime/threads.js";
 import { focusDestination } from "/runtime/widget-api.js";
 import {
@@ -250,21 +251,21 @@ const isList = (desk) => desk === "reread" || desk.endsWith("!");
 
 const Field = Mount.makeStream("lf-screening/Field", {}, (host) =>
   listenEvents((send) => {
-    const sizes = sizeObserver(
-      ([
-        {
-          contentRect: { width, height },
-        },
-      ]) =>
+    const measure = () => {
+      const { width, height } = host.getBoundingClientRect();
+      if (width)
         send(
           Msg.Sized({
             width: Math.floor(width),
             height: Math.floor(height),
             narrow: matchMedia(PHONE).matches,
           }),
-        ),
-    );
+        );
+    };
+    // The piles are laid out again for a new size, which a size's delivery may not do.
+    const sizes = sizeObserver(() => nextRender(measure));
     sizes.observe(host);
+    measure();
     return () => sizes.disconnect();
   }),
 );
@@ -298,13 +299,13 @@ const Fresh = Mount.makeStream(
         const top = page.scrollTop + host.closest(".sheet").getBoundingClientRect().top;
         // The next paper of a pile takes the window; a pile just pressed keeps its name.
         const next = follows && lies.trips === trips;
-        page.scrollTo({
-          top: back ?? (next ? top : Math.min(page.scrollTop, top)),
-          behavior: "instant",
-        });
+        const to = back ?? (next ? top : Math.min(page.scrollTop, top));
+        if (scrollMoves(page, { top: to }))
+          page.scrollTo({ top: to, behavior: "instant" });
         trips = lies.trips;
         follows = true;
-      } else host.scrollTo({ top: back ?? 0, behavior: "instant" });
+      } else if (scrollMoves(host, { top: back ?? 0 }))
+        host.scrollTo({ top: back ?? 0, behavior: "instant" });
       const now = host.ownerDocument.activeElement;
       const lead = host.querySelector("[data-start]");
       if (lead && (now === host.ownerDocument.body || widget.contains(now)))

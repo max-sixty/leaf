@@ -390,6 +390,7 @@ lf-screening button.pile.on {
   flex: 1;
   min-block-size: 0;
   overflow-y: auto;
+  --lf-holds-height: 1;
   /* The bar stands in the gutter, so what scrolls keeps the edges of what doesn't. */
   margin-inline-end: -10px;
   /* Shown to a hand that is over it; at rest the cut line says there is more. */
@@ -403,7 +404,6 @@ lf-screening button.pile.on {
 }
 .card {
   padding: 12px var(--pad) 30px;
-  outline: none;
 }
 .cite {
   display: flex;
@@ -604,6 +604,11 @@ lf-screening mark.bears {
 
 lf-screening [data-start]:not(input) {
   outline: none;
+}
+/* Where the keys act, shown to somebody who came to it by a key. */
+lf-screening [data-start]:not(input):focus-visible {
+  outline: 1px solid var(--soft);
+  outline-offset: -1px;
 }
 
 /* ---- What she presses ---- */

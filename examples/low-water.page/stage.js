@@ -12,6 +12,12 @@ import { RANGE } from "./shore.js";
 import { CLOCK, inksOf, paintStrip, paintYear, scaleOf } from "./strip.js";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/* A canvas takes a new width or height only where it differs. */
+const resize = (canvas, width, height) => {
+  const [wide, tall] = [Math.round(width), Math.round(height)];
+  if (canvas.width !== wide) canvas.width = wide;
+  if (canvas.height !== tall) canvas.height = tall;
+};
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export const makeStage = (Msg) =>
@@ -95,13 +101,7 @@ export const makeStage = (Msg) =>
         const scale = scaleNow(box);
         cam ??= scale.xAt(scene.centre) - middle(box);
         const canvas = $(".strip canvas");
-        if (
-          canvas.width !== Math.round(box.width * dpr) ||
-          canvas.height !== Math.round(box.height * dpr)
-        ) {
-          canvas.width = Math.round(box.width * dpr);
-          canvas.height = Math.round(box.height * dpr);
-        }
+        resize(canvas, box.width * dpr, box.height * dpr);
         const ctx = canvas.getContext("2d");
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         paintStrip(ctx, {
@@ -217,8 +217,7 @@ export const makeStage = (Msg) =>
         const key = [scene.key, w, h, dpr, tall, inks.sky].join();
         if (key !== yearKey) {
           yearKey = key;
-          canvas.width = Math.round(w * dpr);
-          canvas.height = Math.round(h * dpr);
+          resize(canvas, w * dpr, h * dpr);
           paintYear(canvas.getContext("2d"), {
             across: tall ? w : h,
             along: tall ? h : w,

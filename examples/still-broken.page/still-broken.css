@@ -82,6 +82,10 @@ lf-still-broken .row:focus-visible {
   outline-color: var(--soft);
   outline-offset: -2px;
 }
+/* Where a neighbour or a clipped line would cut the ring, it stands inside. */
+lf-still-broken :is(.tab, .facts a, .part summary):focus-visible {
+  outline-offset: -3px;
+}
 lf-still-broken .sr {
   position: absolute;
   width: 1px;
@@ -318,6 +322,7 @@ lf-still-broken .list {
   box-sizing: border-box;
   height: calc(100dvh - 60px);
   overflow: hidden auto;
+  --lf-holds-height: 1;
   padding: 6px 0;
   font-size: 12px;
 }
@@ -456,8 +461,10 @@ lf-still-broken :is(.found, .code) {
 }
 lf-still-broken .code {
   box-sizing: border-box;
+  padding-block: 15px 19px;
   max-height: calc(100dvh - 180px);
   overflow: hidden auto;
+  --lf-holds-height: 1;
   font-size: 12px;
 }
 lf-still-broken .verdict {
@@ -564,6 +571,12 @@ lf-still-broken .code li {
   padding: 0 8px 0 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+lf-still-broken .code li:first-child {
+  margin-top: 0;
+}
+lf-still-broken .code li:last-child {
+  margin-bottom: 0;
 }
 lf-still-broken .ln {
   text-align: end;
@@ -968,6 +981,7 @@ lf-still-broken .about h2 {
   }
   lf-still-broken .code {
     order: -1;
+    padding-block: 15px;
     max-height: 45dvh;
   }
   lf-still-broken :is(.lid, .decision, .proof) {

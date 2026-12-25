@@ -1269,6 +1269,9 @@ lf-medicine-week .collect-line {
   user-select: none;
   -webkit-user-select: none;
 }
+lf-medicine-week .collect-line:focus-visible {
+  outline-offset: -3px;
+}
 lf-medicine-week .collect-line::before {
   content: "";
   position: absolute;
@@ -1513,6 +1516,7 @@ lf-medicine-week .fridge-sheet footer {
   margin: auto;
   padding: 0 24px 24px;
   overflow: auto;
+  --lf-holds-height: 1;
   border: 0;
   border-radius: 12px;
   background: var(--lf-paper);

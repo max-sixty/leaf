@@ -746,6 +746,7 @@ lf-seating .side {
   box-sizing: border-box;
   max-height: calc(100dvh - 114px);
   overflow: auto;
+  --lf-holds-height: 1;
   scrollbar-width: thin;
   padding: 0 6px 60px 2px;
   mask-image: linear-gradient(#000 calc(100% - 40px), transparent);

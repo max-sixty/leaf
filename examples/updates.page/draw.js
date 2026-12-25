@@ -21,9 +21,12 @@ export const drawCloth = (Msg) =>
           }),
         );
         const scale = Math.min(3, devicePixelRatio || 1);
-        const w = (canvas.width = Math.round(box.width * scale));
-        const h = (canvas.height = Math.round(box.height * scale));
+        const w = Math.round(box.width * scale);
+        const h = Math.round(box.height * scale);
+        if (canvas.width !== w) canvas.width = w;
+        if (canvas.height !== h) canvas.height = h;
         const pen = canvas.getContext("2d");
+        pen.clearRect(0, 0, w, h);
         const style = getComputedStyle(canvas);
         const ground = style.getPropertyValue("border-top-color");
         const unit = w / cloth.width;
@@ -101,6 +104,7 @@ export const Threads = Mount.makeStream("lf-updates/Threads", {}, (svg) =>
   listenEvents((send, signal) => {
     const host = svg.closest("lf-updates");
     let asked = 0;
+    let drawn = "";
     const draw = () => {
       asked = 0;
       const box = svg.getBoundingClientRect();
@@ -128,7 +132,8 @@ export const Threads = Mount.makeStream("lf-updates/Threads", {}, (svg) =>
           `<path class="${cls}" d="${path(start, end, weave ? weave.left - box.left - 4 : end.x)}"/>`,
         );
       }
-      svg.innerHTML = parts.join("");
+      const next = parts.join("");
+      if (next !== drawn) svg.innerHTML = drawn = next;
     };
     const ask = () => {
       asked ||= requestAnimationFrame(draw);

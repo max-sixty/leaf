@@ -8,6 +8,7 @@
  *
  * A press moves the map, except on the edge of someone's reach, where it takes hold of
  * that limit: the limit becomes the minutes from wherever the pointer is. */
+import { keeps } from "/runtime/lib/keeps.js";
 import city from "./city.js";
 import { fieldTo, GRID, journey, minutesFrom, placeAt } from "./reach.js";
 import { contours } from "./vendor/d3-contour.js";
@@ -173,8 +174,14 @@ export function drawCity(host, send) {
   const ctx = canvas.getContext("2d", { alpha: false });
   const tip = host.querySelector(".pull");
   const marks = host.querySelector(".marks");
+  // One hidden swatch a colour, so that reading them all writes nothing.
   const probe = document.createElement("i");
   probe.hidden = true;
+  for (const name of COLORS) {
+    const swatch = document.createElement("i");
+    swatch.style.color = `var(--${name})`;
+    probe.append(swatch);
+  }
   host.append(probe);
   const gone = new AbortController();
   const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -189,11 +196,9 @@ export function drawCity(host, send) {
   let stretching = 0;
 
   const readColors = () => {
-    colors = {};
-    for (const name of COLORS) {
-      probe.style.color = `var(--${name})`;
-      colors[name] = getComputedStyle(probe).color;
-    }
+    colors = Object.fromEntries(
+      COLORS.map((name, i) => [name, getComputedStyle(probe.children[i]).color]),
+    );
   };
 
   // On a phone the map runs on under the limits and the sheet (`hunt.css`, "A phone"),
@@ -496,10 +501,8 @@ export function drawCity(host, send) {
     const { k } = view;
     const wide = Math.round(box.width * dpr);
     const tall = Math.round(box.height * dpr);
-    if (canvas.width !== wide || canvas.height !== tall) {
-      canvas.width = wide;
-      canvas.height = tall;
-    }
+    if (canvas.width !== wide) canvas.width = wide;
+    if (canvas.height !== tall) canvas.height = tall;
     if (!serve(dpr)) paintSheets(dpr);
     const pixels = () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.setTransform(dpr * k, 0, 0, dpr * k, -view.x * k * dpr, -view.y * k * dpr);
@@ -865,7 +868,7 @@ export function drawCity(host, send) {
     );
   };
   const say = (i, px, py, limit) => {
-    tip.hidden = i === null;
+    tip.toggleAttribute("hidden", i === null);
     if (i === null) return;
     tip.className = `pull ${i ? "b" : "a"}`;
     tip.textContent = `${scene.people[i].name} ${limit} min`;
@@ -957,7 +960,7 @@ export function drawCity(host, send) {
     if (!drag) {
       if (event.pointerType !== "mouse") return;
       const edge = event.target.closest(".mark, .zoom") ? null : edgeAt(...p);
-      host.dataset.edge = edge === null ? "" : String(edge);
+      keeps(host, "data-edge", edge ?? "");
       say(edge, ...p, edge === null ? 0 : scene.people[edge].limit);
       return;
     }

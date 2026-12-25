@@ -492,6 +492,7 @@ body {
   box-sizing: border-box;
   max-height: calc(100vh - 62px);
   overflow: auto;
+  --lf-holds-height: 1;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
   margin-left: 40px;
@@ -890,6 +891,7 @@ body {
   gap: 28px;
   max-height: 62vh;
   overflow: auto;
+  --lf-holds-height: 1;
   padding: 18px 92px 18px 28px;
   border-bottom: 1px solid var(--line);
 }

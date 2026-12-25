@@ -97,6 +97,11 @@ lf-correspondence .desk {
   margin-inline: auto;
   outline: none;
 }
+/* Focus rests here when the control that held it goes, and the letters' keys still work. */
+lf-correspondence .desk:focus-visible {
+  outline: 1px solid var(--soft);
+  outline-offset: -1px;
+}
 
 /* ---- The list ------------------------------------------------------------------------ */
 
@@ -107,6 +112,7 @@ lf-correspondence .list {
   box-sizing: border-box;
   height: calc(100dvh - var(--lf-top, 0px));
   overflow: auto;
+  --lf-holds-height: 1;
   padding: 20px 8px 20px 14px;
 }
 lf-correspondence .day {
@@ -869,6 +875,7 @@ lf-correspondence .cols-3 > .reply > .pane {
   flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
+  --lf-holds-height: 1;
   margin: 0 -22px;
   padding: 4px 22px 22px;
 }

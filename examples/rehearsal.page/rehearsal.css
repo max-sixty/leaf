@@ -242,6 +242,9 @@ lf-rehearsal lf-leaf-icon {
     font-size: 0.875rem;
   }
 }
+.sheet:focus-visible {
+  outline-offset: -4px;
+}
 .sheet {
   position: relative;
   touch-action: pan-y;
@@ -436,6 +439,7 @@ lf-rehearsal .singer.talked {
   max-block-size: calc(100dvh - var(--lf-top, 0px) - var(--head) - var(--desk));
   box-sizing: border-box;
   overflow-y: auto;
+  --lf-holds-height: 1;
   scrollbar-width: thin;
   padding-block: 1rem 1.5rem;
 }
@@ -1028,6 +1032,7 @@ lf-rehearsal .post {
   background: var(--lf-paper);
   color: var(--lf-ink);
   overflow: auto;
+  --lf-holds-height: 1;
 
   &::backdrop {
     background: light-dark(rgb(28 27 25 / 45%), rgb(0 0 0 / 65%));

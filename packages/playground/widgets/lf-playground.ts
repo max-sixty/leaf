@@ -59,10 +59,11 @@ import {
   agentName,
   drawnFrom,
   onPress,
+  PresentCopy,
   says as wordsOf,
 } from "/runtime/widget-api.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
-import type { PressButton } from "/runtime/lib/controls.js";
+import { actionPress, type PressButton } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
@@ -477,7 +478,8 @@ const reading = (
           Effect.sync(() =>
             onPress((start) => {
               const range = start.composedPath()[0];
-              if (!(range instanceof HTMLInputElement) || range.type !== "range") return;
+              if (!(range instanceof HTMLInputElement) || range.type !== "range")
+                return;
               if (!ours(start)) return;
               const { value } = range;
               return ({ type }) => {
@@ -858,6 +860,8 @@ const Form = Mount.makeStream(
 type Parts = Readonly<{
   submits: readonly SourceElement[];
   resets: ReadonlyMap<SourceElement, number>;
+  /** The words sent with the answer that stand among the buttons. */
+  said: readonly SourceElement[];
   /** Each node the view draws itself, and those that hold one. */
   drawn: ReadonlySet<SourceElement>;
 }>;
@@ -922,12 +926,18 @@ function partsOf({ children = [] }: Props): Parts {
     ({ node }) =>
       ["button", "input"].includes(node.tag) && attrOf(node, "type") === "reset",
   );
+  const said = all.flatMap(({ node, around }) =>
+    node.tag === "output" && node.attrs.name && around.at(-1)?.tag === "footer"
+      ? [node]
+      : [],
+  );
   return {
     submits: submits.map(({ node }) => node),
     resets: new Map(resets.map(({ node, form }) => [node, forms.indexOf(form)])),
+    said,
     drawn: new Set(
       all.flatMap(({ node, around }) =>
-        ["button", "form"].includes(node.tag) || isControl(node)
+        ["button", "form"].includes(node.tag) || isControl(node) || said.includes(node)
           ? [...around, node]
           : [],
       ),
@@ -1382,7 +1392,7 @@ export const Playground = Html.component({
   view: (h, model) => {
     const { props } = h;
     const interactive = !props.exhibit;
-    const { submits, resets, drawn } = partsOf(props);
+    const { submits, resets, said, drawn } = partsOf(props);
     const children = props.children ?? [];
     const laidOut = interactive && Object.hasOwn(props.attrs ?? {}, "controls");
     const values = valuesOf(model.fields);
@@ -1463,6 +1473,38 @@ export const Playground = Html.component({
         : button;
       return laidOut ? tooltip(h, pressed, { key: node.key, name }) : pressed;
     };
+    // The words sent with the answer, over the page only as the user asks for them. Here
+    // they would take more room than the settings that write them.
+    const drawSaid = (node: SourceElement) => {
+      const id = h.id("said", node.key);
+      const name = `What ${h.reads.agent} gets`;
+      return contents(h, [
+        actionPress(h, "symbol", undefined, name, { action: "more" }, (press) =>
+          press.attrs({ popovertarget: id, "aria-expanded": "false" }),
+        ),
+        h.div
+          .key(id)
+          .class("lf-popover lf-playground-said")
+          .attrs({ id, popover: "auto", role: "dialog", "aria-label": name })
+          .children(
+            h.p.class("lf-label").attr("data-lf-gen", "1").children(name),
+            actionPress(h, "symbol", undefined, "Copy", { action: "copy" }, (press) =>
+              press.onMount(
+                PresentCopy({
+                  beforeCopy: (button) =>
+                    button.closest("[popover]")!.querySelector("output")!.innerText,
+                  success: "Copied",
+                  error: "Unable to copy",
+                }),
+              ),
+            ),
+            actionPress(h, "symbol", undefined, "Close", { action: "close" }, (press) =>
+              press.attrs({ popovertarget: id, popovertargetaction: "hide" }),
+            ),
+            drawSource(h, node),
+          ),
+      ]);
+    };
     const drawPreset = (node: SourceElement) => {
       const query = node.attrs.value ?? "";
       const settings = Object.entries(settingsOf(query, model.fields));
@@ -1513,6 +1555,8 @@ export const Playground = Html.component({
       if (reset !== undefined && interactive) return drawReset(node, reset);
       if (isPreset(node, props.id) && interactive) return drawPreset(node);
       if (isControl(node)) return drawControl(node);
+      if (said.includes(node))
+        return laidOut ? drawSaid(node) : drawSource(h, node, { attrs });
       if (node.tag === "button")
         return drawSource(h, node, { attrs: interactive ? {} : { disabled: true } });
       return drawSource(h, node, {

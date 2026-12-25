@@ -71,9 +71,11 @@ is below it. Show a change to an existing design beside that design. Call the de
 it stands “Existing”, or by its branch, such as `main`, everywhere the page names it, a
 preset included. Call the one that follows the choices “Proposed”.
 
-Where the page has no layout, `controls="rail"` stands the choices beside the preview and
-`controls="top"` above it. A rail needs a Layout on `main` or a size container of your
-own (`container-type: inline-size`) round the playground. In a narrow window at least
+Where the page has no layout, `controls="rail"` stands the choices beside the preview,
+for one that is narrow or tall, such as a phone's screen or a card, and `controls="top"`
+above it, for one that wants the full width, such as a table or a whole page. A rail needs
+a Layout on `main` or a size container of your own (`container-type: inline-size`) round
+the playground. In a narrow window at least
 30rem tall, either sticks to the window's lower half, under the preview.
 
 Keep what no field holds, such as the order of a list, as JSON in a hidden field, and

@@ -90,3 +90,41 @@ test("a scroll that begins on a slider leaves its setting alone, and a drag sets
   await swipe(0.05, [0, -60]);
   await holds(dragged);
 });
+
+test("the words the agent gets open from the buttons, and move nothing", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Radius",
+      `<h1>Radius</h1><lf-playground id="radius" label="Which radius?" controls="top">
+<form><label>Radius <input name="radius" value="4"></label>
+<footer><button>Use it</button><button type="reset">Reset</button>
+<output name="summary">Round it by <output for="radius"></output> px.</output></footer>
+</form><p>The preview.</p></lf-playground>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const bar = page.locator("#radius > form");
+  const words = page.locator("#radius output[name=summary]");
+  const more = bar.locator("footer > [popovertarget][aria-expanded]");
+  await page.getByLabel("Radius", { exact: true }).fill("9");
+  await expect(words).toBeHidden();
+  const [bounds, button] = [await bar.boundingBox(), await more.boundingBox()];
+  await more.click();
+  await expect(words).toHaveText("Round it by 9 px.");
+  await expect(words).toBeVisible();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  expect([await bar.boundingBox(), await more.boundingBox()]).toEqual([bounds, button]);
+  await page.keyboard.press("Escape");
+  await expect(words).toBeHidden();
+  await expect(more).toBeFocused();
+  // Shut, they are sent whole.
+  await page.getByRole("button", { name: "Use it" }).click();
+  await expect
+    .poll(async () =>
+      (await served.readEvents()).findLast(({ verb }) => verb === "choose"),
+    )
+    .toMatchObject({ detail: { says: { summary: "Round it by 9 px." } } });
+});

@@ -263,28 +263,60 @@ lf-playground[controls="rail"] {
       padding-block: 7px;
     }
   }
-  /* The buttons, with the words the agent gets after them. */
+  /* The buttons. */
   :where(footer) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--lf-sp-2);
+    anchor-scope: --lf-playground-more;
 
     & > [data-lf-playground-submit] {
       flex: 0 1 auto;
       white-space: normal;
     }
-    & > output {
-      order: 1;
-      flex: 1 1 14rem;
-      color: var(--lf-ink-2);
-      font: var(--lf-font-status);
+    & > [popovertarget] {
+      anchor-name: --lf-playground-more;
+    }
+    /* Until Leaf draws the button that opens it. */
+    & > output[name] {
+      display: none;
+    }
+  }
+}
 
-      & output {
-        color: inherit;
-        font: inherit;
-        font-weight: 600;
-      }
+/* The words the agent gets, by the button that opens them. */
+.lf-playground-said:popover-open {
+  position: fixed;
+  position-anchor: --lf-playground-more;
+  position-area: block-end span-inline-start;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
+  inset: auto;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: var(--lf-sp-1);
+  box-sizing: border-box;
+  inline-size: min(26rem, 100dvw - 2 * var(--lf-sp-4));
+  max-block-size: 60dvh;
+  margin: var(--lf-sp-1) 0;
+  padding: var(--lf-sp-2) var(--lf-sp-3) var(--lf-sp-3);
+  overflow-y: auto;
+
+  & > p {
+    margin: 0;
+  }
+  & > output {
+    grid-column: 1 / -1;
+    font: var(--lf-font-widget);
+
+    & output {
+      color: inherit;
+      font: inherit;
+      font-weight: 600;
     }
   }
 }

@@ -135,6 +135,7 @@ import { NOT_ANSWERED } from "./workflow.js";
 import { newsNoticeView, ShowHeld } from "./held-news.js";
 import {
   DELETED,
+  SheenInView,
   arrivalTint,
   authoredMessage,
   drawWords,
@@ -436,19 +437,8 @@ function holdStepRoom(face             ) {
   return () => sizes.disconnect();
 }
 
-// A step's sheen stops while its face is scrolled out of view (surfaces.css), since
-// Chromium would restyle and repaint the page at every refresh for it.
-function restOutOfView(face             ) {
-  const seen = new IntersectionObserver((entries) => {
-    if (entries.at(-1) .isIntersecting) face.style.removeProperty("--lf-motion-sheen");
-    else face.style.setProperty("--lf-motion-sheen", "0s");
-  });
-  seen.observe(face);
-  return () => seen.disconnect();
-}
-
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
-// already drawn, holds its room (`holdStepRoom`), and rests out of view.
+// already drawn, and holds its room (`holdStepRoom`).
 const FaceArrival = Mount.make(
   "ThreadMessages.face",
   { args: { tint: Schema.Boolean } },
@@ -457,13 +447,11 @@ const FaceArrival = Mount.make(
       Effect.sync(() => ({
         played: tint ? arrivalTint(face) : null,
         letGo: holdStepRoom(face),
-        unwatch: restOutOfView(face),
       })),
-      ({ played, letGo, unwatch }) =>
+      ({ played, letGo }) =>
         Effect.sync(() => {
           played?.cancel();
           letGo();
-          unwatch();
         }),
     ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );
@@ -1675,7 +1663,7 @@ function faceView(
   surface        ,
 ) {
   const { observeFeedback } = commands.read;
-  const words = h.div.class("lf-thread-working-words");
+  const words = h.div.class("lf-thread-working-words").onMount(SheenInView());
   return h.div
     .key(`face:${face.id}`)
     .class("lf-thread-working")

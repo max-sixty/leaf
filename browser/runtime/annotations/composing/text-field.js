@@ -250,9 +250,7 @@ sheet.replaceSync(`
   .lf-field-placeholder-plain { display: block; }
   :host(:not(:state(placeholder-shown))) .lf-field-placeholder,
   .lf-field:has(> .lf-field-rest[placeholder]:not(:placeholder-shown))
-    > .lf-field-placeholder { visibility: hidden;
-    /* Chromium runs the sheen of a hidden hint, so it stops here (surfaces.css). */
-    --lf-motion-sheen: 0s; }
+    > .lf-field-placeholder { display: none; }
   .lf-field-rest::placeholder { color: transparent; }
   /* The box's own controls at the placeholder's start or end take the pointer where they
      read, so while one stands the placeholder stands over the empty line; the rest of it

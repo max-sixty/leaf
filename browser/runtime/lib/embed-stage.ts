@@ -35,8 +35,6 @@ export type PooledFrame = {
   url: string;
   origin: string | null;
   loaded: boolean;
-  /** Whether its loaded page was last told it is shown. */
-  shown: boolean | null;
   lastUsed: number;
   evictFirst: boolean;
   /** The latest directive for the page, `land` standing until the page has heard it. */
@@ -110,7 +108,6 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
         url: spec.url,
         origin: nextOrigin,
         loaded: false,
-        shown: null,
         lastUsed: useTick,
         evictFirst: spec.evictFirst ?? false,
         focus,
@@ -125,7 +122,6 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
               created.origin,
             );
           }
-          created.shown = null;
           sendShown(created);
           onLoad?.(created);
           sendFocus(created);
@@ -165,13 +161,14 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
   };
 
   const activate = (nextActiveKey: string | null, keepKeys?: ReadonlySet<string>) => {
+    const lastActiveKey = activeKey;
     activeKey = nextActiveKey;
     for (const [entryKey, item] of entries) {
       const isActive = entryKey === nextActiveKey;
       keeps(item.iframe, "data-lf-active", isActive ? "1" : null);
       keeps(item.iframe, "inert", isActive ? null : "");
       keeps(item.iframe, "aria-hidden", isActive ? null : "true");
-      sendShown(item);
+      if (isActive !== (entryKey === lastActiveKey)) sendShown(item);
     }
 
     if (entries.size > MAX_WARM_FRAMES) {
@@ -195,8 +192,7 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
 
   const sendShown = (entry: PooledFrame) => {
     const shown = entry.key === activeKey;
-    if (entry.shown === shown || !entry.loaded || !entry.origin) return;
-    entry.shown = shown;
+    if (!entry.loaded || !entry.origin) return;
     entry.iframe.contentWindow?.postMessage(
       { type: "leaf-embed", kind: "shown", shown },
       entry.origin,

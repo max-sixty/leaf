@@ -10,7 +10,13 @@ import type {
   Route,
 } from "playwright/test";
 import type * as Keyboard from "../../../in_page/keyboard.ts";
-import { postUserEvent, storedDrafts, writeField } from "../../harness/actions.ts";
+import {
+  openPanelThread,
+  PANEL_THREAD,
+  postUserEvent,
+  storedDrafts,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { NOTED_PAGE } from "../../harness/pages.ts";
@@ -33,6 +39,7 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
+import { appendAgentReply, appendComment } from "../threads/support.ts";
 import {
   BOX,
   composeWith,
@@ -862,6 +869,48 @@ test.describe(
           await expect(lost(p)).toContainText(words);
           await toDone(p, "heater");
           await expect(lost(p)).toHaveCount(0);
+        },
+      ));
+
+    test("acts lost in closed threads are named over a page comment and open them", ({
+      browser,
+      isolatedSession,
+      serve,
+    }) =>
+      withOutage(
+        browser,
+        serve,
+        isolatedSession.env,
+        TRIP_PAGE,
+        async ({ served, user, port, baseUrl, outage, reopen }) => {
+          const settled = appendComment(served, "Is the harbour open?");
+          const asked = appendComment(served, "Can we sail?");
+          appendAgentReply(served, asked, "Shall I book?", {
+            markup: choice("book", "Yes", "No"),
+            question: true,
+          });
+          const page = await openPage(await user.newPage(), served.baseUrl);
+          await outage([page], async () => {
+            await openPanelThread(page, settled);
+            await page
+              .locator(".lf-fp-head")
+              .getByRole("button", { name: /resolve/i })
+              .first()
+              .click();
+            await openPanelThread(page, asked);
+            await pick(page, "yes");
+            await writeField(await pageComment(page), FIRST);
+            await unanswered(page);
+          });
+          await leftBehind(user, port, "Yes", 2);
+          const p = await reopen(baseUrl());
+          await expect(lost(p)).toContainText("Not sent: Chose “Yes”");
+          await lost(p).getByRole("button", { name: "Show" }).click();
+          await expect(p.locator("#yes")).toBeInViewport();
+          await expect(lost(p)).toContainText(/Not sent: Resolved/);
+          await lost(p).getByRole("button", { name: "Show" }).click();
+          await expect(lost(p)).toHaveCount(0);
+          await expect(p.locator(PANEL_THREAD)).toContainText("Is the harbour open?");
         },
       ));
 

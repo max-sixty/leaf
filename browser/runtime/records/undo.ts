@@ -308,12 +308,13 @@ type UndoPlace = { nodes: (Element | null)[] } & (
 
 const WAIT = "Wait for the current change to finish before undoing";
 
+const widgetNode = (get: AtomRead, id: string) =>
+  (sourceNodeById(get, id) as SourceElement | undefined) ?? elementByIdWith(get, id);
 // A widget as the chrome names it, on the page or in a message, drawn here or not, since
 // the user may have acted on another device; else the word for its kind.
 function widgetNamed(get: AtomRead, id: string | null | undefined): Inline {
   if (!id) return "a widget";
-  const node =
-    (sourceNodeById(get, id) as SourceElement | undefined) ?? elementByIdWith(get, id);
+  const node = widgetNode(get, id);
   if (!node) return "a widget";
   const label = addressableLabelWith(get, node);
   return label ? quoted(label) : `the ${kindWordWith(get, node)}`;
@@ -837,7 +838,8 @@ const Unsent = Schema.Array(
     attempt: Schema.String,
     widget: Schema.optional(Schema.String),
     place: Schema.String,
-    on: Schema.optional(Schema.String),
+    // The act itself, whose place the error's press goes to.
+    act: Schema.Record(Schema.String, Schema.Unknown),
     words: Schema.String,
   }),
 );
@@ -851,7 +853,7 @@ const notSent = (get: AtomRead, one: Unresolved): NotSent | null => {
     ? get(runtimeAtoms.state)?.events.find(({ id }) => id === undone)
     : { ...one.event, id: one.localId, ts: one.timestamp };
   if (!act) return null;
-  const did = inlineText(said(get, act));
+  const did = capitalized(inlineText(said(get, act)));
   const { projection } = one;
   const unit = projection && "unit" in projection ? projection.unit : null;
   // A part of the widget that the page draws, such as a board's card, names the act.
@@ -867,7 +869,7 @@ const notSent = (get: AtomRead, one: Unresolved): NotSent | null => {
     attempt: one.event.attempt,
     widget: act.widget,
     place: one.projection?.coordinate ?? what,
-    on: part ?? act.widget,
+    act: part ? { ...act, widget: part } : act,
     words: `${undone ? "Not undone" : "Not sent"}: ${what}`,
   };
 };
@@ -880,7 +882,7 @@ const standingAnswer = (get: AtomRead, widget: string) => {
   const words = asked?.answered && inlineText(answerWordsWith(get, asked));
   return words ? `. ${capitalized(agentName(get))} still has “${words}”` : "";
 };
-const unsentLayer = (showElement: ShowElement) =>
+const unsentLayer = (show: (act: UndoEvent, intent: UserIntent) => unknown) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       if (offlineInteractive) return;
@@ -950,28 +952,27 @@ const unsentLayer = (showElement: ShowElement) =>
         void afterPresentation(() => {
           kept = true;
           const read: AtomRead = (atom) => registry.get(atom);
-          for (const act of left) {
-            const { attempt, widget, place, on, words } = act;
+          for (const one of left) {
+            const { attempt, widget, place, words } = one;
+            const act = one.act as UndoEvent;
             if (own.events.some((event) => event.attempt === attempt)) continue;
             const { id, clear } = errors.raiseError(
               `${words}${widget ? standingAnswer(read, widget) : ""}`,
               {
-                press: on
-                  ? {
-                      action: "show",
-                      command: null,
-                      anywhere: true,
-                      stands: (get) => elementByIdWith(get, on) !== null,
-                      // The error then waits in the menu, as one the user has come to.
-                      run: () => {
-                        errors.passErrors([id]);
-                        return showElement({ id: on }, retainUserIntent());
-                      },
-                    }
-                  : null,
+                line: true,
+                press: {
+                  action: "show",
+                  command: null,
+                  stands: (get) => !act.widget || widgetNode(get, act.widget) !== null,
+                  // The error then waits in the menu, as one the user has come to.
+                  run: () => {
+                    errors.passErrors([id]);
+                    return show(act, retainUserIntent());
+                  },
+                },
               },
             );
-            lost.push({ id, act });
+            lost.push({ id, act: one });
             // The log can take it late, and the user can act there again.
             const over = (get: AtomRead) =>
               get(runtimeAtoms.state)?.events.some(
@@ -1258,7 +1259,7 @@ export function createUndo({
     // ⌘Z's Commands, which the application provides, and its row of the page's controls.
     layer: Layer.mergeAll(
       Layer.effectDiscard(registered(registerRow)),
-      unsentLayer(showElement).pipe(Layer.provide(browserStore)),
+      unsentLayer(show).pipe(Layer.provide(browserStore)),
       UndoLast.toLayer(() => Effect.sync(undoLast)),
       LandUndo.toLayer(() => Effect.promise(() => land().catch(() => {}))),
     ),

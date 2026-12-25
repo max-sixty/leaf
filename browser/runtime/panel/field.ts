@@ -92,7 +92,7 @@ import {
   errorOver,
   errorsAtom,
   Errors,
-  placedError,
+  lineError,
 } from "../transport/errors.js";
 import { reloadOwedAtom } from "../transport/server-client.js";
 import {
@@ -299,7 +299,7 @@ export function createField({
     return get(errorsAtom).filter(
       (error) =>
         !error.passed &&
-        !error.press?.stands(get) &&
+        !error.line &&
         error.subject === null &&
         (error.draft === null || !shownIn(error.draft, get)),
     );
@@ -375,10 +375,16 @@ export function createField({
       writesIn(get, PAGE_DRAFT);
     return taken ? pageWaits(get) : null;
   }
-  // The error the panel says over its field (transport/errors.js, `placedError`).
+  // The error the panel says over its field (transport/errors.js, `lineError`).
   function errorLine(get: AtomRead) {
-    const error = placedError(get);
-    return error && { id: error.id, words: error.message, action: error.press!.action };
+    const error = lineError(get);
+    return (
+      error && {
+        id: error.id,
+        words: error.message,
+        action: error.press?.stands(get) ? error.press.action : null,
+      }
+    );
   }
   function standing(get: AtomRead) {
     return STANDING_PARTS.map(([, words]) => words(get)).filter(

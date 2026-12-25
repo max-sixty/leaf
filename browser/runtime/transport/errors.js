@@ -69,8 +69,11 @@ import { Notifications } from "./notifications.js";
 
 
 
+
 /** What an error about a draft adds where no box on screen holds the draft: words after
  *  its own, and a press that reaches the draft. */
+
+
 
 
 
@@ -106,10 +109,10 @@ export const errorsAtom = errors.atom;
 const about = (error             , draft                           ) =>
   draft != null && (error.subject === draft || error.draft === draft);
 
-/** The newest error that takes the user to what it is about, until they have come to it:
- *  the panel says it on a line over its field, whatever the field holds or says. */
-export const placedError = (get          ) =>
-  get(errors.atom).find(({ passed, press }) => !passed && press?.stands(get)) ?? null;
+/** The newest error the panel says on a line over its field, whatever the field holds or
+ *  says, until the user passes it: one naming what they did that was never sent. */
+export const lineError = (get          ) =>
+  get(errors.atom).find(({ passed, line }) => line && !passed) ?? null;
 
 /** What `error` says and offers: its own, or with what it adds where it is about a draft
  *  no box on screen holds (`away`). */
@@ -151,6 +154,7 @@ function createErrorsService({
     press                     = null,
     draft                = null,
     away                   = null,
+    line = false,
   )              {
     const id = ++raised;
     if (say && !unsaid.length)
@@ -174,6 +178,7 @@ function createErrorsService({
         draft,
         away,
         press,
+        line,
         at: Date.now(),
         revision: runtime.currentRevision ?? null,
         stack,
@@ -195,9 +200,10 @@ function createErrorsService({
       away = null,
       announce: speak = true,
       press = null,
+      line = false,
     }                    = {},
   ) {
-    return raise(message, subject, speak, null, press, draft, away);
+    return raise(message, subject, speak, null, press, draft, away, line);
   }
 
   function passErrorsFn(ids                   ) {

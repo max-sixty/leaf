@@ -62,6 +62,7 @@ export type RaisedError = Readonly<{
   draft: string | null;
   away: ErrorAway | null;
   press: NoticePress | null;
+  line: boolean;
   at: number;
   revision: number | null;
   stack: string;
@@ -79,6 +80,8 @@ export type RaiseErrorOptions = {
   away?: ErrorAway | null;
   announce?: boolean;
   press?: NoticePress | null;
+  /** Said on a line over the panel's field (`lineError`) rather than in it. */
+  line?: boolean;
 };
 
 export type ErrorsService = Readonly<{
@@ -106,10 +109,10 @@ export const errorsAtom = errors.atom;
 const about = (error: RaisedError, draft: string | null | undefined) =>
   draft != null && (error.subject === draft || error.draft === draft);
 
-/** The newest error that takes the user to what it is about, until they have come to it:
- *  the panel says it on a line over its field, whatever the field holds or says. */
-export const placedError = (get: AtomRead) =>
-  get(errors.atom).find(({ passed, press }) => !passed && press?.stands(get)) ?? null;
+/** The newest error the panel says on a line over its field, whatever the field holds or
+ *  says, until the user passes it: one naming what they did that was never sent. */
+export const lineError = (get: AtomRead) =>
+  get(errors.atom).find(({ passed, line }) => line && !passed) ?? null;
 
 /** What `error` says and offers: its own, or with what it adds where it is about a draft
  *  no box on screen holds (`away`). */
@@ -151,6 +154,7 @@ function createErrorsService({
     press: NoticePress | null = null,
     draft: string | null = null,
     away: ErrorAway | null = null,
+    line = false,
   ): ErrorHandle {
     const id = ++raised;
     if (say && !unsaid.length)
@@ -174,6 +178,7 @@ function createErrorsService({
         draft,
         away,
         press,
+        line,
         at: Date.now(),
         revision: runtime.currentRevision ?? null,
         stack,
@@ -195,9 +200,10 @@ function createErrorsService({
       away = null,
       announce: speak = true,
       press = null,
+      line = false,
     }: RaiseErrorOptions = {},
   ) {
-    return raise(message, subject, speak, null, press, draft, away);
+    return raise(message, subject, speak, null, press, draft, away, line);
   }
 
   function passErrorsFn(ids: readonly number[]) {

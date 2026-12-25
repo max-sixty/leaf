@@ -254,9 +254,14 @@
     align-items: center;
     gap: 0.35em;
     color: var(--lf-quiet);
+    > .lf-compose-press {
+      flex: none;
+    }
     &.lf-fp-error-line {
       color: var(--lf-danger-ink);
-      cursor: pointer;
+      > [data-lf-voice] {
+        cursor: pointer;
+      }
     }
   }
   .lf-fp-row:has(> .lf-fp-ready) {

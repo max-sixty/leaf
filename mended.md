@@ -1,6 +1,9 @@
 threads 1: taken
-threads 2: taken
-threads 3: taken
+threads 2: left to claude/bun-mend-advice (nothing written here)
+threads 3: left to claude/bun-mend-advice (nothing written here)
 threads 4: mended in ad747219f9
 threads 5: taken
 threads 7: mended in e4fd17a2e5
+threads 8: taken
+threads 9: taken
+threads 11: taken

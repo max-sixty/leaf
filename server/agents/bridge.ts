@@ -109,6 +109,7 @@ export class BridgeError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("BridgeError", {
   message: Schema.String,
+  /** What the bridge or proxy answered; `200` once the bridge accepted the command. */
   status: Schema.optional(Schema.Int),
   cause: Schema.optional(Schema.Defect()),
 }) {}
@@ -259,13 +260,8 @@ export class SandboxBridge extends Context.Service<
               });
             }
 
-            const frameStream: Stream.Stream<BridgeFrame, never> = Stream.unwrap(
+            const commandFrames: Stream.Stream<BridgeFrame, never> = Stream.unwrap(
               Effect.gen(function* () {
-                yield* Effect.acquireRelease(
-                  Ref.update(activeCount, (n) => n + 1),
-                  () => Ref.update(activeCount, (n) => Math.max(0, n - 1)),
-                );
-
                 const { [STDIN_PIPED_ENV]: _stdinPiped, ...baseEnv } = runReq.env;
                 const spawned = yield* spawner
                   .spawn(
@@ -343,6 +339,19 @@ export class SandboxBridge extends Context.Service<
                   haltStrategy: "left",
                 });
               }),
+            );
+
+            // A client sends its request again until a frame says the bridge took it, so
+            // one goes out before the command starts.
+            const frameStream: Stream.Stream<BridgeFrame, never> = Stream.unwrap(
+              Effect.acquireRelease(
+                Ref.update(activeCount, (n) => n + 1),
+                () => Ref.update(activeCount, (n) => Math.max(0, n - 1)),
+              ).pipe(
+                Effect.as(
+                  Stream.concat(Stream.make({ kind: "keepalive" }), commandFrames),
+                ),
+              ),
             );
 
             const bodyBytes = frameStream.pipe(
@@ -460,6 +469,7 @@ export class SandboxBridge extends Context.Service<
           Effect.mapError(
             (cause) =>
               new BridgeError({
+                status: response.status,
                 message: `Bridge response stream failed: ${String(cause)}`,
                 cause,
               }),
@@ -468,6 +478,7 @@ export class SandboxBridge extends Context.Service<
 
         if (exitCode === undefined) {
           return yield* new BridgeError({
+            status: response.status,
             message: "Bridge closed before sending exit status",
           });
         }
@@ -822,30 +833,20 @@ export const runBridgeClient = (
 
       const record = yield* BRIDGE_ADDRESS.read(addrPath);
       if (record !== undefined) {
-        let receivedOutput = false;
         const outcome = yield* bridge
           .run({
             url: `http://127.0.0.1:${record.port}`,
             token: record.token,
             request,
-            onStdout: (chunk) => {
-              receivedOutput = true;
-              return writeRawFd(1, chunk).pipe(Effect.ignore);
-            },
-            onStderr: (chunk) => {
-              receivedOutput = true;
-              return writeRawFd(2, chunk).pipe(Effect.ignore);
-            },
+            onStdout: (chunk) => writeRawFd(1, chunk).pipe(Effect.ignore),
+            onStderr: (chunk) => writeRawFd(2, chunk).pipe(Effect.ignore),
           })
           .pipe(Effect.result);
 
         if (outcome._tag === "Success") {
           return outcome.success;
         }
-        if (
-          receivedOutput ||
-          outcome.failure.message.includes("Bridge closed before sending exit status")
-        ) {
+        if (outcome.failure.status === 200) {
           yield* writeFdLine(
             2,
             "leaf: Leaf's bridge closed before the command finished",

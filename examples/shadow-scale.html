@@ -523,6 +523,11 @@
             <footer>
               <button>Save scale</button>
               <button type="reset">Reset</button>
+              <!-- The agent is sent the numbers and these words, which name what was picked. -->
+              <output name="summary"
+                >Use <span id="scale-words">the Soft scale</span> for the card’s three
+                shadows.</output
+              >
             </footer>
           </form>
           <div class="ws-stage" id="shadow-stage">
@@ -657,6 +662,13 @@
         });
         byId("colour").value = scale.colour;
         say(byId("colour-value"), scale.colour);
+        const preset = playground().querySelector(
+          "[command='--set'][aria-pressed='true']",
+        );
+        say(
+          byId("scale-words"),
+          preset ? `the ${preset.textContent.trim()} scale` : "the scale I set by hand",
+        );
       }
 
       document.body.addEventListener("input", ({ target }) => {

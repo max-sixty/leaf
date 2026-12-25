@@ -227,12 +227,7 @@ def _isolate_bun_env(
     return tools, home
 
 
-# An older Bun runs Leaf, which hands over to a newer one or refuses
-# (`server/platform/fast-entry.ts`).
-OLDER_BUN = """
-[ -x "$HOME/.bun/bin/bun" ] && exec "$HOME/.bun/bin/bun" "$@"
-echo "Leaf needs bun >= 1.4.5, found 1.3.5. Upgrade it with: bun upgrade" >&2
-exit 127"""
+OLDER_BUN = "echo 1.3.5"
 
 
 def test_ensure_bun_is_a_noop_when_launcher_accepts_host_bun(tmp_path, monkeypatch):

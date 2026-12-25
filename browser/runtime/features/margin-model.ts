@@ -474,7 +474,7 @@ const withDraft = (line: Words | null, draft: boolean): Words | null => {
 // (`workflowWord`); and its line, the thread's word wherever no such receipt says it,
 // else how many of its messages the user has not read, with Draft appended while a
 // reply or edit the user put away waits. A stalled receipt, or one waiting on a dialog
-// in the terminal, paints no progress (`progressFace`), so the line says its word.
+// in the agent's window, paints no progress (`progressFace`), so the line says its word.
 export function threadMarks(thread: ThreadRecord, agent: string, hasDraft: boolean) {
   const leading = threadLeading(thread, agent);
   const onUser = leading?.turn === "user";

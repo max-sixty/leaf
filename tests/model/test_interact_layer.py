@@ -717,7 +717,8 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
 def test_shim_dispatches_every_command_through_one_bun_run(tmp_path, monkeypatch, args):
     fake_bun = tmp_path / "bun"
     fake_bun.write_text(
-        '#!/bin/sh\nfor cli_arg in "$@"; do\n  printf "%s\\n" "$cli_arg"\ndone\n'
+        '#!/bin/sh\n[ "$*" = --version ] && echo 1.4.5 && exit\n'
+        'for cli_arg in "$@"; do\n  printf "%s\\n" "$cli_arg"\ndone\n'
     )
     fake_bun.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")

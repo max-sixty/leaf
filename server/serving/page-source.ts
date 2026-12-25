@@ -357,10 +357,11 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     }),
   );
 
-  // Presence-only refresh for quiet 2s heartbeats when no page file changed.
+  // Presence-only refresh for quiet 2s heartbeats when no page file changed. The watch
+  // loses a bound file whose folder is replaced, as by a branch switch, so those are read.
   const heartbeatNewsToken: Effect.Effect<string, PageSourceError> = provideAll(
     Effect.gen(function* () {
-      if (lastFilesToken === null) {
+      if (lastFilesToken === null || watchedFiles.length > 0) {
         return yield* newsToken;
       }
       const pres = yield* presence.presenceReading(canonicalDir, lastFilesToken);

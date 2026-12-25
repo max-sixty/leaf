@@ -33,6 +33,7 @@ import { FILE_BINDINGS_RECORD, hostBindingsPath } from "../source/file-bindings"
 import { parseSourceDocument } from "../source/html";
 import { FILE_BINDINGS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
 import { writeDraft } from "./drafts";
+import { unleasedPageReadingMeta } from "./page-inputs";
 import { startPageServer } from "./page-server";
 import { ServingRuntime } from "./runtime";
 import { ANOTHER_PAGE_MESSAGE, NO_KEY_MESSAGE, READ_ONLY_MESSAGE } from "./security";
@@ -1290,8 +1291,9 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           const pathService = yield* Path.Path;
           const { tempRoot, pageDir } = yield* setupLivePage;
 
-          // Bind a file outside `pageDir` so the heartbeat must detect external edits.
-          const notePath = pathService.join(tempRoot, "external-note.md");
+          const notes = pathService.join(tempRoot, "notes");
+          const notePath = pathService.join(notes, "external-note.md");
+          yield* fs.makeDirectory(notes);
           yield* fs.writeFileString(notePath, "# Version 1\n");
           const canonNotePath = yield* canonicalPath(notePath);
           const bindingsPath = yield* hostBindingsPath(pageDir);
@@ -1350,6 +1352,21 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           expect(expected).not.toBe(bFirst.reading);
           yield* hears(tabA, expected);
           yield* hears(tabB, expected);
+
+          // 3. So is one after its folder was replaced, as a branch switch does.
+          yield* fs.rename(notes, `${notes}-old`);
+          yield* fs.makeDirectory(notes);
+          for (const text of ["# Version 4\n", "# Version 5 (longer)\n"]) {
+            yield* fs.writeFileString(notePath, text);
+            const { reading } = yield* unleasedPageReadingMeta(
+              yield* canonicalPath(pageDir),
+            );
+            let heard = "";
+            while (!heard.startsWith(reading)) {
+              const frame = yield* tabA.nextEvent("news", 60_000);
+              heard = (JSON.parse(frame.data) as { reading: string }).reading;
+            }
+          }
 
           yield* tabA.close;
           yield* tabB.close;

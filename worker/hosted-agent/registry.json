@@ -182,7 +182,28 @@
       ],
       "status": [
         {
-          "text": "Where they accepted or rejected a suggested rewording, write it into the page and end its task with `leaf task status . <id> done`. Answer any other choice with `answer-choice` and change nothing else on the page, as your instructions say under “Saved choices”. What they chose is in `detail`; an option's words are in `names`."
+          "when": {
+            "not": {
+              "required": ["verb"],
+              "properties": {
+                "verb": {
+                  "const": "decide"
+                }
+              }
+            }
+          },
+          "text": "Answer it with `answer-choice` and change nothing else on the page, as your instructions say under “Saved choices”. What they chose is in `detail`; an option's words are in `names`."
+        },
+        {
+          "when": {
+            "required": ["verb"],
+            "properties": {
+              "verb": {
+                "const": "decide"
+              }
+            }
+          },
+          "text": "Do to the page only what `handling` says for a decided suggestion, then end this event's task, as your instructions say under “Saved choices”."
         },
         {
           "when": {

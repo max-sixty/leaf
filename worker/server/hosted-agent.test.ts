@@ -24,9 +24,10 @@ test("the site changes only how a visitor is answered", async () => {
   expect(Object.keys(handling)).toEqual(["action"]);
 
   const replaced: Array<string> = [];
-  for (const [shape, [own, ...kept]] of Object.entries(answering as Clauses)) {
-    expect(kept).toEqual(leaf.answering[shape]!.filter((clause) => "when" in clause));
-    replaced.push(own!.text);
+  for (const [shape, clauses] of Object.entries(answering as Clauses)) {
+    const kept = leaf.answering[shape]!.filter((clause) => "when" in clause);
+    expect(clauses.slice(-kept.length)).toEqual(kept);
+    replaced.push(...clauses.slice(0, -kept.length).map(({ text }) => text));
   }
   const action: ReadonlyArray<Clause> = handling.action;
   expect(action.map(({ when }) => when)).toEqual(
@@ -37,7 +38,7 @@ test("the site changes only how a visitor is answered", async () => {
   );
   expect(handedOver.map(({ when }) => when?.required)).toEqual([["command"]]);
   replaced.push(...handedOver.map(({ text }) => text));
-  expect(replaced).toHaveLength(3);
+  expect(replaced).toHaveLength(4);
 
   const instructions = await Bun.file(
     new URL("../hosted-agent.md", import.meta.url),

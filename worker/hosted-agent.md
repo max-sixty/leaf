@@ -112,8 +112,8 @@ Edit nothing for a saved choice: the page already keeps their settings. The visi
 these words only on the page, never in `final`, and `leaf task status` ends the event with
 nothing shown. If Leaf says that one is still unanswered, run `answer-choice` for it.
 
-A suggested rewording that they accepted or rejected gets no such answer: write it into
-the page as `handling` says, and end its task with `leaf task status . <the event's id>
+A suggested rewording that they accepted or rejected gets no such answer: do to the page
+only what `handling` says, and end its task with `leaf task status . <the event's id>
 done`.
 
 ## What to write

@@ -1,0 +1,186 @@
+Upload retry patch review
+
+Acceptance tests proposed, not run
+
+Owner Rina
+
+Hold until Rina's 22-second test is added. Go to decision
+
+Files
+src
+artifacts
+uploader.py
+tests
+artifacts
+test_uploader.py
+docs
+operations
+upload-retries.md
+releases
+artifact-uploader.md
+src/artifacts/uploader.py
+As proposed
+As decided
+
+Lines marked ● differ from the proposal: the default on line 6 is two attempts, and the key on line 7 includes the tenant ID. Select a line number to comment.
+
+1
+−
+def upload(client, job, payload):
+2
+−
+    response = client.post("/objects", json=payload, timeout=10)
+3
+−
+    response.raise_for_status()
+4
+−
+    return response.json()["object_id"]
+1
++
+"""Upload one job's artifact, recovering a lost response through idempotency."""
+2
++
+ 
+3
++
+import time
+4
++
+ 
+5
++
+ 
+6
+●
+def upload(client, job, payload, max_attempts=2):
+7
+●
+    key = f"upload:{job.tenant_id}:{job.id}"
+8
++
+    for attempt in range(max_attempts):
+9
++
+        try:
+10
++
+            response = client.post(
+11
++
+                "/objects", json=payload,
+12
++
+                headers={"Idempotency-Key": key}, timeout=10,
+13
++
+            )
+14
++
+            response.raise_for_status()
+15
++
+            return response.json()["object_id"]
+16
++
+        except TimeoutError:
+17
++
+            if attempt + 1 == max_attempts:
+18
++
+                raise
+19
++
+            time.sleep(0.5 * 2**attempt)
+What you decided
+Default of two attempts, on one condition
+
+Rina first adds a test that a call timing out on every attempt still ends inside 22 seconds. Without that test, it's a hold.
+
+Tenant ID goes in the key
+
+The security team want to see the tenant when they read the server's logs. Job IDs are already unique, so this is for the logs, not to prevent collisions.
+
+Rollout day not settled
+
+Thursday, unless there is a release freeze that day. Then it goes out the Monday after.
+
+Default	Worst case	Against 22 s
+3 attempts	31.5 s	9.5 s over
+2 attempts	20.5 s	1.5 s spare
+Failure cases
+Response lost after creation
+
+Retry with the same key; return the same object ID.
+
+uploader.py, line 16
+test_uploader.py, line 36
+All attempts time out
+
+Raise the final TimeoutError after the selected attempt cap.
+
+uploader.py, line 17
+test_uploader.py, line 48
+HTTP 403
+
+One request; propagate the HTTP error without retrying.
+
+uploader.py, line 14
+test_uploader.py, line 60
+Stable key
+
+Every attempt for the same upload sends the same key.
+
+uploader.py, line 7
+test_uploader.py, line 69
+Fast success
+
+One request; return the created object ID.
+
+uploader.py, line 15
+test_uploader.py, line 30
+Risks
+Three attempts miss the deadline
+
+The third request starts 21.5 seconds in, so it has half a second before the caller gives up. The two-attempt default you chose fixes this.
+
+uploader.py, line 6
+upload-retries.md, line 16
+The retry may never fire
+
+Still open, and not covered by your decisions. Only Python's built-in TimeoutError is caught. If the client is requests, its timeouts are a different type and go straight to the caller. The tests raise the built-in type from a mock, so they would still pass. The patch doesn't name the client, so ask Rina which exception it raises.
+
+uploader.py, line 16
+test_uploader.py, line 40
+No test holds the deadline yet
+
+The cap test passes max_attempts=2 itself, so it would accept either default. Rina's new test needs to call upload without that argument, and count both the requests and the waits between them.
+
+test_uploader.py, line 54
+A cap of zero returns nothing
+
+With max_attempts=0 the loop is skipped and upload returns None without an error. Minor, and the same in both versions.
+
+uploader.py, line 8
+Contracts
+Each job creates one object, and every retry carries the same payload.
+The server keeps a key for 24 hours. The same key on the same endpoint returns the original object ID.
+Different uploads must have different keys.
+Only TimeoutError is retried. HTTP failures propagate at once.
+The key is computed before the loop and stays the same across attempts.
+Decision
+
+Hold until Rina's 22-second test is added.
+
+Rollout: Thursday, or the Monday after if there is a freeze. The acceptance tests must pass first.
+
+Rina's 22-second test
+Not in yet
+Added
+Release freeze on Thursday
+Not known
+No
+Yes
+Overall comment
+Copy review

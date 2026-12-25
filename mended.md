@@ -7,6 +7,6 @@
 - hold 8: mended in e2b4b4e43d
 - hold 9 (exit code only): mended in 29a83bd671
 - hold 11: mended in f9bef53bf8
-- hold 2a: taken
-- own A (a refused thread title leaves the thread with no title): taken
+- hold 2a: left to claude/bun-mend-hooks, which has it as codex 2 and claude 3
+- own A (a refused thread title leaves the thread with no title): mended in ba764088c7
 - own B (a hook that can't record a delivery or a turn's end says nothing): taken

@@ -16,7 +16,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import { fileStampNow } from "../platform/fs-ops";
+import { settledFileStamp } from "../platform/fs-ops";
 import { atomicReplaceFiles, isAbsentError, recordName, recordSince } from "./files";
 
 const textEncoder = new TextEncoder();
@@ -125,7 +125,7 @@ export const defineRecord = <
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
     const target = file(basePath, pathService);
-    const stamp = fileStampNow(target);
+    const stamp = yield* settledFileStamp(target);
     const held = kept.get(target);
     if (held !== undefined && held.stamp === stamp) return held.value;
     kept.delete(target);

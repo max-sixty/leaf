@@ -659,14 +659,17 @@ describe("server/serving/listing-publisher & lifetime", () => {
     );
   });
 
-  it("records why it could not look for a wake to send again, once while the cause stays", async () => {
+  it("records why a wake failed once while the cause stays, whatever finds nothing to do between", async () => {
+    const unread = Effect.fail(new RefusedError({ reason: "the log can't be read" }));
+    let looks = 0;
     const broken = Layer.effect(
       Wake,
       Effect.map(Wake, (wake) =>
         Wake.of({
           ...wake,
+          wakePage: () => unread,
           wakeInterrupted: () =>
-            Effect.fail(new RefusedError({ reason: "the log can't be read" })),
+            Effect.suspend(() => ((looks += 1) === 1 ? unread : Effect.succeed(false))),
         }),
       ),
     );
@@ -684,8 +687,17 @@ describe("server/serving/listing-publisher & lifetime", () => {
           yield* cmdInit(pageDir, { selected: [] });
           const notifier = yield* WakeNotifier;
           const live = yield* (yield* Presence).liveFacts(pageDir, null);
+          const { record } = yield* withPageTransaction(pageDir, {}, (tx) =>
+            tx.appendAdmitted({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text: "Still there?",
+            }),
+          );
           for (let look = 0; look < 2; look += 1) {
             yield* notifier.wakeInterrupted(pageDir, live);
+            yield* notifier.wakePage(pageDir, record);
           }
           const failures = (yield* readObservations(pageDir)).filter(
             (each) => each["type"] === "wake_failed",

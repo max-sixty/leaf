@@ -61,13 +61,17 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
       const recordingFailure = <E>(
         pageDir: string,
         waking: Effect.Effect<
-          unknown,
+          boolean,
           E,
           FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
         >,
       ) =>
         provideTxn(waking).pipe(
-          Effect.tap(() => Effect.sync(() => lastWakeErrors.delete(pageDir))),
+          Effect.tap((woke) =>
+            Effect.sync(() => {
+              if (woke) lastWakeErrors.delete(pageDir);
+            }),
+          ),
           Effect.asVoid,
           Effect.catch((err) =>
             provideTxn(

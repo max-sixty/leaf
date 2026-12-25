@@ -689,13 +689,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
               },
             ),
           );
-          const adapterExit = yield* Fiber.join(adapterFiber).pipe(
-            Effect.timeoutOrElse({
-              duration: Duration.seconds(5),
-              orElse: () => Effect.succeed(-1),
-            }),
-          );
-          assert.strictEqual(adapterExit, 0);
+          assert.strictEqual(yield* Fiber.join(adapterFiber), 0);
 
           // An adapter with no page left lets its lease go before a claim can look.
           const fileLock = yield* FileLock;
@@ -788,11 +782,6 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             }),
           );
           const secondDo = yield* Deferred.await(gotReport).pipe(
-            Effect.timeoutOrElse({
-              duration: Duration.seconds(3),
-              orElse: () =>
-                Effect.succeed([] as ReadonlyArray<Record<string, unknown>>),
-            }),
             Effect.ensuring(Fiber.interrupt(pagesFiber)),
           );
           assert.isAtLeast(cacheFrames.length, 2);

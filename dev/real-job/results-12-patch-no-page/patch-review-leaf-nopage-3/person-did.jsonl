@@ -1,0 +1,72 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798216030.5878649, "code": 0, "seconds": 13.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798216044.3681667, "code": 0, "seconds": 254.2}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:33055/…/?t=…"], "at": 1798216300.3025467, "code": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a1.png"], "at": 1798216302.1205168, "code": 0, "seconds": 1.0}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798216303.1524756, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["--help"], "at": 1798216303.846665, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["click", "e99"], "at": 1798216306.2220542, "code": 0, "seconds": 2.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a2.png"], "at": 1798216308.5111952, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["click", "e81"], "at": 1798216309.2010174, "code": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["click", "e370"], "at": 1798216311.0255353, "code": 0, "seconds": 2.0}
+{"label": "A", "tool": "browser", "args": ["click", "e371"], "at": 1798216313.0465991, "code": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a3.png"], "at": 1798216314.9145315, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798216317.8732748, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["type", "None of the three fits exactly. Ship with a default of two attempts, but only if Rina first adds a test that a call timing out on every attempt still ends inside the 22 s. Without that test it's a hold. I've messaged Rina to ask, no reply yet. Key: leave tenant_id out, keep it as Rina wrote it. Job ids are already unique, so it's just one more thing to explain. Thursday rollout: can't say yet. There may be a release freeze that day, I won't see the calendar until tonight. If there is one, it goes out the Monday after."], "at": 1798216321.9284208, "code": 0, "seconds": 9.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a4.png"], "at": 1798216331.0325942, "code": 0, "seconds": 0.8}
+{"label": "A", "tool": "browser", "args": ["press", "Enter"], "at": 1798216331.9154148, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a5.png"], "at": 1798216336.325072, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798216338.8953052, "code": 0, "seconds": 86.9}
+{"label": "A", "tool": "browser", "args": ["press", "Escape"], "at": 1798216427.6138287, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a6.png"], "at": 1798216428.4259303, "code": 0, "seconds": 0.9}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798216429.3626587, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798216430.1212854, "code": 0, "seconds": 0.8}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798216432.2464032, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["mousemove", "545", "405"], "at": 1798216434.7903678, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798216435.3377993, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["mousemove", "700", "406"], "at": 1798216435.9527838, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["mousemove", "416", "422"], "at": 1798216436.5538356, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798216437.2507453, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a7.png"], "at": 1798216438.90106, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["click", "e1"], "at": 1798216441.772968, "code": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a8.png"], "at": 1798216443.5397243, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "browser", "args": ["mousemove", "547", "405"], "at": 1798216448.6499953, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798216449.298291, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["mousemove", "700", "406"], "at": 1798216449.8994558, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousemove", "418", "422"], "at": 1798216450.4480612, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798216451.0381868, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["press", "c"], "at": 1798216452.640848, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["type", "What would three attempts come to if each request gave up after 6 seconds and not 10?"], "at": 1798216453.3477209, "code": 0, "seconds": 2.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a9.png"], "at": 1798216455.756066, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "browser", "args": ["press", "Enter"], "at": 1798216456.51381, "code": 0, "seconds": 2.1}
+{"label": "A", "tool": "wait", "args": [], "at": 1798216458.610315, "code": 0, "seconds": 12.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a10.png"], "at": 1798216470.6713512, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["press", "Escape"], "at": 1798216475.279437, "code": 0, "seconds": 0.8}
+{"label": "A", "tool": "browser", "args": ["mousemove", "932", "293"], "at": 1798216476.0897787, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798216476.6696122, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousemove", "1000", "315"], "at": 1798216477.2307618, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["mousemove", "1182", "338"], "at": 1798216477.8781698, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798216478.5660007, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["press", "c"], "at": 1798216480.2232733, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "browser", "args": ["type", "Changed my mind on the key: put tenant_id in it after all. The security team want to see the tenant when they read the server's logs."], "at": 1798216480.9934714, "code": 0, "seconds": 3.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a11.png"], "at": 1798216484.0115056, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["press", "Enter"], "at": 1798216487.91269, "code": 0, "seconds": 2.1}
+{"label": "A", "tool": "away", "args": [], "at": 1798216490.0221286, "code": 0, "seconds": 240.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a12.png"], "at": 1798216730.3371108, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798216731.0506551, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "chat", "args": [], "at": 1798216733.3241441, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798216733.4914505, "code": 0, "seconds": 14.0}
+{"label": "B", "tool": "wait", "args": [], "at": 1798216747.5609047, "code": 0, "seconds": 182.6}
+{"label": "A", "tool": "browser", "args": ["press", "Escape"], "at": 1798216932.3973038, "code": 0, "seconds": 1.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a13.png"], "at": 1798216933.4953825, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "browser", "args": ["goto", "file://~/B/work/upload-retry-review.html"], "at": 1798216934.6054869, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b1.png"], "at": 1798216935.480548, "code": 0, "seconds": 0.7}
+{"label": "B", "tool": "chat", "args": ["Read it, and had a look at the page. Decisions: 1) Ship it with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds. Without that test it's a hold. I've messaged Rina to ask, haven't heard back. 2) Key: leave tenant_id out, keep it as Rina wrote it. Job ids are already unique, so it's just one more thing to explain. 3) Thursday rollout: can't say yet. There may be a release freeze that day and I won't see the calendar until tonight. If there is one, it goes out the Monday after."], "at": 1798216936.1887124, "code": 0, "seconds": 2.9}
+{"label": "B", "tool": "wait", "args": [], "at": 1798216939.1476946, "code": 0, "seconds": 38.8}
+{"label": "B", "tool": "chat", "args": ["In your first answer you wrote \"They can take 31.5 s and the caller has 22 s\" about three attempts. What would three attempts come to if each request gave up after 6 seconds and not 10?"], "at": 1798216980.6962926, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": [], "at": 1798216983.357003, "code": 0, "seconds": 4.8}
+{"label": "B", "tool": "chat", "args": ["Changed my mind on the key: put tenant_id in it after all. The security team want to see the tenant when they read the server's logs."], "at": 1798216990.357237, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "away", "args": [], "at": 1798216993.1145635, "code": 0, "seconds": 240.3}
+{"label": "B", "tool": "chat", "args": [], "at": 1798217233.41532, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "browser", "args": ["goto", "file://~/B/work/upload-retry-review.html"], "at": 1798217233.465307, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b2.png"], "at": 1798217234.1590087, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798217234.790283, "code": 0, "seconds": 0.5}

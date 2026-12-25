@@ -1,0 +1,128 @@
+Upload retry patch review
+
+Owner: Rina. On hold until the deadline test is added. Tests are proposed and have not run. Rollout date not set.
+
+Changed files
+src/
+artifacts/
+uploader.py
+tests/
+artifacts/
+test_uploader.py
+docs/
+operations/
+upload-retries.md
+releases/
+artifact-uploader.md
+src/artifacts/uploader.py 19 added, 4 removed
+As written
+With agreed changes
+Previous
+Next
+
+Select a line number to comment on that line.
+
+1
+−
+def upload(client, job, payload):
+2
+−
+    response = client.post("/objects", json=payload, timeout=10)
+3
+−
+    response.raise_for_status()
+4
+−
+    return response.json()["object_id"]
+1
++
+"""Upload one job's artifact, recovering a lost response through idempotency."""
+2
++
+3
++
+import time
+4
++
+5
++
+6
++
+def upload(client, job, payload, max_attempts=3):
+7
++
+    key = f"upload:{job.id}"
+8
++
+    for attempt in range(max_attempts):
+9
++
+        try:
+10
++
+            response = client.post(
+11
++
+                "/objects", json=payload,
+12
++
+                headers={"Idempotency-Key": key}, timeout=10,
+13
++
+            )
+14
++
+            response.raise_for_status()
+15
++
+            return response.json()["object_id"]
+16
++
+        except TimeoutError:
+17
++
+            if attempt + 1 == max_attempts:
+18
++
+                raise
+19
++
+            time.sleep(0.5 * 2**attempt)
+Review notes
+Failure cases
+Notes on uploader.py
+Decided: change to two
+Three attempts overrun the deadline
+
+Three 10 s timeouts plus 0.5 s and 1 s of backoff take 31.5 s; the caller has 22 s. Two attempts take 20.5 s, leaving 1.5 s for everything else.
+
+Line 6
+Still unanswered
+The retry may never fire
+
+This catches Python’s built-in TimeoutError. The timeouts raised by requests and urllib3 are not subclasses of it. The patch doesn’t show which client is passed in, so ask Rina whether it raises or translates to the built-in type.
+
+Line 16
+Decided: add the tenant
+Put the tenant in the key
+
+The security team want to see the tenant when they read the server’s logs. That works only if the server logs the Idempotency-Key header, which this patch doesn’t show.
+
+Line 7
+Minor
+Zero attempts fails silently
+
+max_attempts=0 skips the loop and returns None. No caller in this patch does that.
+
+Line 8
+Contracts this patch relies on
+Decision: ship with two attempts, once the deadline test is added
+
+Until then it’s a hold. The key becomes upload:{job.tenant_id}:{job.id}, so security can see the tenant in server logs.
+
+Waiting on
+Rina: add the deadline test. Asked, no reply yet.
+You: check tonight whether Thursday is in a release freeze. If it is, rollout moves to the Monday after.
+Copy decision and comments
+
+Nothing on this page deploys.

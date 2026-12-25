@@ -1,0 +1,140 @@
+Upload retry patch review
+
+On hold until the deadline test is in
+Tests not run
+Owner: Rina. Rollout Thursday, or the Monday after if there’s a freeze.
+
+4
+CHANGED FILES
+PROPOSED PATCH
+src/artifacts/
+uploader.py
+3 notes
++19 −4
+1
+def upload(client, job, payload):
+2
+    response = client.post("/objects", json=payload, timeout=10)
+3
+    response.raise_for_status()
+4
+    return response.json()["object_id"]
+1
+"""Upload one job's artifact, recovering a lost response through idempotency."""
+2
+3
+import time
+4
+5
+6
+def upload(client, job, payload, max_attempts=3):
+Becomes max_attempts=2. Three can take 31.5 s, and the caller stops waiting at 22 s.
+7
+    key = f"upload:{job.id}"
+Becomes upload:{job.tenant_id}:{job.id}. Still computed once, so every attempt sends the same key.
+8
+    for attempt in range(max_attempts):
+9
+        try:
+10
+            response = client.post(
+11
+                "/objects", json=payload,
+12
+                headers={"Idempotency-Key": key}, timeout=10,
+13
+            )
+14
+            response.raise_for_status()
+15
+            return response.json()["object_id"]
+16
+        except TimeoutError:
+Catches only Python’s built-in TimeoutError. Confirm the real client raises that type.
+17
+            if attempt + 1 == max_attempts:
+18
+                raise
+19
+            time.sleep(0.5 * 2**attempt)
+DECISION AND NOTES
+Ship with two attempts, once Rina adds the deadline test
+
+Until that test is in, this is a hold.
+
+Condition: a test that an upload timing out on every attempt still ends inside 22 s. You’ve asked Rina; no reply yet.
+Key: becomes upload:{job.tenant_id}:{job.id}, so the security team can see the tenant in the server’s logs. That needs the server to log the key, which isn’t confirmed yet. Changed
+Rollout: Thursday, or the Monday after if there’s a release freeze. You’ll see the calendar tonight.
+What the test has to show
+Three attempts
+31.5 s
+Two attempts
+20.5 s
+22 s deadline
+Each block is a 10 s request. The gaps are the 0.5 s and 1 s backoffs.
+Call upload() without max_attempts, so it tests the default.
+Use a fake clock that adds 10 s per request plus each backoff.
+Expect TimeoutError, with the total within 22 s. A default of three should fail it, at 31.5 s.
+
+The existing cap test doesn’t meet the condition: it sets its own limit and never adds up the time.
+
+What changes in the patch
+src/artifacts/
+uploader.py
++2 −2
+4 unmodified lines
+5
+5
+6
+def upload(client, job, payload, max_attempts=3):
+7
+    key = f"upload:{job.id}"
+6
+def upload(client, job, payload, max_attempts=2):
+7
+    key = f"upload:{job.tenant_id}:{job.id}"
+8
+8
+    for attempt in range(max_attempts):
+
+Two documents need to match before release:
+
+The operations guide names three attempts and a Thursday rollout.
+The release record names three attempts, a Thursday rollout, and the tenant key as only under consideration.
+Still to confirm with Rina
+
+Which timeout does the client raise? The timeout exceptions in requests and httpx are not Python’s TimeoutError. If the client uses either without translating, no retry happens. The mocked tests can’t show this, and the patch doesn’t name the client.
+
+Acceptance checks Proposed, not run
+Fast success
+One request; return the created object ID.
+Response lost after creation
+Retry with the same key; return the same object ID.
+All attempts time out
+Raise the final TimeoutError after the selected attempt cap.
+HTTP 403
+One request; propagate the HTTP error without retrying.
+Stable key
+Every attempt for the same upload sends the same key.
+Default stays inside the deadline Not in the patch yet
+Every attempt times out; the upload still ends within 22 s.
+Contracts this rests on
+Each job creates one object, and every retry carries the same payload.
+The server keeps a key for 24 hours. The same key on the same endpoint returns the original object ID; different uploads need different keys.
+Only TimeoutError is retried. Any HTTP failure propagates at once.
+Has Rina added the deadline test?
+Yes, ship it
+No, hold
+Is Thursday in a release freeze?
+No, Thursday
+Yes, Monday
+
+I’ll record each answer here. Rollout still needs passing tests; nothing deploys from this page.
+
+3 agent messages in 3 threads
+1 comment
+1 comment
+1 comment
+1 comment
+Respond to file tree · Changed files
+Respond to figure · Each block is a 10 s request. The gaps are the 0.5 s and 1 s backoffs.

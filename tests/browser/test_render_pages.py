@@ -397,8 +397,8 @@ def test_sort_film_fits_its_pane_where_the_panes_stand_side_by_side(browser, ser
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_sort_film_waits_while_the_source_is_read(request, serve, engine):
-    """Jumping to the source pane on a phone stops the off-screen film from starting
-    on its own, while staying on the film still plays it, even on a short screen."""
+    """Reading the source pane on a phone stops the off-screen film from starting on
+    its own, while staying on the film still plays it, even on a short screen."""
     eng = request.getfixturevalue(engine)
     url = serve(named_source("rust-sort"))
 
@@ -414,8 +414,9 @@ def test_sort_film_waits_while_the_source_is_read(request, serve, engine):
         ),
         native_frames=True,
     )
-    page = open_page(phone_browser, url)
-    page.locator('a.sort-source-link[href="#sort-source-pane"]').click()
+    # Opened at the source rather than by its link: the film's autoplay delay runs in
+    # real time while the page loads, and a click after a slow load would follow it.
+    page = open_page(phone_browser, url + "#sort-source-pane")
     scroll_settled(page)
     page.clock.run_for(2500)
     rendered(page)

@@ -271,12 +271,15 @@ finds itself no longer named there exits.
 
 If a server dies while `service.json` still says to serve the page, the session's
 watcher revives it, whether that is a background watch, the Codex adapter or a
-`leaf wait`. A page that was never served, whose revival is refused, or whose server
-dies again, is **lost**. A `leaf wait` that names one page ends when that page is lost.
-One that covers all the session's pages ends once none of them is left to watch. A watch
-between turns then ends without waking the session, and leaves the page to the next
-prompt. A stopped server isn't lost: stopping is the agent's choice, so a wait goes on
-watching the page.
+`leaf wait`, and does so however often it dies. The longer a page has been down, the
+longer the watcher waits before it tries again, up to half a minute. A background watch
+and the adapter go on trying where a revival is refused, as while another process has
+the port, and the page's observations and the next prompt say why it was. A page is
+**lost** if it was never served or, to a `leaf wait`, if its revival is refused, so that
+the agent hears of it. A `leaf wait` that names one page ends when that page is lost.
+One that covers all the session's pages ends once none of them is left to watch, as does
+a watch between turns, which wakes nobody. A stopped server isn't lost: stopping is the
+agent's choice, so a wait goes on watching the page.
 
 A session that ends has neither finished its work nor stopped its pages, so its tasks
 and its services stay as they were.

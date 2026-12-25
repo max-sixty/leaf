@@ -10,7 +10,8 @@ import { RefusedError, type StructuredFinding } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
 import { noteObservation } from "../records/observations";
-import type { QuestionRecord } from "../records/questions";
+import type { EventRecord } from "../records/events";
+import { type QuestionRecord, questionIds } from "../records/questions";
 import { withPageTransaction } from "../records/transaction";
 import { collapse, pagePassages } from "../source/passages";
 import { type RevisionCache, loadRevision } from "../source/revisions";
@@ -496,31 +497,35 @@ const toldAskLine = (
   title: string,
   text: string,
   passage: string,
-  record: Readonly<Record<string, unknown>>,
+  record: EventRecord,
   again: string,
   findings: ReadonlyArray<StructuredFinding>,
 ): string => {
   let put: string;
-  if (record["kind"] === "reply") {
-    const question = `message:${again.replace(/^message:/, "")}`;
-    put = ` again, with your message ${String(record["id"])} in the thread of ${question} on ${pagePath}, which reopens the thread if it was closed`;
+  if (record.kind === "reply") {
+    const [question] = questionIds(record);
+    const asked =
+      question === undefined
+        ? `with your message ${record.id} in the thread of message:${again.replace(/^message:/, "")}`
+        : `as ${question}, with your message ${record.id} in its thread`;
+    put = ` again, ${asked} on ${pagePath}, which reopens the thread if it was closed`;
   } else {
-    const hasAnchor = record["anchor"] !== undefined;
+    const hasAnchor = record.anchor !== undefined;
     const where = hasAnchor ? `"${passage}" in ${pagePath}` : `${pagePath} as a whole`;
-    put = `, in a new thread ${hasAnchor ? "quoting" : "on"} ${where}, opened by your message ${String(record["id"])}`;
+    put = `, in a new thread ${hasAnchor ? "quoting" : "on"} ${where}, opened by your message ${record.id}`;
   }
   const quoted = text
     .split("\n")
     .map((l) => `> ${l}`)
     .join("\n");
-  const answer = record["question"]
+  const answer = record.question
     ? "the user's reply reaches you as any reply does"
     : "the user's answer in its widget reaches you as any answer does";
   const noted = findings.map((finding) => `${finding.text}.\n`).join("");
   return (
     `From your last reply, Leaf's turn-end check asked the user "${title}" in Questions${put}:\n` +
     `${quoted}\n${noted}It is yours like any message you write: ${answer}; edit it, ask it another way, ` +
-    `or resolve its thread with \`leaf thread resolve ${pagePath} ${String(record["id"])}\` if it isn't theirs to decide.`
+    `or resolve its thread with \`leaf thread resolve ${pagePath} ${record.id}\` if it isn't theirs to decide.`
   );
 };
 

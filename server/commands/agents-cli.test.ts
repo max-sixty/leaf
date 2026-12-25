@@ -1409,6 +1409,36 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
+  it.live(
+    "names the question under which the turn-end check asks a choice again in words",
+    () =>
+      Effect.gen(function* () {
+        const held = yield* heldPage("cli-ask-again");
+        yield* held.run("page", "init", held.page, "--package", "default");
+        const choice =
+          'Which?\n\n<lf-options id="who"><lf-option id="ann" label="Ann">Ann</lf-option></lf-options>';
+        const { stdout } = yield* held.run(
+          ...["thread", "create", held.page, "--title", "Sign-off", "--text", choice],
+        );
+        yield* held.hook("UserPromptSubmit", { prompt: "go" });
+        const again = `message:${JSON.parse(stdout).id}`;
+        const id = yield* checkAsks(held, "Who signs?", { again });
+        const told = yield* held.hook("PostToolBatch");
+        const state = yield* held.run("page", "state", held.page);
+        const { questions } = JSON.parse(state.stdout) as {
+          readonly questions: ReadonlyArray<{ readonly id: string }>;
+        };
+        assert.include(
+          questions.map((question) => question.id),
+          `message:${id}`,
+        );
+        assert.include(
+          told,
+          `Questions again, as message:${id}, with your message ${id} in its thread`,
+        );
+      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
   /** The report of a repair fork that began at `page`'s first revision. */
   const repairReport = (page: string) => ({
     done: "repair:1",

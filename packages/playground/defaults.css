@@ -494,11 +494,16 @@ lf-playground[controls="rail"] {
   :where(footer > .lf-playground-sends) {
     flex: 1 1 auto;
   }
-  /* What the page writes after the buttons, such as what came of a press, stands under them
-   * and stays in view with them. */
-  :where(.lf-playground-sends > :not(button, input)) {
+  /* What the page writes after the buttons stands under them and stays in view with them. */
+  :where(.lf-playground-after) {
     flex: 1 0 100%;
-    margin: 0;
+
+    & > :where(:first-child) {
+      margin-block-start: 0;
+    }
+    & > :where(:last-child) {
+      margin-block-end: 0;
+    }
   }
   /* A button among the settings stands as tall as they do. */
   :where(:scope > button) {
@@ -679,10 +684,16 @@ lf-playground[controls="rail"] {
         border-block-start: 1px solid var(--lf-border);
       }
       /* Long words after the buttons leave the settings their room, and scroll. */
-      :where(.lf-playground-sends > :not(button, input)) {
+      :where(.lf-playground-after) {
         max-block-size: 5lh;
         overflow-y: auto;
         --lf-holds-height: 1;
+      }
+      /* A keyboard leaves too little of the window for them and the field it types in. */
+      @media (pointer: coarse) {
+        :scope:has(:read-write:focus) .lf-playground-after {
+          display: none;
+        }
       }
       /* Answers of many words stand two to a line, so the strip shows them all. */
       :where(.lf-playground-sends > [name]) {

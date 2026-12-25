@@ -55,13 +55,13 @@ lf-playground {
 }
 /* A text box grows with its words, so a condition is sent and read whole. `rows` is the
  * least it shows and `cols` how wide it is, as the browser would have them. No rule can
- * read a box's sizing or its padding, so a line more leaves room for the padding of a
- * `border-box`. */
+ * read a box's sizing or its padding, so each leaves room for the padding and border of
+ * Leaf's field face, a `border-box`. */
 @supports (inline-size: calc(attr(cols type(<number>), 20) * 1ch)) {
   :where(lf-playground textarea) {
     field-sizing: content;
-    inline-size: calc(attr(cols type(<number>), 20) * 1ch);
-    min-block-size: calc((attr(rows type(<number>), 2) + 1) * 1lh);
+    inline-size: calc(attr(cols type(<number>), 20) * 1ch + 2em + 2px);
+    min-block-size: calc(attr(rows type(<number>), 2) * 1lh + 2 * var(--lf-sp-2) + 2px);
   }
 }
 :where(lf-playground textarea) {

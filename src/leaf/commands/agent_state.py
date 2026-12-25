@@ -423,7 +423,10 @@ def _compact_whole_page(state: dict) -> dict:
     """Drop ended questions and tasks and resolved threads with none open from bare
     `leaf page state`, keeping `omitted` counts so callers know when `--all` or a
     thread id has more."""
-    open_questions = [item for item in state["questions"] if is_open(item)]
+    # A question its thread's closing ended is unanswered but waits on nobody.
+    open_questions = [
+        item for item in state["questions"] if item["next_actor"] is not None
+    ]
     open_tasks = [item for item in state["tasks"] if is_open(item)]
     ended_questions = len(state["questions"]) - len(open_questions)
     ended_tasks = len(state["tasks"]) - len(open_tasks)
@@ -575,7 +578,21 @@ def page_state(
         for thread in state["threads"]:
             thread["unread"] = list(served_threads[thread["id"]]["unread"])
             thread["leading"] = served_threads[thread["id"]]["leading"]
-        state["questions"] = view["questions"]
+        said = {
+            message["id"]: message.get("text")
+            for thread in reading.threads.values()
+            for message in thread["msgs"]
+        }
+        # Options with no name of their own are asked in the words of their message.
+        state["questions"] = [
+            question
+            if question["prompt"]["text"] or question["message"] is None
+            else {
+                **question,
+                "prompt": {**question["prompt"], "text": said[question["message"]]},
+            }
+            for question in view["questions"]
+        ]
         state["tasks"] = view["tasks"]
         served_lists = view["work_lists"]
         state["work_lists"] = {

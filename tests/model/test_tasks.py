@@ -1495,7 +1495,11 @@ def test_a_decision_ends_through_its_state_and_a_question_with_its_thread(page_d
     written(leaf("thread", "reply", page_dir, question["id"], "--text", "Warm it is."))
     state = state_json(page_dir)
     assert kinds(state["work_lists"]["questions"]) == [("question", item["id"])]
-    [record] = [record for record in state["questions"] if record["id"] == asked]
+    # It waits on nobody, so an agent reads it only among the ended ones.
+    assert [record["id"] for record in state["questions"]] == [item["id"]]
+    assert state["omitted"] == {"ended_questions": 1, "ended_tasks": 1}
+    every = state_json(page_dir, "--all")["questions"]
+    [record] = [record for record in every if record["id"] == asked]
     assert (record["state"], record["answer"], record["next_actor"]) == (
         "waiting",
         None,
@@ -1764,7 +1768,7 @@ def test_the_agent_ends_a_choice_the_user_answered_in_words(page_dir):
     assert "widget:store" in questions
 
     written(leaf("thread", "resolve", page_dir, "store"))
-    state = state_json(page_dir)
+    state = state_json(page_dir, "--all")
     assert "widget:store" not in [
         item["id"] for item in state["work_lists"]["questions"]
     ]

@@ -7,12 +7,14 @@ from pathlib import Path
 import model_folds as model
 import pytest
 from interact_support import (
+    append_carried_log_record,
     append_command,
     declare_on_page,
     freeze_events,
     page_state,
     served_questions,
     stamp_version,
+    state_json,
 )
 
 from leaf.base import schema as schema_model
@@ -1500,3 +1502,21 @@ def test_settled_ends_a_forms_question(attrs, asks):
         question_sources.question_sources(document, registry), registry
     )
     assert ("p" in asked) is asks
+
+
+def test_a_choice_with_no_name_is_asked_in_its_messages_words(page_dir):
+    """The agent asks in words above a set of options, and reads back in page state
+    what it asked."""
+    stamp_version(page_dir)
+    text = (
+        'Which fig do you mean?\n\n<lf-options id="fig">'
+        '<lf-option id="left" label="Left">Left</lf-option>'
+        '<lf-option id="right" label="Right">Right</lf-option></lf-options>'
+    )
+    append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "agent", "revision": 1, "text": text}
+    )
+    [question] = [
+        each for each in state_json(page_dir)["questions"] if each["thread"] is not None
+    ]
+    assert question["prompt"] == {"text": text, "target": "fig"}

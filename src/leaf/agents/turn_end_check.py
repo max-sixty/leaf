@@ -257,12 +257,10 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
             said[event["id"]] = event.get("text")
 
     def words(record: dict) -> str:
-        """A question's words. One asked in words reads as its message does now. A
-        widget's reads as its own prompt, or, where it has none, as its message does,
-        such as a choice under the message that asks it."""
-        prompt, message = record["prompt"].get("text"), said.get(record.get("message"))
+        """A question's words, its prompt, though one asked in words reads as its message
+        does now."""
         in_words = record["source"]["kind"] == "message"
-        text = ((message or prompt) if in_words else (prompt or message)) or ""
+        text = (in_words and said.get(record["message"])) or record["prompt"]["text"]
         return " ".join(text.split())[:300]
 
     def thread_named(thread: str) -> str:

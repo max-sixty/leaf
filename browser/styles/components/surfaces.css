@@ -45,6 +45,17 @@
     unicode-bidi: plaintext;
   }
 }
+/* The field cuts its line at the line's end, which is where a quotation that reads right
+   to left begins. Such a quotation takes a box of its own, which cuts at its own end. */
+.lf-compose-placeholder-words > .lf-phrasing:has(> bdi:dir(rtl)) {
+  display: flex;
+  white-space: pre;
+  & > bdi {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
 /* An age never breaks across two lines (runtime/age.ts). The rule stands on the age's host,
  * and its words inherit it, so that the age's own shadow tree holds no sheet. Chromium
  * before 161.0.8208 lays a moved row out in its old place, or ends the tab, when the row
@@ -1391,7 +1402,7 @@ button.lf-thread-news {
 }
 .lf-thread-quote-head:not([hidden]) {
   display: grid;
-  justify-items: start;
+  justify-items: self-start;
   gap: 4px;
   margin: 0 0 12px;
   font: var(--lf-font-compact);

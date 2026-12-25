@@ -477,7 +477,8 @@ const reading = (
           Effect.sync(() =>
             onPress((start) => {
               const range = start.composedPath()[0];
-              if (!(range instanceof HTMLInputElement) || range.type !== "range") return;
+              if (!(range instanceof HTMLInputElement) || range.type !== "range")
+                return;
               if (!ours(start)) return;
               const { value } = range;
               return ({ type }) => {
@@ -862,6 +863,8 @@ const Form = Mount.makeStream(
 
 
 
+
+
 const attrOf = (node               , name        ) =>
   (node.attrs[name] ?? "").toLowerCase();
 
@@ -924,6 +927,7 @@ function partsOf({ children = [] }       )        {
   );
   return {
     submits: submits.map(({ node }) => node),
+    sent: submits[0]?.form,
     resets: new Map(resets.map(({ node, form }) => [node, forms.indexOf(form)])),
     drawn: new Set(
       all.flatMap(({ node, around }) =>
@@ -933,6 +937,38 @@ function partsOf({ children = [] }       )        {
       ),
     ),
   };
+}
+
+/** The elements that take the words of Leaf's headings (`--lf-playground-part`,
+ *  `../defaults.css`) as their names, as a `<legend>` would name them. The settings' own
+ *  name goes to the fieldset that holds them all, or else to their form. */
+function headed(children                       , sent                           ) {
+  const names = new Map                       ();
+  const elements = (nodes                       ) =>
+    nodes.filter((node)                        => typeof node !== "string");
+  const name = (node               , words        ) => {
+    if (!("aria-label" in node.attrs)) names.set(node, words);
+  };
+  const plain = (node               ) =>
+    node.tag === "fieldset" &&
+    !elements(node.children).some(({ tag }) => tag === "legend");
+  for (const form of elements(children).filter(({ tag }) => tag === "form")) {
+    const parts = elements(form.children).filter(
+      (node) =>
+        !["footer", "button"].includes(node.tag) && attrOf(node, "type") !== "hidden",
+    );
+    if (!parts.length) continue;
+    const presets = parts.filter(
+      (node) =>
+        node.tag === "fieldset" &&
+        elements(node.children).some(({ attrs }) => attrs.command === "--set"),
+    );
+    for (const each of presets.filter(plain)) name(each, "Presets");
+    const [first, ...others] = parts.filter((node) => !presets.includes(node));
+    const holdsAll = first && !others.length && plain(first);
+    name(holdsAll ? first : form, form === sent ? "Choices" : "Scene");
+  }
+  return names;
 }
 
 // ---------- Leaf's state ----------
@@ -1382,8 +1418,11 @@ export const Playground = Html.component({
   view: (h, model) => {
     const { props } = h;
     const interactive = !props.exhibit;
-    const { submits, resets, drawn } = partsOf(props);
+    const { submits, sent: sending, resets, drawn } = partsOf(props);
     const children = props.children ?? [];
+    const named = Object.hasOwn(props.attrs ?? {}, "controls")
+      ? headed(children, sending)
+      : new Map                       ();
     const laidOut = interactive && Object.hasOwn(props.attrs ?? {}, "controls");
     const values = valuesOf(model.fields);
     const choose = verbOf(props.state, "choose");
@@ -1506,7 +1545,10 @@ export const Playground = Html.component({
             : undefined;
     const draw = (node            )                                     => {
       if (typeof node === "string") return drawSource(h, node);
-      const attrs = { "data-lf-scroll": scrolls(node) };
+      const attrs = {
+        "data-lf-scroll": scrolls(node),
+        ...(named.has(node) && { "aria-label": named.get(node) }),
+      };
       if (!drawn.has(node)) return drawSource(h, node, { attrs });
       if (submits.includes(node) && interactive) return drawSubmit(node);
       const reset = resets.get(node);

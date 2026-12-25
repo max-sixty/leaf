@@ -11,8 +11,8 @@ theme or which case it shows, in a second form with no submit button: that is th
 It is recorded, so `leaf page state` has it, and it is never part of the answer. A
 playground that only explores has no submit button at all, and asks nothing.
 
-In Leaf's layout, group the fields of each form in a `<fieldset>` whose legend says
-which it is: Presets, Choices or Scene. Give each setting a `<fieldset>` of its own with
+In Leaf's layout, put the presets in one `<fieldset>` and the fields of each form in
+another. Leaf draws the headings Presets, Choices and Scene. Give each setting a `<fieldset>` of its own with
 radio buttons, all in view, rather than a `<select>`. Name an option in a few words, and
 put what it means or costs in a `<small>` after them, in plain words, which shows as the
 reader points at the option, and under its name on a touch screen. The example of `lf-playground` has all of these.

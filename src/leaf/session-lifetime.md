@@ -348,12 +348,12 @@ installing a new version of Leaf never frees a page by accident:
   pages stay held until an agent's session takes each over.
 
 **When a copy is broken.** In Claude Code, the first Leaf hook to fail pauses the others
-for the session until `/reload-plugins`, so that a broken launcher is reported once. A
-failure of the follower, the process that lists the session's pages above the prompt,
-does the same (`hooks/claude-code.ts`). A page this Leaf can't read, for its log or for
-a package that broke, pauses nothing: the hooks and watch skip it, and the prompt hook
-names it to the agent (`refusals.PageUnreadable`). A `leaf wait` given that page, or left
-with no other, refuses with its repair.
+for the session until a `leaf` command runs or the user gives `/reload-plugins`, so that
+a broken launcher is reported once. A failure of the follower, the process that lists the
+session's pages above the prompt, does the same (`hooks/claude-code.ts`). A page this
+Leaf can't read, for its log or for a package that broke, pauses nothing: the hooks and
+watch skip it, and the prompt hook names it to the agent (`refusals.PageUnreadable`). A
+`leaf wait` given that page, or left with no other, refuses with its repair.
 
 ### A session's files
 

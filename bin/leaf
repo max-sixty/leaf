@@ -91,6 +91,7 @@ if [ -n "$why" ]; then
         esac
         exit 0
         ;;
+    _watch-rewake*) exit 0 ;; # The module's hook at the same event says it.
     esac
     echo "$why" >&2
     exit 127

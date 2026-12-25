@@ -49,13 +49,14 @@
  * process started there fails as if its launcher were missing, which would pause
  * Leaf. Leaf reads the session's directory from the payload instead (`hooks.py`).
  * The first hook or pages follower that fails (`hook` says how) pauses every launch
- * the module makes, until the user retries with `/reload-plugins`, which raises
- * `command.run` even where Claude Code keeps the same module (measured at 2.1.332),
- * or the session ends: its diagnostic goes to the transcript (`pause`) and the
- * band says Leaf paused. A report of an instruction that fails is that
- * instruction's own failure (`instructions.py`) and pauses nothing, and a manual `leaf`
- * command still runs. The background watch runs only while the module delivers, since
- * otherwise nothing would hand over what it wakes for (`background-watch.ts`).
+ * the module makes: its diagnostic goes to the transcript (`pause`) and the band says
+ * Leaf paused. They start again once a `leaf` command runs (`noticeLeaf`), as one does
+ * after the user installs the Bun that Leaf said was missing, or once the user retries
+ * with `/reload-plugins`, which raises `command.run` even where Claude Code keeps the
+ * same module (measured at 2.1.332). A report of an instruction that fails is that
+ * instruction's own failure (`instructions.py`) and pauses nothing. The background
+ * watch runs only while the module delivers, since otherwise nothing would hand over
+ * what it wakes for (`background-watch.ts`).
  *
  * A spawn fork runs as the agent would, with the session's tools and permissions, and
  * the module reports it once its own `turn.complete` arrives (`spawnFork`). In an
@@ -89,11 +90,11 @@
  * `/reload-plugins --force` too (measured at 2.1.332).
  * It neither watches nor wakes the session: `hooks.json`'s background Stop and prompt
  * registrations keep the watch between turns, the one launch Claude Code makes itself.
- * Claude Code shows nothing of such a hook's failure (measured at 2.1.335), and a
- * broken launcher fails the module's own hooks at the same events, which pause Leaf.
- * A watch here would wake with a prompt, which
- * Claude Code drops from an Escape until the user next types, so every wake after
- * an Escape would become a cross-session nudge (measured at 2.1.307 with the
+ * A missing Bun fails the module's own hooks at the same events, which pause Leaf, so
+ * the watch says nothing of it (`bin/leaf`): Claude Code prints such a hook's failure
+ * turns later, once Bun may be there (seen at 2.1.358). A watch here would wake with a
+ * prompt, which Claude Code drops from an Escape until the user next types, so every
+ * wake after an Escape would become a cross-session nudge (measured at 2.1.307 with the
  * claude-code journey).
  *
  * Page input reaches the session only between its steps, so a message sent during a
@@ -339,13 +340,14 @@ async function noticeLeaf($: EngineInterface) {
   // command still runs: the main thread's next call to end hands over what waits.
   ranLeaf = true;
   leafCommands += 1;
-  if (!paused) await limitSteps($, true);
+  await unpause($);
+  await limitSteps($, true);
   // Nothing after a call's result may fail it.
   void sessionOf($).then((session) => follow($, session));
 }
 
-// Whether a launch's failure has paused the module's launches, and how many times a
-// reload or the session's end has started them over, which dates each launch's result.
+// Whether a launch's failure has paused the module's launches, and how many times
+// `unpause` or the session's end has started them over, which dates each launch's result.
 let paused = false;
 let generation = 0;
 
@@ -407,10 +409,10 @@ function stopFollower() {
   return current?.stop();
 }
 
-/** Pause the module's launches, after one that failed with `diagnostic`, until the
- * user retries with /reload-plugins. The diagnostic goes to the transcript, as a dim
- * row the model doesn't read. Claude Code writes its debug log only under `claude
- * --debug`, and the user needs the error to tell whether a retry can clear it. */
+/** Pause the module's launches, after one that failed with `diagnostic`, until
+ * `unpause`. The diagnostic goes to the transcript, as a dim row the model doesn't
+ * read. Claude Code writes its debug log only under `claude --debug`, and the user
+ * needs the error to tell whether a retry can clear it. */
 function pause($: EngineInterface, diagnostic: string) {
   if (paused) return;
   paused = true;
@@ -418,6 +420,16 @@ function pause($: EngineInterface, diagnostic: string) {
   void announce($);
   void stopFollower();
   show($, []);
+}
+
+/** Try the module's launches again, where one that failed paused them. */
+async function unpause($: EngineInterface) {
+  if (!paused) return;
+  generation++;
+  begun.clear();
+  paused = false;
+  $.ui.invalidate("ui.render");
+  await announce($);
 }
 
 /** The diagnostic of a launch that exited with `code`, ending in its `stderr`. */
@@ -944,12 +956,8 @@ export const register: Register = (on, options) => {
 
   on("command.run", { command: "reload-plugins" }, async ($, e, next) => {
     if (!paused) return next(e);
-    generation++;
-    begun.clear();
-    paused = false;
-    await announce($);
+    await unpause($);
     const result = await next(e);
-    $.ui.invalidate("ui.render");
     follow($, await sessionOf($));
     return result;
   });

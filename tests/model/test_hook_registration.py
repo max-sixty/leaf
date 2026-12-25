@@ -553,6 +553,9 @@ def test_a_host_without_bun_is_told_how_to_install_or_upgrade_it(
         assert INSTALL_BUN in refused.stderr
         assert "~/.bun/bin" in refused.stderr
         assert "uv" not in refused.stderr
+    # Claude Code prints what the watch says turns later, once Bun may be there.
+    watch = leaf("_watch-rewake", *hook, "--watch")
+    assert (watch.returncode, watch.stdout, watch.stderr) == (0, "", "")
 
     # 2. Old bun (1.3.5): refuses with `bun upgrade`.
     _write_bun_stub(bun_path, version="1.3.5")

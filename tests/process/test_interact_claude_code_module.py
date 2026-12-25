@@ -853,7 +853,7 @@ def test_a_subagents_call_leaves_the_main_threads_leaf_command_noticed(
 
 
 @pytest.mark.parametrize("failure", ["exit", "missing", "garbled"])
-def test_a_failed_hook_pauses_the_modules_launches_until_reload(
+def test_a_failed_hook_pauses_the_modules_launches_until_a_retry(
     spawn, sessionless, tmp_path, failure
 ):
     """A hook whose launcher fails, is missing, as after Claude Code deleted the copy a
@@ -907,6 +907,47 @@ def test_a_failed_hook_pauses_the_modules_launches_until_reload(
         failure="reloading did not start the follower again",
     )
     assert driven.diagnostics.empty()
+    driven.quit()
+
+
+def test_a_leaf_command_that_runs_ends_the_pause(
+    page_dir, spawn, sessionless, tmp_path
+):
+    """A session that starts before Bun is installed pauses. The first `leaf` command to
+    run shows that the launcher works again, so the module delivers from then on with no
+    reload, for a page that command claimed too."""
+    mended = tmp_path / "mended"
+    launcher = tmp_path / "bin/leaf"
+    launcher.parent.mkdir()
+    launcher.write_text(
+        "#!/bin/sh\n"
+        f"[ -e '{mended}' ] || {{ echo 'Leaf needs bun' >&2; exit 127; }}\n"
+        f"exec '{LAUNCHER}' \"$@\"\n"
+    )
+    launcher.chmod(0o755)
+    driven = ClaudeCode(spawn, "cc-mended", {"pluginRoot": str(tmp_path)})
+    driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
+    assert driven.diagnostics.get(timeout=STATED_TIMEOUT) == (
+        "the pages follower exited with code 127: Leaf needs bun"
+    )
+    wait_for_pause(driven)
+    claim = call(f"{launcher} page claim {page_dir}", runs=True)
+    driven.emit("tool.call", claim)
+    driven.settle()
+    assert driven.bands.empty()
+
+    mended.touch()
+    driven.emit("tool.call", claim)
+    assert [driven.delivers.get(timeout=STATED_TIMEOUT) for _ in range(3)] == [
+        str(driven.pid),
+        None,
+        str(driven.pid),
+    ]
+    assert set(driven.bands.get(timeout=STATED_TIMEOUT).values()) == {None}
+    assert driven.diagnostics.empty()
+    state = page_state(page_dir)
+    assert state["claim_session"] == driven.session
+    assert (state["turn"] is not None, state["turn_closed"]) == (True, None)
     driven.quit()
 
 

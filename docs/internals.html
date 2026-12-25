@@ -1332,7 +1332,8 @@ flowchart TD
                   hook runs it after a compaction. Each prompt and each Stop also starts
                   a background hook, which runs <code>leaf hook --watch</code> and wakes
                   the session when an update arrives. A failing launcher pauses the
-                  module's hooks until <code>/reload-plugins</code>.
+                  module's hooks until a <code>leaf</code> command runs or you give
+                  <code>/reload-plugins</code>.
                 </p>
                 <p id="claude-activity">
                   Leaf reads Claude Code's session registry to tell whether a session is

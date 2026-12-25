@@ -50,6 +50,8 @@ import type { ThreadMarkupReading } from "../records/projection";
 import {
   type QuestionRecord,
   answeredInWords,
+  discussedBy,
+  heldBy,
   threadTopics,
 } from "../records/questions";
 import { answered, isOpen } from "../records/standing";
@@ -669,7 +671,7 @@ const waitingAboutWidget = (
     const t = threads.get(r.thread!);
     if (t !== undefined) threadSubset.set(r.thread!, t);
   }
-  const topics = threadTopics(threadSubset, pageQuestions, within);
+  const topics = threadTopics(threadSubset, discussedBy(pageQuestions, within));
   const byWidget = new Map<
     string,
     Array<{ readonly id: string; readonly text: string | null }>
@@ -1183,7 +1185,10 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             }
           }
           const pageQuestions = questions.filter((q) => q.thread === null);
-          const topics = threadTopics(speakingThreads, pageQuestions, durable.within);
+          const topics = threadTopics(
+            speakingThreads,
+            heldBy(pageQuestions, durable.within),
+          );
 
           const captured: Array<Readonly<Record<string, unknown>>> = [];
           const commandIds = new Set<string>();

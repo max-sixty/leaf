@@ -473,6 +473,83 @@ describe("agents/delivery", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  // A widget asks one question about every row, so asking about one of them leaves the
+  // rest to answer, and asking about the whole widget hands the question to the agent.
+  for (const [where, place, held] of [
+    ["one datum", { datum: "a" }, false],
+    ["one part", { part: "row:a" }, false],
+    ["the whole widget", {}, true],
+  ] as const)
+    it.live(
+      `${held ? "takes a question from" : "leaves a question with"} the user on a comment about ${where}`,
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-deliv-row-" });
+          const page = yield* canonicalPath(pathService.join(dir, "page"));
+          yield* fs.makeDirectory(pathService.join(page, "page/widgets"), {
+            recursive: true,
+          });
+          const ledger = {
+            description: "Rows to pick from.",
+            attributes: { required: ["id"] },
+            awaits: { value: "pick" },
+            visual: { prefixes: ["row:"] },
+            verbs: { pick: { detail: { properties: { row: { type: "string" } } } } },
+            example: '<lf-ledger id="rows">Rows</lf-ledger>',
+          };
+          for (const [file, text] of [
+            [EVENTS_FILE, ""],
+            [
+              "layer.json",
+              JSON.stringify({
+                format: `leaf-layer/${KERNEL_PROTOCOL}`,
+                packages: ["default"],
+              }),
+            ],
+            ["page/registry.json", JSON.stringify({ "lf-ledger": ledger })],
+            ["page/widgets/lf-ledger.js", "export function upgrade() {}\n"],
+            [
+              "index.html",
+              '<!doctype html><html lang="en"><head><title>Rows</title></head><body>' +
+                `<lf-group id="what" label="Which row?">${ledger.example}</lf-group></body></html>`,
+            ],
+          ] as const)
+            yield* fs.writeFileString(pathService.join(page, file), text);
+          yield* Effect.gen(function* () {
+            const delivery = yield* Delivery;
+            const presence = yield* Presence;
+            yield* withActivatedPage(page, ({ activation }) =>
+              Effect.sync(() => assert.isNull(activation.error)),
+            );
+            yield* withPageTransaction(page, {}, (txn) =>
+              Effect.gen(function* () {
+                const { record } = yield* txn.appendAdmitted({
+                  kind: "comment",
+                  author: "user",
+                  revision: 1,
+                  text: "What does this mean?",
+                  anchor: { element: "rows", ...place },
+                });
+                const { work } = yield* presence.readWork(page, txn.events);
+                assert.deepStrictEqual(
+                  work.durable.questions.all.map(({ next_actor }) => next_actor),
+                  [held ? "agent" : "user"],
+                );
+                const batch = yield* delivery.batchData(page, txn, [record]);
+                assert.deepStrictEqual(
+                  batch.events[0]!["discussed"],
+                  held ? [{ id: "widget:rows", text: "Which row?" }] : undefined,
+                );
+              }),
+            );
+          }).pipe(
+            Effect.provide(makeDeliveryLayer({ XDG_STATE_HOME: `${dir}/state` })),
+          );
+        }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    );
+
   it.live("suggests a summary in a long thread's delivery unless a fork makes it", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

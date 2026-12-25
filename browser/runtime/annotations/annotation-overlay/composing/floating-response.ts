@@ -70,6 +70,7 @@ import { floatingPlacement, floatingUi } from "../floating.js";
 import { surfaceGrip } from "../surface-grip.js";
 import {
   cardMeasure,
+  COMMENT_GAP,
   commentAttachment,
   commentReference,
   commentBoundary,

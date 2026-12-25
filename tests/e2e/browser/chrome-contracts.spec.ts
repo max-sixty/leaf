@@ -1884,6 +1884,7 @@ test(
       ["tall", 140],
       ["tall", 600],
       ["short", 45],
+      ["short", 67],
       ["boxed", 45],
     ] as const) {
       await test.step(`${id} at ${top}`, async () => {
@@ -1906,6 +1907,8 @@ test(
             return box.y >= 0 && box.y + box.height <= words.y && words.y < 200;
           })
           .toBe(true);
+        await rendered(page);
+        await expect(page.locator(".lf-writing-beacon")).toBeHidden({ timeout: 1000 });
       });
     }
   },

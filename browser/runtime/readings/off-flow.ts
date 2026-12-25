@@ -105,14 +105,17 @@ function follow(
   const judge = () => {
     if (!floats()) return;
     const about = withSubject ? subject() : null;
-    const covered = about && !alreadyShown(about);
-    if (covered) landTarget(about, { block: "nearest", sideways: false });
+    let lands = about && !alreadyShown(about);
+    if (lands) landTarget(about, { block: "nearest", sideways: false });
     if (about instanceof Element)
       for (const carrier of carriersOf(about)) {
-        const clear = about.getBoundingClientRect().top - shownWindow({ item: about }).top;
-        if (clear >= 0 && clear < room()) moveScrollerBy(carrier, clear - room());
+        const clear =
+          about.getBoundingClientRect().top - shownWindow({ item: about }).top;
+        if (clear < 0 || clear >= room()) break;
+        moveScrollerBy(carrier, clear - room());
+        lands = true;
       }
-    if (covered) return;
+    if (lands) return;
     if (caret && cutFrom(caret(), surface) === 0) return;
     // By itself rather than within the popover, whose own box can have no height.
     const opened = nativeLayerHolding(node);
@@ -174,12 +177,19 @@ onCurrentLocation((node, cause, left) => {
   }
 });
 
+const floatingHolder = (node: Element) =>
+  [...surfaces.values()].find(
+    ({ surface, floats }) => floats() && under(node, surface),
+  );
+
 // The box the user sees of the surface floating over the page that holds `node`, or
 // null where none does.
-export const floatingBox = (node: Element) =>
-  [...surfaces.values()]
-    .find(({ surface, floats }) => floats() && under(node, surface))
-    ?.box() ?? null;
+export const floatingBox = (node: Element) => floatingHolder(node)?.box() ?? null;
+
+// The placement about to stand the surface floating over the page that holds `node`, or
+// null where it stands.
+export const floatingLanding = (node: Element) =>
+  floatingHolder(node)?.standing() ?? null;
 
 // Whether `node` stands in a surface floating over the page.
 export const offFlow = (node: Element) => floatingBox(node) !== null;

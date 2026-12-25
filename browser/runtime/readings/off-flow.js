@@ -24,9 +24,8 @@
    - a shrink of the room the window shows a page in (`revealOnShrink`) that covers a
      focused text box the window showed, as an on-screen keyboard does whether it resizes
      the layout viewport or stands over its foot. Under a finger, whose shrink is a
-     keyboard's, the words the box is about (`subject`) come back with it. An element too
-     tall to show whole comes back from its head, below the height a box over it takes
-     (`room`), which would otherwise cover that head. A shrink moves
+     keyboard's, the words the box is about (`subject`) come back with it, an element's
+     head clear of a box that stands over it (`room`). A shrink moves
      only the window's foot, so it covers no box the user had scrolled out of the window,
      and such a box stays where the user left it. A phone turned while its user types
      wraps the whole page again, which can leave the box screens away whichever way the
@@ -106,18 +105,17 @@ function follow(
   const judge = () => {
     if (!floats()) return;
     const about = withSubject ? subject() : null;
-    if (about instanceof Element) {
-      const shown = shownWindow({ item: about });
-      if (about.getBoundingClientRect().height + room() > shown.height) {
-        landTarget(about, { sideways: false });
-        const [carrier] = carriersOf(about);
-        const { top } = about.getBoundingClientRect();
-        if (carrier) moveScrollerBy(carrier, top - shown.top - room());
-        return;
+    let lands = about && !alreadyShown(about);
+    if (lands) landTarget(about, { block: "nearest", sideways: false });
+    if (about instanceof Element)
+      for (const carrier of carriersOf(about)) {
+        const clear =
+          about.getBoundingClientRect().top - shownWindow({ item: about }).top;
+        if (clear < 0 || clear >= room()) break;
+        moveScrollerBy(carrier, clear - room());
+        lands = true;
       }
-    }
-    if (about && !alreadyShown(about))
-      return landTarget(about, { block: "nearest", sideways: false });
+    if (lands) return;
     if (caret && cutFrom(caret(), surface) === 0) return;
     // By itself rather than within the popover, whose own box can have no height.
     const opened = nativeLayerHolding(node);
@@ -179,12 +177,19 @@ onCurrentLocation((node, cause, left) => {
   }
 });
 
+const floatingHolder = (node         ) =>
+  [...surfaces.values()].find(
+    ({ surface, floats }) => floats() && under(node, surface),
+  );
+
 // The box the user sees of the surface floating over the page that holds `node`, or
 // null where none does.
-export const floatingBox = (node         ) =>
-  [...surfaces.values()]
-    .find(({ surface, floats }) => floats() && under(node, surface))
-    ?.box() ?? null;
+export const floatingBox = (node         ) => floatingHolder(node)?.box() ?? null;
+
+// The placement about to stand the surface floating over the page that holds `node`, or
+// null where it stands.
+export const floatingLanding = (node         ) =>
+  floatingHolder(node)?.standing() ?? null;
 
 // Whether `node` stands in a surface floating over the page.
 export const offFlow = (node         ) => floatingBox(node) !== null;

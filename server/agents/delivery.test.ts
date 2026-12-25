@@ -397,6 +397,7 @@ describe("agents/delivery", () => {
                   revision: 1,
                   answered: true,
                   detail: { value: ["opt-jwt"] },
+                  says: "Chose “JWT token”",
                 });
                 const { record: comment } = yield* txn.appendAdmitted({
                   kind: "comment",
@@ -421,6 +422,10 @@ describe("agents/delivery", () => {
               return yield* delivery.recordDelivery([batch]);
             }),
           );
+
+          // The pick's name for Undo stays in the log.
+          assert.strictEqual(firstPick["says"], "Chose “JWT token”");
+          assert.notInclude(JSON.stringify(firstBatch), "Chose “JWT token”");
 
           // Hold B: exact registry $events.handling & $events.answering clauses + thread anchor/actions!
           const batch0 = firstBatch.batches[0]!;

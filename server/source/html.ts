@@ -180,6 +180,20 @@ const textEncoder = new TextEncoder();
 
 export const sha256Digest = (data: Uint8Array): string => `sha256:${sha256Hex(data)}`;
 
+/**
+ * A digest of how the element under `identity` is written, wherever it stands; null
+ * where `document` writes none.
+ */
+export const elementMarkup = (
+  document: SourceDocument,
+  identity: string | null | undefined,
+): string | null => {
+  const element = document.elements.get(identity ?? "");
+  return element === undefined
+    ? null
+    : sha256Hex(parse5.serializeOuter(element)).slice(0, 16);
+};
+
 export const sortJsonValue = (value: unknown): unknown => {
   if (Array.isArray(value)) {
     return value.map(sortJsonValue);
@@ -559,6 +573,8 @@ export interface SourceDocument {
   readonly lfElements: ReadonlyArray<LfElementRecord>;
   readonly byId: ReadonlyMap<string, LfElementRecord>;
   readonly holders: ReadonlyMap<string, LfElementRecord | null>;
+  /** The first element written under each id. */
+  readonly elements: ReadonlyMap<string, HtmlElement>;
   readonly authoring: DocumentAuthoring;
   readonly inlineScripts: ReadonlyArray<InlineScriptRecord>;
   readonly externalScripts: ReadonlyArray<ScriptRecord>;
@@ -851,6 +867,7 @@ export const parseSourceDocument = (
   const lfElements: Array<MutableLfElementRecord> = [];
   const byId = new Map<string, LfElementRecord>();
   const holders = new Map<string, LfElementRecord | null>();
+  const elements = new Map<string, HtmlElement>();
   const recordByElement = new Map<HtmlElement, MutableLfElementRecord>();
   const controls: Array<HtmlElement> = [];
   const forms = new Map<string, HtmlElement>();
@@ -935,6 +952,7 @@ export const parseSourceDocument = (
         if (identity !== undefined && identity.length > 0) {
           allIds.push(identity);
           holders.set(identity, holder);
+          if (!elements.has(identity)) elements.set(identity, element);
           if ("restated" in attrs) {
             restated.add(identity);
           }
@@ -1365,6 +1383,7 @@ export const parseSourceDocument = (
     lfElements,
     byId,
     holders,
+    elements,
     get authoring(): DocumentAuthoring {
       return buildAuthoring();
     },

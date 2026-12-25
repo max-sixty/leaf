@@ -50,6 +50,7 @@ import {
   unreadContent,
 } from "../records/tasks-workflows";
 import {
+  type FoldedThread,
   UndoReading,
   activeSummaries,
   anchorAt,
@@ -62,12 +63,14 @@ import {
 } from "../records/threads";
 import type { StoredData } from "../source/data";
 import type { GrantedFileEntry } from "../source/file-bindings";
+import { type SourceDocument, elementMarkup } from "../source/html";
 import type { SourceReading } from "../source/reading";
 import { kindsDeclaring, verbWriters } from "../source/registry";
 import {
   type LoadedRevision,
   revisionDescriptor,
   revisionLabels,
+  stampedVersion,
   versionDescriptors,
 } from "../source/revisions";
 
@@ -273,17 +276,44 @@ const toServedMessage = (
 };
 
 /**
+ * The version a thread's drawing was made on, where `document`, a view's, writes the
+ * element it was drawn on another way (`facts.markup`) or not at all, so the view
+ * doesn't show it. `versions` are the events that put a revision live or stamp one.
+ */
+const drawnOn = (
+  { root }: FoldedThread,
+  versions: ReadonlyArray<EventRecord>,
+  document: SourceDocument,
+): ServedThread["drawn_on"] => {
+  const markup = root.facts?.markup;
+  if (
+    markup === undefined ||
+    markup === elementMarkup(document, root.anchor?.element) ||
+    root.revision === undefined
+  )
+    return null;
+  const { revision } = root;
+  const live = versions.find(
+    (event) => event.activation !== undefined && event.revision === revision,
+  );
+  return {
+    url: `/revisions/${live!.activation}.html`,
+    version: stampedVersion(versions, revision),
+  };
+};
+
+/**
  * Serialize thread history shared across views of a log snapshot.
  */
 const browserThreads = (
   work: WorkReading,
   runs: (message: FoldedMessage) => boolean,
-): ReadonlyArray<Omit<ServedThread, "leading">> => {
+): ReadonlyArray<Omit<ServedThread, "leading" | "drawn_on">> => {
   const { events, threads, thread: reading } = work;
   const fragments = reading.structure.fragments;
   const unread = unreadContent(events, threads, reading);
   const summariesFor = activeSummaries(events, threads);
-  const rendered: Array<Omit<ServedThread, "leading">> = [];
+  const rendered: Array<Omit<ServedThread, "leading" | "drawn_on">> = [];
 
   for (const [threadId, thread] of threads) {
     const owed = updatesToAnswer(thread);
@@ -364,6 +394,9 @@ export const buildBrowserState = (
     answered: answered(record),
   }));
 
+  const versions = events.filter(
+    (event) => event.activation !== undefined || event.kind === "version",
+  );
   const views: Record<string, ServedView> = {};
   const sortedRevisions = [...viewRevisions].sort((a, b) => a - b);
 
@@ -406,6 +439,7 @@ export const buildBrowserState = (
             revision,
           ) as ServedThread["anchor"],
           leading: leadingByThread.get(t.id) ?? null,
+          drawn_on: drawnOn(durable.threads.get(t.id)!, versions, page.document),
         })),
       },
       questions,

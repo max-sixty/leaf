@@ -1193,9 +1193,13 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             const tids = Array.isArray(known["threads"])
               ? (known["threads"] as ReadonlyArray<string>)
               : [];
-            const entry: Record<string, unknown> = { ...event, ...known };
+            // An action's `says` names it for Undo; the agent's is the words of each
+            // element the action names (`eventFacts`).
+            const entry: Record<string, unknown> = { ...event };
             delete entry["attempt"];
             delete entry["facts"];
+            delete entry["says"];
+            Object.assign(entry, known);
 
             if (asksAgent(registry, event)) commandIds.add(event.id);
             if (Predicate.isObject(event["meaning"])) {

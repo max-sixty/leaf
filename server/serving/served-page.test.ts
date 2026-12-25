@@ -8,8 +8,9 @@ import { describe, expect, it } from "vitest";
 import type { PagePresence } from "../agents/presence";
 import { workState } from "../records/activity";
 import { admitEvents, createMemoryPageView } from "../records/admission";
-import type { EventRecord } from "../records/events";
+import { type EventRecord, toEventRecord } from "../records/events";
 import { pageReading } from "../records/projection";
+import { sampleEvents } from "../records/threads";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
 import { type ComposedRegistry, EMPTY_COMPOSED_REGISTRY } from "../source/registry";
@@ -68,6 +69,135 @@ const IDLE_PRESENCE: PagePresence = {
   session_cwd: null,
 };
 
+const page = (alpha: string, rest = "") =>
+  parseSourceDocument(`<main>${alpha}<p id="gamma">Gamma</p>${rest}</main>`);
+const ALPHA = '<p id="alpha">Alpha</p>';
+const BETA = '<p id="alpha">Beta</p>';
+
+const live = (revision: number): EventRecord => ({
+  kind: "activation",
+  id: `act${revision}`,
+  seq: revision,
+  ts: NOW,
+  author: "page",
+  attention: false,
+  revision,
+  activation: `r${revision}-0123456789abcdef`,
+});
+
+/** The log of `documents`, each live in turn, and a drawing sent from `revision`. */
+const drawnFrom = (
+  documents: ReadonlyArray<ReturnType<typeof page>>,
+  revision: number,
+  element = "alpha",
+): ReadonlyArray<EventRecord> => {
+  const activations = documents.map((_, at) => live(at + 1));
+  const admitted = admitEvents(
+    createMemoryPageView({
+      revisions: new Map(
+        documents.map((document, at) => [
+          at + 1,
+          { document, registry: CHOICE_REGISTRY },
+        ]),
+      ),
+    }),
+    activations,
+    [
+      {
+        kind: "comment",
+        id: "d1",
+        author: "user",
+        revision,
+        anchor: { element },
+        drawing: {
+          strokes: [
+            [
+              [0, 0],
+              [40, 0],
+            ],
+          ],
+          box: [200, 20],
+          viewport: [1200, 800],
+          scheme: "light",
+        },
+      },
+    ],
+    { now: NOW },
+  );
+  if (Result.isFailure(admitted)) throw admitted.failure;
+  return [...activations, ...admitted.success];
+};
+
+/** What each view of `documents` serves as the drawing's `drawn_on`. */
+const drawnOnEach = (
+  documents: ReadonlyArray<ReturnType<typeof page>>,
+  events: ReadonlyArray<EventRecord>,
+) => {
+  const readings = new Map(
+    documents.map((document, at) => [
+      at + 1,
+      createSourceReading(document, CHOICE_REGISTRY),
+    ]),
+  );
+  const newest = documents.length;
+  const work = workState(
+    "/tmp/page",
+    events,
+    readings.get(newest)!,
+    newest,
+    IDLE_PRESENCE,
+    NOW,
+  );
+  const { views } = buildBrowserState(
+    readings,
+    events,
+    newest,
+    new Set(readings.keys()),
+    work,
+  );
+  return Object.values(views).map((view) => view.thread.threads[0]?.drawn_on);
+};
+
+describe("a thread's drawing", () => {
+  it("shows on each version that writes its element as it was", () => {
+    const documents = [
+      page(BETA),
+      page(ALPHA),
+      page("", ALPHA),
+      page(BETA),
+      page(""),
+      page(ALPHA),
+    ];
+    const seen = { url: "/revisions/r2-0123456789abcdef.html", version: null };
+    expect(drawnOnEach(documents, drawnFrom(documents, 2))).toEqual([
+      ...[seen, null, null],
+      ...[seen, seen, null],
+    ]);
+  });
+
+  it("sent after its element changed shows only where it was drawn", () => {
+    const documents = [page(ALPHA), page(BETA)];
+    expect(drawnOnEach(documents, drawnFrom(documents, 1))).toEqual([
+      null,
+      { url: "/revisions/r1-0123456789abcdef.html", version: null },
+    ]);
+  });
+
+  it("stays on an element the page doesn't author", () => {
+    const documents = [page(ALPHA), page(BETA)];
+    const events = drawnFrom(documents, 1, "made-by-a-script");
+    expect(drawnOnEach(documents, events)).toEqual([null, null]);
+  });
+
+  it("copied into a sample shows only on the element it was drawn on", () => {
+    const parent = page(ALPHA);
+    const copied = sampleEvents(parent, drawnFrom([parent], 1), new Set(["d1"]));
+    const events = [live(1), ...copied.map((event) => toEventRecord(event, 2))];
+    expect(drawnOnEach([page(ALPHA)], events)).toEqual([null]);
+    expect(drawnOnEach([page(BETA)], events)).not.toEqual([null]);
+  });
+});
+
 describe("server/serving/served-page", () => {
   it("computes neededRevisions and builds a complete ServedReading with zero unsafe casts", () => {
     const html =
@@ -103,6 +233,7 @@ describe("server/serving/served-page", () => {
           detail: { value: "a" },
           answered: true,
           attempt: "attempt-000000000001",
+          says: "Picked “a”",
         },
         {
           kind: "comment",
@@ -176,7 +307,9 @@ describe("server/serving/served-page", () => {
     expect(r1View.thread.threads[0]?.id).toBe("c1");
     expect(r1View.undo[0]?.newest).toBe(true);
     expect(r1View.undo[0]?.event.id).toBe("c1");
-    expect(r1View.undo.some((u) => u.event.id === "a1")).toBe(true);
+    expect(r1View.undo.find((u) => u.event.id === "a1")?.event).toMatchObject({
+      says: "Picked “a”",
+    });
 
     // History includes comment + action (newest first), excluding activation + seen.
     expect(state.browser!.history.map((h) => h.id)).toEqual(["c1", "a1"]);

@@ -70,7 +70,6 @@ export interface StateDefinition {
   readonly origin: string;
   readonly unit: string;
   readonly record: RecordSpec | null;
-  readonly creates: null;
   readonly decides: boolean;
   readonly detail: JsonSchema;
 }

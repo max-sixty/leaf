@@ -24,7 +24,12 @@ import {
   sourceReading,
 } from "../source/data";
 import { FILE_CONTRACT, boundPaths } from "../source/file-bindings";
-import { type LfElementRecord, type SourceDocument, quotedIn } from "../source/html";
+import {
+  type LfElementRecord,
+  type SourceDocument,
+  elementMarkup,
+  quotedIn,
+} from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
 import { enclosingIds, enclosingOf } from "../source/passages";
 import { type SourceReading, asks, createSourceReading } from "../source/reading";
@@ -1593,6 +1598,11 @@ const recordedFacts = (
     }
     const desc = described(page.reading, page.projection, event.anchor.element);
     if (desc !== null && Object.keys(desc).length > 0) facts["element"] = desc;
+  }
+  if (event.kind === "comment" && event.drawing !== undefined) {
+    const document = readings.view.document(event.revision);
+    const markup = elementMarkup(document, event.anchor?.element);
+    if (markup !== null) facts["markup"] = markup;
   }
   if (
     event.author === "user" &&

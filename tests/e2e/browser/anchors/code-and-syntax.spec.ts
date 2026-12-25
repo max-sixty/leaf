@@ -1129,7 +1129,11 @@ diff --git a/notes.md b/notes.md
     await allowClipboard(page.context());
     await page.keyboard.press("ControlOrMeta+C");
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(copied);
-    await page.evaluate(() => getSelection()!.removeAllRanges());
+    // The drag pressed a line, whose mark would stand under the inks measured below.
+    await page.evaluate(() => {
+      getSelection()!.removeAllRanges();
+      (document.activeElement as HTMLElement).blur();
+    });
 
     const spanFiles = await page.evaluate(() =>
       [...document.querySelectorAll("#patch details")].map((d) => ({

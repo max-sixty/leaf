@@ -48,7 +48,12 @@ import { retainUserIntent,                 } from "../../dom/user-intent.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { plainPress } from "../../lib/keys.js";
-import { closestAcross, isElement, renderedParent, under } from "../../lib/shadow-tree.js";
+import {
+  closestAcross,
+  isElement,
+  renderedParent,
+  under,
+} from "../../lib/shadow-tree.js";
 import {
   anchoringIsReady,
 

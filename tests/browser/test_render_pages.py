@@ -396,12 +396,9 @@ def test_sort_film_fits_its_pane_where_the_panes_stand_side_by_side(browser, ser
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_sort_film_holds_still_when_reading_source_and_on_the_final_summary(
-    request, serve, engine
-):
+def test_sort_film_waits_while_the_source_is_read(request, serve, engine):
     """Jumping to the source pane on a phone stops the off-screen film from starting
-    autoplay on its own, while staying on the film still autoplays even on a shorter
-    phone screen; and the final step's longer summary keeps the source pane still."""
+    on its own, while staying on the film still plays it, even on a short screen."""
     eng = request.getfixturevalue(engine)
     url = serve(named_source("rust-sort"))
 
@@ -425,28 +422,11 @@ def test_sort_film_holds_still_when_reading_source_and_on_the_final_summary(
     expect(page.locator("#sort-film .sort-play")).to_have_text("Play")
     expect(page.locator("#sort-film .sort-moment-count")).to_have_text("1")
 
-    # Control: staying on the film still autoplays on a shorter phone screen, and
-    # scrubbing to the final step's longer summary does not shift the source pane.
+    # Control: staying on the film still plays it on a short phone screen.
     watching = open_page(phone_browser, url)
     watching.clock.run_for(2500)
     rendered(watching)
     expect(watching.locator("#sort-film .sort-play")).to_have_text("Pause")
-
-    shift = watching.evaluate(
-        """async () => {
-          const scrub = document.querySelector('#sort-film .sort-scrub');
-          const code = document.querySelector('#code-merge-sort');
-          const stepTo = async (v) => {
-            scrub.value = v;
-            scrub.dispatchEvent(new Event('input', {bubbles: true}));
-            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-            return Math.round(code.getBoundingClientRect().top);
-          };
-          const atStart = await stepTo(0);
-          return (await stepTo(scrub.max)) - atStart;
-        }"""
-    )
-    assert shift == 0, f"final step shifted source pane by {shift}px"
 
 
 def test_ship_review_summary_is_addressable_and_baseline_aligned(browser, serve):

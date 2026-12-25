@@ -16,6 +16,7 @@ import { Claims } from "./claims";
 import {
   CUT_SHORT,
   Delivery,
+  type PresentedDelivery,
   deliveryPointerXml,
   inlineContext,
   inlineDelivery,
@@ -27,7 +28,7 @@ import {
   readJsonBlock,
   reminded,
 } from "./delivery";
-import { readEvents, readPageLog } from "../records/events";
+import { acknowledged, readEvents, readPageLog } from "../records/events";
 import { Harnesses } from "./harnesses/index";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
@@ -526,4 +527,332 @@ describe("agents/delivery", () => {
       }).pipe(Effect.provide(makeDeliveryLayer({ XDG_STATE_HOME: `${dir}/state` })));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+});
+
+const LEDGER = {
+  description: "Rows to pick from and lock.",
+  content: "markup",
+  attributes: { required: ["id"] },
+  verbatim: true,
+  awaits: { value: "pick" },
+  verbs: {
+    pick: {
+      detail: { properties: { row: { type: "string" } }, required: ["row"] },
+    },
+    lock: {
+      unit: "row",
+      detail: { properties: { row: { type: "string" } }, required: ["row"] },
+    },
+  },
+  example: '<lf-ledger id="rows">Rows</lf-ledger>',
+};
+
+const choice = (attrs = "") =>
+  `<lf-group id="which" label="Which plans?"><lf-options id="choice" multiple${attrs}>` +
+  `<lf-option id="flag" label="Flag first">Flag first</lf-option>` +
+  `<lf-option id="fill" label="Backfill first">Backfill first</lf-option>` +
+  `</lf-options></lf-group>`;
+
+/**
+ * A claimed page with a multiple choice, and a ledger that asks for a `pick` and takes a
+ * `lock` on any row beside it, which needs no answer. `attends` names a ledger verb that
+ * declares `attention`. `heard` hands the agent what is deliverable and returns its ids.
+ */
+const makeLedger = Effect.fnUntraced(function* (attends?: "lock" | "pick") {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const claims = yield* Claims;
+  const sessions = yield* Sessions;
+  const delivery = yield* Delivery;
+  const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-deliv-ledger-" });
+  const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+  const put = (file: string, text: string) =>
+    fs.writeFileString(pathService.join(pageDir, file), text);
+  const ledger =
+    `<lf-group id="what" label="Which row?">` +
+    `<lf-ledger id="rows">Rows</lf-ledger></lf-group>`;
+  const stamp = (choices: string, rows = ledger) =>
+    put(
+      "index.html",
+      `<!doctype html><html lang="en"><head><title>Ledger</title></head><body>` +
+        `${choices}${rows}</body></html>`,
+    ).pipe(
+      Effect.andThen(
+        withActivatedPage(pageDir, ({ activation }) =>
+          Effect.sync(() => assert.isNull(activation.error)),
+        ),
+      ),
+    );
+
+  yield* fs.makeDirectory(pathService.join(pageDir, "page", "widgets"), {
+    recursive: true,
+  });
+  yield* put(EVENTS_FILE, "");
+  yield* put(
+    "layer.json",
+    JSON.stringify({
+      format: `leaf-layer/${KERNEL_PROTOCOL}`,
+      packages: ["default"],
+    }),
+  );
+  const { pick, lock } = LEDGER.verbs;
+  const attention = true;
+  yield* put(
+    "page/registry.json",
+    JSON.stringify({
+      "lf-ledger": {
+        ...LEDGER,
+        verbs: {
+          pick: attends === "pick" ? { ...pick, attention } : pick,
+          lock: attends === "lock" ? { ...lock, attention } : lock,
+        },
+      },
+    }),
+  );
+  yield* put("page/widgets/lf-ledger.js", "export function upgrade() {}\n");
+  const harness = (yield* (yield* Harnesses).fromEnv)!;
+  yield* claims.publish(pageDir, yield* claims.prepare(harness, pageDir, dir));
+  yield* sessions.promptTurn(harness.session, "turn-1");
+  yield* stamp(choice());
+
+  const post = (event: Record<string, unknown>) =>
+    withPageTransaction(pageDir, {}, (txn) =>
+      txn.appendAdmitted({ author: "user", ...event }),
+    ).pipe(Effect.map(({ record }) => record.id));
+  const act = (
+    widget: string,
+    verb: string,
+    detail: Record<string, unknown>,
+    answered: boolean,
+  ) => post({ kind: "action", revision: 1, widget, verb, detail, answered });
+  const deliverable = withPageTransaction(pageDir, {}, (txn) =>
+    delivery.deliverable(txn),
+  );
+  const frozen = withPageTransaction(pageDir, {}, (txn) =>
+    Effect.gen(function* () {
+      const batch = yield* delivery.batchData(
+        pageDir,
+        txn,
+        yield* delivery.deliverable(txn),
+      );
+      return yield* delivery.recordDelivery([batch]);
+    }),
+  );
+  return {
+    pageDir,
+    stamp,
+    /** A revision without the ledger, whose declaration the page no longer holds. */
+    dropLedger: put("page/registry.json", "{}").pipe(
+      Effect.andThen(fs.remove(pathService.join(pageDir, "page/widgets/lf-ledger.js"))),
+      Effect.andThen(stamp(choice(), "")),
+    ),
+    post,
+    tick: act("choice", "choose", { value: ["flag"] }, false),
+    done: act("choice", "answer", {}, true),
+    ledger: (verb: "lock" | "pick", row: string, answered: boolean) =>
+      act("rows", verb, { row }, answered),
+    comment: post({ kind: "comment", revision: 1, text: "Thanks, send it." }),
+    undo: (undoes: string, answered?: boolean) =>
+      post({ kind: "undo", undoes, ...(answered !== undefined ? { answered } : {}) }),
+    deliverable,
+    frozen,
+    heard: Effect.gen(function* () {
+      const { id, batches } = yield* frozen;
+      yield* delivery.cmdDeliveryAck(id);
+      return batches.flatMap(({ events }) => events.map((event) => event.id));
+    }),
+  };
+});
+
+const idsRead = ({ batches }: PresentedDelivery) =>
+  batches.flatMap((batch) =>
+    (batch["events"] as ReadonlyArray<EventRecord>).map((event) => event.id),
+  );
+
+type Ledger = Effect.Success<ReturnType<typeof makeLedger>>;
+
+describe("what the user changed beside an open question", () => {
+  const onLedger = <A, E, R>(
+    use: (page: Ledger) => Effect.Effect<A, E, R>,
+    attends?: "lock" | "pick",
+  ) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const state = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-deliv-state-" });
+      return yield* makeLedger(attends).pipe(
+        Effect.flatMap(use),
+        Effect.provide(
+          makeDeliveryLayer({
+            XDG_STATE_HOME: state,
+            CLAUDE_CODE_SESSION_ID: "sess-ledger",
+            CLAUDE_PID: String(process.pid),
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
+
+  // A lock is no part of the pick its widget waits for, so an agent that proposes moves
+  // hears of it, and hears of it once.
+  it.live("goes with the next delivery, once, less the answer in the making", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        const first = yield* p.ledger("lock", "a", false);
+        const second = yield* p.ledger("lock", "b", false);
+        const begun = yield* p.ledger("pick", "a", false);
+        let asked = yield* p.comment;
+        assert.deepStrictEqual(yield* p.heard, [first, second, asked]);
+        let back = yield* p.undo(first, false);
+        asked = yield* p.comment;
+        assert.deepStrictEqual(yield* p.heard, [back, asked]);
+        const done = yield* p.ledger("pick", "c", true);
+        assert.deepStrictEqual(yield* p.heard, [done]);
+        // The pick begun earlier stands again, still in the making.
+        back = yield* p.undo(done, false);
+        asked = yield* p.comment;
+        assert.deepStrictEqual(yield* p.heard, [back, asked]);
+        yield* p.ledger("lock", "d", true);
+        assert.include(yield* p.heard, begun);
+      }),
+    ),
+  );
+
+  for (const [verb, closes] of [
+    ["lock", "pick"],
+    ["pick", "lock"],
+  ] as const)
+    it.live(`hands each ${verb} that needs the agent over once`, () =>
+      onLedger(
+        (p) =>
+          Effect.gen(function* () {
+            for (const row of ["a", "b", "c"]) {
+              const made = yield* p.ledger(verb, row, false);
+              assert.deepStrictEqual(yield* p.heard, [made]);
+            }
+            const closing = yield* p.ledger(closes, "d", true);
+            assert.deepStrictEqual(yield* p.heard, [closing]);
+          }),
+        verb,
+      ),
+    );
+
+  it.live("brings a tick with its Done to a late reading, once", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        const { cmdDeliveryRead } = yield* Delivery;
+        const asked = yield* p.comment;
+        const { id } = yield* p.frozen;
+        const ticked = yield* p.tick;
+        const done = yield* p.done;
+        assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [
+          asked,
+          ticked,
+          done,
+        ]);
+        assert.deepStrictEqual(yield* p.deliverable, []);
+      }),
+    ),
+  );
+
+  it.live("leaves out a tick whose Done was taken back unread", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        yield* p.tick;
+        const back = yield* p.undo(yield* p.done, false);
+        const asked = yield* p.comment;
+        assert.deepStrictEqual(yield* p.heard, [back, asked]);
+      }),
+    ),
+  );
+
+  it.live("leaves out a tick never sent once a revision settles its question", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        yield* p.tick;
+        yield* p.stamp(choice(" settled"));
+        const asked = yield* p.comment;
+        assert.deepStrictEqual(yield* p.heard, [asked]);
+      }),
+    ),
+  );
+
+  it.live("reads on past acts on a widget the page no longer declares", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        yield* p.ledger("lock", "a", false);
+        yield* p.ledger("pick", "a", false);
+        yield* p.dropLedger;
+        const asked = yield* p.comment;
+        assert.deepStrictEqual(yield* p.heard, [asked]);
+      }),
+    ),
+  );
+
+  // The agent isn't told that a lock it's about to read of still applies.
+  it.live("hands over an act taken back unread only as its undo", () =>
+    onLedger(
+      (p) =>
+        Effect.gen(function* () {
+          const back = yield* p.undo(yield* p.ledger("lock", "a", false), false);
+          const asked = yield* p.comment;
+          yield* p.post({
+            kind: "edit",
+            message: asked,
+            base: asked,
+            text: "Hold it.",
+          });
+          const deleted = yield* p.undo(asked);
+          assert.deepStrictEqual(yield* p.heard, [back, deleted]);
+          assert.deepStrictEqual(yield* p.deliverable, []);
+        }),
+      "lock",
+    ),
+  );
+
+  it.live("ends a late reading of a comment edited and then deleted at its undo", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        const { cmdDeliveryRead } = yield* Delivery;
+        const asked = yield* p.comment;
+        const { id } = yield* p.frozen;
+        yield* p.post({ kind: "edit", message: asked, base: asked, text: "Hold it." });
+        const deleted = yield* p.undo(asked);
+        assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [deleted]);
+        const events = yield* readEvents(p.pageDir);
+        const last = events.find((event) => event.id === deleted)!;
+        assert.strictEqual(acknowledged(events), last.seq);
+      }),
+    ),
+  );
+
+  // An agent never told of the later pick has nothing left to do; one that was may have
+  // acted on it.
+  for (const handed of [false, true])
+    it.live(
+      `${handed ? "owes a finished pick again" : "leaves a finished pick done"} once a later one the agent ${handed ? "had" : "never had"} is taken back`,
+      () =>
+        onLedger((p) =>
+          Effect.gen(function* () {
+            const presence = yield* Presence;
+            const first = yield* p.ledger("pick", "a", true);
+            yield* p.heard;
+            yield* p.post({
+              kind: "task_status",
+              author: "agent",
+              item: first,
+              state: "done",
+            });
+            const second = yield* p.ledger("pick", "b", true);
+            if (handed) yield* p.heard;
+            yield* p.undo(second, true);
+            const { work } = yield* presence.readWork(
+              p.pageDir,
+              yield* readEvents(p.pageDir),
+            );
+            assert.deepStrictEqual(
+              work.answers.map(({ input }) => input),
+              handed ? [first] : [],
+            );
+          }),
+        ),
+    );
 });

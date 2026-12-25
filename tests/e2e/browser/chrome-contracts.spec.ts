@@ -38,7 +38,7 @@ import {
 } from "../harness/waits.ts";
 import { drainBrowserErrors } from "../harness/watches.ts";
 import { lineKey, press, solidPng } from "./drafts/helpers.ts";
-import { KEPT_IN_VIEW, PANEL } from "./navigation/helpers.ts";
+import { expectDesignMode, KEPT_IN_VIEW, PANEL } from "./navigation/helpers.ts";
 import { appendAgentReply, appendComment, expectClose } from "./threads/support.ts";
 
 const chromeContracts = inPage<typeof ChromeContracts>(
@@ -279,12 +279,6 @@ async function openKeepRootsDraft(page: Page, serve: ServeFixture): Promise<Loca
   await page.addInitScript(KEEP_ROOTS);
   await openPage(page, (await serve(LONG_PAGE)).url);
   return pageComment(page);
-}
-
-async function expectDesignMode(page: Page, on = true): Promise<void> {
-  const legend = page.locator(".lf-legend-box");
-  if (on) await expect(legend.first()).toBeAttached();
-  else await expect(legend).toHaveCount(0);
 }
 
 /** Read caret bottom, clip room, and caret/text ink inside a closed `leaf-text` shadow root. */

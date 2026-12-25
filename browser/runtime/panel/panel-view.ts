@@ -73,7 +73,7 @@ import {
   focusDestination,
   focusLost,
   focused,
-  getLastLocation,
+  lastPlace,
   onCurrentLocation,
 } from "../dom/focus.js";
 import { drawn } from "../dom/focus-targets.js";
@@ -824,7 +824,7 @@ export const PanelWalk = Mount.make(
       // that landing rather than lending it to a row the user won't land on.
       const droppedFromStop = () => {
         if (stopKey === undefined || !focusLost(readAtom)) return false;
-        const last = getLastLocation();
+        const last = lastPlace().node;
         return isHTML(last) && last.dataset.lfWalkKey === stopKey && !drawn(last);
       };
       const syncRove = (walkTo: string | null, defaultAtKey: string | null) => {

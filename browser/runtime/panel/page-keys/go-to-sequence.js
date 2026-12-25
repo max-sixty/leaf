@@ -96,6 +96,7 @@
    the hints just painted. */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Context,
@@ -154,14 +155,15 @@ import { layoutPx } from "../../lib/keeps.js";
 import { generatedOver, inChrome } from "../../base/ui-marks.js";
 import { focusedThreadTarget } from "../../records/thread/focus.js";
 import { focusBox } from "../../dom/focus-box.js";
-import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js";
+import {
+  documentHoldsKeysAtom,
+  focusDestination,
+  focused,
+  onCurrentLocation,
+} from "../../dom/focus.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 import { letGo } from "../../dom/focus-layers.js";
-import {
-  onDocumentKeyboardFocus,
-  takesLetters,
-  typesText,
-} from "../../dom/focus-targets.js";
+import { takesLetters, typesText } from "../../dom/focus-targets.js";
 import { addressableSays } from "../../readings/addressable-names.js";
 import {
   Notifications,
@@ -1372,13 +1374,14 @@ export function createGoToSequence({
   // stands.
   const layer = Layer.effectDiscard(
     Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
       yield* registered(() =>
         onCurrentLocation(() => {
           if (armed.peek() && takesLetters(focused(readAtom))) setGoToSequence(false);
         }),
       );
       yield* registered(() =>
-        onDocumentKeyboardFocus((held) => {
+        registry.subscribe(documentHoldsKeysAtom, (held) => {
           if (!held && armed.peek()) setGoToSequence(false);
         }),
       );

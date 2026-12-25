@@ -3,6 +3,7 @@ import test from "node:test";
 import { setImmediate as afterTask } from "node:timers/promises";
 import { servedReading, servedThread, servedWorkflow } from "../served.mjs";
 import { drawRoot } from "/runtime/effect-widget.js";
+import "./page-inputs.mjs";
 
 const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");

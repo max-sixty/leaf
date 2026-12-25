@@ -83,7 +83,7 @@ import { cancelRender, nextFrame, nextRender } from "../../lib/frame-pass.js";
 import { layoutPx } from "../../lib/keeps.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { motionPlays, playMotion } from "../../dom/motion.js";
-import { documentHoldsKeys } from "../../dom/focus-targets.js";
+import { documentHoldsKeys } from "../../dom/focus.js";
 
 
 

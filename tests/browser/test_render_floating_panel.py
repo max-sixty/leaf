@@ -13,6 +13,7 @@ import pytest
 from click.testing import CliRunner
 from in_page import (
     commands_ran,
+    focus,
     render_floating_panel,
     shown_window,
     thread_reading,
@@ -7169,7 +7170,7 @@ def test_a_picture_uploading_into_the_page_field_lets_the_page_settle_under_a_th
     field(page).click()
     dispatch_paste(field(page), solid_png(40, 30, (255, 128, 64)))
     holding(page, held, 1, "the pasted image")
-    page.locator("body").focus()
+    focus.release_focus(page)
     page.keyboard.press("t")
     expect(page.locator(panel_view("thread"))).to_be_visible()
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
@@ -7194,7 +7195,7 @@ def dictating_under_a_thread(browser, serve):
     page.wait_for_function("() => window.lfRecognizers.length === 1")
     page.evaluate(HEARD, "Keep the")
     expect(field(page)).to_have_js_property("value", "Keep the")
-    page.locator("body").focus()
+    focus.release_focus(page)
     page.keyboard.press("t")
     expect(page.locator(panel_view("thread"))).to_be_visible()
     return url, page

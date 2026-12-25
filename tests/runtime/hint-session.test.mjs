@@ -763,7 +763,7 @@ test("a measurement's own draws are each measured once and write nothing", async
     }),
   );
   // Each measurement of an armed map asks whether the document holds the keyboard
-  // (focus-targets.js, `documentHoldsKeys`) once.
+  // (dom/focus.js, `documentHoldsKeys`) once.
   const measured = t.mock.method(document, "hasFocus", () => true);
   const asked = map.asks();
 

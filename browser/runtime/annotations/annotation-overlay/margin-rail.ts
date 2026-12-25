@@ -102,7 +102,7 @@ import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
 import { counted } from "../../lib/words.js";
-import { focusDestination, focusLost, getLastLocation } from "../../dom/focus.js";
+import { focusDestination, focusLost, lastPlace } from "../../dom/focus.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { readAtom } from "../../base/state-atom.js";
@@ -549,7 +549,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           !row ||
           !dropped ||
           host.landing$(entry) ||
-          contributionTakesUserFrom(getLastLocation())
+          contributionTakesUserFrom(lastPlace().node)
         )
           return Component.noop;
         for (const id of to) {

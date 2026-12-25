@@ -118,10 +118,9 @@ import {
 } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
-import { declareFocusPlace, focused, recentPlaceInput } from "../dom/focus.js";
-import { readAtom,               } from "../base/state-atom.js";
-import { documentRuntime } from "../base/effect-runtime.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { focused, onCurrentLocation } from "../dom/focus.js";
+import { createStateAtom, readAtom,               } from "../base/state-atom.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { flushSubscription } from "./authored-tree.js";
 import { applicationState } from "../state/semantic-state.js";
 import { pageSourceAtom } from "../state/page-source.js";
@@ -160,7 +159,7 @@ const focusedNode = () => {
  *  are, since they went nowhere: a screen reader puts each control it reads at the
  *  window's top edge, where a stuck bar can cover it. */
 export const focusPlace = () =>
-  steeredSince(scrollsAtFocus) ? focusInSight() : focusedNode();
+  steeredSince(readAtom(scrollsAtFocus.atom)) ? focusInSight() : focusedNode();
 /** The control holding focus while it, or the box it stands at, is in the user's sight.
  *  One in a stuck box, as the floating panel's row is, is in front of them, though it
  *  rides along with every scroll and marks no place in what it stands over
@@ -170,8 +169,7 @@ export const focusPlace = () =>
  *  rest, as the visibility check allows for opening panels. A row scrolled out of a list
  *  of Leaf's own chrome, such as Threads, counts while the list shows: its arrows move on
  *  from that row into view, so it is the list that must leave the screen. */
-export function focusInSight() {
-  const node = focusedNode();
+export function focusInSight(node = focusedNode()) {
   if (!node) return null;
   const box = boxStoodAt(node);
   if (box && seenAtRest(box)) return node;
@@ -192,17 +190,62 @@ export function focusInSight() {
 }
 // Whether the user has scrolled `box` since focus last named the place. The browser's
 // scroll to a field that focus lands on off screen counts too, until they type there.
-let scrollsAtFocus = 0;
+const scrollsAtFocus = createStateAtom(0);
 export const scrolledSinceFocus = (box         ) =>
-  browserScrolls(box) || chosenSince(box, scrollsAtFocus);
-// A key reads the place where a scroll under way will land.
-const landedFocusPlace = () => {
-  finishGlides();
-  return focusPlace();
+  browserScrolls(box) || chosenSince(box, readAtom(scrollsAtFocus.atom));
+// Where focus stood as the pointer last named a place by moving, pressing or wheeling
+// over it, or undefined once a key has named the one focus is on. A key at focus the user
+// has scrolled away from names nothing, so the column they last pointed at stays theirs
+// for the let-go it starts with (readings/reading-place.js, `readingBlock`).
+const pointed = createStateAtom                              (undefined);
+/** Which input last named the place a reflow keeps still: focus, once it has moved since
+ *  the pointer did. */
+export const recentPlaceInput = () => {
+  const over = readAtom(pointed.atom);
+  const at = focused(readAtom);
+  return !over || (at !== over.deref() && at !== document.body) ? "focus" : "pointer";
 };
-declareFocusPlace(landedFocusPlace, () => {
-  scrollsAtFocus = scrollChoices();
-});
+/** Hears what names the user's place for as long as the root stands. */
+export const placeInputLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const signal = yield* Effect.abortSignal;
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const read           = (atom) => registry.get(atom);
+    yield* Atom.mount(outOfSight);
+    const point = (event            ) => {
+      const { x, y } = pointerAt();
+      // WebKit sends a move where the pointer already stands as a scroll or a layout
+      // passes under it. The window hears a move before `pointerAt` takes its position.
+      if (event.type !== "pointermove" || event.clientX !== x || event.clientY !== y)
+        pointed.set(new WeakRef(focused(read) ?? document.body));
+    };
+    const capture = { capture: true, passive: true, signal };
+    for (const type of ["pointerdown", "pointermove", "wheel"]         )
+      window.addEventListener(type, point, capture);
+    const named = () => scrollsAtFocus.set(scrollChoices());
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        const at = focused(read);
+        // A field the user types in is theirs whatever it takes to see it, so a letter
+        // reads none of the page's geometry. Any other key reads the place where a scroll
+        // under way will land.
+        if (at === document.body) return;
+        if (!typesText(at) || event.key === "Tab") {
+          finishGlides();
+          if (!focusPlace()) return;
+        }
+        pointed.set(undefined);
+        named();
+      },
+      capture,
+    );
+    yield* Effect.acquireRelease(
+      Effect.sync(() => onCurrentLocation((node) => node && named())),
+      (stop) => Effect.sync(stop),
+    );
+  }),
+);
 // The focused node while `focusPlace` judges it out of the user's sight. A scroll can
 // take the control out of sight or bring it back, which changes where `c` goes and
 // whether the comment box waits beside the control
@@ -226,7 +269,6 @@ const outOfSight                            = Atom.make((get) => {
     );
   return null;
 });
-documentRuntime.registry.mount(outOfSight);
 /** Whether `node`, focused, is out of the user's sight (`focusPlace`), read through
  *  `get`, which reads the judgement and no geometry. A node focus reached since the
  *  last judgement counts as in sight, as focus placed where the user is does. */
@@ -386,17 +428,16 @@ export function holdPlace(
 // flushes (`ReadingPlace`), or across a change a surface makes with no reading behind it,
 // as a thread's held news releasing (records/thread/held-news.js), or Page Map drawing an
 // entry a widget's own work added, around that draw (panel/page-map-dialog.js,
-// `HoldPlace`). The place is what the
-// user last named: the control under a
-// resting pointer, which rests on nothing once it has left the window (base/pointer.js), or
-// the control holding focus, whichever input came last, and then the other (dom/focus.js,
-// `recentPlaceInput`). A field the user types in comes first wherever the pointer
-// rests, since typing may grow a field but never moves it (browser/AGENTS.md), and the
-// pointer names a control a press acts on, never the page's background
+// `HoldPlace`). The place is what the user last named: the control under a resting
+// pointer, which rests on nothing once it has left the window (base/pointer.js), or the
+// control holding focus, whichever input came last, and then the other
+// (`recentPlaceInput`). A field the user types in comes first wherever the pointer rests,
+// since typing may grow a field but never moves it (browser/AGENTS.md), and the pointer
+// names a control a press acts on or a question, never the page's background
 // (dom/control-selectors.js, `PRESSES`), or, on Leaf's own surfaces, the box a click
-// there would focus, as a question card is for the words on it (`pointed`). Either names
-// a place while any of it is shown and it rides in a scroller, not stuck there, as a
-// Page Map row or a message in a margin card's transcript does, and a search field in
+// there would focus, as a question card is for the words on it (`underPointer`). Either
+// names a place while any of it is shown and it rides in a scroller, not stuck there, as
+// a Page Map row or a message in a margin card's transcript does, and a search field in
 // a dialog's fixed head does not. A container the user is on, as a thread they sent from
 // is, names the words a click left the caret in (`caretPlace`), else its own head
 // (`placeOf`), so an answer joining below moves nothing above the answer. It comes before
@@ -477,7 +518,7 @@ const caretPlace = (node         )               => {
 // answers take a press anywhere on them, and nothing else: a block under the pointer in
 // a second column would otherwise hold that column and move the words read in the
 // first.
-export const pointed = () => {
+export const underPointer = () => {
   const { x, y } = pointerRestsAt();
   const hit = document.elementFromPoint(x, y);
   const boxes = tagsDeclaring((entry) => entry.awaits);
@@ -496,7 +537,7 @@ export const pointsAt = (node         ) => {
 };
 export function holdUserPlace() {
   const node = focusedNode();
-  const pointer = pointed();
+  const pointer = underPointer();
   const first =
     recentPlaceInput() === "pointer" &&
     !typesText(node) &&

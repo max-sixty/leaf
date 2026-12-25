@@ -252,8 +252,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
         assert.deepStrictEqual(candidate!.listing.question_names, ["Pick storage?"]);
         assert.deepStrictEqual(candidate!.listing.threads, { open: 2, unread: 1 });
 
-        // Foreign fields and unreadable shapes fall back to PageListing defaults
-        // while keeping unknown extra fields harmlessly (fleet.spec.ts contract).
+        // Listings with missing required fields or malformed shapes are rejected strictly.
         const foreignFile = pathService.join(dir, "foreign-key.json");
         yield* fs.writeFileString(
           foreignFile,
@@ -280,32 +279,10 @@ describe("agents/presence, agent-queue, session-changes", () => {
             questions: { count: 3 },
             threads: { open: 1, unread: 0 },
             unread_threads: [],
-            weather: "fair",
           }),
         );
-        const foreign = yield* readPageListing(foreignFile);
-        assert.isDefined(foreign);
-        assert.strictEqual(foreign!.raw["page_key"], "foreign-key");
-        assert.strictEqual(foreign!.raw["title"], "Served elsewhere");
-        assert.strictEqual(foreign!.raw["session_name"], null);
-        assert.deepStrictEqual(foreign!.raw["questions"], []);
-        assert.strictEqual(foreign!.raw["weather"], "fair");
-        assert.deepStrictEqual(foreign!.raw["activity"], {
-          presence: "away",
-          state: "idle",
-          reason: null,
-          intervention: null,
-          detail: "",
-          observed: "",
-          observed_kind: null,
-          counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
-          ts: null,
-          next_transition_at: null,
-        });
-        assert.strictEqual(foreign!.listing.questions, 0);
-        assert.strictEqual(foreign!.listing.presence, "away");
+        assert.isUndefined(yield* readPageListing(foreignFile));
 
-        // Older-Leaf minimal listing missing optional/newer fields fills all defaults.
         const minimalFile = pathService.join(dir, "older-key.json");
         yield* fs.writeFileString(
           minimalFile,
@@ -315,21 +292,8 @@ describe("agents/presence, agent-queue, session-changes", () => {
             url: "http://127.0.0.1:8125/p/old/?t=tok",
           }),
         );
-        const minimal = yield* readPageListing(minimalFile);
-        assert.isDefined(minimal);
-        assert.strictEqual(minimal!.raw["page_key"], "older-key");
-        assert.strictEqual(minimal!.raw["title"], "Untitled page");
-        assert.strictEqual(minimal!.raw["claim_session"], null);
-        assert.strictEqual(minimal!.raw["session_name"], null);
-        assert.strictEqual(minimal!.raw["session_cwd"], null);
-        assert.strictEqual(minimal!.raw["agent"], "Agent");
-        assert.deepStrictEqual(minimal!.raw["questions"], []);
-        assert.deepStrictEqual(minimal!.raw["unread_threads"], []);
-        assert.deepStrictEqual(minimal!.raw["threads"], { open: 0, unread: 0 });
-        assert.strictEqual(minimal!.listing.presence, "away");
+        assert.isUndefined(yield* readPageListing(minimalFile));
 
-        // Partial older-Leaf listing with minimal activity/question rows preserves
-        // readable fields while filling row/activity defaults.
         const partialFile = pathService.join(dir, "partial-key.json");
         yield* fs.writeFileString(
           partialFile,
@@ -343,13 +307,42 @@ describe("agents/presence, agent-queue, session-changes", () => {
             threads: { open: 2, unread: 1 },
           }),
         );
-        const partial = yield* readPageListing(partialFile);
-        assert.isDefined(partial);
-        assert.strictEqual(partial!.listing.presence, "gone");
-        assert.strictEqual(partial!.listing.questions, 1);
-        assert.deepStrictEqual(partial!.raw["questions"], [
-          { id: "q1", kind: "widget", title: null, target: null, thread: null },
-        ]);
+        assert.isUndefined(yield* readPageListing(partialFile));
+
+        // Extra unknown fields on an otherwise valid listing are not passed through.
+        const extraFile = pathService.join(dir, "extra-key.json");
+        yield* fs.writeFileString(
+          extraFile,
+          JSON.stringify({
+            page: pageDir,
+            server_id: "srv-extra",
+            url: "http://127.0.0.1:8127/",
+            title: "Extra",
+            claim_session: null,
+            session_name: null,
+            session_cwd: null,
+            agent: "Agent",
+            activity: {
+              presence: "gone",
+              state: "idle",
+              reason: null,
+              intervention: null,
+              detail: "",
+              observed: "",
+              observed_kind: null,
+              counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
+              ts: null,
+              next_transition_at: null,
+            },
+            questions: [],
+            threads: { open: 0, unread: 0 },
+            unread_threads: [],
+            weather: "fair",
+          }),
+        );
+        const extra = yield* readPageListing(extraFile);
+        assert.isDefined(extra);
+        assert.isUndefined(extra!.raw["weather"]);
 
         const env = {
           XDG_STATE_HOME: stateHome,

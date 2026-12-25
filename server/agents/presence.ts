@@ -135,71 +135,24 @@ const UnreadThreadSchema = Schema.Struct({
   last_unread: Schema.String,
 });
 
-const DEFAULT_COMPACT_ACTIVITY: typeof CompactActivitySchema.Type = {
-  presence: "away",
-  state: "idle",
-  reason: null,
-  intervention: null,
-  detail: "",
-  observed: "",
-  observed_kind: null,
-  counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
-  ts: null,
-  next_transition_at: null,
-};
-
-const RawListingEnvelopeSchema = Schema.fromJsonString(
-  Schema.StructWithRest(
-    Schema.Struct({
-      page: Schema.NonEmptyString,
-      server_id: Schema.String,
-      url: Schema.String.pipe(Schema.check(Schema.makeFilter((u) => URL.canParse(u)))),
-    }),
-    [Schema.Record(Schema.String, Schema.Unknown)],
-  ),
+const StoredPageListingSchema = Schema.fromJsonString(
+  Schema.Struct({
+    page: Schema.NonEmptyString,
+    server_id: Schema.String,
+    url: Schema.String.pipe(Schema.check(Schema.makeFilter((u) => URL.canParse(u)))),
+    title: Schema.String,
+    claim_session: Schema.NullOr(Schema.String),
+    session_name: Schema.NullOr(Schema.String),
+    session_cwd: Schema.NullOr(Schema.String),
+    agent: Schema.String,
+    activity: CompactActivitySchema,
+    questions: Schema.Array(QuestionRowSchema),
+    threads: ThreadsCountSchema,
+    unread_threads: Schema.Array(UnreadThreadSchema),
+  }),
 );
 
-const decodeRawListing = Schema.decodeUnknownOption(RawListingEnvelopeSchema);
-const decodeString = Schema.decodeUnknownOption(Schema.String);
-const decodeNullableString = Schema.decodeUnknownOption(Schema.NullOr(Schema.String));
-const decodeCompactActivity = Schema.decodeUnknownOption(CompactActivitySchema);
-const decodeQuestionRow = Schema.decodeUnknownOption(QuestionRowSchema);
-const decodeThreads = Schema.decodeUnknownOption(ThreadsCountSchema);
-const decodeUnreadThreads = Schema.decodeUnknownOption(
-  Schema.Array(UnreadThreadSchema),
-);
-
-const normalizeCompactActivity = (raw: unknown): typeof CompactActivitySchema.Type => {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return DEFAULT_COMPACT_ACTIVITY;
-  }
-  return Option.getOrElse(
-    decodeCompactActivity({ ...DEFAULT_COMPACT_ACTIVITY, ...raw }),
-    () => DEFAULT_COMPACT_ACTIVITY,
-  );
-};
-
-const normalizeQuestions = (
-  raw: unknown,
-): ReadonlyArray<typeof QuestionRowSchema.Type> => {
-  if (!Array.isArray(raw)) return [];
-  const rows: Array<typeof QuestionRowSchema.Type> = [];
-  for (const item of raw) {
-    if (typeof item !== "object" || item === null || Array.isArray(item)) {
-      return [];
-    }
-    const decoded = decodeQuestionRow({
-      kind: "widget",
-      title: null,
-      target: null,
-      thread: null,
-      ...item,
-    });
-    if (Option.isNone(decoded)) return [];
-    rows.push(decoded.value);
-  }
-  return rows;
-};
+const decodeStoredListing = Schema.decodeUnknownOption(StoredPageListingSchema);
 
 export interface LivePageListing {
   readonly page_key: string;
@@ -221,10 +174,8 @@ export interface PageListingCandidate {
 }
 
 /**
- * Read one serving page's disposable listing from disk, substituting the
- * schema's default for each field that is missing or carries an unreadable
- * foreign shape (`page_listings.read_page_listing`), while rejecting unreadable
- * `page`, `server_id`, or `url`.
+ * Read one serving page's disposable listing from disk, rejecting missing or
+ * malformed fields against `StoredPageListingSchema`.
  */
 export const readPageListing = Effect.fn("presence.readPageListing")(function* (
   filePath: string,
@@ -240,76 +191,40 @@ export const readPageListing = Effect.fn("presence.readPageListing")(function* (
     .pipe(Effect.orElseSucceed(() => undefined));
   if (text === undefined) return undefined;
 
-  const parsed = decodeRawListing(text);
+  const parsed = decodeStoredListing(text);
   if (Option.isNone(parsed)) return undefined;
-  const stored = parsed.value;
+  const { page: rawPage, server_id: serverId, ...payload } = parsed.value;
 
-  const page = yield* canonicalPath(stored.page).pipe(
+  const page = yield* canonicalPath(rawPage).pipe(
     Effect.orElseSucceed(() => undefined),
   );
   if (page === undefined) return undefined;
 
   const pageKey = pathService.parse(filePath).name;
-  const title = Option.getOrElse(decodeString(stored["title"]), () => "Untitled page");
-  const claimSession = Option.getOrElse(
-    decodeNullableString(stored["claim_session"]),
-    () => null,
-  );
-  const sessionName = Option.getOrElse(
-    decodeNullableString(stored["session_name"]),
-    () => null,
-  );
-  const sessionCwd = Option.getOrElse(
-    decodeNullableString(stored["session_cwd"]),
-    () => null,
-  );
-  const agent = Option.getOrElse(decodeString(stored["agent"]), () => "Agent");
-  const activity = normalizeCompactActivity(stored["activity"]);
-  const questions = normalizeQuestions(stored["questions"]);
-  const threads = Option.getOrElse(decodeThreads(stored["threads"]), () => ({
-    open: 0,
-    unread: 0,
-  }));
-  const unreadThreads = Option.getOrElse(
-    decodeUnreadThreads(stored["unread_threads"]),
-    () => [],
-  );
-
   const questionNames: Array<string> = [];
-  for (const item of questions) {
-    if (typeof item.title === "string" && item.title.length > 0) {
+  for (const item of payload.questions) {
+    if (item.title !== null && item.title.length > 0) {
       questionNames.push(item.title);
     }
   }
 
-  const { page: _page, server_id: _sid, ...extraFields } = stored;
   const raw: Readonly<Record<string, unknown>> = {
-    ...extraFields,
     page_key: pageKey,
-    url: stored.url,
-    title,
-    claim_session: claimSession,
-    session_name: sessionName,
-    session_cwd: sessionCwd,
-    agent,
-    activity,
-    questions,
-    threads,
-    unread_threads: unreadThreads,
+    ...payload,
   };
 
   const listing: LivePageListing = {
     page_key: pageKey,
-    url: stored.url,
-    title,
-    presence: activity.presence,
-    activity,
-    questions: questions.length,
+    url: payload.url,
+    title: payload.title,
+    presence: payload.activity.presence,
+    activity: payload.activity,
+    questions: payload.questions.length,
     question_names: questionNames,
-    threads: { open: threads.open, unread: threads.unread },
+    threads: payload.threads,
   };
 
-  return { page, serverId: stored.server_id, filePath, raw, listing };
+  return { page, serverId, filePath, raw, listing };
 });
 
 // ============================================================================

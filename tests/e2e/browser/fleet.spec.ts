@@ -252,51 +252,6 @@ test("another page's listing reaches the reader on its news without refetching s
   expect((await readTraffic(page)).asked).toBe(askedBefore);
 });
 
-test("fleet draws and opens a page whose listing has foreign fields and shapes", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await serve(leafPage("Served elsewhere", "<h1>Served elsewhere</h1><p>Words.</p>"), {
-    lifetime: "persistent",
-  });
-  const listingsDir = path.join(
-    isolatedSession.env["XDG_STATE_HOME"]!,
-    "leaf",
-    "page-listings",
-  );
-  let listingName: string | undefined;
-  await expect
-    .poll(() => {
-      if (!fs.existsSync(listingsDir)) return undefined;
-      listingName = fs.readdirSync(listingsDir).find((name) => name.endsWith(".json"));
-      return listingName;
-    })
-    .toBeDefined();
-  const listingPath = path.join(listingsDir, listingName!);
-
-  const listing = JSON.parse(fs.readFileSync(listingPath, "utf8")) as Record<
-    string,
-    unknown
-  >;
-  delete listing["session_name"];
-  const activity = listing["activity"] as Record<string, unknown>;
-  activity["state"] = "dreaming";
-  listing["questions"] = { count: 3 };
-  listing["weather"] = "fair";
-  fs.writeFileSync(listingPath, JSON.stringify(listing), "utf8");
-
-  const fleet = await serve(
-    leafPage("Fleet", '<lf-fleet id="fleet"></lf-fleet>', { layout: "workspace" }),
-    { packages: ["ui", "fleet"], reading: false },
-  );
-  await openPage(page, fleet.url);
-  await page.locator("lf-fleet .lf-fleet-row", { hasText: "Served elsewhere" }).click();
-  const frame = page.frameLocator('lf-fleet iframe[data-lf-active="1"]');
-  await expect(frame.getByRole("heading", { name: "Served elsewhere" })).toBeVisible();
-});
-
 test("new session keeps its words and picture until sent and records one launch", async ({
   page,
   serve,

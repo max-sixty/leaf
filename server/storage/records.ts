@@ -20,23 +20,6 @@ import { atomicReplaceFiles, isAbsentError, recordName, recordSince } from "./fi
 
 const textEncoder = new TextEncoder();
 
-/**
- * Standard JSON serialization with `", "` and `": "` separators for persisted
- * `@<since>` records.
- */
-export const canonicalJsonString = (value: unknown): string => {
-  if (Array.isArray(value)) {
-    return `[${value.map((v) => (v === undefined ? "null" : canonicalJsonString(v))).join(", ")}]`;
-  }
-  if (Predicate.isObject(value)) {
-    return `{${Object.entries(value)
-      .filter(([, v]) => v !== undefined)
-      .map(([k, v]) => `${JSON.stringify(k)}: ${canonicalJsonString(v)}`)
-      .join(", ")}}`;
-  }
-  return JSON.stringify(value);
-};
-
 export class RecordCorruptError extends Schema.TaggedError<
   RecordCorruptError,
   { readonly brand: unique symbol }
@@ -107,7 +90,7 @@ export const defineRecord = <
         stored[key] = item;
       }
     }
-    return textEncoder.encode(`${canonicalJsonString(stored)}\n`);
+    return textEncoder.encode(`${JSON.stringify(stored)}\n`);
   });
 
   const read = Effect.fn(`Record(${kind}).read`)(function* (

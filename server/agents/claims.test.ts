@@ -389,12 +389,12 @@ describe("agents/claims", () => {
   );
 
   it.live(
-    "recognizes a Python-written claim@68.json (with wake) + @69.lifecycle as active and preserves its generation",
+    "ignores legacy @69.lifecycle beside claim@68.json and recognizes @70.lifecycle as active while preserving its generation",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-py-claim-" });
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-claim-70-" });
         const stateDir = pathService.join(dir, "state");
         const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
@@ -404,36 +404,9 @@ describe("agents/claims", () => {
           const claims = yield* Claims;
           const sessions = yield* Sessions;
 
-          const pySessionId = "py-sess-live-1";
-          const pyGeneration = "py-gen-keep-me";
+          const sessionId = "sess-live-1";
+          const generation = "gen-keep-me";
 
-          // Write Python-shaped @69 lifecycle record with live process.pid owner.
-          const lifecycleDisk = SESSION_LIFECYCLE.file(
-            home.sessionFile(pySessionId, LIFECYCLE_SUFFIX),
-            pathService,
-          );
-          assert.isTrue(lifecycleDisk.endsWith("@69.lifecycle"));
-          yield* fs.makeDirectory(pathService.dirname(lifecycleDisk), {
-            recursive: true,
-          });
-          yield* fs.writeFileString(
-            lifecycleDisk,
-            `${JSON.stringify({
-              format: "leaf-session/69",
-              id: pySessionId,
-              generation: pyGeneration,
-              revision: 2,
-              began: "2026-12-24T11:00:00+00:00",
-              ended: null,
-              provider: false,
-              turn: "py-turn-1",
-              turn_opened: "2026-12-24T11:05:00+00:00",
-              turn_closed: null,
-              owner: { pid: process.pid },
-            })}\n`,
-          );
-
-          // Write Python-shaped claim@68.json including Python's optional `wake` object.
           const claimDisk = PAGE_CLAIM.file(home.claimPath(pageDir), pathService);
           assert.isTrue(claimDisk.endsWith("@68.json"));
           yield* fs.makeDirectory(pathService.dirname(claimDisk), { recursive: true });
@@ -443,41 +416,86 @@ describe("agents/claims", () => {
               format: "leaf-claim/68",
               page: pageDir,
               ts: "2026-12-24T11:01:00+00:00",
-              id: pySessionId,
-              generation: pyGeneration,
-              acquisition: "py-acq-1",
+              id: sessionId,
+              generation,
+              acquisition: "acq-1",
               harness: "claude-code",
               agent: "Claude",
               cwd: pageDir,
-              wake: {
-                ending: "py-turn-0@2026-12-24T11:00:30+00:00",
-                state: "nudged",
-                attempts: 0,
-                retry_at: null,
+            })}\n`,
+          );
+
+          // A legacy @69.lifecycle beside claim@68.json is ignored (session: null, inactive).
+          const lifecycleDisk = SESSION_LIFECYCLE.file(
+            home.sessionFile(sessionId, LIFECYCLE_SUFFIX),
+            pathService,
+          );
+          assert.isTrue(lifecycleDisk.endsWith("@70.lifecycle"));
+          yield* fs.makeDirectory(pathService.dirname(lifecycleDisk), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(
+            lifecycleDisk.replace("@70.lifecycle", "@69.lifecycle"),
+            `${JSON.stringify({
+              format: "leaf-session/69",
+              id: sessionId,
+              generation,
+              revision: 2,
+              began: "2026-12-24T11:00:00+00:00",
+              ended: null,
+              provider: false,
+              turn: "turn-1",
+              turn_opened: "2026-12-24T11:05:00+00:00",
+              turn_closed: null,
+              owner: { pid: process.pid },
+            })}\n`,
+          );
+          const beforeUpgrade = yield* claims.read(pageDir);
+          assert.isNotNull(beforeUpgrade);
+          assert.isNull(beforeUpgrade!.session);
+          assert.isFalse(yield* claims.isActive(beforeUpgrade));
+          assert.isNull(yield* claims.holder(pageDir));
+
+          // Once a @70.lifecycle exists with matching generation and live pid owner,
+          // `Claims.holder` recognizes it as active and `Sessions.ensure` preserves it.
+          yield* fs.writeFileString(
+            lifecycleDisk,
+            `${JSON.stringify({
+              format: "leaf-session/70",
+              id: sessionId,
+              generation,
+              revision: 2,
+              beganAt: "2026-12-24T11:00:00+00:00",
+              endedAt: null,
+              providerNamedTurns: false,
+              owner: { kind: "pid", pid: process.pid },
+              turn: {
+                kind: "open",
+                id: "turn-1",
+                openedAt: "2026-12-24T11:05:00+00:00",
               },
             })}\n`,
           );
 
-          // `Claims.holder` recognizes the Python claim + lifecycle as active.
           const holder = yield* claims.holder(pageDir);
           assert.isNotNull(holder);
-          assert.strictEqual(holder!.claim.id, pySessionId);
-          assert.strictEqual(holder!.claim.generation, pyGeneration);
-          assert.strictEqual(holder!.session?.generation, pyGeneration);
+          assert.strictEqual(holder!.claim.id, sessionId);
+          assert.strictEqual(holder!.claim.generation, generation);
+          assert.strictEqual(holder!.session?.generation, generation);
 
           // Another session is refused by `refuseHeld`.
           const refused = yield* claims
             .refuseHeld(pageDir, { name: "claude-code", session: "other-sess-2" })
             .pipe(Effect.flip);
           assert.instanceOf(refused, RefusedError);
-          assert.include(refused.reason, pySessionId);
+          assert.include(refused.reason, sessionId);
 
-          // `Sessions.ensure` preserves the Python session's generation without invalidating claims.
-          const ensured = yield* sessions.ensure(pySessionId, {
+          // `Sessions.ensure` preserves the session's generation without invalidating claims.
+          const ensured = yield* sessions.ensure(sessionId, {
             kind: "pid",
             pid: process.pid,
           });
-          assert.strictEqual(ensured.generation, pyGeneration);
+          assert.strictEqual(ensured.generation, generation);
           assert.isNotNull(yield* claims.holder(pageDir));
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: stateDir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

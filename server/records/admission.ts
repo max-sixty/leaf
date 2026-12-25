@@ -20,8 +20,8 @@ import { RefusedError, toStructuredFinding } from "../platform/refusals";
 import {
   DATA_SOURCE_RECORD,
   judgeDataReading,
-  readDataPublication,
   sourceReading,
+  valueRevision,
 } from "../source/data";
 import { FILE_CONTRACT, boundPaths } from "../source/file-bindings";
 import { type LfElementRecord, type SourceDocument, quotedIn } from "../source/html";
@@ -324,15 +324,14 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     for (const logicalPath of publicationPaths) {
       const sourceName = pathService.parse(logicalPath).name;
       if (!anchored.has(sourceName)) continue;
-      const loaded = yield* readDataPublication(logicalPath).pipe(
+      const pub = yield* DATA_SOURCE_RECORD.read(logicalPath).pipe(
         Effect.catchTag("RecordCorruptError", () => Effect.undefined),
       );
-      if (loaded === undefined) continue;
-      const { publication: pub, revision } = loaded;
+      if (pub === undefined) continue;
       contracts.set(sourceName, pub.contract);
       rawSources.set(sourceName, {
         contract: pub.contract,
-        revision,
+        revision: valueRevision(pub.value),
         value: pub.value,
       });
     }

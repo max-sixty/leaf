@@ -16,7 +16,6 @@ import {
 } from "../platform/refusals";
 import type { DataBindingConflict, DataBindingConflictSeat } from "../source/data";
 import { GUARANTEES as REGISTRY_GUARANTEES } from "../source/registry";
-import { canonicalJsonString } from "../storage/records";
 
 export { findingToJson, type StructuredFinding as CheckFinding };
 
@@ -103,7 +102,6 @@ const authoredBlocks = (elements: ReadonlyArray<AuthoredBlock>): string => {
 };
 
 const jsonValue = (value: unknown): string => JSON.stringify(value);
-const jsonInline = (value: unknown): string => canonicalJsonString(value);
 
 export const elementAt = (tag: string, id = ""): string =>
   id.length > 0 ? `<${tag} id=${id}>` : `<${tag}>`;
@@ -619,17 +617,17 @@ const CHECK_TEMPLATES = {
         readonly allowed: ReadonlyArray<string>;
       },
     ) =>
-      `${bearing(at, v.attr, v.line, jsonInline(v.value))} has an invalid value; expected one of ${v.allowed.join(", ")}`,
+      `${bearing(at, v.attr, v.line, jsonValue(v.value))} has an invalid value; expected one of ${v.allowed.join(", ")}`,
     GUARANTEES.laysOut,
   ),
   "duplicate-ids": defineTemplate(
     (_at, v: { readonly ids: ReadonlyArray<string> }) =>
-      `duplicate ids: ${jsonInline(v.ids)}`,
+      `duplicate ids: ${jsonValue(v.ids)}`,
     GUARANTEES.oneId,
   ),
   "reserved-ids": defineTemplate(
     (_at, v: { readonly ids: ReadonlyArray<string> }) =>
-      `ids in the runtime's own lf- namespace: ${jsonInline(v.ids)}`,
+      `ids in the runtime's own lf- namespace: ${jsonValue(v.ids)}`,
     GUARANTEES.runtimeNames,
   ),
   "reserved-markers": defineTemplate(
@@ -639,17 +637,17 @@ const CHECK_TEMPLATES = {
   ),
   "ids-taken-by-events": defineTemplate(
     (_at, v: { readonly ids: ReadonlyArray<string> }) =>
-      `ids the page's log already gives its events, which a command's ID could name instead: ${jsonInline(v.ids)}`,
+      `ids the page's log already gives its events, which a command's ID could name instead: ${jsonValue(v.ids)}`,
     GUARANTEES.oneId,
   ),
   "ids-taken-by-messages": defineTemplate(
     (_at, v: { readonly ids: ReadonlyArray<string> }) =>
-      `ids already taken by message markup: ${jsonInline(v.ids)}`,
+      `ids already taken by message markup: ${jsonValue(v.ids)}`,
     GUARANTEES.oneId,
   ),
   "ids-taken": defineTemplate(
     (_at, v: { readonly ids: ReadonlyArray<string> }) =>
-      `ids already taken by the page or an earlier message: ${jsonInline(v.ids)}`,
+      `ids already taken by the page or an earlier message: ${jsonValue(v.ids)}`,
     GUARANTEES.oneId,
   ),
   "unknown-widget": defineTemplate(
@@ -750,7 +748,7 @@ const CHECK_TEMPLATES = {
         readonly found: ReadonlyArray<string>;
       },
     ) =>
-      `${lineAt(at, v.line)}: admits only ${jsonInline(v.admits)} members, found ${jsonInline(v.found)}`,
+      `${lineAt(at, v.line)}: admits only ${jsonValue(v.admits)} members, found ${jsonValue(v.found)}`,
     GUARANTEES.shows,
   ),
   "loose-text": defineTemplate(
@@ -830,7 +828,7 @@ const CHECK_TEMPLATES = {
   ),
   "sample-loop": defineTemplate(
     (_at, v: { readonly samples: ReadonlyArray<string>; readonly thread: string }) =>
-      `sample ${jsonInline(v.samples)} selects thread ${formatQuoted(v.thread)}, which holds this message, so its child would hold the same sample again; select other threads`,
+      `sample ${jsonValue(v.samples)} selects thread ${formatQuoted(v.thread)}, which holds this message, so its child would hold the same sample again; select other threads`,
     GUARANTEES.serves,
   ),
   "source-not-activated": defineTemplate(
@@ -864,7 +862,7 @@ const CHECK_TEMPLATES = {
         readonly holds: "flow" | "content";
       },
     ) =>
-      `${bearing(at, v.attr, v.line, jsonInline(v.value))} has no effect: ` +
+      `${bearing(at, v.attr, v.line, jsonValue(v.value))} has no effect: ` +
       (v.holds === "flow"
         ? "the element takes no width of its own, so put it on the block inside that needs the room"
         : "only a block inside body, other than main, takes it, so put it on the block that needs it"),

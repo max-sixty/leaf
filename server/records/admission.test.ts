@@ -6,7 +6,7 @@
  * - `matchingAttempt` idempotency & `attempt-conflict`
  * - `onThisPage` (including explicit `revision: null`), `voiced`, `attributeSlotErrors`
  * - `Object.prototype` safety (`kind: "constructor"`, `thread: "toString"`, `id="constructor"`)
- * - Bound files (`files@50.json` + host grants) and exact Python 16-hex `valueRevision`
+ * - Bound files (`files@50.json` + host grants) and 16-hex `valueRevision`
  * - `writeRefusal` (`foreign-layer`, `newer-layer`) & `loadPageSnapshotView`
  */
 import { BunServices } from "@effect/platform-bun";
@@ -23,7 +23,7 @@ import {
 } from "../source/registry";
 import { RevisionCache } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
-import { pageKeyOfCanonical } from "../storage/state-home";
+import { pageKeyOfCanonical, sha256Hex } from "../storage/state-home";
 import {
   admitEvent,
   admitEvents,
@@ -1186,7 +1186,7 @@ describe("Event admission refusal classes & enrichment", () => {
     }
   });
 
-  test("writeRefusal, bound files (files@50.json + host grants), and Python-exact data-source valueRevision", async () => {
+  test("writeRefusal, bound files (files@50.json + host grants), and data-source valueRevision", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -1316,14 +1316,16 @@ describe("Event admission refusal classes & enrichment", () => {
             ),
           );
 
-          // Exact 16-hex Python `value_revision` (no `sha256:` prefix)
+          // 16-hex `valueRevision` (no `sha256:` prefix)
           expect(snap.source("sales", TEST_REGISTRY)?.revision).toBe(
             valueRevision({ count: 9 }),
           );
           expect(snap.source("sales", TEST_REGISTRY)?.revision).toMatch(
             /^[0-9a-f]{16}$/,
           );
-          expect(valueRevision({ count: 42 })).toBe("5a98d4a2d42ec90a");
+          expect(valueRevision({ count: 42 })).toBe(
+            sha256Hex(JSON.stringify({ count: 42 })).slice(0, 16),
+          );
 
           // Commenting on broken data source with its exact `valueRevision` is refused as `datum-undrawn-source`
           const brokenReading = snap.source("broken", TEST_REGISTRY);

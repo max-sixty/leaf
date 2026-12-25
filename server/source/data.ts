@@ -21,11 +21,7 @@ import {
   localNowIso,
 } from "../platform/refusals";
 import { DATA_DIR, isAbsentError } from "../storage/files";
-import {
-  RecordCorruptError,
-  canonicalJsonString,
-  defineRecord,
-} from "../storage/records";
+import { defineRecord } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
 import { FILE_CONTRACT, boundPaths, labels, readBound } from "./file-bindings";
 import { type LfElementRecord, type SourceDocument, parseSourceDocument } from "./html";
@@ -98,114 +94,9 @@ export class JmesPathError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-const escapeAscii = (raw: string): string =>
-  raw.replace(
-    /[^\x00-\x7f]/g,
-    (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
-
-/**
- * ASCII-escaped JSON with `", "` and `": "` separators preserving key insertion
- * order, used for deterministic `dataVersion` and `authoredDigest` hashes.
- */
-export const asciiJsonString = (value: unknown): string =>
-  escapeAscii(canonicalJsonString(value));
-
-/** Source value revision digest: first 16 hex chars of SHA-256 over canonical JSON. */
+/** Source value revision digest: first 16 hex chars of SHA-256 over JSON. */
 export const valueRevision = (value: unknown): string =>
-  sha256Hex(`${canonicalJsonString(value)}\n`).slice(0, 16);
-
-const RAW_NUMBER = Symbol("RAW_NUMBER");
-interface RawNumberToken {
-  readonly [RAW_NUMBER]: string;
-  readonly n: number;
-}
-
-const isRawNumber = (value: unknown): value is RawNumberToken =>
-  typeof value === "object" && value !== null && RAW_NUMBER in value;
-
-const canonicalJsonRaw = (value: unknown): string => {
-  if (isRawNumber(value)) return value[RAW_NUMBER];
-  if (Array.isArray(value)) {
-    return `[${value.map(canonicalJsonRaw).join(", ")}]`;
-  }
-  if (Predicate.isObject(value)) {
-    return `{${Object.entries(value)
-      .map(([k, v]) => `${JSON.stringify(k)}: ${canonicalJsonRaw(v)}`)
-      .join(", ")}}`;
-  }
-  return JSON.stringify(value);
-};
-
-const unwrapRawNumbers = (value: unknown): unknown => {
-  if (isRawNumber(value)) return value.n;
-  if (Array.isArray(value)) return value.map(unwrapRawNumbers);
-  if (Predicate.isObject(value)) {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) out[k] = unwrapRawNumbers(v);
-    return out;
-  }
-  return value;
-};
-
-const decodeDataSourcePublication = Schema.decodeUnknownEffect(DataSourceSchema);
-const DATA_SOURCE_FORMAT = "leaf-data-source/16";
-
-/**
- * Read one persisted data publication preserving its raw JSON number source
- * tokens (`12.0`, `4e-08`) when hashing `revision`, so revisions match
- * Python's `value_revision` bit-for-bit across float formatting differences.
- */
-export const readDataPublication = Effect.fn("data.readDataPublication")(function* (
-  logicalPath: string,
-): Effect.fn.Return<
-  | { readonly publication: DataSourcePublication; readonly revision: string }
-  | undefined,
-  RecordCorruptError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const target = DATA_SOURCE_RECORD.file(logicalPath, pathService);
-  const text = yield* fs
-    .readFileString(target)
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-  if (text === undefined) return undefined;
-
-  const parsed = yield* Effect.try({
-    try: (): unknown =>
-      JSON.parse(
-        text,
-        (_key: string, value: unknown, context?: { readonly source?: string }) =>
-          typeof value === "number" && context?.source !== undefined
-            ? ({ [RAW_NUMBER]: context.source, n: value } satisfies RawNumberToken)
-            : value,
-      ),
-    catch: (cause) =>
-      new RecordCorruptError({
-        path: target,
-        message: `${target} is not a JSON record: ${cause instanceof Error ? cause.message : String(cause)}`,
-        cause,
-      }),
-  });
-  if (!Predicate.isObject(parsed) || Array.isArray(parsed)) return undefined;
-  if (parsed["format"] !== DATA_SOURCE_FORMAT) return undefined;
-
-  const rawValue = parsed["value"];
-  const revision = sha256Hex(`${canonicalJsonRaw(rawValue)}\n`).slice(0, 16);
-  const unwrapped = unwrapRawNumbers(parsed);
-  const publication = yield* decodeDataSourcePublication(unwrapped).pipe(
-    Effect.mapError(
-      (cause) =>
-        new RecordCorruptError({
-          path: target,
-          message: `${target} does not match ${DATA_SOURCE_FORMAT}: ${cause.message}`,
-          cause,
-        }),
-    ),
-  );
-  return { publication, revision };
-});
+  sha256Hex(JSON.stringify(value)).slice(0, 16);
 
 // ============================================================================
 // Data contracts & JMESPath resource extraction
@@ -654,14 +545,13 @@ export const readSource = Effect.fn("data.readSource")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
-  const loaded = yield* readDataPublication(
+  const pub = yield* DATA_SOURCE_RECORD.read(
     sourceFilePath(pageDir, source, pathService),
   ).pipe(Effect.catchTag("RecordCorruptError", () => Effect.undefined));
-  if (loaded === undefined) return null;
-  const { publication: pub, revision } = loaded;
+  if (pub === undefined) return null;
   const reading: DataSourceEntry = {
     contract: pub.contract,
-    revision,
+    revision: valueRevision(pub.value),
     run: pub.run,
     updated: pub.updated,
     value: pub.value,
@@ -790,7 +680,8 @@ export const dataVersion = (
   sources: Readonly<Record<string, DataSourceEntry>>,
 ): string => {
   const summary: Record<string, ReadonlyArray<unknown>> = {};
-  for (const [source, reading] of Object.entries(sources)) {
+  for (const source of Object.keys(sources).sort()) {
+    const reading = sources[source]!;
     summary[source] = [
       reading.contract,
       reading.revision ?? null,
@@ -799,7 +690,7 @@ export const dataVersion = (
       Object.hasOwn(reading, "value"),
     ];
   }
-  return sha256Hex(asciiJsonString(summary)).slice(0, 16);
+  return sha256Hex(JSON.stringify(summary)).slice(0, 16);
 };
 
 /** Read and judge all publications + bound files once per call. */

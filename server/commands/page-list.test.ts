@@ -22,6 +22,9 @@ import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "../platform/env";
 import { FileLock } from "../platform/file-lock";
 import { Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
+import { withActivatedPage } from "../records/activation";
+import { withPageTransaction } from "../records/transaction";
+import { compactActivity } from "../serving/listing-publisher";
 import {
   ACCESS,
   PageServices,
@@ -29,6 +32,7 @@ import {
   SERVICE,
   SERVICE_FILE,
 } from "../serving/service-record";
+import { KERNEL_PROTOCOL } from "../source/registry";
 import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE } from "../storage/files";
 import { sha256Hex, StateHome } from "../storage/state-home";
@@ -124,6 +128,39 @@ const writeFakeRevision = (pageDir: string, revision: number, html: string) =>
     });
   });
 
+const makeListingJson = (
+  page: string,
+  serverId: string,
+  url: string,
+  overrides: Record<string, unknown> = {},
+) =>
+  JSON.stringify({
+    page,
+    server_id: serverId,
+    url,
+    title: "Test Page",
+    claim_session: null,
+    session_name: null,
+    session_cwd: null,
+    agent: "Agent",
+    activity: {
+      presence: "away",
+      state: "idle",
+      reason: null,
+      intervention: null,
+      detail: "",
+      observed: "",
+      observed_kind: null,
+      counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
+      ts: null,
+      next_transition_at: null,
+    },
+    questions: [],
+    threads: { open: 0, unread: 0 },
+    unread_threads: [],
+    ...overrides,
+  });
+
 describe("commands/page-list", () => {
   it("extracts first HTML <title>, ignoring <template> and SVG <title> and collapsing ASCII whitespace", () => {
     assert.strictEqual(
@@ -150,7 +187,7 @@ describe("commands/page-list", () => {
   });
 
   it.live(
-    "readPageListing falls back to PageListing defaults and drops unreadable page/server_id/url",
+    "readPageListing decodes complete listings and drops missing or malformed fields",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -159,9 +196,26 @@ describe("commands/page-list", () => {
         const pageDir = yield* canonicalPath(pathService.join(dir, "my-page"));
         yield* fs.makeDirectory(pageDir);
 
-        const minimalPath = pathService.join(dir, "abc123.json");
+        const validPath = pathService.join(dir, "abc123.json");
         yield* fs.writeFileString(
-          minimalPath,
+          validPath,
+          makeListingJson(pageDir, "srv-1", "http://127.0.0.1:41234/deadbeef/?t=tok", {
+            title: "Demo Page",
+            threads: { open: 2, unread: 1 },
+          }),
+        );
+        const parsed = yield* readPageListing(validPath);
+        assert.isDefined(parsed);
+        assert.strictEqual(parsed!.page, pageDir);
+        assert.strictEqual(parsed!.serverId, "srv-1");
+        assert.strictEqual(parsed!.listing.title, "Demo Page");
+        assert.deepStrictEqual(parsed!.listing.threads, { open: 2, unread: 1 });
+        assert.strictEqual(parsed!.listing.presence, "away");
+        assert.strictEqual(parsed!.listing.questions, 0);
+
+        const badFieldsPath = pathService.join(dir, "bad-fields.json");
+        yield* fs.writeFileString(
+          badFieldsPath,
           JSON.stringify({
             page: pageDir,
             server_id: "srv-1",
@@ -172,19 +226,12 @@ describe("commands/page-list", () => {
             questions: "nope",
           }),
         );
-        const parsed = yield* readPageListing(minimalPath);
-        assert.isDefined(parsed);
-        assert.strictEqual(parsed!.page, pageDir);
-        assert.strictEqual(parsed!.serverId, "srv-1");
-        assert.strictEqual(parsed!.listing.title, "Untitled page");
-        assert.deepStrictEqual(parsed!.listing.threads, { open: 0, unread: 0 });
-        assert.strictEqual(parsed!.listing.presence, "away");
-        assert.strictEqual(parsed!.listing.questions, 0);
+        assert.isUndefined(yield* readPageListing(badFieldsPath));
 
         const badUrl = pathService.join(dir, "bad-url.json");
         yield* fs.writeFileString(
           badUrl,
-          JSON.stringify({ page: pageDir, server_id: "srv-1", url: "not a url" }),
+          makeListingJson(pageDir, "srv-1", "not a url"),
         );
         assert.isUndefined(yield* readPageListing(badUrl));
 
@@ -251,12 +298,12 @@ describe("commands/page-list", () => {
           yield* fs.makeDirectory(pathService.dirname(pListing), { recursive: true });
           yield* fs.writeFileString(
             pListing,
-            JSON.stringify({
-              page: persistent,
-              server_id: "srv-p1",
-              url: pageUrl(persistent, "127.0.0.1", 59101, token),
-              title: "Persistent Page",
-            }),
+            makeListingJson(
+              persistent,
+              "srv-p1",
+              pageUrl(persistent, "127.0.0.1", 59101, token),
+              { title: "Persistent Page" },
+            ),
           );
 
           // Without access@13.json, a restarting page reports restarting=true and url=null without minting a key.
@@ -318,7 +365,7 @@ describe("commands/page-list", () => {
           const otherSessionFile = SESSION_LIFECYCLE.file(
             home.sessionFile("s-other-leaf", LIFECYCLE_SUFFIX),
             pathService,
-          ).replace("@69.lifecycle", "@999.lifecycle");
+          ).replace("@70.lifecycle", "@999.lifecycle");
           yield* fs.makeDirectory(pathService.dirname(otherSessionFile), {
             recursive: true,
           });
@@ -330,13 +377,32 @@ describe("commands/page-list", () => {
           const otherListing = home.pageListingPath(otherLeaf);
           yield* fs.writeFileString(
             otherListing,
-            JSON.stringify({
-              page: otherLeaf,
-              server_id: "srv-other",
-              url: otherUrl,
+            makeListingJson(otherLeaf, "srv-other", otherUrl, {
               title: "Other Leaf Page",
-              activity: { presence: "here" },
-              questions: [{ id: "q1" }],
+              claim_session: "s-other-leaf",
+              session_cwd: "/work/other",
+              agent: "Claude",
+              activity: {
+                presence: "here",
+                state: "idle",
+                reason: null,
+                intervention: null,
+                detail: "",
+                observed: "",
+                observed_kind: null,
+                counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
+                ts: null,
+                next_transition_at: null,
+              },
+              questions: [
+                {
+                  id: "q1",
+                  kind: "widget",
+                  title: null,
+                  target: null,
+                  thread: null,
+                },
+              ],
               threads: { open: 2, unread: 1 },
             }),
           );
@@ -390,6 +456,150 @@ describe("commands/page-list", () => {
           assert.isFalse(afterByPage.get(fresh)!.restarting);
           assert.isNull(afterByPage.get(fresh)!.url);
         }).pipe(Effect.provide(makeUnitLayer({ XDG_STATE_HOME: dir })));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "reports no session listening on the live page and in pageList when claim@68.json has no @70.lifecycle and a comment is posted",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-missing-lc-" });
+        const stateRoot = pathService.join(dir, "state");
+        const pageDir = yield* canonicalPath(pathService.join(dir, "upgrade-page"));
+        yield* fs.makeDirectory(pageDir, { recursive: true });
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "layer.json"),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL}`,
+            packages: ["default"],
+          }),
+        );
+        yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          '<!doctype html><html><head><title>Upgrade Gap</title></head><body><section id="s1"><p>Hello.</p></section></body></html>',
+        );
+
+        yield* Effect.gen(function* () {
+          const home = yield* StateHome;
+          const fileLock = yield* FileLock;
+          const presence = yield* Presence;
+
+          // Activate r1 and post a user comment after reload while no @70.lifecycle exists.
+          yield* withActivatedPage(pageDir, () => Effect.void);
+          const events = yield* withPageTransaction(pageDir, {}, (tx) =>
+            Effect.gen(function* () {
+              yield* tx.appendAdmitted({
+                kind: "comment",
+                author: "user",
+                revision: 1,
+                text: "Comment posted after plugin reload",
+                anchor: { element: "s1" },
+              });
+              return tx.events;
+            }),
+          );
+
+          // Write a standing claim@68.json and only a legacy @69.lifecycle (no @70.lifecycle).
+          const sid = "claude-before-prompt";
+          yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
+            page: pageDir,
+            ts: DateTime.makeUnsafe("2026-12-24T10:00:00Z"),
+            id: sid,
+            generation: "gen-old",
+            acquisition: "acq-old",
+            harness: "claude-code",
+            agent: "Claude",
+            cwd: "/work/project",
+          });
+          const legacyPath = SESSION_LIFECYCLE.file(
+            home.sessionFile(sid, LIFECYCLE_SUFFIX),
+            pathService,
+          ).replace("@70.lifecycle", "@69.lifecycle");
+          yield* fs.makeDirectory(pathService.dirname(legacyPath), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(
+            legacyPath,
+            JSON.stringify({
+              format: "leaf-session/69",
+              id: sid,
+              generation: "gen-old",
+              revision: 1,
+              began: "2026-12-24T10:00:00Z",
+              ended: null,
+              provider: false,
+              turn: null,
+              turn_opened: null,
+              turn_closed: null,
+              owner: { pid: process.pid },
+            }),
+          );
+
+          // Live page reading: session is not alive, not listening, presence is "gone",
+          // and the posted comment triggers intervention: "reclaim" (not queued/waiting on Claude).
+          const present = yield* presence.presence(pageDir, events);
+          const reading = yield* presence.readWork(pageDir, events);
+          assert.strictEqual(present.session_alive, false);
+          assert.strictEqual(present.listening, false);
+          assert.strictEqual(present.input_wakes, false);
+          assert.strictEqual(reading.work.activity.presence, "gone");
+          assert.strictEqual(reading.work.activity.state, "waiting");
+          assert.strictEqual(reading.work.activity.intervention, "reclaim");
+          assert.strictEqual(reading.work.activity.counts.undelivered, 1);
+
+          // Publish the compact listing a Bun server writes and check `leaf page list`.
+          const listingPath = home.pageListingPath(pageDir);
+          yield* fs.makeDirectory(pathService.dirname(listingPath), {
+            recursive: true,
+          });
+          const {
+            workflows: _workflows,
+            own_tasks: _ownTasks,
+            records: _records,
+            answers: _answers,
+            ...activityBase
+          } = reading.work.activity;
+          const url = pageUrl(pageDir, "127.0.0.1", 59199, "tok");
+          yield* fs.writeFileString(
+            listingPath,
+            makeListingJson(pageDir, "srv-upgrade", url, {
+              title: "Upgrade Gap",
+              claim_session: present.claim_session,
+              session_name: present.session_name,
+              session_cwd: present.session_cwd,
+              agent: present.agent,
+              activity: compactActivity({
+                ...activityBase,
+                answers: reading.work.answers.map((item) => item.task),
+              }),
+              threads: { open: 1, unread: 0 },
+            }),
+          );
+
+          const decoded = yield* readPageListing(listingPath);
+          assert.isDefined(decoded);
+          assert.strictEqual(decoded!.listing.presence, "gone");
+
+          const whileServed = yield* Effect.scoped(
+            Effect.gen(function* () {
+              const lockPath = pathService.join(pageDir, SERVER_LOCK);
+              yield* fs.writeFileString(lockPath, "srv-upgrade");
+              yield* fileLock.acquire(lockPath);
+              return yield* pageList();
+            }),
+          );
+          assert.strictEqual(whileServed.length, 1);
+          assert.strictEqual(whileServed[0]!.page, pageDir);
+          assert.strictEqual(whileServed[0]!.session_alive, false);
+
+          // When no server is up either, pageList still reports session_alive: false.
+          const unserved = yield* pageList();
+          assert.strictEqual(unserved.length, 1);
+          assert.strictEqual(unserved[0]!.session_alive, false);
+        }).pipe(Effect.provide(makeUnitLayer({ XDG_STATE_HOME: stateRoot })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

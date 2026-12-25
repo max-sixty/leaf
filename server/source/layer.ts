@@ -33,7 +33,6 @@ import {
   pluginRoot,
   statIfExists,
 } from "../storage/files";
-import { canonicalJsonString } from "../storage/records";
 import { stateHomeRoot } from "../storage/state-home";
 import {
   composeRegistry,
@@ -246,7 +245,7 @@ export const writeLayerRecord = Effect.fn("layer.writeLayerRecord")(function* (
   const pathService = yield* Path.Path;
   const target = pathService.join(pageDir, LAYER_FILE);
   const encoded = new TextEncoder().encode(
-    `${canonicalJsonString({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: [...record.packages] })}\n`,
+    `${JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: [...record.packages] })}\n`,
   );
   yield* atomicReplaceFiles([{ path: target, data: encoded }]);
 });

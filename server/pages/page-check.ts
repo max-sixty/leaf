@@ -469,8 +469,10 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
           ...otherDrafts,
         ];
 
+        const { body } = result.reading.document.authoring.wrapperTags;
         const undrawable = result.errors.some(
-          ({ code }) => code === "head-count" || code === "body-count",
+          ({ code }) =>
+            code === "head-count" || (code === "body-count" && body === undefined),
         );
         if (
           result.artifact === null ||

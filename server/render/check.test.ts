@@ -287,6 +287,19 @@ describe("render/check end-to-end (real Chromium)", () => {
             )?.text,
             'scroll it sideways with class="lf-scroll"',
           );
+
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            '<!doctype html><html lang="en"><head><title>Two</title></head>' +
+              '<body><main><h1 id="title">Two</h1></main><body class="x"></body></html>',
+          );
+          const twice = yield* runLeaf(root, ["page", "check", pageDir], { env });
+          const { browser, findings } = JSON.parse(twice.stdout);
+          assert.deepStrictEqual(
+            findings.map((f: { code: string }) => f.code),
+            ["body-count"],
+          );
+          assert.isObject(browser.screens);
         }),
       ).pipe(Effect.provide(BunServices.layer)),
   );

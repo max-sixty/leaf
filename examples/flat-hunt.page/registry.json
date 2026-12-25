@@ -434,6 +434,21 @@
             },
             "money": {
               "type": "integer"
+            },
+            "upfrontCap": {
+              "type": "integer"
+            },
+            "needDoors": {
+              "type": "boolean"
+            },
+            "busy": {
+              "type": "array"
+            },
+            "hold": {
+              "type": "object"
+            },
+            "changes": {
+              "type": "array"
             }
           },
           "required": [

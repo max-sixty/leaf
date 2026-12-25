@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import { type Browser, devices, type Locator, type Page } from "playwright/test";
 import type * as DraftsAnchoredCommentBox from "../../../in_page/drafts_anchored_comment_box.ts";
+import type * as Focus from "../../../in_page/focus.ts";
 import {
   openDevtools,
   openThreads,
@@ -61,6 +62,7 @@ import {
 
 test.use({ watchShifts: false });
 
+const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const draftsAnchoredCommentBox = inPage<typeof DraftsAnchoredCommentBox>(
   "tests/in_page/drafts_anchored_comment_box.js",
 );
@@ -1075,7 +1077,7 @@ test("resume writing returns to an answer being written", async ({ page, serve }
   await openPage(page, served.url);
   const field = page.locator("#jobs .lf-options-write leaf-text");
   await writeField(field, "An answer of mine.");
-  await page.locator("body").focus();
+  await focusInPage.call("releaseFocus", page);
   await press(page, "g", "i");
   await expect(field).toBeFocused();
   await expect(field).toHaveJSProperty("value", "An answer of mine.");

@@ -240,6 +240,12 @@ lf-rehearsal lf-leaf-icon {
     text-align: end;
     color: var(--lead);
     font-size: 0.875rem;
+    text-wrap: balance;
+
+    & .beat,
+    & .at-time {
+      white-space: nowrap;
+    }
   }
 }
 .sheet:focus-visible {
@@ -423,7 +429,7 @@ lf-rehearsal .word {
 }
 
 lf-rehearsal .talked {
-  padding-inline-end: 40px;
+  padding-inline-end: 44px;
 }
 /* Leaf's sign is taller than a line of names. */
 lf-rehearsal .singer.talked {
@@ -440,13 +446,18 @@ lf-rehearsal .singer.talked {
   box-sizing: border-box;
   overflow-y: auto;
   --lf-holds-height: 1;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   padding-block: 1rem 1.5rem;
+  padding-inline-end: 0.75rem;
+}
+.sheet-close {
+  display: none;
 }
 .tabs {
   display: flex;
   gap: 1.1rem;
-  margin-block-end: 0.8rem;
+  margin-block-end: 0.55rem;
   color: var(--lead);
 
   & [aria-pressed="true"] {
@@ -462,7 +473,7 @@ lf-rehearsal .singer.talked {
   color: var(--lead);
 }
 .voice {
-  margin-block-end: 1rem;
+  margin-block-end: 0.7rem;
 
   &:last-child {
     margin-block-end: 0;
@@ -506,6 +517,10 @@ lf-rehearsal .singer.talked {
     border-color: var(--lead);
     background: none;
   }
+  &.borrowed {
+    border-color: var(--blue);
+    background: var(--blue);
+  }
 }
 .thin .head.open {
   border-color: var(--red);
@@ -543,11 +558,84 @@ lf-rehearsal .singer.talked {
   margin-inline-end: 1rem;
   color: var(--red);
 }
+.key-cover {
+  margin-inline-end: 1rem;
+  color: var(--blue);
+}
+.cover-note {
+  margin-block-start: 0.2rem;
+  font-size: 0.875rem;
+  color: var(--blue);
+}
+.same-link {
+  margin-block-start: 0.35rem;
+  font-size: 0.875rem;
+  color: var(--lead);
+
+  & button {
+    color: var(--lf-ink);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+.waiting-exchanges {
+  margin-block: 0 0.6rem;
+}
+lf-rehearsal .exchange {
+  display: block;
+  inline-size: 100%;
+  margin-block-start: 0.3rem;
+  padding: 0.4rem 0.55rem;
+  box-sizing: border-box;
+  background: var(--lift);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+
+  &:hover {
+    background: var(--wash);
+  }
+  & .about {
+    display: block;
+    margin-block-end: 0.15rem;
+    font-weight: 600;
+    color: var(--blue);
+  }
+  & .quote {
+    display: block;
+    font: italic 0.875rem/1.3 var(--title);
+    color: var(--lf-ink);
+
+    & b {
+      font: 600 0.8125rem/1.3 var(--text);
+    }
+  }
+  & .answer {
+    display: block;
+    margin-block-start: 0.2rem;
+    color: var(--lead);
+
+    & b {
+      font-weight: 600;
+      color: var(--lf-ink);
+    }
+  }
+  &.asks-user {
+    background: var(--wash);
+
+    & .answer {
+      color: var(--blue);
+
+      & b {
+        color: var(--blue);
+      }
+    }
+  }
+}
 
 /* ---- The order as a list ---- */
 
 .order {
-  & li button {
+  & li > button:not(.exchange) {
     display: grid;
     grid-template-columns: 2.75rem minmax(0, 1fr) auto;
     column-gap: 0.4rem;
@@ -580,7 +668,7 @@ lf-rehearsal .singer.talked {
     margin-block-start: 1rem;
     font: 700 1.1875rem/1.3 var(--title);
   }
-  & h3 + ul button {
+  & h3 + ul button:not(.exchange) {
     display: block;
   }
   & h3 + ul .why {
@@ -789,6 +877,11 @@ lf-rehearsal .block {
   }
   & b {
     font: 700 1rem/1.2 var(--title);
+
+    & .delta {
+      font: 400 0.75rem/1 var(--text);
+      color: var(--blue);
+    }
   }
   &.tiny {
     padding-inline: 2px;
@@ -880,7 +973,7 @@ lf-rehearsal .hand-over {
 .dock {
   display: grid;
   /* Each group keeps its place whatever is chosen, so no control moves under the hand. */
-  grid-template-columns: minmax(0, 1fr) 25rem 21rem 13rem 44px;
+  grid-template-columns: minmax(0, 1fr) 23.5rem 19.5rem 16.5rem 44px;
   align-items: center;
   column-gap: 0.75rem;
   box-sizing: border-box;
@@ -910,6 +1003,10 @@ lf-rehearsal .hand-over {
   }
   & .short {
     color: var(--red);
+  }
+  & .pitches {
+    color: var(--blue);
+    font-weight: 600;
   }
   & .hear,
   & .minutes,
@@ -1237,6 +1334,7 @@ lf-rehearsal .post {
   }
   lf-rehearsal .word {
     font-size: 23px;
+    padding-block: 3px;
   }
   .end {
     inline-size: 34px;
@@ -1372,8 +1470,22 @@ lf-rehearsal .post {
     max-block-size: calc(100dvh - var(--desk) - 7rem);
     box-sizing: border-box;
     padding: 1rem;
+    padding-inline-end: 1rem;
     background: var(--lf-paper);
     border-block-start: 1px solid var(--lf-ink);
+  }
+  .raised .sheet-close {
+    position: sticky;
+    top: 0;
+    float: inline-end;
+    display: block;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    margin: -0.35rem -0.35rem 0 0;
+    background: var(--lf-paper);
+    text-align: center;
+    font-size: 1.375rem;
+    color: var(--lead);
   }
   .side .tabs {
     display: none;

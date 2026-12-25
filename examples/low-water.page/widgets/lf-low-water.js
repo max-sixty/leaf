@@ -19,7 +19,7 @@ import {
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { readThreads } from "/runtime/threads.js";
+import { OpenThread, readThreads } from "/runtime/threads.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
 import {
   clockOf,
@@ -50,7 +50,9 @@ import {
   readers,
   rulesWords,
   seaWords,
+  seasonalImpact,
   settle,
+  skippedByDrive,
   staleTimes,
   weatherWords,
   whyNot,
@@ -88,6 +90,7 @@ const Msg = UiSchema.TaggedEnum({
   Rewrote: {},
   Sent: {},
   Reopened: {},
+  Opened: { thread: Schema.String },
   Travelled: { id: Schema.Number, key: Schema.String },
 });
 const Rules = Schema.Struct({
@@ -97,6 +100,7 @@ const Rules = Schema.Struct({
   school: Schema.Array(Schema.Number),
   class: Schema.Array(Schema.Number),
   minutes: Schema.Number,
+  classMinutes: Schema.optional(Schema.Number),
   waves: Schema.Record(Schema.String, Schema.Number),
 });
 const Model = Schema.Struct({
@@ -111,18 +115,38 @@ const Model = Schema.Struct({
   ),
 });
 
-/* The days with an open thread, whose flags leave its mark room beside their words. */
-const Talked = UiAtom.family(
+/* Open threads anchored to this widget, with whether each asks the user something. */
+const ShoreThreads = UiAtom.family(
   Atom.family((id) =>
-    Atom.make((get) =>
-      readThreads(get)
-        .threads.filter(({ anchor, resolved }) => !resolved && anchor?.element === id)
-        .map(({ anchor }) => anchor.datum ?? "")
-        .join(" "),
-    ),
+    Atom.make((get) => {
+      return JSON.stringify(
+        readThreads(get)
+          .threads.filter(({ anchor, resolved }) => !resolved && anchor?.element === id)
+          .map((t) => ({
+            id: t.id,
+            title: t.title ?? "",
+            datum: t.anchor?.datum ?? "",
+            agent:
+              [...t.msgs].reverse().find((m) => m.author === "agent")?.agent ??
+              "Claude",
+            asking: t.leading?.next_actor === "user",
+            unread: Object.keys(t.unread ?? {}).length > 0,
+            count: t.msgs.length,
+          })),
+      );
+    }),
   ),
-  { name: "LowWater.talked" },
+  { name: "LowWater.threads" },
 );
+
+const readShoreThreads = (h) => {
+  try {
+    return JSON.parse(h.reads.talked || "[]");
+  } catch {
+    return [];
+  }
+};
+const threadOn = (threads, datum) => threads.find((t) => t.datum === datum) ?? null;
 
 const Stage = makeStage(Msg);
 const Flag = Html.ref("lf-low-water/Flag", "button");
@@ -174,19 +198,25 @@ const noteOf = (props, model, scene) => {
   const day = chosen.low.id;
   const last = units(props, "send")[day] ?? null;
   // They expect her on a day whose note has gone out, or that they have answered about.
-  // Once she lets it go, what is there to write is that it is off.
-  const off = !held.has(day) && (last !== null || day === known.asked);
+  // Once she lets it go, or conditions break it while held, what is there to write is
+  // that it is off.
+  const expected = last !== null || day === known.asked;
+  const broken = !chosen.arrive || Boolean(chosen.why);
+  const off = expected && (!held.has(day) || broken);
   // The two are written apart, so that neither's words stand in for the other's.
   const id = off ? `${day}/off` : day;
   const to = off
-    ? (last?.to ?? known.shore.families.map(({ who }) => who))
+    ? (last?.to ??
+      known.shore.families
+        .filter(({ answer }) => answer !== "no")
+        .map(({ who }) => who))
     : readers(known, chosen);
   const sent = last && Boolean(last.off) === off ? last.text : null;
   const saved = units(props, "letter")[id]?.text || null;
   const words = off
     ? callingOff(known, chosen, to)
     : chosen.arrive
-      ? letter(known, chosen)
+      ? letter(known, chosen, held.get(day))
       : "";
   return {
     day,
@@ -252,7 +282,7 @@ const LowWater = Html.component({
   model: Model,
   message: Msg,
   reads: {
-    talked: { provider: Talked, select: (_model, props) => props.id ?? "" },
+    talked: { provider: ShoreThreads, select: (_model, props) => props.id ?? "" },
     reveal: {
       provider: WidgetReveal,
       optional: true,
@@ -305,7 +335,17 @@ const LowWater = Html.component({
       return setRules($, { ...rules, [which]: hours }, done);
     },
     Lasted: ($, { by }) => {
+      const scene = sceneOf($.props, $.model);
       const rules = rulesOf($.props);
+      if (rules.who === "class") {
+        const cur =
+          rules.classMinutes ?? scene.known.shore.class.minutes ?? rules.minutes;
+        return setRules(
+          $,
+          { ...rules, classMinutes: Math.min(240, Math.max(15, cur + by)) },
+          true,
+        );
+      }
       return setRules(
         $,
         { ...rules, minutes: Math.min(240, Math.max(15, rules.minutes + by)) },
@@ -326,8 +366,8 @@ const LowWater = Html.component({
     Read: ($, { ledge }) =>
       ledge === "path" ? $.evolve({ read: "path" }) : pull($, ledge, true),
     Corrected: ($, { by }) => {
-      const { settled } = sceneOf($.props, $.model);
-      const ledge = readLedge($.model, settled);
+      const { settled, chosen } = sceneOf($.props, $.model);
+      const ledge = readLedge($.model, settled, chosen);
       const ft = Math.round((ledge.ft + by) * 10) / 10;
       const key = `${settled.place.id}/${ledge.id}`;
       return record(
@@ -420,10 +460,19 @@ const LowWater = Html.component({
     },
     Reopened: ($) =>
       $.evolve({ again: noteOf($.props, $.model, sceneOf($.props, $.model)).id }),
+    Opened: ($, { thread }) => $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
     Travelled: ($, { id, key }) => {
       const scene = sceneOf($.props, $.model);
       const [place, part] = key.split("/");
       if (place === "family") return $.evolve({ shown: () => ({ id, at: key }) });
+      if (place === "place") {
+        const target = scene?.known.place(part);
+        if (!target) return $.evolve({ shown: () => ({ id, at: null }) });
+        return choose($, part, sameDay(scene, part).id, {
+          read: null,
+          shown: () => ({ id, at: key }),
+        });
+      }
       const there = scene?.known.place(place);
       if (!there) return $.evolve({ shown: () => ({ id, at: null }) });
       if (there.ledges.some((ledge) => ledge.id === part))
@@ -543,6 +592,21 @@ function answer(h, model, scene, keys) {
       : chosen.arrive
         ? weatherWords(known, place, chosen)
         : whyNot(chosen);
+  const threads = readShoreThreads(h);
+  const hold = held.get(chosen.low.id);
+  const cue =
+    threads.find(
+      (t) =>
+        t.asking &&
+        (t.datum === chosen.low.id ||
+          (chosen.why === "path" && t.datum === `${place.id}/path`) ||
+          (chosen.low.id === known.asked && t.datum.startsWith("family/"))),
+    ) ??
+    threadOn(threads, chosen.low.id) ??
+    (hold?.moved ? threadOn(threads, hold.moved.from) : null) ??
+    (chosen.by.rules.who === "class" ? threadOn(threads, `place/${place.id}`) : null);
+  const permitNote =
+    chosen.by.rules.who === "class" && place.permit ? ` ${place.permit}` : "";
   const can = live(h.props, "hold") && (on || canHold(scene));
   const arrow = (id, by, label, icon) =>
     keys
@@ -583,15 +647,27 @@ function answer(h, model, scene, keys) {
                   `${span ?? `low at ${timeOf(chosen.turn)}, ${feet(chosen.low.v)}`}, ${place.name}`,
                 ),
             ),
-          h.p
-            .class("about")
-            .children(
-              lead?.words
-                ? h.b.class(lead.alarm ? "sea alarm" : "sea").children(lead.words)
-                : null,
-              more ? ` ${more}. ` : " ",
-              words,
-            ),
+          h.p.class("about").children(
+            lead?.words
+              ? h.b.class(lead.alarm ? "sea alarm" : "sea").children(lead.words)
+              : null,
+            more ? ` ${more}. ` : " ",
+            words,
+            permitNote,
+            cue ? " " : null,
+            cue?.asking ? h.b.class("asked-by").children(`${cue.agent} asked: `) : null,
+            cue
+              ? h.button
+                  .key(`cue-${cue.id}`)
+                  .attr("type", "button")
+                  .class(`text thread-cue${cue.asking ? " asking" : ""}`)
+                  .on("click", Msg.Opened({ thread: cue.id }))
+                  .children(
+                    cue.title || (cue.asking ? "Open question" : "Read exchange"),
+                  )
+              : null,
+            cue && !cue.title?.endsWith("?") ? "." : null,
+          ),
         ),
       h.div
         .key("press")
@@ -699,6 +775,12 @@ const goodFrom = ({ known, all }, id, from) => {
   return null;
 };
 
+const driveShort = (minutes) => {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h ? (m ? `${h} h ${m}` : `${h} h`) : `${m} min`;
+};
+
 function coast(h, scene) {
   const map = mapOf(scene.known.shore);
   return h.nav
@@ -718,6 +800,12 @@ function coast(h, scene) {
         return h.button
           .key(place.id)
           .class(on ? "spot on" : "spot")
+          .attrs(
+            datumMarks(`place/${place.id}`, null, {
+              identity: `place/${place.id}`,
+              label: place.name,
+            }),
+          )
           .attr("type", "button")
           .attr("aria-pressed", String(on))
           .style({
@@ -735,6 +823,7 @@ function coast(h, scene) {
                   ? timeOf(next.arrive)
                   : `next ${dateOf(next.turn, true).split(" ").slice(1).join(" ")}`,
             ),
+            h.small.class("drive").children(driveShort(place.drive)),
           );
       }),
     );
@@ -749,7 +838,9 @@ function strip(h, model, scene) {
   const { known, settled, views, held, chosen } = scene;
   // A day has a flag where there is something to know about it: a good day, one held or
   // been on, the one open, and each day the forecast reaches, which says its waves.
-  const talked = h.reads.talked.split(" ");
+  const threads = readShoreThreads(h);
+  const talked = threads.map(({ datum }) => datum);
+  const activeLedge = readLedge(model, settled, chosen);
   const lowest = new Map();
   for (const view of views)
     if (view.turn > known.now && view.weather.waves !== null) {
@@ -877,15 +968,13 @@ function strip(h, model, scene) {
         .class("days")
         .attr("aria-hidden", "true")
         .children(
-          known.days
-
-            .map(({ key, noon, date, month }) =>
-              h.span
-                .key(key)
-                .class(date === 1 ? "day first" : "day")
-                .attr("data-ms", String(noon))
-                .children(date === 1 ? MONTHS[month] : String(date)),
-            ),
+          known.days.map(({ key, noon, date, month }) =>
+            h.span
+              .key(key)
+              .class(date === 1 ? "day first" : "day")
+              .attr("data-ms", String(noon))
+              .children(date === 1 ? MONTHS[month] : String(date)),
+          ),
         ),
       h.div
         .key("ledges")
@@ -894,14 +983,20 @@ function strip(h, model, scene) {
         .attr("aria-label", "What has to be bare")
         .children(
           [...settled.ledges]
+            .map((ledge) =>
+              ledge.id === "path" && chosen?.path !== undefined
+                ? { ...ledge, ft: chosen.path }
+                : ledge,
+            )
             .sort((a, b) => b.ft - a.ft)
             .map((ledge) => {
               const key = `${settled.place.id}/${ledge.id}`;
               const on = settled.counts?.id === ledge.id;
+              const reading = activeLedge?.id === ledge.id && !on;
               return h.button
                 .key(ledge.id)
                 .class(
-                  `ledge${on ? " on" : ""}${ledge.id === "path" ? " path" : ""}${ledge.unsure ? " unsure" : ""}`,
+                  `ledge${on ? " on" : ""}${reading ? " reading" : ""}${ledge.id === "path" ? " path" : ""}${ledge.unsure ? " unsure" : ""}${talked.includes(key) ? " talked" : ""}`,
                 )
                 .attrs(
                   datumMarks(key, null, {
@@ -1003,7 +1098,20 @@ function marks(h, { chosen, known }) {
           )
         : null,
       arrive
-        ? mark("off", off, "after", timeOf(off, false), chosen.why ? "to" : "off by")
+        ? mark(
+            "off",
+            off,
+            "after",
+            timeOf(off, false),
+            chosen.why
+              ? "to"
+              : chosen.by.rules.who === "class"
+                ? [
+                    "off by",
+                    `back ${timeOf(off + chosen.by.place.drive * MINUTE, false)}`,
+                  ]
+                : "off by",
+          )
         : null,
       pathCovers
         ? mark("path", pathCovers, "path", timeOf(pathCovers, false), [
@@ -1019,13 +1127,22 @@ function marks(h, { chosen, known }) {
 
 // ---- Between the drawings: what the height rests on, and how long is worth it ----------------
 
-const readLedge = (model, settled) =>
-  settled.ledges.find(({ id }) => id === model.read) ?? settled.counts;
+const readLedge = (model, settled, chosen) =>
+  settled.ledges.find(({ id }) => id === model.read) ??
+  (chosen?.why === "path" ? settled.pathLedge : null) ??
+  settled.counts;
 
 function bench(h, model, scene) {
-  const { settled, left } = scene;
+  const { known, settled, left, chosen } = scene;
   const { who } = settled.rules;
-  const ledge = readLedge(model, settled);
+  const minShown =
+    who === "class"
+      ? (settled.rules.classMinutes ??
+        known.shore.class.minutes ??
+        settled.rules.minutes)
+      : settled.rules.minutes;
+  const threads = readShoreThreads(h);
+  const ledge = readLedge(model, settled, chosen);
   const stepper = (key, value, label, less, more, on) =>
     h.span
       .key(key)
@@ -1051,39 +1168,106 @@ function bench(h, model, scene) {
   if (ledge) {
     const day = fromLocal(ledge.on);
     const [hour, minute] = ledge.at.split(":").map(Number);
-    note = h.p
+    const tripId = [...known.trips.keys()].find((id) =>
+      id.startsWith(`${settled.place.id}/${ledge.on}`),
+    );
+    const ledgeKey = `${settled.place.id}/${ledge.id}`;
+    const ledgeThread = threadOn(threads, ledgeKey);
+    const impact = ledge.id === "path" ? seasonalImpact(known, settled) : null;
+    const dateLabel = `${dateOf(day, true)}${local(day).year < 2026 || dayKey(day) < "2026-12-01" ? ` ${local(day).year}` : ""}`;
+    note = h.div
       .key("note")
-      .class("note")
+      .class("note-wrap")
       .children(
-        h.span
-          .class("pair")
-          .children(
-            h.b.children(`${ledge.name} `),
-            stepper(
-              `ft-${ledge.id}`,
-              feet(ledge.ft),
-              `${ledge.name}, height`,
-              Msg.Corrected({ by: -0.1 }),
-              Msg.Corrected({ by: 0.1 }),
-              live(h.props, "correct"),
+        h.p.class("note").children(
+          h.span
+            .class("pair")
+            .children(
+              h.b.children(`${ledge.name} `),
+              stepper(
+                `ft-${ledge.id}`,
+                feet(ledge.ft),
+                `${ledge.name}, height`,
+                Msg.Corrected({ by: -0.1 }),
+                Msg.Corrected({ by: 0.1 }),
+                live(h.props, "correct"),
+              ),
+            ),
+          h.span.class("words-of").children(
+            h.span.class("quote").children(ledge.text ? `“${ledge.text}”` : ""),
+            h.span.class("from").children(
+              " You, ",
+              tripId
+                ? h.button
+                    .attr("type", "button")
+                    .class("text")
+                    .on("click", Msg.Chose({ id: tripId }))
+                    .children(dateLabel)
+                : dateLabel,
+              `. The table had ${feet(ledge.table)} at ${clockOf(hour * 60 + minute)}${
+                ledge.until && ledge.usual !== undefined
+                  ? ` (was ${feet(ledge.usual)})`
+                  : ""
+              }.`,
+              ledge.until && ledge.usual !== undefined && !ledgeThread
+                ? ` Through ${MONTHS[local(fromLocal(ledge.until)).month]}, then ${feet(ledge.usual)}.`
+                : ledge.read !== undefined && ledge.read !== ledge.ft
+                  ? ` You’ve made it ${feet(ledge.ft)}.`
+                  : ledge.unsure
+                    ? ` “About”, so it could be ${ledge.unsure} ft out.`
+                    : "",
+              ledgeThread &&
+                !(impact && (impact.dropped.length || impact.shortened.length))
+                ? " "
+                : null,
+              ledgeThread &&
+                !(impact && (impact.dropped.length || impact.shortened.length))
+                ? h.button
+                    .key(`lt-${ledgeThread.id}`)
+                    .attr("type", "button")
+                    .class(`text thread-cue${ledgeThread.asking ? " asking" : ""}`)
+                    .on("click", Msg.Opened({ thread: ledgeThread.id }))
+                    .children(ledgeThread.title || "Read exchange")
+                : null,
             ),
           ),
-        h.span
-          .class("words-of")
-          .children(
-            h.span.class("quote").children(ledge.text ? `“${ledge.text}”` : ""),
-            h.span
-              .class("from")
+        ),
+        impact && (impact.dropped.length || impact.shortened.length)
+          ? h.p
+              .key("impact")
+              .class("impact")
               .children(
-                ` You, ${dateOf(day, true)}${local(day).year < 2026 || dayKey(day) < "2026-12-01" ? ` ${local(day).year}` : ""}. The table had ${feet(ledge.table)} at ${clockOf(hour * 60 + minute)}.${
-                  ledge.read !== undefined && ledge.read !== ledge.ft
-                    ? ` You’ve made it ${feet(ledge.ft)}.`
-                    : ledge.unsure
-                      ? ` “About”, so it could be ${ledge.unsure} ft out.`
-                      : ""
-                }`,
-              ),
-          ),
+                ledgeThread
+                  ? `${ledgeThread.agent} set ${feet(ledge.ft)} through ${MONTHS[local(fromLocal(ledge.until)).month]} (back to ${feet(impact.ledge.usual)} in April): `
+                  : "",
+                impact.dropped.length
+                  ? [
+                      `${impact.dropped.length} winter ${impact.dropped.length === 1 ? "day" : "days"} dropped (`,
+                      ...impact.dropped.flatMap(({ now }, i) => [
+                        ...(i ? [", "] : []),
+                        h.button
+                          .key(now.low.id)
+                          .attr("type", "button")
+                          .class("text")
+                          .on("click", Msg.Chose({ id: now.low.id }))
+                          .children(dateOf(now.turn, true)),
+                      ]),
+                      ")",
+                    ]
+                  : null,
+                impact.dropped.length && impact.shortened.length ? ", " : null,
+                impact.shortened.length ? `${impact.shortened.length} shorter` : null,
+                ledgeThread ? ". " : `; spring stays at ${feet(impact.ledge.usual)}.`,
+                ledgeThread
+                  ? h.button
+                      .key(`lt-imp-${ledgeThread.id}`)
+                      .attr("type", "button")
+                      .class("text thread-cue")
+                      .on("click", Msg.Opened({ thread: ledgeThread.id }))
+                      .children("Read exchange")
+                  : null,
+              )
+          : null,
       );
   }
   return h.div
@@ -1124,7 +1308,7 @@ function bench(h, model, scene) {
               "Bare for ",
               stepper(
                 "minutes",
-                lengthOf(settled.rules.minutes * MINUTE),
+                lengthOf(minShown * MINUTE),
                 "Shortest time worth going",
                 Msg.Lasted({ by: -15 }),
                 Msg.Lasted({ by: 15 }),
@@ -1196,7 +1380,7 @@ function year(h, model, scene) {
             .attr("data-edge", String(n))
             .attr(
               "aria-label",
-              `${title}, ${n ? "latest on the rocks" : "earliest to set out"}`,
+              `${title}, ${n ? (which === "class" ? "back at school by" : "latest on the rocks") : "earliest to set out"}`,
             )
             .attr("aria-valuemin", String(CLOCK.from))
             .attr("aria-valuemax", String(CLOCK.to))
@@ -1205,7 +1389,7 @@ function year(h, model, scene) {
             .style({ "--at": `${clockShare(edges[n]).toFixed(2)}%` })
             .children(
               h.b.children(
-                h.small.children(n ? "to " : "from "),
+                h.small.children(n ? (which === "class" ? "back " : "to ") : "from "),
                 clockOf(edges[n], false),
               ),
             ),
@@ -1287,6 +1471,7 @@ const wavesDue = (known, place, view) => {
 
 function heldList(h, scene) {
   const { known, holds, all, chosen } = scene;
+  const threads = readShoreThreads(h);
   const items = holds.map((hold) => {
     const place = known.place(hold.id.split("/")[0]);
     const settled = all.at(place.id);
@@ -1294,14 +1479,28 @@ function heldList(h, scene) {
     if (!low) return null;
     const view = lookHeld(known, settled, low, hold);
     const calendar = booked(h, scene, hold, low);
+    const nextEntry = view.arrive ? entry(known, view) : [];
     const differs =
-      view.arrive &&
-      calendar.length > 0 &&
-      entry(known, view).join() !== calendar.join();
+      view.arrive && calendar.length > 0 && nextEntry.join() !== calendar.join();
+    const hoursDiffer =
+      differs && (nextEntry[3] !== calendar[3] || nextEntry[5] !== calendar[5]);
     const from = hold.moved
       ? place.lows.find(({ id }) => id === hold.moved.from)
       : null;
     const was = from ? look(known, settled, from) : null;
+    const movedThread = from
+      ? (threadOn(threads, from.id) ??
+        (hold.moved.why === "path" ? threadOn(threads, `${place.id}/path`) : null))
+      : null;
+    const prior = hold.moved?.prior
+      ? place.lows.find(({ id }) => id === hold.moved.prior.from)
+      : null;
+    const priorThread = prior ? threadOn(threads, prior.id) : null;
+    const ownThread = threadOn(threads, low.id);
+    const brokenThread = !view.arrive
+      ? (threadOn(threads, `${place.id}/path`) ??
+        threads.find((t) => t.asking && t.datum.startsWith("family/")))
+      : null;
     const next = view.weather.known === "sea" ? null : wavesDue(known, place, view);
     const sea = seaWords(known, place, view);
     // The hours the height she is looking for would give this day, where they differ.
@@ -1338,11 +1537,43 @@ function heldList(h, scene) {
               ),
             view.arrive ? h.span.children(`leave ${timeOf(view.leave)}`) : null,
           ),
+        hold.for
+          ? h.p.children(
+              hold.for,
+              ownThread ? " " : null,
+              ownThread
+                ? h.button
+                    .key(`ht-${ownThread.id}`)
+                    .attr("type", "button")
+                    .class(`text thread-cue${ownThread.asking ? " asking" : ""}`)
+                    .on("click", Msg.Opened({ thread: ownThread.id }))
+                    .children(ownThread.title || "Read exchange")
+                : null,
+            )
+          : null,
         sea.words ? h.p.class(sea.alarm ? "alarm" : "").children(sea.words) : null,
-        view.arrive ? null : h.p.class("no").children(whyNot(view)),
+        view.arrive
+          ? null
+          : h.p.class("no").children(
+              whyNot(view),
+              brokenThread ? " " : null,
+              brokenThread?.asking
+                ? h.b.class("asked-by").children(`${brokenThread.agent} asked: `)
+                : null,
+              brokenThread
+                ? h.button
+                    .key(`bt-${brokenThread.id}`)
+                    .attr("type", "button")
+                    .class(`text thread-cue${brokenThread.asking ? " asking" : ""}`)
+                    .on("click", Msg.Opened({ thread: brokenThread.id }))
+                    .children(brokenThread.title || "Read exchange")
+                : null,
+            ),
         differs
           ? h.p.class("no").children(
-              `Your calendar has ${calendar[3].replace("On the rocks ", "")} to ${calendar[5].replace("Off the rocks by ", "")}. `,
+              hoursDiffer
+                ? `Your calendar has ${calendar[3].replace("On the rocks ", "")} to ${calendar[5].replace("Off the rocks by ", "")}. `
+                : "Path-back time in your calendar changed. ",
               h.button
                 .attr("type", "button")
                 .class("text")
@@ -1362,18 +1593,42 @@ function heldList(h, scene) {
           : null,
         next ? h.p.children(next) : null,
         was
-          ? h.p
-              .class("moved")
-              .children(
-                h.s.children(dateOf(from.ms)),
-                ` Moved ${dateOf(fromLocal(hold.moved.on), true)}${
-                  was.weather?.waves
+          ? h.p.class("moved").children(
+              h.s.children(dateOf(from.ms)),
+              ` Moved ${dateOf(fromLocal(hold.moved.on), true)}${
+                hold.moved.why === "path"
+                  ? `: scoured path back (${feet(settled.path)})`
+                  : was.weather?.waves
                     ? `: waves of ${was.weather.waves.toFixed(1)} ft, ${Math.round(was.weather.period)} seconds apart, and you stop at ${place.waves}`
                     : ""
-                }.`,
-              )
+              }.`,
+              movedThread ? " " : null,
+              movedThread
+                ? h.button
+                    .key(`mt-${movedThread.id}`)
+                    .attr("type", "button")
+                    .class("text thread-cue")
+                    .on("click", Msg.Opened({ thread: movedThread.id }))
+                    .children(movedThread.title || "Read exchange")
+                : null,
+            )
           : null,
-        was?.weather?.hours.length
+        prior
+          ? h.p.class("moved").children(
+              h.s.children(dateOf(prior.ms)),
+              ` Moved ${dateOf(fromLocal(hold.moved.prior.on), true)}: waves too high.`,
+              priorThread ? " " : null,
+              priorThread
+                ? h.button
+                    .key(`pt-${priorThread.id}`)
+                    .attr("type", "button")
+                    .class("text thread-cue")
+                    .on("click", Msg.Opened({ thread: priorThread.id }))
+                    .children(priorThread.title || "Read exchange")
+                : null,
+            )
+          : null,
+        was?.weather?.waves !== null && was?.weather?.hours.length
           ? h.details
               .attr("data-lf-open-key", `hours-${hold.id}`)
               .children(
@@ -1452,9 +1707,18 @@ function note(h, model, scene) {
       (d) => stale.dates.indexOf(d) === 0 && d !== dateOf(chosen.arrive),
     ),
   ];
+  const skipped = off ? [] : skippedByDrive(known, chosen);
   return box.children(
     h.h3.children(`${off ? "Calling off" : "Note for"} ${dateOf(chosen.turn)}`),
     h.p.class("to").children(`To ${list(to)}`),
+    skipped.length
+      ? h.p
+          .key("skipped")
+          .class("skip")
+          .children(
+            `Skipping ${list(skipped.map(({ who }) => who))} (${driveShort(settled.place.drive)} drive; caps at ${skipped[0].maxDrive} min).`,
+          )
+      : null,
     over
       ? h.div
           .key("sent")
@@ -1531,8 +1795,118 @@ function note(h, model, scene) {
 }
 
 function families(h, scene) {
-  const { known, holds } = scene;
-  const asked = known.moves
+  const { known, holds, held, settled, chosen } = scene;
+  const threads = readShoreThreads(h);
+  if (chosen.by.rules.who === "class") {
+    const room = known.shore.class;
+    const min = chosen.by.rules.classMinutes ?? room.minutes ?? chosen.by.rules.minutes;
+    const back = clockOf(chosen.by.rules.class[1]);
+    const roomThreads = threads.filter(
+      (t) =>
+        t.datum.startsWith(`${settled.place.id}/2027-03`) ||
+        t.datum.startsWith(`${settled.place.id}/2027-04`) ||
+        t.datum.startsWith(`${settled.place.id}/2027-05`) ||
+        t.datum === `place/${settled.place.id}`,
+    );
+    const blocked = [...new Set((room.busy ?? []).map(([, , , what]) => what))];
+    return h.section
+      .key("room-plan")
+      .class("families room-plan")
+      .attr("aria-label", `${room.name} rules`)
+      .children(
+        h.h3.children(`${room.name} field trip`),
+        h.p
+          .class("sum")
+          .children(
+            h.b.children(String(room.children)),
+            ` children, ${room.drivers ?? 3} parent drivers needed`,
+          ),
+        h.ul.children(
+          h.li
+            .key("hours")
+            .children(
+              h.p.class("who").children(h.b.children("Hours")),
+              h.p
+                .class("meta")
+                .children(
+                  `At least ${lengthOf(min * MINUTE)} on the rocks; back at school by ${back}.`,
+                ),
+            ),
+          room.weekdays
+            ? h.li
+                .key("days")
+                .children(
+                  h.p.class("who").children(h.b.children("District policy")),
+                  h.p
+                    .class("meta")
+                    .children("Tuesday–Thursday only (no Mondays or Fridays)."),
+                )
+            : null,
+          blocked.length
+            ? h.li
+                .key("blocked")
+                .children(
+                  h.p.class("who").children(h.b.children("Blocked")),
+                  h.p.class("meta").children(`${blocked.join("; ")}.`),
+                )
+            : null,
+          settled.place.permit
+            ? h.li
+                .key("permit")
+                .children(
+                  h.p.class("who").children(h.b.children(settled.place.name)),
+                  h.p.class("meta").children(settled.place.permit),
+                )
+            : null,
+          roomThreads.map((t) =>
+            h.li.key(`rt-${t.id}`).children(
+              h.p.class("meta").children(
+                h.button
+                  .attr("type", "button")
+                  .class(`text thread-cue${t.asking ? " asking" : ""}`)
+                  .on("click", Msg.Opened({ thread: t.id }))
+                  .children(t.title || "Read exchange"),
+              ),
+            ),
+          ),
+        ),
+      );
+  }
+  const chosenHold = held.get(chosen.low.id);
+  if (chosenHold && chosen.low.id !== known.asked) {
+    const invited = readers(known, chosen);
+    const skipped = skippedByDrive(known, chosen);
+    return h.section
+      .key("trip-plan")
+      .class("families")
+      .attr("aria-label", `Plan for ${dateOf(chosen.turn)}`)
+      .children(
+        h.h3.children(dateOf(chosen.turn)),
+        chosenHold.for ? h.p.class("sum").children(chosenHold.for) : null,
+        h.ul.children(
+          h.li
+            .key("invited")
+            .children(
+              h.p.class("who").children(h.b.children("Invited")),
+              h.p.class("meta").children(`${list(invited)}.`),
+            ),
+          skipped.length
+            ? h.li
+                .key("skipped")
+                .children(
+                  h.p.class("who").children(h.b.children("Skipped by drive cap")),
+                  h.p
+                    .class("meta")
+                    .children(
+                      `${list(skipped.map(({ who }) => who))} (${driveShort(settled.place.drive)} drive; caps at ${skipped[0].maxDrive} min).`,
+                    ),
+                )
+            : null,
+        ),
+      );
+  }
+  const asked = [...known.moves]
+    .reverse()
     .map(({ to }) => to)
     .find((id) => holds.some((hold) => hold.id === id));
   const people = known.shore.families;
@@ -1555,8 +1929,9 @@ function families(h, scene) {
           ` from ${coming.length} families, and you three`,
         ),
       h.ul.children(
-        people.map(({ id, who, party, answer: a, says }) =>
-          h.li
+        people.map(({ id, who, party, answer: a, says, limit, answered, remind }) => {
+          const famThread = threadOn(threads, `family/${id}`);
+          return h.li
             .key(id)
             .class(a || "quiet")
             .attrs(
@@ -1575,7 +1950,9 @@ function families(h, scene) {
                       ? String(party)
                       : a === "maybe"
                         ? `${party}, maybe`
-                        : "no answer",
+                        : a === "no"
+                          ? "out"
+                          : "no answer",
                   ),
                 ),
               says.map(([on, words]) =>
@@ -1587,8 +1964,24 @@ function families(h, scene) {
                     h.small.children(dateOf(fromLocal(on), true)),
                   ),
               ),
-            ),
-        ),
+              limit ? h.p.class("meta").children(limit) : null,
+              answered ? h.p.class("meta").children(answered) : null,
+              remind
+                ? h.p
+                    .class("meta")
+                    .children(`Check in ${dateOf(fromLocal(remind), true)}.`)
+                : null,
+              famThread
+                ? h.p.class("meta").children(
+                    h.button
+                      .attr("type", "button")
+                      .class(`text thread-cue${famThread.asking ? " asking" : ""}`)
+                      .on("click", Msg.Opened({ thread: famThread.id }))
+                      .children(famThread.title || "Read exchange"),
+                  )
+                : null,
+            );
+        }),
       ),
     );
 }
@@ -1597,8 +1990,8 @@ export default defineWidget("lf-low-water", LowWater, {
   kept: ["at", "typed"],
   datumLabel: (key) => {
     const [place, part] = key.split("/");
-    return place === "family"
-      ? null
-      : `${place.replaceAll("-", " ")}, ${part.replace("T", " ")}`;
+    if (place === "family") return null;
+    if (place === "place") return part.replaceAll("-", " ");
+    return `${place.replaceAll("-", " ")}, ${part.replace("T", " ")}`;
   },
 });

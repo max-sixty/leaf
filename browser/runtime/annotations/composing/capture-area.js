@@ -360,7 +360,6 @@ const elsewhere = Subscription.make("CaptureArea.elsewhere", null, () =>
     onCurrentLocation((node                ) => {
       if (
         node &&
-        node !== document.body &&
         !closestAcross(
           node,
           ".lf-floating-panel, .lf-command-reference, .lf-capture-area",

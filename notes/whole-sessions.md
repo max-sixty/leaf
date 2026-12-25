@@ -2,13 +2,13 @@
 
 Measured on 24 December 2026. Over 24 sessions, an agent with Leaf worked 1.3 to 1.7 times
 as long as the same agent asked for a plain HTML page, and cost 1.6 to 2.3 times as much.
-That is eight sessions for each of three requests, with Claude as both agents and as the
-person.
+That is eight sessions for each of three requests, with Claude Opus 5.6 as both agents and
+as the person.
 
 ## What ran
 
 A model plays a person who has one piece of work done twice, by two real Claude Code 2.1.358
-sessions on the same model: one with Leaf installed, whose request ends "Make it a Leaf
+sessions on Opus 5.6: one with Leaf installed, whose request ends "Make it a Leaf
 page.", and one without, whose request ends "Make it an HTML page I can open in my
 browser." The rest of the request is the same, word for word. In each session the person
 makes three decisions, one with a condition, asks about a sentence, changes one decision,
@@ -85,6 +85,8 @@ person changed it, with a note beside it.
 
 - Single pairs run from 0.9 to 2.1 times as long and 1.4 to 2.8 times the cost, so one
   session can fall outside the range above.
+- Both agents made a page. Answering in the terminal takes less writing than either, so
+  Leaf costs more against that than these figures show. How much more wasn't measured.
 - One model wrote every page, played the person and judged. No other model has read these.
 - The person's decisions were made not to fit a form's choices, and they looked at a page
   only once its agent had stopped.

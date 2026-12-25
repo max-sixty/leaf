@@ -168,12 +168,12 @@ import { entryInputCount, inputCount } from "../dom/user-inputs.js";
 import {
   focusDestination,
   focused,
-  onCurrentLocation,
-  onPressTurn,
+  shownFocusAtom,
   resumePress,
   visibleFocus,
 } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { eventInvalidation, readAtom,               } from "../base/state-atom.js";
 import { landAtReading } from "../dom/focus-layers.js";
 import { passOn, restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
@@ -656,6 +656,18 @@ export function pushEntry(url                                 , state          =
   write("pushState", state, named(url));
 }
 
+const entryMoved = window.navigation
+  ? eventInvalidation(window.navigation, "currententrychange")
+  : null;
+
+/** Earlier history entries, from the one just behind back to the start. */
+export function earlierEntries(get          ) {
+  const current = window.navigation?.currentEntry;
+  if (!entryMoved || !current) return [];
+  get(entryMoved);
+  return window.navigation.entries().slice(0, current.index).reverse();
+}
+
 // A rename renames the entry the user is on, at `url`, or at its own address where
 // `url` is absent. One asked for while a navigation is under way waits for it to end,
 // since a history write aborts the navigation in Chromium and Firefox alike, and a
@@ -1050,8 +1062,7 @@ export function mountHistory({
   // page's words are anchored yet, since a reload Leaf asks for can come before then.
   showed = (window.lfCheckpoint.arrived                      )?.shown ?? false;
   const readShown = () => nextRender(focusShows);
-  onCurrentLocation(readShown);
-  onPressTurn(readShown);
+  documentRuntime.registry.subscribe(shownFocusAtom, readShown);
   addEventListener("focus", readShown);
   readCheckpoint = () => {
     const record = readRecord(place);

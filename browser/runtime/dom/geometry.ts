@@ -69,11 +69,16 @@ if (!nativeViewport) throw new Error("Leaf requires an active visual viewport");
 export const visualViewport = nativeViewport;
 
 // The height above an on-screen keyboard, infinite with none up, which Safari can give too
-// large (dom/on-screen-keyboard.ts).
-const keyboard = { above: Infinity };
-export const setAboveKeyboard = (height: number) => {
+// large, and whether the keyboard is on its way out (dom/on-screen-keyboard.ts).
+const keyboard = { above: Infinity, going: false };
+export const setAboveKeyboard = (height: number, going: boolean) => {
   keyboard.above = height;
+  keyboard.going = going;
 };
+// Of a window `height` tall, what the keyboard leaves: all of it once the keyboard is
+// going, since what is placed then stands there without it.
+const aboveKeyboard = (height: number) =>
+  keyboard.going ? layoutWindow().bottom : Math.min(height, keyboard.above);
 
 /* Shared readings of the boxes the page actually shows.
 
@@ -149,15 +154,15 @@ const visibleWindow = () => {
   const { pageLeft, pageTop, width, height } = visualViewport;
   return {
     offsetLeft: Math.round(pageLeft - scrollX),
-    offsetTop: Math.max(0, Math.round(pageTop - scrollY)),
+    offsetTop: keyboard.going ? 0 : Math.max(0, Math.round(pageTop - scrollY)),
     width,
-    height: Math.min(height, keyboard.above),
+    height: aboveKeyboard(height),
   };
 };
 // The layout viewport, less an on-screen keyboard drawn over its foot.
 const layoutRoom = () => {
   const { right: width, bottom } = layoutWindow();
-  const height = Math.min(windowHeight(), keyboard.above);
+  const height = aboveKeyboard(windowHeight());
   const offsetTop = height < bottom ? visibleWindow().offsetTop : 0;
   return { offsetLeft: 0, offsetTop, width, height };
 };
@@ -688,7 +693,7 @@ function footCover(
   const clear = Number.parseFloat(rootStyle.getPropertyValue("--lf-landing-foot"));
   if (Number.isNaN(clear)) return null;
   const { bottom } = layoutWindow();
-  const shown = Math.min(windowHeight(), keyboard.above);
+  const shown = aboveKeyboard(windowHeight());
   let top = shown;
   for (const box of boxes)
     if (box.top + box.bottom > shown && (!across || overlapsAcross(box, across)))

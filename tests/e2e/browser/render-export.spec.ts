@@ -172,7 +172,7 @@ test("interactive export with a question reaches application presentation (stamp
     );
     await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
       "content",
-      "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
+      "width=device-width, initial-scale=1, viewport-fit=cover",
     );
     await expect(page).toHaveTitle("Stress-test a deployment notification");
     await expect(page.locator(".lf-floating-panel")).toBeHidden();

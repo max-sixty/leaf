@@ -1,6 +1,6 @@
 {
   "lf-medicine-week": {
-    "description": "A family's week of medicines, from a `medicine-papers` source: the seven-day box, the places where the papers disagree, the calls to make, what runs out when, and the letters. A comment names its subject as `datum`: `well/<time>/<day 0-6>`, `medicine/<id>`, `question/<id>`, `box/<id>`, `paper/<id>` for one it was given, or `letter/<id>` for one going out. Each action's `words` says in full what the family recorded. `say` is what they know themselves, `heard` what a pharmacist or doctor told them, and a dose is only ever settled by `heard`. An answer for tonight alone is `heard` with `/tonight` after the question. A `heard` of `other` is an answer the page can't place: `about` names the medicines it's about, or none for all of them, and each waits until `say` for `<question>/<medicine>` places it. Carry out `send` as its `text` stands.",
+    "description": "A family's week of medicines, from a `medicine-papers` source: the seven-day box, the places where the papers disagree, the calls to make, what runs out when, and the letters. A comment names its subject as `datum`: `well/<time>/<day 0-6>`, `medicine/<id>`, `question/<id>`, `box/<id>`, `job/<id>`, `paper/<id>` for one it was given, or `letter/<id>` for one going out. Each action's `words` says in full what the family recorded. `say` is what they know themselves, `heard` what a pharmacist or doctor told them, and a dose is only ever settled by `heard`. An answer for tonight alone is `heard` with `/tonight` after the question. A `heard` of `other` is an answer the page can't place: `about` names the medicines it's about, or none for all of them, and each waits until `say` for `<question>/<medicine>` places it. `weigh` records a morning weight in kg. Carry out `send` as its `text` stands.",
     "attributes": {
       "properties": {
         "source": {
@@ -126,6 +126,26 @@
             }
           },
           "required": ["reading", "value", "words"]
+        }
+      },
+      "weigh": {
+        "unit": "day",
+        "detail": {
+          "properties": {
+            "day": {
+              "type": "string",
+              "format": "date"
+            },
+            "kg": {
+              "type": "number",
+              "minimum": 20,
+              "maximum": 250
+            },
+            "words": {
+              "type": "string"
+            }
+          },
+          "required": ["day", "kg", "words"]
         }
       },
       "found": {
@@ -279,6 +299,9 @@
             },
             "tonight": {
               "type": "object"
+            },
+            "transfers": {
+              "type": "array"
             }
           },
           "required": [

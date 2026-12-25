@@ -283,7 +283,7 @@ import {                     } from "../records/thread/thread-card.js";
 import { partCommands } from "../records/thread/message-part.js";
 import {                readAtom } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
-import { documentHoldsKeysAtom, drawn } from "../dom/focus-targets.js";
+import { drawn } from "../dom/focus-targets.js";
 import {
   FloatingPanel,
   FloatingPanelView,
@@ -394,9 +394,10 @@ import { questionsCountAtom, workListsAtom } from "../state/work-list-api.js";
 import { noticeWords } from "../transport/notifications.js";
 import {
   focusDestination,
-  getLastLocation,
+  lastPlace,
   onCurrentLocation,
   PRESS_FOCUSES,
+  documentHoldsKeysAtom,
 } from "../dom/focus.js";
 import { contributionTakesUserFrom } from "../features/contribution-controls.js";
 import { claimReleaseClick, onPressAway, standsFor } from "../dom/press.js";
@@ -884,7 +885,7 @@ function panelCore({
       // moves and judges the press in the view the draw shows (box-motion.js), and a card
       // On opened in a draw of a new reading fits (work-lists.js, `fitter`).
       after() {
-        const keep = contributionTakesUserFrom(getLastLocation()) ? null : keeping;
+        const keep = contributionTakesUserFrom(lastPlace().node) ? null : keeping;
         keeping = null;
         const { fresh, leavesReply } = drawing;
         void keep?.(

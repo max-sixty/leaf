@@ -1,27 +1,21 @@
-/* Primary pointer press tracking and light-dismissal ("press away").
+/* The primary pointer's press, from its `pointerdown` until the browser has delivered
+   what its release owes, and light dismissal ("press away").
 
-   This module keeps the one reading of the press in progress (`pressing`, `onPress`,
-   `afterPress`), from its `pointerdown` through the compatibility events its release
-   owes, and owns per-press records (`pressRecords`), release-click claiming
-   (`claimReleaseClick`), control stand-ins (`standsFor`), and light dismissal
-   (`onPressAway`).
+   Every owner that judges a gesture where it starts and acts where it ends reads both
+   from this one press: `onPress` hears it begin and end, `afterPress` waits for it to be
+   over, `pressRecords` keeps what an owner knows of it, `claimReleaseClick` takes its
+   click, and `onPressAway` puts a surface away. `pressLayer` hears the browser while the
+   document's root stands.
 
-   Rejected: each owner keeping its own press tracker, which is how holds came to read
-   the in-between node a label press goes through, and how owners came to wait out a
-   release's click each its own way, by a timer the next press could outrun or a flag
-   held until the next press, and a flag a stopped release left standing.
-
-   Its listeners start at import, from focus.ts (`startPressTracking`), at the place in
-   the window's capture order that focus.ts's own listeners rely on: after the press's
-   place input and before the label press. They move into the root's scope with
-   focus.ts's listeners (notes/effect-ui-transition.md).
-
-   Depends only on input observation, pointer activation classification, control
-   selectors, and composed ancestry. */
+   Rejected: each owner tracking presses itself, which left each to wait out a release's
+   click its own way, by a timer the next press could outrun or a flag that a stopped
+   release left standing. */
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { PRESSES } from "./control-selectors.js";
-import { onUserInput } from "./user-inputs.js";
+import { hearInputs } from "./user-inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
-import { createStateAtom, type AtomRead } from "../base/state-atom.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { renderedParent } from "../lib/shadow-tree.js";
 
 type Press = {
@@ -35,16 +29,10 @@ type Press = {
   clickClaimed: boolean;
 };
 
-type PressLifecycleHooks = {
-  /** Runs when a new primary press begins, ahead of external `onPress` readers; may
-   * return the first `end` callback to run when that press ends. */
-  onBegin: (event: PointerEvent, path: EventTarget[]) => (() => void) | null | void;
-  /** Runs on `pointerup` / `pointercancel` ahead of `endPress`, independent of
-   * `press?.start.pointerId` and `press.released`. */
-  onPointerEnd: (event: PointerEvent, type: "pointerup" | "pointercancel") => void;
-  /** Runs on `blur` and `contextmenu` ahead of `endPress`. */
-  onCancel: () => void;
-};
+type PressReader = (
+  start: PointerEvent,
+  from: EventTarget[],
+) => ((end: Event, completed: boolean) => (() => void) | void | null) | null | void;
 
 // The primary pointer's press, from its `pointerdown` until it is over: its pointer and
 // the nodes under its start, read after the event has gone, when the platform no longer
@@ -68,29 +56,33 @@ type PressLifecycleHooks = {
 // press against the press itself (`pressRecords`), so what it knows can't outlast it: a
 // release a widget stops, or one let go off the window, still ends it here, where no
 // widget's listener runs first.
-let press: Press | null = null;
-export const pressing = () => press;
-const held = createStateAtom(false);
-/** Whether the user is pressing, a mouse release's click included, read through `get`.
- *  It ends at a finger's release, since a browser can owe a tap no click: Safari on an
- *  iPhone sends none for a tap on plain words. */
-export const pressHeld = (get: AtomRead) => get(held.atom);
-const pressReaders: Set<
-  (
-    start: PointerEvent,
-    from: EventTarget[],
-  ) => ((end: Event, completed: boolean) => (() => void) | void | null) | null | void
-> = new Set();
-// Returns what stops hearing presses, for an owner torn down before the page is.
-export const onPress = (
-  read: (
-    start: PointerEvent,
-    from: EventTarget[],
-  ) => ((end: Event, completed: boolean) => (() => void) | void | null) | null | void,
-) => {
-  pressReaders.add(read);
-  return () => pressReaders.delete(read);
-};
+//
+// The user holds a press through a mouse release's click, and until a finger's release,
+// since a browser can owe a tap no click: Safari on an iPhone sends none for a tap on
+// plain words.
+type Presses = Readonly<{ press: Press | null; held: boolean; owed: boolean }>;
+const IDLE: Presses = { press: null, held: false, owed: false };
+const presses = createStateAtom<Presses>(IDLE);
+/** The press under way, the same object until it is over. */
+export const pressAtom = Atom.make((get) => get(presses.atom).press);
+export const pressing = () => readAtom(pressAtom);
+/** Whether the user is pressing, read through `get`. */
+export const pressHeld = (get: AtomRead) => get(presses.atom).held;
+/** Whether a press's click can still come, read through `get`, as while a tap's
+ *  `mousedown` moves focus: from the press's start, since Safari on iOS 27 can send the
+ *  click before the release, until the click, or until the press is over without one. */
+export const clickOwed = (get: AtomRead) => get(presses.atom).owed;
+/** Hears each press begin, until the returned stop. */
+export const onPress = (read: PressReader) =>
+  documentRuntime.registry.subscribe(pressAtom, (begun) => {
+    if (!begun) return;
+    try {
+      const end = read(begun.start, begun.path);
+      if (end) begun.ends.push(end);
+    } catch (error) {
+      reportError(error);
+    }
+  });
 /** Runs `then` once the press under way is over, or now where there is none. What the user
  *  is pressing has to stand where it was until its click arrives, so what a press's own
  *  move of the caret would change under it waits by this. */
@@ -111,37 +103,30 @@ export function pressRecords<T>(): PressRecords<T> {
   const records = new WeakMap<object, T>();
   return {
     keep(event, value) {
-      if (press?.start.pointerId === event.pointerId && !press.released)
-        records.set(press, value);
+      const now = pressing();
+      if (now?.start.pointerId === event.pointerId && !now.released)
+        records.set(now, value);
       return value;
     },
-    kept: () => (press && records.get(press)) ?? null,
+    kept() {
+      const now = pressing();
+      return (now && records.get(now)) ?? null;
+    },
   };
 }
 // Whether a pointer event is the press under way's own: its pointer's events while it is
 // down, and the release or cancel that ends it, but not that pointer hovering on after.
 export const pressHolds = (event: PointerEvent) =>
-  press !== null &&
-  press.start.pointerId === event.pointerId &&
-  (event.type !== "pointermove" || !press.released);
-function overPress(ended: Press) {
-  if (press !== ended) return;
-  runAtClick(ended);
-  press = null;
-  held.set(false);
-  for (const over of ended.overs) over();
-}
-const runAtClick = ({ atClick }: Press) => {
-  for (const run of atClick.splice(0)) run();
-};
-const overSoon = (ended: Press) => setTimeout(() => overPress(ended));
+  pressing()?.start.pointerId === event.pointerId &&
+  (event.type !== "pointermove" || !pressing()?.released);
 // The panel field hands selected words to the comment box at release. Claiming
 // the click then keeps it from activating whatever the release put under the
 // pointer. Claiming it earlier, as when Back moves out from under a double
 // click, also prevents dismissal at release. Keyboard clicks carry no count
 // and are never claimed.
 export const claimReleaseClick = () => {
-  if (press) press.clickClaimed = true;
+  const now = pressing();
+  if (now) now.clickClaimed = true;
 };
 // A press away from a surface puts it away: a primary press that begins outside it and
 // completes outside it, `away(path)` reading each end's composed path. That is how the
@@ -194,147 +179,146 @@ export const onPressAway = (
           const at = end.composedPath();
           const path = pressedAt(at);
           if (!completed || !away(path)) return;
+          const now = pressing();
           if (
-            press &&
+            now &&
             end.type === "pointerup" &&
             start.pointerType !== "mouse" &&
             pressable(at)
           )
-            press.atClick.push(() => dismiss(path, from));
+            now.atClick.push(() => dismiss(path, from));
           else dismiss(path, from);
         }
       : null;
   });
 
-function endPress(event: Event, completed: boolean) {
-  if (!press) return;
-  const ended = press;
-  if (!ended.released) {
-    ended.released = true;
-    const accepted = completed && !ended.clickClaimed;
-    for (const end of ended.ends) {
-      const over = end(event, accepted);
-      if (over) ended.overs.push(over);
-    }
-  }
-  if (!completed || ("pointerType" in event && event.pointerType === "mouse"))
-    overSoon(ended);
-  else held.set(false);
-}
-
-let started = false;
-/** Wire press listeners once, called by `focus.ts` at the exact point in the
- * window/document capture order where press tracking sits between place-input and
- * label-press listeners. */
-export function startPressTracking(hooks: PressLifecycleHooks) {
-  if (started) return;
-  started = true;
-  onUserInput((event) => {
-    if (event.type !== "blur") return;
-    hooks.onCancel();
-    endPress(event, false);
-  });
-  // A tap that stands the user on a block reveals its control before the tap's click
-  // is aimed, so the click lands on a control the press never touched. So a toolbar of
-  // marks (`.lf-mark-bar`, or a lone mark that is its own, `data-lf-bar`) or a block's
-  // control (`data-lf-control-for`, records/block-controls.js) that a tap reveals under
-  // the finger takes only a click whose press began on it; Enter's click carries no
-  // press. A mouse press that began elsewhere clicks no mark, so a toolbar always shown
-  // loses no press to it.
-  const judgeClick = (event: MouseEvent) => {
-    if (pressIsKeyboardActivation(event)) return;
-    const revealed = event
-      .composedPath()
-      .find(
-        (node): node is Element =>
-          node instanceof Element &&
-          node.matches(".lf-mark-bar, [data-lf-bar], [data-lf-control-for]"),
+/** Hears the user's presses for as long as the root stands. */
+export const pressLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const signal = yield* Effect.abortSignal;
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const underWay = () => registry.get(pressAtom);
+    const runAtClick = ({ atClick }: Press) => {
+      for (const run of atClick.splice(0)) run();
+    };
+    const overPress = (ended: Press) => {
+      if (underWay() !== ended) return;
+      runAtClick(ended);
+      presses.set(IDLE);
+      for (const over of ended.overs) over();
+    };
+    const overSoon = (ended: Press) => setTimeout(() => overPress(ended));
+    const endPress = (event: Event, completed: boolean) => {
+      const ended = underWay();
+      if (!ended) return;
+      if (!ended.released) {
+        ended.released = true;
+        const accepted = completed && !ended.clickClaimed;
+        for (const end of ended.ends) {
+          const over = end(event, accepted);
+          if (over) ended.overs.push(over);
+        }
+      }
+      if (!completed || ("pointerType" in event && event.pointerType === "mouse"))
+        overSoon(ended);
+      else presses.set({ ...registry.get(presses.atom), held: false });
+    };
+    const capture = { capture: true, passive: true, signal };
+    const clickEvents: readonly ("click" | "auxclick")[] = ["click", "auxclick"];
+    for (const type of clickEvents)
+      window.addEventListener(
+        type,
+        (event) => {
+          const now = underWay();
+          if (!now || !event.isTrusted || pressIsKeyboardActivation(event)) return;
+          if (type === "click") endPress(event, true);
+          presses.set({ ...registry.get(presses.atom), owed: false });
+          runAtClick(now);
+          if (now.released) overSoon(now);
+        },
+        capture,
       );
-    const claimed = press?.clickClaimed && event.isTrusted;
-    if (!claimed && !(revealed && !press?.path.includes(revealed))) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  };
-  document.addEventListener("click", judgeClick, true);
-  document.addEventListener("dblclick", judgeClick, true);
-  const clickEvents: readonly ("click" | "auxclick")[] = ["click", "auxclick"];
-  for (const type of clickEvents)
-    addEventListener(
-      type,
+    // A tap that stands the user on a block reveals its control before the tap's click
+    // is aimed, so the click lands on a control the press never touched. So a toolbar of
+    // marks (`.lf-mark-bar`, or a lone mark that is its own, `data-lf-bar`) or a block's
+    // control (`data-lf-control-for`, records/block-controls.js) that a tap reveals under
+    // the finger takes only a click whose press began on it; Enter's click carries no
+    // press. A mouse press that began elsewhere clicks no mark, so a toolbar always shown
+    // loses no press to it.
+    const judgeClick = (event: MouseEvent) => {
+      if (pressIsKeyboardActivation(event)) return;
+      const now = underWay();
+      const revealed = event
+        .composedPath()
+        .find(
+          (node): node is Element =>
+            node instanceof Element &&
+            node.matches(".lf-mark-bar, [data-lf-bar], [data-lf-control-for]"),
+        );
+      const claimed = now?.clickClaimed && event.isTrusted;
+      if (!claimed && !(revealed && !now?.path.includes(revealed))) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    document.addEventListener("click", judgeClick, { capture: true, signal });
+    document.addEventListener("dblclick", judgeClick, { capture: true, signal });
+    hearInputs(
       (event) => {
-        if (!press || !event.isTrusted || pressIsKeyboardActivation(event)) return;
-        if (type === "click") endPress(event, true);
-        runAtClick(press);
-        if (press.released) overSoon(press);
+        const now = underWay();
+        if (event.type === "blur") endPress(event, false);
+        else if (now?.released) overSoon(now);
       },
-      { capture: true, passive: true },
+      signal,
+      ["keydown", "input", "wheel", "touchstart", "blur"],
     );
-  onUserInput((event) => {
-    if (press?.released && event.type !== "pointerdown") overSoon(press);
-  });
-  addEventListener(
-    "pointerdown",
-    (event) => {
-      if (!event.isPrimary) return;
-      if (press) {
-        // The press before is over as this one begins: one still owed its click, or one
-        // whose release never came, as one let go off a window that never heard it, which
-        // ends here as one that did not complete.
-        const before = press;
-        endPress(event, false);
-        overPress(before);
-      }
-      const path = event.composedPath();
-      const begun: Press = {
-        start: event,
-        path,
-        ends: [],
-        overs: [],
-        atClick: [],
-        released: false,
-        clickClaimed: false,
-      };
-      press = begun;
-      held.set(true);
-      const firstEnd = hooks.onBegin(event, path);
-      if (firstEnd) begun.ends.push(firstEnd);
-      for (const read of pressReaders) {
-        const end = read(event, path);
-        if (end) begun.ends.push(end);
-      }
-    },
-    { capture: true, passive: true },
-  );
-  // A release the window never heard, as after a native drag in WebKit, shows as the
-  // pointer moving with no button down.
-  addEventListener(
-    "pointermove",
-    (event) => {
-      if (event.buttons === 0 && event.pointerId === press?.start.pointerId)
-        endPress(event, false);
-    },
-    { capture: true, passive: true },
-  );
-  const pointerEnds: readonly ("pointerup" | "pointercancel")[] = [
-    "pointerup",
-    "pointercancel",
-  ];
-  for (const type of pointerEnds)
-    addEventListener(
-      type,
+    window.addEventListener(
+      "pointerdown",
       (event) => {
-        hooks.onPointerEnd(event, type);
-        if (event.pointerId === press?.start.pointerId)
-          endPress(event, type === "pointerup");
+        if (!event.isPrimary) return;
+        const before = underWay();
+        if (before) {
+          // The press before is over as this one begins: one still owed its click, or one
+          // whose release never came, as one let go off a window that never heard it,
+          // which ends here as one that did not complete.
+          endPress(event, false);
+          overPress(before);
+        }
+        const begun: Press = {
+          start: event,
+          path: event.composedPath(),
+          ends: [],
+          overs: [],
+          atClick: [],
+          released: false,
+          clickClaimed: false,
+        };
+        presses.set({ press: begun, held: true, owed: true });
       },
-      { capture: true, passive: true },
+      capture,
     );
-  addEventListener(
-    "contextmenu",
-    (event) => {
-      hooks.onCancel();
-      endPress(event, false);
-    },
-    { capture: true, passive: true },
-  );
-}
+    // A release the window never heard, as after a native drag in WebKit, shows as the
+    // pointer moving with no button down.
+    window.addEventListener(
+      "pointermove",
+      (event) => {
+        if (event.buttons === 0 && event.pointerId === underWay()?.start.pointerId)
+          endPress(event, false);
+      },
+      capture,
+    );
+    const pointerEnds: readonly ("pointerup" | "pointercancel")[] = [
+      "pointerup",
+      "pointercancel",
+    ];
+    for (const type of pointerEnds)
+      window.addEventListener(
+        type,
+        (event) => {
+          if (event.pointerId === underWay()?.start.pointerId)
+            endPress(event, type === "pointerup");
+        },
+        capture,
+      );
+    window.addEventListener("contextmenu", (event) => endPress(event, false), capture);
+  }),
+);

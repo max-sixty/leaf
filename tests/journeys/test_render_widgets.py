@@ -504,6 +504,26 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     expect(page.locator("#code-comparison-ask")).to_be_visible()
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_code_comparison_shows_touch_guide_on_coarse_pointers(request, serve, engine):
+    """Coarse-pointer readers see the Leaf-menu route to Design mode instead of keyboard shortcuts."""
+    eng = request.getfixturevalue(engine)
+    url = serve(named_source("code-comparison"))
+    desktop = open_page(eng, url)
+    desktop.get_by_role("tab", name="Comment on the code").click()
+    expect(desktop.locator("#code-reader-feedback-guide .by-pointer")).to_be_visible()
+    expect(desktop.locator("#code-reader-feedback-guide .by-touch")).to_be_hidden()
+
+    touch = open_page(
+        eng,
+        url,
+        context=eng.new_context(viewport={"width": 402, "height": 714}, has_touch=True),
+    )
+    touch.get_by_role("tab", name="Comment on the code").click()
+    expect(touch.locator("#code-reader-feedback-guide .by-touch")).to_be_visible()
+    expect(touch.locator("#code-reader-feedback-guide .by-pointer")).to_be_hidden()
+
+
 def test_a_decision_travels_between_tabs_and_the_log_has_the_last_word(browser, serve):
     """Two windows on one page are two views of one log, not two documents. A
     decision taken in either arrives in the other by the same replay that keeps a

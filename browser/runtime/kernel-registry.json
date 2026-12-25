@@ -652,7 +652,7 @@
               ]
             }
           },
-          "text": "The user pressed a button, such as Done with rows left, and looks there for what comes of it. Before your turn ends, save what you found or changed there, unless the widget’s package says where that goes: in a form, inside it, right after its last button, and otherwise right under the widget. The widget already shows what they sent, so leave that out, and where nothing else came of it, add nothing."
+          "text": "The user pressed a button and looks there for what comes of it. Before your turn ends, write what you found or changed where they pressed: inside a form right after its last button, and otherwise right under the widget, unless its package says where that goes. The widget already shows what they sent, so leave that out, and where nothing else came of it, add nothing."
         },
         {
           "when": {

@@ -513,7 +513,8 @@ const reading = (
                 if (loaded) report("user");
                 else report(event.isTrusted && name ? "user" : "page", name);
               }
-              if (type !== "input") send(Message.Paused());
+              // A page's own button may set field after field, which is one act of the user's.
+              if (type !== "input" && event.isTrusted) send(Message.Paused());
             },
             { signal },
           );
@@ -1489,7 +1490,7 @@ export const Playground = Html.component({
             ),
             ...(Object.keys(says).length && { says }),
           },
-          says: name ? `Chose “${said}”` : `Sent ${named(props)}`,
+          says: `${name ? "Chose" : "Pressed"} “${said}”`,
         }).pipe(Command.asNoop),
       );
     },

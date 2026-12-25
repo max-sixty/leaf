@@ -78,7 +78,7 @@ const SESSION_FILES: ReadonlySet<string> = new Set([WAITER_LOCK]);
 const WATCH_FALLBACK_INTERVAL: Duration.Duration = Duration.seconds(1);
 
 /**
- * Brief settle after installing new `FileSystem.watch` entries: on macOS,
+ * Brief settle after adding or dropping `FileSystem.watch` entries: on macOS,
  * Bun's `node:fs.watch` returns before `fseventsd` finishes registering the
  * stream over Mach IPC, dropping writes that land in the first few ms.
  */
@@ -221,10 +221,11 @@ const folderIdentity = (
   );
 
 /**
- * Whether this process has heard any event since one of its feeds last added a
- * directory. Bun reports no failure when macOS refuses it a watch, as macOS does
- * once the user's programs hold 1,024 between them, and it registers every directory
- * of the process again whenever one is added, so a refusal can deafen them all.
+ * Whether this process has heard an event since one of its feeds last added or
+ * dropped a directory. Bun reports no error when macOS refuses a watch (which
+ * happens once the user's programs hold 1,024 between them). Whenever a directory is
+ * added or dropped, Bun registers every watched directory in the process again, so a
+ * refusal can silence them all.
  */
 let heard = false;
 
@@ -384,16 +385,18 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
       desired.set(`files:${dir}`, [null, dir]);
     }
 
+    let dropped = false;
     for (const [key, entry] of [...entries]) {
       const wanted = desired.get(key);
       if (wanted === undefined || (yield* folderIdentity(wanted[1])) !== entry.folder) {
         entries.delete(key);
         yield* Scope.close(entry.scope, Exit.void);
+        dropped = true;
       }
     }
 
     const toAdd = [...desired].filter(([key]) => !entries.has(key));
-    if (toAdd.length === 0) return false;
+    if (toAdd.length === 0 && !dropped) return false;
     yield* Effect.forEach(
       toAdd,
       ([key, [pageDir, watchDir]]) =>
@@ -412,9 +415,9 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
     Effect.provideService(Path.Path, pathService),
   );
 
-  /** Look again after setting any watch, since a folder can change until it is set. */
+  /** Look again after changing any watch, since a folder can change before watches settle. */
   const reconcile = reconcileLock.withPermits(1)(
-    Effect.repeat(reconcileOnce, { while: (added) => added }).pipe(Effect.asVoid),
+    Effect.repeat(reconcileOnce, { while: (changed) => changed }).pipe(Effect.asVoid),
   );
 
   const sync: WatchFeed["sync"] = (spec) => {

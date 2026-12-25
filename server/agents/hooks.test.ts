@@ -44,6 +44,7 @@ import { Wake } from "./wake";
 import {
   checkServerState,
   laterTurnWakes,
+  REVIVAL_CHECK_INTERVAL,
   shouldWake,
   SUCCESSOR_SECONDS,
   type WatchGateConfig,
@@ -919,15 +920,14 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           agent: "Codex",
           cwd: dir,
         });
+        yield* Sessions.use((sessions) => sessions.closeTurn("cx-idle"));
 
-        // The adapter's looks between changes never come due.
+        // Between turns the adapter waits for its next look, which never comes due here.
         const looked = yield* Deferred.make<void>();
-        let ready = false;
         const clock = yield* Clock.clockWith(Effect.succeed);
         const adapter = yield* runAdapter(
           { name: "codex", session: "cx-idle", agent: "Codex" },
           codex,
-          { onReady: () => Effect.sync(() => (ready = true)) },
         ).pipe(
           Effect.provideService(Clock.Clock, {
             ...clock,
@@ -937,8 +937,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             sleep: (duration) =>
               Duration.toSeconds(duration) < 1
                 ? clock.sleep(duration)
-                : Effect.suspend(() =>
-                    ready ? Deferred.succeed(looked, undefined) : Effect.void,
+                : (Duration.equals(duration, REVIVAL_CHECK_INTERVAL)
+                    ? Deferred.succeed(looked, undefined)
+                    : Effect.void
                   ).pipe(Effect.andThen(Effect.never)),
           }),
           Effect.forkChild,

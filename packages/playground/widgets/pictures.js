@@ -8,6 +8,7 @@
  * as fits, and never larger than life. It shows nothing where they all look the same. */
 
 import { hasArea, shifted, union } from "/runtime/lib/rect.js";
+import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { authoredPage } from "/runtime/widget-api.js";
 
 
@@ -280,7 +281,8 @@ export function hang(
   for (const [at, copy] of copies.entries()) {
     const page = copy.ownerDocument.defaultView ;
     const [left, top] = [corners[at] .left + x, corners[at] .top + y];
-    page.scrollTo({ left, top, behavior: "instant" });
+    if (scrollMoves(page.document.documentElement, { left, top }))
+      page.scrollTo({ left, top, behavior: "instant" });
     frames[at] .style.blockSize = `${tall}px`;
     (page.frameElement               ).style.transform =
       `scale(${scale}) translate(${page.scrollX - left}px, ${page.scrollY - top}px)`;

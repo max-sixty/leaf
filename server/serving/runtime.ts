@@ -40,7 +40,7 @@ import {
   expandCssSheet,
   KERNEL_ASSET_FILES,
   type LayerFileResource,
-  PACKAGE_ASSET_FILES,
+  readPackageBytes,
   readPublicModules,
 } from "../source/layer-sheets";
 import { type ComposedRegistry, MODULES } from "../source/registry";
@@ -82,7 +82,6 @@ export const LAYER_TOP_FILES = [
 ] as const;
 
 const KERNEL_BROWSER_FILES = [...KERNEL_ASSET_FILES, "registry.json"] as const;
-const PACKAGE_BROWSER_FILES = [...PACKAGE_ASSET_FILES, "registry.json"] as const;
 
 const BROWSER_FACTS: ReadonlySet<string> = new Set([
   "$decisions",
@@ -252,30 +251,6 @@ const readServedTree = Effect.fn("servingRuntime.readServedTree")(function* (
   return resources;
 });
 
-const readPackageBrowserFiles = Effect.fn("servingRuntime.readPackageBrowserFiles")(
-  function* (
-    pkgRoot: string,
-    isKernel: boolean,
-  ): Effect.fn.Return<
-    ReadonlyMap<string, Uint8Array>,
-    RefusedError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const rels = yield* readPackageFiles(
-      pkgRoot,
-      isKernel ? KERNEL_BROWSER_FILES : PACKAGE_BROWSER_FILES,
-      isKernel ? ["widgets"] : ["widgets", "vendor"],
-    );
-    const out = new Map<string, Uint8Array>();
-    for (const rel of rels) {
-      out.set(rel, yield* fs.readFile(pathService.join(pkgRoot, rel)));
-    }
-    return out;
-  },
-);
-
 const readProbes = Effect.fn("servingRuntime.readProbes")(function* (
   rootDir: string,
 ): Effect.fn.Return<
@@ -377,15 +352,14 @@ const collectLocalPackageCopies = Effect.fn("servingRuntime.collectLocalPackageC
     const pathService = yield* Path.Path;
     const copiesDir = pathService.join(canonicalPageDir, "package-copies");
     const out = new Map<string, ReadonlyMap<string, Uint8Array>>();
-    for (let index = 0; index < packages.length; index++) {
-      const pkg = packages[index]!;
+    for (const pkg of packages) {
       const canonicalPkg = yield* canonicalPath(pkg.root);
       if (!isWithinDir(canonicalPkg, copiesDir)) continue;
       const relDir = pathService
         .relative(canonicalPageDir, canonicalPkg)
         .replaceAll("\\", "/");
-      const files = yield* readPackageBrowserFiles(pkg.root, index === 0);
-      out.set(relDir, files);
+      const { bytes } = yield* readPackageBytes(pkg.root);
+      out.set(relDir, bytes);
     }
     return out;
   },
@@ -412,11 +386,8 @@ const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
       if (shipped) {
         entries.set(`${index}:${pkg.name}`, new Uint8Array(0));
       } else {
-        const browserFiles = yield* readPackageBrowserFiles(pkg.root, index === 0);
-        entries.set(
-          `${index}:${pkg.name}`,
-          textEncoder.encode(filesIdentity(browserFiles)),
-        );
+        const { bytes } = yield* readPackageBytes(pkg.root);
+        entries.set(`${index}:${pkg.name}`, textEncoder.encode(filesIdentity(bytes)));
       }
     }
     return filesIdentity(entries).slice(7, 23);
@@ -474,9 +445,13 @@ export class ServingRuntime extends Context.Service<
       const probes = yield* readProbes(rootDir);
       const publicModules = yield* readPublicModules();
 
-      const kernelBrowserFiles = yield* readPackageBrowserFiles(assetsDir, true);
+      const kernelBrowserFiles = new Map<string, Uint8Array>();
       const kernelWidgets = new Map<string, Uint8Array>();
-      for (const [rel, data] of kernelBrowserFiles) {
+      for (const rel of yield* readPackageFiles(assetsDir, KERNEL_BROWSER_FILES, [
+        "widgets",
+      ])) {
+        const data = yield* fs.readFile(pathService.join(assetsDir, rel));
+        kernelBrowserFiles.set(rel, data);
         if (rel.startsWith("widgets/")) kernelWidgets.set(rel, data);
       }
       const { kernel, replaces } = yield* readKernelIfCurrent(
@@ -505,11 +480,10 @@ export class ServingRuntime extends Context.Service<
         .filter((entry) => entry.type === "Directory")
         .map((entry) => entry.name)
         .sort()) {
-        const pkgFiles = yield* readPackageBrowserFiles(
+        const { bytes } = yield* readPackageBytes(
           pathService.join(bundledPackagesDir, pkgName),
-          false,
         );
-        for (const [rel, data] of pkgFiles) {
+        for (const [rel, data] of bytes) {
           identityInputs.set(`layer:/${pkgName}/${rel}`, data);
         }
       }

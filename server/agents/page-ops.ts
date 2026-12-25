@@ -84,6 +84,8 @@ import {
   isAbsentError,
   statIfExists,
 } from "../storage/files";
+import type { RecordCorruptError } from "../storage/records";
+import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { Sessions } from "./sessions";
 
@@ -475,6 +477,13 @@ export const agentFindings = {
       "advice",
       `${page}'s server stays down; \`leaf server start ${page}\` serves it again.`,
       { page },
+    ),
+  deliveryPartlyAcknowledged: (delivery: string, refusal: string): StructuredFinding =>
+    makeStructuredFinding(
+      "delivery-partly-acknowledged",
+      "advice",
+      `delivery ${delivery} acknowledged except on a page that refused it: ${refusal}`,
+      { delivery, refusal },
     ),
   deliveryPageUnread: (page: string, error: string): StructuredFinding =>
     makeStructuredFinding(
@@ -871,6 +880,12 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
   };
 });
 
+/** Whether the session running this command may take the page's deliveries. */
+export const mayAnswer = Effect.fn("pageOps.mayAnswer")(function* (pageDir: string) {
+  const harness = yield* (yield* Harnesses).fromEnv;
+  return yield* (yield* Claims).mayReceive(pageDir, harness?.session ?? null);
+});
+
 /**
  * What the page's last drawing of the visual `element` says of a thread on `part`: a
  * note to give beside it, or a refusal where the page would show the thread nowhere.
@@ -918,8 +933,8 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     readonly anchor: Readonly<Record<string, unknown>>;
     readonly findings: ReadonlyArray<StructuredFinding>;
   },
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | RevisionCache
+  RefusedError | RecordCorruptError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | RevisionCache | Harnesses | Claims
 > {
   const canonical = yield* canonicalPath(pageDir);
   const active = source ?? (yield* loadActiveRevision(canonical, events, undefined));
@@ -939,16 +954,15 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     target.element ?? null,
     { decided, rewrites, part: target.part ?? null },
   );
-  const unanchorable = (error: string) =>
-    refusedFromFindings([
-      agentFindings.unanchorable(
-        active.revision,
-        error,
-        target.element && work !== undefined
-          ? loggedId(canonical, work, target.element)
-          : null,
-      ),
+  const unanchorable = Effect.fnUntraced(function* (error: string) {
+    const held =
+      target.element && work !== undefined
+        ? loggedId(canonical, work, target.element, yield* mayAnswer(canonical))
+        : null;
+    return yield* refusedFromFindings([
+      agentFindings.unanchorable(active.revision, error, held),
     ]);
+  });
   if (Result.isFailure(result)) return yield* unanchorable(result.failure.message);
   const findings: Array<StructuredFinding> = [];
   const { element, part } = result.success.anchor;
@@ -1297,15 +1311,11 @@ export const editedTexts = (
 export const formatUnanswered = (
   items: ReadonlyArray<ServedAnswer>,
   pageDir: string,
-  options?: {
-    readonly of?: string | undefined;
-    readonly mayReceive?: boolean | undefined;
-  },
+  options?: { readonly of?: string | undefined },
 ): string => {
-  const mayReceive = options?.mayReceive ?? true;
   const of = options?.of ?? "";
   const commands = items
-    .map((item) => answerCommand(item.answer, pageDir, mayReceive))
+    .map((item) => answerCommand(item.answer, pageDir, true))
     .join("; ");
   const updates = `user update${items.length !== 1 ? "s" : ""}`;
   return `${items.length} ${of ? `${of} ` : ""}${updates} with no answer (${commands})`;

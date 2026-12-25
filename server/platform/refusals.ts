@@ -45,8 +45,8 @@ export const formatFindingText = (said: string, keeps?: string): string =>
 export const findingToJson = (
   finding: StructuredFinding | SourceFinding,
   options?: { readonly text?: boolean },
-): Record<string, unknown> => {
-  const out: Record<string, unknown> = {
+): Record<string, unknown> & { readonly code: string } => {
+  const out: Record<string, unknown> & { readonly code: string } = {
     code: finding.code,
     severity: finding.severity,
   };
@@ -111,6 +111,9 @@ export class RefusedError extends Schema.TaggedError<
     return this.reason;
   }
 }
+
+export const asRefusal = (err: Error): RefusedError =>
+  err instanceof RefusedError ? err : new RefusedError({ reason: err.message });
 
 /**
  * Quiet non-zero process exit for a command whose output already carried the

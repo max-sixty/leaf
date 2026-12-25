@@ -1,0 +1,105 @@
+import { BunServices } from "@effect/platform-bun";
+import { assert, describe, it } from "@effect/vitest";
+import { Effect, FileSystem, Path } from "effect";
+import { runMainCli } from "./cli-test-helpers";
+
+const workspace = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const made = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-page-cli-" });
+  const root = yield* fs.realPath(made);
+  const env = {
+    XDG_STATE_HOME: pathService.join(root, "state"),
+    LEAF_STDERR_APART: "0",
+  };
+  const leaf = Effect.fnUntraced(function* (...args: ReadonlyArray<string>) {
+    const { exitCode, stderr, stdout } = yield* runMainCli(args, { env });
+    assert.strictEqual(stderr, "");
+    return { exitCode, answer: JSON.parse(stdout) };
+  });
+  return { at: (rel: string) => pathService.join(root, rel), fs, leaf };
+});
+
+describe("commands/page-export (page init, media and export)", () => {
+  it.live(
+    "`page init` says what is wrong with a symbolic link Leaf would write by",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, leaf } = yield* workspace;
+        yield* leaf("page", "init", at("p"));
+        yield* fs.symlink(at("elsewhere"), at("p/data"));
+        const { answer, exitCode } = yield* leaf("page", "init", at("p"));
+        assert.strictEqual(exitCode, 1);
+        assert.strictEqual(
+          answer.error,
+          `${at("p/data")} is a symbolic link, and Leaf keeps the page's own files there;` +
+            " put what it leads to in its place, or remove it",
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("`page init PAGE/index.html` makes and keeps PAGE", () =>
+    Effect.gen(function* () {
+      const { at, fs, leaf } = yield* workspace;
+      const made = yield* leaf("page", "init", at("p/index.html"));
+      assert.deepStrictEqual(made, {
+        exitCode: 0,
+        answer: { page: at("p"), packages: [] },
+      });
+      yield* fs.writeFileString(at("p/index.html"), "<p>x");
+      assert.deepStrictEqual(yield* leaf("page", "init", at("p/index.html")), made);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "`page media` copies every file it was given, or answers and copies none",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, leaf } = yield* workspace;
+        yield* leaf("page", "init", at("p"));
+        yield* fs.writeFileString(at("a.png"), "x");
+        yield* fs.makeDirectory(at("d.png"));
+        for (const wrong of ["none.png", "d.png", "a.png/b.png"]) {
+          const refused = yield* leaf("page", "media", at("p"), at("a.png"), at(wrong));
+          assert.strictEqual(refused.exitCode, 1);
+          assert.include(refused.answer.error, at(wrong));
+          assert.isFalse(yield* fs.exists(at("p/media")));
+        }
+        const copied = yield* leaf("page", "media", at("p"), at("a.png"));
+        assert.strictEqual(copied.exitCode, 0);
+        assert.strictEqual(copied.answer.files[0].source, at("a.png"));
+        assert.isTrue(yield* fs.exists(at(`p${copied.answer.files[0].path}`)));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a command given a file where a folder belongs answers with that path", () =>
+    Effect.gen(function* () {
+      const { at, fs, leaf } = yield* workspace;
+      yield* fs.writeFileString(at("f"), "x");
+      for (const args of [
+        ["page", "init", at("f")],
+        ["page", "init", at("f/p")],
+        ["package", "init", at("f/kit")],
+      ]) {
+        const { answer, exitCode } = yield* leaf(...args);
+        assert.strictEqual(exitCode, 1);
+        assert.include(answer.error, at("f"));
+      }
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("`page export` onto a folder is refused before the page is read", () =>
+    Effect.gen(function* () {
+      const { at, fs, leaf } = yield* workspace;
+      yield* leaf("page", "init", at("p"));
+      yield* fs.makeDirectory(at("d"));
+      assert.deepStrictEqual(yield* leaf("page", "export", at("p"), "--out", at("d")), {
+        exitCode: 2,
+        answer: {
+          error: `${at("d")} is a directory; name the file to write`,
+          findings: [],
+        },
+      });
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+});

@@ -439,7 +439,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         if (canonicalBound === undefined) return yield* notFound;
         const rel = ctx.requestUrl.searchParams.get("path") ?? "";
         const canonicalCandidate = yield* canonicalPath(
-          pathService.join(pathService.dirname(canonicalBound), rel),
+          pathService.resolve(pathService.dirname(canonicalBound), rel),
         ).pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
         if (canonicalCandidate === undefined) return yield* notFound;
         const stateRoot = yield* canonicalPath(yield* stateHomeRoot()).pipe(

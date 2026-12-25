@@ -1376,6 +1376,23 @@ const onLivePage = <E>(
     ).pipe(Effect.provide(makeTestLayer())),
   );
 
+/** Bind `notes.md` as `note`, with a script, a log and a clip beside it. */
+const bindNote = Effect.fnUntraced(function* (pageDir: string, tempRoot: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const note = pathService.join(tempRoot, "notes.md");
+  yield* fs.writeFileString(note, "# Note\n");
+  yield* fs.writeFileString(pathService.join(tempRoot, "tool.py"), "print(1)\n");
+  const bindings = { bindings: { note: yield* canonicalPath(note) } };
+  const granted = yield* hostBindingsPath(pageDir);
+  yield* fs.makeDirectory(pathService.dirname(granted), { recursive: true });
+  yield* FILE_BINDINGS_RECORD.write(granted, bindings);
+  yield* FILE_BINDINGS_RECORD.write(
+    pathService.join(pageDir, FILE_BINDINGS_FILE),
+    bindings,
+  );
+});
+
 const json = <A>(response: Response): Effect.Effect<A> =>
   Effect.promise(() => response.json() as Promise<A>);
 
@@ -1428,5 +1445,18 @@ describe("what a live page's server answers", () => {
           error: "view sequence 999 is newer than log sequence 1",
         });
       }),
+    ));
+
+  it("finds a file beside a bound file by its whole path", () =>
+    onLivePage(
+      ({ ask, tempRoot }) =>
+        Effect.gen(function* () {
+          const beside = (path: string) =>
+            ask(`/api/files/note/beside?path=${encodeURIComponent(path)}`);
+          const found = yield* beside(`${tempRoot}/tool.py`);
+          expect(found.status).toBe(200);
+          expect(yield* Effect.promise(() => found.text())).toBe("print(1)\n");
+        }),
+      bindNote,
     ));
 });

@@ -4,7 +4,7 @@ import { execFile, spawn } from "node:child_process";
 import path from "node:path";
 import readline from "node:readline";
 import { promisify } from "node:util";
-import { expect, type Page } from "playwright/test";
+import { expect, type Page, test } from "playwright/test";
 import {
   addTestWidgetPackage,
   leafPage,
@@ -47,7 +47,8 @@ for found in json.loads(sys.argv[1]):
 print(json.dumps(list(said.values())))
 `;
 
-async function worded(
+/** Findings as `leaf page check` words them, each once. */
+export async function worded(
   found: readonly object[],
   env: NodeJS.ProcessEnv,
 ): Promise<Finding[]> {
@@ -60,12 +61,13 @@ async function worded(
   return JSON.parse(stdout) as Finding[];
 }
 
-/** One answer from `leaf page _render-check`, whose stdin stays open until it answers,
- *  since closing it cancels the check. */
+/** One answer from `leaf page _render-check` in the project's browser. Its stdin
+ *  stays open until it answers, since closing it cancels the check. */
 async function askGate(request: object, env: NodeJS.ProcessEnv): Promise<GateResult> {
+  const engine = test.info().project.use.browserName ?? "chromium";
   const child = spawn(
     path.join(REPO_ROOT, "bin", "leaf"),
-    ["page", "_render-check", "--engine", "chromium"],
+    ["page", "_render-check", "--engine", engine],
     { cwd: REPO_ROOT, env, stdio: ["pipe", "pipe", "pipe"] },
   );
   let stderr = "";
@@ -246,3 +248,17 @@ export const WIDE_TABLE_PAGE = leafPage(
 </table>
 `,
 );
+
+/** One thing a browser probe found, before it is worded. */
+export interface ProbeFinding {
+  readonly code: string;
+  readonly at: string;
+  readonly [value: string]: unknown;
+}
+
+/** A probe's finding as the gate hands it on, its measurements under `values`. */
+export const asFinding = ({ code, at, ...values }: ProbeFinding) => ({
+  code,
+  at,
+  values,
+});

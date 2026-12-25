@@ -14,10 +14,6 @@ import {
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
-test.skip(
-  ({ browserName }) => browserName !== "chromium",
-  "the gate launches its own Chromium",
-);
 
 function togglePackages(session: IsolatedSession): string[] {
   const pkg = path.join(session.dir, "toggle-package");
@@ -586,7 +582,7 @@ test("a preview switch whose handler throws fails the check", async ({
     throw new Error("preview switch boom");
   });
 </script>
-""",
+
 `,
     ),
   );

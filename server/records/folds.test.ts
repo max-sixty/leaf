@@ -1391,6 +1391,20 @@ describe("tasks, goals, workflows, activity, and facts", () => {
 void AuthoredOrders;
 void WorkReading;
 
+describe("pageWork", () => {
+  test("reads a log's own last event, not one another log held in its place under the same id", () => {
+    const reading = createSourceReading(
+      parseSourceDocument("<main><p>Words</p></main>"),
+      BOARD_AND_DRAFT_REG,
+    );
+    const root = { kind: "comment", id: "c1", seq: 1, author: "user", revision: 1 };
+    const said = (text: string) =>
+      pageWork([ev({ ...root, text })], reading, 1).threads.get("c1")?.root.text;
+    expect(said("Refused")).toBe("Refused");
+    expect(said("Admitted")).toBe("Admitted");
+  });
+});
+
 describe("questions a thread holds", () => {
   const within = new Map([
     ["choice", ["case", "choice"]],

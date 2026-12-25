@@ -1,5 +1,5 @@
 /** What `leaf page check --render` reports of words drawn over each other, and what it
- *  leaves of the browser it launched. */
+ *  and `leaf page export` leave of the browser they launched. */
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -148,24 +148,31 @@ test("the covered-words reading holds out the controls Leaf hangs over a page", 
 
 // Chrome asked to close can take seconds to go, and the Chrome a user has keeps files the
 // suite's headless shell doesn't.
-for (const fails of [false, true]) {
-  test(`a render check leaves nothing of its browser (${fails ? "failing" : "passing"} page)`, async ({
+const THROWS = "<script>throw new Error('the page failed')</script>";
+// An export copies the page it drew with `getHTML`, so this makes that reading raise.
+const UNCOPYABLE = "<script>Element.prototype.getHTML = null</script>";
+for (const { command, verb, page, exits } of [
+  { command: "check", verb: "passes", page: "", exits: 0 },
+  { command: "check", verb: "fails", page: THROWS, exits: 1 },
+  { command: "export", verb: "writes", page: "", exits: 0 },
+  { command: "export", verb: "fails", page: UNCOPYABLE, exits: 1 },
+] as const) {
+  test(`page ${command} leaves nothing of its browser once it ${verb} a page`, async ({
     isolatedSession,
     serve,
   }) => {
-    const { pageDir } = await serve(
-      leafPage(
-        "Check",
-        `<h1>Check</h1>${fails ? "<script>throw new Error('the page failed')</script>" : ""}`,
-      ),
-    );
+    const { pageDir } = await serve(leafPage("Check", `<h1>Check</h1>${page}`));
+    const options =
+      command === "check"
+        ? ["--render"]
+        : ["--out", path.join(isolatedSession.dir, "export.html")];
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "lf-check-"));
     const named = () =>
       spawnSync("ps", ["-axww", "-o", "pid=,command="], { encoding: "utf8" })
         .stdout.split("\n")
         .filter((line) => line.includes(scratch));
-    const [command, ...prefix] = LEAF_COMMAND;
-    const child = spawn(command, [...prefix, "page", "check", pageDir, "--render"], {
+    const [leaf, ...prefix] = LEAF_COMMAND;
+    const child = spawn(leaf, [...prefix, "page", command, pageDir, ...options], {
       cwd: REPO_ROOT,
       env: {
         ...isolatedSession.env,
@@ -174,14 +181,15 @@ for (const fails of [false, true]) {
         CHROME_PATH: "",
         CHROME_BIN: "",
       },
-      stdio: ["ignore", "pipe", "inherit"],
+      stdio: ["ignore", "ignore", "pipe"],
     });
     const exited = new Promise((resolve) => child.once("close", resolve));
-    child.stdout.resume();
+    let said = "";
+    child.stderr.on("data", (chunk) => (said += chunk));
     try {
       await expect.poll(() => named().length).toBeGreaterThan(0);
       expect(fs.readdirSync(scratch)).not.toEqual([]);
-      expect(await exited).toBe(fails ? 1 : 0);
+      expect(await exited, said).toBe(exits);
       // Each helper goes once it finds its browser gone.
       await expect.poll(named).toEqual([]);
       expect(fs.readdirSync(scratch)).toEqual([]);

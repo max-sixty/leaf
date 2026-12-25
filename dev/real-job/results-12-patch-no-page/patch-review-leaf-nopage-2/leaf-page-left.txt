@@ -1,0 +1,175 @@
+Upload retry patch review
+
+On hold for Rina’s deadline test
+
+Acceptance tests not run. Rollout date depends on Thursday’s release freeze calendar.
+
+3
+src/artifacts/
+uploader.py
+3 notes
++19 −4
+1
+def upload(client, job, payload):
+2
+    response = client.post("/objects", json=payload, timeout=10)
+3
+    response.raise_for_status()
+4
+    return response.json()["object_id"]
+1
+"""Upload one job's artifact, recovering a lost response through idempotency."""
+2
+3
+import time
+4
+5
+6
+def upload(client, job, payload, max_attempts=3):
+Three attempts can take 31.5 s against the caller’s 22 s deadline. You chose 2.
+7
+    key = f"upload:{job.id}"
+Computed once, before the loop, so every attempt sends the same key. You chose to add tenant_id.
+8
+    for attempt in range(max_attempts):
+9
+        try:
+10
+            response = client.post(
+11
+                "/objects", json=payload,
+12
+                headers={"Idempotency-Key": key}, timeout=10,
+13
+            )
+14
+            response.raise_for_status()
+15
+            return response.json()["object_id"]
+16
+        except TimeoutError:
+Catches only the built-in TimeoutError. Confirm that client raises it.
+17
+            if attempt + 1 == max_attempts:
+18
+                raise
+19
+            time.sleep(0.5 * 2**attempt)
+On hold until Rina adds a deadline test
+
+With that test in, the patch ships with a default of two attempts. Without it, the patch stays on hold.
+
+Test: a call that times out on every attempt must still end inside 22 seconds. You’ve asked Rina and have no reply yet.
+Key: includes tenant_id, so the security team can see the tenant when they read the server’s logs.
+Rollout: Thursday if there is no release freeze that day, otherwise the Monday after. It also needs passing tests.
+What the test needs to prove this
+
+It should call upload without max_attempts, so it checks the default that ships. The existing cap tests set it themselves (line 54, line 74). It should also add 10 seconds for each request to the waits between them, and fail if the total passes 22.
+
+Your recorded decision
+Settled: Ship with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds. Without that test it's a hold. I've messaged Rina to ask, no reply yet. Key: leave tenant_id out, keep it as Rina wrote it. Job ids are already unique, so it'd just be one more thing to explain. Thursday rollout: can't say yet. There may be a release freeze that day and I won't see the calendar until tonight. If there is one, it goes out the Monday after.
+
+You have since changed the key: it now includes tenant_id. The rest of this answer stands. On hold until Rina’s deadline test is in. Nothing in the patch has changed. To decide differently, open your answer or comment here, and that replaces this decision.
+
+The code change to make
+
+Two lines, not made yet. The key’s exact format is my draft. Everything else in the function stays the same.
+
+src/artifacts/
+uploader.py
++2 −2
+5 unmodified lines
+6
+def upload(client, job, payload, max_attempts=3):
+7
+    key = f"upload:{job.id}"
+6
+def upload(client, job, payload, max_attempts=2):
+7
+    key = f"upload:{job.tenant_id}:{job.id}"
+
+The documents then need to match: the default in the operations guide, line 16, and the release record, line 8. The release record should also name the key. Their Thursday dates (line 28, line 5) wait for the freeze calendar.
+
+Why two attempts
+
+A job’s upload times out, and so does each retry. With the default of three, the caller’s 22 seconds run out half a second into the third attempt.
+
+22 s deadline
+Three attempts
+31.5 s
+Two attempts
+20.5 s
+Worst case: 10 s per request, with waits of 0.5 s and then 1 s between them.
+
+Two attempts leave 1.5 s to spare.
+
+Failure cases
+
+The tests are proposed and have not run. What the code does here comes from my reading of it.
+
+Fast success
+One request, and the created object ID comes back. The code does this.
+code, line 15 · test, line 30
+Response lost after creation
+The retry sends the same key and gets the same object ID. The code does this once the client raises TimeoutError.
+code, line 12 · test, line 36
+All attempts time out
+The final TimeoutError is raised at the cap. The code does this, and with a default of two it comes 1.5 s before the deadline.
+code, line 17 · test, line 48
+HTTP 403
+One request, and the error propagates with no retry. The code does this.
+code, line 14 · test, line 60
+Stable key
+Every attempt for one upload sends the same key. The code does this.
+code, line 7 · test, line 69
+Other risks
+The retry may never fire
+
+Line 16 catches Python’s built-in TimeoutError. If client is a plain requests or httpx client, its timeouts are a different class and pass straight through. The tests can’t show this, because their fake client raises TimeoutError itself. The patch doesn’t show which client is used, so Rina should confirm before rollout. With either of those clients, timeout=10 also limits each wait on the network rather than the whole request, so a slow request could outlast the 10 seconds that the test assumes.
+
+The tenant shows only if the server logs the key
+
+The key travels in the Idempotency-Key header. Nothing in the patch or its contracts says the server writes that header to its logs, so check with whoever runs it. The proposed tests don’t check that the tenant is in the key either.
+
+A final timeout can still leave an object behind
+
+The server may have created it. Uploading the same job again within 24 hours returns that object. After that, it can create a second one.
+
+What the review relies on
+Each job creates one object, and every retry carries the same payload.
+The server keeps a key for 24 hours. The same key on the same endpoint returns the original object ID.
+Different uploads must have different keys.
+Only TimeoutError is retried. HTTP failures propagate at once.
+Each request takes at most 10 seconds.
+Rina owns the change.
+Is there a release freeze on Thursday?
+
+You’ll see the calendar tonight. Your answer sets the rollout date on this page and starts nothing.
+
+No freeze: Thursday
+Freeze: the Monday after
+Does the server write the `Idempotency-Key` header to its…
+Claude awaits
+Next question
+q
+Menu
+Questions 3
+Tasks 0
+Threads 4
+Threads
+Open
+New
+Does the server log the Idempotency-Key header?
+Your turn
+New
+Adding tenant_id to key
+New
+What did Rina say about the deadline test?
+Your turn
+Three attempts with 6-second timeout
+1 comment
+1 comment
+1 comment
+1 comment
+Respond to file tree · Changed files
+Respond to figure · Worst case: 10 s per request, with waits of 0.5 s and then 1 s between them.

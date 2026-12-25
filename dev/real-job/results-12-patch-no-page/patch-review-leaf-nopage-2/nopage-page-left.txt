@@ -1,0 +1,139 @@
+Upload retry patch review
+Owner: Rina
+Tests: proposed, not run
+Hold until deadline test is added
+4 changed files
+src/
+artifacts/
+uploader.py
++19 −4
+tests/
+artifacts/
+test_uploader.py
++77
+docs/
+operations/
+upload-retries.md
++29
+releases/
+artifact-uploader.md
++11
+src/artifacts/uploader.py
+As proposed
+With the two changes
+Previous file
+Next file
+
+4 lines removed, 19 added. Select a line number to comment.
+
+−
+def upload(client, job, payload):
+−
+    response = client.post("/objects", json=payload, timeout=10)
+−
+    response.raise_for_status()
+−
+    return response.json()["object_id"]
+1
++
+"""Upload one job's artifact, recovering a lost response through idempotency."""
+2
++
+3
++
+import time
+4
++
+5
++
+6
++
+def upload(client, job, payload, max_attempts=3):
+7
++
+    key = f"upload:{job.id}"
+8
++
+    for attempt in range(max_attempts):
+9
++
+        try:
+10
++
+            response = client.post(
+11
++
+                "/objects", json=payload,
+12
++
+                headers={"Idempotency-Key": key}, timeout=10,
+13
++
+            )
+14
++
+            response.raise_for_status()
+15
++
+            return response.json()["object_id"]
+16
++
+        except TimeoutError:
+17
++
+            if attempt + 1 == max_attempts:
+18
++
+                raise
+19
++
+            time.sleep(0.5 * 2**attempt)
+Notes
+Failure cases
+Decision
+
+Hold until Rina adds the deadline test
+
+This records the decisions you gave in our chat. Nothing has been deployed and the tests have not been run.
+
+Decided
+Ship with a default of two attempts, on one condition: Rina first adds a test that a call which times out on every attempt still ends inside 22 seconds. Without that test, hold.
+Put tenant_id in the key, so the security team can see the tenant when they read the server’s logs. Suggested format: upload:{job.tenant_id}:{job.id}.
+See both changes in the code
+Rollout
+
+Date not set. Thursday if there is no release freeze that day; otherwise the Monday after.
+
+Still open
+Rina: add the deadline test. You’ve asked; no reply yet.
+You: check the release calendar tonight for a Thursday freeze.
+Not yet answered: does the HTTP client raise the built-in TimeoutError? If not, the retry never runs.
+Rina: change the key to include tenant_id.
+Confirm that the server’s logs show the idempotency key.
+Update both documents for the two-attempt default, and the release record for the new key.
+Line comments
+
+None. Select a line number beside the code to add one.
+
+Overall comment (optional)
+Copy record
+Upload retry patch review
+
+Status: Hold until Rina adds the deadline test
+
+Decided:
+- Ship with a default of two attempts, on one condition: Rina first adds a test that a call which times out on every attempt still ends inside 22 seconds. Without that test, hold.
+- Put tenant_id in the key, so the security team can see the tenant when they read the server’s logs. Suggested format: upload:{job.tenant_id}:{job.id}.
+
+Rollout: Date not set. Thursday if there is no release freeze that day; otherwise the Monday after.
+
+Still open:
+- Rina: add the deadline test. Asked; no reply yet.
+- Reviewer: check the release calendar tonight for a Thursday freeze.
+- Not yet answered: does the HTTP client raise the built-in TimeoutError? If not, the retry never runs.
+- Rina: change the key to include tenant_id.
+- Confirm that the server’s logs show the idempotency key.
+- Update both documents for the two-attempt default, and the release record for the new key.
+
+Tests: proposed, not run
+Deployment: none; this records a decision only

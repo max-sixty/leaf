@@ -76,15 +76,17 @@ const PLOT_NAMES = new Set([
   "fillOpacity",
   "opacity",
   "r",
+  "rotate",
   "stroke",
   "strokeOpacity",
+  "strokeWidth",
   "symbol",
   "z",
 ]);
 // The channels Plot draws as they are given, reading them through no scale: pixels and
 // degrees. A function that works one out names no column, so its value is only how the
 // mark is painted. Plot leaves out a literal colour, opacity or symbol itself.
-const PAINTS = new Set(["fontSize", "rotate", "strokeWidth"]);
+const PAINTS = new Set(["fontSize", "height", "rotate", "strokeWidth", "width"]);
 const readerName = (channel        ) =>
   PLOT_NAMES.has(channel) ? "" : channel.replace(/^([xy])[12]$/, "$1");
 

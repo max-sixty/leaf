@@ -41,8 +41,9 @@ import { drawnFrom, isWidgetHost } from "../base/ui-marks.js";
 import { Views } from "../base/views.js";
 import { getService } from "../base/document-context.js";
 import { whenWidgetsPresented } from "../state/semantic-state.js";
-import { onPress, pressing, pressRecords } from "./press.js";
+import { onPress, pressHolds, pressing, pressRecords } from "./press.js";
 import { actionClass } from "../lib/control-faces.js";
+import { nextFrame } from "../lib/frame-pass.js";
 import {
   closestAcross,
   closings,
@@ -100,13 +101,27 @@ const widgetsDrawn = (elements: readonly Element[]) =>
 let openedUnder = -1;
 export const openedThisInput = () => openedUnder === inputCount();
 
-export function reveal(el: Element | null, mayReveal: () => boolean) {
+const chainOf = (el: Element | null) => {
   const chain: Element[] = [];
+  for (let at = el; at; at = renderedParent(at)) chain.push(at);
+  return chain.reverse();
+};
+
+/** Settles once the widgets holding `el` have drawn what the browser opened in them, as
+ *  it opens what holds a place whose link it follows. By the next frame a widget has
+ *  heard of that, by `beforematch` or `toggle`, and claimed its region. */
+export async function browserRevealed(el: Element | null) {
+  const chain = chainOf(el);
+  if (!chain.some(isWidgetHost)) return;
+  await new Promise<void>((resolve) => nextFrame(() => resolve()));
+  await widgetsDrawn(chain);
+}
+
+export function reveal(el: Element | null, mayReveal: () => boolean) {
+  const chain = chainOf(el);
   const settling = new Set<PromiseLike<unknown>>();
   // Whether a widget holding the target draws what the reveal opened.
   let widgetDraws = false;
-  for (let a = el; a; a = renderedParent(a)) chain.push(a);
-  chain.reverse();
   walk: for (const [at, a] of chain.entries()) {
     if (!mayReveal()) break;
     const owners = chain.slice(0, at + 1);
@@ -186,12 +201,9 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
 // while an editor stands in place of its words, says no `lf-hold`: what a revision
 // waits for under a text field in use is another rule (annotations/composing/engagement.js).
 //
-// Holding while a pointer is down anywhere would need no declaration, and is done only
-// for a reload, which would lose the press (dom/focus.js, `typingOrPressing`). A grab
-// by keyboard has no pointer; a press whose release the window never hears stays down
-// until the next press (dom/press.js, `pressing`), which would hold every revision on a
-// page the user is only reading; and Undo's availability follows these hands as a
-// signal, so a pointer's would drop its chip at every press.
+// A revision waits for a pointer that is down anywhere without being told
+// (dom/press.js, `pressHeld`). A grab by keyboard has no pointer, and Undo's availability
+// follows these hands as a signal, so a pointer's would drop its chip at every press.
 //
 // Held is half of records/undo.js's `unaccountedGesture`, so taking it up or putting it
 // down moves core's ⌘Z row — a row no widget declares. The hands are an
@@ -479,8 +491,16 @@ function selectionFocus() {
 // hand still presses. The browser itself judges how far a finger's tap may slide.
 const DRAG_THRESHOLD = 8;
 
-// A drag can end with no words selected, as one across a drawing does.
+// A drag can end with no words selected, as one across a drawing does. A pointer moving
+// on after its release ends no drag, though the press stays `pressing()` until the task
+// its click owes has run, which input can overtake on a loaded machine.
 function endedDrag(event: MouseEvent) {
+  if (
+    event instanceof PointerEvent &&
+    event.type === "pointermove" &&
+    !pressHolds(event)
+  )
+    return false;
   const start = pressing()?.start;
   return (
     start !== undefined &&

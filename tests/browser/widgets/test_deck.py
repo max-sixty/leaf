@@ -23,7 +23,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_probes import wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import devtools, text_field
 from leaf_dev.example_data import named_source
 
@@ -181,7 +181,7 @@ def test_the_end_of_the_pass_lists_each_answer_and_a_row_opens_its_card(browser,
     on the step back in, the rows follow it in Tab order, and a row opens its card, by
     Enter as by pointer."""
     page = open_page(browser, serve(DECK_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
     page.keyboard.press("1")
     round_trip(page)
@@ -248,9 +248,10 @@ SUGGESTION_DECK_PAGE = leaf_page(
 )
 
 
-def test_a_recap_row_names_a_question_with_no_words_as_on_me_does(browser, serve):
+def test_a_recap_row_names_a_question_with_no_words_as_questions_does(browser, serve):
     """A suggestion is set among words, in no group, so its question has no words of
-    its own; its row in the end frame names it as On Me does, by the change it suggests."""
+    its own; its row in the end frame names it as Questions does, by the change it
+    suggests."""
     page = open_page(browser, serve(SUGGESTION_DECK_PAGE))
     open_card(page, "note-card")
     page.get_by_role(
@@ -428,34 +429,9 @@ def test_an_answer_from_another_window_moves_the_card_on_here_too(browser, serve
     open_card(watching, "beta-ask")
 
 
-# Every text the end frame's answer column has held, each replaced one included, so a
-# word that stood for one draw is caught even where the next draw replaced it before
-# the observer ran.
-RECAP_SAID = """() => {
-  const said = (window.recapSaid = []);
-  const end = document.querySelector("lf-deck .lf-deck-end");
-  const column = () => end.querySelectorAll(".lf-deck-recap > li > span");
-  new MutationObserver((records) => {
-    for (const record of records) {
-      if (record.type === "characterData") said.push(record.oldValue);
-      for (const node of record.removedNodes) said.push(node.textContent);
-    }
-    for (const span of column()) said.push(span.textContent);
-  }).observe(end, {
-    subtree: true,
-    childList: true,
-    characterData: true,
-    characterDataOldValue: true,
-  });
-}"""
-
-
-def test_an_option_added_in_another_window_reads_in_the_recap_from_its_first_draw(
-    browser, serve
-):
-    """An answer another window gives by adding an option of its own reads in the end
-    frame by that option's words, never as a bare Answered while the option reaches
-    this window."""
+def test_an_answer_in_words_from_another_window_reads_in_the_recap(browser, serve):
+    """What the user answers in their own words in another window reads in the end frame
+    by those words."""
     url = live_url(
         serve(
             leaf_page(
@@ -471,32 +447,17 @@ def test_an_option_added_in_another_window_reads_in_the_recap_from_its_first_dra
     forward(watching, "Summary")
     said = watching.locator("lf-deck .lf-deck-recap > li > span")
     expect(said).to_have_text("Waiting on me")
-    watching.evaluate(RECAP_SAID)
-    # This window reads the option and the pick of it in one reading, as it does
-    # whenever both are in the log by the time it asks.
-    held = []
-    watching.route("**/api/state*", lambda route: held.append(route))
 
     answering = open_page(browser, url)
     field = text_field(
-        answering.locator("#store-choice .lf-another"),
-        name="Another option",
+        answering.locator("#store-choice .lf-options-write"),
+        name="Something else",
         exact=True,
     )
     write(field, "Keep it a month")
-    with sending(answering, "the added option"):
+    with sending(answering, "the answer"):
         field.press("Enter")
-    assert [
-        event["verb"]
-        for event in events_model.read_events(serve.page_dir)
-        if event.get("widget") == "store-choice"
-    ] == ["add", "choose"]
-    holding(watching, held, 1, "this window's read of the answer")
-    watching.unroute("**/api/state*")
-    for route in held:
-        route.continue_()
     expect(said).to_have_text("Keep it a month")
-    assert "Answered" not in watching.evaluate("() => window.recapSaid")
 
 
 def test_an_answer_read_back_late_moves_the_card_and_not_the_page(browser, serve):
@@ -571,7 +532,7 @@ def test_a_scroll_as_the_card_moves_on_keeps_the_page(browser, serve):
     not pull it back."""
     page = open_page(clocked(browser), serve(TALL_DECK_PAGE))
     page.emulate_media(reduced_motion="no-preference")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
     page.evaluate(HOLD_DECK_TRANSITIONS)
     page.evaluate(
@@ -657,10 +618,10 @@ def test_answering_to_a_taller_card_keeps_the_page_still_when_the_deck_is_in_vie
     page = open_page(browser, serve(TALL_DECK_PAGE))
     page.set_viewport_size({"width": 1280, "height": 640})
     page.emulate_media(reduced_motion="no-preference")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
     page.wait_for_function("() => scrollY > 0")
-    # Let m's landing glide settle before checking that answering adds no shift.
+    # Let q's landing glide settle before checking that answering adds no shift.
     scroll_settled(page)
     before = page.evaluate("""() => ({
         y: Math.round(scrollY),
@@ -724,7 +685,7 @@ def test_by_keyboard_an_answer_lands_on_the_next_question_once(browser, serve):
     has settled, so its digits answer it. Once the pass is over, the end frame says what
     is left and takes the user back in."""
     page = open_page(browser, serve(DECK_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
     page.keyboard.press("1")
     round_trip(page)
@@ -767,7 +728,7 @@ def test_by_keyboard_back_from_the_end_of_the_pass_keeps_stepping_back(browser, 
     """Back pressed on the end frame's step back in brings the last card up with the
     user on it, so the next Back steps further rather than falling to the page."""
     page = open_page(browser, serve(DECK_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     for name in ["store", "beta", "notes"]:
         expect(page.locator(f"#{name}-ask")).to_be_focused()
         page.keyboard.press("1")
@@ -800,7 +761,7 @@ def test_by_keyboard_back_to_an_answered_card_lands_on_its_question(browser, ser
             )
         ),
     )
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
     page.keyboard.press("1")
     round_trip(page)
@@ -824,7 +785,7 @@ def test_by_keyboard_the_forward_control_hands_over_to_the_step_back_in(browser,
     disables the bar's forward control; focus hands over to the end frame's review
     button rather than dropping to the page."""
     page = open_page(browser, serve(DECK_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     for name in ["store", "beta"]:
         expect(page.locator(f"#{name}-ask")).to_be_focused()
         page.keyboard.press("1")
@@ -847,7 +808,7 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
     Firefox hides that card at once (`packages/deck/defaults.css`)."""
     page = open_page(clocked(chromium_browser), serve(DECK_PAGE))
     page.emulate_media(reduced_motion="no-preference")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
     page.evaluate(HOLD_DECK_TRANSITIONS)
 
@@ -964,6 +925,47 @@ def test_revealing_a_third_card_during_exit_keeps_the_revealed_card(
     expect(card_c).not_to_have_attribute("inert", "")
     page.wait_for_function(LANDED)
     open_card(page, "notes-ask")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_the_link_of_a_title_that_slides_in_under_the_pointer_stands_before_it(
+    request, serve, engine
+):
+    """The user goes to the next card with the pointer where its title arrives. The
+    title's link shows while the card still slides, and stands in the gutter before the
+    title once it has landed."""
+    page = open_page(request.getfixturevalue(engine), live_url(serve(DECK_PAGE)))
+    page.emulate_media(reduced_motion="no-preference")
+    page.locator("#store-ask-h").click()
+    page.evaluate(
+        """() => {
+      const deck = document.querySelector('lf-deck');
+      deck.addEventListener('transitionrun', ({ target }) => {
+        if (target.parentElement !== deck) return;
+        for (const slide of target.getAnimations()) {
+          slide.pause();
+          slide.currentTime = slide.effect.getTiming().duration * 0.5;
+        }
+      });
+    }"""
+    )
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function(FLYING)
+    title = page.locator("#beta-ask-h")
+    box = title.bounding_box()
+    page.mouse.move(max(box["x"], 0) + 20, box["y"] + box["height"] / 2)
+    link = page.locator(".lf-chrome .lf-heading-link")
+    expect(link).to_have_count(1)
+    rendered(page)
+    page.evaluate(FINISH_DECK_TRANSITIONS)
+    page.wait_for_function(LANDED)
+    box = title.bounding_box()
+    page.mouse.move(box["x"] + 24, box["y"] + box["height"] / 2)
+    rendered(page)
+    stands = link.bounding_box()
+    assert stands["x"] + stands["width"] <= box["x"] + 1, (stands, box)
+    middle = stands["y"] + stands["height"] / 2
+    assert middle == pytest.approx(box["y"] + box["height"] / 2, abs=3), (stands, box)
 
 
 def test_a_swipe_stays_held_until_the_fingers_lift(browser, serve):
@@ -1110,6 +1112,63 @@ def test_a_swipe_on_a_nested_deck_moves_that_deck_alone(browser, serve):
     assert page.evaluate(f"() => ({shown})('outer')") == "outer-one"
 
 
+@pytest.mark.parametrize("fits", [True, False], ids=["fits", "overflows"])
+@pytest.mark.parametrize("box", ["pre", "table"])
+def test_a_box_in_a_card_takes_a_sideways_drag_only_where_it_scrolls(
+    browser, serve, box, fits
+):
+    """A code block or a table may scroll sideways, so the browser takes a finger's drag
+    on one. Where all it holds shows, the drag is the card's; where it holds more, the
+    box scrolls and the card stays. The swipe adds no Back step, since the user is still
+    in the deck."""
+    words = "redis" if fits else "redis" * 40
+    markup = {
+        "pre": f'<pre id="box" style="white-space: pre"><code>{words}</code></pre>',
+        "table": f'<table id="box"><tr><td>Store</td><td style="white-space: nowrap">'
+        f"{words}</td></tr></table>",
+    }[box]
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A box in a card",
+                '<h1>A box in a card</h1><lf-deck id="deck">'
+                + card("store", "Keep Redis?").replace("</h3>", f"</h3>{markup}", 1)
+                + card("beta", "Ship the beta?")
+                + "</lf-deck>",
+            )
+        ),
+        context=context,
+    )
+    open_card(page, "store-ask")
+    page.wait_for_function(LANDED)
+    steps = page.evaluate("() => history.length")
+    at = page.locator("#box").bounding_box()
+    x, y = min(at["x"] + at["width"], 370) - 20, at["y"] + at["height"] / 2
+    cdp = devtools(page)
+    for dx in range(0, -201, -20):
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touchMove" if dx else "touchStart",
+                "touchPoints": [{"x": x + dx, "y": y, "id": 0}],
+            },
+        )
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    if fits:
+        page.wait_for_function(f"() => ({OPEN})() === 'beta-ask'")
+        expect(page.locator("#beta-ask")).to_be_visible()
+        page.wait_for_function(LANDED)
+        assert page.evaluate("() => history.length") == steps
+    else:
+        page.wait_for_function("() => document.querySelector('#box').scrollLeft > 0")
+        rendered(page)
+        assert page.evaluate(OPEN) == "store-ask"
+
+
 def test_a_swipe_begun_on_read_only_text_moves_the_card(browser, serve):
     """Text a card's content marks `contenteditable="false"`, as a diff's rows are, is
     no control, so a swipe begun on it holds the card as one begun on plain text does."""
@@ -1163,21 +1222,21 @@ def test_the_deck_grows_to_the_end_frame_it_lands_on(browser, serve):
     assert frame["y"] + frame["height"] <= deck["y"] + deck["height"] + 1
 
 
-def test_on_me_keeps_the_height_of_a_tall_revealed_card(browser, serve):
+def test_questions_keeps_the_height_of_a_tall_revealed_card(browser, serve):
     page = open_page(browser, serve(DECK_PAGE))
     deck = page.locator("#deck")
     short_card = page.locator("#store-ask")
     page.locator("#beta-ask").evaluate("card => card.style.minBlockSize = '950px'")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(short_card).to_be_focused()
     short = short_card.bounding_box()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     open_card(page, "beta-ask")
     page.wait_for_function(
         f"() => parseFloat(getComputedStyle(document.querySelector('{DRAWING}')).minBlockSize) >= 950"
     )
     tall = deck.bounding_box()
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     open_card(page, "store-ask")
     # Within less than either engine's layout unit (1/64 or 1/60 px), since Firefox
     # hands Playwright a box's edges in float32: the 290.6 px card reads 290.60001 at
@@ -1425,7 +1484,7 @@ def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
     page = open_page(browser, serve(DECK_PAGE))
     page.set_viewport_size({"width": 1440, "height": 900})
     page.emulate_media(reduced_motion="no-preference")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
     page.wait_for_selector(".lf-anchored-comment-box[data-lf-placement]")
     before = page.evaluate("""() => ({
@@ -1452,3 +1511,40 @@ def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
     }""",
         arg=before["boxX"],
     )
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_pick_is_taken_under_the_bar_a_screen_reader_scrolled_it_to(
+    request, serve, engine
+):
+    """A screen reader scrolls each control it reads to the window's top, where the
+    deck's bar covers it, and Space there picks as it does in sight."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Deck",
+                '<lf-deck id="deck">'
+                + card("store", "Keep Redis?")
+                + card("beta", "Ship the beta?")
+                + '</lf-deck><div style="height:2000px"></div>',
+            )
+        ),
+    )
+    open_card(page, "store-ask")
+    option = page.locator("#store-no [role=checkbox]")
+    option.focus()
+    rendered(page)
+    option.evaluate(
+        "node => scrollBy({top: node.getBoundingClientRect().top, behavior: 'instant'})"
+    )
+    scroll_settled(page)
+    assert option.evaluate(
+        """node => {
+          const { left, top, width, height } = node.getBoundingClientRect();
+          return !node.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+        }"""
+    ), "nothing covers the option"
+    page.keyboard.press("Space")
+    expect(page.locator("#store-no")).to_have_attribute("selected", "")
+    round_trip(page)

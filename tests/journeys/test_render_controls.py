@@ -4,10 +4,6 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from browser.controls import (
-    LIVE_SAMPLES_PAGE,
-    SAMPLE_STARTUP_FAILURE,
-)
 from browser.threads import open_panel_thread
 from in_page import aims, displacement, focus, render_controls, revealing
 from interact_support import (
@@ -62,6 +58,10 @@ from render_harness import (
     write,
 )
 
+from journeys.controls import (
+    LIVE_SAMPLES_PAGE,
+    SAMPLE_STARTUP_FAILURE,
+)
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import (
     PROBE_POLL_MS,
@@ -421,8 +421,8 @@ RING_CASES = (
         ("ArrowRight", "ArrowLeft"),
         {"ship-review": ((".lf-react-strip .lf-react-palette .lf-react", FLOOR_RING),)},
     ),
-    # On Me opens on its view; the walk's first step lands on a card.
-    ("On Me", ("ArrowDown",), {"ship-review": ((None, FLOOR_RING),)}),
+    # Questions opens on its view; the walk's first step lands on a card.
+    ("Questions", ("ArrowDown",), {"ship-review": ((None, FLOOR_RING),)}),
     # The Leaf menu, opened by its press into its search; ↓ lands on a row.
     ("the Leaf menu", ("ArrowDown",), {RING_CHROME: ((None, FLOOR_RING),)}),
     # The menu's Versions, which `g V` opens holding focus itself; the walk's step
@@ -514,7 +514,7 @@ RING_SCOPE_SURFACE = {
     # frame and shows only for an anchor.
     "target hints": ".lf-select-mode-hint.lf-current",
     "the comment box": ".lf-anchored-comment-box .lf-anchored-comment-box-draft",
-    "On Me": '.lf-floating-panel[data-lf-open="on-list"]',
+    "Questions": '.lf-floating-panel[data-lf-open="work-list"]',
     "the Leaf menu": '.lf-floating-panel[data-lf-open="menu"]',
     "the versions menu": '.lf-floating-panel[data-lf-open="versions"]',
     "the command reference": ".lf-command-reference[open]",
@@ -524,9 +524,11 @@ RING_SCOPE_SURFACE = {
 
 RING_SCOPE_OPENER = {
     "an inline response": ("#pr-exact-patch .lf-diff-file-comment",),
-    "On Me": (".lf-fp-leaf",),
-    # The Leaf icon opens the On view on the tab its marks point at, so the Menu tab
-    # turns it to the menu where they point at a list.
+    # The Leaf icon opens the tabbed view on Threads, whose tabs turn it.
+    "Questions": (
+        ".lf-fp-leaf",
+        ".lf-fp-controls .lf-fp-filters > button:nth-child(2)",
+    ),
     "the Leaf menu": (
         ".lf-fp-leaf",
         ".lf-fp-controls .lf-fp-filters > button:first-child",
@@ -685,12 +687,12 @@ def _each_aim_surface(page, page_dir):
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # The Leaf menu, On Me's chooser, the preview's facts in About, and Versions
+    # The Leaf menu, Questions' chooser, the preview's facts in About, and Versions
     # with Compare.
     menu = panel_menu(page)
     yield
-    page.locator(".lf-fp-filters button", has_text="On Me").click()
-    panel_settled(page, view="on-list")
+    page.locator(".lf-fp-filters button", has_text="Questions").click()
+    panel_settled(page, view="work-list")
     yield
     page.locator(".lf-fp-filters button", has_text="Menu").click()
     panel_settled(page, view="menu")
@@ -1136,13 +1138,13 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     sweep("focused in the page comment")
     page.keyboard.press("Escape")
 
-    # On Me, the panel's On-list view. Waited out rather than pressed past: the close is
-    # animated, so the next surface would otherwise be read with this one still leaving
-    # behind it.
+    # Questions, the panel's Work-list view. Waited out rather than pressed past: the
+    # close is animated, so the next surface would otherwise be read with this one still
+    # leaving behind it.
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
-    sweep("focused in On Me")
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
+    sweep("focused in Questions")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
@@ -1204,6 +1206,65 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     expect(page.locator(".lf-go-to-hints .lf-go-to-hint").first).to_be_visible()
     sweep("with the visible-target sequence armed")
     page.keyboard.press("Escape")
+
+
+def test_the_accessibility_audit_reads_exposed_frames_and_their_names(browser, serve):
+    """Hidden documents are absent; exposed documents and frame names are audited."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Frame audit",
+                """<h1>Frame audit</h1>
+<iframe id="hidden-frame" title="Hidden practice" hidden srcdoc="<button></button>"></iframe>
+<iframe title="Hidden from assistive technology" aria-hidden="true" tabindex="-1"
+  srcdoc="<button></button>"></iframe>
+<iframe id="shown-frame" title="Visible practice"
+  srcdoc="<html lang='en'><title>Practice</title><body><main><h1>Practice</h1>
+    <button></button></main></body></html>"></iframe>
+""",
+            )
+        ),
+    )
+    shown = page.locator("#shown-frame")
+    child = shown.element_handle().content_frame()
+    child.evaluate("""async () => {
+      const frame = document.createElement('iframe');
+      frame.id = 'nested-frame';
+      frame.title = 'Nested practice';
+      frame.srcdoc = `<html lang="en"><title>Nested practice</title><body><main>
+        <h1>Nested practice</h1><button></button></main></body></html>`;
+      const loaded = new Promise(resolve => frame.addEventListener('load', resolve, {once:true}));
+      document.body.append(frame);
+      await loaded;
+    }""")
+    page.evaluate("""async () => {
+      const host = document.createElement('div');
+      host.setAttribute('aria-hidden', 'true');
+      const frame = document.createElement('iframe');
+      frame.title = 'Hidden shadow practice';
+      frame.srcdoc = '<button></button>';
+      host.attachShadow({mode: 'open'}).append(frame);
+      document.body.append(host);
+      await new Promise(resolve => frame.addEventListener('load', resolve, {once: true}));
+    }""")
+    violations, _ = serious_axe_violations(page)
+    assert [violation["id"] for violation in violations] == [
+        "button-name",
+        "button-name",
+    ], "both exposed documents must be audited"
+
+    child.locator("button").evaluate("button => button.textContent = 'Continue'")
+    child.frame_locator("#nested-frame").locator("button").evaluate(
+        "button => button.textContent = 'Continue'"
+    )
+    shown.evaluate("frame => frame.removeAttribute('title')")
+    violations, _ = serious_axe_violations(page)
+    assert [violation["id"] for violation in violations] == ["frame-title"]
+
+    shown.evaluate("frame => frame.title = 'Visible practice'")
+    violations, report = serious_axe_violations(page)
+    assert violations == [], report
 
 
 def test_the_stop_reading_names_a_control_with_nothing_drawn_on_it(browser, serve):
@@ -1848,6 +1909,17 @@ def test_a_sample_shown_nowhere_opens_its_panel_thread_without_motion(
     wait_until_ready(page)
 
 
+def sample_log(page, child):
+    """What the log of the sample shown in `child` holds beside the event that put its
+    one revision live and what the user has read."""
+    log = page.request.get(
+        child.locator("body").evaluate(
+            "() => new URL('api/events', document.baseURI).href"
+        )
+    ).json()
+    return [event for event in log if event["kind"] not in ("activation", "read")]
+
+
 def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, serve):
     """Shared authored history starts independent windows before host controls run."""
     source = leaf_page(
@@ -1889,35 +1961,21 @@ def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, s
         expect(
             frame.locator(f'{PANEL_THREAD}[data-lf-thread="question"]')
         ).to_be_visible()
-    first_log = first.locator("body").evaluate(
-        "new URL('api/events', document.baseURI).href"
-    )
     first.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)").click()
     wait_for(
-        lambda: [e["kind"] for e in page.request.get(first_log).json()],
+        lambda: [event["kind"] for event in sample_log(page, first)],
         lambda kinds: "resolve" in kinds,
         failure="the first sample's Resolve never reached its own log",
     )
-    other_events = page.request.get(
-        other.locator("body").evaluate("new URL('api/events', document.baseURI).href")
-    ).json()
-    assert [event["kind"] for event in other_events if event["kind"] != "read"] == [
-        "comment",
-        "reply",
-    ]
+    assert [event["kind"] for event in sample_log(page, other)] == ["comment", "reply"]
     assert events_model.read_events(serve.page_dir) == parent_before
     page.locator("#first-history").get_by_role(
         "button", name="Reset", exact=True
     ).click()
     expect(page.locator("#arrivals")).to_have_text("3")
     expect(first.locator(f'{PANEL_THREAD}[data-lf-thread="question"]')).to_be_visible()
-    log = page.request.get(
-        first.locator("body").evaluate("new URL('api/events', document.baseURI).href")
-    ).json()
-    assert [event["kind"] for event in log if event["kind"] != "read"] == [
-        "comment",
-        "reply",
-    ]
+    log = sample_log(page, first)
+    assert [event["kind"] for event in log] == ["comment", "reply"]
     assert log[1]["parent"] == "question"
     assert events_model.read_events(serve.page_dir) == parent_before
 
@@ -2033,12 +2091,7 @@ def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, se
     state = state_response.json()
     assert [event["kind"] for event in state["events"]] == ["action", "comment"]
     assert state["events"][-1]["text"] == "Keep this draft while I resize the page."
-    assert (
-        page.request.get(
-            other.evaluate("new URL('api/events', document.baseURI).href")
-        ).json()
-        == []
-    )
+    assert sample_log(page, other) == []
     assert events_model.read_events(serve.page_dir) == parent_before
 
     write(page_comment(child), "Discard this unsent practice draft on reset.")
@@ -2313,23 +2366,6 @@ def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve
     render_controls.samples_destroyed(page, [failing])
 
 
-def test_slow_sample_state_does_not_hold_up_other_child_loads(browser, serve):
-    """A child waiting for state releases its load slot for the next sample."""
-    page = open_page(browser, serve(LIVE_SAMPLE_PAGE))
-    held = []
-    page.route(
-        re.compile(r"/api/samples/[^/]+/api/state$"),
-        lambda route: held.append(route),
-    )
-    hosts = render_controls.mount_sample_frames(page, 4)
-    holding(page, held, 4, "four sample state reads")
-    for route in held:
-        route.continue_()
-    render_controls.samples_ready(page, hosts)
-    render_controls.destroy_samples(page, hosts)
-    render_controls.samples_destroyed(page, hosts)
-
-
 def test_live_samples_release_pending_allocations(browser, serve):
     """Destroying a sample releases it at every startup phase, and a destroyed queued
     sample takes no slot a surviving one needs."""
@@ -2598,12 +2634,7 @@ def test_live_samples_preserve_optimistic_refusal_and_child_escape(browser, serv
     )
     round_trip(child)
     expect(choice).to_have_attribute("aria-checked", "false")
-    assert (
-        page.request.get(
-            child.evaluate("new URL('api/events', document.baseURI).href")
-        ).json()
-        == []
-    )
+    assert sample_log(page, child) == []
     page.unroute(event_url)
 
     open_threads(child)

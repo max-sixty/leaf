@@ -23,21 +23,13 @@
    read uses `AtomRegistry.AtomRegistry` (`registry.get`); imperative code outside Effect
    passes `readAtom` in `get`'s place. Its owner's form without `get` is the runtime's
    own. */
-import {
-  Cause,
-  Context,
-  Effect,
-  Exit,
-  Fiber,
-  Option,
-  type Scope,
-} from "/vendor/effect-ui.js";
+import { Cause, Effect, Exit, Fiber, type Scope } from "/vendor/effect-ui.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
-import { MarginLayout } from "./host/app-services.js";
+import { Margin } from "./annotations/overlay.js";
 import {
   captureDocumentEntry,
-  documentContextFor,
+  getService,
   type DocumentEntry,
 } from "./base/document-context.js";
 import type {
@@ -87,10 +79,7 @@ export function holdPlace(
   column: Element,
   standIn?: (node: Element) => Element | null | undefined,
 ) {
-  const flush = Option.getOrUndefined(
-    Context.getOption(documentContextFor(document), MarginLayout),
-  );
-  return holdReadingPlace(column, standIn, flush);
+  return holdReadingPlace(column, standIn, getService(Margin).flushLayout);
 }
 // Hearing each move of the user's current location with its cause
 // (`onCurrentLocation`), following the primary pointer's press (`onPress`), and hearing
@@ -212,7 +201,7 @@ export const mountSampleEffect = (
     const signal = yield* Effect.abortSignal;
     return yield* acquireSample(frame, { ...options, signal }, entry);
   });
-// What the page calls its agent, as On <agent> names it, for `lf-tally`'s words.
+// What the page calls its agent, for `lf-tally`'s words.
 export { agentName } from "./state/semantic-state.js";
 // The page node the user's current location stands for, through a margin entry or a
 // thread card, as `lf-deck` asks whether the user is on its open card.

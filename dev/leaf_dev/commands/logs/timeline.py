@@ -29,7 +29,7 @@ PAGE is a page directory, or any directory holding a page's `events.jsonl` and
 minutes on where it has none, its thread's events and everything the sessions did
 meanwhile. `--calls` adds every tool call and the agent's words in the terminal.
 
-The line per message comes from `leaf.records.page_timings`, so it times each step
+The line per message comes from `leaf_dev.page_timings`, so it times each step
 as `leaf-dev logs response-times` does: the fork and its outcome, the agent's first words
 on the page, the session's pickup and what it waited on (`reply_phases.pickup_wait`),
 its start and its answer, each in seconds after the message was admitted.
@@ -44,21 +44,24 @@ from pathlib import Path
 
 import click
 
-from leaf.agents.delivery import inline_delivery
-from leaf.base.harnesses.claude_code import claude_code_config
-from leaf.base.state import now_iso
-from leaf.log.event_log import read_stored_events
-from leaf.log.events import is_answer
-from leaf.log.observation_log import observation_time, read_observations
-from leaf.log.thread_context import thread_names
-from leaf.records.page_timings import page_timings
-from leaf.records.reply_phases import (
+from leaf_dev.page_io import (
+    claude_code_config,
+    inline_delivery,
+    is_answer,
+    kinds_declaring,
+    now_iso,
+    observation_time,
+    read_observations,
+    read_stored_events,
+    thread_names,
+)
+from leaf_dev.page_timings import page_timings
+from leaf_dev.reply_phases import (
     claude_code_debug_records,
     claude_code_records,
     claude_code_transcript_path,
     transcript_records,
 )
-from leaf.source.registry.kernel import kinds_declaring
 
 # The page's records the timeline reads, besides its log's events.
 DIAGNOSTICS = (
@@ -73,7 +76,7 @@ DIAGNOSTICS = (
     "reply_visible",
 )
 # Events no step of a message's story turns on.
-QUIET = {"seen", "read", "reanchor", "ack"}
+QUIET = {"seen", "read", "ack"}
 # How long after a message `--message` reads where nothing answered it.
 UNANSWERED_WINDOW = timedelta(minutes=10)
 # A shell command that runs `leaf`, anywhere in it, as `hooks/claude-code.ts` finds one.
@@ -95,9 +98,7 @@ def page_entries(page: Path, since, until) -> tuple[list[dict], set[str], dict]:
     events = read_stored_events(page)
     threads = thread_names(events)
     messages = kinds_declaring("message")
-    rows = read_observations(
-        page, since=since, until=until, types=DIAGNOSTICS, gaps=False
-    )
+    rows = read_observations(page, since=since, until=until, types=DIAGNOSTICS)
     lines = {
         row["line"] for row in rows if row["type"] == "fork_outcome" and "line" in row
     }

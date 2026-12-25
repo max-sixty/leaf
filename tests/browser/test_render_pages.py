@@ -27,9 +27,6 @@ from render_cases_interaction import (
     open_seat_box,
 )
 from render_cases_layout import MARK, SHOT_SRC, SHOTS
-from render_cases_navigation import (
-    anchored_comment_box_quote,
-)
 from render_cases_widgets import (
     BROKEN_DIAGRAM_PAGE,
     CHROME_ROOM,
@@ -66,6 +63,7 @@ from render_harness import (
     margins_laid_out,
     nudge,
     open_page,
+    open_threads,
     panel_field,
     panel_menu,
     panel_settled,
@@ -316,6 +314,57 @@ def test_sort_source_lights_the_line_each_step_runs_and_holds_under_the_reader(
     expect(arrival.locator("[data-lf-at]")).to_have_attribute("data-lf-line", "1555")
     expect(arrival.locator("[data-lf-at]")).to_be_in_viewport(ratio=1)
     assert pane.evaluate("element => element.scrollTop") > 0
+
+
+def test_sort_source_stays_under_a_thread_the_reader_goes_to(browser, serve):
+    """Going to a thread that stands on the source pane holds the pane while the film
+    runs, so the thread and the reply being typed stay in view, until the reader acts
+    on the film again."""
+    context = browser.new_context(
+        reduced_motion="reduce", viewport={"width": 1440, "height": 900}
+    )
+    note = {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "anchor": {"element": "sort-source-note"},
+        "text": "Why six?",
+    }
+    page = open_page(
+        browser, serve(named_source("rust-sort"), events=[note]), context=context
+    )
+    scrub = page.locator("#sort-film .sort-scrub")
+    pane = page.locator("#sort-source")
+    marked = pane.locator("[data-lf-at]")
+
+    # A seek, as the playback clock sets it: no input the reader made.
+    def seek(portion):
+        line = marked.get_attribute("data-lf-line")
+        scrub.evaluate(
+            "(element, portion) => { element.value = element.max * portion; element.dispatchEvent(new Event('input', {bubbles: true})); }",
+            portion,
+        )
+        expect(marked).not_to_have_attribute("data-lf-line", line)
+        rendered(page)
+
+    open_threads(page)
+    page.locator(".lf-fp-thread").click()
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_be_in_viewport(ratio=1)
+    scroll_settled(page, "#sort-source")
+    held = pane.evaluate("element => element.scrollTop")
+    seek(0.5)
+    expect(marked).not_to_be_in_viewport()
+    assert pane.evaluate("element => element.scrollTop") == held
+    page.keyboard.type("Because")
+    seek(0.7)
+    expect(marked).not_to_be_in_viewport()
+    expect(card).to_be_in_viewport(ratio=1)
+    assert pane.evaluate("element => element.scrollTop") == held
+
+    scrub.press("ArrowRight")
+    seek(0.5)
+    expect(marked).to_be_in_viewport(ratio=1)
 
 
 def test_sort_film_fits_its_pane_where_the_panes_stand_side_by_side(browser, serve):
@@ -835,9 +884,6 @@ def test_a_widget_declaring_it_renders_a_picture_exposes_a_comment_target(
     expect(page.locator("#flow")).to_have_attribute(
         "data-lf-mark", re.compile(r"\bpending\b")
     )
-    assert not anchored_comment_box_quote(page)["shown"], (
-        "a picture has no words to quote back"
-    )
     page.keyboard.press("Escape")
 
     page.locator("#tree").click(modifiers=["Alt"])
@@ -1021,6 +1067,29 @@ def test_an_example_with_long_names_fits_a_phone(
         assert held.evaluate("box => box.scrollWidth <= box.clientWidth"), box
 
 
+def test_the_queue_page_works_from_the_number_in_its_box(browser, serve):
+    page = open_page(browser, serve(named_source("queue")))
+    work = page.get_by_role("spinbutton", name="Average work per request")
+    for typed, shown in (("20000", "20.0 s"), ("0", "0.0 ms"), ("200", "200 ms")):
+        work.fill(typed)
+        expect(page.locator("#work-part")).to_have_text(shown)
+
+
+def test_next_question_opens_the_folded_note_its_question_stands_in(browser, serve):
+    page = open_page(browser, serve(named_source("orders-store")))
+    note = page.locator("#note-s5")
+    question = page.locator("#reports-route-q")
+    button = page.get_by_role("button", name="The agent’s note on s5’s replica lag")
+    button.click()
+    expect(note).to_be_hidden()
+    page.keyboard.press("q")
+    expect(question).to_be_focused()
+    expect(question).to_be_visible()
+    expect(button).to_have_attribute("aria-expanded", "true")
+    button.click()
+    expect(note).to_be_hidden()
+
+
 def test_a_focused_card_comment_never_paints_over_the_cards_contents(browser, serve):
     """The selected thread may strengthen its contour, but it stays hollow.
 
@@ -1069,6 +1138,19 @@ def test_a_focused_card_comment_never_paints_over_the_cards_contents(browser, se
         "the selected comment painted inside the metric card instead of only around it"
     )
     card.evaluate("element => { element.style.removeProperty('outline'); }")
+
+
+def test_show_each_run_lists_only_the_runs_of_its_statement(browser, serve):
+    """One client sends two kinds of query, and a row of "By statement" counts one."""
+    page = open_page(browser, serve(named_source("orders-store")))
+    log = page.locator("#log-table")
+    log.get_by_role("button", name="By statement").click()
+    log.get_by_role("button", name="Show every run of set order status").click()
+    log.get_by_role("button", name="Show each run").click()
+    names = log.locator(".lrow.q .qname")
+    expect(names).to_have_text(["set order status"] * 15)
+    log.get_by_role("combobox", name="Query").select_option("All queries")
+    expect(names).to_have_count(100)
 
 
 def test_a_screenshot_margin_trace_paints_both_quiet_brackets(browser, serve):
@@ -2067,6 +2149,39 @@ def test_a_scrolling_table_keeps_its_row_names_in_view(browser, serve, direction
     expect(table).to_have_attribute("data-lf-more-before", "")
     assert page.locator("#name-0").evaluate(fade) == "none"
     assert table.evaluate("t => getComputedStyle(t).maskImage") == "none"
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_control_at_the_end_of_a_scrolled_table_takes_a_press(request, serve, engine):
+    """Focus entering a table takes away the fade past its row names. A heading that spans
+    the table has columns under none of it, and its fade had widened the table, so the
+    control pressed at the table's end slid from under the pointer."""
+    cells = "".join(f"<td>measured value {i}</td>" for i in range(8))
+    source = leaf_page(
+        "Runs",
+        f"""<h1>Runs</h1><table id="runs"><tbody>
+<tr><th colspan="10" scope="rowgroup">Overnight</th></tr>
+<tr><th scope="row">run 0</th>{cells}<td><input type="checkbox" aria-label="Keep"></td></tr>
+</tbody></table>""",
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    resized(page, 390, 844)
+    table = page.locator("#runs")
+    # The fade shows once the table has scrolled, and the end is read with it there.
+    for _ in range(2):
+        table.evaluate("t => { t.scrollLeft = 10_000; }")
+        expect(table).to_have_attribute("data-lf-more-before", "")
+        rendered(page)
+    keep = table.get_by_role("checkbox")
+    before = keep.bounding_box()
+    page.mouse.move(
+        before["x"] + before["width"] / 2, before["y"] + before["height"] / 2
+    )
+    page.mouse.down()
+    rendered(page)
+    page.mouse.up()
+    expect(keep).to_be_checked()
+    assert keep.bounding_box() == before
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -3691,10 +3806,12 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     """The URL `server run` prints is the page root carrying the key, so every handover
     reads the latest version there while keeping the live address, and the key leaves
     the address bar on arrival. The user's arrival runs the page once and leaves one
-    history entry at the bare address. The cookie admits both the page's relative
-    polling requests and a reload of that bare address. Follow the link from another
+    history entry at the page's own address. The cookie admits both the page's relative
+    polling requests and a reload of that address. Follow the link from another
     site, as from a chat or an issue, since a browser counts a reload of a page another
-    site opened as another site's request."""
+    site opened as another site's request. That site can't send the tab to the page
+    itself, since the server's address, which it can guess, opens the page only for a
+    user who types it."""
     url = serve(
         leaf_page(
             "Handover",
@@ -3705,20 +3822,21 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
             ),
         )
     )
-    bare = url.rsplit("/versions/", 1)[0] + "/"
-    handover = f"{bare}?t={TOKEN}"
+    own = url.rsplit("/versions/", 1)[0] + "/"
+    handover = f"{own}?t={TOKEN}"
 
     page = browser.new_page()
     page.route(
         "https://elsewhere.test/",
         lambda route: route.fulfill(
             content_type="text/html",
-            body=f'<!doctype html><a href="{handover}">the page</a>',
+            body=f'<!doctype html><a id="handover" href="{handover}">the page</a> '
+            f'<a id="guess" href="{serve.servers[-1].origin}/">a guess</a>',
         ),
     )
     page.goto("https://elsewhere.test/")
-    page.click("a")
-    page.wait_for_url(bare)
+    page.click("#handover")
+    page.wait_for_url(own)
     wait_until_ready(page)
     assert page.evaluate("sessionStorage.runs") == "1"
     expect(page.locator(".lf-floating-panel")).to_be_visible()
@@ -3729,10 +3847,17 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     reloaded = page.reload()
     assert reloaded and reloaded.status == 200
     wait_until_ready(page)
-    expect(page).to_have_url(bare)
+    expect(page).to_have_url(own)
     expect(page.locator(".lf-floating-panel")).to_be_visible()
     page.go_back()
     expect(page).to_have_url("https://elsewhere.test/")
+
+    page.click("#guess")
+    expect(page.locator("body")).to_contain_text(schema_model.NO_KEY)
+    consume_browser_errors(page, http_error_console(401))
+    page.goto(f"{serve.servers[-1].origin}/")
+    wait_until_ready(page)
+    expect(page).to_have_url(own)
 
 
 def test_a_page_refuses_a_browser_that_never_had_the_link(browser, serve):

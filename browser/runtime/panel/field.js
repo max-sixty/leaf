@@ -10,7 +10,7 @@
 import { leavePageModes } from "../dom/page-modes.js";
 import { fieldEditor, inPanel, panelNodes,                 } from "./panel-nodes.js";
 import { currentLocationIn } from "../dom/focus.js";
-import { clearPanelRow } from "./panel-nav.js";
+import { clearPanelRow, putAwayThen } from "./panel-nav.js";
 import { boxPointedAtom, sendShows } from "./box-motion.js";
 import { Atom, Component, Effect, Mount } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
@@ -57,11 +57,13 @@ import { sectionsInView } from "../readings/reading-place.js";
 
 
 import {
+  atEnd,
   latestSavedPageDraft,
   loadDraft,
   noticeDraftKept,
   PAGE_DRAFT,
   replyContext,
+  saveDraft,
 } from "../records/drafts.js";
 import { registerDraftHost, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
@@ -76,6 +78,7 @@ import {
   panelSearch,
   panelThread,
   panelTop,
+  showPageDraft,
   standingDraft,
 } from "./panel-state.js";
 import { panelStatus } from "./page-status.js";
@@ -100,7 +103,7 @@ import { getService } from "../base/document-context.js";
 import { passingWords, readField } from "./field-readings.js";
 import { changeWalk } from "./change-walk.js";
 import { NEXT_THREAD, threadWalkLeads } from "./navigation.js";
-import { NEXT_ON_ME } from "./on-list-walk.js";
+import { NEXT_QUESTION } from "./question-walk.js";
 import { goToWords } from "./page-keys/go-to-sequence.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import { statusNodes,                 } from "./panel-helpers.js";
@@ -273,7 +276,7 @@ const whereTo = (thread                              ) =>
 export function createField({
   threadActions,
   resumeDraft,
-  onMeLeads,
+  questionLeads,
   showThread,
 }
 
@@ -435,21 +438,20 @@ export function createField({
   }
 
   // The page's own press at the field's end: Open latest while a newer page waits
-  // (`pageWaits`) or the page shows an older revision, else Next On Me while On Me's walk
-  // would take the user anywhere, or null where Comment… [c] stands (`pageOffer`;
-  // panel/field-readings.ts).
-  // It comes and goes with the server's reading and with where the user stands, so while
-  // the pointer rests on the panel the field's end keeps what it showed, and takes the
-  // change at the user's next input or once the pointer leaves: a press arriving there
-  // would stand where the user was about to press another (browser/AGENTS.md, "The page
-  // holds still under the user's aim"). A notice's press needs no such hold: it comes
-  // and goes with its words, which say why the end changed (transport/notifications.js,
-  // `showNotice`).
+  // (`pageWaits`) or the page shows an older revision, else Next question while
+  // Questions' walk would take the user anywhere, or null where Comment… [c] stands
+  // (`pageOffer`; panel/field-readings.ts). It comes and goes with the server's reading
+  // and with where the user stands, so while the pointer rests on the panel the field's
+  // end keeps what it showed, and takes the change at the user's next input or once the
+  // pointer leaves: a press arriving there would stand where the user was about to press
+  // another (browser/AGENTS.md, "The page holds still under the user's aim"). A notice's
+  // press needs no such hold: it comes and goes with its words, which say why the end
+  // changed (transport/notifications.js, `showNotice`).
   const pageOfferAtom = Atom.make((get)                    =>
     get(reloadOwedAtom) || latestOffered(get(versionsAtom))
       ? OPEN_LATEST
-      : onMeLeads(get)
-        ? NEXT_ON_ME
+      : questionLeads(get)
+        ? NEXT_QUESTION
         : null,
   );
   const heldOfferAtom = Atom.make((get)                    => {
@@ -802,12 +804,22 @@ export function createField({
     field.addEventListener("input", pass, { signal, capture: true });
     const input = () => fieldEditor(PAGE_BOX);
     const unhost = registerDraftHost(PAGE_DRAFT, {
-      destination: () => ({
-        where: input() ?? host,
-        input,
-        open: openPageField,
-        present: () => until((get) => get(pageBox.atom)),
-      }),
+      destination: (ctx) =>
+        ctx === PAGE_DRAFT
+          ? {
+              where: input() ?? host,
+              input,
+              frame: () => input()?.closest             (".lf-compose-field") ?? null,
+              close: () => showPageDraft(false),
+              open: () => {
+                leavePageModes();
+                if (panelRow().restsFolded) showPageDraft(true);
+                else clearPanelRow();
+                goesToPage();
+              },
+              present: () => until((get) => get(pageBox.atom)),
+            }
+          : null,
     });
     return () => {
       off.abort();
@@ -853,6 +865,15 @@ export function createField({
     focusPageField();
   }
 
+  const askAgent = (words        ) =>
+    putAwayThen(() => {
+      if (loadDraft(PAGE_DRAFT)?.text !== words) {
+        if (parkPageDraft(readCaret(fieldEditor(PAGE_BOX)))) noticeDraftKept();
+        saveDraft(PAGE_DRAFT, words);
+      }
+      void resumeDraft(PAGE_DRAFT, { caret: atEnd(PAGE_DRAFT), travel: false });
+    });
+
   // The press at the field's end, as the field reads it now.
   function pressEnd() {
     const { end } = readAtom(reading);
@@ -870,6 +891,7 @@ export function createField({
     savePage,
     pressEnd,
     writeOnPage,
+    askAgent,
     bind,
     leavesReply,
   };

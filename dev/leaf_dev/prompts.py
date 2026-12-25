@@ -9,10 +9,7 @@ supplies only the values a prompt is written around. The messages of a fork jour
 beside the timings and Claude Code's text of one recorded run, are written around that
 run's own values (`JOURNEY`). The rest come from one
 illustrative scenario: a page, a thread on it, the user's newest message there and a
-page's facts. A delivery's handling clauses and envelope are derived from its batch
-(`delivery`). The values take the shapes Leaf gives them, and
-`test_internals_shows_each_prompt_as_leaf_writes_it` holds each delivery to the
-schema a stored one meets (`delivery.DELIVERY`).
+page's facts. A delivery's handling clauses are derived from its batch (`delivery`).
 
 Leaf's other model requests carry text a page supplies, such as a widget's
 instructions (`llm.py`), which the page leaves out.
@@ -29,26 +26,27 @@ from leaf.agents import (
     turn_end_check,
 )
 from leaf.agents.delivery import (
-    DELIVERY,
-    confirmed_envelope,
-    envelope,
     handled,
     inline_context,
 )
-from leaf.base.state import kernel_registry
+from leaf_dev.page_io import kernel_registry
 
 # The values Leaf wrote each of its messages around in the 10:55 PT run of the
 # claude-code agent journey on 20 November 2026 (`leaf-dev journey run claude-code`),
 # under Claude Code 2.1.329: the batch the line fork read and what the session was
-# running (`line`), and the id, time and batch of the delivery that gave the session
+# running (`line`), and the id and batch of the delivery that gave the session
 # the message, with the line already among its thread's messages (`delivery`). Each
 # batch is the page's events as `delivery.batch_data` captured them, with no
 # handling, which `delivery` derives.
 JOURNEY = json.loads(Path(__file__).with_name("fork-journey.json").read_text())
 
 PAGE = "/home/you/.local/state/leaf/pages/importer-review"
-SESSION = "0c7e4b1e-5d2a-4f6b-9a31-2f8d64c1b7a9"
 THREAD = "9d3c8e8c"
+# What the thread goes by, its opening words and then the answer's (`events.thread_name`).
+NAME = (
+    "Why does the importer poll every 2 seconds? · It matches the lease's renewal "
+    "interval, so a worker that dies is…"
+)
 
 
 def message(seq: int, identity: str, author: str, text: str, **more) -> dict:
@@ -113,12 +111,10 @@ def batch(earlier: list[dict], newest: dict) -> dict:
     whose other messages are `earlier` (`delivery.batch_data`, `whole`)."""
     return {
         "page": PAGE,
-        "claim": SESSION,
-        "through_seq": newest["seq"],
         "threads": [
             {
                 "id": THREAD,
-                "title": "Poll interval",
+                "title": NAME,
                 "anchor": None,
                 "resolved": None,
                 "elided": {"messages": 0, "actions": 0},
@@ -149,19 +145,18 @@ def batch(earlier: list[dict], newest: dict) -> dict:
     }
 
 
-def delivery(identity: str, captured: dict, created: float = 1795050000.0) -> dict:
-    """The delivery `identity`, made at `created`, that Leaf freezes from the batch
-    `captured` (`delivery.freeze_delivery`), with the handling the kernel registry
-    gives its events, which are messages rather than commands."""
+def delivery(identity: str, captured: dict) -> dict:
+    """The delivery `identity` of the batch `captured`, with the handling the kernel
+    registry gives its events, which are messages rather than commands."""
     batch = handled(captured, kernel_registry(), commands=set())
-    return DELIVERY.stored(envelope(identity, created, [batch]))
+    return {"id": identity, "batches": [batch]}
 
 
 def journey_delivery() -> dict:
     """The delivery that gave the recorded journey's session its message
     (`JOURNEY`)."""
     step = JOURNEY["delivery"]
-    return delivery(step["id"], step["batch"], step["created_at"])
+    return delivery(step["id"], step["batch"])
 
 
 # The batch the summary fork reads.
@@ -175,7 +170,7 @@ def line() -> str:
 
 
 def delivery_context() -> str:
-    return inline_context(confirmed_envelope(journey_delivery()))
+    return inline_context(journey_delivery())
 
 
 def summary() -> str:
@@ -191,8 +186,8 @@ def turn_end() -> str:
             {
                 "title": "Importer poll interval",
                 "path": PAGE,
-                "on_me": [
-                    'a reply to the agent\'s message in "Poll interval": Keep the '
+                "questions": [
+                    f'a reply to the agent\'s message in "{NAME}": Keep the '
                     "2 s poll, or move the importer and the backfill job to 5 s?"
                 ],
                 "asked": [

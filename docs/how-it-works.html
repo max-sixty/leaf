@@ -211,7 +211,7 @@
     <main class="layout-column">
       <header id="top">
         <nav class="sitenav" aria-label="Site"></nav>
-        <h1>How Leaf works</h1>
+        <h1 id="how-leaf-works">How Leaf works</h1>
         <p class="lf-lede" id="intro">
           Leaf is a plugin for the coding agent you already use. The agent writes a
           page, you comment on it and pick from the options it offers, and your input
@@ -287,7 +287,7 @@
         </p>
         <ol class="exchange" id="exchange">
           <li id="step-send">
-            <h3>You send it</h3>
+            <h3 id="you-send-it">You send it</h3>
             <p>
               Leaf keeps the words you selected, the words around them and the
               paragraph’s id, so it can find the place again after the text moves.
@@ -295,7 +295,7 @@
             <pre><code class="language-json">{"kind": "comment", "id": "3d3051cc", "author": "user", "text": "Dropped where? Keep them so we can replay them.", "anchor": {"element": "policy", "quote": "then dropped", "prefix": "times, one minute apart,", …}}</code></pre>
           </li>
           <li id="step-deliver">
-            <h3>The agent gets it</h3>
+            <h3 id="agent-gets-it">The agent gets it</h3>
             <p>
               It goes to the session you have been talking to, which already knows the
               work. An idle agent is woken, and a busy one gets the comment
@@ -306,7 +306,7 @@
             <pre><code class="language-json">{"kind": "pickup", "phase": "opened", "events": [… "3d3051cc"], …}</code></pre>
           </li>
           <li id="step-progress">
-            <h3>It says what it is doing</h3>
+            <h3 id="says-what-it-is-doing">It says what it is doing</h3>
             <p>
               The agent’s line appears under your comment. The comment also has a label
               naming your agent, such as “Queued for Codex”. It then reads “Delivered”
@@ -315,7 +315,7 @@
             <pre><code class="language-json">{"kind": "reply", "author": "agent", "ephemeral": true, "text": "Adding a dead-letter queue to the plan"}</code></pre>
           </li>
           <li id="step-revise">
-            <h3>It edits the page</h3>
+            <h3 id="edits-the-page">It edits the page</h3>
             <p>
               The agent edits <code>index.html</code> as it would any file. Leaf checks
               the markup, keeps a copy as revision 2 and updates the open tab in place.
@@ -325,7 +325,7 @@
             <pre><code class="language-json">{"kind": "activation", "revision": 2, "activation": "r2-1693a2cab067e019", …}</code></pre>
           </li>
           <li id="step-answer">
-            <h3>It replies</h3>
+            <h3 id="it-replies">It replies</h3>
             <p>
               The edit removed the words you commented on, so Leaf rejects a reply that
               doesn’t say where your comment belongs now. The reply below quotes “moved
@@ -406,7 +406,8 @@
                   open still shows the page. What you do there waits in that tab until
                   the server is back, so keep the tab open until then, or you may lose
                   it. Resume the session, and in Codex, Pi or Antigravity send it any
-                  prompt: Leaf serves the page at the same address. Your next prompt
+                  prompt: Leaf serves the page at the same address. Claude Code in a
+                  terminal then takes up by itself what it hadn’t seen. Your next prompt
                   hands over whatever is still unanswered. Another session can also take
                   the page over.
                 </td>
@@ -432,14 +433,17 @@
             forgets, your old pick now counts for the new meaning.
           </li>
           <li id="keeps-comments">
-            <strong>Comments</strong> stay attached to the words they quote, wherever
-            those move. If the words are deleted, the comment falls back to the
-            paragraph or section that held them.
+            <strong>Comments</strong> stay on the words they quote when the paragraph
+            moves. If the words are deleted, the comment stays on their paragraph. If
+            the paragraph is deleted too, the comment keeps its quote and says “Not on
+            the page now”.
           </li>
           <li id="keeps-drafts">
-            <strong>Half-written comments</strong> are saved as you type and survive a
-            reload. While you are commenting on a passage, your tab holds back any new
-            version of it.
+            <strong>Half-written comments</strong> are saved as you type, and are still
+            there after you reload the page or close its tab. If the page can’t be
+            reached, your browser keeps them, and any comment you sent meanwhile, until
+            you next open the page there. While you are commenting on a passage, your
+            tab holds back any new version of it.
           </li>
           <li id="keeps-place">
             <strong>Your reading position</strong> stays on the passage you are reading,
@@ -458,19 +462,16 @@
         <ul id="before-list">
           <li id="before-sessions">
             <strong
-              >Claude Code sometimes opens a page unasked, when you ask how something
-              would look.</strong
+              >Claude Code opens a page unasked only when you want to see how something
+              would look, or to watch its progress.</strong
             >
-            In
-            <a href="https://github.com/max-sixty/leaf/blob/main/notes/unasked-pages.md"
-              >new sessions</a
-            >
-            that didn’t name Leaf, it did for 14 of 23 requests to see designs, and for
-            3 of 23 reviews. It answered all 19 plans and comparisons in the chat. Codex
-            opened none in 12 sessions. To have pages only when you ask, add “Only open
-            a Leaf page when I ask for one.” to your <code>CLAUDE.md</code> or
-            <code>AGENTS.md</code>. With that line, none of 34 new Claude Code sessions
-            opened one.
+            After the first review, plan, comparison or audit in a conversation, it
+            answers in the terminal and ends with one line offering a page (<a
+              href="https://github.com/max-sixty/leaf/blob/main/notes/unasked-pages.md"
+              >test sessions</a
+            >). Codex does neither. To have pages only when you ask, add “Only open a
+            Leaf page when I ask for one.” to your <code>CLAUDE.md</code> or
+            <code>AGENTS.md</code>. The offer may still come.
           </li>
           <li id="before-cost">
             <strong>A page takes longer and costs more than a plain one.</strong> Over
@@ -566,8 +567,8 @@
                   Tool server, in Codex
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/mcp_tool.py"
-                    >mcp_tool.py</a
+                    href="https://github.com/max-sixty/leaf/blob/main/server/agents/mcp.ts"
+                    >mcp.ts</a
                   >
                 </th>
                 <td>Any session starts, page or not</td>
@@ -597,7 +598,7 @@
         </p>
         <details id="machine-see">
           <summary>How to see and stop them, and what a restart does</summary>
-          <pre><code class="language-bash">ps ax | grep '[-]m leaf'
+          <pre><code class="language-bash">ps ax | grep -E '[-]m leaf|leaf.*[s]erver/main.ts'
 lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           <p id="machine-see-how">
             The first command lists Leaf’s processes, apart from the side panel and the
@@ -615,7 +616,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             <code>--lifetime persistent</code>, and that server runs until
             <code>leaf server stop</code>. Quitting Antigravity’s app ends its pages’
             servers. Sleep pauses every process. After a restart, a page stays down
-            until its session gets a message or the agent serves it again.
+            until you resume its session, which in Codex, Pi and Antigravity also needs
+            a message, or until the agent serves it again.
           </p>
           <p id="machine-short">
             The comment watcher passes on what you do on a page. It has two parts in
@@ -650,10 +652,10 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           those comments as yours, under its usual permissions.
         </p>
         <p id="access-others">
-          <strong>Another website open in your browser</strong> can’t read your pages. A
-          program on your own computer can, if it serves web pages at the same address
-          as Leaf, such as <code>127.0.0.1</code> on another port, and you open one of
-          them. Your browser then sends it Leaf’s key.
+          <strong>Another website open in your browser</strong> can’t read your pages or
+          act on them as you. A program on your own computer can, if it serves web pages
+          at the same address as Leaf, such as <code>127.0.0.1</code> on another port,
+          and you open one of them. Your browser then sends it Leaf’s key.
         </p>
         <details id="access-more">
           <summary>Ports, the other listeners, and replacing the key</summary>
@@ -809,11 +811,11 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             </table>
           </div>
           <p id="hooks-time">
-            A prompt’s hook took about 0.5 seconds in a session with a page. A hook that
-            the agent waits for is cut off after 20 seconds, or 3 at the session’s end.
-            Part of Claude Code’s comment watcher is a background hook, which can run
-            for a week. In a Codex session with no page, Leaf keeps a small record of
-            the session and deletes it when the session ends.
+            A prompt’s hook took about 0.5 seconds in a session with a page. The agent
+            waits at most 20 seconds for a hook, and less at the session’s end. Part of
+            Claude Code’s comment watcher is a background hook, which can run for a
+            week. In a Codex session with no page, Leaf keeps a small record of the
+            session and deletes it when the session ends.
           </p>
           <p id="hooks-pi">
             Pi’s extension
@@ -871,12 +873,14 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             Google’s.
           </p>
           <p id="network-uv">
-            Leaf runs through <a href="https://docs.astral.sh/uv/"><code>uv</code></a
-            >, which you install yourself. <code>uv.lock</code> pins each package by
-            version and hash, and <code>uv</code> resolves them again if you have set it
-            to another package index. It also downloads Python where the machine has
-            none from 3.12 on. The first session starts the download whether or not it
-            makes a page, except in <code>agy</code>, where the agent’s first
+            Leaf runs through
+            <a href="https://docs.astral.sh/uv/"><code>uv</code></a> and
+            <a href="https://bun.sh/">Bun</a>, which you install yourself.
+            <code>uv.lock</code> pins each package by version and hash, and
+            <code>uv</code> resolves them again if you have set it to another package
+            index. It also downloads Python where the machine has none from 3.12 on. The
+            first session starts the download whether or not it makes a page, except in
+            <code>agy</code>, where the agent’s first
             <code>leaf</code>
             command does. An update downloads the packages it changes.
           </p>
@@ -1066,9 +1070,9 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           </li>
           <li id="tokens-instructions">
             <strong>Leaf’s instructions.</strong> A Claude Code session without a page
-            carries about 175 tokens of them. In a session that uses Leaf, the agent
-            reads about 5,000 words before its first page, and opens more later when the
-            work needs it. An answer to a comment needs none of them.
+            carries about 200 tokens of them. In a session that uses Leaf, the agent
+            reads 5,000 to 7,000 words before its first page, and opens more later when
+            the work needs it. An answer to a comment needs none of them.
           </li>
           <li id="tokens-extra">
             <strong>Model calls Leaf makes itself</strong>, through your agent’s login.
@@ -1105,7 +1109,9 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
                 <th scope="row">Claude Code</th>
                 <td>
                   A line above the prompt lists your pages and the questions waiting on
-                  you. Needs version 2.1.287 or later.
+                  you. Needs version 2.1.301 or later. In the desktop app’s Claude Code
+                  settings, turn off <em>Auto-open files Claude writes</em>, or each
+                  edit puts the page’s raw file in front of the live page.
                 </td>
               </tr>
               <tr id="harness-codex" data-harness="codex">
@@ -1118,9 +1124,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
               <tr id="harness-antigravity" data-harness="antigravity">
                 <th scope="row">Antigravity</th>
                 <td>
-                  In the desktop app, pages open in a side panel. When the command-line
-                  app, <code>agy</code>, runs in its terminal sandbox, a comment can’t
-                  wake it and waits for your next prompt.
+                  In the desktop app, pages open in a side panel. In the command-line
+                  app, <code>agy</code>, a comment wakes an idle session.
                 </td>
               </tr>
               <tr id="harness-pi" data-harness="pi">
@@ -1157,9 +1162,9 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             branch, and an update can break an old page.
           </li>
           <li id="limit-platform">
-            It runs on macOS and Linux. Native Windows can’t run it, and WSL 2 is
-            untested. Pages need Chrome or Edge 132 or later, Safari 26.2 or later, or a
-            current Firefox; an iPhone or iPad needs iOS 18.6 or later.
+            It runs on macOS and Linux, and on Windows only inside WSL 2. Pages need
+            Chrome or Edge 132 or later, Safari 26.2 or later, or a current Firefox; an
+            iPhone or iPad needs iOS 18.6 or later.
           </li>
           <li id="limit-one-user">
             A page has one user. Two people at the same address appear as the same

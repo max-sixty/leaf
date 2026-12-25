@@ -1,7 +1,6 @@
 """Preview and offline export tests."""
 
 import base64
-import gzip
 import json
 import urllib.error
 import urllib.request
@@ -20,6 +19,7 @@ from interact_support import (
 )
 from playwright.sync_api import expect
 from render_harness import (
+    export_bundle,
     leaf_page,
     open_page,
     sending,
@@ -27,9 +27,9 @@ from render_harness import (
 
 from leaf.base import server as server_model
 from leaf.base import state as cleanup_model
-from leaf.base.files import stamped_versions
+from leaf.base.event_reader import read_events
+from leaf.base.files import version_revisions
 from leaf.commands import cli as cli_model
-from leaf.log.event_log import read_events
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
 from leaf.serving import media as media_model
@@ -89,29 +89,6 @@ def requested_documents(page):
 
 # ---------- export: the page as one file ----------
 
-# A page-owned widget an offline export carries, which records on the host.
-OFFLINE_WIDGET = (WIDGET_FIXTURES / "offline-choice.js").read_text()
-
-OFFLINE_REGISTRY = {
-    "lf-offline-test": {
-        "description": "A page-owned offline export test widget.",
-        "attributes": {
-            "properties": {
-                "choice": {"type": "string"},
-            },
-            "required": ["id"],
-        },
-        "content": "empty",
-        "verbs": {
-            "choose": {
-                "unit": "widget",
-                "record": {"kind": "value", "attr": "choice"},
-            }
-        },
-        "example": '<lf-offline-test id="offline-example" choice="idle"></lf-offline-test>',
-    },
-}
-
 
 def test_authored_video_and_audio_play_seek_and_export_offline(
     browser, serve, tmp_path
@@ -154,7 +131,7 @@ def test_authored_video_and_audio_play_seek_and_export_offline(
     page = open_page(browser, url, context=context)
     exported = tmp_path / "recordings.html"
     exporting_model.cmd_export(serve.page_dir, exported, None, runtime=True)
-    exported_source = exported.read_text()
+    exported_source = json.dumps(export_bundle(exported.read_text()))
     for filename in ("2930ad3df7819c50.mp4", "b5eb956d4548b3b0.mp3"):
         encoded = base64.b64encode(
             (serve.page_dir / "media" / filename).read_bytes()
@@ -275,8 +252,9 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     expect(offline.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(offline.locator(".lf-floating-panel")).to_be_hidden()
     expect(offline.locator("[data-lf-playground-submit]")).to_be_disabled()
-    said = offline.locator("lf-playground-output")
-    expect(said).to_have_attribute("data-lf-playground-lead", "✓ Sent to Claude")
+    expect(offline.locator("[data-lf-playground-submit]")).to_have_attribute(
+        "aria-pressed", "true"
+    )
     if stem == "notification-playground":
         pressure = offline.get_by_role("slider", name="Concurrent release events")
         pressure.press("Home")
@@ -295,45 +273,6 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     assert external == []
 
 
-# What a page's own module does, attempted in turn.
-POLICY_ATTEMPTS = """\
-const image = (src) => new Promise((resolve) => {
-  const img = new Image();
-  img.onload = () => resolve("ran");
-  img.onerror = () => resolve("refused");
-  img.src = src;
-});
-const attempts = {
-  eval: () => eval("'ran'"),
-  "blob worker": () => new Promise((resolve) => {
-    const source = new Blob(["postMessage('ran')"], {type: "text/javascript"});
-    const worker = new Worker(URL.createObjectURL(source));
-    worker.onmessage = (event) => resolve(event.data);
-    worker.onerror = () => resolve("refused");
-  }),
-  "classic script": () => window.classicRan,
-  "remote image": () => image("https://outside.invalid/pixel.png"),
-  "remote fetch": async () => (await fetch("https://outside.invalid/data.json")).text(),
-};
-window.policyOutcomes = (async () => {
-  const outcomes = {};
-  for (const [name, attempt] of Object.entries(attempts)) {
-    try {
-      outcomes[name] = await attempt();
-    } catch (error) {
-      outcomes[name] = error.name;
-    }
-  }
-  return outcomes;
-})();
-"""
-# One transparent pixel, what another server answers with.
-PIXEL = bytes.fromhex(
-    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
-    "1f15c4890000000d49444154789c63000100000500010d0a2db40000000049454e44ae426082"
-)
-
-
 def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_path):
     source = page_dir / "index.html"
     source.write_text(
@@ -348,7 +287,7 @@ def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_pat
     assert first["version"] is None
     assert first["revision"] == 1
     assert '<h1 id="export-heading">First</h1>' in output.read_text()
-    assert stamped_versions(page_dir, read_events(page_dir)) == []
+    assert version_revisions(read_events(page_dir)) == {}
 
     stamp_version(page_dir)
     source.write_text(source.read_text().replace(">First</h1>", ">Second</h1>"))
@@ -365,12 +304,11 @@ def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_pat
     assert draft["version"] is None
     assert draft["revision"] > first["revision"]
     assert '<h1 id="export-heading">Second</h1>' in output.read_text()
-    assert stamped_versions(page_dir, read_events(page_dir)) == [1]
+    assert version_revisions(read_events(page_dir)) == {1: 1}
 
 
-def test_an_export_holds_each_data_value_once_outside_its_documents(serve, tmp_path):
-    """The sources' values are one gzipped body, so no value rides the composed
-    document through its parsers or reaches the file twice."""
+def test_an_export_holds_each_data_value_once(serve, tmp_path):
+    """No source's value reaches the file twice, or stands in it unpacked."""
     serve(
         leaf_page(
             "Data once",
@@ -390,16 +328,10 @@ def test_an_export_holds_each_data_value_once_outside_its_documents(serve, tmp_p
     out = tmp_path / "data.html"
     exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
     exported = out.read_text(encoding="utf-8")
-    bundle = SourceDocument(exported).tree.select_one("script[data-lf-export]")
-    assert bundle is not None
-    [body] = [
-        gzip.decompress(base64.b64decode(resource["base64"])).decode()
-        for resource in json.loads(bundle.text)["resources"].values()
-        if resource["mime"] == "application/gzip"
-    ]
+    bundle = json.dumps(export_bundle(exported))
     for sentinel in ("NOTES_SENTINEL", "PATCH_SENTINEL_NEW"):
         # Counted, so a failure doesn't make pytest diff a file of megabytes.
-        assert (exported.count(sentinel), body.count(sentinel)) == (0, 1)
+        assert (exported.count(sentinel), bundle.count(sentinel)) == (0, 1)
 
 
 def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_path):
@@ -508,17 +440,6 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
             "text": "STATUSWORD",
         },
     )
-    append_carried_log_record(
-        claimed,
-        {
-            "kind": "plan",
-            "author": "agent",
-            "steps": [
-                {"depth": 0, "title": "PLANWORD"},
-                {"depth": 1, "item": own_task["id"]},
-            ],
-        },
-    )
     source.write_text(
         leaf_page("Decisions", f"<h1>Decisions</h1>{decisions}{page_notes}")
     )
@@ -534,7 +455,6 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         "BOUNDINTHREADWORD",
         "TODOWORD",
         "STATUSWORD",
-        "PLANWORD",
         "FIRSTCHANGELOGWORD",
         "SECONDCHANGELOGWORD",
         # Where the agent's session works.
@@ -547,16 +467,18 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
     out = tmp_path / "shared.html"
     exporting_model.cmd_export(claimed, out, None, runtime=True)
     exported = out.read_text(encoding="utf-8")
-    bundle_script = SourceDocument(exported).tree.select_one("script[data-lf-export]")
-    assert bundle_script is not None
-    bundle = json.loads(bundle_script.text)
-    bodies = [exported.encode()]
-    for resource in bundle["resources"].values():
-        body = base64.b64decode(resource["base64"])
-        bodies.append(
-            gzip.decompress(body) if resource["mime"] == "application/gzip" else body
-        )
-    held = b"\n".join(bodies)
+    bundle = export_bundle(exported)
+    held = b"\n".join(
+        [
+            exported.encode(),
+            json.dumps(bundle, ensure_ascii=False).encode(),
+            *(
+                base64.b64decode(resource["base64"])
+                for resource in bundle["resources"].values()
+                if "base64" in resource
+            ),
+        ]
+    )
     # Listed, so a failure doesn't make pytest diff a file of megabytes.
     assert [word for word in [*words, "ATTACHMENTWORD"] if word.encode() in held] == []
     assert b"PAGEDATAWORD" in held

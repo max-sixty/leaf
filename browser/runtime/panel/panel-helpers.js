@@ -1,6 +1,6 @@
 /* Compiled from panel-helpers.ts by build/typescript.mjs; edit that file. */ /* Shared stateless Effect UI helpers, schemas and mounts for the floating panel's
    views (`panel-view.ts`, `menu-view.ts`, `threads-list.ts`,
-   `on-list-view.ts`, `errors-list.ts`, `versions-list.ts`):
+   `work-list-view.ts`, `errors-list.ts`, `versions-list.ts`):
 
    - `VoiceWord` / `StatusWord`: schemas for speaker-attributed runs (`base/voice.js`,
      `state/activity-words.js`) so panel views receive pure, structurally comparable
@@ -10,8 +10,8 @@
      view stops drawing it.
    - `PanelAge`: draws a `<time>` element with its clock-time tooltip from pre-computed
      relative age text, computed in the reading that draws it, which follows the clock.
-   - `BandedGroups`: draws a list's groups, each a sticky count band, or a foldable
-     disclosure heading (`.lf-fp-settled`), followed by its rows. */
+   - `BandedGroups`: draws a list's groups, each a sticky title band, or a foldable
+     disclosure heading (`.lf-fp-settled`) with its count, followed by its rows. */
 
 import { Effect, Html, Mount, Option, Renderer, Schema } from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
@@ -26,8 +26,8 @@ import { drawInline, InlineSchema, inlineText,             } from "../lib/inline
 import { clockWords } from "../state/clock-words.js";
 
 const ROW_REF_NAME = "FloatingPanel.row";
-// Walk stops in the panel's lists span `<button>` and `<section>` (On cards). Both share
-// one ref name so `PanelWalk` and `HtmlCommand.focus` resolve any stop by key.
+// Walk stops in the panel's lists span `<button>` and `<section>` (work-list cards).
+// Both share one ref name so `PanelWalk` and `HtmlCommand.focus` resolve any stop by key.
 export const PanelRowRef = Html.ref(ROW_REF_NAME, "button");
 export const PanelRowSectionRef = Html.ref(ROW_REF_NAME, "section");
 export const PanelRowAnyRef = Renderer.ref             (ROW_REF_NAME);
@@ -199,8 +199,9 @@ export const PanelAge =      (
 
 
 
-/** Groups of rows, each opened by its sticky count band, with foldable groups wearing a
- *  `.lf-fp-settled` disclosure press, for a list that holds them as `.lf-rows-group`.
+/** Groups of rows, each opened by its sticky band, with foldable groups wearing a
+ *  `.lf-fp-settled` disclosure press that counts its rows, for a list that
+ *  holds them as `.lf-rows-group`.
  *  Every row stands beside the bands in that one list rather than inside a box of its
  *  group's, so a row keeps its node as the groups around it change, as when an item
  *  arriving above heads a group of its own or splits the one the row stood in, and the
@@ -218,7 +219,6 @@ export const BandedGroups =                    (
 ) => {
   const listbox = Boolean(options?.listbox);
   return groups.flatMap                      ((group) => {
-    const count = group.count ?? group.items.length;
     const folds = Boolean(group.folds);
     const isOpen = Boolean(group.open);
     const folded = folds && !isOpen;
@@ -236,13 +236,17 @@ export const BandedGroups =                    (
               .attr("aria-expanded", isOpen ? "true" : "false")
               .on("click", () => onToggle?.(group.key))
               .children(
-                h.span.class("lf-row-main").children(drawInline(h, group.title)),
-                h.span.class("lf-row-end").children(String(count)),
+                // A folded title opens with Leaf's own word in a `bdi`, which WebKit
+                // passes over for `dir` and not for `unicode-bidi: plaintext`.
+                h.span
+                  .class("lf-row-main")
+                  .attr("dir", "auto")
+                  .children(drawInline(h, group.title)),
+                group.count === undefined
+                  ? null
+                  : h.span.class("lf-row-end").children(String(group.count)),
               )
-          : [
-              h.span.class("lf-row-main").children(drawInline(h, group.title)),
-              h.span.class("lf-row-end").children(String(count)),
-            ],
+          : h.span.class("lf-row-main").children(drawInline(h, group.title)),
       );
     const rows = folded ? [] : group.items.map((item) => renderRow(item, group));
     return listbox

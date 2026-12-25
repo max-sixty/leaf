@@ -1,15 +1,24 @@
 """Response-time queries keep exact inputs, edits, missing evidence and clock bounds."""
 
 import json
-import os
-from datetime import datetime
 
 from click.testing import CliRunner
+from interact_support import append_event
 
 from leaf.log import event_log
-from leaf.log.event_log import append_event
 from leaf.log.observation_log import append_observations, client_records
 from leaf_dev.cli import cli
+
+
+def activation(revision, ts):
+    """The event that put `revision` live."""
+    return {
+        "kind": "activation",
+        "author": "page",
+        "revision": revision,
+        "activation": f"r{revision}-{revision:016x}",
+        "ts": ts,
+    }
 
 
 def test_query_keeps_input_identity_and_missing_observations(tmp_path, monkeypatch):
@@ -550,9 +559,11 @@ def test_query_times_the_activation_an_answer_stands_on(tmp_path):
         }
 
     for row in [
+        activation(1, "2026-10-14T11:59:00Z"),
         user("comment", "asked", 0, text="Is it recorded?"),
         user("reply", "again", 3, parent="asked", text="And the notes?"),
         user("comment", "change", 4, text="Record it on the board."),
+        activation(2, at(8)),
         agent(
             "reply",
             "changed",
@@ -565,13 +576,6 @@ def test_query_times_the_activation_an_answer_stands_on(tmp_path):
         agent("reply", "said", 11, parent="asked", responds="asked", revision=1),
     ]:
         append_event(tmp_path, row)
-    revisions = tmp_path / "revisions"
-    revisions.mkdir()
-    for revision, activated in ((1, "2026-10-14T11:59:00Z"), (2, at(8))):
-        marker = revisions / f"r{revision}-{revision:016x}.html"
-        marker.write_text("<main></main>")
-        stamp = datetime.fromisoformat(activated).timestamp()
-        os.utime(marker, (stamp, stamp))
     result = CliRunner().invoke(
         cli, ["logs", "response-times", str(tmp_path), "--until", at(30), "--json"]
     )
@@ -687,6 +691,7 @@ def test_query_settles_thread_batches_reactions_and_undos(tmp_path, monkeypatch)
             "ts": at(29),
             "revision": 1,
             "widget": "pick-1",
+            "facts": {},
             "verb": "select",
             "detail": {"value": ["opt-a"]},
             "answered": True,
@@ -708,12 +713,7 @@ def test_query_settles_thread_batches_reactions_and_undos(tmp_path, monkeypatch)
     ]:
         append_event(tmp_path, row)
 
-    revisions = tmp_path / "revisions"
-    revisions.mkdir()
-    marker = revisions / f"r2-{2:016x}.html"
-    marker.write_text("<main></main>")
-    stamp = datetime.fromisoformat(at(8)).timestamp()
-    os.utime(marker, (stamp, stamp))
+    append_event(tmp_path, activation(2, at(8)))
 
     monkeypatch.setattr("leaf.log.observation_log.now_iso", lambda: at(20))
     append_observations(
@@ -786,3 +786,65 @@ def test_query_settles_thread_batches_reactions_and_undos(tmp_path, monkeypatch)
     assert "pick_action" not in rows
     assert rows["before_pick"]["owed"] is False
     assert rows["before_pick"]["milestones"]["answered"]["elapsed_s"] == 2
+
+
+def test_query_leaves_out_a_pickup_recorded_after_the_agent_acted(tmp_path):
+    """An input the agent answered or started before its pickup was recorded has no
+    `opened` time, since that pickup doesn't say when the agent opened the input."""
+
+    def at(second):
+        return f"2026-10-14T10:{second // 60:02}:{second % 60:02}Z"
+
+    def ask(identity, second):
+        return {
+            "kind": "comment",
+            "id": identity,
+            "author": "user",
+            "attention": True,
+            "revision": 1,
+            "ts": at(second),
+            "text": "Ask.",
+        }
+
+    def pickup(second, *events):
+        return {
+            "kind": "pickup",
+            "author": "agent",
+            "phase": "opened",
+            "events": list(events),
+            "ts": at(second),
+        }
+
+    def reply(parent, second, **fields):
+        return {
+            "kind": "reply",
+            "id": f"{parent}-reply",
+            "author": "agent",
+            "parent": parent,
+            "ts": at(second),
+            "text": "Said.",
+            **fields,
+        }
+
+    for row in [
+        ask("answered", 0),
+        reply("answered", 10, responds="answered"),
+        ask("started", 60),
+        reply("started", 65, ephemeral=True, start={"item": "started"}),
+        pickup(1800, "answered", "started"),
+        ask("usual", 1860),
+        pickup(1875, "usual"),
+        reply("usual", 1890, responds="usual"),
+    ]:
+        append_event(tmp_path, row)
+
+    result = CliRunner().invoke(
+        cli, ["logs", "response-times", str(tmp_path), "--until", at(3000), "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    opened = {
+        row["input_id"]: row["milestones"]["opened"]["elapsed_s"]
+        for row in json.loads(result.output)["samples"]
+        if "opened" in row["milestones"]
+    }
+    assert opened == {"usual": 15}

@@ -1,6 +1,6 @@
-"""`packages/fleet/scripts/order.py`: the agent holding Fleet lists the sidebar's rows,
-writes its order as the page's `fleet-order` data, and is woken when what waits on the
-user changes in a row."""
+"""`packages/fleet/scripts/order.py`: the agent holding Fleet lists the sidebar's
+sessions, each with its pages, writes its order of them as the page's `fleet-order`
+data, and is woken when what waits on the user changes in a page."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from interact_support import (
     append_carried_log_record,
     leaf,
     neighbour_page,
-    publisher_model,
+    page_publisher,
     record_claim,
 )
 from model_folds import leaf_page
@@ -34,7 +34,8 @@ ORIGIN = "http://leaf.test:4000"
 
 
 @pytest.fixture
-def order():
+def order(monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
     spec = importlib.util.spec_from_file_location("fleet_order", SCRIPT)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -54,28 +55,66 @@ def test_the_listing_follows_the_last_order_and_marks_what_changed_since(order):
         fleet_row(ORIGIN, "asks", "Asks", "Claude", 2, 0),
         fleet_row(ORIGIN, "arrived", "Arrived", "Codex", 0, 1),
     ]
-    waiting = order.waiting_on(fleet_row(ORIGIN, "asks", "Asks", "Claude", 1, 0))
+    asks = fleet_row(ORIGIN, "asks", "Asks", "Claude", 1, 0)
+    waiting = order.session_waiting([asks])
     previous = [
         {
-            "page_key": "asks",
+            "session": "session-asks",
             "title": "Asks",
             "why": "Unblocks the push",
             "waiting": waiting,
         },
-        {"page_key": "gone", "title": "Gone", "why": "One click", "waiting": waiting},
+        {"session": "gone", "title": "Gone", "why": "One click", "waiting": waiting},
     ]
     now = datetime.datetime.now(datetime.UTC)
-    listing = order.order_request(rows, previous, now)
+    listing = order.order_request(order.sessions_of(rows), previous, now)
     assert (
-        'Gone since your last order (answered, quiet or closed): "Gone" '
+        'Gone since your last order (answered, quiet or ended): "Gone" '
         "(your last reason: One click)." in listing
     )
     assert (
-        "[1] (changed) Asks\n    Claude · /Users/max/workspace/aviary.asks" in listing
+        "[1] (changed) Asks\n    Claude · /Users/max/workspace/aviary.asks\n"
+        '    page "Asks"\n' in listing
     )
     assert "    your last reason: Unblocks the push" in listing
     assert "[2] (new) Arrived" in listing
-    assert "Order them from scratch" in order.order_request(rows, None, now)
+    assert "Order them from scratch" in order.order_request(
+        order.sessions_of(rows), None, now
+    )
+
+
+def test_a_session_s_pages_are_one_row_to_rank(order):
+    """Fleet's sidebar ranks sessions, so the listing numbers each once, by its name,
+    over its pages; what waits in it is read across them, each item by its page, as the
+    widget reads it (`entryWaiting`); and a page no session holds is left out."""
+    rows = [
+        fleet_row(
+            ORIGIN, "a", "Launch posts", "Claude", 1, 0, session="p", name="Prose"
+        ),
+        fleet_row(ORIGIN, "solo", "Solo", "Codex", 0, 0),
+        fleet_row(ORIGIN, "b", "Principles", "Claude", 1, 1, session="p"),
+        fleet_row(ORIGIN, "copy", "Copy", "Agent", 1, 0, presence="gone"),
+    ]
+    sessions = order.sessions_of(rows)
+    assert [(s["session"], s["title"], len(s["pages"])) for s in sessions] == [
+        ("p", "Prose", 2),
+        ("session-solo", "Solo", 1),
+    ]
+    assert order.session_waiting(sessions[0]["pages"]) == {
+        "questions": ["a:w:0", "b:w:0"],
+        "unread": ["b:m0"],
+    }
+    listing = order.order_request(sessions, None, datetime.datetime.now(datetime.UTC))
+    assert "There are 2 sessions; return all 2." in listing
+    # The agent reads a session its harness names nothing by its working directory.
+    unnamed = [fleet_row(ORIGIN, key, key, "Codex", 0, 0, session="q") for key in "cd"]
+    assert [s["title"] for s in order.sessions_of(unnamed)] == [
+        "/Users/max/workspace/aviary.q"
+    ]
+    assert (
+        '[1] Prose\n    Claude · /Users/max/workspace/aviary.p\n    page "Launch'
+        in (listing)
+    )
 
 
 def test_a_reply_after_the_user_read_a_thread_wakes_the_holder(
@@ -114,7 +153,7 @@ def test_a_reply_after_the_user_read_a_thread_wakes_the_holder(
 
     def say(event):
         append_carried_log_record(neighbor, event)
-        publisher_model.PageListingPublisher(neighbor, "fixture-server").refresh()
+        page_publisher(neighbor, "fixture-server").refresh()
 
     agent = {"author": "agent", "agent": "Claude", "session": "s1"}
 
@@ -179,7 +218,7 @@ def test_watch_skips_the_holders_own_pages_and_a_thread_the_user_read(
         fleet_row(ORIGIN, "read", "Read", "Claude", 0, 0),
         fleet_row(ORIGIN, "asks", "Asks", "Claude", 2, 0),
     ]
-    rows[2]["on_user_items"][1]["title"] = "Which column?"
+    rows[2]["questions"][1]["title"] = "Which column?"
     before = [
         fleet_row(ORIGIN, "mine", "Mine", "Claude", 0, 0),
         fleet_row(ORIGIN, "stopped", "Stopped", "Claude", 1, 0),
@@ -218,7 +257,7 @@ def test_a_row_out_of_the_listing_wakes_no_one(order, tmp_path, monkeypatch, cap
     a = fleet_row(ORIGIN, "a", "A", "Claude", 1, 0)
     b = fleet_row(ORIGIN, "b", "B", "Codex", 0, 0)
     b_asks = fleet_row(ORIGIN, "b", "B", "Codex", 1, 0)
-    b_asks["on_user_items"][0]["title"] = "Which column?"
+    b_asks["questions"][0]["title"] = "Which column?"
     order.write_state(
         page, {"read": {row["page_key"]: order.waiting_on(row) for row in (a, b)}}
     )

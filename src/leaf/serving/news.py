@@ -25,7 +25,8 @@ asks for state at once, whose answer names the fault. A capture never changes, s
 stream ends after one reading.
 
 A held answer takes one of the six connections a browser opens to an origin over
-HTTP/1.1, so a hidden tab and a sample hold none (`host/state-feed.ts`).
+HTTP/1.1, so a hidden tab and a sample hold none. A hidden tab asks for state now and
+then instead (`host/state-feed.ts`).
 """
 
 import asyncio
@@ -39,8 +40,8 @@ from typing import Protocol
 import anyio
 from starlette.responses import StreamingResponse
 
+from leaf.agents.page_listings import PAGE_LISTINGS_DIR
 from leaf.agents.presence import PRESENCE_CACHE_S, pages_reading
-from leaf.base.page_listings import PAGE_LISTINGS_DIR
 from leaf.base.schema import DRAFTS_FILE
 from leaf.base.state import record_name, state_home
 from leaf.log.file_changes import FileChanges, changed, page_changes

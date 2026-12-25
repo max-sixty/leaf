@@ -34,9 +34,15 @@ from collections.abc import Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
-from interact_support import ModelPage, model_layer, served_state_error, served_thread
+from interact_support import (
+    ModelPage,
+    model_layer,
+    over_current_words,
+    served_state_error,
+    served_thread,
+)
 
-from leaf.base.files import document_descriptor, version_descriptors
+from leaf.base.files import document_descriptor
 from leaf.log.projection import page_reading
 from leaf.log.replaced_revisions import replaced
 from leaf.records.event_contracts import admitted_event
@@ -71,7 +77,6 @@ UNCLAIMED = {
     "session_began": None,
     "claimed_at": None,
     "turn_takes_input": False,
-    "input_reaches": True,
     "input_wakes": False,
     "session_cwd": None,
 }
@@ -317,7 +322,9 @@ def _fold(
                 }
             )
             continue
-        log.append(admitted_event(door, log, {**stamped, **command}))
+        log.append(
+            admitted_event(door, log, over_current_words(log, {**stamped, **command}))
+        )
     activate(max(parsed))
     active_revision = max(parsed)
     active = document_descriptor(
@@ -331,6 +338,7 @@ def _fold(
         rev: SourceReading(document, registry) for rev, document in parsed.items()
     }
     return PageRead(
+        page_dir=Path("page"),
         active=active,
         events=log,
         revisions=frozenset(parsed),
@@ -338,7 +346,6 @@ def _fold(
         registry=registry,
         stored_data=lambda: data,
         bound_files=dict,
-        versions=tuple(version_descriptors(log, parsed)),
         presence=presence or UNCLAIMED,
         now=NOW,
         taken=float(len(log) + 1),

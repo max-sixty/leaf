@@ -145,13 +145,19 @@ def launch_environment(environ: dict[str, str]) -> dict[str, str]:
     return env
 
 
-def run(argv: list[str], env: dict[str, str], cwd: Path | None = None):
+def run(
+    argv: list[str],
+    env: dict[str, str],
+    cwd: Path | None = None,
+    stdin: str | None = None,
+):
     try:
         return subprocess.run(
             argv,
             cwd=cwd,
             env=env,
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL if stdin is None else None,
+            input=stdin,
             capture_output=True,
             text=True,
         )
@@ -228,12 +234,17 @@ def start_claude_code(
     return found[1] if found else None
 
 
+def leaf(*args: str, stdin: str | None = None) -> str:
+    """What a command of the Leaf running this script prints, given `stdin`."""
+    done = run([os.environ["LEAF_BIN"], *args], dict(os.environ), stdin=stdin)
+    if done.returncode:
+        raise failure(f"leaf {args[0]} {args[1]}", done)
+    return done.stdout
+
+
 def leaf_pages() -> list[dict]:
-    """The pages `leaf page list` lists, as the Leaf running this script reads them."""
-    listed = run([os.environ["LEAF_BIN"], "page", "list"], dict(os.environ))
-    if listed.returncode:
-        raise failure("leaf page list", listed)
-    return json.loads(listed.stdout)["pages"]
+    """The pages `leaf page list` lists."""
+    return json.loads(leaf("page", "list"))["pages"]
 
 
 def claude_agents(env: dict[str, str], *flags: str) -> list[dict]:

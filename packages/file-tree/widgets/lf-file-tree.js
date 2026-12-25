@@ -68,7 +68,7 @@ import {
   scrollIntoView,
   shadowStage,
 } from "/runtime/widget-api.js";
-import { PRESS, plainPress } from "/runtime/lib/keys.js";
+import { PRESS, composingKey, plainPress } from "/runtime/lib/keys.js";
 import { keeps, keepsAttributes } from "/runtime/lib/keeps.js";
 import {
   defineWidget,
@@ -104,12 +104,17 @@ const FileTreeProps = Schema.Struct({
   value: Schema.optional(InputReading                      ()),
 });
 const Folders = Schema.Array(Schema.String);
-// `rows` is how many rows Trees shows, and `closed` the folders the reader has closed,
-// which the tab keeps.
-const FileTreeModel = Schema.Struct({ rows: Schema.Number, closed: Folders });
+// `rows` is how many rows Trees shows outside a search, which gives the tree its height,
+// `found` whether it shows any, and `closed` the folders the reader has closed, which the
+// tab keeps.
+const FileTreeModel = Schema.Struct({
+  rows: Schema.Number,
+  found: Schema.Boolean,
+  closed: Folders,
+});
 export const FileTreeMessage = UiSchema.TaggedEnum({
   OpenedFile: { path: Schema.String },
-  CountedRows: { rows: Schema.Number },
+  CountedRows: { rows: Schema.Number, searching: Schema.Boolean },
   // The folders of the file list Trees holds, and those of them closed.
   ChangedFolds: { listed: Folders, closed: Folders },
   ReachedNavigator: {},
@@ -351,8 +356,9 @@ const DrawTrees = Mount.makeStream(
           Stream.zipLatest(listedFolders),
           Stream.runForEach(([rows, listed]) =>
             Effect.sync(() => {
-              send(FileTreeMessage.CountedRows({ rows }));
-              if (tree.isSearchOpen()) return;
+              const searching = tree.isSearchOpen();
+              send(FileTreeMessage.CountedRows({ rows, searching }));
+              if (searching) return;
               const held = listed.filter((folder) => directory(tree, folder));
               send(
                 FileTreeMessage.ChangedFolds({
@@ -389,7 +395,7 @@ const DrawTrees = Mount.makeStream(
           (event) => {
             if (
               !event.defaultPrevented &&
-              !event.isComposing &&
+              !composingKey(event) &&
               !event.repeat &&
               event.key === "Enter" &&
               !event.altKey &&
@@ -447,10 +453,11 @@ export const FileTree = Html.component({
   model: FileTreeModel,
   message: FileTreeMessage,
 }).make({
-  init: ({ props }) => ({ rows: -1, closed: keptClosed(props) }),
+  init: ({ props }) => ({ rows: -1, found: true, closed: keptClosed(props) }),
   update: {
     ReachedNavigator: ($) => $.run(FocusSearch.make()),
-    CountedRows: ($, { rows }) => $.evolve({ rows }),
+    CountedRows: ($, { rows, searching }) =>
+      $.evolve({ found: rows > 0, ...(searching ? {} : { rows }) }),
     // The folds of the listed folders replace the Model's for them, and the Model keeps
     // its own for every folder the list leaves out.
     ChangedFolds: ($, { listed, closed }) => {
@@ -460,19 +467,9 @@ export const FileTree = Html.component({
         ...closed,
       ].sort();
       if (sameFolders(next, [...$.model.closed].sort())) return $.model;
-      const step = $.evolve({ closed: next });
-      return $.props.id
-        ? step.run(
-            Kept.set(
-              {
-                id: $.props.id,
-                name: "closed",
-                scope: $.props.scope,
-              },
-              next,
-            ),
-          )
-        : step;
+      return $.evolve({ closed: next }).run(
+        Kept.set({ id: $.props.id ?? "", name: "closed", scope: $.props.scope }, next),
+      );
     },
     OpenedFile: ($, { path }) => {
       const linked = Object.hasOwn($.props.attrs ?? {}, "for");
@@ -500,8 +497,8 @@ export const FileTree = Html.component({
       ? "No files yet."
       : !files.length
         ? "No files."
-        : model.rows === 0
-          ? "No matching files."
+        : !model.found
+          ? "Nothing matches."
           : null;
     return drawRoot(h, (root) =>
       root.on("focus", FileTreeMessage.ReachedNavigator()).children(

@@ -26,16 +26,12 @@ ANSWER_INSTRUCTION = (
 _NAMES = kernel_registry()["$names"]
 HTML_NAME = _NAMES["html"]
 WIDGET_NAME = _NAMES["widget"]
-# What a refused element name is told, so the author need not read WIDGET_NAME.
-WIDGET_NAME_RULE = (
-    "an element name is `lf-` followed by hyphen-separated words of lowercase "
-    f"letters and digits, such as `lf-merge-film` ({WIDGET_NAME})"
-)
 # The grammars of the names Leaf looks up from a widget's attributes: an element id, a
 # data source and a data contract. Composition writes each into the attributes that
 # hold one (`registry.contract.stamp_grammars`), so no package declaration restates
-# one. The browser checks none of them.
-ELEMENT_ID = r"[a-z0-9][a-z0-9-]*"
+# one. The browser checks none of them. An id takes no `:`, which parts it from a key in
+# a link (`#<id>:<key>`).
+ELEMENT_ID = r"[A-Za-z0-9][A-Za-z0-9_-]*"
 DATA_SOURCE_NAME = HTML_NAME
 DATA_CONTRACT_NAME = r"[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)*"
 # A prop name Seat passes to a widget component for a bound input. It is never `state`,
@@ -96,16 +92,6 @@ AWAITING_CONDITION = {
     },
 }
 
-ACTION_CREATES = {
-    "type": "object",
-    "properties": {
-        "child": {"type": "string", "pattern": f"^{WIDGET_NAME}$"},
-        "words": {"type": "string", "pattern": f"^{HTML_NAME}$"},
-    },
-    "required": ["child", "words"],
-    "additionalProperties": False,
-}
-
 # The relation an authored attribute names: an empty object, which accepts any element
 # id.
 REFERENCE_SCHEMA = {
@@ -159,7 +145,6 @@ VERB_SCHEMA = {
         "writer": {"const": "agent"},
         "attention": {"const": True},
         "unsent": {"const": True},
-        "creates": ACTION_CREATES,
         "decides": {"const": True},
         # The deciding verb's outcome that declines the proposal (`$verbs`).
         "withdraws": {"type": "string", "pattern": f"^{HTML_NAME}$"},
@@ -172,18 +157,19 @@ VERB_SCHEMA = {
             "required": ["field", "attribute"],
             "additionalProperties": False,
         },
-        # The effect owns the payload; `text` adds a required non-empty detail.text.
+        # The effect owns the payload; `text` adds a required non-empty detail.text, and
+        # `words` an optional list of the user's own words, detail.words.
         "text": {"const": True},
+        "words": {"const": True},
     },
     "required": ["unit"],
-    "dependentRequired": {"withdraws": ["decides"]},
+    "dependentRequired": {"withdraws": ["decides"], "words": ["record"]},
     "allOf": [
         {
             "if": {"required": ["record"]},
             "then": {
                 "properties": {
                     "detail": False,
-                    "creates": False,
                     "contract": False,
                     "decides": False,
                 }
@@ -199,14 +185,13 @@ VERB_SCHEMA = {
     # the revision owns and a rank reads between the neighbours a widget
     # shows the user. Its record is required: the gate compares record forms,
     # and a recordless report would be a claim nothing could check a revision
-    # against. Only the user adds children, and only an agent verb
-    # declares `text`.
+    # against. Only an agent verb declares `text`, and only a user's `words`.
     "if": {"required": ["writer"]},
     "then": {
         "required": ["record"],
         "properties": {
             "record": {"properties": {"kind": {"enum": ["attribute", "value"]}}},
-            "creates": False,
+            "words": False,
         },
     },
     "else": {"properties": {"text": False}},
@@ -552,9 +537,6 @@ RUNTIME_DIRS = ("runtime", "vendor")
 BROWSER_DIRS = ("runtime", *LAYER_DIRS)
 INSTRUCTIONS_DIR = "instructions"
 PACKAGE_DIRS = (*LAYER_DIRS, INSTRUCTIONS_DIR)
-# A package's own command-line tools, run by `leaf package run` from wherever the
-# package is installed or bundled. A page never copies them: they are the agent's.
-SCRIPTS_DIR = "scripts"
 INSTRUCTIONS_FILE = re.compile(rf"{HTML_NAME}\.md")
 # Media the page shows, named by the hash of their bytes (`page media`). They are the
 # page's content, not the layer's, but served like it, and the
@@ -592,6 +574,8 @@ PACKAGES_DIR = "package-copies"
 # The diagnostic request and interaction trace (`observation_log.py`).
 OBSERVATIONS_FILE = "observations.jsonl"
 OBSERVATIONS_ARCHIVE_DIR = "observations"
+# What every revision of the page holds (`revision_artifact.py`).
+REVISIONS_DIR = "revisions"
 PREVIEW_FILE = "preview.json"
 READER_FILE = "reader.json"
 DRAFTS_FILE = "drafts.json"
@@ -631,9 +615,8 @@ PAGE_STATE_FILES = (
     DRAFTS_FILE,
     *SESSION_FILES,
 )
-PAGE_OWNED_FILES = ("index.html", *PAGE_STATE_FILES)
 PAGE_OWNED_DIRS = (
-    "revisions",
+    REVISIONS_DIR,
     MEDIA_DIR,
     DATA_DIR,
     "page",
@@ -653,8 +636,12 @@ VERSION_NAME = r"v(?P<version>[1-9][0-9]*)"
 # `leaf-dev site build` writes: a static miss under a session directory is a file the
 # page's container has. `api` is the page server's protocol prefix, which the Worker
 # names with the endpoints under it.
-SESSION_ROUTE_DIRS = (MEDIA_DIR, "revisions", "versions", RENDER_PROBES_DIR)
+SESSION_ROUTE_DIRS = (MEDIA_DIR, REVISIONS_DIR, "versions", RENDER_PROBES_DIR)
 PAGE_ROUTE_DIRS = ("api", *BROWSER_DIRS, *SESSION_ROUTE_DIRS)
+PAGE_RESOURCE = re.compile(
+    rf"^/(?:{'|'.join(PAGE_ROUTE_DIRS)})(?:/|$)"
+    rf"|^/(?:{'|'.join(map(re.escape, LAYER_TOP_FILES))})$"
+)
 CONTENT_TYPES = {
     ".js": "application/javascript",
     ".mjs": "application/javascript",

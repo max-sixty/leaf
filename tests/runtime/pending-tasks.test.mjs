@@ -33,6 +33,7 @@ import {
   applicationState,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
+import "./first-answer.mjs";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const declarations = {
@@ -48,7 +49,6 @@ adoptRegistry({
   $modules: { "lf-plain": "widgets/lf-plain.js", "lf-bound": "widgets/lf-bound.js" },
 });
 applicationState.identify(1);
-applicationState.setPhase("ready");
 
 // A widget that draws its authored children beside the value it is given.
 for (const tag of Object.keys(declarations))

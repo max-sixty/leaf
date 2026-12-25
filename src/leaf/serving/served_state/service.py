@@ -15,18 +15,16 @@ from types import MappingProxyType
 from typing import Protocol
 
 from leaf.agents import presence as presence_model
+from leaf.agents.page_listings import compact_activity
+from leaf.base.event_reader import read_events
 from leaf.base.files import (
     latest_revision,
     missing_revision,
     revision_names,
-    stamped_version,
-    stamped_versions,
 )
-from leaf.base.page_listings import compact_activity
-from leaf.log.event_log import read_events
 from leaf.log.projection import page_reading
 from leaf.records.activity import source_handed_over
-from leaf.records.revisioning import activate_source
+from leaf.records.revisioning import activated_page
 from leaf.records.transaction import PageTransaction
 from leaf.serving.drafts import read_drafts
 from leaf.serving.served_state import browser as served_browser
@@ -56,7 +54,7 @@ class PageSource(Protocol):
     # Whether the page takes writes: file saves, reader snapshots, events and media.
     @property
     def writable(self) -> bool: ...
-    # Each revision's immutable file name, in revision order.
+    # Each revision's document in its address, in revision order.
     @property
     def revision_names(self) -> Mapping[int, str]: ...
     # Served bytes beside the revisions, by path, that the page directory may no
@@ -74,10 +72,6 @@ class PageSource(Protocol):
         (`vocabulary.page_layer`)."""
 
     def events(self) -> list[dict]: ...
-    def stamped_versions(self, events: list[dict]) -> set[int]: ...
-
-    def served_document(self) -> tuple[RevisionArtifact, int, int | None] | None:
-        """The active revision as the root serves it, or None before the first."""
 
     def sample_inputs(self, revision: int) -> tuple[RevisionArtifact, list, dict]:
         """A revision's artifact with the log and data a sample's child starts
@@ -134,21 +128,6 @@ class LivePage:
     def events(self) -> list[dict]:
         return read_events(self.page_dir)
 
-    def stamped_versions(self, events: list[dict]) -> set[int]:
-        return set(stamped_versions(self.page_dir, events))
-
-    def served_document(self) -> tuple[RevisionArtifact, int, int | None] | None:
-        with PageTransaction(self.page_dir) as page:
-            activate_source(self.page_dir, transaction=page)
-            revision = latest_revision(self.page_dir)
-            if revision is None:
-                return None
-            return (
-                read_artifact(self.page_dir, revision),
-                revision,
-                stamped_version(page.events, revision),
-            )
-
     def sample_inputs(self, revision: int) -> tuple[RevisionArtifact, list, dict]:
         with PageTransaction(self.page_dir) as page:
             artifact = read_artifact(self.page_dir, revision)
@@ -185,10 +164,9 @@ class LivePage:
 
     @contextmanager
     def state_read(self):
-        with PageTransaction(self.page_dir) as page:
-            # Activate, then take the token, then read the facts it names, in the
-            # order `PageEndpoint.page_state` explains.
-            activation = activate_source(self.page_dir, transaction=page)
+        # Activate, then take the token, then read the facts it names, in the
+        # order `PageEndpoint.page_state` explains.
+        with activated_page(self.page_dir) as (page, activation):
             reading = page_inputs.unleased_page_reading(self.page_dir)
             context = read_page(self.page_dir, page.events)
             # Valid saves activate live immediately; a failing save keeps the last
@@ -213,15 +191,15 @@ class LivePage:
         )
 
 
-def _on_user_items(view: dict) -> list[dict]:
-    """On Me's rows in the served `view`, in On Me's order
-    (`PageListing.on_user_items` in `state.schema.json`). A row in a thread takes its
-    thread's name (`events.thread_name`), never the Markdown it was asked in; any other row takes its record's prompt. Each
-    names its record's source kind, which says what asks or opened it."""
+def _question_rows(view: dict) -> list[dict]:
+    """Questions' rows in the served `view`, in Questions' order
+    (`PageListing.questions` in `state.schema.json`). A row in a thread takes its
+    thread's name (`events.thread_name`), never the Markdown it was asked in; any other
+    row takes its record's prompt. Each names its record's source kind, which says what asks or opened it."""
     records = {item["id"]: item for item in (*view["questions"], *view["tasks"])}
     titles = {item["id"]: item["title"] for item in view["thread"]["threads"]}
     items = []
-    for row in view["on_lists"]["on_user"]:
+    for row in view["work_lists"]["questions"]:
         record = records[row["id"]]
         thread_id = record["thread"]
         name = record["prompt"]["text"] if thread_id is None else titles.get(thread_id)
@@ -239,7 +217,7 @@ def _on_user_items(view: dict) -> list[dict]:
 
 def _unread_threads(threads: list[dict]) -> list[dict]:
     """Open threads holding words the user hasn't read (`unread_open_threads`),
-    each carrying its id and collapsed title when titled, so neighbors can
+    each carrying its id and name (`events.thread_name`), so neighbors can
     deep-link into `?thread=<id>` without carrying message bodies, and the id of
     its newest message the user hasn't read (`last_unread`). A message arriving
     brings a new one, and reading the thread's earlier messages first keeps it, so
@@ -277,23 +255,25 @@ class PageStateService:
 
     def page_state(self, view_revision: int | None = None) -> dict:
         with self.source.state_read() as (context, reading, source_error):
+            # The active revision where the page never had the one the tab shows
+            # (`event_contracts.on_this_page`).
+            shown = (
+                None
+                if context.active is None
+                else view_revision
+                if view_revision in context.revisions
+                else context.active["revision"]
+            )
             served = served_page.read_served_page(
                 context,
                 preview=self.preview,
                 publication=self.publication,
                 source_error=source_error,
-                view_revision=view_revision,
+                view_revision=shown,
                 include_history=True,
             ).state
             # The layer the shown revision runs under, or the page's before a
             # revision exists, and the Leaf that composes it to serve the page.
-            shown = (
-                None
-                if context.active is None
-                else view_revision
-                if view_revision is not None
-                else context.active["revision"]
-            )
             state = {
                 "layer": {**self.source.layer(shown), "producer": running_leaf()},
                 **served,
@@ -309,12 +289,12 @@ class PageStateService:
         owed and reply bodies stay in the page's projection; the listing carries their
         counts, never their copies.
         The user's lists are the active view's, as the floating panel counts them:
-        its On Me rows (`_on_user_items`), its thread counts (`thread_counts`),
+        its Questions rows (`_question_rows`), its thread counts (`thread_counts`),
         and its open unread thread headers (`_unread_threads`), which neighbors
         and Leaf's Claude Code band show. A developer preview (`preview`) publishes
-        no On Me rows here: what its On Me holds, such as its fixture's questions
-        or ones its author asks while trying it, is test material that waits on
-        nobody. Its own panel still lists them.
+        no Questions rows here: what its Questions holds, such as its fixture's
+        questions or ones its author asks while trying it, is test material that waits
+        on nobody. Its own panel still lists them.
         """
         with self.source.state_read() as (context, reading, _source_error):
             work = context.work
@@ -330,14 +310,15 @@ class PageStateService:
                 if context.active is not None
                 else ""
             )
-            on_me = view if self.preview is None else None
+            listed_view = view if self.preview is None else None
             listing = {
                 "title": title or self.page_dir.name,
                 "claim_session": context.presence["claim_session"],
+                "session_name": context.presence["session_name"],
                 "session_cwd": context.presence["session_cwd"],
                 "agent": context.presence["agent"],
                 "activity": compact_activity(work.activity),
-                "on_user_items": _on_user_items(on_me) if on_me is not None else [],
+                "questions": [] if listed_view is None else _question_rows(listed_view),
                 "threads": thread_counts(threads),
                 "unread_threads": _unread_threads(threads),
             }

@@ -133,48 +133,6 @@ export const drawnVisuals = (declarations) =>
       ]),
   );
 
-// Attributes on a widget that its entry never declared. The schema is the
-// whole of the author's namespace, and the static lint holds an authored document to
-// it. Composition closes it with `additionalProperties: false` unless the entry gives
-// its own; an entry that opens its schema admits attributes it doesn't name, so this
-// check skips it. What no source reading can see is the
-// other writer: a module, which upgrades the element and may leave anything it likes on
-// it. So a module writes in that namespace only where the registry declares the
-// attribute as a verb's record form (`selected`, `status`), which is what makes the write
-// a statement the log's fold, the state gate and construction-linked inspection can all read.
-// Everything else it needs to mark goes where the module's own words go — the chrome it
-// built, or one of HTML's global attributes (`globalAttributes`, the pattern
-// `structure.GLOBAL_ATTRIBUTES` holds), data-* among them, which is the layer's and a
-// widget's alike.
-//
-// A record of a verb only a thread can post (no version carries a thread's markup, so
-// none could honor it) or of which way this tab last left a disclosure (which no
-// version carries at all) has no consumer. It is advice for the module's author: an
-// attribute that changes when the complete state is drawn again is the replay check's
-// to report (`relativeReplays`), and one that holds still breaks no reading.
-//
-// Deduped and reported per tag and attribute, because one mistake is on every instance.
-/** @param {Readonly<Record<string, import("../../../../browser/types/contract.js").WidgetDeclaration>>} declarations
- *  @param {string} globalAttributes */
-export function undeclaredAttrs(declarations, globalAttributes) {
-  // Beside HTML's global attributes, `part`, which the runtime gives a box in a
-  // widget's shadow tree to anchor or focus it from the document (dom/css-anchors.js,
-  // dom/focus.js).
-  const global = new RegExp(`^(?:${globalAttributes}|part)$`);
-  const all = openRoots(document);
-  const found = [];
-  for (const [tag, entry] of Object.entries(declarations)) {
-    const { properties, additionalProperties } = entry.attributes;
-    if (!properties || additionalProperties !== false) continue;
-    for (const root of all)
-      for (const el of root.querySelectorAll(tag))
-        for (const a of el.attributes)
-          if (!global.test(a.name) && !(a.name in properties))
-            found.push({ code: "undeclared-attr", at: locate(el), tag, attr: a.name });
-  }
-  return found;
-}
-
 // A pixel difference smaller than this is layout rounding.
 const ROUNDING = 1;
 
@@ -272,17 +230,17 @@ export function heldScrollers(tags) {
   return found;
 }
 
-// Each answer of a question one of `tags`' widgets asks whose keys answer it from
-// elsewhere (its `contextKeys`, which work wherever the user is in the question) and which
-// no place naming the question draws a key face for: the widget (`withKeys`' `badge`,
+// Each answer not yet given of a question one of `tags`' widgets asks whose keys answer it
+// from elsewhere (its `contextKeys`, which work wherever the user is in the question) and
+// which no place naming the question draws a key face for: the widget (`withKeys`' `badge`,
 // which names the command it shows a key of, effect-widget.ts), or a margin entry
 // answering it (features/contribution-controls.ts, `entryFace`). A key the page never
 // shows works only for a user who already knows it (extending-leaf.md, "Commands and
-// keyboard routes"). The widget offers its question's answers whatever the user is on
-// (records/questions/offered.ts), and the question's name stands on the asking widget
-// (state/work/source.ts, `questionScope`), so the reading is the same wherever
-// the user is. A dependency's widget nested in one of `tags`' answers for its own
-// questions.
+// keyboard routes"). A given answer may show its receipt where its key stood. The widget
+// offers its question's answers whatever the user is on (records/questions/offered.ts),
+// and the question's name stands on the asking widget (state/work/source.ts,
+// `questionScope`), so the reading is the same wherever the user is. A dependency's
+// widget nested in one of `tags`' answers for its own questions.
 /** @param {string[]} tags */
 export function unshownContextKeys(tags) {
   const own = new Set(tags);
@@ -304,8 +262,8 @@ export function unshownContextKeys(tags) {
     const owner = places.find((place) => own.has(place.localName));
     if (!owner) continue;
     for (const { answers } of offered(readAtom, question))
-      for (const { command, keys } of answers) {
-        if (!keys.length) continue;
+      for (const { command, keys, chosen } of answers) {
+        if (!keys.length || chosen) continue;
         const face = `[data-lf-key-for="${CSS.escape(command)}"]`;
         if (places.some((place) => place.querySelector(face))) continue;
         const key = `${owner.localName}#${owner.id}#${command}`;
@@ -344,7 +302,7 @@ const pressName = (control) => {
 };
 
 // The next control in one of `tags`' widgets that the press pass
-// (`render_check/widget_quality.py`) has yet to press, as the page stands now, or null
+// (`server/render/widget-quality.ts`) has yet to press, as the page stands now, or null
 // once none is left. A control is one the user presses directly (`DIRECT_PRESSES`) but
 // not one `UNPRESSED` names, and belongs to the nearest Leaf widget holding it, as a box
 // does in `heldScrollers`. `pressed` lists each control pressed so far as its widget

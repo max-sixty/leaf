@@ -1,4 +1,4 @@
-/* The check's two looks at the page a frame apart (render_check/version.py).
+/* The check's two looks at the page a frame apart (server/render/version.ts).
  *
  * The browser's tree gives no signal that its drawing has finished, so the check reads
  * the page once no widget says it is busy and nothing moves (`pageSettled`), looks again

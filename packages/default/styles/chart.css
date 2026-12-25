@@ -2,9 +2,8 @@
  * Plot writes its axes, ticks and legends in `currentColor`, and its series take the
  * author's `var(--lf-series-N)`, so the whole chart is painted by the page's cascade and a
  * scheme flipped mid-read repaints it. The face is the small font, the legend's size.
- * Plot lays its axes out for 10px words, and at 12px the y axis's title reaches the tick
- * label below it. Plot writes its face as attributes, which any rule here outranks; the
- * same adapter below supplies the legend face. */
+ * Plot writes its face as attributes, which any rule here outranks; the same adapter
+ * below supplies the legend face. */
 lf-chart .lf-chart-drawing {
   font: var(--lf-font-small);
   color: var(--lf-muted);
@@ -60,12 +59,27 @@ lf-chart .lf-chart-drawing [class*="-swatches"] {
 lf-chart .lf-chart-drawing [data-lf-plot$="-axis label"] {
   color: var(--lf-ink);
   font-weight: 600;
+  @media (forced-colors: active) {
+    color: CanvasText;
+  }
 }
 /* The point the reader is on (lf-chart.js): a ring in the page's ink over the paper,
  * and a dotted rule from it to the axis it stands at. A finger slides along the drawing
- * to read it and scrolls the page up and down it. */
+ * to read it and scrolls the page up and down it. Under a finger only its words can be
+ * selected: Safari answers a finger held on a bar with the words nearest in the drawing's
+ * order, which may be another bar's. A mouse keeps the browser's own selection, since
+ * Chromium leaves the words already selected standing when a click lands where nothing
+ * can be, and a comment on the bar would go to them. */
 lf-chart .lf-chart-drawing svg[role="img"] {
   touch-action: pan-y pinch-zoom;
+  @media (pointer: coarse) {
+    -webkit-user-select: none;
+    user-select: none;
+    text {
+      -webkit-user-select: text;
+      user-select: text;
+    }
+  }
 }
 lf-chart .lf-chart-at {
   pointer-events: none;

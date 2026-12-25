@@ -11,8 +11,8 @@
    The box stands in the outlet a widget offers for its target (`commentSeatAtom`), else
    at its home, floating over the page or, on a page that draws its own annotations, in
    the floating panel's row. What a move between them keeps of the user's own, the caret,
-   undo history, upload and dictation, lives in the comment's editing session
-   (`COMMENT_SESSION`; records/editor-sessions.js).
+   undo history, upload and dictation, lives in the draft's editing session
+   (records/editor-sessions.js).
 
    This module alone changes that state, through the operations beside each piece of it;
    every other reads it (`StateReading`). box-acts.js composes them into what the user's
@@ -35,10 +35,11 @@ import { reactionEmoji } from "../../state/registry.js";
 import {
   activeDraft,
   alike,
-  commentContext,
+  anchoredCommentBoxPayload,
   draftsAtom,
   isAnchoredCommentBoxDraft,
   loadDraft,
+
 } from "../../records/drafts.js";
 import { holdsDraft } from "../../records/comment-field.js";
 
@@ -48,14 +49,14 @@ import { anchoredCommentBoxOutlet } from "../../records/thread/outlets.js";
 
 
 
-/** The comment's editing session, which the box keeps whatever passage it stands on. */
-export const COMMENT_SESSION = commentContext("");
-
 // ---------------------------------------------------------------------------
 // The box and its draft
 // ---------------------------------------------------------------------------
 
 /** The passage the box stands open on, as the gesture that opened it named it. */
+
+
+
 
 
 
@@ -95,13 +96,18 @@ export const openOn = ({
   point,
   about,
   ...opening
-}                                                                            ) => {
+}
+
+ ) => {
   const { on } = standing.peek();
   const same = on?.draft === opening.draft ? on : null;
+  const { anchor, revision } = opening;
+  const subject = { anchor, revision, about: same ? same.about : about };
   standing.set({
     on: {
       ...opening,
-      about: same ? same.about : about,
+      ...subject,
+      blank: anchoredCommentBoxPayload({ ...subject, suggest: false, drawing: null }),
       point: point === undefined ? (same?.point ?? null) : point,
       refused: same?.refused ?? [],
     },
@@ -240,6 +246,9 @@ export const fieldStands = (at       ) => {
  *  and keeps for as long as that box is drawn
  *  (annotation-overlay/composing/floating-response.js). The box's view alone starts it
  *  afresh or lets it go (box-view.js, `FloatingPlace`). */
+
+
+
 
 
 

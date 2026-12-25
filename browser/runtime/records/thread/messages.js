@@ -285,7 +285,7 @@ function proseReading(message                                   )               
     const pasted = readAttachedMedia(text);
     const codeBlocks           = [];
     const links           = [];
-    const html = renderMarkdown(pasted.text, collectingLinks(links), true, () => {
+    const html = renderMarkdown(pasted.text, collectingLinks(links), () => {
       const anchor = blockAnchor(`${key}#${codeBlocks.length}`);
       codeBlocks.push(anchor);
       return codeAttributes(anchor);
@@ -460,9 +460,8 @@ const isThreadLine = (line                     )                     =>
 // What pointing at threads says, from the reading every surface paints a thread from, as
 // a name and lines. One thread is named as every surface names it (`threadName`), and
 // its lines say who wrote its last message and when, that message's opening line, and
-// where the thread stands: "Your turn · 1 unread · 5 messages". A thread the user
-// opened is named by its opening words, so one whose last message is its first says them
-// once. Several are named by their count and listed, each its name and where it stands.
+// where the thread stands: "Your turn · 1 unread · 5 messages". A thread is named by its
+// opening words, so one whose last message is its first says them once. Several are named by their count and listed, each its name and where it stands.
 function threadsSaid(
   get          ,
   names                   ,
@@ -508,7 +507,7 @@ function threadsSaid(
       ],
     };
   const last = turns(only).at(-1) ?? only.root;
-  const opening = last.id === only.root.id && only.root.author !== "agent";
+  const opening = last.id === only.root.id;
   // A row's end says the thread's word already.
   const resolved = row ? only.resolved?.ts : null;
   const shown = resolved ? RESOLVED : row && threadLeading(only, get(agentAtom))?.word;
@@ -870,8 +869,8 @@ export function messageReading(
     workflow,
     workflowWord: workflowWord(workflow, agent),
     workflowTitle: workflowTitle(workflow, agent),
-    // An own task's word opens On <agent> at the task's row (`showTask`).
-    opens: `Open On ${agent}`,
+    // An own task's word opens Tasks at the task's row (`showTask`).
+    opens: "Open Tasks",
     body: Object.freeze({
       kind,
       text: message.text ?? "",
@@ -949,12 +948,13 @@ function coordinatePlace(
   const source = sourceNodeById(get, anchor.element)                             ;
   const absent = gone || anchor.element;
   if (anchor.part) {
-    // A picture's part is named as its drawing registers it.
+    // A picture's part is named as its drawing registers it. Once the picture has gone,
+    // nothing can word the part's id, so the picture is named alone.
     const addressable = drawnAt(get, anchor.element);
     if (addressable) followDrawn(get, addressable);
     const part = visualPartLabel(addressable, anchor.part) ?? anchor.part;
     const named = source ?? addressable;
-    return `§ ${named ? `${kindWordWith(get, named)} · ${part}` : `${absent} · ${part}`}`;
+    if (named) return `§ ${kindWordWith(get, named)} · ${part}`;
   }
   if (source) return joinInline(["§ ", sectionLabelWith(get, source)], "");
   // A section no Source holds is named as the page draws it, which its label follows,

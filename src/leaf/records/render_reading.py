@@ -8,16 +8,16 @@ that draws a part on request or once it can (`drawsAbsentParts` in
 `leaf page state <page> <visual-id>` draws and caches them on demand (`write_visuals`)
 without overwriting the full render reading `handover_pass` tracks, so an agent naming a
 part takes its id from what the page drew without running a full multi-width render
-check. `leaf thread create --part` and `leaf thread reply --part` read both, drawing on
-demand where needed, and refuse a part the page would show nowhere
-(`anchor_capture.drawn_part`). The check itself names each open thread that stands on
-such a part, as a reply's move or a revision can leave one, among its findings
-(`anchor_capture.undrawn_threads`).
+check. `leaf thread create --part` and `leaf thread reply --part` read both, and refuse a
+part the page would show nowhere (`anchor_capture.drawn_part`). Where neither holds the
+page as it stands, as for a revision the reply itself makes live, they take the part and
+say it wasn't checked. The render check names each open thread that stands on such a
+part, however it came there, among its findings (`anchor_capture.undrawn_threads`).
 
 The reading holds only while the page shows the revision and holds the data the reading
 read. Until a check or on-demand visual draw reads the page again, whole-page `page
-state` lists no parts while targeted `page state <page> <visual-id>` and
-`thread create`/`reply --part` draw the page themselves (`render_check.drawn_anchor`).
+state` lists no parts while targeted `page state <page> <visual-id>` draws the page
+itself (`server/render/drawn-anchor.ts`, via `render_check.command.drawn_visuals`).
 That happens after a data update, which changes no revision but can change what a visual
 draws, as clearing a trace's recording removes its rows. It happens too after a check of
 an older revision finishes after a newer one's and replaces its reading. A Leaf update
@@ -106,7 +106,7 @@ VISUALS = Record(
     "drawn-visuals",
     described(
         "The latest single-pass visual-parts reading of a page, by on-demand "
-        "`drawn_anchor.drawn_visuals`, in the state home's "
+        "`render_check.command.drawn_visuals` (`server/render/drawn-anchor.ts`), in the state home's "
         "`drawn-visuals/<page key>.json`. Disposable and separate from "
         "`render-reading` so caching visuals never marks a revision render-checked "
         "for `handover_pass`.",

@@ -22,8 +22,8 @@
  * that release, so a tab still opening as a deploy lands isn't reloaded. A document
  * request names none, and gets the release the edge serves now (`answeringRelease`), or
  * the deployed one where that release lacks the page. A visitor's own page moves to the
- * deployed release as their container does (`LeafSession`), and a saved response serves
- * only the release whose container captured it.
+ * deployed release as their container does (`VisitorSession`), and a saved response
+ * serves only the release whose container captured it.
  * Disposable sample URLs carry the opaque container object ID alongside their own
  * random capability, so an opaque-origin child uses native requests without a browser
  * session cookie. This routing reference selects a container only beneath that sample
@@ -54,6 +54,8 @@ import type {
   ServedState,
 } from "../../browser/types/contract.js";
 import {
+  CACHE_CONTROL,
+  deliverDocumentAnswer,
   PageStore,
   prepareStateDelivery,
   readPageDrafts,
@@ -71,10 +73,11 @@ import {
 } from "./interactions";
 import { proxyModelRequest } from "./model-proxy";
 import {
-  activeCookie,
   activeScope,
   askSession,
   containerId,
+  COPY_KEPT,
+  copyCookies,
   isPrivatePageRequest,
   needsPageSlash,
   hex,
@@ -96,7 +99,7 @@ import {
 
 export interface Env {
   ASSETS: Fetcher;
-  PAGES: DurableObjectNamespace<LeafSession>;
+  PAGES: DurableObjectNamespace<VisitorSession>;
   WEBSITE_EVENTS: AnalyticsEngineDataset;
   CF_VERSION_METADATA: WorkerVersionMetadata;
   SOURCE_AGENT_RATE_LIMITER: RateLimit;
@@ -142,10 +145,14 @@ const CONTAINER_ENV = {
 // with the 3 GiB it requires, costs less than `standard-1`'s 1/2 vCPU with 4 GiB.
 const CONTAINER_INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
 // How long a container keeps running after its visitor last did something, or their agent
-// last asked the model something (`LeafSession.alarm`). It is also the inactivity timeout,
-// which Cloudflare counts from when the object goes inactive, and without which it stops
-// the container soon after that.
+// last asked the model something (`VisitorSession.alarm`). It is also the inactivity
+// timeout, which Cloudflare counts from when the object goes inactive, and without which
+// it stops the container soon after that.
 const CONTAINER_IDLE_MS = 10 * 60 * 1000;
+// The session object's key for when its visitor last came, noted at most once an hour,
+// since each note is a write.
+const LAST_VISIT = "last-visit";
+const VISIT_NOTED_MS = 60 * 60 * 1000;
 // The session object's key for the release whose image its container runs.
 const CONTAINER_RELEASE = "container-release";
 // A started container answers on its port within about 7 s. One that has not answered
@@ -194,14 +201,13 @@ declare global {
  * deploy added is one the previous image doesn't have; and a visitor who keeps their
  * container busy would never reach the deployed release.
  */
-export class LeafSession extends DurableObject<Env> {
-  private pages: PageStore;
+export class VisitorSession extends DurableObject<Env> {
+  private store: PageStore | null = null;
   // The start in progress, which every request arriving meanwhile waits on.
   private starting: Promise<void> | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.pages = new PageStore(ctx.storage);
     // A container outlives the object's restart, but not the idle timeout the previous
     // instance set, and its outbound routes still name the previous code's handler.
     const container = ctx.container;
@@ -213,6 +219,22 @@ export class LeafSession extends DurableObject<Env> {
       });
   }
 
+  // Made at its first use, since making it writes its tables, and a deleted copy's object
+  // must hold nothing.
+  private get pages(): PageStore {
+    return (this.store ??= new PageStore(this.ctx.storage));
+  }
+
+  // Every request from the visitor's browser is a visit, an open tab's own included.
+  private async visited(): Promise<void> {
+    const { kv } = this.ctx.storage;
+    const now = Date.now();
+    if (now - (kv.get<number>(LAST_VISIT) ?? 0) < VISIT_NOTED_MS) return;
+    if ((await this.ctx.storage.getAlarm()) === null)
+      await this.ctx.storage.setAlarm(now + CONTAINER_IDLE_MS);
+    kv.put(LAST_VISIT, now);
+  }
+
   /** Run the container for `CONTAINER_IDLE_MS` from now: the visitor did something, if
    * only scroll, or their agent asked the model something. */
   async stay(): Promise<void> {
@@ -220,11 +242,20 @@ export class LeafSession extends DurableObject<Env> {
   }
 
   /** Stop the container once `CONTAINER_IDLE_MS` have passed since the last `stay`. A tab
-   * in front holds a request for news, so its object is never inactive. */
+   * in front holds a request for news, so its object is never inactive. Delete the
+   * visitor's copy once the cookies that lead to it have ended (`copyCookies`): `COPY_KEPT`
+   * after their last visit, and two hours for a visit not noted. */
   async alarm(): Promise<void> {
-    const container = this.ctx.container!;
-    if (container.running)
-      await this.ctx.blockConcurrencyWhile(() => container.destroy());
+    const { container, storage } = this.ctx;
+    await this.ctx.blockConcurrencyWhile(async () => {
+      if (container?.running) await container.destroy();
+      const visit = storage.kv.get<number>(LAST_VISIT);
+      if (visit === undefined) return;
+      const due = visit + COPY_KEPT * 1000 + 2 * VISIT_NOTED_MS;
+      if (Date.now() < due) return storage.setAlarm(due);
+      await storage.deleteAll();
+      this.store = null;
+    });
   }
 
   // Hear the container stop, however it stops, so that `running` reads false at once
@@ -515,6 +546,7 @@ export class LeafSession extends DurableObject<Env> {
     const { own: manifest } = await heldReleases(this.env);
     const asked = request.headers.get(RECORD_SCOPE);
     if (asked !== null && asked !== manifest.scope) return siteUpdating();
+    await this.visited();
     // Requests that arrive meanwhile wait, so none reaches the container being stopped.
     if (
       this.ctx.container?.running &&
@@ -712,8 +744,8 @@ function unrecordedRead(
     findings: [],
     ...(read.attempt !== undefined && { attempt: read.attempt }),
   };
-  const answer = Response.json(refusal, { headers: { "Leaf-Session": "passive" } });
-  stampDelivery(answer.headers, route, manifest, reference);
+  const answer = Response.json(refusal);
+  stampPassive(answer.headers, route, manifest, reference);
   return answer;
 }
 
@@ -736,11 +768,8 @@ function recordPageFault(
     revision: fault.revision ?? null,
     reason: fault.text.slice(0, PAGE_FAULT_REASON_CHARS),
   });
-  const answer = new Response(null, {
-    status: 204,
-    headers: { "Leaf-Session": "passive" },
-  });
-  stampDelivery(answer.headers, route, manifest, reference);
+  const answer = new Response(null, { status: 204 });
+  stampPassive(answer.headers, route, manifest, reference);
   return answer;
 }
 
@@ -812,17 +841,23 @@ function recordAcceptedEvent(
   });
 }
 
-// The headers naming the release and layer an edge answer belongs to, and the session
-// it answers when it answers one. Leaf-Session stays with each caller.
-function stampDelivery(
+// The headers naming the release and layer an edge answer belongs to.
+function stampDelivery(headers: Headers, page: SitePage, manifest: SiteManifest): void {
+  headers.set("Leaf-Layer", page.layer);
+  headers.set("Leaf-Release", manifest.release);
+}
+
+// The headers of each answer the edge gives itself to a session that has not acted on
+// the page, the state answer a published document carries included.
+function stampPassive(
   headers: Headers,
   page: SitePage,
   manifest: SiteManifest,
-  reference?: string,
+  reference: string,
 ): void {
-  headers.set("Leaf-Layer", page.layer);
-  headers.set("Leaf-Release", manifest.release);
-  if (reference !== undefined) headers.set("Leaf-Session-Reference", reference);
+  headers.set("Leaf-Session", "passive");
+  headers.set("Leaf-Session-Reference", reference);
+  stampDelivery(headers, page, manifest);
 }
 
 /** A release whose files this version holds, and where they stand in its assets. */
@@ -941,6 +976,18 @@ async function releasedFile(request: Request, env: Env): Promise<Response | null
   return null;
 }
 
+// What a tab gets that shows the visitor's own copy, once that copy is out of reach.
+// Naming a release that isn't the tab's has it reload onto the published page.
+function copyGone(): Response {
+  return new Response(null, {
+    status: 204,
+    headers: { "Leaf-Release": "none", "Cache-Control": "no-store" },
+  });
+}
+
+/** The page's published state for the revision a tab shows, or its active one's where the
+ * page never had that revision, as a tab left open across a release that starts
+ * visitors' copies again names one of the copy before. */
 async function staticState(
   request: Request,
   env: Env,
@@ -951,10 +998,7 @@ async function staticState(
   const viewRevision =
     new URL(request.url).searchParams.get("revision") ||
     request.headers.get("Leaf-View-Revision");
-  const statePath = viewRevision === null ? route.state : route.states[viewRevision];
-  if (statePath === undefined) {
-    return new Response("unknown page revision", { status: 400 });
-  }
+  const statePath = route.states[viewRevision ?? ""] ?? route.state;
   const url = new URL(manifest.root + statePath, request.url);
   const response = await env.ASSETS.fetch(new Request(url));
   if (!response.ok) return new Response("state unavailable", { status: 503 });
@@ -962,11 +1006,10 @@ async function staticState(
   prepareStateDelivery(state, request);
   const answer = Response.json(state, {
     headers: {
-      "Cache-Control": "no-cache",
-      "Leaf-Session": "passive",
+      "Cache-Control": CACHE_CONTROL,
     },
   });
-  stampDelivery(answer.headers, route, manifest, reference);
+  stampPassive(answer.headers, route, manifest, reference);
   return answer;
 }
 
@@ -1149,23 +1192,54 @@ export default {
     if (!active && request.method === "GET" && route.inside === "api/state") {
       return staticState(request, env, manifest, route, reference);
     }
+    // Only a tab on the visitor's own copy asks for news.
+    if (!active && request.method === "GET" && route.inside === "api/news")
+      return copyGone();
     // An active page's current document and its versions belong to its private
     // record, including on ordinary reload, since their addresses don't name their
     // content: a record an earlier release saved holds its own versions, which the
-    // release's published ones of the same number are not. Revisions and media are
-    // named by their content, so a published copy is the same file. The DO can serve
-    // these documents while the container sleeps.
-    const privateDocument = active && route.resource === "document";
+    // release's published ones of the same number are not. So does a revision's
+    // document, which carries the visitor's own answers to that revision. Media and a
+    // revision's resources are named by their content, so a published copy is the same
+    // file. The DO can serve these documents while the container sleeps.
+    const isDocument =
+      route.resource === "document" || /^revisions\/[^/]+$/.test(route.inside);
+    // A visitor from before documents carried an answer may hold a validator, and an
+    // answer that the document hasn't changed would leave them the old one.
+    if (isDocument) {
+      // The asset server sends a visitor from a document's file name to the address
+      // without `.html`, and a record knows the document by its file name.
+      const file = new URL(url);
+      if (active && /^(revisions|versions)\/[^/.]+$/.test(route.inside))
+        file.pathname += ".html";
+      request = new Request(file, request);
+      request.headers.delete("If-None-Match");
+      request.headers.delete("If-Modified-Since");
+    }
     if (
       (request.method === "GET" || request.method === "HEAD") &&
       route.resource !== "api" &&
-      !privateDocument
+      !(active && isDocument)
     ) {
       let response = await releaseAsset(request, env, manifest, pathname);
+      let publisher = manifest;
       const other = manifest === own ? releases.replaced : own;
-      if (response.status === 404 && route.resource === "session" && other !== null)
-        response = await releaseAsset(request, env, other, pathname);
-      stampDelivery(response.headers, route, manifest);
+      if (response.status === 404 && route.resource === "session" && other !== null) {
+        const found = await releaseAsset(request, env, other, pathname);
+        if (found.status !== 404) {
+          response = found;
+          publisher = other;
+        }
+      }
+      const published = publisher.pages[route.root];
+      stampDelivery(response.headers, published, publisher);
+      // A tab reloading at the address of a version only the visitor's own copy had.
+      if (
+        response.status === 404 &&
+        !active &&
+        request.headers.get("Sec-Fetch-Mode") === "navigate"
+      )
+        return Response.redirect(url.origin + route.root.replace(/\/?$/, "/"), 302);
       if (
         response.status !== 404 ||
         route.resource !== "session" ||
@@ -1175,15 +1249,26 @@ export default {
         if (!response.headers.get("Content-Type")?.startsWith("text/html")) {
           return response;
         }
-        response.headers.set("Leaf-Session-Reference", reference);
-        response.headers.set(
+        // The published reading a document carries is the visit's first state answer,
+        // given as `staticState` gives it.
+        const document = await deliverDocumentAnswer(response, (headers, state) => {
+          prepareStateDelivery(state, request);
+          stampPassive(headers, published, publisher, reference);
+        });
+        // The document carries no validator, as no Leaf server's does
+        // (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`): a copy the browser
+        // revalidated would give the tab the clock of the load that stored it.
+        document.headers.delete("ETag");
+        document.headers.set("Cache-Control", CACHE_CONTROL);
+        document.headers.set("Leaf-Session-Reference", reference);
+        document.headers.set(
           "Server-Timing",
           `leaf;dur=${Date.now() - requestStarted}`,
         );
         if (existing === null) {
-          response.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
+          document.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
         }
-        return response;
+        return document;
       }
     }
     // A published page opens its live sample in a container, which can be on a later
@@ -1237,15 +1322,17 @@ export default {
       answer.page = `${answer.page}~${objectId}`;
       body = JSON.stringify(answer);
     }
-    const answer = new Response(body, response);
+    const isHtml = response.headers.get("Content-Type")?.startsWith("text/html");
+    const answer = isHtml
+      ? await deliverDocumentAnswer(response, (headers) =>
+          headers.set("Leaf-Session-Reference", reference),
+        )
+      : new Response(body, response);
     if (body !== response.body) {
       answer.headers.delete("Content-Length");
       answer.headers.delete("Content-Encoding");
     }
     answer.headers.set("Leaf-Session-Reference", reference);
-    if (existing === null) {
-      answer.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
-    }
     if (showing) stampDelivery(answer.headers, route, manifest);
     // Only Python's own answer, which names its session (`Leaf-Session: active`), shows
     // the container holds the page. The session object's failure for a container that
@@ -1255,9 +1342,12 @@ export default {
     // whose open tab asks no container for news. The same goes for a sample's release.
     if (request.method === "POST" && route.inside === "api/samples")
       answer.headers.delete("Leaf-Session");
-    else if (!active && response.headers.has("Leaf-Session"))
-      answer.headers.append("Set-Cookie", activeCookie(secure, route.root, scope));
-    if (response.headers.get("Content-Type")?.startsWith("text/html")) {
+    if (answer.headers.has("Leaf-Session"))
+      for (const each of copyCookies(sessionId, secure, route.root, scope, cookie))
+        answer.headers.append("Set-Cookie", each);
+    else if (existing === null)
+      answer.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
+    if (isHtml) {
       answer.headers.set("Server-Timing", `leaf;dur=${Date.now() - requestStarted}`);
     }
     return answer;

@@ -334,7 +334,7 @@
     for (const tree of shown)
       for (const element of tree.querySelectorAll("*")) {
         // Only a script answers an inline handler or a shortcut.
-        for (const { name } of [...element.attributes])
+        for (const name of element.getAttributeNames())
           if (
             (name.startsWith("on") && name in element) ||
             name === "aria-keyshortcuts"

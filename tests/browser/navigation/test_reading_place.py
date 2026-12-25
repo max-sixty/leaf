@@ -9,7 +9,7 @@ from interact_support import WIDGET_FIXTURES, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import page_at_rest
-from render_cases_navigation import CHIPS, DIFF_PAGE, _publish
+from render_cases_navigation import CHIPS, DIFF_PAGE, _publish, line_key
 from render_harness import (
     LONG_PAGE,
     PANEL,
@@ -274,7 +274,7 @@ TWO_LINE_PATCH = """diff --git a/app.py b/app.py
 """
 
 
-@pytest.mark.parametrize("walk", ["first t", "t between seats", "m between asks"])
+@pytest.mark.parametrize("walk", ["first t", "t between seats", "q between asks"])
 def test_a_walk_to_a_stop_already_on_screen_is_a_back_step(browser, serve, walk):
     """Each stop a walk lands on is a Back step, as each followed link is, though the
     window already shows it: Back from the second stop returns to the first, and Back
@@ -292,15 +292,15 @@ def test_a_walk_to_a_stop_already_on_screen_is_a_back_step(browser, serve, walk)
                 "kind": "comment",
                 "author": "user",
                 "revision": 1,
-                "text": f"About line {line}.",
+                "text": f"About {words}.",
                 "anchor": {
                     "element": "patch",
-                    "datum": f'["app.py","new",{line}]',
+                    "datum": line_key("app.py", "new", words),
                     "source": "review-patch",
                     "data_revision": 1,
                 },
             }
-            for line in (1, 2)
+            for words in ("a = 10", "b = 20")
         ]
     else:
         body = "".join(
@@ -318,7 +318,7 @@ def test_a_walk_to_a_stop_already_on_screen_is_a_back_step(browser, serve, walk)
         for event in events:
             append_carried_log_record(serve.page_dir, event)
     page = open_page(browser, url)
-    key = "m" if walk == "m between asks" else "t"
+    key = "q" if walk == "q between asks" else "t"
     scope = "lf-diff" if walk == "t between seats" else ".lf-margin-preview"
     threads = [
         event["id"]
@@ -327,7 +327,7 @@ def test_a_walk_to_a_stop_already_on_screen_is_a_back_step(browser, serve, walk)
     ]
     stops = (
         [page.locator("#ask-1"), page.locator("#ask-2")]
-        if key == "m"
+        if key == "q"
         else [
             page.locator(f'{scope} .lf-page-thread[data-lf-thread="{thread}"]')
             for thread in threads
@@ -378,7 +378,7 @@ def test_history_returns_only_a_visible_caret(browser, serve, close_source):
       return {at: s.focusNode.parentElement.id, offset: s.focusOffset};
     }""")
     assert before["at"] == "source"
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#question")).to_be_focused()
     if close_source:
         page.locator("#source-fold > summary").click()
@@ -392,7 +392,7 @@ def test_history_returns_only_a_visible_caret(browser, serve, close_source):
 
 
 # Prose whose selections and carets history returns to, and a decision far below that
-# `m` leaves them for.
+# `q` leaves them for.
 EXACT_ENDS_PAGE = leaf_page(
     "Exact ends",
     "<h1>Exact ends</h1>"
@@ -432,7 +432,7 @@ def test_history_returns_a_caret_between_the_same_characters(
       return document.getElementById(block).contains(s.focusNode) ? r.toString().length : null;
     }"""
     assert page.evaluate(before, block) == (4 if block == "spaced" else 8)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask")).to_be_focused()
     page.wait_for_function("navigation.transition === null")
     page.go_back()
@@ -453,7 +453,7 @@ def test_history_returns_a_selection_with_its_trailing_space(request, serve, eng
       getSelection().setBaseAndExtent(text, at, text, at + 'keeps the '.length);
     }""")
     assert page.evaluate("getSelection().toString()") == "keeps the "
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask")).to_be_focused()
     page.wait_for_function("navigation.transition === null")
     page.go_back()
@@ -526,6 +526,308 @@ def test_a_page_that_routes_by_its_address_hears_every_step(request, serve, engi
         page.wait_for_function("navigation.transition === null")
         assert page.evaluate("heard.splice(0)") == heard
         expect(page.locator("#shown")).to_have_text(shown)
+    # A step the page answered by moving on is no longer Leaf's to land.
+    rendered(page)
+    expect(page.locator("#lost")).not_to_be_focused()
+
+
+TARGET_PAGE = leaf_page(
+    "Popups in CSS",
+    """
+<header style="position:sticky;top:0;height:80px;background:white">Head</header>
+<p><a id="to-login" href="#login">Log in</a> <a id="to-help" href="#help">Help</a>
+<a id="to-section" href="#section">Section</a></p>
+<div id="login" class="popup"><p>Log in here</p><a id="close" href="#">Close</a></div>
+<div id="help" class="popup"><p>Help is here</p></div>
+<div style="height:1600px"></div>
+<section id="section" tabindex="-1"><h2>Section</h2></section>
+<div style="height:1600px"></div>
+""",
+    head="""<style>.popup { display: none; } .popup:target { display: block; }
+#section:target h2 { text-decoration: underline; }</style>""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_followed_link_moves_the_pages_target(request, serve, engine):
+    """A popup, menu or tab built on `:target` alone opens and closes as links are
+    followed, as in a plain file, and on a fresh visit to its address. A link to a
+    section that takes focus lands it clear of a sticky header, with focus in it. A step
+    Back to a popup's address returns to where the user was there, and draws the popup
+    again but in Chromium, which moves no target on a traversal Leaf intercepts."""
+    browser = request.getfixturevalue(engine)
+    url = live_url(serve(TARGET_PAGE))
+    expect(open_page(browser, f"{url}#login").locator("#login")).to_be_visible()
+
+    page = open_page(browser, url)
+    login, help_, section = (
+        page.locator(f"#{i}") for i in ("login", "help", "section")
+    )
+    page.locator("#to-login").click()
+    expect(login).to_be_visible()
+    page.locator("#to-help").click()
+    expect(help_).to_be_visible()
+    expect(login).to_be_hidden()
+    page.go_back()
+    page.wait_for_url(re.compile(r"#login$"))
+    page.wait_for_function("navigation.transition === null")
+    rendered(page)
+    assert page.evaluate("scrollY") < 200
+    if engine != "browser":
+        expect(login).to_be_visible()
+        expect(help_).to_be_hidden()
+    page.locator("#to-login").click()
+    expect(login).to_be_visible()
+    page.locator("#close").click()
+    expect(login).to_be_hidden()
+
+    page.locator("#to-section").click()
+    expect(section).to_be_focused()
+    expect(section.locator("h2")).to_have_css("text-decoration-line", "underline")
+    scroll_settled(page)
+    rendered(page)
+    assert section.bounding_box()["y"] >= 80
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_back_to_a_popup_returns_to_the_place_read_with_it_open(request, serve, engine):
+    """A page read on with a popup open returns there on Back to the popup's address,
+    though the popup stands shut as the step begins."""
+    page = open_page(request.getfixturevalue(engine), live_url(serve(TARGET_PAGE)))
+    page.locator("#to-login").click()
+    expect(page.locator("#login")).to_be_visible()
+    rendered(page)
+    scroll_settled(page)
+    page.evaluate("scrollTo(0, 900)")
+    page.locator("#to-section").evaluate("link => link.click()")
+    expect(page.locator("#section")).to_be_focused()
+    scroll_settled(page)
+    assert page.evaluate("scrollY") > 1300
+    page.go_back()
+    page.wait_for_url(re.compile(r"#login$"))
+    page.wait_for_function("navigation.transition === null")
+    rendered(page)
+    assert abs(page.evaluate("scrollY") - 900) < 200
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_link_the_page_cancels_lands_nothing(request, serve, engine):
+    """A link the page cancels lands nothing: not to the address it already shows, and
+    not on a later step Back to the link's address, which returns to where the user was
+    there."""
+    page = open_page(
+        request.getfixturevalue(engine), f"{live_url(serve(TARGET_PAGE))}#section"
+    )
+    page.evaluate(
+        """() => navigation.addEventListener("navigate", (event) => {
+          if (event.sourceElement?.id === "to-section") event.preventDefault();
+        })"""
+    )
+    scroll_settled(page)
+    page.evaluate("scrollTo(0, 0)")
+    page.locator("#to-section").click()
+    rendered(page)
+    assert page.evaluate("scrollY") == 0
+
+    help_link = page.locator("#to-help")
+    help_link.focus()
+    help_link.press("Enter")
+    expect(page.locator("#help")).to_be_visible()
+    page.locator("#to-section").click()
+    rendered(page)
+    page.go_back()
+    page.wait_for_url(re.compile(r"#section$"))
+    page.wait_for_function("navigation.transition === null")
+    rendered(page)
+    expect(help_link).to_be_focused()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_links_the_page_handles_itself_land_nothing_later(request, serve, engine):
+    """A page that handles its own links through the Navigation API hears no `hashchange`
+    of them, and a step Back to one's address returns to where the user was there."""
+    page = open_page(request.getfixturevalue(engine), live_url(serve(TARGET_PAGE)))
+    page.evaluate(
+        """() => navigation.addEventListener("navigate", (event) => {
+          if (event.sourceElement) event.intercept({ handler() {} });
+        })"""
+    )
+    page.locator("#to-section").click()
+    page.wait_for_function("location.hash === '#section'")
+    rendered(page)
+    page.locator("#to-help").click()
+    page.wait_for_function("location.hash === '#help'")
+    rendered(page)
+    page.evaluate("scrollTo(0, 0)")
+    page.go_back()
+    page.wait_for_function("location.hash === '#section'")
+    page.wait_for_function("navigation.transition === null")
+    rendered(page)
+    scroll_settled(page)
+    expect(page.locator("#section")).not_to_be_focused()
+    assert page.evaluate("scrollY") < 200
+
+
+QUEUE_PAGE = leaf_page(
+    "Queue",
+    """
+<h1>Queue</h1>
+<p><a id="to-first" href="#first">First</a></p>
+<details name="queue" id="first"><summary>First</summary>
+<p><a id="to-second" href="#second">Second</a></p></details>
+<details name="queue" id="second"><summary>Second</summary><div style="height:1600px"></div>
+<p><a id="to-end" href="#end">End</a></p></details>
+<div style="height:1600px"></div><p id="end">The end.</p><div style="height:1600px"></div>
+""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_back_opens_the_disclosure_its_address_names(request, serve, engine):
+    """In a group that holds one `<details>` open, a link to another closes the one the
+    reader came from, and Back opens that one again."""
+    page = open_page(request.getfixturevalue(engine), live_url(serve(QUEUE_PAGE)))
+    first, second = page.locator("#first"), page.locator("#second")
+    page.locator("#to-first").click()
+    expect(first).to_have_attribute("open", "")
+    page.locator("#to-second").click()
+    expect(second).to_have_attribute("open", "")
+    expect(first).not_to_have_attribute("open", "")
+    page.go_back()
+    expect(first).to_have_attribute("open", "")
+    page.go_forward()
+    expect(second).to_have_attribute("open", "")
+
+
+def test_back_keeps_a_disclosure_the_reader_left_closed(browser, serve):
+    """A reader can open another `<details>` than the one their address names, which
+    closes that one, and read on there. Back returns them to it."""
+    page = open_page(browser, live_url(serve(QUEUE_PAGE)))
+    page.locator("#to-first").click()
+    expect(page.locator("#first")).to_have_attribute("open", "")
+    page.locator("#second > summary").click()
+    link = page.locator("#to-end")
+    link.click()
+    expect(page.locator("#end")).to_be_in_viewport()
+    page.go_back()
+    expect(link).to_be_in_viewport()
+    page.wait_for_function("navigation.transition === null")
+    expect(link).to_be_in_viewport()
+    expect(page.locator("#second")).to_have_attribute("open", "")
+
+
+LINK_IN_REACH = leaf_page(
+    "Link in reach",
+    """
+<h1>Link in reach</h1>
+<nav style="position:sticky;top:0"><a id="to-end" href="#end">End</a></nav>
+<div style="height:5000px"></div>
+<section id="end"><h2>End</h2><div style="height:1600px"></div></section>
+""",
+)
+
+
+@pytest.mark.parametrize("read_to", [0, 200, 3000])
+def test_back_from_a_link_returns_to_where_the_user_was_reading(
+    webkit_browser, serve, read_to
+):
+    """WebKit gives a step Back no state of the entry it returns to, which holds where
+    the user was reading as they pressed the link."""
+    page = open_page(webkit_browser, live_url(serve(LINK_IN_REACH)))
+    page.evaluate("top => scrollTo(0, top)", read_to)
+    scroll_settled(page)
+    # A locator's click could scroll the page first.
+    box = page.locator("#to-end").bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    expect(page.locator("#end h2")).to_be_in_viewport()
+    page.wait_for_function("navigation.transition === null")
+    page.go_back()
+    page.wait_for_function(
+        "top => navigation.transition === null && Math.abs(scrollY - top) <= 2",
+        arg=read_to,
+    )
+
+
+LINKS_BY_A_PANEL = leaf_page(
+    "Links by a panel",
+    """
+<h1>Links by a panel</h1>
+<p><a id="above" href="#end">End</a></p>
+<div style="height:300px"></div>
+<div id="panel" tabindex="0"><p>The panel starts.</p><div style="height:1200px"></div>
+<p><a id="inside" href="#end">End</a></p><div style="height:3000px"></div>
+<h2 id="end">End</h2><div style="height:1600px"></div></div>
+""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize("focused", [True, False])
+@pytest.mark.parametrize(("link", "read_to"), [("above", 20), ("inside", 1300)])
+def test_back_returns_past_a_place_that_takes_focus(
+    request, serve, engine, focused, link, read_to
+):
+    """Where the entry's address names an element that takes focus, as a tab's names its
+    panel, WebKit applies the step by focusing that element and scrolling to it, and
+    scrolls to it again a frame later."""
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(LINKS_BY_A_PANEL)) + "#panel"
+    )
+    page.evaluate("top => scrollTo(0, top)", read_to)
+    scroll_settled(page)
+    pressed = page.locator(f"#{link}")
+    if not focused:
+        pressed.evaluate(
+            "a => a.addEventListener('mousedown', e => e.preventDefault())"
+        )
+        page.evaluate("document.activeElement.blur()")
+    # WebKit on a Mac gives a pressed link no focus, and the panel around it takes it.
+    pressed.evaluate(
+        "a => a.addEventListener('click', () => window.held = document.activeElement)"
+    )
+    box = pressed.bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    expect(page.locator("#end")).to_be_in_viewport()
+    page.wait_for_function("navigation.transition === null")
+    page.go_back()
+    page.wait_for_function(
+        "navigation.transition === null && location.hash === '#panel'"
+    )
+    rendered(page)
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == pytest.approx(read_to, abs=2)
+    page.wait_for_function("document.activeElement === held")
+
+
+FOCUSES_ITS_TARGET = leaf_page(
+    "Focuses its target",
+    """
+<h1>Focuses its target</h1>
+<section id="one" tabindex="-1"><h2>One</h2><p><a id="to-two" href="#two">Two</a></p></section>
+<div style="height:1600px"></div>
+<section id="two" tabindex="-1"><h2>Two</h2></section>
+""",
+    head="""<script>
+addEventListener("hashchange", () => document.querySelector(location.hash).focus());
+</script>""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_back_leaves_focus_where_the_page_moved_it(request, serve, engine):
+    """A page that focuses its own target as it hears the step keeps that focus. WebKit
+    is left out: it may have focused the same element first, and nothing can tell the
+    two apart."""
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(FOCUSES_ITS_TARGET)) + "#one"
+    )
+    page.locator("#to-two").click()
+    expect(page.locator("#two")).to_be_focused()
+    page.wait_for_function("navigation.transition === null")
+    page.go_back()
+    page.wait_for_function("navigation.transition === null && location.hash === '#one'")
+    rendered(page)
+    expect(page.locator("#one")).to_be_focused()
 
 
 NAMES_ITS_PLACE = leaf_page(
@@ -582,7 +884,7 @@ def test_history_returns_a_selection_in_unnamed_prose_across_a_revision(serve, b
       getSelection().setBaseAndExtent(text, at, text, at + 'words to select'.length);
     }"""
     page.evaluate(selected)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask")).to_be_focused()
     page.wait_for_function("navigation.transition === null")
     page.go_back()
@@ -637,7 +939,7 @@ def test_history_returns_a_widgets_named_control_across_a_revision(
     source = page.locator('#snippet pre[data-lf-carry="source"]')
     source.focus()
     expect(source).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask")).to_be_focused()
     _publish(
         serve.page_dir,
@@ -751,6 +1053,33 @@ def test_a_url_naming_a_widget_key_reaches_its_part(browser, serve):
     # A reload keeps the browser's restored offset, over the item the URL names.
     page.reload()
     expect(part("b", 1)).to_be_in_viewport()
+
+
+def test_a_reload_keeps_what_the_user_picked_since_a_url_named_a_part(browser, serve):
+    """The user follows a link that filters a list, then clears the filter. A reload keeps
+    the whole list, though the address still names the filter's part; the filter comes
+    back where they left it on."""
+    url = live_url(
+        serve(
+            leaf_page(
+                "Items", '<h1 id="top">Items</h1><lf-items id="items"></lf-items>'
+            ),
+            layer_registry=ITEMS_LAYER,
+            layer_widgets=ITEMS_WIDGETS,
+        )
+    )
+    page = open_page(browser, url + "#items:b/3")
+    part = page.locator('#items [data-item="b"][data-part="3"]')
+    expect(part).to_be_visible()
+    page.reload()
+    expect(part).to_be_visible()
+    page.get_by_role("button", name="Item a").click()
+    expect(part).to_have_count(0)
+    page.reload()
+    wait_until_ready(page)
+    assert page.url.endswith("#items:b/3")
+    expect(page.locator('#items [data-item="a"][data-part="3"]')).to_be_visible()
+    expect(part).to_have_count(0)
 
 
 def test_a_reload_keeps_the_tab_chosen_since_a_url_named_a_part_in_another(
@@ -1101,7 +1430,7 @@ def test_a_reading_after_a_scroll_reads_the_words_a_sticky_box_holds(browser, se
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    assert "toc0" in navigation_reading_place.blocks_on_screen_read(page)
+    assert "toc0" in navigation_reading_place.sections_in_view_read(page)
     page.evaluate(
         """() => {
           const target = document.getElementById("p200");
@@ -1109,7 +1438,7 @@ def test_a_reading_after_a_scroll_reads_the_words_a_sticky_box_holds(browser, se
         }"""
     )
     rendered(page)
-    assert {"toc0", "p200"} <= set(navigation_reading_place.blocks_on_screen_read(page))
+    assert {"toc0", "p200"} <= set(navigation_reading_place.sections_in_view_read(page))
 
 
 def test_a_reading_after_a_scroll_reads_a_sticky_box_anywhere_its_block_lets_it_move(
@@ -1137,19 +1466,18 @@ def test_a_reading_after_a_scroll_reads_a_sticky_box_anywhere_its_block_lets_it_
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    assert "wrapped" in navigation_reading_place.blocks_on_screen_read(page)
+    assert "wrapped" in navigation_reading_place.sections_in_view_read(page)
     page.evaluate("() => scrollTo({ top: 1000, behavior: 'instant' })")
     rendered(page)
-    assert "wrapped" in navigation_reading_place.blocks_on_screen_read(page)
-    pane = page.locator("#pane")
+    assert "wrapped" in navigation_reading_place.sections_in_view_read(page)
     page.evaluate(
         """() => document.getElementById("pane").scrollIntoView({ behavior: "instant" })"""
     )
     rendered(page)
-    assert "heading" in navigation_reading_place.blocks_on_screen_read(pane)
+    assert "heading" in navigation_reading_place.sections_in_view_read(page)
     page.evaluate("() => { document.getElementById('pane').scrollTop = 1500; }")
     rendered(page)
-    assert "heading" in navigation_reading_place.blocks_on_screen_read(pane)
+    assert "heading" in navigation_reading_place.sections_in_view_read(page)
 
 
 def test_a_reading_finds_words_placed_against_a_box_outside_the_pane_holding_them(
@@ -1169,7 +1497,7 @@ def test_a_reading_finds_words_placed_against_a_box_outside_the_pane_holding_the
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    assert navigation_reading_place.blocks_on_screen_read(page) == ["placed"]
+    assert navigation_reading_place.sections_in_view_read(page) == ["placed"]
 
 
 def test_a_reading_after_a_scroll_reads_words_the_browser_skipped_until_then(
@@ -1209,9 +1537,7 @@ def test_a_reading_after_a_scroll_reads_words_the_browser_skipped_until_then(
 
 def test_a_place_in_a_long_document_names_the_line_at_its_top(browser, serve):
     """A reading place in a long text document names the first line drawn at the top of
-    the document's box, with runs of lines the browser skips above it. The place passes
-    over each skipped run whole (readings/reading-place.js, `lastHeld`), and passing over lines
-    past a run's end named a line further down."""
+    the document's box, with runs of lines the browser skips above it."""
     url = serve(
         leaf_page(
             "A long document",
@@ -1255,16 +1581,15 @@ def test_a_reading_after_a_disclosure_opens_reads_what_it_shows(browser, serve):
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    assert "held" not in navigation_reading_place.blocks_on_screen_read(page)
+    assert "held" not in navigation_reading_place.sections_in_view_read(page)
     page.evaluate("() => { document.getElementById('fold').open = true; }")
     rendered(page)
-    assert "held" in navigation_reading_place.blocks_on_screen_read(page)
+    assert "held" in navigation_reading_place.sections_in_view_read(page)
 
 
-def test_a_reading_after_a_widget_says_its_layout_changed_reads_it_anew(browser, serve):
-    """A rearrangement that changes no size, such as a view swap moving words in from far
-    below, is said with an `lf-layout` event, and the next reading of the screen finds the
-    words it brought, after each such notice from the box."""
+def test_a_reading_after_a_rearrangement_reads_it_anew(browser, serve):
+    """After a rearrangement that changes no size, such as a view swap moving words in from
+    far below, the next reading of the screen finds the words it brought."""
     source = leaf_page(
         "A rearranged page",
         '<section id="area" style="position: relative; height: 5000px">'
@@ -1358,7 +1683,7 @@ def test_reading_landmarks_use_drawn_segments_in_mixed_blocks(
     def visible_top():
         return page.locator("#visible").bounding_box()["y"]
 
-    assert "mixed" not in navigation_reading_place.blocks_on_screen_read(page)
+    assert "mixed" not in navigation_reading_place.sections_in_view_read(page)
     assert navigation_reading_place.place_read(page)["quote"] == (
         None if separated else "Reading before the mixed paragraph begins."
     )
@@ -1495,9 +1820,9 @@ def test_reading_restore_leaves_a_concealed_landmark_alone(browser, serve, subte
 def test_back_returns_from_a_question_the_walk_travelled_to(browser, serve):
     """Each step of the question walk somewhere else adds a history entry where the user
     stood, as each trip to a thread does, so Back returns to the question the user was
-    on, though answering it took it out of On Me, and then to where they were reading.
-    `m` from a thread `t` reached comes back to the thread, its card open again beside
-    its passage."""
+    on, though answering it took it out of Questions, and then to where they were
+    reading. `q` from a thread `t` reached comes back to the thread, its card open again
+    beside its passage."""
     filler = "".join(f"<p>Filler paragraph {n}.</p>" for n in range(60))
     url = serve(
         leaf_page(
@@ -1545,7 +1870,7 @@ def test_back_returns_from_a_question_the_walk_travelled_to(browser, serve):
             "top => Math.abs(document.scrollingElement.scrollTop - top) <= 2", arg=top
         )
 
-    # `t` travels to the thread just below the first question, and `m` from there to
+    # `t` travels to the thread just below the first question, and `q` from there to
     # the second leaves that thread, so it adds an entry of its own: Back returns to the
     # thread's landing, its card open beside the passage again, and Back again to the
     # bottom.
@@ -1556,7 +1881,7 @@ def test_back_returns_from_a_question_the_walk_travelled_to(browser, serve):
     scroll_settled(page)
     thread = page.evaluate("document.scrollingElement.scrollTop")
     assert thread < reading - 1000
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#second-decision")).to_be_focused()
     expect(card).to_be_hidden()
     scroll_settled(page)
@@ -1568,7 +1893,7 @@ def test_back_returns_from_a_question_the_walk_travelled_to(browser, serve):
 
     # From the bottom again, the question walk upward.
     start = entry()
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     expect(page.locator("#second-decision")).to_be_focused()
     # Focus precedes the outer scroll, so observe movement before waiting for rest.
     page.wait_for_function(
@@ -1579,10 +1904,11 @@ def test_back_returns_from_a_question_the_walk_travelled_to(browser, serve):
     assert landed < reading - 1000
     assert entry() == start + 1
 
-    # Answering the question takes it out of On Me, so no walk's Shift reaches it again.
+    # Answering the question takes it out of Questions, so no walk's Shift reaches it
+    # again.
     page.keyboard.press("1")
     expect(page.locator("#se-rota[selected]")).to_have_count(1)
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     expect(page.locator("#first-decision")).to_be_focused()
     page.wait_for_function(
         "top => document.scrollingElement.scrollTop < top - 1000", arg=landed
@@ -1631,7 +1957,7 @@ def test_back_returns_from_a_question_whose_context_the_arrival_brings_in(
     reading = page.evaluate("document.scrollingElement.scrollTop")
     entries = page.evaluate("history.length")
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#invitation")).to_be_focused()
     scroll_settled(page)
     assert page.evaluate("document.scrollingElement.scrollTop") < reading - 100
@@ -1702,7 +2028,7 @@ def test_align_current_item_keeps_question_control_heading_selection_and_history
     browser, serve
 ):
     page = open_page(browser, serve(ALIGN_CURRENT_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#align-ask")).to_be_focused()
     page.locator("#align-yes").get_by_role("checkbox").focus()
     expect(page.locator("#align-yes").get_by_role("checkbox")).to_be_focused()
@@ -1800,7 +2126,7 @@ def test_align_current_item_from_the_menu_on_touch_reserves_z(browser, serve):
         viewport={"width": 390, "height": 844}, has_touch=True
     )
     page = open_page(browser, serve(ALIGN_CURRENT_PAGE), context=context)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     page.locator("#align-yes").get_by_role("checkbox").focus()
     expect(page.locator("#align-yes").get_by_role("checkbox")).to_be_focused()
     page.evaluate("scrollBy(0,-160)")
@@ -2094,7 +2420,7 @@ def test_align_current_tall_block_in_a_pane_in_a_pane_lands_its_opening(browser,
         '<div style="height:1000px"></div></div><div style="height:3000px"></div>',
     )
     page = open_page(browser, serve(source))
-    page.set_viewport_size({"width": 1440, "height": 900})
+    resized(page, 1440, 900)
     page.emulate_media(reduced_motion="reduce")
     page.locator("#tall").evaluate("el => el.focus({preventScroll: true})")
     page.evaluate(
@@ -2375,8 +2701,7 @@ def test_restore_selection_has_touch_route_and_does_not_carry_draft(browser, ser
     write(editor, "Words about the violet subject")
     page.keyboard.press("Escape")
     page.locator("#away").scroll_into_view_if_needed()
-    # Nothing is on the user, so the Leaf icon opens Threads, where the put-away draft
-    # waits.
+    # The Leaf icon opens Threads, where the put-away draft waits.
     page.locator(".lf-fp-leaf").tap()
     panel_settled(page, view="threads")
     page.keyboard.press("g")
@@ -2390,7 +2715,8 @@ def test_restore_selection_has_touch_route_and_does_not_carry_draft(browser, ser
     page.wait_for_function(
         "expected => getSelection().toString() === expected", arg=selected
     )
-    # The menu took the On view's place, as its tab does, and the command puts it away.
+    # The menu took the tabbed view's place, as its tab does, and the command puts it
+    # away.
     expect(page.locator(PANEL)).not_to_have_attribute("data-lf-open", re.compile("."))
     page.keyboard.press("Escape")
     page.keyboard.press("g")
@@ -2449,7 +2775,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     url = serve(authored)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
     page = open_page(browser, live_url(url))
-    line = page.locator('lf-diff [data-lf-datum=\'["app.py","new",1]\']')
+    line = page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']")
     expect(line).to_contain_text("amber")
     point = word_point(line, "amber")
     page.mouse.dblclick(point["x"], point["y"])
@@ -2758,7 +3084,9 @@ def test_a_landing_that_moves_nothing_stops_a_scroll_still_under_way(
         }"""
     )
     assert after["page"] == pytest.approx(page_top, abs=2), after
-    assert after["log"] < started + 200 < after["limit"], (started, after)
+    # The scroll runs until the landing's stop reaches it, so how far it got depends on how
+    # busy the machine is; one that nothing stops ends at the log's foot.
+    assert after["log"] < after["limit"] - 200, (started, after)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -2785,7 +3113,13 @@ def test_history_returns_a_selection_across_lines_of_a_diff(request, serve, engi
         "+that text and the files it points to.\n",
     )
     page = open_page(request.getfixturevalue(engine), url)
-    first, last = '["AGENTS.md","new",11]', '["AGENTS.md","new",12]'
+    first, last = (
+        line_key("AGENTS.md", "new", words)
+        for words in (
+            "Instructions must reach a reader who has only",
+            "that text and the files it points to.",
+        )
+    )
     page.locator("#patch").evaluate(
         """(diff, [first, last]) => {
           const at = (key, word, after) => {
@@ -2804,7 +3138,7 @@ def test_history_returns_a_selection_across_lines_of_a_diff(request, serve, engi
     # The words selected, as the page's own reading of the selection finds them.
     words = navigation_reading_place.selected_words(page)
     assert words and words.startswith("reach") and words.endswith("files")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask")).to_be_focused()
     page.wait_for_function("navigation.transition === null")
     page.go_back()

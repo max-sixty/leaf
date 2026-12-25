@@ -29,7 +29,7 @@ adapter that read the session acts only while the record still stands as it read
 Lock order is page then
 session. Session transitions never acquire page locks; only short state
 publications and the commit's `claim_is_active` check
-(`transaction.PageTransaction.publishing_claim`) run under the session lock.
+(`transaction.PageTransaction.publish`) run under the session lock.
 """
 
 from __future__ import annotations
@@ -37,9 +37,8 @@ from __future__ import annotations
 import fcntl
 import os
 import secrets
-import time
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -64,9 +63,6 @@ from leaf.base.state import (
 if TYPE_CHECKING:
     from typing import TypeGuard
 
-# How long the status line may stand unrenewed while the agent works before a tool
-# boundary reminds it, and how often a tool boundary checks.
-STATUS_RENEWAL = timedelta(minutes=2)
 # Its lifecycle outlives its instance while a claim reads it (`_retire`).
 SESSION_SUFFIX = "lifecycle"
 # Its hook and runtime observations (`SESSION_RUNTIME`).
@@ -165,10 +161,9 @@ SESSION_RUNTIME = Record(
     described(
         "One harness session's hook and runtime observations, in the state home's "
         "`sessions/<digest>.runtime` (`session_file`): whether its hooks ran in this "
-        "instance, the Leaf root its hooks last ran, when its tool boundaries last "
-        "checked status lines, the pages a hook pointed its open turn at, what a watch "
-        "last woke it for, and since when a dialog in its own terminal has held its "
-        "turn.",
+        "instance, the Leaf root its hooks last ran, the pages a hook pointed its open "
+        "turn at, what a watch last woke it for, and since when a dialog in its own "
+        "terminal has held its turn.",
         object_schema(
             {},
             {
@@ -179,10 +174,6 @@ SESSION_RUNTIME = Record(
                 "root": described(
                     "The resolved root of the Leaf the session's hooks last ran.",
                     STRING,
-                ),
-                "status_checked_at": described(
-                    "POSIX seconds when a tool boundary last checked status lines.",
-                    {"type": "number"},
                 ),
                 "pointed": described(
                     "Pages a hook handed the open turn by pointer, with the last log "
@@ -221,7 +212,7 @@ SESSION_RUNTIME = Record(
             },
         ),
     ),
-    since=74,
+    since=76,
 )
 
 
@@ -310,34 +301,6 @@ def hooks_ran(session_id: str) -> bool:
     another state home never marks this one."""
     record = session_runtime(session_id)
     return bool(record and record.get("hooks"))
-
-
-def _status_due(record: dict | None) -> bool:
-    checked = record.get("status_checked_at") if record else None
-    return checked is None or time.time() - checked >= STATUS_RENEWAL.total_seconds()
-
-
-def status_check_due(session_id: str) -> bool:
-    """Whether `take_status_check` would claim this interval's check now."""
-    return _status_due(session_runtime(session_id))
-
-
-def take_status_check(session_id: str, *, deadline: float | None = None) -> bool:
-    """Claim this renewal interval's status-line check (`hook_transport.status_reminders`),
-    returning True at most once each `STATUS_RENEWAL`.
-
-    An interval still fresh costs a single unlocked read, so tool hooks import no
-    page model when nothing is due. A session lock held past `deadline` skips
-    rather than waiting past the hook's timeout."""
-    if not status_check_due(session_id):
-        return False
-    return _update_runtime(
-        session_id,
-        lambda cur: (
-            {**cur, "status_checked_at": time.time()} if _status_due(cur) else None
-        ),
-        deadline=deadline,
-    )
 
 
 def last_wake(session_id: str) -> dict | None:
@@ -543,6 +506,17 @@ def ensure_session(session_id: str, owner: dict) -> dict:
         opened = now_iso()
         next_record.update(turn=secrets.token_hex(8), turn_opened=opened)
         return write_session(next_record)
+
+
+def carry_on_session(over: dict, session_id: str, owner: dict) -> None:
+    """Begin the session `session_id`, under `owner` and with no turn open, for the
+    conversation of `over`'s lifecycle, which was moved there. A record it has stands."""
+    with flocked(session_lock_path(session_id)):
+        if session_record(session_id) is None:
+            begun = new_session(session_id, owner)
+            write_session(
+                {**begun, "provider": over["provider"], "turn_closed": now_iso()}
+            )
 
 
 def take_up_session(over: dict, owner: dict) -> None:
@@ -829,14 +803,17 @@ def end_harness_instance(session_id: str, *, ended_at: float | None = None) -> N
     """End a process-backed session, or suspend an instance its owner outlives.
 
     Desktop unloads an idle Codex instance while its chat remains available to
-    resume or receive queued input, and the App Server an embedded host such as
-    leaf.page's container drives unloads an idle thread the host resumes for its
-    next input. A Claude Code background job's daemon retires the job's worker
-    between sittings and resumes the job on its next prompt, and the Claude
-    desktop app stops a session's process to update and resumes it when the user
-    opens the session. Each owner but a pid outlives such an instance, so its
+    resume or receive queued input. A Claude Code background job's daemon retires the
+    job's worker between sittings and resumes the job on its next prompt, and the
+    Claude desktop app stops a session's process to update and resumes it when the
+    user opens the session. Each owner but a pid outlives such an instance, so its
     claims keep their generation while that owner lives (`harness.owner_lives`);
     the instance's end closes only turn and hook observations.
+
+    An embedded host, such as leaf.page's container, closes its own turns, so an
+    instance's end changes nothing there. App Server ends the idle thread's instance
+    about when the host resumes the thread for its next input, and that end can reach
+    here after the next turn has opened.
 
     `ended_at` is when the harness ended the instance, in POSIX seconds, for an end that
     reaches here later: where the session has had a turn since, the user has resumed it,
@@ -846,6 +823,8 @@ def end_harness_instance(session_id: str, *, ended_at: float | None = None) -> N
         return
     with flocked(session_lock_path(session_id)):
         record = session_record(session_id)
+        if record and "app_server" in record["owner"]:
+            return
         if record and ended_at is not None and _opened_since(record, ended_at):
             return
         if record and record["owner"] and "pid" not in record["owner"]:

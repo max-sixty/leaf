@@ -1,4 +1,4 @@
-/* Compiled from margin_rail.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/margin/test_rail.py does inside the page: where the margin would
+/* Compiled from margin_rail.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/margin/rail.spec.ts does inside the page: where the margin would
    stand a row, whether the window holds a thread's card, and the contributions its
    rows hold (contributions.ts, `stand`). */
 import { stand } from "../../dev/leaf_dev/in_page/contributions.js";
@@ -50,5 +50,19 @@ export function offerDetails()       {
 export function offerActivation(id        )       {
   stand(id, `${id}-target`, {
     entries: [{ key: "activate", glyph: "R", label: `Activate ${id}` }],
+  });
+}
+
+/** Three actions on `#<id>-target` under the key `id`, "Choose <id>" and, behind its
+ *  row's More, "Edit <id>" and "Skip <id>", in a contribution whose interaction is in
+ *  `state`. */
+export function offerChoices(id        , state                    )       {
+  stand(id, `${id}-target`, {
+    state,
+    entries: [
+      { key: "choose", glyph: "C", label: `Choose ${id}` },
+      { key: "edit", glyph: "E", label: `Edit ${id}`, rank: "secondary" },
+      { key: "skip", glyph: "S", label: `Skip ${id}`, rank: "secondary" },
+    ],
   });
 }

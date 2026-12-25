@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 import tomllib
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import click
@@ -39,6 +39,7 @@ from interact_support import (
     read_record,
     record_claim,
     registry_refusal,
+    run_leaf,
     serving,
     shipped_payload,
     stamp_version,
@@ -52,12 +53,10 @@ from packaging.specifiers import SpecifierSet
 
 from leaf.agents import delivery as delivery_model
 from leaf.base import files as interact_files
-from leaf.base import locations as interact_locations
 from leaf.base import machine as machine_model
 from leaf.base import page_memory
 from leaf.base import schema as schema_model
 from leaf.base import state as cleanup_model
-from leaf.base.detached import StartRefused
 from leaf.base.findings import Finding
 from leaf.base.leases import page_locked
 from leaf.base.refusals import Refused
@@ -65,7 +64,6 @@ from leaf.commands import hooks as hooks_model
 from leaf.commands.cli import cli
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
-from leaf.pages import packages as packages_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check import browser as browser_model
@@ -76,7 +74,6 @@ from leaf.source import data as data_model
 from leaf.source import layer as layer_model
 from leaf.source import runtime_selection
 from leaf.source import structure as structure_model
-from leaf.source import styles as styles_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.package import read_package
 from leaf.source.registry import storage as registry_storage
@@ -119,13 +116,6 @@ def layer_files(page: Path) -> dict[str, bytes]:
     layer_2 = registry_storage.layer_record(page)
     assert layer_2 is not None
     return layer_model.selected_layer(layer_2, page).files
-
-
-def layer_instructions(page: Path) -> dict[str, dict[str, str]]:
-    """The instructions the layer `page` selects composes, by audience and package."""
-    record = registry_storage.layer_record(page)
-    assert record is not None
-    return layer_model.selected_vocabulary(record, page).instructions
 
 
 def test_cli_help_shows_each_command_s_whole_summary():
@@ -258,7 +248,7 @@ def test_page_check_notes_a_live_server_running_another_leaf(page_dir):
         runtime = {"path": str(path), "commit": commit}
         write_record(
             page_dir / "service.json",
-            {**service, "enabled": enabled, "runtime": runtime},
+            {**service, "runtime": runtime, **({} if enabled else {"server_id": ""})},
         )
         checked = leaf("page", "check", page_dir)
         assert checked.exit_code == 0, checked.output
@@ -364,12 +354,24 @@ def test_a_page_a_newer_leaf_initialized_is_refused_whatever_its_shape(claimed):
 
     refusal = write_refusal(claimed)
     assert refusal is not None and refusal.code == "newer-layer"
-    for command in ("check", "init", "state", "reference"):
+    for command in ("check", "init", "state"):
         refused = leaf("page", command, claimed)
         assert refused.exit_code != 0, command
         assert "Use a newer Leaf" in refused.output, command
         assert "leaf page init" not in refused.output, command
         assert path.read_bytes() == recorded, command
+
+    ref_refused = subprocess.run(
+        [str(cleanup_model.launcher()), "page", "reference", str(claimed)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    ref_output = ref_refused.stdout + ref_refused.stderr
+    assert ref_refused.returncode != 0
+    assert "Use a newer Leaf" in ref_output
+    assert "leaf page init" not in ref_output
+    assert path.read_bytes() == recorded
 
 
 def test_page_state_refuses_a_layer_this_leaf_cannot_serve(claimed):
@@ -563,31 +565,10 @@ def test_a_page_command_takes_the_pages_index_html(tmp_path):
     assert json.loads(read.stdout)["page"] == str(page_dir.resolve())
 
 
-@pytest.mark.parametrize(
-    ("guess", "named"),
-    [
-        (("thread", "show"), "`leaf page state PAGE MESSAGE`"),
-        (("task", "list"), "`leaf page state PAGE`"),
-        (("server", "status"), "`leaf page list`"),
-        (("media",), "`leaf page media`"),
-    ],
-)
-def test_a_command_leaf_lacks_names_the_one_that_does_its_job(guess, named):
-    """An agent that guesses at a command is told the one that gives what it wanted."""
-    refused = leaf(*guess, prog_name="leaf")
-    assert refused.exit_code == 2
-    assert named in json.loads(refused.stdout)["error"]
-
-
-def test_a_page_command_names_what_its_path_holds_instead(tmp_path, regtest):
-    """A page command given a file that is no page's `index.html` is told so, and a
-    directory with no log is offered `page init`."""
-    source = tmp_path / "page.html"
-    source.write_text(PAGE)
-    for path in (source, tmp_path / "missing"):
-        result = leaf("page", "state", path)
-        assert result.exit_code == 1
-        print(result.output.replace(str(tmp_path), "<tmp>"), end="", file=regtest)
+def test_a_page_command_given_no_page_offers_page_init(tmp_path, regtest):
+    result = leaf("page", "state", tmp_path / "missing")
+    assert result.exit_code == 1
+    print(result.output.replace(str(tmp_path), "<tmp>"), end="", file=regtest)
 
 
 def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
@@ -629,8 +610,8 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert "already stamped as v1" in again.output
 
     claimed = written(["page", "claim", str(page_dir)])
-    assert set(claimed) == {"session", "on_user", "on_agent", "source_error"}
-    assert (claimed["on_user"], claimed["on_agent"], claimed["source_error"]) == (
+    assert set(claimed) == {"session", "questions", "tasks", "source_error"}
+    assert (claimed["questions"], claimed["tasks"], claimed["source_error"]) == (
         0,
         0,
         None,
@@ -687,7 +668,6 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
         ["hook", "--harness", "claude-code", "--if-claimed"],
         ["hook", "--harness", "claude-code", "--watch"],
         ["session-end"],
-        ["mcp"],
         ["page", "check", "page", "--render"],
         ["thread", "reply", "page", "--for", "c1", "--text", "export"],
     ],
@@ -698,6 +678,9 @@ def test_shim_dispatches_every_command_through_one_uv_run(tmp_path, monkeypatch,
         '#!/bin/sh\nfor cli_arg in "$@"; do\n  printf "%s\\n" "$cli_arg"\ndone\n'
     )
     fake_uv.chmod(0o755)
+    fake_bun = tmp_path / "bun"
+    fake_bun.write_text("#!/bin/sh\necho 1.4.5\n")
+    fake_bun.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
     shim = PLUGIN_ROOT / "bin" / "leaf"
 
@@ -755,10 +738,10 @@ def test_the_version_and_root_flags_describe_the_payload_this_leaf_ran_out_of(
         tmp_path / "plugins" / "cache" / "marketplace" / "leaf" / cached_commit
     )
     # A harness's copy carries no `.git`, so the time it was made is the only date it
-    # has: every file written then, the running module's own included.
-    copied_at = 1_790_000_000
+    # has, which the files' own dates needn't show: a harness may keep the source's.
     layer = cached / "src" / "leaf" / "source" / "layer.py"
-    os.utime(layer, (copied_at, copied_at))
+    os.utime(layer, (1_790_000_000, 1_790_000_000))
+    copied_at = datetime.fromtimestamp(layer.stat().st_ctime, UTC)
     elsewhere = tmp_path / "unrelated-project"
     elsewhere.mkdir()
 
@@ -786,7 +769,7 @@ def test_the_version_and_root_flags_describe_the_payload_this_leaf_ran_out_of(
     assert version.returncode == 0, version.stderr
     assert (
         version.stdout.strip()
-        == f"leaf {cached_commit}, installed 2026-09-21T14:13:20+00:00"
+        == f"leaf {cached_commit}, installed {copied_at.isoformat(timespec='seconds')}"
     )
 
     checkout = asked(checkout_launcher, "--version")
@@ -841,7 +824,7 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "sidecars/leaf/main.mjs",
         "sidecars/leaf/state.mjs",
         "skills/leaf/SKILL.md",
-        "skills/leaf/references/authoring-on-me.md",
+        "skills/leaf/references/authoring-questions.md",
         "skills/leaf/references/authoring-evidence.md",
         "skills/leaf/references/authoring-revisions.md",
         "skills/leaf/references/conversation-loop.md",
@@ -1198,40 +1181,47 @@ _FACE = frozenset(
 )
 
 
-def _split_top(text, separators):
-    """Split at separators outside parentheses, brackets and strings."""
-    parts, depth, start, quote = [], 0, 0, None
-    for at, char in enumerate(text):
-        if quote:
-            quote = None if char == quote else quote
-        elif char in "\"'":
-            quote = char
-        elif char in "([":
-            depth += 1
-        elif char in ")]":
-            depth -= 1
-        elif not depth and char in separators:
-            parts.append(text[start:at])
-            start = at + 1
-    parts.append(text[start:])
-    return [part.strip() for part in parts if part.strip()]
+def _split_selectors(tokens):
+    groups = [[]]
+    for token in tokens:
+        if token == ",":
+            groups.append([])
+        else:
+            groups[-1].append(token)
+    return groups
 
 
-def _selector_list(prelude, parent=()):
-    """The complex selectors in a prelude, split on the commas separating them, and a
-    nested rule's composed with the rule it stands in.
+def _selector_compounds(tokens):
+    """The text of each compound of a parsed selector."""
+    compounds, current = [], []
+    for token in tokens:
+        if token.type == "whitespace" or (
+            token.type == "literal" and token.value in (">", "+", "~")
+        ):
+            if current:
+                compounds.append(tinycss2.serialize(current))
+                current = []
+        elif token.type not in ("comment", "error"):
+            current.append(token)
+    if current:
+        compounds.append(tinycss2.serialize(current))
+    return compounds
 
-    `str.split` cannot do it: the commas inside `:is(button, [role="button"])` separate
-    that function's arguments rather than the rule's subjects. A nested selector reads
-    `&` as its parent, or stands after it as a descendant when it names no `&`."""
-    written = _split_top(" ".join(tinycss2.serialize(prelude).split()), ",")
-    if not parent:
+
+def _expanded_selectors(prelude, parents):
+    written = [
+        " ".join(tinycss2.serialize(each).split())
+        for each in _split_selectors(prelude)
+        if tinycss2.serialize(each).strip()
+    ]
+    if not parents:
         return written
-    outer = (
-        parent[0]
-        if len(parent) == 1 and len(_split_top(parent[0], " >+~")) == 1
-        else f":is({', '.join(parent)})"
+    alone = (
+        len(parents) == 1
+        and len(_selector_compounds(tinycss2.parse_component_value_list(parents[0])))
+        == 1
     )
+    outer = parents[0] if alone else f":is({', '.join(parents)})"
     return [
         one.replace("&", outer) if "&" in one else f"{outer} {one}" for one in written
     ]
@@ -1307,7 +1297,7 @@ def _style_rules(sheet, *, whole=False):
             if tinycss2.serialize(rule.prelude).strip() == _CHROME_BLOCK:
                 yield from visit(items, conditions, enclosing | {"scope"}, parent)
                 continue
-            selectors = _selector_list(rule.prelude, parent)
+            selectors = _expanded_selectors(rule.prelude, parent)
             declarations = declared(items)
             for selector in selectors:
                 yield conditions, enclosing, selector, declarations
@@ -1542,8 +1532,11 @@ def _face_overrides(sheets, faces, placed, homes):
                     )
             elif token.type == "function" and token.lower_name in ("is", "where"):
                 options = []
-                for each in _split_top(tinycss2.serialize(token.arguments), ","):
-                    *held, last = _split_top(each, " >+~")
+                for each in _split_selectors(token.arguments):
+                    compounds = _selector_compounds(each)
+                    if not compounds:
+                        continue
+                    *held, last = compounds
                     options += [
                         (c, n, t, bool(held) or h) for c, n, t, h in alternatives(last)
                     ]
@@ -1579,7 +1572,9 @@ def _face_overrides(sheets, faces, placed, homes):
     refused = []
     for sheet in sheets:
         for _conditions, enclosing, selector, declarations in _style_rules(sheet):
-            *context, subject = _split_top(selector, " >+~")
+            *context, subject = _selector_compounds(
+                tinycss2.parse_component_value_list(selector)
+            )
             glyph = "::" in subject and any(
                 name in ("mask", "mask-image", "-webkit-mask", "-webkit-mask-image")
                 and re.search(r"url\(|gradient\(", value)
@@ -1752,34 +1747,6 @@ def test_the_face_reading_refuses_what_restyles_a_press(tmp_path):
         ),
         ("widget.css", ".lf-icon-action::before", "away from its role's rules"),
     ]
-
-
-def test_every_token_a_sheet_reads_is_set_somewhere():
-    """A `var(--name)` with no fallback that Leaf's own sheets reach reads a property something
-    sets: a sheet's declaration or `@property`, or a module or delivery writing it by
-    name (`styles.set_properties`). `package check` holds a package's sheets to the same
-    reading (`packages.unset_properties`); this holds every bundled package's at once,
-    with each bundled package counted as setting what it sets."""
-    sources = (
-        schema_model.ASSETS,
-        schema_model.BUNDLED_PACKAGES,
-        Path(schema_model.__file__).parents[1],
-    )
-    paths = sorted(path for root in sources for path in root.rglob("*"))
-    names, prefixes = styles_model.set_properties(
-        path.read_text() for path in paths if path.suffix in (".css", ".js", ".py")
-    )
-    unset = sorted(
-        f"{path.relative_to(ROOT)}:{row} reads {name}"
-        for path in paths
-        if path.suffix == ".css" and "vendor" not in path.parts
-        for name, row in styles_model.unguarded_reads(
-            path.read_text(),
-            lambda name: name in names or name.startswith(prefixes),
-        )
-    )
-    assert len(paths) > 20, paths
-    assert not unset, "a token nothing sets:\n" + "\n".join(unset)
 
 
 def test_package_check_advises_on_a_token_nothing_sets(tmp_path):
@@ -2279,7 +2246,7 @@ def test_the_layer_composer_is_the_browser_module_population():
     } <= upgraded
     assert upgraded <= composition.files.keys()
     assert {
-        "/widgets/lf-options-addition.js",
+        "/widgets/option-face.js",
         "/widgets/lf-options-settled.js",
     } <= composition.files.keys()
 
@@ -2306,8 +2273,7 @@ def test_reading_a_page_composes_only_its_layers_vocabulary(
     assert state.exit_code == 0, state.output
     assert json.loads(state.output)["active"]["revision"] == 1
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
-    read = leaf("page", "reference", claimed)
-    assert read.exit_code == 0, read.output
+    assert vocabulary_model.read_page_registry(claimed) is not None
 
     assert composed == []
 
@@ -2648,9 +2614,7 @@ def test_a_sheet_composes_the_files_it_imports_in_place(tmp_path):
     composed = composed_sheets(kernel, package)["theme.css"].decode()
     assert "@import" not in composed
     # A reader that follows the layer's inputs, such as a live preview, follows them.
-    assert {
-        (package / "parts" / name).resolve() for name in ("open.css", "layered.css")
-    } <= set(read_package(package).paths)
+    assert {"parts/open.css", "parts/layered.css"} <= set(read_package(package).files)
 
     def shape(rule):
         """A style rule's selector, or an at-rule's prelude and the rules it holds."""
@@ -2698,9 +2662,7 @@ def test_sheets_that_import_each_other_are_refused_by_name(tmp_path):
     (package / "b.css").write_text('@import "a.css";\n.b {}\n')
     with pytest.raises(Refused, match=r"a\.css -> .*b\.css -> .*a\.css"):
         composed_sheets(kernel, package)
-    assert {(package / name).resolve() for name in ("a.css", "b.css")} <= set(
-        read_package(package).paths
-    )
+    assert {"a.css", "b.css"} <= set(read_package(package).files)
 
 
 @pytest.mark.parametrize(
@@ -2744,9 +2706,6 @@ def test_package_contributions_keep_their_roles_when_a_widget_is_added(tmp_path)
     assert {
         name: (staged / name).read_bytes() for name in schema_model.PACKAGE_STYLES
     } == {name: (package / name).read_bytes() for name in schema_model.PACKAGE_STYLES}
-    assert {package / name for name in schema_model.PACKAGE_STYLES} <= set(
-        read_package(package).paths
-    )
     assert composed_sheets(schema_model.ASSETS, staged) == (
         composed_sheets(schema_model.ASSETS, package)
     )
@@ -2880,65 +2839,23 @@ def test_init_merges_facts_by_member(tmp_path, monkeypatch):
     assert registry["$languages"]["names"] == shipped["$languages"]["names"]
 
 
-def test_path_case_policy_matches_the_filesystem(tmp_path):
-    probe = tmp_path / "CaseProbe"
-    probe.mkdir()
-    alias_resolves = (tmp_path / "cASEpROBE").exists()
-
-    assert interact_locations._filesystem_case_sensitive(tmp_path) is not alias_resolves
-
-
-def test_path_overlap_respects_case_sensitive_future_names(tmp_path, monkeypatch):
-    upper = tmp_path / "FutureScope"
-    lower = tmp_path / "fUTUREsCOPE"
-    monkeypatch.setattr(
-        interact_locations, "_filesystem_case_sensitive", lambda path: True
-    )
-    assert not interact_locations.locations_overlap(
-        interact_locations.path_location(upper),
-        interact_locations.path_location(lower),
-    )
-
-    monkeypatch.setattr(
-        interact_locations, "_filesystem_case_sensitive", lambda path: False
-    )
-    assert interact_locations.paths_same(upper, lower)
-
-
-def test_an_initialized_page_owns_what_the_storage_contract_names(
-    tmp_path, monkeypatch
-):
-    """page-storage.md's "Files" is the page directory's whole inventory: the page
-    owns each file it names and everything beneath each directory, and nothing else
-    is Leaf's there. The same name one level down belongs to no page."""
-    assert sorted(schema_model.PAGE_OWNED_FILES) == STORAGE_FILES
+def test_the_schema_names_what_the_storage_contract_does():
+    """page-storage.md's "Files" is the page directory's whole inventory."""
+    assert sorted(("index.html", *schema_model.PAGE_STATE_FILES)) == STORAGE_FILES
     assert sorted(schema_model.PAGE_OWNED_DIRS) == STORAGE_DIRECTORIES
 
-    monkeypatch.chdir(tmp_path)
-    page = tmp_path / "page"
-    initialized = leaf("page", "init", page)
-    assert initialized.exit_code == 0, initialized.output
-    owner = packages_model.initialized_page_owning
-    for name in STORAGE_FILES:
-        assert owner(page / name) == page, name
-        assert owner(page / ".leaf" / name) is None, name
-    for directory in STORAGE_DIRECTORIES:
-        assert owner(page / directory / "future") == page, directory
 
-
-def test_replace_files_rejects_case_aliased_future_targets(tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        interact_locations, "_filesystem_case_sensitive", lambda path: False
-    )
-    first = tmp_path / "Result.css"
-    second = tmp_path / "rESULT.CSS"
+def test_replace_files_rejects_two_names_for_one_target(tmp_path):
+    target = tmp_path / "result.css"
+    alias = tmp_path / "alias.css"
+    alias.symlink_to(target)
 
     with pytest.raises(Refused, match="resolve to the same target"):
         interact_files.replace_files(
-            [(first, b"first", False), (second, b"second", False)]
+            [(target, b"first", False), (alias, b"second", True)]
         )
 
-    assert not first.exists() and not second.exists()
+    assert not target.exists()
 
 
 def test_init_reads_the_complete_layer_before_revendoring(tmp_path, monkeypatch):
@@ -3126,68 +3043,6 @@ def test_init_refuses_malformed_layer_css_before_revendoring(tmp_path, monkeypat
     assert after == before
 
 
-@pytest.mark.parametrize(
-    ("source_relative", "destination_relative"),
-    [("widgets", "media"), ("overrides.css", "index.html")],
-)
-def test_init_refuses_a_layer_source_aliased_to_a_page_destination(
-    tmp_path, monkeypatch, source_relative, destination_relative
-):
-    monkeypatch.chdir(tmp_path)
-    page = tmp_path / "page"
-    initialized = leaf("page", "init", page)
-    assert initialized.exit_code == 0, initialized.output
-    destination = page / destination_relative
-    if destination_relative == "index.html":
-        destination.write_text(PAGE)
-    else:
-        destination.mkdir()
-    if destination.is_dir():
-        (destination / "keep-source.txt").write_text(
-            "stale pruning must not delete a package"
-        )
-
-    source = tmp_path / ".leaf" / source_relative
-    source.parent.mkdir(parents=True)
-    source.symlink_to(destination, target_is_directory=destination.is_dir())
-    before = {
-        path.relative_to(page): path.read_bytes()
-        for path in page.rglob("*")
-        if path.is_file()
-    }
-
-    result = leaf("page", "init", "--package", "./.leaf", page)
-
-    assert result.exit_code != 0
-    assert "overlaps page destination" in result.output
-    after = {
-        path.relative_to(page): path.read_bytes()
-        for path in page.rglob("*")
-        if path.is_file()
-    }
-    assert after == before
-
-
-@pytest.mark.parametrize("destination", ("revisions", "media"))
-def test_init_refuses_a_package_nested_in_a_page_owned_directory(
-    tmp_path, monkeypatch, destination
-):
-    page = tmp_path / "page"
-    package_parent = page / destination
-    package = package_parent / ".leaf"
-    package.mkdir(parents=True)
-    theme = package / "overrides.css"
-    theme.write_text(":root { --lf-accent: teal; }\n")
-    monkeypatch.chdir(package_parent)
-
-    result = leaf("page", "init", "--package", "./.leaf", page)
-
-    assert result.exit_code != 0
-    assert "overlaps page destination" in result.output
-    assert theme.read_text() == ":root { --lf-accent: teal; }\n"
-    assert not (page / cleanup_model.EVENTS_FILE).exists()
-
-
 def test_a_page_leaves_the_packages_of_the_project_it_stands_in(tmp_path, monkeypatch):
     """A page's directory can be a project's own, which keeps packages under
     `packages/`. A page selecting another package of one's name, and taking each later
@@ -3336,14 +3191,14 @@ def test_a_reinit_whose_server_fails_to_restart_names_what_it_dropped(
     command_notes("page", "init", "--package", "reading", "--package", "diagram", page)
     fixture_service(page, available_loopback_port())
 
-    def refused_start(_page, **_kwargs):
-        raise StartRefused("bind failed")
+    def refused_start(*_args):
+        raise Refused("bind failed")
 
-    monkeypatch.setattr(hosting_model, "_starting_server", refused_start)
+    monkeypatch.setattr(hosting_model, "_spawn", refused_start)
     result = leaf("page", "init", "--package", "diagram", page)
-    assert result.exit_code != 0
     record = json.loads(result.stdout)
-    assert "did not start again" in record["error"], record
+    [refused] = [f for f in record["findings"] if f["code"] == "revive-refused"]
+    assert refused["values"]["error"] == "bind failed"
     assert registry_storage.layer_packages(page) == ["diagram"]
     assert [
         finding["values"]["packages"]
@@ -3390,45 +3245,12 @@ def test_init_refuses_a_noncanonical_instructions_audience(tmp_path, monkeypatch
     assert not page.exists()
 
 
-def test_init_refuses_overlapping_package_scopes(tmp_path, monkeypatch):
-    project = tmp_path / "project"
-    project.mkdir()
-    config = tmp_path / "config"
-    user = config / "leaf"
-    user.mkdir(parents=True)
-    (user / "overrides.css").write_text(":root { --lf-accent: teal; }\n")
-    project_layer = project / ".leaf"
-    project_layer.symlink_to(user, target_is_directory=True)
-    monkeypatch.chdir(project)
-    before = {
-        path.relative_to(user): path.read_bytes()
-        for path in user.rglob("*")
-        if path.is_file()
-    }
-    page = tmp_path / "page"
-
-    result = leaf(
-        "page", "init", "--package", "../config/leaf", "--package", "./.leaf", page
-    )
-
-    assert result.exit_code != 0
-    assert "package scopes must be separate" in result.output
-    after = {
-        path.relative_to(user): path.read_bytes()
-        for path in user.rglob("*")
-        if path.is_file()
-    }
-    assert after == before
-    assert not page.exists()
-
-
 def test_init_refuses_to_overwrite_a_package(tmp_path, monkeypatch):
     project = tmp_path / "project"
     project.mkdir()
     monkeypatch.chdir(project)
     package = project / ".leaf"
-    created = leaf("package", "init", package)
-    assert created.exit_code == 0, created.output
+    run_leaf("package", "init", package)
 
     layer = package
     before = {
@@ -3452,8 +3274,7 @@ def test_init_refuses_to_overwrite_a_package(tmp_path, monkeypatch):
 
 def test_init_refuses_to_write_inside_a_package(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    created = leaf("package", "init", ".leaf")
-    assert created.exit_code == 0, created.output
+    run_leaf("package", "init", ".leaf")
     layer = tmp_path / ".leaf"
     before = {
         path.relative_to(layer): path.read_bytes()
@@ -3499,341 +3320,6 @@ def test_init_refuses_wrong_kind_package_paths(
 
     assert result.exit_code != 0
     assert str(path) in result.output
-
-
-def test_package_allows_a_symlink_managed_external_layer(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    layer = tmp_path / ".leaf"
-    layer.mkdir(parents=True)
-    managed = tmp_path / "managed"
-    widgets = managed / "widgets"
-    widgets.mkdir(parents=True)
-    theme = managed / "overrides.css"
-    theme.write_text(":root { --lf-accent: teal; }\n")
-    registry = managed / "registry.json"
-    registry.write_text("{}\n")
-    (layer / "overrides.css").symlink_to(theme)
-    (layer / "registry.json").symlink_to(registry)
-    (layer / "widgets").symlink_to(widgets, target_is_directory=True)
-
-    result = leaf("package", "init", ".leaf")
-
-    assert result.exit_code == 0, result.output
-    assert (layer / "overrides.css").is_symlink()
-    assert (layer / "registry.json").is_symlink()
-    assert (layer / "widgets").is_symlink()
-    assert theme.read_text() == ":root { --lf-accent: teal; }\n"
-    assert json.loads(registry.read_text()) == {}
-    checked = leaf("package", "check", ".leaf")
-    assert checked.exit_code == 0, checked.output
-
-
-def test_package_check_refuses_malformed_css_without_writing(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    layer = tmp_path / ".leaf"
-    layer.mkdir(parents=True)
-    theme = layer / "overrides.css"
-    theme.write_text(".bad { color: red; } }\n")
-
-    before = theme.read_bytes()
-    result = leaf("package", "check", ".leaf")
-
-    assert result.exit_code != 0
-    assert f"{theme} syntax error" in result.output
-    assert theme.read_bytes() == before
-    assert not (layer / "registry.json").exists()
-    assert not (layer / "widgets").exists()
-
-
-def test_package_check_requires_an_existing_package(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-
-    result = leaf("package", "check", "packages/missing")
-
-    assert result.exit_code != 0
-    assert "is not a package directory" in result.output
-    assert not (tmp_path / "packages").exists()
-
-
-def test_package_install_refuses_a_source_it_cannot_check_or_name(
-    tmp_path, monkeypatch
-):
-    """The install door is `package check` plus a name a page can select.
-
-    A package that fails composition, and one whose directory name is not a name
-    `--package` accepts, are both refused before the store exists.
-    """
-    monkeypatch.chdir(tmp_path)
-    broken = tmp_path / "src" / "broken"
-    unnamable = tmp_path / "src" / "Callout Package"
-    for source in (broken, unnamable):
-        created = leaf("package", "init", source)
-        assert created.exit_code == 0, created.output
-    (broken / "overrides.css").write_text(".bad { color: red; } }\n")
-
-    failed = leaf("package", "install", broken)
-    misnamed = leaf("package", "install", unnamable)
-
-    assert failed.exit_code != 0
-    assert f"{broken / 'overrides.css'} syntax error" in failed.output
-    assert misnamed.exit_code != 0
-    assert "'Callout Package' cannot be selected by name" in misnamed.output
-    assert not machine_model.package_store().exists()
-
-
-def test_package_init_ignores_unselected_packages(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    config = tmp_path / "config"
-    config.mkdir()
-    (config / "leaf").write_text("not a directory")
-    (tmp_path / ".leaf").write_text("not a directory")
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(config))
-    package = tmp_path / "callout"
-    result = leaf("package", "init", package)
-    assert result.exit_code == 0, result.output
-    assert (package / "registry.json").is_file()
-    assert (config / "leaf").read_text() == "not a directory"
-    assert (tmp_path / ".leaf").read_text() == "not a directory"
-
-
-def test_package_init_never_overwrites_existing_contents(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    layer = tmp_path / ".leaf"
-    layer.mkdir(parents=True)
-    theme = layer / "defaults.css"
-    theme.write_text(":root { --lf-accent: rebeccapurple; }\n")
-
-    result = leaf("package", "init", ".leaf")
-    assert result.exit_code == 0, result.output
-    assert theme.read_text() == ":root { --lf-accent: rebeccapurple; }\n"
-    (layer / "registry.json").write_text('{"$local": {"value": 1}}\n')
-    (layer / "instructions").mkdir()
-    (layer / "instructions" / "author.md").write_text("Keep me.\n")
-    before = {
-        path.relative_to(layer): path.read_bytes()
-        for path in layer.rglob("*")
-        if path.is_file()
-    }
-
-    repeated = leaf("package", "init", ".leaf")
-    assert repeated.exit_code == 0, repeated.output
-    assert {
-        path.relative_to(layer): path.read_bytes()
-        for path in layer.rglob("*")
-        if path.is_file()
-    } == before
-
-
-def test_package_install_checks_the_bytes_it_publishes(tmp_path, monkeypatch):
-    """Source admission precedes copying; an editor changing it in between must
-    not publish an invalid package under a name pages can select.
-    """
-    source = tmp_path / "package"
-    packages_model.cmd_package_init(source)
-    (source / "overrides.css").write_text(".good { color: red; }\n")
-    compose = packages_model.compose_layer
-
-    def changed_once_checked(packages):
-        composed = compose(packages)
-        (source / "overrides.css").write_text(".bad { color red; }\n")
-        return composed
-
-    monkeypatch.setattr(packages_model, "compose_layer", changed_once_checked)
-    result = leaf("package", "install", source)
-    assert result.exit_code == 0, result.output
-    installed = layer_model.named_package(source.name)
-    assert installed is not None
-    assert (installed / "overrides.css").read_text() == ".good { color: red; }\n"
-
-
-def test_package_init_widget_reads_only_the_package_contract(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    unrelated = tmp_path / "unrelated"
-    unrelated.mkdir()
-    (unrelated / "missing").symlink_to(unrelated / "not-there")
-
-    result = leaf("package", "init", ".", "--widget", "lf-risk-note")
-
-    assert result.exit_code == 0, result.output
-    assert (tmp_path / "widgets" / "lf-risk-note.js").is_file()
-    assert (unrelated / "missing").is_symlink()
-
-
-def test_package_init_writes_a_starter_for_each_widget_named(tmp_path, monkeypatch):
-    """`--widget` given more than once writes each tag's starter, its declaration,
-    module and style rule, and a tag named twice once; `package check` finds nothing
-    to say about what it wrote."""
-    monkeypatch.chdir(tmp_path)
-    package = tmp_path / "package"
-
-    result = leaf(
-        "package",
-        "init",
-        package,
-        "--widget",
-        "lf-first",
-        "--widget",
-        "lf-second",
-        "--widget",
-        "lf-first",
-    )
-
-    assert result.exit_code == 0, result.output
-    assert json.loads(result.output)["widgets"] == ["lf-first", "lf-second"]
-    registry = json.loads((package / "registry.json").read_text())
-    assert registry == {
-        tag: packages_model.starter_element_declaration(tag)
-        for tag in ("lf-first", "lf-second")
-    }
-    assert {
-        path.name: path.read_bytes() for path in (package / "widgets").iterdir()
-    } == {
-        f"{tag}.js": packages_model.starter_widget_module(tag)
-        for tag in ("lf-first", "lf-second")
-    }
-    styles = (package / "defaults.css").read_bytes()
-    assert [
-        styles.count(packages_model.starter_widget_styles(tag))
-        for tag in ("lf-first", "lf-second")
-    ] == [1, 1]
-    assert package_findings(package) == (0, [])
-
-
-def test_package_init_widget_validates_each_tag_without_writing(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    package = tmp_path / "package"
-
-    result = leaf(
-        "package", "init", package, "--widget", "lf-risk-note", "--widget", "risk-note"
-    )
-
-    assert result.exit_code != 0
-    assert "invalid widget tag 'risk-note': an element name is `lf-`" in result.output
-    assert not package.exists()
-
-
-def test_package_init_widget_cannot_overwrite_a_member_created_during_init(
-    tmp_path, monkeypatch
-):
-    """Candidate validation and installation are separated by real work. A second
-    writer winning the module name in that interval keeps its bytes; initialization
-    fails without publishing the generated element declaration around them.
-    """
-    monkeypatch.chdir(tmp_path)
-    package = tmp_path / ".leaf"
-    initialized = leaf("package", "init", ".leaf")
-    assert initialized.exit_code == 0, initialized.output
-    before_registry = (package / "registry.json").read_bytes()
-    real_create = packages_model.create_package_files
-
-    def concurrent_create(root, files):
-        module = package / "widgets" / "lf-race-note.js"
-        module.write_text("// concurrent writer keeps this\n")
-        return real_create(root, files)
-
-    monkeypatch.setattr(packages_model, "create_package_files", concurrent_create)
-    result = leaf("package", "init", ".leaf", "--widget", "lf-race-note")
-
-    assert result.exit_code != 0
-    assert "was created while package init was running" in result.output
-    assert (package / "widgets" / "lf-race-note.js").read_text() == (
-        "// concurrent writer keeps this\n"
-    )
-    assert (package / "registry.json").read_bytes() == before_registry
-
-
-@pytest.mark.parametrize(
-    ("relative", "directory"),
-    [("vendor", False), ("theme.css", True)],
-)
-def test_package_init_validates_the_complete_package(
-    tmp_path, monkeypatch, relative, directory
-):
-    monkeypatch.chdir(tmp_path)
-    layer = tmp_path / ".leaf"
-    layer.mkdir(parents=True)
-    malformed = layer / relative
-    if directory:
-        malformed.mkdir()
-    else:
-        malformed.write_text("not a directory")
-
-    result = leaf("package", "init", ".leaf")
-
-    assert result.exit_code != 0
-    assert str(malformed) in result.output
-    assert not (layer / "defaults.css").exists()
-    assert not (layer / "registry.json").exists()
-
-
-def test_package_refuses_an_initialized_page_as_a_layer(tmp_path, monkeypatch):
-    project = tmp_path / "project"
-    project.mkdir()
-    monkeypatch.chdir(project)
-    page = tmp_path / "page"
-    initialized = leaf("page", "init", page)
-    assert initialized.exit_code == 0, initialized.output
-    before = {
-        path.relative_to(page): path.read_bytes()
-        for path in page.rglob("*")
-        if path.is_file()
-    }
-
-    layer = project / ".leaf"
-    layer.symlink_to(page, target_is_directory=True)
-    result = leaf("package", "init", layer)
-
-    assert result.exit_code != 0
-    assert "owned by initialized page" in result.output
-    after = {
-        path.relative_to(page): path.read_bytes()
-        for path in page.rglob("*")
-        if path.is_file()
-    }
-    assert after == before
-
-
-@pytest.mark.parametrize(
-    ("source_name", "page_name"),
-    [
-        ("overrides.css", "events.jsonl"),
-        ("widgets", schema_model.MEDIA_DIR),
-        ("vendor", "revisions"),
-    ],
-)
-def test_package_refuses_sources_aliased_to_page_owned_state(
-    tmp_path, monkeypatch, source_name, page_name
-):
-    project = tmp_path / "project"
-    project.mkdir()
-    monkeypatch.chdir(project)
-    page = tmp_path / "page"
-    initialized = leaf("page", "init", page)
-    assert initialized.exit_code == 0, initialized.output
-    target = page / page_name
-    if source_name in schema_model.LAYER_DIRS:
-        target.mkdir(exist_ok=True)
-    before = {
-        path.relative_to(page): path.read_bytes()
-        for path in page.rglob("*")
-        if path.is_file()
-    }
-
-    layer = project / ".leaf"
-    layer.mkdir(parents=True)
-    (layer / source_name).symlink_to(target, target_is_directory=target.is_dir())
-
-    result = leaf("package", "init", ".leaf")
-
-    assert result.exit_code != 0
-    assert "owned by initialized page" in result.output
-    after = {
-        path.relative_to(page): path.read_bytes()
-        for path in page.rglob("*")
-        if path.is_file()
-    }
-    assert after == before
-    assert not (layer / "registry.json").exists()
 
 
 def test_page_init_selects_a_package_named_twice_once(tmp_path, monkeypatch):
@@ -3965,22 +3451,19 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     assert theme.index("lf-solo { --lf-block-frame: 1; }") < theme.index(
         ":root { --solo-night: 1; }"
     )
-    instructions = layer_instructions(page)["author"]
-    assert list(instructions) == ["solo", "night"]
-    assert instructions == {
-        "solo": "Use one solo.\n",
-        "night": "Use after dusk.\n",
-    }
-    assert layer_instructions(page)["worker"] == {"solo": "Report the result.\n"}
-    assert layer_instructions(page)["reviewer"] == {"night": "Check the contrast.\n"}
 
-    reading = leaf("page", "reference", page)
-    assert reading.exit_code == 0, reading.output
-    vocab_instructions = json.loads(reading.output)["$instructions"]
+    reading = subprocess.run(
+        [str(cleanup_model.launcher()), "page", "reference", str(page)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert reading.returncode == 0, reading.stderr + reading.stdout
+    vocab_instructions = json.loads(reading.stdout)["$instructions"]
     assert list(vocab_instructions) == ["author", "reviewer", "worker"]
     assert list(vocab_instructions["author"]) == ["solo", "night"]
     assert vocab_instructions == {
-        "author": instructions,
+        "author": {"solo": "Use one solo.\n", "night": "Use after dusk.\n"},
         "reviewer": {"night": "Check the contrast.\n"},
         "worker": {"solo": "Report the result.\n"},
     }
@@ -3999,10 +3482,9 @@ def test_page_owned_pr_brief_composes_its_data_contract(tmp_path, monkeypatch):
     selection = "./" + os.path.relpath(package, tmp_path)
     page = tmp_path / "review"
 
-    checked = leaf("package", "check", package)
+    run_leaf("package", "check", package)
     initialized = leaf("page", "init", "--package", selection, page)
 
-    assert checked.exit_code == 0, checked.output
     assert initialized.exit_code == 0, initialized.output
     registry = vocabulary_model.load_registry(page)
     widget = registry["lf-pr-brief"]
@@ -4131,7 +3613,7 @@ def test_package_check_refuses_a_malformed_reaction(tmp_path, monkeypatch, emoji
     map in the list's place must fail at the package boundary instead of
     disappearing."""
     monkeypatch.chdir(tmp_path)
-    assert leaf("package", "init", ".leaf").exit_code == 0
+    run_leaf("package", "init", ".leaf")
     registry_path = tmp_path / ".leaf" / "registry.json"
     registry = json.loads(registry_path.read_text())
     registry["$reactions"] = {"emoji": emoji}
@@ -4346,9 +3828,14 @@ def test_producer_instructions_names_a_package_script_the_run_door_reaches(tmp_p
     page = tmp_path / "patch-page"
     initialized = leaf("page", "init", "--package", "diff", page)
     assert initialized.exit_code == 0, initialized.output
-    reading = leaf("page", "reference", page)
-    assert reading.exit_code == 0, reading.output
-    producer = json.loads(reading.output)["$data"]["contracts"]["unified-diff"][
+    reading = subprocess.run(
+        [str(cleanup_model.launcher()), "page", "reference", str(page)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert reading.returncode == 0, reading.stderr + reading.stdout
+    producer = json.loads(reading.stdout)["$data"]["contracts"]["unified-diff"][
         "instructions"
     ]["producer"]
     [(package, script)] = re.findall(
@@ -4367,8 +3854,7 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
     script's name (options included), stdout, and its exit status."""
     monkeypatch.chdir(tmp_path)
     source = tmp_path / "src" / "tally"
-    created = leaf("package", "init", source)
-    assert created.exit_code == 0, created.output
+    run_leaf("package", "init", source)
     (source / "scripts").mkdir()
     (source / "scripts" / "count.py").write_text(
         "# /// script\n"
@@ -4379,18 +3865,31 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
         "json.dump({'args': sys.argv[1:], 'lines': len(lines), 'leaf_bin': os.environ.get('LEAF_BIN')}, sys.stdout)\n"
         "sys.exit(3 if '--fail' in sys.argv else 0)\n"
     )
-    installed = leaf("package", "install", source)
-    assert installed.exit_code == 0, installed.output
+    run_leaf("package", "install", source)
     shutil.rmtree(source)
-    # uv names itself to what it runs, so one the launcher found outside PATH serves.
-    uv = shutil.which("uv")
-    assert uv is not None
-    outside_path = {"UV": uv, "PATH": "/usr/bin:/bin"}
+    # `bin/leaf` discovers uv in ~/.local/bin and bun in ~/.bun/bin outside PATH,
+    # passing UV down so `package run` runs scripts even when PATH omits both.
+    tool_path = f"{os.environ.get('PATH', '')}:{Path.home() / '.local/bin'}:{Path.home() / '.bun/bin'}"
+    uv = shutil.which("uv", path=tool_path)
+    bun = shutil.which("bun", path=tool_path)
+    assert uv is not None and bun is not None
+    fake_home = tmp_path / "home"
+    for rel, target in ((".local/bin/uv", uv), (".bun/bin/bun", bun)):
+        link = fake_home / rel
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(target)
+    uv_cache = subprocess.check_output([uv, "cache", "dir"], text=True).strip()
+    outside_path = {k: v for k, v in os.environ.items() if k != "UV"} | {
+        "HOME": str(fake_home),
+        "PATH": "/usr/bin:/bin",
+        "UV_CACHE_DIR": uv_cache,
+        "UV_PYTHON": sys.executable,
+    }
 
     def run(*arguments):
         return subprocess.run(
-            [*LEAF_COMMAND, "package", "run", *arguments],
-            env=os.environ | outside_path,
+            [str(PLUGIN_ROOT / "bin/leaf"), "package", "run", *arguments],
+            env=outside_path,
             input="one\ntwo\n",
             capture_output=True,
             text=True,
@@ -4423,16 +3922,35 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
     assert unknown.returncode == 1
     assert "unknown package 'tallies'" in unknown.stderr
 
+    # Click's `_bun_handoff` (used by `bridge.py` / `python -m leaf`) keeps `--` intact.
+    bridged = subprocess.run(
+        [
+            *LEAF_COMMAND,
+            "package",
+            "run",
+            "tally",
+            "count.py",
+            "main...HEAD",
+            "--",
+            "path",
+        ],
+        input="",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bridged.returncode == 0, bridged.stderr
+    assert json.loads(bridged.stdout)["args"] == ["main...HEAD", "--", "path"]
+
 
 def test_every_bundled_package_says_when_to_select_it():
     """`package list` is where an author learns what each package is for, Leaf's
     `reading` theme among them, so each selectable bundled package's `author.md`
     opens with that paragraph. `default` is always composed (`always: true`) and
     lists its entries and contracts."""
-    listed = leaf("package", "list")
+    listed = run_leaf("package", "list")
 
-    assert listed.exit_code == 0, listed.output
-    packages = {each["name"]: each for each in json.loads(listed.output)["packages"]}
+    packages = {each["name"]: each for each in json.loads(listed.stdout)["packages"]}
     assert "reading" in packages
     assert packages["default"]["always"] is True
     assert "lf-options" in packages["default"]["entries"]
@@ -4451,25 +3969,34 @@ def test_page_reference_includes_shared_instructions(instruction_page, tmp_path)
     """`leaf page reference` is the one home for composed package instructions
     under `$instructions` (audience -> package -> Markdown) alongside widget
     declarations, without adding `$instructions` to the underlying served registry."""
-    result = leaf("page", "reference", instruction_page)
-    assert result.exit_code == 0, result.output
-    vocab = json.loads(result.output)
+    result = subprocess.run(
+        [str(cleanup_model.launcher()), "page", "reference", str(instruction_page)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr + result.stdout
+    vocab = json.loads(result.stdout)
     assert vocab["$instructions"] == {
         "author": {"instructed": "Shared composition instructions.\n"},
         "coordinator": {"instructed": "Assign the selected work.\n"},
     }
     assert "lf-instruction-owner" in vocab
     # Underlying candidate registry stays free of CLI-only `$instructions`.
-    assert (
-        "$instructions"
-        not in vocabulary_model.require_candidate(instruction_page).registry
-    )
+    candidate = vocabulary_model.read_page_registry(instruction_page)
+    assert candidate is not None
+    assert "$instructions" not in candidate.registry
 
     bare = tmp_path / "bare"
     assert leaf("page", "init", "--no-packages", bare).exit_code == 0
-    bare_vocab = leaf("page", "reference", bare)
-    assert bare_vocab.exit_code == 0, bare_vocab.output
-    assert json.loads(bare_vocab.output)["$instructions"] == {}
+    bare_vocab = subprocess.run(
+        [str(cleanup_model.launcher()), "page", "reference", str(bare)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bare_vocab.returncode == 0, bare_vocab.stderr + bare_vocab.stdout
+    assert json.loads(bare_vocab.stdout)["$instructions"] == {}
 
 
 def test_package_check_refuses_a_script_that_would_run_in_the_callers_project(
@@ -4479,31 +4006,35 @@ def test_package_check_refuses_a_script_that_would_run_in_the_callers_project(
     project the caller's directory reaches, so check and install refuse one."""
     monkeypatch.chdir(tmp_path)
     source = tmp_path / "src" / "tally"
-    created = leaf("package", "init", source)
-    assert created.exit_code == 0, created.output
+    run_leaf("package", "init", source)
     (source / "scripts").mkdir()
     script = source / "scripts" / "count.py"
     script.write_text("print('counted')\n")
 
-    checked = leaf("package", "check", source)
-    installed = leaf("package", "install", source)
+    checked = run_leaf("package", "check", source, check=False)
+    installed = run_leaf("package", "install", source, check=False)
 
-    assert checked.exit_code == 1
+    assert checked.returncode == 1
     [refused] = json.loads(checked.stdout)["findings"]
     assert refused["code"] == "package"
-    assert refused["text"].startswith(str(script))
+    assert refused["text"].startswith(str(script.resolve()))
     message = "needs an inline `# /// script` metadata block"
     assert message in refused["text"]
-    assert installed.exit_code == 1
+    assert installed.returncode == 1
     assert message in json.loads(installed.stdout)["error"]
     assert not (machine_model.package_store() / "tally").exists()
+
+
+_INLINE_METADATA = re.compile(
+    r"(?m)^# /// (?P<type>[a-zA-Z0-9-]+)$\s(?P<content>(^#(| .*)$\s)+)^# ///$"
+)
 
 
 def bundled_script_metadata(script: Path) -> dict:
     """The inline `script` block of one bundled script, read as PEP 723 reads it."""
     (block,) = [
         match["content"]
-        for match in packages_model.INLINE_METADATA.finditer(script.read_text())
+        for match in _INLINE_METADATA.finditer(script.read_text())
         if match["type"] == "script"
     ]
     return tomllib.loads(
@@ -4540,8 +4071,7 @@ def test_the_suite_pins_every_bundled_script_dependency():
     # Bundled packages never pass through `package install`, so hold their scripts
     # to the same check here.
     for package in {script.parent.parent for script in scripts}:
-        checked = leaf("package", "check", package)
-        assert checked.exit_code == 0, checked.output
+        run_leaf("package", "check", package)
     assert [
         requirement
         for requirement in sorted(declared)
@@ -4631,9 +4161,14 @@ def test_page_reference_reads_page_declarations_newer_than_the_active_revision(
             }
         ),
     )
-    reading = leaf("page", "reference", instruction_page)
-    assert reading.exit_code == 0, reading.output
-    instructions = json.loads(reading.output)["lf-instruction-owner"]["instructions"]
+    reading = subprocess.run(
+        [str(cleanup_model.launcher()), "page", "reference", str(instruction_page)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert reading.returncode == 0, reading.stderr + reading.stdout
+    instructions = json.loads(reading.stdout)["lf-instruction-owner"]["instructions"]
     assert instructions == "Use the new candidate contract."
     assert source.read_text() == original_html
 

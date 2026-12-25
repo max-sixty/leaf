@@ -107,7 +107,7 @@ def served_workflows(
 
     The order is the one comparator: an update handed back to the user first (its
     record's next actor), then where it stands (`standing.strength`), then the newer
-    input. Whatever shows one workflow of several, a message's receipt or an On
+    input. Whatever shows one workflow of several, a message's receipt or a work
     list's row, takes the first. A reader that selects keeps the order; the browser
     places its own unresolved sends against it."""
     by_id = {record["id"]: record for record in records["all"]}
@@ -126,6 +126,7 @@ def served_workflows(
 
 
 def work_state(
+    page_dir,
     events,
     source,
     revision,
@@ -137,6 +138,7 @@ def work_state(
     moment = datetime.fromisoformat(now)
     turn = claimant_turn(present, events, moment)
     activity = canonical_activity(
+        page_dir,
         present,
         durable,
         moment,
@@ -157,11 +159,12 @@ def work_state(
         else activity["workflows"]
     )
     # An open own task stands where `activity` read it; one a widget in a message opened
-    # stands in that message's thread.
+    # stands in that message's thread. An ended one has nobody to speak for it.
     stood = {task["id"]: task for task in activity["own_tasks"]}
     own_tasks = [
         {
-            **stood.get(task["id"], task),
+            **stood.get(task["id"], {**task, "leading": None}),
+            "steps": durable.steps.get(task["id"], []),
             **(
                 {"thread": durable.thread.subject_thread(task["source"]["subject"])}
                 if source

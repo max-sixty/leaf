@@ -30,6 +30,7 @@
    continuity takes a reading at the end too. As in arrivals.js, this
    reads the document's own scrollers, not those inside a shadow root. */
 
+import { createStateAtom } from "../base/state-atom.js";
 import { nextFrame, sizeObserver } from "../lib/frame-pass.js";
 import {
   browserScrolls,
@@ -48,7 +49,7 @@ import { CONTROLS, LINKS, PLAIN_PRESSES, RADIOS } from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
 import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
-import { skipped } from "../lib/shadow-tree.js";
+import { builtIn, skipped } from "../lib/shadow-tree.js";
 import { portHeight } from "../lib/scroll-range.js";
 
 // The browser's document scrollport. Keeping the platform's root as the one page
@@ -86,13 +87,14 @@ let scrollKeyLast = false;
 export function trackScrollKey(event: Event) {
   if (event instanceof KeyboardEvent) {
     if (SCROLL_KEYS.has(event.key)) scrollKeyLast = true;
-  } else if (event.type !== "input" && event.type !== "blur") scrollKeyLast = false;
+  } else scrollKeyLast = false;
 }
 // Whether the browser scrolls for `event`: a wheel, or one of its scroll keys pressed
 // where focus rests on no control that takes that key. A control takes keys of its own,
-// as Space presses a button and an arrow picks a radio or moves a caret, and a touch may
-// be a tap, so none of those says a scroll will follow; read as one, Space on a button or
-// a tap on one made a keep holding the reader's place across what it changed stand down.
+// as Space presses a button and an arrow picks a radio or moves a caret, and a finger
+// landing may be a tap (`fingerWheel` says when it scrolls), so none of those says a
+// scroll will follow; read as one, Space on a button or a tap on one made a keep holding
+// the reader's place across what it changed stand down.
 // A link takes Enter alone, a plain press Enter and Space, and a radio its arrows
 // (control-selectors.js, `LINKS`, `PLAIN_PRESSES`, `RADIOS`), so the browser scrolls
 // for the rest pressed on one: read as no scroll, PageUp on a link, a radio or a
@@ -109,6 +111,27 @@ export const scrollsFor = (event: Event) => {
     event.key.startsWith("Arrow") ? PLAIN_PRESSES : `${PLAIN_PRESSES}, ${RADIOS}`,
   );
 };
+// The least a finger travels before a browser scrolls with it: 10px on iOS, and 15px in
+// Chromium, which sends the page no move short of that.
+const FINGER_SLOP = 10;
+let finger: { x: number; y: number } | null = null;
+/** The wheel that scrolls as one finger's travel does, each time it has gone
+ *  `FINGER_SLOP` from where it landed or last answered. Null for a tap that slides less,
+ *  and for two fingers, which pinch. A browser can start a finger's scroll later than a
+ *  sequence waits for one (arrivals.js, `SETTLE_MS`), so each step of its travel answers,
+ *  as each of a wheel's does. */
+export function fingerWheel({ type, touches }: TouchEvent) {
+  const touch = touches.length === 1 ? touches[0] : null;
+  const at = touch ? { x: touch.clientX, y: touch.clientY } : null;
+  if (type !== "touchmove" || !at || !finger) {
+    finger = type === "touchstart" ? at : null;
+    return null;
+  }
+  const travel = { deltaX: finger.x - at.x, deltaY: finger.y - at.y };
+  if (Math.hypot(travel.deltaX, travel.deltaY) < FINGER_SLOP) return null;
+  finger = at;
+  return new WheelEvent("wheel", travel);
+}
 // Where each box's last sequence ended, the boxes layout has moved since, and each box's
 // extent where its layout last settled. A box is watched from its first scroll, through
 // its own size and its children's, where content grows, so content that grew between
@@ -204,13 +227,23 @@ export const scrollChoices = () => choices;
 export const chosenSince = (box: Element, count: number) =>
   (chosen.get(box) ?? 0) > count;
 const chooseScroll = (box: Element) => chosen.set(box, ++choices);
+// The latest choice made by an input, a drag or a Leaf landing, rather than by a page's
+// script or a screen reader, which each move a box in one jump. One that glides instead,
+// as on a page that sets `scroll-behavior: smooth`, counts as the reader's, since nothing
+// tells it from a drag of the scrollbar.
+const steered = createStateAtom(0);
+/** Whether the reader has scrolled anything themselves after the `count`th choice. */
+export const steeredSince = (count: number) => steered.peek() > count;
 // How many moves Leaf has started in `box` (`startScroll`).
 export const scrollStarts = (box: Element) => starts.get(box) ?? 0;
 // Record a landing before native scroll events, even if it coincides with layout.
-export function startScroll(box: Element) {
+// One that glides to where focus went steers as it ends, since until it paints, focus may
+// still stand out of sight.
+export function startScroll(box: Element, { glides = false } = {}) {
   started.add(box);
   starts.set(box, (starts.get(box) ?? 0) + 1);
   chooseScroll(box);
+  if (!glides) steered.set(choices);
 }
 // The browser's travel into hidden content, until the sequence it starts has ended,
 // which is before the second frame after.
@@ -281,6 +314,7 @@ document.addEventListener(
     scrollSteps.set(box, (scrollSteps.get(box) ?? 0) + 1);
     if (scrollKeyLast) keyScrolled.add(box);
     else keyScrolled.delete(box);
+    if (readerScrolls(box)) steered.set(++choices);
   },
   {
     capture: true,
@@ -369,15 +403,16 @@ watchScrollEnds((box) => {
   const extent = extentOf(box);
   const repeated = (scrollSteps.get(box) ?? 0) > 1;
   scrollSteps.delete(box);
+  const travelled = leafStarted || repeated || travel !== null || opened?.contains(box);
   const chosenHere =
-    leafStarted ||
-    repeated ||
-    travel !== null ||
-    opened?.contains(box) ||
+    travelled ||
     (ended.get(box) !== box.scrollTop &&
       !layoutMoved.has(box) &&
       !changedExtent(extents.get(box), extent));
-  if (chosenHere && kept.get(box) !== box.scrollTop) chooseScroll(box);
+  if (chosenHere && kept.get(box) !== box.scrollTop) {
+    chooseScroll(box);
+    if (travelled) steered.set(choices);
+  }
   ended.set(box, box.scrollTop);
   layoutMoved.delete(box);
   extents.set(box, extent);
@@ -400,7 +435,7 @@ export function stepTo(box: Element, top: number, { glides = false } = {}) {
   // Go-to requests the edges with ±Infinity. The browser treats either as zero.
   const goal = Math.max(0, Math.min(scrollLimit(box), Math.round(top)));
   if (browserScrolls(box)) stopWhereItStands(box);
-  if (glides && motionPlays()) glideTo(box, goal, null);
+  if (glides && motionPlays()) glideTo(box, goal);
   else if (!setScroll(box, { top: goal })) return;
   startScroll(box);
 }
@@ -463,13 +498,13 @@ export function afterBrowserScroll(box: Element, then: () => void) {
 
 // Watch the size of a box and of each child it holds, as children come and go: what
 // changes a scroller's room, its end or what it holds.
-function watchHeld(
+export function watchHeld(
   box: Element,
   changed: (entries: ResizeObserverEntry[]) => void,
 ): () => void {
   const observer = sizeObserver(changed);
   observer.observe(box);
-  for (const child of box.children) observer.observe(child);
+  for (const child of builtIn(box, "children")) observer.observe(child);
   const children = new MutationObserver((records) => {
     for (const { addedNodes, removedNodes } of records) {
       for (const node of addedNodes)
@@ -559,7 +594,7 @@ export type EndKeeper = {
 // scroll, against the end as the box stood after its last change, since by the time a
 // change is seen its end has already moved past them, and a scroll whose event arrives
 // between the change and its size reading reached the end the reader saw.
-// A wheel or key heading the box up, or across a log's
+// A wheel, finger or key heading the box up, or across a log's
 // long lines, takes it from the keeper at the input (`readerScroll`): the browser applies
 // that scroll a frame or more later, Firefox each wheel's and key's, and the keeper's
 // write of the end in between cancelled every one, a horizontal wheel's too. So the

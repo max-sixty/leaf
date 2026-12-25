@@ -1,15 +1,14 @@
-/* Leaf's Markdown dialect: one reading of Markdown to HTML, in a message's reading and
-   a file's (`renderMarkdown`), the words a rendering shows (`markdownWords`), and the
-   source offset under a caret in a rendering (`markdownSourceOffset`). Python reads the
-   same dialect (`leaf.source.passages.markdown_dialect`), and the shared case files
+/* Leaf's Markdown dialect: one reading of Markdown to HTML (`renderMarkdown`), the
+   words a rendering shows (`markdownWords`), and the source offset under a caret in a
+   rendering (`markdownSourceOffset`). Python reads the same dialect
+   (`leaf.source.passages.markdown_dialect`), and the shared case files
    (`tests/*markdown*_cases.json`, `tests/message_html_cases.json`) hold the two to the
    same words.
 
-   A renderer returns an HTML string, and `markdownBodyFragment` and
-   `inlineMarkdownFragment` return an inert fragment, which a view walks into Source
-   (records/page-markdown.js, `markdownSource`). Each is safe for any source, since it
+   A renderer returns an HTML string, and `markdownBodyFragment` returns an inert
+   fragment, which a view walks into Source (records/page-markdown.js, `markdownSource`). Each is safe for any source, since it
    shows a tag as the words that spell it, except `renderAuthoredMarkdown`, which keeps
-   raw HTML; a file's reading with its HTML is the default package's
+   raw HTML; a Markdown file's reading, with its HTML, is the default package's
    `/widgets/markdown-file.js`. A destination the
    reading doesn't admit leaves its words and no link. The caller passes `links`
    (`MarkdownLinks`), which say how to write each link and picture the reading admits:
@@ -18,9 +17,10 @@
 
    The parser loads with this module, so every reading is a function of its source,
    ready the first time a view draws it. */
+import { admittedUrl, createMarkdownDialect, parserItem } from "./markdown-dialect.js";
 import { alignText } from "./text-alignment.js";
 import { MarkdownIt as Parser, taskLists } from "/vendor/markdown-it.esm.js";
-import type { MarkdownIt, StateCore, StateInline, Token } from "markdown-it";
+import type { MarkdownIt, StateInline, Token } from "markdown-it";
 
 /** How a host writes the links and pictures a reading admits. `link(href)` gives
  * attributes for a link's opening tag, an `href` among them taking the written one's
@@ -60,29 +60,29 @@ export type TokenSource = {
   aligns?: string[];
 };
 
-// `message` picks the reading. A message keeps the line breaks and spaces its writer
-// typed, and reads neither a line's leading spaces as code nor a `---` under a line as a
-// heading's underline, since a person typing a message rarely means either. A fence is a
-// message's one way to write code, and the words on its opening line are that code's
+// What a person writes on a page, a message or a draft's body, keeps the line breaks and
+// spaces its writer typed, and reads neither a line's leading spaces as code nor a `---`
+// under a line as a heading's underline, since a person typing rarely means either. A
+// fence is its one way to write code, and the words on its opening line are that code's
 // first line, unless one word names the language of the code below (`fence_words`). A
-// message's line also says by its own start which block it opens or stands in
-// (`line_start`). Two or more underscores together are words, so a name such as
-// `__init__` stays as typed, and only `**` makes bold (`underscores`).
-// A Markdown file reads as CommonMark and GitHub render a file: a soft line break is a
-// space, since a file's lines wrap for its editor rather than its reader, four spaces
-// after a blank line open code, and a line of `=` or `-` underlines a heading. A Markdown
-// body (records/page-markdown.js, `markdownSource`), such as a draft, reads as a file.
+// line also says by its own start which block it opens or stands in (`line_start`).
+// Two or more underscores together are words, so a name such as `__init__` stays as
+// typed, and only `**` makes bold (`underscores`). A backslash at a line's end is one of
+// its words, as in `C:\temp\`, since the line breaks without it (`line_backslash`).
+// A Markdown file (`/widgets/markdown-file.js`) reads as CommonMark and GitHub render
+// one: a soft line break is a space, since a file's lines wrap for its editor rather than
+// its reader, four spaces after a blank line open code, and a line of `=` or `-`
+// underlines a heading.
 export const renderMarkdown = (
   text: string,
   links: MarkdownLinks,
-  message: boolean = true,
   block?: FencedBlock,
-) => dialect(message).render(text, { links, block });
+) => dialect().render(text, { links, block });
 /** What the view drawing rendered Markdown adds to the `pre` of each fenced block in
  *  turn, such as the attribute its Copy finds it by (records/block-controls.js). */
 export type FencedBlock = () => Readonly<Record<string, string>>;
 /** `text` as HTML that shows it as written, as the renderer escapes a text token. */
-export const escapeMarkup = (text: string) => dialect(true).utils.escapeHtml(text);
+export const escapeMarkup = (text: string) => dialect().utils.escapeHtml(text);
 // An agent's message holding HTML (`html` on its served message) reads as a message
 // that keeps the raw HTML in it, which its caller draws through the sanitizer
 // (records/thread/messages.js, `authoredFragment`). Every other reading shows a tag as
@@ -91,16 +91,15 @@ export const escapeMarkup = (text: string) => dialect(true).utils.escapeHtml(tex
 // blank lines to its closing tag, and a `<code>` holding its words as written, since no
 // author knows either rule from Markdown.
 export const renderAuthoredMarkdown = (text: string, links: MarkdownLinks) =>
-  (authored ??= makeMarkdown(true, true)).render(text, { links });
-// A Markdown body's reading (`renderMarkdown`, a file's, showing each tag as the words
-// that spell it) as an inert fragment, which the page and a draft walk into Source
-// (records/page-markdown.js, `markdownSource`).
+  (authored ??= makeMarkdown({ html: true })).render(text, { links });
+// A Markdown body's reading (`renderMarkdown`) as an inert fragment, which the page and a
+// draft walk into Source (records/page-markdown.js, `markdownSource`).
 export function markdownBodyFragment(
   text: string,
   links: MarkdownLinks,
 ): DocumentFragment {
   const parsed = document.createElement("template");
-  parsed.innerHTML = renderMarkdown(text, links, false);
+  parsed.innerHTML = renderMarkdown(text, links);
   return parsed.content;
 }
 // The words a user sees in rendered Markdown, for a surface that shows them as plain
@@ -134,24 +133,9 @@ export function fragmentWords(
 }
 // A host's `links` change where a link or picture leads, never its words, so the words
 // take none.
-/** @param message the reading (`renderMarkdown`) */
-export const markdownWords = (text: string, message: boolean = true) =>
-  renderedWords(renderMarkdown(text, {}, message));
-export const renderInlineMarkdown = (
-  text: string,
-  links: MarkdownLinks,
-  message: boolean = true,
-) => dialect(message).renderInline(text, { links });
-// Passage readings recognize the fragment's semantic <br> as visible separation.
-export function inlineMarkdownFragment(
-  text: string,
-  links: MarkdownLinks,
-  message: boolean = true,
-) {
-  const parsed = document.createElement("template");
-  parsed.innerHTML = renderInlineMarkdown(text, links, message);
-  return parsed.content;
-}
+export const markdownWords = (text: string) => renderedWords(renderMarkdown(text, {}));
+export const renderInlineMarkdown = (text: string, links: MarkdownLinks) =>
+  dialect().renderInline(text, { links });
 
 const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 // Align within the parser's declared block span, rather than reimplement its block
@@ -194,17 +178,6 @@ function inlineSourcePositions(
     }
   }
   return positions;
-}
-
-/** Native parser offsets become editor coordinates only through this boundary. An
- * invalid offset must fail here rather than reach a caret as undefined or NaN. */
-function parserItem<T>(values: readonly T[], index: number): T {
-  const value = values[index];
-  if (value === undefined)
-    throw new Error(
-      `leaf: Markdown parser index ${index} is outside its ${values.length} source positions`,
-    );
-  return value;
 }
 
 const isInlineToken = (
@@ -275,15 +248,13 @@ export const isBlockPlacement = <K extends keyof BlockPlacement>(
 ): placed is PlacedToken & BlockPlacement[K] & { token: NativeToken & { type: K } } =>
   placed.token.type === type;
 
-/** @param message the reading (`renderMarkdown`)
- * @param html whether the reading keeps the source's HTML (`markdownFileFragment`)
- *   rather than showing its tags as words */
+/** @param file whether the source reads as a Markdown file with its HTML
+ *   (`markdownFileFragment`) */
 export function placedMarkdownTokens(
   source: string,
-  message: boolean = true,
-  html: boolean = false,
+  file: boolean = false,
 ): PlacedToken[] {
-  const tokens = markdownTokens(source, message, html);
+  const tokens = markdownTokens(source, file);
   const starts = [0];
   for (let at = 0; at < source.length; at++) {
     if (source[at] === "\r" && source[at + 1] === "\n") at++;
@@ -385,7 +356,7 @@ export function placedMarkdownTokens(
             child.type === "softbreak" || child.type === "hardbreak"
               ? "\n"
               : child.type === "image"
-                ? admittedUrl(child.attrGet("src")) !== null
+                ? admittedUrl(child.attrGet("src"), location.href) !== null
                   ? ""
                   : renderedWords(
                       renderInlineMarkdown(
@@ -417,16 +388,16 @@ export function placedMarkdownTokens(
 // is unsuitable here: its deliberate coarse replacement must never send a caret to
 // the end of a long formatted document. Token placement gives an ordered source span;
 // the local exact alignment handles omitted delimiters, entities and escapes. `body`
-// holds the rendering of `source`, read as a Markdown file, and `html` says which
-// rendering: one that keeps the file's HTML (`markdownFileFragment`), or one that shows
-// its tags as words (`renderMarkdown`). Placement parses the source as that rendering
-// did, so the HTML's words, and the Markdown it wraps, stand in the order drawn.
+// holds the rendering of `source`, and `file` says whether that is a Markdown file's
+// (`markdownFileFragment`) or a body's (`renderMarkdown`). Placement parses the source
+// as that rendering did, so a file's HTML's words, and the Markdown it wraps, stand in
+// the order drawn.
 export function markdownSourceOffset(
   body: HTMLElement,
   source: string,
   node: Node,
   offset: number,
-  html: boolean,
+  file: boolean = false,
 ) {
   if (!body.contains(node)) return null;
   const range = document.createRange();
@@ -436,7 +407,7 @@ export function markdownSourceOffset(
   const aim = fragmentWords(range.cloneContents()).length;
   let shownAt = 0;
   let sourceEnd = 0;
-  for (const placed of placedMarkdownTokens(source, false, html)) {
+  for (const placed of placedMarkdownTokens(source, file)) {
     const { token, from, to } = placed;
     if (token.nesting) continue;
     const words = placed.words;
@@ -445,9 +416,12 @@ export function markdownSourceOffset(
     if (start < 0) continue;
     if (aim < start) return from;
     if (aim <= start + words.length) {
-      // A fence's code starts on the line after its opening marker, whose info string
-      // can spell the code's first word, as `sh` does in a fence of shell commands.
-      const begin = token.type === "fence" ? lineAfter(source, from) : from;
+      // A fence's code starts after its opening marker, which holds the language, so a
+      // language never aligns with the code's first word, as `sh` can in a fence of shell
+      // commands, while words the opening line holds as code (`fence_words`) do.
+      const begin = isBlockPlacement(placed, "fence")
+        ? parserItem(placed.markers, 0)[1]
+        : from;
       // A block of HTML aligns its words with what its source draws (`htmlText`), so a
       // word never lands in a tag's attribute or a comment. A caret where markup
       // stands between two characters takes the side of the text it is in: the next
@@ -559,24 +533,6 @@ function htmlText(span: string): { text: string; starts: number[]; ends: number[
   return { text, starts, ends };
 }
 
-/** Where the line after the one holding `at` starts. */
-function lineAfter(source: string, at: number) {
-  const ending = /\r\n|\r|\n/g;
-  ending.lastIndex = at;
-  return ending.exec(source) ? ending.lastIndex : source.length;
-}
-
-const WEB_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
-
-function admittedUrl(href: string | number | null) {
-  if (href === null) return null;
-  href = String(href);
-  if (href.startsWith("#")) return href;
-  return WEB_PROTOCOLS.has(URL.parse(href, location.href)?.protocol ?? "")
-    ? href
-    : null;
-}
-
 const probe = document.createElement("template");
 function renderedElement(markup: string, tag: string) {
   probe.innerHTML = markup;
@@ -588,16 +544,16 @@ function renderedElement(markup: string, tag: string) {
 
 // Native Markdown tokens are the editor's reading, too. Link admission annotates the
 // opening token before it reaches either renderer, so both draw the same safe label.
-const positioned: Map<string, MarkdownIt> = new Map();
-function markdownTokens(text: string, message: boolean, html: boolean) {
-  let parser = positioned.get(`${message} ${html}`);
+const positioned: Map<boolean, MarkdownIt> = new Map();
+function markdownTokens(text: string, file: boolean) {
+  let parser = positioned.get(file);
   if (!parser) {
-    parser = makeMarkdown(message, html);
+    parser = makeMarkdown({ file, html: file });
     // The field reads the lines a link's definition stands on from the block the
     // parser reads it as, before it drops the definitions from its tokens.
     parser.core.ruler.disable("strip_references");
     sourcePositions(parser);
-    positioned.set(`${message} ${html}`, parser);
+    positioned.set(file, parser);
   }
   return parser.parse(text, {});
 }
@@ -852,289 +808,28 @@ function sourcePositions(markdown: MarkdownIt) {
 const linksOf = (env: unknown): MarkdownLinks | undefined =>
   (env as { links?: MarkdownLinks } | undefined)?.links;
 
-/** The blocks that hold no block, by the token that opens or is each. */
-export const LEAF =
-  /^(?:paragraph_open|heading_open|fence|code_block|hr|table_open|html_block)$/;
-
-/** A list's marker, before a space or alone on its line, or a heading's `#` alone. */
-const MARK = /^(?:(?:[-+*]|\d{1,9}[.)])(?=[ \t]|$)|#{1,6}$)/;
-
-// Each code span between a text's closing `$` and the next text's opening one, before
-// text joining, while an escaped `\$` is still a token of its own.
-function inlineFormulas(state: StateCore) {
-  for (const block of state.tokens) {
-    if (!isInlineToken(block)) continue;
-    const children = block.children;
-    for (let at = 1; at < children.length - 1; at++) {
-      const [before, code, after] = children.slice(at - 1, at + 2);
-      if (
-        code?.type !== "code_inline" ||
-        before?.type !== "text" ||
-        after?.type !== "text" ||
-        !before.content.endsWith("$") ||
-        !after.content.startsWith("$")
-      )
-        continue;
-      before.content = before.content.slice(0, -1);
-      after.content = after.content.slice(1);
-      code.attrJoin("class", "language-math");
-      // The dollars are the formula's markers, as its backticks are, in the reading that
-      // places tokens in the source (`sourcePositions`), so a field editing the file
-      // treats them as it does the backticks.
-      code.markup = "$" + code.markup;
-      const [a, b, c] = [before, code, after].map((token) => token.lfSource?.source);
-      if (a && b && c && before.lfSource && code.lfSource && after.lfSource) {
-        before.lfSource.source = [a[0], a[1] - 1];
-        code.lfSource.source = [b[0] - 1, b[1] + 1];
-        after.lfSource.source = [c[0] + 1, c[1]];
-      }
-    }
-  }
-}
-
-// The parser for a reading (`renderMarkdown`, `renderAuthoredMarkdown`), which
-// passages.py reads the same (`markdown_dialect`).
-export function makeMarkdown(message: boolean, html: boolean = false) {
-  const markdown = new Parser({
+// The parser for a reading (`renderMarkdown`, `renderAuthoredMarkdown`, and a Markdown
+// `file`'s, `markdownFileFragment`), configured by the shared dialect (`markdown-dialect.js`).
+export function makeMarkdown({ file = false, html = false } = {}) {
+  return createMarkdownDialect({
+    Parser,
+    taskLists,
+    baseUrl: location.href,
+    renderedWords,
+    file,
     html,
-    breaks: message,
-    linkify: true,
-  }).use(taskLists, { enabled: false });
-  if (message) {
-    markdown.disable(["lheading", "code"]);
-    // A message reads each line by how it starts, where CommonMark surprises a person
-    // typing one, whose draft is drawn key by key:
-    // - A list's marker or a heading's `#` is words until a space follows it. CommonMark
-    //   reads one alone on its line as an empty item or heading, so the first key of
-    //   `*word*` or `+1` would draw a bullet. With its space, a bullet or a first
-    //   number can start a list right below prose even while the item is empty.
-    // - A list's marker straight after an item's is words. CommonMark opens a list in the
-    //   item, so `- *word*` would pass through a bullet in a bullet, and a marker typed
-    //   again after the one Shift+Enter wrote would leave it there. A list in an item
-    //   starts on a line of its own.
-    // - A line with neither the `>` of the quote above nor the item's indent leaves them.
-    //   CommonMark reads it on into their last paragraph, so a reply typed under a quote
-    //   would join the quote.
-    // Words are the paragraph rule's, the last of them. `alt` has the rule asked whether a
-    // line ends the paragraph, list or quote above it.
-    const paragraph = markdown.block.ruler.getRules("").at(-1);
-    if (!paragraph) throw new Error("leaf: markdown-it has no paragraph rule");
-    markdown.block.ruler.before(
-      "list",
-      "line_start",
-      (state, line, end, silent) => {
-        const [from, tab] = [state.bMarks[line]!, state.tShift[line]!];
-        const words = state.src.slice(from + tab, state.eMarks[line]);
-        const [mark] = MARK.exec(words) ?? [];
-        const lone = mark === words;
-        if (silent)
-          return (
-            (state.parentType === "paragraph" &&
-              mark !== undefined &&
-              !lone &&
-              state.skipSpaces(from + tab + mark.length) === state.eMarks[line] &&
-              (mark.length === 1 || Number(mark.slice(0, -1)) === 1)) ||
-            state.parentType === "blockquote" ||
-            (state.parentType === "list" && lone) ||
-            state.sCount[line]! < state.blkIndent
-          );
-        const inItem = /\S/.test(state.src.slice(from, from + tab));
-        return (
-          mark !== undefined && (lone || inItem) && paragraph(state, line, end, silent)
-        );
-      },
-      { alt: ["paragraph", "list", "blockquote"] },
-    );
-    // CommonMark takes all of a fence's opening line as its info string and shows none
-    // of it, so a person who typed or pasted code after the marks lost those words. Only
-    // one word over code below it stays a language. Rejected: a label on the box for
-    // every info string, which would caption each block an agent names a language for.
-    markdown.core.ruler.after("block", "fence_words", (state) => {
-      for (const token of state.tokens) {
-        const words = token.info.trim();
-        if (token.type !== "fence" || !words) continue;
-        if (token.content && !/\s/.test(words)) continue;
-        token.content = `${words}\n${token.content}`;
-        token.info = "";
-        const opening = token.lfSource?.markers?.[0];
-        if (opening) opening[2] = opening[1] + token.markup.length;
-      }
-    });
-    markdown.inline.ruler.before("emphasis", "underscores", (state, silent) => {
-      if (silent || !state.src.startsWith("__", state.pos)) return false;
-      const { length } = state.scanDelims(state.pos, false);
-      state.pending += "_".repeat(length);
-      state.pos += length;
-      return true;
-    });
-  }
-  // A message's own paragraphs show the spaces their lines start with, as they show
-  // those among the words (rendered.css, `.lf-msg-text > p`): a first line's, which
-  // markdown-it trims, come back below (`blank_lines`), and a later line's here, where
-  // its own rule is the same but for skipping them. In a list item or a quote those
-  // spaces place the line in its container, and in a message holding HTML they lay out
-  // its tags, so neither shows them.
-  const indents = message && !html;
-  if (indents)
-    markdown.inline.ruler.at("newline", (state, silent) => {
-      if (state.src[state.pos] !== "\n") return false;
-      if (!silent) {
-        const words = state.pending.replace(/ +$/, "");
-        const hard = state.pending.length - words.length > 1;
-        state.pending = words;
-        state.push(hard ? "hardbreak" : "softbreak", "br", 0);
-      }
-      state.pos++;
-      return true;
-    });
-  // A file's inline formula is GitHub's: a code span with a `$` against each of its
-  // backticks, as in $`x^2`$. It draws as the page writes a formula, a code span in
-  // the math language (readings/formulas.js), without the dollars. An escaped `\$`
-  // beside a code span leaves it code. Left out: GitHub's bare `$x$`, whose dollars
-  // GitHub tells from prices by rules of its own.
-  if (!message)
-    markdown.core.ruler.before("text_join", "file_formulas", inlineFormulas);
-  // A bare domain is indistinguishable from a file name such as setup.py. Require
-  // an explicit URL or Markdown link instead of inventing an external destination.
-  markdown.linkify.set({ fuzzyLink: false });
-  // Each block says how many source lines before it the body draws nothing for, so a
-  // message and a draft's body stand a line of space where the field they are edited
-  // in draws a row (rendered.css and draft.css, `data-lf-gap`): a blank line, a line
-  // holding only a quote's `>`, a link's definition, a setext heading's underline, and
-  // an item's marker line where the item's words start below it. A leaf block draws
-  // its lines, and an item holding nothing its marker's. The blocks come in source
-  // order, so one pass keeps the line after the last one drawn; the outermost block
-  // opening on a line takes the lines since, and the blocks it opens with take none,
-  // so the space stands once without collapsing margins. The last block outside every
-  // other says how many lines stand after it (`data-lf-trail`), but for a bare last
-  // line the field reads into the paragraph before it (annotations/composing/
-  // field-editor-reading.js, `read`). A fence's counts stand on its `pre`, the box
-  // that stands the block, where markdown-it writes a fence's attributes on its
-  // `code`. It runs once the parser has dropped the definitions it reads as blocks.
-  markdown.core.ruler.after("strip_references", "blank_lines", (state) => {
-    const { tokens } = state;
-    const lines = state.src.split("\n");
-    let drawn = 0;
-    let paragraphEnd = -1;
-    let last: NativeToken | undefined;
-    tokens.forEach((token, at) => {
-      if (!token.map) return;
-      if (token.nesting !== 1 && !LEAF.test(token.type)) return;
-      const [start, end] = token.map;
-      const gap = Math.max(0, start - drawn);
-      token.attrSet("data-lf-gap", String(gap));
-      drawn = Math.max(drawn, start);
-      if (token.level === 0) last = token;
-      // A tight item's paragraph that opens below the item's marker shows, so its
-      // space has a box to stand on.
-      if (gap && token.hidden)
-        for (const shown of [token, tokens[at + 2]]) if (shown) shown.hidden = false;
-      if (token.type === "list_item_open" && tokens[at + 1]?.type === "list_item_close")
-        drawn = Math.max(drawn, start + 1);
-      if (!LEAF.test(token.type)) return;
-      const underline = token.type === "heading_open" && /^[=-]$/.test(token.markup);
-      drawn = Math.max(drawn, end - Number(underline));
-      if (token.type !== "paragraph_open") return;
-      paragraphEnd = end;
-      const words = tokens[at + 1];
-      if (indents && token.level === 0 && words)
-        words.content =
-          (/^[ \t]*/.exec(parserItem(lines, start))?.[0] ?? "") + words.content;
-    });
-    let trail = lines.length - drawn;
-    const bare = !parserItem(lines, lines.length - 1).replace(/^[\s>]*/, "");
-    if (trail && bare && paragraphEnd === lines.length - 1) trail--;
-    if (trail) last?.attrSet("data-lf-trail", String(trail));
+    wrapPicture: (markup, env) => {
+      const picture = linksOf(env)?.picture;
+      // The image stands in the parser's inert template document, where its source
+      // isn't fetched, and only the markup of what `picture` returns is kept.
+      return picture
+        ? picture(renderedElement(markup, "img") as HTMLImageElement).outerHTML
+        : markup;
+    },
   });
-  const fence = markdown.renderer.rules.fence;
-  if (!fence) throw new Error("leaf: markdown-it has no fence rule");
-  markdown.renderer.rules.fence = (tokens, at, options, env, renderer) => {
-    const token = parserItem(tokens, at);
-    const counts = (token.attrs ?? []).filter(([name]) => name.startsWith("data-lf-"));
-    token.attrs = token.attrs?.filter(([name]) => !name.startsWith("data-lf-")) ?? null;
-    const markup = fence(tokens, at, options, env, renderer);
-    const added = Object.entries(
-      (env as { block?: FencedBlock } | undefined)?.block?.() ?? {},
-    );
-    const attributes = [...counts, ...added]
-      .map(([name, value]) => ` ${name}="${markdown.utils.escapeHtml(String(value))}"`)
-      .join("");
-    return markup.replace("<pre>", `<pre${attributes}>`);
-  };
-  // Message paragraphs preserve typed spaces. A break has one visible carrier:
-  // MarkdownIt's formatting newline after <br> would become a second line there.
-  markdown.renderer.rules.softbreak = (_tokens, _at, options) =>
-    options.breaks ? "<br>" : "\n";
-  markdown.renderer.rules.hardbreak = () => "<br>";
-  // Parse unsafe destinations to retain their visible labels. This owner strips the
-  // destinations before HTML exists; there is no active unsafe intermediate markup.
-  markdown.validateLink = () => true;
-  const admitLinks = (tokens: NativeToken[]): void => {
-    const links: (string | null)[] = [];
-    for (const token of tokens) {
-      if (token.type === "link_open") {
-        const url = admittedUrl(token.attrGet("href"));
-        token.lfSource = { ...token.lfSource, url };
-        links.push(url);
-      } else if (token.type === "link_close") {
-        const url = links.pop();
-        if (url === undefined)
-          throw new Error("leaf: Markdown link closed without its opening");
-        token.lfSource = { ...token.lfSource, url };
-      }
-      // Image labels may contain parsed links or further images. Their inline
-      // rendering follows the same URL admission as ordinary document prose.
-      if (token.children) admitLinks(token.children);
-    }
-  };
-  markdown.core.ruler.push("safe_links", (state) => {
-    for (const block of state.tokens)
-      if (isInlineToken(block)) admitLinks(block.children);
-  });
-  // Nested image labels can retain special text tokens beyond the core's joining
-  // pass. Entities and escapes are text there, just as they are in document prose.
-  markdown.renderer.rules.text_special = (tokens, at) =>
-    markdown.utils.escapeHtml(parserItem(tokens, at).content);
-  markdown.renderer.rules.link_open = (tokens, at, options, env, renderer) => {
-    const token = parserItem(tokens, at);
-    const href = token.lfSource?.url;
-    if (href === null || href === undefined) return "";
-    const attrs = linksOf(env)?.link?.(href);
-    for (const [name, value] of Object.entries(attrs ?? {})) token.attrSet(name, value);
-    return renderer.renderToken(tokens, at, options);
-  };
-  markdown.renderer.rules.link_close = (tokens, at, options, _env, renderer) => {
-    const url = parserItem(tokens, at).lfSource?.url;
-    return url !== null && url !== undefined
-      ? renderer.renderToken(tokens, at, options)
-      : "";
-  };
-  markdown.renderer.rules.image = (tokens, at, options, env, renderer) => {
-    const token = parserItem(tokens, at);
-    const href = admittedUrl(token.attrGet("src"));
-    if (!token.children) throw new Error("leaf: Markdown image has no parsed label");
-    const alt = renderedWords(
-      renderer.renderInline(token.children, options, env),
-      true,
-    );
-    token.attrSet("alt", alt);
-    if (href === null) return markdown.utils.escapeHtml(alt);
-    const markup = renderer.renderToken(tokens, at, options);
-    const picture = linksOf(env)?.picture;
-    // The image stands in the parser's inert template document, where its source
-    // isn't fetched, and only the markup of what `picture` returns is kept.
-    return picture
-      ? picture(renderedElement(markup, "img") as HTMLImageElement).outerHTML
-      : markup;
-  };
-  return markdown;
 }
 
 // The parsers, each made as a reading first asks for it.
-let messageParser: MarkdownIt | undefined;
-let fileParser: MarkdownIt | undefined;
+let written: MarkdownIt | undefined;
 let authored: MarkdownIt | undefined;
-const dialect = (message: boolean) =>
-  message
-    ? (messageParser ??= makeMarkdown(true))
-    : (fileParser ??= makeMarkdown(false));
+const dialect = () => (written ??= makeMarkdown());

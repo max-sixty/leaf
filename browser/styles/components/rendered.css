@@ -40,9 +40,9 @@
    these rules.
    Paragraphs keep the editor's whitespace, and a Markdown message's blocks the blank
    lines between them (below), through send, replies and reopening. A field editing a
-   Markdown body in place (`file`) keeps the theme's insets, as the body does. */
+   Markdown body in place (`body`) keeps the theme's insets, as the body does. */
 .lf-msg-body,
-leaf-text:not([file]) {
+leaf-text:not([body]) {
   --lf-quote-inset: 10px;
   --lf-pre-inset: 10px;
 }
@@ -81,9 +81,12 @@ leaf-text.lf-response-control,
 }
 .lf-msg-text {
   display: block;
+  /* The room after the words is outside this box, so words that read the other way
+     (`dir`) leave it at the same end. */
+  box-sizing: border-box;
+  inline-size: calc(100% - var(--lf-msg-text-end, 0px));
   padding-block-start: var(--lf-thread-text-pad-block, 0px);
   padding-block-end: var(--lf-thread-text-pad-block, 0px);
-  padding-inline-end: var(--lf-msg-text-end, 0px);
 }
 .lf-msg-media {
   padding-inline-end: var(--lf-msg-text-end, 0px);

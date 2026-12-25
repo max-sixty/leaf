@@ -55,16 +55,6 @@ def test_a_custom_units_identity_rule_keeps_the_details_reference_base():
     assert spec["detail"]["properties"]["item"] == {"type": "string"}
 
 
-def test_the_id_of_a_created_child_reads_as_an_element_id(page_dir):
-    """A verb that creates a child names it by its fold unit, so the detail field
-    carrying it holds an element id, though the declaration spells only a string."""
-    entry = vocabulary(page_dir)["lf-options"]
-    schema = registry_contract.detail_schema(entry, entry["verbs"]["add"])
-    added = {"option": "ship-option-1", "text": "Ship it"}
-    assert registry_schema.schema_error(schema, added) is None
-    assert registry_schema.schema_error(schema, {**added, "option": "Ship 1"})
-
-
 def test_a_recorded_body_accepts_empty_text_but_not_a_missing_value():
     schema = registry_contract.detail_schema({}, {"record": {"kind": "body"}})
     assert registry_schema.schema_error(schema, {"value": ""}) is None
@@ -130,10 +120,9 @@ def test_the_registry_door_holds_a_detail_schema_to_the_keys_it_names(
     declaration rather than the event, so one unnamed key makes all of them
     approximate at once.
 
-    The unrecorded `add` command owns its custom payload and fold unit."""
+    The unrecorded `answer` command owns its custom payload."""
     registry = vocabulary(page_dir)
-    add = registry["lf-options"]["verbs"]["add"]
-    add["detail"][key] = value
+    registry["lf-options"]["verbs"]["answer"]["detail"][key] = value
     declare_vocabulary(page_dir, registry)
     status, findings = check_findings(page_dir)
     assert status != 0
@@ -307,9 +296,9 @@ def test_check_refuses_a_format_no_boundary_checks(page_dir):
     assert refused.values["reason"].startswith("format 'hostname'")
 
     registry["lf-option"]["attributes"]["properties"]["label"].pop("format")
-    registry["lf-options"]["verbs"]["add"]["detail"]["properties"]["option"][
-        "format"
-    ] = "hostname"
+    registry["lf-options"]["verbs"]["answer"]["detail"]["properties"] = {
+        "host": {"type": "string", "format": "hostname"}
+    }
     declare_vocabulary(page_dir, registry)
     status, findings = check_findings(page_dir)
     assert status != 0
@@ -352,48 +341,6 @@ def test_patterns_read_as_the_browser_reads_them(page_dir):
     status, findings = check_findings(page_dir)
     assert status != 0
     assert found(findings, "attributes-schema", "<lf-option>", keyword="format")
-
-
-@pytest.mark.parametrize(
-    ("mutation", "code"),
-    [
-        ("missing-member", "invalid-declaration"),
-        ("unknown-child", "creates-unknown"),
-        ("optional-words", "creates-detail"),
-        ("extra-field", "creates-detail"),
-        ("widget-unit", "creates-unit"),
-        ("report-creates", "invalid-declaration"),
-    ],
-)
-def test_generated_child_declaration_closes_its_boundary(page_dir, mutation, code):
-    registry = vocabulary(page_dir)
-    add = registry["lf-options"]["verbs"]["add"]
-    if mutation == "missing-member":
-        del add["creates"]["child"]
-    elif mutation == "unknown-child":
-        add["creates"]["child"] = "lf-missing"
-    elif mutation == "optional-words":
-        add["detail"]["required"] = ["option"]
-    elif mutation == "extra-field":
-        add["detail"]["properties"]["note"] = {"type": "string"}
-    elif mutation == "widget-unit":
-        # Each child the user adds would replace the one before.
-        add["unit"] = "widget"
-        add["detail"]["properties"]["widget"] = add["detail"]["properties"].pop(
-            "option"
-        )
-        add["detail"]["required"] = ["widget", add["creates"]["words"]]
-    elif mutation == "report-creates":
-        registry["lf-test-worker"]["verbs"]["state"]["creates"] = {
-            "child": "lf-option",
-            "words": "doing",
-        }
-    declare_vocabulary(page_dir, registry)
-
-    status, findings = check_findings(page_dir)
-
-    assert status != 0
-    assert found(findings, code), findings
 
 
 def test_composition_writes_the_grammar_of_each_name_leaf_looks_up(page_dir):
@@ -794,9 +741,9 @@ def test_a_deciding_verb_without_outcomes_is_reported_by_each_reader(page_dir):
         (
             "lf-options",
             "exhibit",
-            {"when": {"id": ["NOT-VALID"]}},
+            {"when": {"id": ["not:valid"]}},
             "predicate-schema",
-            {"key": "exhibit", "attr": "id", "value": "NOT-VALID"},
+            {"key": "exhibit", "attr": "id", "value": "not:valid"},
         ),
         (
             "lf-suggestion",

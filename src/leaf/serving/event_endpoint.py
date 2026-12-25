@@ -2,8 +2,8 @@
 
 Transport only: what a tab is allowed to send, how a retry is answered, and the
 HTTP shape of an acceptance or a refusal. Which events the log takes, and what
-they mean once it has them, is `event_contracts.append_admitted` — the one door
-this endpoint shares with every other writer.
+they mean once it has them, is `event_contracts`' to say, for this endpoint as
+for every other writer.
 """
 
 from pathlib import Path
@@ -18,6 +18,7 @@ from leaf.records.event_contracts import (
     browser_command_error,
 )
 from leaf.records.transaction import PageTransaction, requires_agent_attention
+from leaf.serving.served_state.wire import served_event
 from leaf.source.registry.contract import RegistryError
 from leaf.source.registry.kernel import (
     kernel_event_kinds,
@@ -120,4 +121,4 @@ def _execute_event(
             # Input that asks for the agent reaches it even when no watcher will.
             if requires_agent_attention(admitted):
                 wake_page(page)
-    return 200, {"ok": True, "event": admitted}
+    return 200, {"ok": True, "event": served_event(admitted)}

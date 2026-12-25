@@ -63,8 +63,10 @@ from leaf.records.authored_checks.declarations import declaration_advice
 from leaf.records.markup_checks.instances import question_errors
 from leaf.source import layer as layer_model
 from leaf.source import question_sources as question_sources_model
+from leaf.source import revision_artifact as artifact_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.package import read_package
+from leaf.source.page_inputs import source_readings
 from leaf.source.registry.contract import element_declarations
 from leaf.source.registry.validation import incoming_registry
 from leaf.source.structure import SourceDocument
@@ -78,6 +80,11 @@ def authored_tags(document: SourceDocument) -> set[str]:
     )
 
 
+def _held(page_dir):
+    """The answer the next activation gives without checking the source."""
+    return revisioning_model.held_activation(page_dir, source_readings(page_dir)[0])
+
+
 def test_valid_source_activates_once_and_a_bad_save_keeps_it_live(page_dir):
     source = page_dir / "index.html"
     source.write_text(PAGE)
@@ -88,16 +95,19 @@ def test_valid_source_activates_once_and_a_bad_save_keeps_it_live(page_dir):
     assert existing.error is None and not existing.created and existing.revision == 1
     # A page whose reading has not moved answers from its last activation rather than
     # checking the source again.
-    assert revisioning_model.activate_source(page_dir) is existing
+    assert _held(page_dir) == existing
 
     changed = PAGE.replace("<title>t</title>", "<title>working</title>")
     source.write_text(changed)
     first = revisioning_model.activate_source(page_dir)
     assert first.error is None and first.created and first.revision == 2
-    revision = files_model.revision_path(page_dir, 2)
+    revision = artifact_model.revision_path(page_dir, 2)
     from leaf.source.revision_artifact import artifact_name, read_artifact
 
-    assert revision.name == artifact_name(2, read_artifact(page_dir, 2)) + ".html"
+    assert (
+        files_model.revision_names(page_dir)[2]
+        == artifact_name(2, read_artifact(page_dir, 2)) + ".html"
+    )
     assert revision.read_text() == changed
 
     unchanged = revisioning_model.activate_source(page_dir)
@@ -110,7 +120,7 @@ def test_valid_source_activates_once_and_a_bad_save_keeps_it_live(page_dir):
     assert refused.error and "issue" not in refused.error
     assert files_model.list_revisions(page_dir) == [1, 2]
     assert revision.read_text() == changed
-    assert revisioning_model.activate_source(page_dir) is refused
+    assert _held(page_dir) == refused
 
     # Holding the refusal does not hold back the save that repairs it.
     source.write_text(changed.replace("working", "repaired"))
@@ -152,7 +162,7 @@ def test_later_events_do_not_veto_source_readings(page_dir):
             "text": "is this still the flow?",
         },
     )
-    assert revisioning_model.activate_source(page_dir) is live
+    assert _held(page_dir) == live
 
     # Removing a thread's target activates immediately and detaches the thread;
     # the original anchor stays in the log.
@@ -194,7 +204,7 @@ def test_later_events_do_not_veto_source_readings(page_dir):
     append_carried_log_record(
         page_dir, {"kind": "resolve", "author": "user", "thread": "c2"}
     )
-    assert revisioning_model.activate_source(page_dir) is refused
+    assert _held(page_dir) == refused
     source.write_text(PAGE.replace("<title>t</title>", "<title>repaired</title>"))
     repaired = revisioning_model.activate_source(page_dir)
     assert repaired.error is None and repaired.created and repaired.revision == 3
@@ -208,7 +218,7 @@ def test_stamp_assigns_versions_to_the_exact_immutable_revision(page_dir):
     assert first.exit_code == 0, first.output
     first_note = events_model.read_events(page_dir)[-1]
     assert (first_note["version"], first_note["revision"]) == (1, 1)
-    assert files_model.revision_path(page_dir, 1).read_text() == PAGE
+    assert artifact_model.revision_path(page_dir, 1).read_text() == PAGE
     assert not (page_dir / "versions").exists()
 
     repeated = leaf("page", "stamp", page_dir, "--text", "again")
@@ -234,7 +244,7 @@ def test_stamp_assigns_versions_to_the_exact_immutable_revision(page_dir):
         (1, 1),
         (2, 2),
     ]
-    assert files_model.revision_path(page_dir, 2).read_text() == changed
+    assert artifact_model.revision_path(page_dir, 2).read_text() == changed
     assert not (page_dir / "versions").exists()
 
 
@@ -897,11 +907,6 @@ def test_a_body_comes_from_text_a_file_or_stdin(page_dir, tmp_path):
     assert both.exit_code == 2
     assert "not both" in json.loads(both.stdout)["error"]
 
-    planned = leaf(
-        "task", "plan", page_dir, "--text", '[{"depth": 0, "task": "Check the rows"}]'
-    )
-    assert planned.exit_code == 0, planned.output
-
 
 def test_each_agent_session_posts_as_its_own_voice(page_dir, monkeypatch):
     """Several worker sessions report to one page. Each agent-authored event
@@ -1041,7 +1046,7 @@ def test_an_agent_reply_asks_the_user_only_through_a_declared_question(page_dir)
     assert worded.exit_code == 0, worded.output
     asking = reply("--text", "Which store?", "--question")
     assert asking.exit_code == 0, asking.output
-    assert [item["id"] for item in state_json(page_dir)["on_lists"]["on_user"]] == [
+    assert [item["id"] for item in state_json(page_dir)["work_lists"]["questions"]] == [
         f"message:{json.loads(asking.output)['id']}"
     ]
 
@@ -1097,9 +1102,15 @@ def test_an_agent_edits_predecessor_messages_without_rewriting_history(
         revision = json.loads(result.output)
         revisions.append(revision)
 
-    history_result = leaf("page", "events", page_dir)
-    assert history_result.exit_code == 0, history_result.output
-    events = [json.loads(line) for line in history_result.output.splitlines()]
+    history_result = subprocess.run(
+        [str(ROOT / "bin" / "leaf"), "page", "events", str(page_dir)],
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert history_result.returncode == 0, history_result.stderr
+    events = [json.loads(line) for line in history_result.stdout.splitlines()]
     originals = {
         event["id"]: event for event in events if event["kind"] in {"comment", "reply"}
     }
@@ -1229,7 +1240,7 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
     ]
     with transaction_model.PageTransaction(page_dir) as page:
         stored = next(event for event in page.events if event["id"] == edit["id"])
-        delivered = delivery_model.freeze_delivery(
+        delivered = delivery_model.record_delivery(
             [delivery_model.batch_data(page_dir, page, [stored])]
         )
     [batch] = delivered["batches"]
@@ -1293,7 +1304,7 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
     assert [item[0] for item in owed_answers()] == [gone["id"]]
     with transaction_model.PageTransaction(page_dir) as page:
         stored = next(event for event in page.events if event["id"] == gone["id"])
-        delivered = delivery_model.freeze_delivery(
+        delivered = delivery_model.record_delivery(
             [delivery_model.batch_data(page_dir, page, [stored])]
         )
     [batch] = delivered["batches"]
@@ -1371,12 +1382,10 @@ def test_an_agent_edit_rewrites_its_messages_html(page_dir):
 
     def said():
         """What the user's choice says, in the words they chose it in."""
-        from leaf.log.action_words import ActionWords
-        from leaf.source.vocabulary import require_registry
+        from leaf.log.action_words import action
 
         events = events_model.read_events(page_dir)
-        words = ActionWords(events, require_registry(page_dir), {}.__getitem__)
-        return words.action(next(e for e in events if e["id"] == chosen["id"]))
+        return action(next(e for e in events if e["id"] == chosen["id"]))
 
     # The page moves on to a second revision, which the edit is checked against.
     (page_dir / "index.html").write_text(
@@ -1395,26 +1404,22 @@ def test_an_agent_edit_rewrites_its_messages_html(page_dir):
     assert "ship-later" in drawn.by_id
     assert said() == {"form": "choice", "chosen": ["now"]}
 
-    # An option the user wrote lives in the log, so their pick of it shows on any
-    # wording that keeps the widget.
+    # An answer in the user's own words rests on the widget alone, so it shows on any
+    # wording that keeps it.
     route = comment(page_dir, "--text", "Which route?\n\n" + options("route", "a"))
     route = json.loads(route.stdout)
-    for action, detail, answered in [
-        ("add", {"option": "route-mine", "text": "Mine"}, False),
-        ("choose", {"value": ["route-mine"]}, True),
-    ]:
-        append_command(
-            page_dir,
-            {
-                "kind": "action",
-                "author": "user",
-                "revision": 2,
-                "widget": "route",
-                "verb": action,
-                "detail": detail,
-                "answered": answered,
-            },
-        )
+    append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 2,
+            "widget": "route",
+            "verb": "choose",
+            "detail": {"value": [], "words": ["Mine"]},
+            "answered": True,
+        },
+    )
     reworded = edit(route["id"], "Which route, then?\n\n" + options("route", "a"))
     assert reworded.exit_code == 0, reworded.output
     assert {
@@ -1482,7 +1487,7 @@ def test_a_rewrite_is_delivered_with_the_words_it_replaced_then(page_dir):
     append_command(page_dir, {"kind": "undo", "author": "user", "undoes": second["id"]})
     with transaction_model.PageTransaction(page_dir) as page:
         stored = next(event for event in page.events if event["id"] == third["id"])
-        delivered = delivery_model.freeze_delivery(
+        delivered = delivery_model.record_delivery(
             [delivery_model.batch_data(page_dir, page, [stored])]
         )
     [batch] = delivered["batches"]
@@ -1665,7 +1670,7 @@ def test_html_the_user_types_stays_words(server, page_dir):
             {
                 "kind": "comment",
                 "revision": 1,
-                "text": 'hi\n\n<lf-diagram id="m">\n<pre>graph LR\n  A --> B</pre></lf-diagram>',
+                "text": 'hi\n\n<lf-diagram id="q">\n<pre>graph LR\n  A --> B</pre></lf-diagram>',
             }
         ).encode(),
     )

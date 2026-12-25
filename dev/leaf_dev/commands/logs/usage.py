@@ -34,6 +34,7 @@ since the two began on different days and a command may have run before either.
 """
 
 import json
+import re
 from collections import Counter, defaultdict
 from datetime import datetime
 from html.parser import HTMLParser
@@ -41,16 +42,18 @@ from pathlib import Path
 
 import click
 
-from leaf.base.claims import known_pages
-from leaf.base.service import is_preview
-from leaf.log.observation_log import (
+from leaf_dev import ROOT
+from leaf_dev.arms import run_leaf
+from leaf_dev.docs import registries
+from leaf_dev.page_io import (
     distinct_observations,
+    is_element_name,
+    is_preview,
+    known_pages,
+    layer_packages,
     observation_time,
     read_observations,
 )
-from leaf.source.registry.contract import is_element_name
-from leaf.source.registry.storage import layer_packages
-from leaf_dev.docs import registries
 
 
 class _Tags(HTMLParser):
@@ -73,22 +76,36 @@ def declared_widgets() -> dict[str, str]:
     }
 
 
-def declared_leaf_commands() -> list[str]:
-    """Every command `leaf` shows in its help, as an agent types it."""
-    from leaf.commands.cli import cli
-
-    def walk(group: click.Group, prefix: str) -> list[str]:
-        names = []
-        for name, command in group.commands.items():
-            if command.hidden:
+def _help_subcommands(help_text: str) -> list[str]:
+    names: list[str] = []
+    in_section = False
+    for line in help_text.splitlines():
+        stripped = line.strip()
+        if stripped == "Commands:":
+            in_section = True
+            continue
+        if in_section:
+            if not stripped:
                 continue
-            if isinstance(command, click.Group):
-                names += walk(command, f"{prefix}{name} ")
-            else:
-                names.append(f"{prefix}{name}")
-        return names
+            if not line.startswith("  "):
+                break
+            if match := re.match(r"^  ([a-z][a-z0-9-]*)(?:\s|$)", line):
+                names.append(match.group(1))
+    return names
 
-    return sorted(walk(cli, ""))
+
+def declared_leaf_commands() -> list[str]:
+    """Every command `bin/leaf` shows in its help, as an agent types it."""
+    top = _help_subcommands(run_leaf(ROOT, None, "--help", check=True).stdout)
+    names: list[str] = []
+    for name in top:
+        children = _help_subcommands(
+            run_leaf(ROOT, None, name, "--help", check=True).stdout
+        )
+        names.extend(
+            f"{name} {child}" for child in children
+        ) if children else names.append(name)
+    return sorted(names)
 
 
 def families(ids: list[str]) -> dict[str, str]:
@@ -140,7 +157,6 @@ def survey(pages: list[Path], since: datetime | None) -> dict:
             page,
             since=since,
             types=("tab_start", "command", "leaf_command"),
-            gaps=False,
         )
         headless = {
             row["tab"]

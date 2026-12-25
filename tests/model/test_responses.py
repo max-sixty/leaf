@@ -5,7 +5,6 @@ import os
 import shutil
 import subprocess
 import sys
-from typing import TypedDict
 
 import pytest
 from conftest import LEAF_COMMAND
@@ -18,6 +17,7 @@ from interact_support import (
     command_notes,
     delivered_ref,
     delivery_through,
+    fresh_process,
     heard_next,
     last_deliverable_seq,
     leaf,
@@ -49,12 +49,6 @@ from leaf.log.thread_context import active_threads
 from leaf.records import revisioning as revisioning_model
 from leaf.records import tasks as task_records
 from leaf.records import transaction as transaction_model
-
-
-class ResponseOptions(TypedDict, total=False):
-    ephemeral: bool
-    failure: str
-
 
 QUESTION = (
     '<lf-options id="question"><lf-option id="question-a" label="A"><strong>A</strong> '
@@ -169,7 +163,7 @@ def test_a_thread_goes_by_its_opening_words_and_what_they_are_about(page_dir):
 def test_question_unifies_widget_and_prose_asks_on_thread_reply(
     page_dir,
 ):
-    """Under bare `--question`, an asking widget in the message owns the On Me item
+    """Under bare `--question`, an asking widget in the message owns the Questions item
     without duplicating `message:<id>`. On `thread reply <ref>`, an answer requires one
     of the four declaration flags (`--done`, `--no-reply`, `--task`, or `--question`),
     even when the body holds an asking widget. Re-asking explicit prior question IDs
@@ -197,10 +191,10 @@ def test_question_unifies_widget_and_prose_asks_on_thread_reply(
         assert result.exit_code == 0, result.output
         posted = events_model.read_events(page_dir)[-1]
         assert "question" not in posted
-        on_user_ids = [
-            item["id"] for item in state_json(page_dir)["on_lists"]["on_user"]
+        listed_ids = [
+            item["id"] for item in state_json(page_dir)["work_lists"]["questions"]
         ]
-        assert f"message:{posted['id']}" not in on_user_ids
+        assert f"message:{posted['id']}" not in listed_ids
 
     # A reply with an asking widget requires a declaration flag.
     asked_flagless = append_command(
@@ -378,16 +372,15 @@ def test_the_first_reply_on_a_revision_notes_what_page_check_advises(page_dir, e
                     ephemeral=True,
                 )
             assert refused_on(refused.value).code == "ephemeral-content"
-        options: ResponseOptions = (
-            {"ephemeral": True} if earlier == "progress" else {"failure": "unavailable"}
-        )
-        thread_model.post_answer(
-            reference,
-            "Checking."
-            if earlier == "progress"
-            else "Unavailable.\n\n<p>Unavailable.</p>",
-            **options,
-        )
+            thread_model.post_answer(reference, "Checking.", ephemeral=True)
+        else:
+            thread_model.fail_answer(
+                page_dir,
+                asked["id"],
+                "unavailable",
+                "Unavailable.\n\n<p>Unavailable.</p>",
+                attempt="the-failed-attempt",
+            )
     assert advised("first") == report["findings"]
     assert advised("second") == []
 
@@ -402,7 +395,7 @@ def test_response_reference_preserves_page_identity_and_retries(page_dir, tmp_pa
         )
         with transaction_model.PageTransaction(page) as transaction:
             batches.append(delivery_model.batch_data(page, transaction, [asked]))
-    payload = delivery_model.freeze_delivery(batches)
+    payload = delivery_model.record_delivery(batches)
     refs = [batch["events"][0]["answer"]["ref"] for batch in payload["batches"]]
     assert refs[0] != refs[1]
     for page, reference in zip((page_dir, other), refs, strict=True):
@@ -531,8 +524,6 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
     )
     # A widget input is answered on the message holding it, not on its own event id.
     selected_ref = response_reference(page_dir, selected)
-    destination = delivery_model.answer_address(selected_ref)
-    assert destination["parent"] == asked["id"]
     questioned = leaf(
         "thread",
         "reply",
@@ -578,15 +569,19 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
     assert events_model.read_events(page_dir) == before
     fresh = response_reference(page_dir, corrected)
     (page_dir / "events.jsonl").write_text("")
+    with fresh_process():
+        revisioning_model.activate_source(page_dir)
     append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Replacement"},
     )
-    with pytest.raises(delivery_model.DeliveryRefused, match="matches its page log"):
+    with pytest.raises(
+        delivery_model.DeliveryRefused, match="unknown answer reference"
+    ):
         thread_model.post_answer(fresh, "Old log")
-    cli_refuses(fresh, "Old log", "matches its page log")
+    cli_refuses(fresh, "Old log", "unknown answer reference")
     # A new owned delivery cannot be answered by another session, even if the id fits.
-    event = events_model.read_events(page_dir)[0]
+    event = events_model.read_events(page_dir)[-1]
     reference = response_reference(page_dir, event)
     record_claim(
         page_dir, id="owner", harness="embedded", app_server=os.getpid(), agent="Owner"
@@ -759,8 +754,12 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
     assert progress.exit_code == 0, progress.output
     saved = source.read_text()
     source.write_text("<lf-unknown>Unfinished draft</lf-unknown>")
-    reply = thread_model.post_answer(
-        reference, "No answer is coming.", failure="unavailable"
+    reply = thread_model.fail_answer(
+        page_dir,
+        asked["id"],
+        "unavailable",
+        "No answer is coming.",
+        attempt="the-failed-attempt",
     )
     assert files_model.latest_revision(page_dir) == active
     assert source.read_text() == "<lf-unknown>Unfinished draft</lf-unknown>"
@@ -768,14 +767,14 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
     assert reply["failure"] == "unavailable"
     assert reply["responds"] == asked["id"]
     assert read_work(page_dir, events_model.read_events(page_dir)).answer_by_input == {}
-    assert state_json(page_dir)["on_lists"]["on_user"][0]["id"] == asked["id"]
+    assert state_json(page_dir)["work_lists"]["questions"][0]["id"] == asked["id"]
     # A turn that recovers answers at the same reference, the thread's newest input,
     # and the failure no longer waits on the user.
     source.write_text(saved)
     answered = leaf("thread", "reply", reference, "--done", "--text", "Here it is.")
     assert answered.exit_code == 0, answered.output
     assert events_model.read_events(page_dir)[-1]["responds"] == asked["id"]
-    assert state_json(page_dir)["on_lists"]["on_user"] == []
+    assert state_json(page_dir)["work_lists"]["questions"] == []
     # That answer is the input's, so a second reply there answers nothing new.
     again = leaf("thread", "reply", reference, "--done", "--text", "Also this.")
     assert again.exit_code == 0, again.output
@@ -842,7 +841,7 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
     assert files_model.latest_revision(page_dir) == active
     assert source.read_text() == "<lf-unknown>Unfinished draft</lf-unknown>"
     events = events_model.read_events(page_dir)
-    assert [event["kind"] for event in events] == ["comment", "reply"]
+    assert [event["kind"] for event in events[1:]] == ["comment", "reply"]
     assert progress is not None
     assert progress["start"]["item"] == comment["id"]
     assert task_records.item_starts(events)[comment["id"]]["id"] == progress["id"]
@@ -937,12 +936,12 @@ def test_a_task_reference_names_the_answer_owed_now(page_dir):
         thread_model.post_answer(reference, "Flag first.")
     assert (
         f"`leaf task status {page_dir} {first['id']} done`"
-        == refused_on(refused.value).values["answer"]
+        in refused_on(refused.value).values["held"]
     )
     pick("backfill-first")
     with pytest.raises(Refused) as refused:
         thread_model.post_answer(reference, "Flag first.")
-    assert refused_on(refused.value).values["answer"] is None
+    assert "leaf task status" not in refused_on(refused.value).values["held"]
 
 
 def test_markup_question_cannot_be_discharged_by_reply_or_reply_failure(page_dir):
@@ -962,16 +961,13 @@ def test_markup_question_cannot_be_discharged_by_reply_or_reply_failure(page_dir
         },
     )
     reference = response_reference(page_dir, action)
-    variants: tuple[ResponseOptions, ...] = (
-        {},
-        {"ephemeral": True},
-        {"failure": "unavailable"},
-    )
-    for options in variants:
+    for ephemeral in (False, True):
         before = events_model.read_events(page_dir)
         with pytest.raises(Refused) as refused:
-            thread_model.post_answer(reference, "This is not a revision.", **options)
-        assert refused_on(refused.value).code == "not-a-reply"
+            thread_model.post_answer(
+                reference, "This is not a revision.", ephemeral=ephemeral
+            )
+        assert refused_on(refused.value).code == "unknown-comment"
         assert events_model.read_events(page_dir) == before
     started = tasks_model.cmd_status(
         page_dir, action["id"], "running", "Recording the selected plan."

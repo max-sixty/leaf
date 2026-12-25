@@ -9,6 +9,7 @@ import sys
 import time
 from types import SimpleNamespace
 
+import psutil
 import pytest
 from click.testing import CliRunner
 from interact_support import record_claim, wait_for
@@ -43,9 +44,7 @@ def observation(sequence, type="keydown", **fields):
     }
 
 
-def test_reader_deduplicates_and_reports_loss_before_host_time_filtering(
-    tmp_path, monkeypatch
-):
+def test_reader_deduplicates_before_host_time_filtering(tmp_path, monkeypatch):
     def stamp(second):
         monkeypatch.setattr(
             "leaf.log.observation_log.now_iso", lambda: f"2026-10-09T06:08:{second}Z"
@@ -76,9 +75,7 @@ def test_reader_deduplicates_and_reports_loss_before_host_time_filtering(
     records = read_observations(tmp_path, tab="tab")
     assert [(row["type"], row["sequence"]) for row in records] == [
         ("keydown", 1),
-        ("interaction_gap", 4),
         ("command", 5),
-        ("interaction_gap", 2),
         ("keydown", 3),
     ]
     assert records[0] == original[0]
@@ -90,97 +87,19 @@ def test_reader_deduplicates_and_reports_loss_before_host_time_filtering(
         types=("command",),
     )
     assert [(row["type"], row["sequence"]) for row in filtered] == [
-        ("interaction_gap", 2),
         ("command", 5),
     ]
-    assert filtered[0]["through"] == 4
     # Browser wall-clock skew has no effect on host-time selection.
-    assert filtered[1]["observed_at"].startswith("2099")
-    fast = read_observations(
-        tmp_path,
-        tab="tab",
-        since=observation_time("2026-10-08T23:08:43-07:00"),
-        until=observation_time("2026-10-08T23:08:47-07:00"),
-        types=("command",),
-        gaps=False,
-    )
-    assert [(row["type"], row["sequence"]) for row in fast] == [("command", 5)]
-    fast_dedup = read_observations(
+    assert filtered[0]["observed_at"].startswith("2099")
+    by_type = read_observations(
         tmp_path,
         tab="tab",
         types=("keydown",),
-        gaps=False,
     )
-    assert [(row["type"], row["sequence"]) for row in fast_dedup] == [
+    assert [(row["type"], row["sequence"]) for row in by_type] == [
         ("keydown", 1),
         ("keydown", 3),
     ]
-
-
-def test_cli_queries_canonical_records_without_changing_the_log(tmp_path, monkeypatch):
-    # Process inspection may be refused by the test runner's sandbox; this test
-    # exercises command recording against a known launch time.
-    started = time.time()
-    monkeypatch.setattr("leaf.log.observation_log.launched", lambda: started)
-    monkeypatch.setattr(
-        "leaf.log.observation_log.now_iso", lambda: "2026-10-09T06:08:42.551Z"
-    )
-    (tmp_path / "events.jsonl").write_text("")
-    rows = client_records(
-        "tab", "/", [observation(1, "command", id="text.leave", binding="Échap")]
-    )
-    rows = append_observations(
-        tmp_path,
-        [
-            *rows,
-            {
-                "source": "developer",
-                "type": "run_context",
-                "purpose": "test",
-                "run": "test-run",
-            },
-        ],
-    )
-    path = tmp_path / OBSERVATIONS_FILE
-    before = path.read_bytes()
-    result = CliRunner().invoke(
-        cli,
-        [
-            "page",
-            "observations",
-            str(tmp_path),
-            "--tab",
-            "tab",
-            "--type",
-            "command",
-        ],
-    )
-    assert result.exit_code == 0, result.output
-    assert json.loads(result.stdout) == rows[0]
-    # The query changes no record; it appends only its own `leaf_command` record.
-    assert path.read_bytes().startswith(before)
-    recorded = read_observations(tmp_path)
-    commands = [row for row in recorded if row["type"] == "leaf_command"]
-    assert len(commands) == 1
-    command = commands[0]
-    assert command["command"] == "page observations"
-    assert command["durationMs"] >= 0
-    assert command["stdoutBytes"] == len(result.stdout_bytes)
-    all_rows = CliRunner().invoke(cli, ["page", "observations", str(tmp_path)])
-    assert all_rows.exit_code == 0, all_rows.output
-    assert [json.loads(line) for line in all_rows.stdout.splitlines()] == recorded
-    invalid = CliRunner().invoke(
-        cli, ["page", "observations", str(tmp_path), "--since", "2026-10-09T06:08:42"]
-    )
-    assert invalid.exit_code == 1
-    refusal = json.loads(invalid.stderr)["error"]
-    assert "timezone offset" in refusal
-    commands = read_observations(tmp_path, types=("leaf_command",))
-    assert [row["command"] for row in commands] == ["page observations"] * 3
-    # A refused command's record says so, with the error the agent read.
-    assert [row.get("refused") for row in commands] == [None, None, refusal]
-    assert [row["exitCode"] for row in commands] == [0, 0, 1]
-    assert commands[-1]["stdoutBytes"] == len(invalid.stdout_bytes) == 0
 
 
 def test_required_transport_is_validated_once_and_torn_lines_are_skipped(tmp_path):
@@ -232,18 +151,56 @@ def test_cli_records_the_result_a_page_command_printed(page_dir, monkeypatch):
     (page_dir / "index.html").write_text("<p>ページ</p>")
     check = runner.invoke(cli, ["page", "check", str(page_dir)])
     assert json.loads(check.stdout)["status"] == check.exit_code == 1
+    refused = runner.invoke(cli, ["page", "state", str(page_dir), "no-such-id"])
+    assert refused.exit_code == 1
+    refusal = json.loads(refused.stdout)["error"]
     help_ = runner.invoke(cli, ["page", "check", str(page_dir), "--help"])
     assert help_.exit_code == 0
 
     records = read_observations(page_dir, types=("leaf_command",))
-    assert [(r["command"], r["exitCode"], r["stdoutBytes"]) for r in records[-2:]] == [
+    assert [(r["command"], r["exitCode"], r["stdoutBytes"]) for r in records[-3:]] == [
         ("page state", 0, len(state.stdout_bytes)),
         ("page check", 1, len(check.stdout_bytes)),
+        ("page state", 1, len(refused.stdout_bytes)),
     ]
-    assert "refused" not in records[-1]
-    assert set(records[-1]["findingCodes"]) == {
+    assert "refused" not in records[-2]
+    assert set(records[-2]["findingCodes"]) == {
         finding["code"] for finding in json.loads(check.stdout)["findings"]
     }
+    assert records[-1]["refused"] == refusal
+
+
+def test_a_command_never_lists_the_machines_processes(page_dir, monkeypatch):
+    """Listing them slows as the machine fills, so a command that did would slow
+    every other `leaf` command with it."""
+
+    def listed(*_args, **_kwargs):
+        raise AssertionError("a command listed the machine's processes")
+
+    monkeypatch.setattr(psutil, "pids", listed)
+    monkeypatch.setattr(psutil, "process_iter", listed)
+    result = CliRunner().invoke(cli, ["page", "state", str(page_dir)])
+    assert result.exit_code == 0, result.output
+    [record] = read_observations(page_dir, types=("leaf_command",))
+    assert record["command"] == "page state"
+
+
+def test_a_detached_command_is_recorded_where_its_parent_is_unreadable(
+    page_dir, monkeypatch
+):
+    """The parent of a detached command is init, whose command line macOS refuses to
+    another account. The command's record is written all the same."""
+
+    def cmdline(process):
+        if process.pid != os.getpid():
+            raise psutil.AccessDenied(process.pid)
+        return [sys.executable, "-P", "-m", "leaf", "server", "_serve"]
+
+    monkeypatch.setattr(psutil.Process, "cmdline", cmdline)
+    observation_log.acting_on(page_dir)
+    observation_log.record_command("server _serve")
+    [record] = observation_log.read_observations(page_dir, types=("leaf_command",))
+    assert record["command"] == "server _serve"
 
 
 def test_a_record_keeps_only_what_the_batch_schema_lists():
@@ -408,9 +365,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 pwd.getpwuid = lambda uid: SimpleNamespace(pw_dir=sys.argv[2])
-from leaf.pages.hosting import cmd_serve
+from leaf.pages.hosting import run_page
 
-cmd_serve(Path(sys.argv[1]), persistent=True, harness=None)
+run_page(Path(sys.argv[1]), None, True, port=None, claim=None)
 """
     server = spawn(
         [sys.executable, "-c", serve, str(page_dir), str(tmp_path)],
@@ -465,16 +422,15 @@ def test_observations_rotate_to_gzip_archives_and_read_seamlessly(
     assert not page_inputs.page_input(page_dir, archives[0])
     assert archive_dir not in page_inputs.page_roots(page_dir)
 
-    # Nothing is discarded: both gaps=True and gaps=False see all 3 rotated clicks
-    # plus the live CLI record, with zero false interaction_gap rows.
-    for gaps in (True, False):
-        rows = read_observations(page_dir, gaps=gaps)
-        assert [(row["type"], row.get("sequence")) for row in rows] == [
-            ("click", 1),
-            ("click", 2),
-            ("click", 3),
-            ("leaf_command", None),
-        ]
+    # Nothing is discarded.
+    assert [
+        (row["type"], row.get("sequence")) for row in read_observations(page_dir)
+    ] == [
+        ("click", 1),
+        ("click", 2),
+        ("click", 3),
+        ("leaf_command", None),
+    ]
 
 
 def test_uncompressed_archive_and_mid_read_rotation_never_duplicate(
@@ -490,17 +446,13 @@ def test_uncompressed_archive_and_mid_read_rotation_never_duplicate(
     }
     stem = "20261009T060000Z-deadbeef.jsonl"
     (archive_dir / stem).write_text(json.dumps(pending_row) + "\n")
-    assert [r["command"] for r in read_observations(tmp_path, gaps=False)] == [
-        "pending-only"
-    ]
+    assert [r["command"] for r in read_observations(tmp_path)] == ["pending-only"]
 
     # Once the matching .jsonl.gz exists beside an unlinked .jsonl, only .gz is read.
     (archive_dir / (stem + ".gz")).write_bytes(
         gzip.compress((json.dumps(pending_row) + "\n").encode())
     )
-    assert [r["command"] for r in read_observations(tmp_path, gaps=False)] == [
-        "pending-only"
-    ]
+    assert [r["command"] for r in read_observations(tmp_path)] == ["pending-only"]
 
     # A rotation completing between the reader's archive listing and its live-file
     # read triggers a retry instead of duplicating or dropping the rotated chunk.
@@ -532,5 +484,5 @@ def test_uncompressed_archive_and_mid_read_rotation_never_duplicate(
         return names
 
     monkeypatch.setattr(il, "_archive_names", rotate_after_first_list)
-    commands = [r["command"] for r in read_observations(tmp_path, gaps=False)]
+    commands = [r["command"] for r in read_observations(tmp_path)]
     assert commands == ["pending-only", "live-1", "live-2"]

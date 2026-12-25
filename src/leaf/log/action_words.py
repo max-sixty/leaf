@@ -1,74 +1,49 @@
-"""What the ids a widget action names say, read in the action's own document.
+"""What the page said of the elements an event names, kept with the event.
 
-An action is recorded as ids: the widget, the unit it folds on, the options it
-picked. They are words only to whoever still holds the document. The reading is
-the action's own document, the revision it names or the message holding the widget
-as it read when the user acted, under the vocabulary that document was
-written in, so a later revision or edit that reworded or removed an option does not
-change what the user chose. Deliveries,
-the transcript, the served history and the undo offer state an action through this
-one reading.
+An event records ids, which are words only to whoever still holds its document: the
+revision it names, or the message holding the widget. Admission holds that document, so
+it records in the event's `facts` what a later reader would otherwise reopen the
+document for (`event_contracts.recorded_facts`). A later revision or edit that rewords
+or removes an option therefore changes nothing the user chose, and no description of an
+event opens an earlier version. The served history, the undo offer, deliveries and `leaf page state`
+all read these facts, whose schema (`$events.kinds.comment` in
+`browser/runtime/kernel-registry.json`) says what each one holds. For an action or
+report (`widget_facts`):
 
-Done names no option: on a widget whose `awaits.value` verb records the pick
-as a set of ids, Done says that verb's state when the user pressed it, worded by the
-action that set it, or by Done's own document where the pick is authored. The pick
-is derived from the log before Done rather than stamped at admission, so Done keeps
-resting on its widget alone; one walk of the log serves every Done of a document.
-An empty pick says nothing.
+- An element's name is what the authoring contract calls it (`passages.element_name`): a
+  widget's `label` (the registry's `$attributes`), else plain markup's caption. It is
+  the rule the browser's `addressableName` reads off the live page.
+- An element that encloses another named one, or that a move puts a unit into, has only
+  a name: its words are those of everything in it, so a list would otherwise travel
+  whole with every row pressed in it, and a column with every card moved to it. A widget
+  whose members an action picks has only a name too, whether or not it picks any, and so
+  does one whose unsent work changes: the work is in the action's `detail`, and one drag
+  of a slider can record many changes. So does one whose own words the action sets
+  (`rewrite`), since the new words are in its `detail`.
+- Done names no option, so it says the ones its widget's `awaits.value` verb held as the
+  user pressed it, in the words of the action that set them, or of Done's own document
+  where the pick is authored, and what the user wrote beside them (`own_words`). An
+  empty pick says nothing.
 
-A child a user wrote through a `creates` verb is in no document; the action that
-created it carries its words, and both readings take them from the latest such
-action at or before the one read, since a withdrawn add frees its id for another.
-
-Two readings of an element come out of that document. `says` is its whole words.
-`name` is what the authoring contract calls it away from itself
-(`passages.element_name`): a widget's `label` attribute (the registry's
-`$attributes`), else plain markup's caption (`passages.caption_node`). It is the
-rule the browser's `addressableName` reads off the live page, read here off the
-document the action was made in.
-
-A comment on a whole element names it by id too, and a thread an agent moves names
-the element it moves to (`anchored_element`). Admission records with each message
-whose anchor names an element what that element is in the revision the message was made
-on (`element_words`). So a thread about the element, or moved onto it off words a
-revision rewrote (`reanchor`), names it from the log (`thread_element`), after a later
-revision takes it away too, as a quoted passage keeps its words.
-
-An action setting a value record (`ActionWords.action`, form `set`) carries the value as
-logged. The page states no words for it: the record is one attribute of the widget,
-which no relation HTML defines ties to another element's words, so a pick from a
-library's select reads as its option's `value`, not the words the option shows.
+An action setting a value record (`action`, form `set`) carries the value as logged. The
+page states no words for it: the record is one attribute of the widget, which no relation
+HTML defines ties to another element's words, so a pick from a library's select reads as
+its option's `value`, not the words the option shows.
 """
 
-from collections.abc import Callable
-from functools import cached_property
-from pathlib import Path
-from typing import NamedTuple
+import re
+from collections.abc import Iterable
+from difflib import SequenceMatcher
 
-from leaf.log.events import (
-    InForce,
-    ThreadStructure,
-    event_document,
-    logged_fragment,
-    message_wording,
-    thread_structure,
+from leaf.log.projection import (
+    StateProjection,
+    attribute_marks,
+    logged_words,
+    markup_value,
+    rewritten_bodies,
 )
-from leaf.log.projection import attribute_marks, markup_value, state_projection
-from leaf.source.passages import (
-    Spoken,
-    collapse,
-    created_words,
-    element_name,
-    enclosing_of,
-    fitted,
-)
+from leaf.source.passages import Passages, element_name, fitted
 from leaf.source.reading import SourceReading
-from leaf.source.registry.contract import created_child, event_spec
-from leaf.source.revision_artifact import read_revision
-
-# revision → its immutable document read under the registry captured with it.
-RevisionReader = Callable[[int], SourceReading]
-
 
 # Bound what an event says of a whole element it names or a thread stands on, so an agent
 # sees what a bare id points at without pulling a multi-KB element, such as a form.
@@ -82,352 +57,205 @@ def _nodes(content: list):
             yield from _nodes(node["content"])
 
 
-class _Element(NamedTuple):
-    """One element of a document as an action names it: its tag and `name` where the
-    document holds an element node with the id, and its words and enclosing ids
-    (`Spoken`) where the passage reading keys the id."""
-
-    tag: str | None
-    name: str
-    said: Spoken | None
-
-
-class _Document:
-    """One document an action names: its reading, read in full only where a question
-    needs more than one element's facts (`element`)."""
-
-    def __init__(self, reading: SourceReading, revision: int | None):
-        self.reading = reading
-        self.registry = reading.registry
-        self.revision = revision
-
-    @property
-    def spoken(self) -> dict:
-        return self.reading.spoken
-
-    @property
-    def by_id(self) -> dict:
-        return self.reading.document.by_id
-
-    @cached_property
-    def nodes(self) -> dict:
-        return {
-            node["attrs"]["id"]: node
-            for node in _nodes(self.reading.document.authoring.content)
-            if node["attrs"].get("id")
-        }
-
-    @cached_property
-    def marks(self) -> dict:
-        return attribute_marks(self.by_id, self.spoken, self.registry)
-
-    def element(self, identity: str) -> _Element:
-        """What the document holds under one id. A page revision keeps the answer
-        (`SourceReading.kept`), so a later read naming the same element of a revision
-        `_Readings` has let go doesn't parse that revision again."""
-        return self.reading.kept(("element", identity), lambda: self._element(identity))
-
-    def _element(self, identity: str) -> _Element:
-        said = self.spoken.get(identity)
-        node = self.nodes.get(identity)
-        if node is None:
-            return _Element(None, "", said)
-        return _Element(node["tag"], element_name(node, self.registry), said)
-
-    @property
-    def picks(self) -> dict[str, dict | None]:
-        """Done id → the action holding its pick, for each Done this document
-        answers in that a walk of the log has reached (`ActionWords._held`). A
-        Done's pick rests only on the events before it, which a later event never
-        changes in a log or its prefix (`ActionWords`), so a page revision keeps
-        each pick (`SourceReading.kept`) and a later read doesn't parse that
-        revision to find it again."""
-        return self.reading.kept("picks", dict)
-
-    def authored(self, widget: str, verb: str) -> list:
-        """The ids the markup gives `widget`'s `verb` state (`markup_value`), kept
-        as `element` is."""
-
-        def read() -> list:
-            spec = self.registry[self.element(widget).tag]["verbs"][verb]
-            return markup_value(widget, spec, self.by_id, self.marks)
-
-        return self.reading.kept(("authored", widget, verb), read)
+def _named_nodes(reading: SourceReading, ids: Iterable[str]) -> dict[str, dict]:
+    wanted = set(ids)
+    return {
+        identity: node
+        for node in _nodes(reading.document.authoring.content)
+        if (identity := node["attrs"].get("id")) in wanted
+    }
 
 
-class ActionWords:
-    """Readings of each document a page's actions name, parsed once per document.
+def element_names(reading: SourceReading, ids: Iterable[str]) -> dict[str, str]:
+    """What the document calls each of `ids` that it names (`passages.element_name`)."""
+    return {
+        identity: name
+        for identity, node in _named_nodes(reading, ids).items()
+        if (name := element_name(node, reading.registry))
+    }
 
-    `events` is the page's log or a prefix of it, and each action asked about is in
-    it. A page revision keeps the Done picks one read finds (`_Document.picks`) for
-    every later read, so a filtered log would leave a wrong pick there.
 
-    `registry` is the active one, which thread markup reads under for the page's
-    whole lifetime; a page revision keeps the registry captured with it."""
+def _in_force(
+    reading: SourceReading, projection: StateProjection, acted_on: str | None = None
+) -> Passages:
+    """The words of `reading`'s document as the user reads them, with each draft they
+    rewrote and suggestion they decided as it stands in `projection`. A move changes no
+    words, so a list still says the members its document puts in it. The widget an
+    action is made on (`acted_on`) reads as undecided: a second decision is on all the
+    suggestion proposed, and the first took some of those words off the page."""
+    logged = logged_words(projection)
+    logged["decided"].pop(acted_on, None)
+    return reading.decided_passages(**logged)
 
-    def __init__(self, events: list, registry: dict, revisions: RevisionReader):
-        self.events = events
-        self.registry = registry
-        self.revisions = revisions
-        self.by_id = {event["id"]: event for event in events}
-        self._documents: dict[int | str, _Document] = {}
-        self._voices: dict[str, tuple[dict, list]] = {}
 
-    @classmethod
-    def on_disk(cls, page_dir: Path, events: list, registry: dict):
-        """The words of actions on a stored page."""
-        return cls(events, registry, lambda revision: read_revision(page_dir, revision))
-
-    @cached_property
-    def _threads(self) -> ThreadStructure:
-        return thread_structure(self.events)
-
-    def _document(self, event: dict) -> _Document | None:
-        if event.get("meaning") is None:
-            return None
-        document = event_document(event)
-        if document["kind"] == "thread":
-            message = self._threads.holders.get(event["widget"])
-            if message is None:
-                return None
-            wording = message_wording(
-                self._threads, message, event.get("seq", self.events[-1]["seq"])
-            )
-            key = wording["id"]
-            if key not in self._documents:
-                fragment = logged_fragment(wording)
-                if fragment is None:
-                    return None
-                self._documents[key] = _Document(
-                    SourceReading(fragment, self.registry), None
-                )
-            return self._documents[key]
-        return self._version(document["revision"])
-
-    def _version(self, revision: int) -> _Document:
-        if revision not in self._documents:
-            self._documents[revision] = _Document(self.revisions(revision), revision)
-        return self._documents[revision]
-
-    def element(self, revision: int, identity: str) -> dict | None:
-        """What one element of a page revision is (`_described`)."""
-        return _described(self._version(revision).element(identity))
-
-    def _voice(self, event: dict) -> tuple[dict, list]:
-        """The action whose document words `event`, and the ids it names there.
-
-        An undo names its action's elements, and Done on a group its pick."""
-        if event["kind"] == "undo":
-            event = self.by_id.get(event["undoes"], event)
-        if event["id"] not in self._voices:
-            meaning = event.get("meaning") or {}
-            pick = self._pick(event) if "answer" in meaning else None
-            self._voices[event["id"]] = pick or (
-                event,
-                meaning.get("depends") or [event.get("widget")],
-            )
-        return self._voices[event["id"]]
-
-    def _value_verb(self, event: dict) -> str | None:
-        """The widget's `awaits.value` verb where `event` answers through another
-        verb and that one records a set of ids on the widget, in `event`'s document."""
-        if "answer" not in (event.get("meaning") or {}):
-            return None
-        entry = self._declaration(event)
-        verb = (entry.get("awaits") or {}).get("value")
-        spec = entry.get("verbs", {}).get(verb)
-        if (
-            verb == event["verb"]
-            or spec is None
-            or spec["unit"] != "widget"
-            or (spec.get("record") or {}).get("kind") != "attribute"
-        ):
-            return None
-        return verb
-
-    def _held(self, document: _Document, done: dict) -> dict | None:
-        """The action holding `done`'s value verb state just before it, or None.
-
-        One walk of the log finds the pick of every Done the document answers in,
-        as `InForce` reads what each event changed: the fold of the document
-        classifies the actions, then undos withdraw and the revisions up to the
-        document's own restate where they fall. No revision restates a message's
-        markup (`thread_markup_reading`). The document keeps each pick
-        (`_Document.picks`), so the walk runs again only for a Done it hasn't
-        reached."""
-        picks = document.picks
-        if done["id"] not in picks:
-            picks.update(self._walk_picks(document))
-            picks.setdefault(done["id"], None)
-        return picks[done["id"]]
-
-    def _walk_picks(self, document: _Document) -> dict[str, dict | None]:
-        classified = state_projection(
-            self.events,
-            document.by_id,
-            document.spoken,
-            document.registry,
-            document.revision,
-        ).classified
-        in_force = InForce(enclosing_of(document.spoken))
-        picks = {}
-        for event in self.events:
-            if event["kind"] == "action":
-                if event["id"] not in classified:
-                    continue
-                if self._document(event) is document and (
-                    verb := self._value_verb(event)
-                ):
-                    widget = event["widget"]
-                    picks[event["id"]] = in_force.winner((widget, widget, verb))
-            elif "restated" in event and (
-                document.revision is None or event["revision"] > document.revision
-            ):
-                continue
-            in_force.step(event)
-        return picks
-
-    def _pick(self, done: dict) -> tuple[dict, list] | None:
-        """What the widget's `awaits.value` verb held when `done` answered with
-        another verb: the action holding it and its ids, or `done` and the ids its
-        document authored. None where `_value_verb` names no such verb."""
-        verb = self._value_verb(done)
-        document = self._document(done)
-        if verb is None or document is None:
-            return None
-        held = self._held(document, done)
-        if held is not None:
-            return held, sorted(held["detail"]["value"])
-        return done, document.authored(done["widget"], verb)
-
-    @cached_property
-    def _creations(self) -> dict[str, list[tuple[int, str]]]:
-        """id → (log position, words) for each child a user wrote, in log order.
-        A withdrawn add frees its id for a later one."""
-        creations: dict[str, list[tuple[int, str]]] = {}
-        for position, event in enumerate(self.events):
-            if event["kind"] == "action" and (
-                child := created_child(event, event["meaning"].get("state", {}))
-            ):
-                identity, words = child
-                creations.setdefault(identity, []).append((position, words))
-        return creations
-
-    @cached_property
-    def _positions(self) -> dict[str, int]:
-        return {event["id"]: position for position, event in enumerate(self.events)}
-
-    def _created(self, action: dict, identity: str) -> str | None:
-        """The words a user-written child had when `action` named it: those of the
-        latest action creating that id at or before it, as the child
-        shows them (`created_words`)."""
-        at = self._positions.get(action["id"], len(self.events))
-        for position, words in reversed(self._creations.get(identity, ())):
-            if position <= at:
-                return collapse(created_words(words))
+def described(
+    reading: SourceReading, projection: StateProjection, identity: str
+) -> dict | None:
+    """One element as a thread about it names it: `tag`, `name`, and `says`, its words
+    in force (`_in_force`) cut to what a reader shows (`anchor_context`). None where
+    the document holds no element under the id."""
+    node = _named_nodes(reading, [identity]).get(identity)
+    if node is None or identity not in reading.spoken:
         return None
+    name = element_name(node, reading.registry)
+    return {
+        "tag": node["tag"],
+        "name": name,
+        "says": fitted(
+            _in_force(reading, projection).said(identity),
+            len(name) + 1 + SECTION_EXCERPT_CHARS,
+        ),
+    }
 
-    def says(self, event: dict) -> dict[str, str]:
-        """id → what it says, for the elements one action names.
 
-        An undo names its action's elements, and Done on a group its pick
-        (`_voice`). A child a user wrote says the words its creating action gave
-        it, and its sender encloses it. An element that only encloses another named
-        one is left out: its words repeat theirs, and a list would otherwise travel
-        whole with every row pressed in it. A longer element, such as a form, says an
-        excerpt. An action that sets its widget's words (`rewrite`) says nothing: the
-        document holds the words it replaced, which would read as words that stand."""
-        event, depends = self._voice(event)
-        document = self._document(event)
-        if document is None or rewrite(event) is not None:
-            return {}
-        named = {
-            identity: said
-            for identity in depends
-            if (said := document.element(identity).said) is not None
-        }
-        written = {
-            identity: words
-            for identity in depends
-            if identity not in named and (words := self._created(event, identity))
-        }
-        enclosing = {
-            outer for element in named.values() for outer in element.within[:-1]
-        }
-        if written:
-            enclosing.add(event["widget"])
-        return {
-            **{
-                identity: fitted(element.words, SECTION_EXCERPT_CHARS)
-                for identity, element in named.items()
-                if element.words and identity not in enclosing
-            },
-            **written,
-        }
-
-    def action(self, event: dict) -> dict:
-        """What an action did, in its record form's terms and its own document's
-        words: the reading a history row and an undo offer both carry."""
-        # A thread is read under today's registry. Only the log knows which
-        # operation the same verb named when the user acted.
-        spec = event["meaning"].get("state", {})
-        record = spec.get("record") or {}
-        detail = event["detail"]
-        if record.get("kind") == "attribute":
-            return {
-                "form": "choice",
-                "chosen": [self.name(event, i) for i in detail["value"]],
+def widget_facts(
+    event: dict, reading: SourceReading, projection: StateProjection, received: int
+) -> dict:
+    """The `facts` of an action or report made in `reading`'s document, whose state just
+    before it is `projection`. The agent has received the log through `received`."""
+    widget, meaning, by_id = event["widget"], event["meaning"], reading.document.by_id
+    entry = reading.registry[by_id[widget]["tag"]]
+    acted = entry["verbs"][event["verb"]]
+    value = (entry.get("awaits") or {}).get("value")
+    spec = entry["verbs"].get(value) or {}
+    facts: dict
+    if (
+        "answer" in meaning
+        and meaning["depends"] == [widget]
+        and event["verb"] != value
+        and spec.get("unit") == "widget"
+        and (spec.get("record") or {}).get("kind") == "attribute"
+    ):
+        if held := projection.actions.get((widget, widget, value)):
+            pick, _spec = held
+            picked, words = sorted(pick["detail"]["value"]), own_words(pick)
+            said = {
+                key: {
+                    i: words for i, words in pick["facts"][key].items() if i in picked
+                }
+                for key in ("says", "names")
             }
-        if record.get("kind") == "position":
-            # A widget that orders its own members is named once, as the widget.
-            return {
-                "form": "move",
-                "unit": self.name(event, event["meaning"]["unit"]),
-                **(
-                    {"to": self.name(event, detail["value"])}
-                    if detail["value"] != event["widget"]
-                    else {}
-                ),
-            }
-        if record.get("kind") == "body":
-            return {"form": "edit"}
-        if record.get("kind") == "value":
-            return {"form": "set", "value": detail["value"]}
-        if spec.get("creates"):
-            return {"form": "add", "words": self.name(event, event["meaning"]["unit"])}
-        if self._value_verb(event):
-            # Done, by the pick it answered with (`_voice`).
-            _, picked = self._voice(event)
-            return {"form": "answer", "chosen": [self.name(event, i) for i in picked]}
-        return {"form": "verb", "verb": event["verb"]}
-
-    def _declaration(self, event: dict) -> dict:
-        """The registry entry the action's widget had in its own document."""
-        document = self._document(event)
-        tag = document.element(event["widget"]).tag if document else None
-        return document.registry.get(tag, {}) if document and tag else {}
-
-    def records_unsent(self, action: dict) -> bool:
-        """Whether the action's verb records work the user hasn't sent
-        (`$verbs.unsent`), as the document they acted in declared it, so a later
-        revision redeclaring the verb leaves earlier actions as they were."""
-        spec = event_spec(self._declaration(action), action)
-        return bool(spec and spec.get("unsent"))
-
-    def name(self, event: dict, identity: str) -> str:
-        """What the action's document calls one element it names: its title, else
-        its words, else the words a user wrote it with, else the id itself."""
-        event, _ = self._voice(event)
-        document = self._document(event)
-        if document is None:
-            return identity
-        element = document.element(identity)
-        return (
-            element.name
-            or fitted(element.said.words if element.said else "", SECTION_EXCERPT_CHARS)
-            or self._created(event, identity)
-            or identity
+        else:
+            marks = attribute_marks(by_id, reading.spoken, reading.registry)
+            picked, words = markup_value(widget, spec, by_id, marks), []
+            said = _said(picked, reading, _in_force(reading, projection), set())
+        facts = {**said, "picked": picked, **({"words": words} if words else {})}
+    elif (now := rewrite(event)) is not None:
+        unit = meaning["unit"]
+        _verb, stood = rewritten_bodies(projection.actions).get(
+            unit, (None, markup_value(unit, acted, by_id, {}))
         )
+        facts = {
+            "says": {},
+            "names": element_names(reading, [widget]),
+            "words": _changed(stood, now),
+        }
+        # This save takes the place of one the agent hasn't received, so it also names
+        # what that one changed.
+        held, _spec = projection.actions.get(
+            (widget, unit, event["verb"]), (None, None)
+        )
+        if held and held["seq"] > received:
+            changed = {*facts["words"], *held["facts"].get("words", [])}
+            facts["words"] = [p for p in _paragraphs(now) if p in changed]
+    else:
+        passages = _in_force(reading, projection, widget)
+        depends, record = meaning["depends"], meaning["state"]["record"] or {}
+        named_only = (
+            {event["detail"]["value"]} if record.get("kind") == "position" else set()
+        )
+        if acted.get("unsent") or record.get("kind") == "attribute":
+            named_only.add(widget)
+        facts = _said(depends, reading, passages, named_only)
+        # A list a move names and nothing titles goes by its words, cut to fit.
+        for i in named_only - {widget, *facts["names"]}:
+            if words := passages.said(i):
+                facts["names"][i] = fitted(words, SECTION_EXCERPT_CHARS)
+    if acted.get("unsent"):
+        facts["sent"] = False
+    return facts
+
+
+def _paragraphs(text: str) -> list[str]:
+    return re.split(r"\n\s*\n", text.strip())
+
+
+def _changed(was: str, now: str) -> list[str]:
+    """The paragraphs of `now` that `was` doesn't hold where they stand."""
+    old, new = _paragraphs(was), _paragraphs(now)
+    steps = SequenceMatcher(None, old, new, autojunk=False).get_opcodes()
+    return [p for step in steps if step[0] != "equal" for p in new[step[3] : step[4]]]
+
+
+def _said(
+    ids: list[str], reading: SourceReading, passages: Passages, named_only: set[str]
+) -> dict:
+    """What `ids`, elements an event names, say in `passages` and are called. An
+    element in `named_only` or enclosing another of `ids` says nothing, and a long one,
+    such as a form, says an excerpt."""
+    named_only = named_only.union(*(passages.enclosing.get(i, ())[:-1] for i in ids))
+    says = {
+        i: fitted(words, SECTION_EXCERPT_CHARS)
+        for i in ids
+        if i not in named_only and (words := passages.said(i))
+    }
+    return {
+        "says": says,
+        "names": {
+            i: name
+            for i, name in element_names(reading, ids).items()
+            if name != says.get(i)
+        },
+    }
+
+
+def names(event: dict) -> dict[str, str]:
+    """id → what the document of an action or report calls each element it names: its
+    name, else its words."""
+    return {**event["facts"]["says"], **event["facts"]["names"]}
+
+
+def own_words(event: dict) -> list[str]:
+    """What the user answered with in their own words (`$verbs.words`) in an action, or
+    in the pick a Done confirms. A verb with no record may name a field of its own
+    `words`."""
+    recorded = (event["meaning"].get("state") or {}).get("record")
+    return event["detail" if recorded else "facts"].get("words", [])
+
+
+def action(event: dict) -> dict:
+    """What an action did, in its record form's terms and its own document's words: the
+    reading a history row and an undo offer both carry."""
+    # Only the log knows which operation the same verb named when the user acted.
+    meaning, detail, called = event["meaning"], event["detail"], names(event)
+    spec = meaning["state"]
+    record = spec["record"] or {}
+
+    def chosen(ids: list[str]) -> list[str]:
+        return [called.get(i, i) for i in ids]
+
+    if record.get("kind") == "attribute":
+        return {
+            "form": "choice",
+            "chosen": [*chosen(detail["value"]), *own_words(event)],
+        }
+    if record.get("kind") == "position":
+        [unit] = chosen([meaning["unit"]])
+        # A widget that orders its own members is named once, as the widget.
+        if detail["value"] == event["widget"]:
+            return {"form": "move", "unit": unit}
+        [to] = chosen([detail["value"]])
+        return {"form": "move", "unit": unit, "to": to}
+    if record.get("kind") == "body":
+        return {"form": "edit"}
+    if record.get("kind") == "value":
+        return {"form": "set", "value": detail["value"]}
+    if "picked" in event["facts"]:
+        return {
+            "form": "answer",
+            "chosen": [*chosen(event["facts"]["picked"]), *own_words(event)],
+        }
+    return {"form": "verb", "verb": event["verb"]}
 
 
 def rewrite(event: dict) -> str | None:
@@ -449,24 +277,8 @@ def _placing_message(thread: dict, element: str) -> dict | None:
     )
 
 
-def _described(element: _Element) -> dict | None:
-    """One element as a reader names it: its tag, its `name` and what it `says`, cut
-    to what a reader shows (`anchor_context`), or None where the document holds no
-    element under the id."""
-    if element.tag is None or element.said is None:
-        return None
-    return {
-        "tag": element.tag,
-        "name": element.name,
-        "says": fitted(
-            element.said.words, len(element.name) + 1 + SECTION_EXCERPT_CHARS
-        ),
-    }
-
-
-def element_words(reading: SourceReading, identity: str) -> dict | None:
-    """What one element of the document `reading` reads is (`_described`)."""
-    return _described(_Document(reading, None).element(identity))
+def _placed_element(message: dict) -> dict | None:
+    return message.get("facts", {}).get("element")
 
 
 def anchored_element(anchor: dict | None) -> str | None:
@@ -490,13 +302,13 @@ def about_element(thread: dict) -> str | None:
 
 def thread_element(thread: dict) -> dict | None:
     """The element `thread` is about (`about_element`), as the revision of the latest
-    message whose anchor names it read it, which the message records (`element`).
+    message whose anchor names it read it, which the message records (`facts.element`).
     None where the thread is about no element or no message records it."""
     named = about_element(thread)
     if named is None:
         return None
     placing = _placing_message(thread, named)
-    return placing.get("element") if placing is not None else None
+    return _placed_element(placing) if placing is not None else None
 
 
 def anchor_context(thread: dict) -> dict[str, str] | None:
@@ -512,7 +324,7 @@ def anchor_context(thread: dict) -> dict[str, str] | None:
     placing = _placing_message(thread, named)
     if placing is None or (placing.get("drawing") or {}).get("says"):
         return None
-    element = placing.get("element")
+    element = _placed_element(placing)
     if element is None:
         return None
     result: dict[str, str] = {}

@@ -7,7 +7,7 @@
    it, for the stamp naming the text it shows. A story holds which folds stand open as
    the reader turns them. The browser suite holds raw HTML in a file, which this DOM's
    sanitizer reads differently, a focus kept across an edit, and the reader's presses
-   on the folds (tests/browser/widgets/test_prose_diff.py). */
+   on the folds (tests/e2e/browser/widgets/prose-diff.spec.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
@@ -655,7 +655,7 @@ test("texts taken away and given back draw the diff again", () =>
     assert.equal(drawn.summary, "1 changed block");
 
     const cleared = await drawn.revise("Before text\n", null);
-    assert.equal(cleared.waiting, "Waiting for before and after text.");
+    assert.equal(cleared.waiting, "No text yet.");
     assert.equal(cleared.body?.childNodes.length, 0);
 
     const again = await drawn.revise("Before text\n", "After text\n");

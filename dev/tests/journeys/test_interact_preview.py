@@ -399,10 +399,11 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
     tmp_path, spawn, monkeypatch, request
 ):
     """A user slot resumes its durable page rather than replaying its fixture."""
-    from leaf.base.files import latest_revision, revision_path
+    from leaf.base.event_reader import read_events
+    from leaf.base.files import latest_revision
     from leaf.base.harness import session_harness
-    from leaf.log.event_log import read_events
     from leaf.source.data import read_data
+    from leaf.source.revision_artifact import revision_path
     from leaf.source.vocabulary import load_registry
 
     source = tmp_path / "reading.html"
@@ -637,6 +638,27 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
     assert "Preview update refused" not in log.read_text()
     assert latest_revision(page) == agent_revision
     assert (page / "events.jsonl").read_bytes().startswith(before)
+
+    # Only an edit to the seeds while the preview runs sets them again, even one that
+    # arrives while the page beside it is refused.
+    assert read_data(page, load_registry(page)) == data
+    source.write_text(
+        agent_source.replace("</main>", "<lf-undefined></lf-undefined></main>")
+    )
+    source.with_suffix(".data.json").write_text('{"receipt":"Edited seed"}')
+    wait_for(
+        log.read_text,
+        lambda text: "Preview update refused" in text,
+        failure=log.read_text,
+        timeout=STATED_TIMEOUT,
+    )
+    source.write_text(agent_source)
+    wait_for(
+        lambda: read_data(page, load_registry(page))["sources"]["receipt"]["value"],
+        lambda value: value == "Edited seed",
+        failure=log.read_text,
+        timeout=STATED_TIMEOUT,
+    )
     stop(task)
 
 
@@ -655,7 +677,7 @@ def test_fresh_preview_preparation_cannot_remove_a_successor(
     )
     (tmp_path / "layer.json").write_text("[]")
     page = tmp_path / "preview"
-    successor = preview.PreviewService(page, user=True)
+    successor = preview.PreviewService(page, True, ROOT / "bin/leaf", ROOT)
     prepare = preview.prepare_page
     held = {}
 
@@ -670,8 +692,7 @@ def test_fresh_preview_preparation_cannot_remove_a_successor(
                 read_fixture(source),
                 partial(preview.leaf, ROOT / "bin/leaf", ROOT),
             )
-            with successor.starting() as url:
-                held["url"] = url
+            held["url"] = successor.start()
             held["claim"] = service.page_claim(page)
             held["log"] = (page / "events.jsonl").read_bytes()
         if failure == "prepare":

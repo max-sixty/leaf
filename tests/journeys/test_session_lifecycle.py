@@ -4,10 +4,14 @@ resumed session's pages again."""
 
 import contextlib
 import json
+import math
 import os
 import socket
 import subprocess
+import threading
+from types import SimpleNamespace
 
+import psutil
 import pytest
 from interact_support import (
     LEAF_COMMAND,
@@ -18,19 +22,24 @@ from interact_support import (
     inlined,
     read_record,
     record_claim,
+    server_processes,
     start_server_command,
     vendored_at_another_protocol,
     wait_for,
     write_record,
 )
 from model.test_session_lifecycle import (
+    background_job,
     prompt,
     start,
 )
 
 from leaf.agents import agent_queue as agent_queue_model
 from leaf.base import claims as claims_model
+from leaf.base import detached as detached_model
 from leaf.base import files as files_model
+from leaf.base import harness as harness_model
+from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
@@ -38,6 +47,7 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.pages import hosting as hosting_model
+from leaf.records.revisioning import activate_source
 from leaf.source.registry import storage as registry_storage
 
 
@@ -81,15 +91,16 @@ def test_the_server_a_prompt_hook_starts_lives_as_long_as_its_session(claimed):
         assert (claim["pid"], claim["turn"]) == (os.getpid(), f"{outage}-resumed")
 
 
-@pytest.mark.parametrize("cause", ["newer Leaf", "port held", "no time left"])
+@pytest.mark.parametrize("cause", ["newer Leaf", "port held", "unreadable log"])
 def test_a_prompt_says_why_a_page_did_not_start_and_tries_again(
-    page_dir, capsys, monkeypatch, cause
+    page_dir, capsys, cause
 ):
-    """A start refused, as for a page a newer Leaf initialized, while another
-    process holds the page's port, or once the hook has no time left before its
-    deadline, leaves the page as it was and tells the turn which page and why. The
-    next prompt tries again, and serves the page once the cause is gone."""
+    """A start refused, as for a page a newer Leaf initialized, one whose log this
+    Leaf can't read, or while another process holds the page's port, leaves the page as
+    it was and tells the turn which page and why. The next prompt tries again, and
+    serves the page once the cause is gone."""
     record_claim(page_dir)
+    why = "server was down and did not start again: "
     with contextlib.ExitStack() as cause_stands:
         if cause == "newer Leaf":
             fixture_service(page_dir, available_loopback_port(), "session")
@@ -101,17 +112,20 @@ def test_a_prompt_says_why_a_page_did_not_start_and_tries_again(
             layer.write_text(json.dumps({"format": later, **record}), encoding="utf-8")
             cause_stands.callback(layer.write_bytes, recorded)
             reason = "Use a newer Leaf"
-        elif cause == "port held":
+        elif cause == "unreadable log":
+            fixture_service(page_dir, available_loopback_port(), "session")
+            log = page_dir / cleanup_model.EVENTS_FILE
+            kept = log.read_bytes()
+            log.write_bytes(kept + b"[]\n")
+            cause_stands.callback(log.write_bytes, kept)
+            # Named once, as every page Leaf can't read is, and not again as a start.
+            why, reason = "", "Leaf can't read the page: TypeError"
+        else:
             holder = cause_stands.enter_context(socket.socket())
             holder.bind(("127.0.0.1", 0))
             holder.listen()
             fixture_service(page_dir, holder.getsockname()[1], "session")
             reason = "Address already in use"
-        else:
-            fixture_service(page_dir, available_loopback_port(), "session")
-            bounded = cause_stands.enter_context(monkeypatch.context())
-            bounded.setattr(hook_transport_model, "CONFIRM_WITHIN", 0)
-            reason = "no time left"
         capsys.readouterr()
         prompt()
         context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
@@ -119,9 +133,8 @@ def test_a_prompt_says_why_a_page_did_not_start_and_tries_again(
         ]
         opening, refused, *_ = context.split("\n")
         assert opening == hook_transport_model.ATTENTION_OPENING
-        assert refused.startswith(
-            f"- {page_dir.resolve()}: server was down and did not start again: "
-        )
+        assert refused.startswith(f"- {page_dir.resolve()}: {why}")
+        assert context.count("Leaf can't read the page") <= 1
         assert reason in refused
         assert server_model.running_server(page_dir) is None
         assert read_record(page_dir / "service.json")["enabled"] is True
@@ -129,6 +142,101 @@ def test_a_prompt_says_why_a_page_did_not_start_and_tries_again(
     prompt()
     assert server_model.running_server(page_dir) is not None
     assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("then", ["left alone", "stopped", "late already"])
+def test_a_start_the_prompt_hook_cannot_wait_for_goes_on_without_it(
+    page_dir, capsys, monkeypatch, then
+):
+    """On a loaded machine a page's server is still starting when the prompt hook
+    must end. The start goes on by itself and the page comes up, unless the page was
+    stopped before the start was ready. A hook whose time has gone before it starts anything still starts the page. Later prompts wait for
+    the start already under way rather than add their own."""
+    record_claim(page_dir)
+    fixture_service(page_dir, available_loopback_port(), "session", server_id="")
+    stopping = threading.Thread(target=lambda: hosting_model.cmd_stop(page_dir))
+    capsys.readouterr()
+    with cleanup_model.flocked(page_dir / "server.lock"):
+        # The start waits for this lock, and the hook finds its deadline past.
+        with monkeypatch.context() as late:
+            if then == "late already":
+                late.setattr(hook_transport_model, "CONFIRM_WITHIN", 0)
+            else:
+                late.setattr(
+                    detached_model, "time", SimpleNamespace(monotonic=lambda: math.inf)
+                )
+            prompt()
+            late.setattr(hook_transport_model, "CONFIRM_WITHIN", 0)
+            for _ in range(2):
+                prompt()
+        assert capsys.readouterr().out == ""
+        starting = server_processes(page_dir)
+        assert len(starting) == 1, "a later prompt started another beside the first"
+        if then == "stopped":
+            stopping.start()
+    if then != "stopped":
+        wait_for(
+            lambda: server_model.running_server(page_dir),
+            bool,
+            failure="the start ended with the hook",
+        )
+        return
+    stopping.join(STATED_TIMEOUT)
+    _, alive = psutil.wait_procs(starting, timeout=STATED_TIMEOUT)
+    assert alive == []
+    assert server_model.running_server(page_dir) is None
+
+
+def test_a_prompt_is_quiet_about_a_page_its_watch_is_bringing_up(
+    page_dir, capsys, monkeypatch
+):
+    """The session's watch holds the page's serving lock while its start is under way.
+    A prompt that runs out of time waiting for it says nothing: nothing refused the
+    page, and its session still holds it."""
+    record_claim(page_dir)
+    fixture_service(page_dir, available_loopback_port(), "session")
+    capsys.readouterr()
+    monkeypatch.setattr(hook_transport_model, "CONFIRM_WITHIN", 0)
+    with leases_model.serving_locked(page_dir):
+        prompt()
+        assert server_model.running_server(page_dir) is None
+    assert capsys.readouterr().out == ""
+
+
+def test_a_prompt_serves_a_page_whose_replacement_was_killed(page_dir, monkeypatch):
+    """A process killed as it replaces a page's server, such as a `page init`, leaves
+    the old server ending and the page down. The session's next prompt waits for that
+    server to go and serves the page at its address."""
+    record_claim(page_dir)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
+    started = start_server_command(page_dir, session_id="s1")
+    assert started.returncode == 0, started.stderr
+    before = server_model.running_server(page_dir)
+    assert before is not None
+
+    class Killed(BaseException):
+        pass
+
+    def killed(_path):
+        raise Killed
+
+    with monkeypatch.context() as cut:
+        cut.setattr(hosting_model, "flocked", killed)
+        with (
+            pytest.raises(Killed),
+            leases_model.serving_locked(page_dir) as lock,
+            hosting_model.restarting_server(
+                page_dir, harness_model.session_harness(), lock=lock
+            ),
+        ):
+            pytest.fail("the old server had already gone")
+    assert server_model.running_server(page_dir) is None
+
+    prompt()
+    after = server_model.running_server(page_dir)
+    assert after is not None
+    assert after["port"] == before["port"]
+    assert after["server_id"] != before["server_id"]
 
 
 def test_a_prompt_serves_only_a_page_its_session_still_means_to_serve(page_dir, capsys):
@@ -253,6 +361,46 @@ def test_a_resumed_session_serves_its_page_before_any_prompt(
     assert [event["id"] for event in batch["events"]] == [left["id"]]
 
 
+@pytest.mark.parametrize("left", ["ended", "ended, its server retired", "ending"])
+def test_a_page_stays_served_as_its_conversation_moves_to_the_background(
+    page_dir, capsys, monkeypatch, tmp_path, left
+):
+    """The page answers at one address through an exit to the background: the new
+    session's start keeps a server still up, or starts one that retired, and the
+    earlier session's end leaves it up where it comes second. The new session's first
+    prompt then finds nothing to do."""
+    record_claim(page_dir)
+    port = available_loopback_port()
+    fixture_service(page_dir, port, "session")
+    prompt(prompt_id="last")
+    up = server_model.running_server(page_dir)
+    assert up is not None and up["port"] == port
+    if left != "ending":
+        sessions_model.end_harness_instance("s1")
+    if left == "ended, its server retired":
+        wait_for(
+            lambda: server_model.running_server(page_dir),
+            lambda running: running is None,
+            failure="the ended session's server never retired",
+        )
+    background_job(monkeypatch, tmp_path, "s2", "s1")
+
+    start("s2", "fork")
+    if left == "ending":
+        sessions_model.end_harness_instance("s1")
+
+    running = server_model.running_server(page_dir)
+    assert running is not None and running["port"] == port
+    if left == "ending":
+        assert running == up
+    held = service_model.page_claim(page_dir)
+    assert held is not None and held["id"] == "s2"
+    assert service_model.claim_is_active(held)
+    capsys.readouterr()
+    prompt("s2", prompt_id="next")
+    assert server_model.running_server(page_dir) == running
+
+
 @pytest.mark.parametrize(
     "resumed", ["after its end", "at an older protocol", "after a crash"]
 )
@@ -274,6 +422,7 @@ def test_a_resumed_sessions_first_prompt_serves_its_page_again(
         sessions_model.end_harness_instance("s1")
     port = available_loopback_port()
     fixture_service(page_dir, port, "session")
+    activate_source(page_dir)
     left = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Still there?"}
     )

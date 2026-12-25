@@ -48,7 +48,10 @@ import { counted } from "/runtime/lib/words.js";
 
 
 
+
 import { diffLocationKey } from "./diff-coordinates.js";
+import { patchHolds } from "./lf-diff.js";
+
 
 
 
@@ -73,7 +76,7 @@ import { diffLocationKey } from "./diff-coordinates.js";
 const FULL_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
 const shortRef = (ref        ) => (FULL_SHA.test(ref) ? ref.slice(0, 7) : ref);
 
-function captureOf(document              )          {
+function captureOf(document              , patch                   )          {
   const message = !document.trees.length ? document.message : null;
   const fullBody = message || `Call diff: ${document.from} → ${document.to}`;
   const label =
@@ -99,12 +102,15 @@ function captureOf(document              )          {
       root         ,
     )               => {
       const status = node.status === "same" ? "unchanged" : node.status;
-      const location =
+      const place =
         node.file && node.line != null
+          ? diffLocationKey(node.file, status === "removed" ? "old" : "new", node.line)
+          : null;
+      const location =
+        place !== null
           ? {
               text: `${node.file}:${node.line}${node.endLine != null && node.endLine !== node.line ? `-${node.endLine}` : ""}`,
-              path: node.file,
-              line: node.line,
+              key: patch?.value && !patchHolds(patch, place) ? null : place,
             }
           : null;
       // The occurrence tells repeated calls apart. The parent stays out of the key, so a
@@ -195,11 +201,9 @@ function locationLink     (
 ) {
   const location = record.location;
   if (!location) return null;
-  const key = diffLocationKey(
-    location.path,
-    record.status === "removed" ? "old" : "new",
-    location.line,
-  );
+  const { key, text } = location;
+  if (key === null)
+    return h.span.class("lf-call-location").children(breakable(h, text, record.rail));
   return h.a
     .class("lf-call-location")
     .attr("href", href)
@@ -207,11 +211,11 @@ function locationLink     (
       "click",
       (press) =>
         press.button === 0 && !press.alt && !press.ctrl && !press.meta && !press.shift
-          ? clicked({ key, text: location.text })
+          ? clicked({ key, text })
           : undefined,
       { preventDefault: true },
     )
-    .children(breakable(h, location.text, record.rail));
+    .children(breakable(h, text, record.rail));
 }
 
 const RecordRef = strictRef(
@@ -274,21 +278,23 @@ const CaptureRef = Schema.NullOr(
 const CallDiffProps = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(InputReading              ()),
+  patch: Schema.optional(InputReading                 ()),
 });
 
 
 
-const captured = ({ value }               ) =>
-  value?.value ? captureOf(value.value) : null;
+const captured = ({ value, patch }               ) =>
+  value?.value ? captureOf(value.value, patch) : null;
 
 const Keys = Schema.Array(Schema.String);
 const decodeKeys = Schema.decodeUnknownOption(Keys);
 const keptClosed = ({ kept }               ) =>
   Option.getOrElse(decodeKeys(kept?.closed), () => []);
-const keepClosed = (props               , closed                   ) => {
-  const id = props.id ?? props.attrs?.id ?? "";
-  return id ? Kept.set({ id, name: "closed", scope: props.scope }, closed) : null;
-};
+const keepClosed = (props               , closed                   ) =>
+  Kept.set(
+    { id: props.id ?? props.attrs?.id ?? "", name: "closed", scope: props.scope },
+    closed,
+  );
 
 const CallDiffModel = Schema.Struct({
   capture: CaptureRef,
@@ -357,7 +363,9 @@ export const CallDiff = Html.component({
     closed: keptClosed(props),
   }),
   onPropsChange: (props, previous) =>
-    props.value === previous.value ? undefined : CallDiffMessage.Captured(),
+    props.value === previous.value && props.patch === previous.patch
+      ? undefined
+      : CallDiffMessage.Captured(),
   update: {
     Captured: ($) =>
       $.model.capture === null
@@ -375,8 +383,7 @@ export const CallDiff = Html.component({
         if (owner) closed = closed.filter((key) => key !== owner.root.key);
       }
       const next = $.evolve({ capture: () => capture, closed });
-      const write = closed !== $.model.closed ? keepClosed($.props, closed) : null;
-      return write ? next.run(write) : next;
+      return closed === $.model.closed ? next : next.run(keepClosed($.props, closed));
     },
     ClickedToggleAll: ($) => {
       const roots = $.model.capture?.groups.map(({ root }) => root.key) ?? [];
@@ -385,13 +392,12 @@ export const CallDiff = Html.component({
       const closed = open
         ? $.model.closed.filter((key) => !rootSet.has(key))
         : [...new Set([...$.model.closed, ...roots])];
-      const next = $.evolve({ closed }).run(
+      return $.evolve({ closed }).run(
         Announce.make({
           words: `${open ? "Expanded" : "Collapsed"} all call trees`,
         }),
+        keepClosed($.props, closed),
       );
-      const write = keepClosed($.props, closed);
-      return write ? next.run(write) : next;
     },
     ToggledGroup: ($, { key, open }) => {
       const isClosed = $.model.closed.includes(key);
@@ -399,9 +405,7 @@ export const CallDiff = Html.component({
       const closed = open
         ? $.model.closed.filter((item) => item !== key)
         : [...$.model.closed, key];
-      const next = $.evolve({ closed });
-      const write = keepClosed($.props, closed);
-      return write ? next.run(write) : next;
+      return $.evolve({ closed }).run(keepClosed($.props, closed));
     },
     ClickedLocation: ($, { key, text }) =>
       $.run(
@@ -426,7 +430,7 @@ export const CallDiff = Html.component({
             .attrs(
               datumMarks("unavailable", null, { label: "Call-diff data unavailable" }),
             )
-            .children("Waiting for call-diff data."),
+            .children("No data yet."),
         ),
       );
 
@@ -449,7 +453,7 @@ export const CallDiff = Html.component({
               .class("lf-call-summary")
               .attr("data-lf-gen", "1")
               .children(
-                `${counted(roots, "call tree")} · ${countByStatus(rows, "added")} added · ${countByStatus(rows, "removed")} removed · ${counted(rows.length, "item")}`,
+                `${counted(roots, "call tree")} · ${countByStatus(rows, "added")} added · ${countByStatus(rows, "removed")} removed`,
               ),
             roots > 0
               ? actionPress(

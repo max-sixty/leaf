@@ -55,8 +55,9 @@ import {
   RUNTIME_PROJECTED_ATTRIBUTE,
 } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
+import { composingKey } from "../lib/keys.js";
 import { MODIFIER_KEYS, TAB_STOP, TEXT_FIELD } from "./control-selectors.js";
-import { eventSource } from "../base/pointer.js";
+import { coarsePointer, eventSource, pointerAt } from "../base/pointer.js";
 import {
   eachRenderedElement,
   hostIn,
@@ -68,6 +69,7 @@ import {
 } from "../lib/shadow-tree.js";
 
 import { onPress, pressHeld, pressing, startPressTracking } from "./press.js";
+import { handsBusy } from "./user-inputs.js";
 import { userScrolls } from "../lib/scroll-range.js";
 import {
   activeIn,
@@ -546,6 +548,9 @@ export const resumePress = () => setPressedPath([]);
 // instead; this follows the inputs alone. Its turn can change where the user's focus
 // shows with focus staying put, so a painter of focus hears it (`onPressTurn`).
 const pressLedState = createStateAtom(false);
+/** Whether the user's latest input was a finger's press. */
+export const fingerLed = (get          ) =>
+  get(pressLedState.atom) && coarsePointer.matches;
 const pressTurnReaders = new Set               ();
 export const onPressTurn = (read               ) => {
   pressTurnReaders.add(read);
@@ -1020,17 +1025,35 @@ let placeInput = "focus";
 let placeInputs = 0;
 const namePlace = (input                     ) => {
   placeInput = input;
+  if (input === "focus") focusNamed();
   placeInputs += 1;
 };
+// The rule for whether focus is where the user is, and what hears focus name the place.
 let focusIsPlace                = () => true;
-export const declareFocusPlace = (read                     ) => {
+let focusNamed             = () => {};
+export const declareFocusPlace = (
+  read                     ,
+  named                   ,
+) => {
   focusIsPlace = read;
+  focusNamed = named;
 };
-for (const type of ["pointermove", "pointerdown", "wheel"])
+for (const type of ["pointerdown", "wheel"])
   addEventListener(type, () => namePlace("pointer"), {
     capture: true,
     passive: true,
   });
+// WebKit also sends a move at the point where the pointer already stands when a scroll or
+// a layout passes under it, Leaf's own restore of a place included. The window hears a
+// move before the document, where `pointerAt` takes its position.
+addEventListener(
+  "pointermove",
+  ({ clientX, clientY }) => {
+    const { x, y } = pointerAt();
+    if (clientX !== x || clientY !== y) namePlace("pointer");
+  },
+  { capture: true, passive: true },
+);
 // A repeated click can choose the focused destination without moving focus.
 addEventListener(
   "click",
@@ -1095,7 +1118,7 @@ addEventListener(
     const types = typesText(at) && event.key !== "Tab";
     if (at !== document.body && (types || focusIsPlace())) namePlace("focus");
     const recovering = labelPress;
-    if (!recovering || event.isComposing || MODIFIER_KEYS.includes(event.key)) return;
+    if (!recovering || composingKey(event) || MODIFIER_KEYS.includes(event.key)) return;
     // The return to the held element lands the press, as any placement during the press
     // does (`readFocusEvent`). So the reading goes straight from the held element to
     // where the key leaves the user, and never shows the body, where the press left focus.
@@ -1132,12 +1155,14 @@ for (const type of ["keydown", "pointerdown", "wheel", "touchstart"])
     { capture: true, passive: true },
   );
 
-// Whether the user is typing, where they are taking printed keys as text
-// (dom/focus-targets.js, `typesText`), or pressing, read through `get`. A forced reload,
-// and a revision that replaces the document, wait while it holds
-// (transport/server-client.js, features/version.js). A press on a control outside the
-// field takes focus as it goes down, and clicks only at its release. An IME composition
-// needs no reading of its own: it runs only in the editor that holds focus, and
-// Chromium and Firefox both end it as focus leaves.
-export const typingOrPressing = (get          ) =>
-  typesText(focused(get)) || pressHeld(get);
+// Whether the user is in the middle of something a reload would cut short, read through
+// `get`: typing, where they are taking printed keys as text (dom/focus-targets.js,
+// `typesText`), pressing, or only just done with a move that the next press or key
+// often follows (dom/user-inputs.js, `handsBusy`). A forced reload, and a revision that
+// replaces the document, wait while it holds (transport/server-client.js,
+// features/version.js). A press on a control outside the field takes focus as it goes
+// down, and clicks only at its release. An IME composition needs no reading of its own:
+// it runs only in the editor that holds focus, and Chromium and Firefox both end it as
+// focus leaves.
+export const midUse = (get          ) =>
+  typesText(focused(get)) || pressHeld(get) || handsBusy(get);

@@ -18,10 +18,12 @@ serializes that reading before adding wrappers, so a missing delimiter cannot pu
 the wrapper or a later sheet inside this sheet's last block, string or comment.
 """
 
-import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
+
+import tinycss2
+from tinycss2.serializer import serialize_string_value
 
 from leaf.base.findings import Finding
 
@@ -29,8 +31,6 @@ from leaf.base.findings import Finding
 def css_block(css):
     """What a block holds: the declarations it states, and the rules nested inside it. A
     style="" attribute is a block written without the braces around it."""
-    import tinycss2
-
     return tinycss2.parse_blocks_contents(css, skip_comments=True, skip_whitespace=True)
 
 
@@ -38,8 +38,6 @@ def css_block(css):
 def css_stylesheet(css: str):
     """One independent stylesheet's read-only syntax tree, without its comments, for a
     check that walks its rules."""
-    import tinycss2
-
     return tinycss2.parse_stylesheet(css, skip_comments=True)
 
 
@@ -55,14 +53,18 @@ def _placed(code: str, sheet: str, node) -> Finding:
     )
 
 
-def _parse_errors(nodes) -> Iterator:
-    """Each error the parser met, anywhere among a sheet's nodes and their tokens."""
+def css_tokens(nodes) -> Iterator:
+    """Each of `nodes` and, at any depth, what it holds."""
     for node in nodes:
-        if node.type == "error":
-            yield node
+        yield node
         for attribute in _CSS_HOLDS.get(node.type, ()):
             if (held := getattr(node, attribute)) is not None:
-                yield from _parse_errors(held)
+                yield from css_tokens(held)
+
+
+def _parse_errors(nodes) -> list:
+    """Each error the parser met, anywhere among a sheet's nodes and their tokens."""
+    return [node for node in css_tokens(nodes) if node.type == "error"]
 
 
 def css_syntax(
@@ -103,72 +105,6 @@ def css_drops(
     # would move the line a finding names.
     walk(_parse_css(source, declarations, skip_comments=True))
     return tuple(found.values())
-
-
-# How a sheet or module sets a custom property by name: a declaration, an `@property`,
-# or the name as a string, as `style.setProperty("--x", …)` writes it. A template
-# literal that builds names from a prefix (`--lf-pane-${side}`) sets every name with
-# that prefix.
-_SETS_PROPERTY = re.compile(
-    r"(--[\w-]+)\s*:|@property\s+(--[\w-]+)|[\"'`](--[\w-]+)[\"'`]"
-)
-_BUILDS_PROPERTY = re.compile(r"`(--[\w-]+)\$\{")
-
-
-def set_properties(texts: Iterable[str]) -> tuple[frozenset[str], tuple[str, ...]]:
-    """The custom properties these sheets and modules set by name, and the prefixes
-    they build names from. A reading of text, not of a parsed sheet, so it over-counts:
-    a name a comment mentions counts as set, and only a read nothing names is missed."""
-    names, prefixes = set(), set()
-    for text in texts:
-        names |= {"".join(match) for match in _SETS_PROPERTY.findall(text)}
-        prefixes |= set(_BUILDS_PROPERTY.findall(text))
-    return frozenset(names), tuple(sorted(prefixes))
-
-
-def unguarded_reads(
-    css: str, is_set: Callable[[str], bool]
-) -> Iterator[tuple[str, int]]:
-    """Each `var(--name)` in a declaration's value that computes to nothing, as its name
-    and line: one with no fallback whose name `is_set` refuses. Such a declaration is
-    invalid at computed-value time, so the property falls back to what it inherits or
-    its initial value, and the page shows no sign of it. A fallback is read only when
-    its own `var()`'s name is unset, since a browser substitutes it only then: in
-    `var(--present, var(--missing))` nothing reads `--missing` while `--present` is
-    set. A rule's prelude, such as `@supports (color: var(--probe))`, tests syntax
-    rather than reading the property, so only declarations, at any depth of nested
-    rules, are read."""
-
-    def values(nodes):
-        for node in nodes:
-            if node.type == "function" and node.lower_name == "var":
-                arguments = [
-                    item
-                    for item in node.arguments
-                    if item.type not in ("whitespace", "comment")
-                ]
-                if arguments and arguments[0].type == "ident":
-                    name = arguments[0].value
-                    if is_set(name):
-                        continue
-                    if len(arguments) == 1:
-                        yield name, node.source_line
-                        continue
-            for part in ("content", "arguments"):
-                inner = getattr(node, part, None)
-                if isinstance(inner, list):
-                    yield from values(inner)
-
-    def rules(nodes):
-        for node in nodes:
-            if node.type == "declaration":
-                yield from values(node.value)
-            elif (
-                node.type in ("qualified-rule", "at-rule") and node.content is not None
-            ):
-                yield from rules(css_block(node.content))
-
-    yield from rules(css_stylesheet(css))
 
 
 def _css_meaningful(tokens) -> list:
@@ -231,8 +167,6 @@ def _css_references(tokens):
 
 def _parse_css(source: str, declarations: bool, *, skip_comments: bool = False):
     """A stylesheet, or with `declarations` the body of a `style` attribute."""
-    import tinycss2
-
     parse = (
         tinycss2.parse_declaration_list if declarations else tinycss2.parse_stylesheet
     )
@@ -281,10 +215,8 @@ def read_css(source: str, declarations: bool = False) -> CssReading:
 # attributes are sheets too.
 @lru_cache(maxsize=512)
 def _read_css(source: str, declarations: bool) -> CssReading:
-    import tinycss2
-
     nodes = _parse_css(source, declarations)
-    broken = any(True for _ in _parse_errors(nodes))
+    broken = bool(_parse_errors(nodes))
     references = () if broken else _mark_urls(nodes)
     return CssReading(
         text=source,
@@ -303,10 +235,8 @@ def package_css(source: str) -> tuple[bool, tuple]:
     and its `@import` rules, interleaved in a sheet that is whole with the text between
     them, marked as `CssReading.marked` is and without its comments, which no page
     receives."""
-    import tinycss2
-
     nodes = tinycss2.parse_stylesheet(source, skip_comments=True)
-    if any(True for _ in _parse_errors(nodes)):
+    if _parse_errors(nodes):
         return True, tuple(filter(is_import, nodes))
     _mark_urls(nodes)
     return False, tuple(
@@ -334,9 +264,6 @@ def rewrite_css(reading: CssReading, address) -> str:
     unavailable: the containing declaration or import is then omitted. Other
     declarations, including the enclosing layout rules, remain.
     """
-    import tinycss2
-    from tinycss2.serializer import serialize_string_value
-
     # Every other piece is a URL's token as the sheet writes it.
     pieces = reading.marked.split(_MARK)
     tokens = [tinycss2.parse_one_component_value(piece) for piece in pieces[1::2]]
@@ -357,7 +284,6 @@ def rewrite_css(reading: CssReading, address) -> str:
 def _without(reading: CssReading, omitted: set[str]) -> CssReading:
     """The sheet without each declaration and import that loads a URL of `omitted`, which
     only a parse of it can find the ends of."""
-    import tinycss2
 
     def available(entries):
         kept = []

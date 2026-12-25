@@ -7,27 +7,24 @@ order against every other. What may be appended under the lease is
 `event_contracts`' to say, and how a line is written and read back is `event_log`'s.
 The acknowledgement cursor (`acknowledged`) is read from the log under it.
 
-A transaction finishes interrupted activations before admitting a reader
-(`revision_activation.finish_activations`), appending through admission under
-this same transaction.
-
 Cold harness hooks ask which pages a session holds (`held_pages`), and Codex's tool
-hook opens a transaction after every tool call, so process inspection (`harness`),
-page-event semantics (`activity`) and the finishing of an activation, which loads
-admission (`revision_activation`), are imported only in the functions that use
+hook opens a transaction after every tool call, so process inspection (`harness`)
+and page-event semantics (`activity`) are imported only in the functions that use
 them."""
 
 from __future__ import annotations
 
 import sys
+import time
 import traceback
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from leaf.base.claims import CLAIM, claim_path, claims_lock, remove_claim
-from leaf.base.files import list_revisions, unfinished_activations
+from leaf.base.claims import CLAIM, claim_path, remove_claim
+from leaf.base.event_reader import read_events
+from leaf.base.files import list_revisions
 from leaf.base.leases import serving_locked
 from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.service import (
@@ -44,13 +41,12 @@ from leaf.base.service import (
     same_claim,
 )
 from leaf.base.sessions import session_lock_path
-from leaf.base.state import EVENTS_FILE, flocked, replace_bytes
+from leaf.base.state import EVENTS_FILE, flocked
 from leaf.log.event_log import (
-    append_event_unlocked,
+    append_records_unlocked,
     end_last_line,
     initialized,
     only_newline_missing,
-    read_events,
     session_context,
 )
 
@@ -59,20 +55,19 @@ if TYPE_CHECKING:
 
 
 class ClaimTransition(NamedTuple):
-    """One claim's publication (`PageTransaction.publishing_claim`), for its
-    rollback (`PageTransaction.restore_claim`): the page's claim at this shape before
-    it, the claim as its readers take it (`service.claim_reading`), and the bytes of
-    each claim of another shape it removed (`service.publish_claim`), filled as it
-    publishes."""
+    """One claim's publication (`PageTransaction.publish`), for its rollback
+    (`PageTransaction.restore_claim`): the page's claim before it, and the claim as its
+    readers take it (`service.claim_reading`)."""
 
     previous: dict | None
     claim: dict
-    displaced: dict[Path, bytes]
 
 
 class PageTransaction:
     """One page transition serialized by its append-only log. A `deadline`
-    bounds the wait for the log's lock (`flocked`)."""
+    bounds the wait for the log's lock (`flocked`), and one already past raises
+    TimeoutError even where the lock is free, since a hook that late may have its
+    output discarded, so it must confirm nothing."""
 
     def __init__(self, page_dir: Path, *, deadline: float | None = None):
         self.page_dir = page_dir.resolve()
@@ -83,15 +78,13 @@ class PageTransaction:
 
     def __enter__(self):
         self._events = None
+        if self.deadline is not None and time.monotonic() >= self.deadline:
+            raise TimeoutError(f"the deadline for {self.page_dir} has passed")
         self._lock = flocked(self.page_dir / EVENTS_FILE, deadline=self.deadline)
         self._log = self._lock.__enter__()
         try:
             if only_newline_missing(self._log):
                 end_last_line(self._log)
-            if pending := unfinished_activations(self.page_dir, self.events):
-                from leaf.records.revision_activation import finish_activations
-
-                finish_activations(self, pending)
         except BaseException:
             self._lock.__exit__(*sys.exc_info())
             raise
@@ -141,37 +134,29 @@ class PageTransaction:
         later reader — the page server, the append door, the Stop hook, none of
         them necessarily the claimant's own process — rebuilds what the claimant
         declared instead of reading its own environment."""
-        with self.publishing_claim(prepare_claim(harness, self.page_dir)) as transition:
-            pass
-        return transition
+        return self.publish(prepare_claim(harness, self.page_dir))
 
-    @contextmanager
-    def publishing_claim(self, claim: dict):
-        """Validate an intent, publish dependent resources, then acquire the page.
+    def publish(self, claim: dict) -> ClaimTransition:
+        """Acquire the page by a prepared claim, whose session must still live.
 
-        Page then session is the lifecycle lock order. The session cannot end or
-        replace its generation between intent validation and claim publication.
-        The caller performs only short local publication while this lock stands;
-        ownership is the final mutation, after those resources are ready. The
-        caller also holds the page's serving lock (`leases.serving_locked`), taken
-        before this transaction, so a claim never changes hands inside a change to
-        the page's server (`hosting.restarting_server`); a page server commits its
-        claim under its starter's.
+        Page then session is the lifecycle lock order, so the session cannot end or
+        replace its generation between that check and the publication. The caller also
+        holds the page's serving lock (`leases.serving_locked`), taken before this
+        transaction, so a claim never changes hands inside a change to the page's
+        server (`hosting.restarting_server`).
         """
         with flocked(session_lock_path(claim["id"])):
             projected = claim_reading(claim)
             assert projected is not None  # a claim reads as one
             if not claim_is_active(projected):
                 raise Refused(dead_session(projected))
-            transition = ClaimTransition(self.claim, projected, {})
-            yield transition
-            transition.displaced.update(publish_claim(self.page_dir, claim))
+            transition = ClaimTransition(self.claim, projected)
+            publish_claim(self.page_dir, claim)
+            return transition
 
     def restore_claim(self, transition: ClaimTransition) -> None:
-        """Roll back one failed claim without erasing a successor's, putting back
-        what it replaced: the previous claim at this shape and, unread, each claim
-        of another shape the publication removed. The caller holds the page's
-        serving lock, as for `publishing_claim`."""
+        """Roll back one failed claim to the one it replaced, without erasing a
+        successor's. The caller holds the page's serving lock, as for `publish`."""
         if not same_claim(self.claim, transition.claim):
             return
         path = claim_path(self.page_dir)
@@ -187,9 +172,6 @@ class PageTransaction:
                     if key in CLAIM.schema["properties"]
                 },
             )
-        with flocked(claims_lock()):
-            for other, stored in transition.displaced.items():
-                replace_bytes([(other, stored, False)])
 
     def update_wake(self, wake: dict | None) -> None:
         """Set or clear the wake on the claim held under this page's lock."""
@@ -208,19 +190,19 @@ class PageTransaction:
             self._events = read_events(self.page_dir)
         return self._events
 
-    def _append_record(self, event: dict) -> dict:
-        """Write one admitted record under this transaction's log lease.
+    def _append_records(self, records: list[dict]) -> list[dict]:
+        """Write admitted records in one write under this transaction's log lease.
 
         The lease is this class's to hold, so the write is this class's to make;
-        what makes a record admissible is not. `event_contracts.append_admitted`
-        is the one caller — every writer reaches the log through that door, and
-        nothing else here may append."""
+        what makes a record admissible is not. Every record comes from
+        `event_contracts.admitted_events`, through `append_all_admitted` or an
+        activation (`revision_activation`), and nothing else here may append."""
         try:
-            return append_event_unlocked(
+            return append_records_unlocked(
                 self._log,
-                event,
+                records,
                 self.events,
-                context=session_context(event.get("session"), self.claim),
+                lambda record: session_context(record.get("session"), self.claim),
             )
         finally:
             self._events = None
@@ -296,16 +278,22 @@ def reading_page(page_dir: Path) -> Generator[None]:
 
 def _refused_registry(page_dir: Path) -> Refused | None:
     """Why the registry one of the page's revisions selects is refused, or None where
-    none is. A validation that fails without refusing says nothing of the packages."""
+    none is. A validation that fails without refusing says nothing of the packages, nor
+    does a page whose log, or whose versions' files, can't be read."""
     from leaf.source.layer import selected_registry
+    from leaf.source.registry.contract import RegistryError
     from leaf.source.revision_artifact import read_revision
 
-    for revision in list_revisions(page_dir):
+    try:
+        revisions = list_revisions(page_dir)
+    except Exception:
+        return None
+    for revision in revisions:
         try:
             selected_registry(
                 read_revision(page_dir, revision).manifest["layer"], page_dir
             )
-        except Refused as refused:
+        except RegistryError as refused:
             return refused
         except Exception:
             continue

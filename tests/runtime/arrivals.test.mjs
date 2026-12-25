@@ -775,6 +775,40 @@ test("a glide holds its scroll open until it lands, and lands past what moves th
   box.remove();
 });
 
+test("a glide lands at its destination when a scroll moves the box meanwhile", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const frame = () => {
+    now += 500;
+    return renderFrame();
+  };
+  const box = document.createElement("div");
+  document.body.append(box);
+  Object.defineProperties(box, {
+    clientHeight: { value: 100 },
+    scrollHeight: { value: 1000 },
+  });
+  box.scrollTo = (/** @type {ScrollToOptions} */ { top = 0 }) => {
+    box.scrollTop = top;
+  };
+  // How far down the box's content the destination stands.
+  let standsAt = 400;
+  setScroll(box, { top: 300 });
+  glideTo(box, 400, () => standsAt - box.scrollTop);
+  // Firefox puts the page back where a stop found it, frames after the stop.
+  box.scrollTop = 100;
+  scrolled(box);
+  await frame();
+  await frame();
+  // Content above draws 40px taller, and scroll anchoring carries the box along.
+  standsAt += 40;
+  box.scrollTop += 40;
+  scrolled(box);
+  for (let drawn = 0; drawn < 5; drawn++) await frame();
+  assert.equal(box.scrollTop, 440);
+  box.remove();
+});
+
 test("the runtime's own write is heard as it is made, and another script's by its events", () => {
   const box = document.createElement("div");
   document.body.append(box);

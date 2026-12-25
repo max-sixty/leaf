@@ -390,6 +390,12 @@
             calc(-1 * max(0px, var(--lf-breakout-end)));
           padding-inline: max(0px, var(--lf-breakout-start))
             max(0px, var(--lf-breakout-end));
+          /* The room beside its blocks is empty, so a press there is on what stands
+           * behind it, as the contents map does. */
+          pointer-events: none;
+          > * {
+            pointer-events: auto;
+          }
         }
       }
     }

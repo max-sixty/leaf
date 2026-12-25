@@ -13,7 +13,7 @@
    that also carries the agent's words, where Leaf says them (glossary.md,
    "Reader-facing words"; panel/field-readings.js). An empty box's
    words are Leaf's, each ending in an ellipsis: a comment box's Reply… or Comment…
-   (`REPLY_HINT`, `COMMENT_HINT`), and a search's prompt, such as Find text…, which
+   (`REPLY_HINT`, `COMMENT_HINT`), and a search's prompt, such as Find…, which
    every search box marks as Leaf's.
    So a seat never decides a voice: each word reaches it with its speaker, or as the
    interface's own. */
@@ -120,6 +120,11 @@ export const voicedNodes = <Msg>(h: Html.H<Msg>, words: Words) =>
         : "keys" in part
           ? part.keys.join(" ")
           : "since" in part
-            ? h.span.children(" · ", h.el("lf-age").attr("datetime", part.since))
-            : h.span.attr("data-lf-voice", part.voice).children(part.text),
+            ? h.span
+                .class("lf-phrasing")
+                .children(" · ", h.el("lf-age").attr("datetime", part.since))
+            : h.span
+                .class("lf-phrasing")
+                .attr("data-lf-voice", part.voice)
+                .children(part.text),
   );

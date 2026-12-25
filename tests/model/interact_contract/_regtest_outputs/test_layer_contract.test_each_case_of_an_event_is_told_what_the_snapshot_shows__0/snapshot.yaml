@@ -22,7 +22,7 @@
 #    when (`ts`) and an `id`, and appends it to the page's event log, events.jsonl,
 #    as this one line:
 #
-#      {"kind": "comment", "revision": 1, "text": "why here?", "anchor": {"element": "plan", "quote": "moves to Tuesdays"}, "attempt": "9f86d081884c7d659a2feaa0c55ad015", "author": "user", "id": "1946b466", "element": {"tag": "section", "name": "Plan", "says": "Plan The nightly backfill moves to Tuesdays so it stops colliding with the report run."}, "attention": true, "ts": "2026-09-21T20:12:30-07:00"}
+#      {"kind": "comment", "revision": 1, "text": "why here?", "anchor": {"element": "plan", "quote": "moves to Tuesdays"}, "attempt": "9f86d081884c7d659a2feaa0c55ad015", "author": "user", "id": "1946b466", "facts": {"element": {"tag": "section", "name": "Plan", "says": "Plan The nightly backfill moves to Tuesdays so it stops colliding with the report run."}}, "attention": true, "ts": "2026-09-21T20:12:30-07:00"}
 #
 # 3. The agent runs `leaf wait`, which notices the new input and prints a complete
 #    delivery for the comment. The explicit wait carries the input even if the
@@ -94,7 +94,7 @@
 #      clause 7, does not apply:
 #        when: {"required": ["unsent"]}
 #        text: The user wrote this while unsubmitted widget work stood on the page:
-#              `unsent` holds the state in force when they wrote it, while `leaf page
+#              `unsent` holds what they had changed and not yet sent, while `leaf page
 #              state` may already hold later edits or the authored defaults. Read
 #              their message against `unsent`.
 #      clause 8, applies:
@@ -102,53 +102,52 @@
 #        text: If the event asks for work, first post one line in its thread before
 #              any other command, even a read: `leaf thread reply <answer.ref>
 #              --ephemeral --text "<what you will do>"`. First do any work outside the
-#              page, such as code and its tests, and read the result. A change to a
-#              plan or a proposal is the page's alone: say what you would try first
-#              rather than building it, since the user reads it before anything is
-#              built. Read every waiting event, then answer each in words as soon as
-#              you have settled it, with a command that only replies: the user sees
-#              nothing until the whole command is written. To a question, give the
-#              answer. To a change, say what will change, what you settled where they
-#              left it open, and what follows from it elsewhere. Where the page has to
-#              change, as when it had something wrong, declare the edit with `--task
-#              "<the edit>" --running "<line>"`, even when the reply also asks them to
-#              choose. Once no event waits for its answer, make one edit for them all,
-#              and end that command with `leaf page check <page> && leaf task status
-#              <page> <reply-id> done`, once for each reply it settles. Where a later
-#              event overtakes an answer you gave, put it right in that answer's
-#              thread. With nothing else waiting, make an edit of a few words and
-#              answer in one command instead, `<save> && leaf thread reply
-#              <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts
-#              nothing (`set -e` isn't enough): what changed and where it shows, in a
-#              sentence or two. The reply checks your saved source and activates it
-#              before posting, so that edit needs no task. If an edit rewrote the
-#              passage the thread is on, move the thread with `--quote "<its new
-#              words>"`. Anything else a change needs comes after the reply too, such
-#              as trying a control it added, or a new copy for someone who reads the
-#              page as a file (`leaf page export`). The declaration says whose turn
-#              your answer leaves, which completing what was asked doesn't settle.
+#              page, such as code and its tests, and read the result. Praise, a
+#              question or a doubt about a plan or a proposal changes the page alone,
+#              even where the user has asked for the result to be built. Keep its
+#              question open, say what you would try first, and build once they pick
+#              an option or say to go ahead. Read every waiting event, then answer
+#              each in words as soon as you have settled it, with a command that only
+#              replies: the user sees nothing until the whole command is written. To a
+#              question, give the answer. To a change, say what will change, what you
+#              settled where they left it open, and what follows from it elsewhere.
+#              Where the page has to change, as when it had something wrong, declare
+#              the edit with `--task "<the edit>" --running "<line>"`, even when the
+#              reply also asks them to choose. Once no event waits for its answer,
+#              make one edit for them all, and end that command with `leaf page check
+#              <page> && leaf task status <page> <reply-id> done`, once for each reply
+#              it settles. Where a later event overtakes an answer you gave, put it
+#              right in that answer's thread. With nothing else waiting, make an edit
+#              of a few words and answer in one command instead, `<save> && leaf
+#              thread reply <answer.ref> <declaration> <<'EOF'`: what changed and
+#              where it shows, in a sentence or two. The reply checks your saved
+#              source and activates it before posting, so that edit needs no task. If
+#              an edit rewrote the passage the thread is on, move the thread with
+#              `--quote "<its new words>"`. The declaration says whose turn your
+#              answer leaves, which completing what was asked doesn't settle.
 #              `--question` when it is the user's (a decision, something to try or
-#              review before deciding, or an answer or permission) — puts the reply on
-#              On Me even where the decision itself is already there. When choices are
-#              listable, put them in an asking widget such as `<lf-options id="…">`
-#              holding an `<lf-option id="…">` per choice so the user answers with a
-#              press (`references/threads.md`, "Ask for a pick"). `--task "<what you
-#              owe>"` when it is yours, with `--running "<line>"` to start now,
-#              `--later` for deferred work, or `--on-hold "<what>"` if blocked
-#              externally. `--done` when nobody has a next move, or `--no-reply` (no
-#              text) to settle quietly as for 👍 or "thanks!". The user closes the
-#              thread, so add `--resolve` with either only where they asked you to,
-#              another clause says to, or nothing they could say would change the
-#              outcome.
+#              review before deciding, or an answer or permission) — puts the reply in
+#              Questions even where the decision itself is already there. When choices
+#              are listable, put them in an asking widget such as `<lf-options
+#              id="…">` holding an `<lf-option id="…">` per choice so the user answers
+#              with a press (`references/threads.md`, "Ask for a pick"). `--task
+#              "<what you owe>"` when it is yours, with `--running "<line>"` to start
+#              now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+#              externally. Where either belongs to a larger task of yours, name that
+#              task with `--parent <task>`. `--done` when nobody has a next move, or
+#              `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The
+#              user closes the thread, so add `--resolve` with either only where they
+#              asked you to, another clause says to, or nothing they could say would
+#              change the outcome.
 #      clause 9, does not apply:
 #        when: {"required": ["discussed"]}
 #        text: The user's decisions in `discussed` are what their message is about, so
-#              they left On Me when the user wrote and return there once you answer,
-#              unless an open task names them in `gates`. Where your answer is a
-#              `--task` that one of them waits on, such as what the user asked to see
-#              before deciding or carrying out an answer they gave in words, add
-#              `--gates <id>` for it: the decision then stays off On Me until the task
-#              ends. Leave out one the user can decide now.
+#              they left Questions when the user wrote and return there once you
+#              answer, unless an open task names them in `gates`. Where your answer is
+#              a `--task` that one of them waits on, such as what the user asked to
+#              see before deciding or carrying out an answer they gave in words, add
+#              `--gates <id>` for it: the decision then stays out of Questions until
+#              the task ends. Leave out one the user can decide now.
 #      clause 10, applies:
 #        (no `when`, so it always applies)
 #        text: Replies render as Markdown in a narrow card; keep points in short
@@ -167,37 +166,31 @@
 #      clause 12, does not apply:
 #        when: {"required": ["on_hold"]}
 #        text: Your tasks in the batch's `on_hold` are on hold for what each one's
-#              `waiting_on` names. For one with `following`, `leaf task show
-#              <following.page> <following.task>` reads the other task and its
-#              outcome. Where this input is what one waits on, or ends it, it frees
-#              that task: take its work up now with `leaf task status <page> <id>
-#              running --text "<the work, in a line>"`, which ends its hold, and once
-#              the work is done finish it with `leaf task status <page> <id> done
+#              `waiting_on` names. Where this input is what one waits on, or ends it,
+#              it frees that task: take its work up now with `leaf task status <page>
+#              <id> running --text "<the work, in a line>"`, which ends its hold, and
+#              once the work is done finish it with `leaf task status <page> <id> done
 #              --text "<where the result is>"`. Leave on hold a task this input
 #              doesn't free.
 #
 # 4. The wait prints the delivery as JSON. The delivery's event is the log line
-#    from step 2 less `attempt`, the browser's retry key, and `element`, what the
-#    section the anchor names is, which reaches the agent only as a whole-section
-#    thread's `about`. These fields are added: `seq`, `subject`, `threads`, `answer` and `handling`.
+#    from step 2 less `attempt`, the browser's retry key, and `facts`, what the page
+#    said of the section the anchor names, which reaches the agent only as a
+#    whole-section thread's `about`. These fields are added: `seq`, `subject`, `threads`, `answer` and `handling`.
 #    The batch's `handling` maps clause ids to their text, each distinct text
 #    appearing once. The event's `handling` names its applicable clauses in order.
 #    The envelope's `acknowledge` tells the agent to acknowledge it before work;
-#    printing alone does not mark the comment Picked up. Large readings expose
-#    numbered parts and a `next` command; read all parts before acknowledging.
-#    This comment fits in one reading, shown here as the wait prints it:
+#    printing alone does not mark the comment Picked up. Its `cut_short` says how to
+#    read what a harness cut from a long one. The wait prints this:
 #
 #      {
-#        "format": "leaf-delivery/82",
 #        "id": "e8417b8a",
-#        "created_at": 1790046750.29,
 #        "ack": "required",
-#        "acknowledge": "If the output was cut off, reread it with `leaf delivery read e8417b8a` and follow any `next` commands. Then, before any other work, run `leaf delivery ack e8417b8a` to acknowledge it. Once the batch is handled, start `leaf wait` as the next background task.",
+#        "acknowledge": "Before any other work, run `leaf delivery ack e8417b8a` to acknowledge it. Once the batch is handled, start `leaf wait` as the next background task.",
+#        "cut_short": "If your harness cut this output short, `leaf page state <page>` lists the answers you owe, and `leaf page state <page> <message>` prints one thread whole.",
 #        "batches": [
 #          {
 #            "page": "/path/to/page",
-#            "claim": "page-session",
-#            "through_seq": 2,
 #            "threads": [
 #              {
 #                "id": "1946b466",
@@ -217,7 +210,7 @@
 #              }
 #            ],
 #            "handling": {
-#              "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. First do any work outside the page, such as code and its tests, and read the result. A change to a plan or a proposal is the page's alone: say what you would try first rather than building it, since the user reads it before anything is built. Read every waiting event, then answer each in words as soon as you have settled it, with a command that only replies: the user sees nothing until the whole command is written. To a question, give the answer. To a change, say what will change, what you settled where they left it open, and what follows from it elsewhere. Where the page has to change, as when it had something wrong, declare the edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Once no event waits for its answer, make one edit for them all, and end that command with `leaf page check <page> && leaf task status <page> <reply-id> done`, once for each reply it settles. Where a later event overtakes an answer you gave, put it right in that answer's thread. With nothing else waiting, make an edit of a few words and answer in one command instead, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough): what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so that edit needs no task. If an edit rewrote the passage the thread is on, move the thread with `--quote \"<its new words>\"`. Anything else a change needs comes after the reply too, such as trying a control it added, or a new copy for someone who reads the page as a file (`leaf page export`). The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) \u2014 puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for \ud83d\udc4d or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome.",
+#              "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. First do any work outside the page, such as code and its tests, and read the result. Praise, a question or a doubt about a plan or a proposal changes the page alone, even where the user has asked for the result to be built. Keep its question open, say what you would try first, and build once they pick an option or say to go ahead. Read every waiting event, then answer each in words as soon as you have settled it, with a command that only replies: the user sees nothing until the whole command is written. To a question, give the answer. To a change, say what will change, what you settled where they left it open, and what follows from it elsewhere. Where the page has to change, as when it had something wrong, declare the edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Once no event waits for its answer, make one edit for them all, and end that command with `leaf page check <page> && leaf task status <page> <reply-id> done`, once for each reply it settles. Where a later event overtakes an answer you gave, put it right in that answer's thread. With nothing else waiting, make an edit of a few words and answer in one command instead, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`: what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so that edit needs no task. If an edit rewrote the passage the thread is on, move the thread with `--quote \"<its new words>\"`. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) \u2014 puts the reply in Questions even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. Where either belongs to a larger task of yours, name that task with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for \ud83d\udc4d or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome.",
 #              "h2": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or element, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`). Say in the reply anything else you noticed that they would want to know, such as a wrong figure elsewhere on the page. They may never look at the terminal."
 #            },
 #            "events": [
@@ -245,7 +238,7 @@
 #                  "kind": "reply",
 #                  "parent": "1946b466",
 #                  "responds": "1946b466",
-#                  "ref": "e8417b8a:0:1946b466"
+#                  "ref": "1946b466:<owner>:/path/to/page"
 #                },
 #                "handling": [
 #                  "h1",
@@ -296,40 +289,40 @@
 #              If the event asks for work, first post one line in its thread before any
 #              other command, even a read: `leaf thread reply <answer.ref> --ephemeral
 #              --text "<what you will do>"`. First do any work outside the page, such as
-#              code and its tests, and read the result. A change to a plan or a proposal
-#              is the page's alone: say what you would try first rather than building it,
-#              since the user reads it before anything is built. Read every waiting event,
-#              then answer each in words as soon as you have settled it, with a command
-#              that only replies: the user sees nothing until the whole command is written.
-#              To a question, give the answer. To a change, say what will change, what
-#              you settled where they left it open, and what follows from it elsewhere.
-#              Where the page has to change, as when it had something wrong, declare the
-#              edit with `--task "<the edit>" --running "<line>"`, even when the reply
-#              also asks them to choose. Once no event waits for its answer, make one edit
-#              for them all, and end that command with `leaf page check <page> && leaf
-#              task status <page> <reply-id> done`, once for each reply it settles. Where
-#              a later event overtakes an answer you gave, put it right in that answer's
+#              code and its tests, and read the result. Praise, a question or a doubt about
+#              a plan or a proposal changes the page alone, even where the user has asked
+#              for the result to be built. Keep its question open, say what you would try
+#              first, and build once they pick an option or say to go ahead. Read every
+#              waiting event, then answer each in words as soon as you have settled it,
+#              with a command that only replies: the user sees nothing until the whole
+#              command is written. To a question, give the answer. To a change, say what
+#              will change, what you settled where they left it open, and what follows
+#              from it elsewhere. Where the page has to change, as when it had something
+#              wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+#              when the reply also asks them to choose. Once no event waits for its answer,
+#              make one edit for them all, and end that command with `leaf page check <page>
+#              && leaf task status <page> <reply-id> done`, once for each reply it settles.
+#              Where a later event overtakes an answer you gave, put it right in that answer's
 #              thread. With nothing else waiting, make an edit of a few words and answer
 #              in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-#              <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-#              what changed and where it shows, in a sentence or two. The reply checks
-#              your saved source and activates it before posting, so that edit needs no
-#              task. If an edit rewrote the passage the thread is on, move the thread with
-#              `--quote "<its new words>"`. Anything else a change needs comes after the
-#              reply too, such as trying a control it added, or a new copy for someone
-#              who reads the page as a file (`leaf page export`). The declaration says
-#              whose turn your answer leaves, which completing what was asked doesn't settle.
-#              `--question` when it is the user's (a decision, something to try or review
-#              before deciding, or an answer or permission) — puts the reply on On Me even
-#              where the decision itself is already there. When choices are listable, put
-#              them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-#              id="…">` per choice so the user answers with a press (`references/threads.md`,
-#              "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+#              <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+#              checks your saved source and activates it before posting, so that edit needs
+#              no task. If an edit rewrote the passage the thread is on, move the thread
+#              with `--quote "<its new words>"`. The declaration says whose turn your answer
+#              leaves, which completing what was asked doesn't settle. `--question` when
+#              it is the user's (a decision, something to try or review before deciding,
+#              or an answer or permission) — puts the reply in Questions even where the
+#              decision itself is already there. When choices are listable, put them in
+#              an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+#              per choice so the user answers with a press (`references/threads.md`, "Ask
+#              for a pick"). `--task "<what you owe>"` when it is yours, with `--running
 #              "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-#              if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-#              (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-#              so add `--resolve` with either only where they asked you to, another clause
-#              says to, or nothing they could say would change the outcome.
+#              if blocked externally. Where either belongs to a larger task of yours, name
+#              that task with `--parent <task>`. `--done` when nobody has a next move,
+#              or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+#              closes the thread, so add `--resolve` with either only where they asked
+#              you to, another clause says to, or nothing they could say would change the
+#              outcome.
 #          - text: >-
 #              Replies render as Markdown in a narrow card; keep points in short paragraphs
 #              or list items and fence code or markup. The thread already reaches its own
@@ -354,40 +347,40 @@ comment:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -411,49 +404,49 @@ comment on a decision:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - when: {"required": ["discussed"]}
       text: >-
         The user's decisions in `discussed` are what their message is about, so
-        they left On Me when the user wrote and return there once you answer, unless
-        an open task names them in `gates`. Where your answer is a `--task` that
-        one of them waits on, such as what the user asked to see before deciding
+        they left Questions when the user wrote and return there once you answer,
+        unless an open task names them in `gates`. Where your answer is a `--task`
+        that one of them waits on, such as what the user asked to see before deciding
         or carrying out an answer they gave in words, add `--gates <id>` for it:
-        the decision then stays off On Me until the task ends. Leave out one the
-        user can decide now.
+        the decision then stays out of Questions until the task ends. Leave out
+        one the user can decide now.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -482,40 +475,40 @@ comment on the page, written while slides showed:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -553,40 +546,40 @@ comment with a drawing:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -613,40 +606,40 @@ comment with a pasted image:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -671,40 +664,40 @@ comment on a page with a held task:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -717,13 +710,11 @@ comment on a page with a held task:
     - when: {"required": ["on_hold"]}
       text: >-
         Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on`
-        names. For one with `following`, `leaf task show <following.page> <following.task>`
-        reads the other task and its outcome. Where this input is what one waits
-        on, or ends it, it frees that task: take its work up now with `leaf task
-        status <page> <id> running --text "<the work, in a line>"`, which ends its
-        hold, and once the work is done finish it with `leaf task status <page>
-        <id> done --text "<where the result is>"`. Leave on hold a task this input
-        doesn't free.
+        names. Where this input is what one waits on, or ends it, it frees that
+        task: take its work up now with `leaf task status <page> <id> running --text
+        "<the work, in a line>"`, which ends its hold, and once the work is done
+        finish it with `leaf task status <page> <id> done --text "<where the result
+        is>"`. Leave on hold a task this input doesn't free.
 
 comment a newer message answers through:
   event:
@@ -745,40 +736,40 @@ suggestion:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -812,40 +803,40 @@ design comment:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -873,47 +864,47 @@ comment with unsent widget work:
     - when: {"required": ["unsent"]}
       text: >-
         The user wrote this while unsubmitted widget work stood on the page: `unsent`
-        holds the state in force when they wrote it, while `leaf page state` may
+        holds what they had changed and not yet sent, while `leaf page state` may
         already hold later edits or the authored defaults. Read their message against
         `unsent`.
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -946,40 +937,40 @@ reaction on the page:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -993,6 +984,8 @@ reaction on the page:
 reply:
   event:
     kind: reply
+    thread:
+      title: Tuesday backfill
     answer:
       kind: reply
   told:
@@ -1003,40 +996,99 @@ reply:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
+    - text: >-
+        Replies render as Markdown in a narrow card; keep points in short paragraphs
+        or list items and fence code or markup. The thread already reaches its own
+        passage or element, so describe changes there in words and link only sections
+        elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
+        the whole passage it turns on, conditions included (collapse long passages
+        in `<details>`). Say in the reply anything else you noticed that they would
+        want to know, such as a wrong figure elsewhere on the page. They may never
+        look at the terminal.
+
+reply in an untitled thread:
+  event:
+    kind: reply
+    thread:
+      title: null
+    answer:
+      kind: reply
+  told:
+    - text: >-
+        The batch's `threads` holds the thread's context; `leaf page state <page>
+        <message>` reads its full history.
+    - text: >-
+        If the event asks for work, first post one line in its thread before any
+        other command, even a read: `leaf thread reply <answer.ref> --ephemeral
+        --text "<what you will do>"`. First do any work outside the page, such as
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
+        thread. With nothing else waiting, make an edit of a few words and answer
+        in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1066,40 +1118,40 @@ reply with a pasted image:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1134,40 +1186,40 @@ reply in a long thread:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1201,40 +1253,40 @@ reply in words to a choice the agent sent:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1260,53 +1312,53 @@ reply in words that answered the agent's question:
     - when: {"required": ["settled"]}
       text: >-
         The user's message answered your questions in `settled`, as their next message
-        in a thread always does, so those have left On Me. Judge from each one's
+        in a thread always does, so those have left Questions. Judge from each one's
         `text` whether it did. One still stands where its answer is still missing,
         as when they asked something back or the step is still to do: give `--question`
         its id on your reply in this thread, which asks again, repeating the flag
         for each such: `leaf thread reply <answer.ref> --question <id> --text "<your
-        reply>"`. The same question returns to On Me, standing on your reply, and
-        a plan step naming it reads open again. One they answered stays answered,
-        and anything more you need from them, even on the same subject, is a new
-        question: ask it with `--question` and no id.
+        reply>"`. The same question returns to Questions, standing on your reply.
+        One they answered stays answered, and anything more you need from them,
+        even on the same subject, is a new question: ask it with `--question` and
+        no id.
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1337,47 +1389,47 @@ reply with unsent widget work:
     - when: {"required": ["unsent"]}
       text: >-
         The user wrote this while unsubmitted widget work stood on the page: `unsent`
-        holds the state in force when they wrote it, while `leaf page state` may
+        holds what they had changed and not yet sent, while `leaf page state` may
         already hold later edits or the authored defaults. Read their message against
         `unsent`.
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1413,40 +1465,40 @@ reaction on a message:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1474,40 +1526,40 @@ rewritten message:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1536,40 +1588,40 @@ deleted message:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1608,40 +1660,40 @@ rewritten message in a summarized thread:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1676,47 +1728,47 @@ rewritten message with unsent widget work:
     - when: {"required": ["unsent"]}
       text: >-
         The user wrote this while unsubmitted widget work stood on the page: `unsent`
-        holds the state in force when they wrote it, while `leaf page state` may
+        holds what they had changed and not yet sent, while `leaf page state` may
         already hold later edits or the authored defaults. Read their message against
         `unsent`.
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1749,40 +1801,40 @@ rewritten suggestion:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1812,40 +1864,40 @@ deleted suggestion:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1870,7 +1922,7 @@ pick on the page:
       text: >-
         The log keeps this action across later revisions, so leave it out of the
         markup.
-    - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
+    - when: {"not": {"anyOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}, {"required": ["detail"], "properties": {"detail": {"required": ["values", "changed"]}}}]}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
         a choice back in a later revision, mark it `restated` and tell the user
@@ -1880,41 +1932,19 @@ pick on the page:
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. So the answer alone
         changes nothing else there, and what came of it goes where they pressed
-        before your turn ends, as the last line of the option they picked or right
-        under the form: what you found or changed and what is still open, but not
-        what they picked or sent, which the page already shows. Once it has led
-        to finished work outside the page, such as a fix, have the question’s heading
-        say the outcome, and correct every part that still asks for that work or
-        shows things as they were, your advice, the page’s title and opening and
-        any patch included. Work that failed or is half done still reads as open.
-        Keep the options and the evidence until they say they are done or move on,
-        and say whether picking another would replace what you did or add to it.
-        If they choose again, put the question back in its heading before you start.
-        Before work it unblocks, run `leaf task status <page> <event-id> running
-        --text "<the work>"`; always end with `leaf task status <page> <event-id>
-        done`.
-
-option the user added:
-  event:
-    kind: action
-    meaning:
-      scope: page
-      creates: lf-option
-  told:
-    - text: >-
-        The user already sees the action applied.
-    - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
-      text: >-
-        The log keeps this action across later revisions, so leave it out of the
-        markup.
-    - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
-      text: >-
-        If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later revision, mark it `restated` and tell the user
-        why.
-    - when: {"not": {"anyOf": [{"required": ["answer"]}, {"required": ["command"]}]}}
-      text: >-
-        This action owes no answer of its own.
+        before your turn ends, as the last line of the option they picked, or right
+        under the options or form they wrote in: what you found or changed and what
+        is still open, but not what they picked or sent, which the page already
+        shows. Once it has led to finished work outside the page, such as a fix,
+        have the question’s heading say the outcome, and correct every part that
+        still asks for that work or shows things as they were, your advice, the
+        page’s title and opening and any patch included. Work that failed or is
+        half done still reads as open. Keep the options and the evidence until they
+        say they are done or move on, and say whether picking another would replace
+        what you did or add to it. If they choose again, put the question back in
+        its heading before you start. Before work it unblocks, run `leaf task status
+        <page> <event-id> running --text "<the work>"`; always end with `leaf task
+        status <page> <event-id> done`.
 
 pick on a page with a held task:
   event:
@@ -1934,7 +1964,7 @@ pick on a page with a held task:
       text: >-
         The log keeps this action across later revisions, so leave it out of the
         markup.
-    - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
+    - when: {"not": {"anyOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}, {"required": ["detail"], "properties": {"detail": {"required": ["values", "changed"]}}}]}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
         a choice back in a later revision, mark it `restated` and tell the user
@@ -1944,29 +1974,27 @@ pick on a page with a held task:
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. So the answer alone
         changes nothing else there, and what came of it goes where they pressed
-        before your turn ends, as the last line of the option they picked or right
-        under the form: what you found or changed and what is still open, but not
-        what they picked or sent, which the page already shows. Once it has led
-        to finished work outside the page, such as a fix, have the question’s heading
-        say the outcome, and correct every part that still asks for that work or
-        shows things as they were, your advice, the page’s title and opening and
-        any patch included. Work that failed or is half done still reads as open.
-        Keep the options and the evidence until they say they are done or move on,
-        and say whether picking another would replace what you did or add to it.
-        If they choose again, put the question back in its heading before you start.
-        Before work it unblocks, run `leaf task status <page> <event-id> running
-        --text "<the work>"`; always end with `leaf task status <page> <event-id>
-        done`.
+        before your turn ends, as the last line of the option they picked, or right
+        under the options or form they wrote in: what you found or changed and what
+        is still open, but not what they picked or sent, which the page already
+        shows. Once it has led to finished work outside the page, such as a fix,
+        have the question’s heading say the outcome, and correct every part that
+        still asks for that work or shows things as they were, your advice, the
+        page’s title and opening and any patch included. Work that failed or is
+        half done still reads as open. Keep the options and the evidence until they
+        say they are done or move on, and say whether picking another would replace
+        what you did or add to it. If they choose again, put the question back in
+        its heading before you start. Before work it unblocks, run `leaf task status
+        <page> <event-id> running --text "<the work>"`; always end with `leaf task
+        status <page> <event-id> done`.
     - when: {"required": ["on_hold"]}
       text: >-
         Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on`
-        names. For one with `following`, `leaf task show <following.page> <following.task>`
-        reads the other task and its outcome. Where this input is what one waits
-        on, or ends it, it frees that task: take its work up now with `leaf task
-        status <page> <id> running --text "<the work, in a line>"`, which ends its
-        hold, and once the work is done finish it with `leaf task status <page>
-        <id> done --text "<where the result is>"`. Leave on hold a task this input
-        doesn't free.
+        names. Where this input is what one waits on, or ends it, it frees that
+        task: take its work up now with `leaf task status <page> <id> running --text
+        "<the work, in a line>"`, which ends its hold, and once the work is done
+        finish it with `leaf task status <page> <id> done --text "<where the result
+        is>"`. Leave on hold a task this input doesn't free.
 
 pick before Done:
   event:
@@ -1980,7 +2008,7 @@ pick before Done:
       text: >-
         The log keeps this action across later revisions, so leave it out of the
         markup.
-    - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
+    - when: {"not": {"anyOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}, {"required": ["detail"], "properties": {"detail": {"required": ["values", "changed"]}}}]}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
         a choice back in a later revision, mark it `restated` and tell the user
@@ -2002,7 +2030,7 @@ Done pressed with rows left:
       text: >-
         The log keeps this action across later revisions, so leave it out of the
         markup.
-    - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
+    - when: {"not": {"anyOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}, {"required": ["detail"], "properties": {"detail": {"required": ["values", "changed"]}}}]}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
         a choice back in a later revision, mark it `restated` and tell the user
@@ -2032,7 +2060,7 @@ pick a thread's open question is about:
       text: >-
         The log keeps this action across later revisions, so leave it out of the
         markup.
-    - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
+    - when: {"not": {"anyOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}, {"required": ["detail"], "properties": {"detail": {"required": ["values", "changed"]}}}]}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
         a choice back in a later revision, mark it `restated` and tell the user
@@ -2049,19 +2077,19 @@ pick a thread's open question is about:
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. So the answer alone
         changes nothing else there, and what came of it goes where they pressed
-        before your turn ends, as the last line of the option they picked or right
-        under the form: what you found or changed and what is still open, but not
-        what they picked or sent, which the page already shows. Once it has led
-        to finished work outside the page, such as a fix, have the question’s heading
-        say the outcome, and correct every part that still asks for that work or
-        shows things as they were, your advice, the page’s title and opening and
-        any patch included. Work that failed or is half done still reads as open.
-        Keep the options and the evidence until they say they are done or move on,
-        and say whether picking another would replace what you did or add to it.
-        If they choose again, put the question back in its heading before you start.
-        Before work it unblocks, run `leaf task status <page> <event-id> running
-        --text "<the work>"`; always end with `leaf task status <page> <event-id>
-        done`.
+        before your turn ends, as the last line of the option they picked, or right
+        under the options or form they wrote in: what you found or changed and what
+        is still open, but not what they picked or sent, which the page already
+        shows. Once it has led to finished work outside the page, such as a fix,
+        have the question’s heading say the outcome, and correct every part that
+        still asks for that work or shows things as they were, your advice, the
+        page’s title and opening and any patch included. Work that failed or is
+        half done still reads as open. Keep the options and the evidence until they
+        say they are done or move on, and say whether picking another would replace
+        what you did or add to it. If they choose again, put the question back in
+        its heading before you start. Before work it unblocks, run `leaf task status
+        <page> <event-id> running --text "<the work>"`; always end with `leaf task
+        status <page> <event-id> done`.
 
 decided suggestion:
   event:
@@ -2079,7 +2107,7 @@ decided suggestion:
         The user decided a suggestion; `detail.outcome` says which way: `accept`
         keeps the lf-new branch and `reject` the lf-old one. In the next revision,
         write the kept branch in as plain prose with its ids and remove the suggestion.
-    - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
+    - when: {"not": {"anyOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}, {"required": ["detail"], "properties": {"detail": {"required": ["values", "changed"]}}}]}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
         a choice back in a later revision, mark it `restated` and tell the user
@@ -2089,19 +2117,63 @@ decided suggestion:
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. So the answer alone
         changes nothing else there, and what came of it goes where they pressed
-        before your turn ends, as the last line of the option they picked or right
-        under the form: what you found or changed and what is still open, but not
-        what they picked or sent, which the page already shows. Once it has led
-        to finished work outside the page, such as a fix, have the question’s heading
-        say the outcome, and correct every part that still asks for that work or
-        shows things as they were, your advice, the page’s title and opening and
-        any patch included. Work that failed or is half done still reads as open.
-        Keep the options and the evidence until they say they are done or move on,
-        and say whether picking another would replace what you did or add to it.
-        If they choose again, put the question back in its heading before you start.
-        Before work it unblocks, run `leaf task status <page> <event-id> running
-        --text "<the work>"`; always end with `leaf task status <page> <event-id>
-        done`.
+        before your turn ends, as the last line of the option they picked, or right
+        under the options or form they wrote in: what you found or changed and what
+        is still open, but not what they picked or sent, which the page already
+        shows. Once it has led to finished work outside the page, such as a fix,
+        have the question’s heading say the outcome, and correct every part that
+        still asks for that work or shows things as they were, your advice, the
+        page’s title and opening and any patch included. Work that failed or is
+        half done still reads as open. Keep the options and the evidence until they
+        say they are done or move on, and say whether picking another would replace
+        what you did or add to it. If they choose again, put the question back in
+        its heading before you start. Before work it unblocks, run `leaf task status
+        <page> <event-id> running --text "<the work>"`; always end with `leaf task
+        status <page> <event-id> done`.
+
+form sent on the page:
+  event:
+    kind: action
+    meaning:
+      scope: page
+    detail:
+      values:
+        worktop: quartz
+      changed: [worktop]
+    answer:
+      kind: status
+  told:
+    - text: >-
+        The user already sees the action applied.
+    - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+      text: >-
+        The log keeps this action across later revisions, so leave it out of the
+        markup.
+    - when: {"required": ["meaning", "detail"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "page"}}}, "detail": {"required": ["values", "changed"]}}}
+      text: >-
+        If you need clarification, ask in a thread on the affected element. Where
+        their words overrule a setting in the form, mark the form `restated` and
+        write every value in `detail.values` into it, with that one as their words
+        ask, and have the page's opening and totals follow. What they have changed
+        since they sent it stays.
+    - text: >-
+        It answers a page question and opens a task on you. The user is usually
+        still reading and may choose again: rewriting the page around the answer
+        moves their place and can show a choice they dropped. So the answer alone
+        changes nothing else there, and what came of it goes where they pressed
+        before your turn ends, as the last line of the option they picked, or right
+        under the options or form they wrote in: what you found or changed and what
+        is still open, but not what they picked or sent, which the page already
+        shows. Once it has led to finished work outside the page, such as a fix,
+        have the question’s heading say the outcome, and correct every part that
+        still asks for that work or shows things as they were, your advice, the
+        page’s title and opening and any patch included. Work that failed or is
+        half done still reads as open. Keep the options and the evidence until they
+        say they are done or move on, and say whether picking another would replace
+        what you did or add to it. If they choose again, put the question back in
+        its heading before you start. Before work it unblocks, run `leaf task status
+        <page> <event-id> running --text "<the work>"`; always end with `leaf task
+        status <page> <event-id> done`.
 
 pick inside a thread:
   event:
@@ -2117,40 +2189,40 @@ pick inside a thread:
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
+        code and its tests, and read the result. Praise, a question or a doubt about
+        a plan or a proposal changes the page alone, even where the user has asked
+        for the result to be built. Keep its question open, say what you would try
+        first, and build once they pick an option or say to go ahead. Read every
+        waiting event, then answer each in words as soon as you have settled it,
+        with a command that only replies: the user sees nothing until the whole
+        command is written. To a question, give the answer. To a change, say what
+        will change, what you settled where they left it open, and what follows
+        from it elsewhere. Where the page has to change, as when it had something
+        wrong, declare the edit with `--task "<the edit>" --running "<line>"`, even
+        when the reply also asks them to choose. Once no event waits for its answer,
+        make one edit for them all, and end that command with `leaf page check <page>
+        && leaf task status <page> <reply-id> done`, once for each reply it settles.
+        Where a later event overtakes an answer you gave, put it right in that answer's
         thread. With nothing else waiting, make an edit of a few words and answer
         in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
+        checks your saved source and activates it before posting, so that edit needs
+        no task. If an edit rewrote the passage the thread is on, move the thread
+        with `--quote "<its new words>"`. The declaration says whose turn your answer
+        leaves, which completing what was asked doesn't settle. `--question` when
+        it is the user's (a decision, something to try or review before deciding,
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
         "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -2192,7 +2264,7 @@ undo:
     kind: undo
   told:
     - text: >-
-        The user withdrew the event `undoes` names: don't answer or record it, and
+        The user withdrew the event in `withdrawn`: don't answer or record it, and
         if you have already acted on it, undo or redo what depended on it. Undoing
         an action that answered or closed a thread reopens that thread, and undoing
         an `edit` takes that rewrite of its message back.

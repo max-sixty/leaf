@@ -7,7 +7,7 @@ import pytest
 from interact_support import PAGE
 from interact_support import append_carried_log_record as append_event
 
-from leaf.base.files import revision_path
+from leaf.base.files import revision_name
 from leaf.records.revisioning import activate_source
 from leaf.serving.revision_delivery import json_script, layer_import_map
 from leaf.source.registry.contract import browser_registry
@@ -84,9 +84,11 @@ def test_published_shells_bind_documents_and_resources_to_their_revision(
     (authored / "registry.json").write_text("invalid candidate")
     destination = tmp_path / "published"
     additions = '<meta name="site-owned" content="delivery">'
+    readings = {first: {"reading": "first"}, second: {"reading": "second"}}
     write_live_shell(
         page_dir,
         destination,
+        readings=readings,
         page_root=page_root,
         asset_root=asset_root,
         release_id="release",
@@ -97,7 +99,7 @@ def test_published_shells_bind_documents_and_resources_to_their_revision(
         (1, first, first_artifact),
         (2, second, second_artifact),
     ]:
-        marker = revision_path(page_dir, revision).name
+        marker = revision_name(page_dir, revision) + ".html"
         relative = f"revisions/{marker.removesuffix('.html')}"
         root = (asset_root if asset_root is not None else page_root) + "/" + relative
         resources = destination / relative
@@ -111,6 +113,9 @@ def test_published_shells_bind_documents_and_resources_to_their_revision(
         assert f'data-lf-probe="{root}/registry.json"' in document
         assert f'href="{page_root}/" data-lf-runtime' in document
         assert additions in document
+        # Its revision's reading, as the first answer whoever serves it stamps.
+        answer = {"status": 200, "headers": {}, "body": readings[revision]}
+        assert json_script(answer) in document
         # The revision's vocabulary, in the layer its documents run under.
         registry = {**artifact.registry, "$layer": page_layer(page_dir, revision)}
         assert json.loads(

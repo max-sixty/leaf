@@ -1,27 +1,24 @@
 """The `leaf task` commands, the agent's work on a page: a task of its own
-(`cmd_create`), updating a task's status (`cmd_status`: `running`, `waiting`,
-`later`, `on_hold`, `done`, `failed`, `dropped`), and the plan (`cmd_plan`).
+(`cmd_create`) and updating a task's status (`cmd_status`: `running`, `waiting`,
+`later`, `on_hold`, `done`, `failed`, `dropped`).
 Each status but `running` is the state or outcome it writes (`records.tasks`).
-`cmd_show` reads one task from the active revision. Each write activates
-the saved source (`revisioning.activate_source`), then appends through the
-append door (`event_contracts`).
+Each write activates the saved source (`revisioning.activated_page`), then appends
+through the append door (`event_contracts`).
 
 What each record means, and what admission accepts of it, is `records.tasks`' and
-`plans`'.
+`goals`'.
 """
 
 from collections.abc import Sequence
 from pathlib import Path
 
-from leaf.agents.presence import read_work
 from leaf.base.findings import Finding, Rejected
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
-from leaf.log.event_log import new_event_id, read_events
+from leaf.log.event_log import new_event_id
 from leaf.records.event_contracts import append_admitted, append_all_admitted
-from leaf.records.revisioning import activate_source
+from leaf.records.revisioning import activated_page
 from leaf.records.tasks import PAGE_SUBJECT, start_event, task_fields
-from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_element, page_subject
 from leaf.source.passages import collapse
 
@@ -35,6 +32,7 @@ def cmd_create(
     status: str = "waiting",
     text: str | None = None,
     gates: Sequence[str] | None = None,
+    parent: str | None = None,
 ) -> dict:
     """Create a task titled `title` on what `subject` names: a page widget, thread,
     any other element of the page by its id, or `page` for the page as a whole, in
@@ -44,10 +42,10 @@ def cmd_create(
     `text` is required for `running` (the status line; appends `task` and
     `start` atomically in the same transaction) and `on_hold` (`waiting_on`), and
     forbidden for `waiting` and `later`. `gates`, when non-empty, names widget
-    questions (`widget:<id>`) gated off On Me until this task ends. A thread
-    attachment supplies discussion context without making a reply complete the task."""
-    with PageTransaction(page_dir) as page:
-        activate_source(page_dir, transaction=page)
+    questions (`widget:<id>`) gated out of Questions until this task ends. `parent`
+    names the own task this one is a step of (`goals`). A thread attachment supplies
+    discussion context without making a reply complete the task."""
+    with activated_page(page_dir) as (page, _activation):
         named = (
             {"kind": "page"}
             if subject == PAGE_SUBJECT
@@ -70,6 +68,7 @@ def cmd_create(
             "subject": named,
             "title": collapse(title),
             **task_fields(state, None if status == "running" else text, gates),
+            **({"parent_task": parent} if parent is not None else {}),
         }
         if status == "running":
             assert text is not None
@@ -102,16 +101,6 @@ def take_in_hand(page, item: str, text: str, identity: dict) -> dict:
     return record
 
 
-def cmd_show(page_dir: Path, item: str) -> dict:
-    """The same standing the page shows, for an update's task or an own task, even one
-    opened in a reply."""
-    # A transaction would require write access and could finish an activation.
-    for record in read_work(page_dir, read_events(page_dir)).tasks:
-        if record["id"] == item:
-            return record
-    raise Rejected([Finding("unknown-task", values={"task": item})])
-
-
 @contract_writer
 def cmd_status(
     page_dir: Path,
@@ -119,27 +108,46 @@ def cmd_status(
     status: str,
     text: str | None = None,
     *,
-    following: dict | None = None,
     gates: Sequence[str] | None = None,
 ) -> dict:
     """Update `item` to `status`:
 
     - `running`: take an open task in hand with `text` as its line
-      (`take_in_hand`, promoting a `later`/`on_hold` own task to `waiting`).
+      (`take_in_hand`, promoting a `later`/`on_hold` own task to `waiting`);
+      `gates`, when given, replaces the widget questions gated out of Questions by
+      appending `task_status` and `start` in one transaction.
     - `waiting` / `later`: move an open own task to `waiting` or `later` (`task_status`),
       clearing any start or on-hold wait; `gates`, when given, replaces the widget
-      questions gated off On Me while the task is open.
+      questions gated out of Questions while the task is open.
     - `on_hold`: park an open own task in `on_hold` with `text` as `waiting_on`
-      and an optional `following` reference, clearing any start. `gates`, when
-      given, replaces the widget questions gated off On Me.
+      and clear any start. `gates`, when given, replaces the widget questions
+      gated out of Questions.
     - `done` / `failed` / `dropped`: end an open own task (`task_status`), or — with
-      `done` — settle the task a press on a page widget opened, with optional `text`
-      as `detail`.
+      `done` — settle the task a press on a page widget opened. `text` is `detail`,
+      optional with `done`, which is refused while the saved page is invalid, as a reply
+      is (`thread.post_reply`): the user would hear that the work is finished and see the
+      page without it.
     """
-    with PageTransaction(page_dir) as page:
-        activate_source(page_dir, transaction=page)
+    with activated_page(page_dir) as (page, activation):
+        if status == "done" and activation.error:
+            values = {"operation": "mark this done", "error": activation.error}
+            raise Rejected([Finding("invalid-source", values=values)])
         if status == "running":
             assert text is not None
+            if gates:
+                _, record = append_all_admitted(
+                    page,
+                    [
+                        {
+                            "kind": "task_status",
+                            "author": "agent",
+                            "item": item,
+                            **task_fields("waiting", None, gates),
+                        },
+                        start_event(item, text, message_identity()),
+                    ],
+                )
+                return record
             return take_in_hand(page, item, text, message_identity())
         record, _ = append_admitted(
             page,
@@ -148,58 +156,6 @@ def cmd_status(
                 "author": "agent",
                 "item": item,
                 **task_fields(status, text, gates),
-                **({"following": following} if following is not None else {}),
             },
         )
-        return record
-
-
-@contract_writer
-def cmd_plan(page_dir: Path, steps: list) -> dict:
-    """Write `steps` as the page's plan; the record. Each step written as `task` opens
-    a task with that title on the page in state `later`, which the plan
-    names by its id; the tasks and the plan land together or not at all
-    (`append_all_admitted`)."""
-
-    # A step naming an item too says two things, so it goes to the door as written,
-    # as does a plan that isn't a list, and the door says what is wrong.
-    def opens(step) -> bool:
-        return (
-            isinstance(step, dict)
-            and isinstance(step.get("task"), str)
-            and "item" not in step
-        )
-
-    def written(step, ids) -> dict:
-        if opens(step):
-            kept = {key: value for key, value in step.items() if key != "task"}
-            return {**kept, "item": next(ids)}
-        if isinstance(step, dict) and isinstance(step.get("title"), str):
-            return {**step, "title": collapse(step["title"])}
-        return step
-
-    with PageTransaction(page_dir) as page:
-        activate_source(page_dir, transaction=page)
-        listed = steps if isinstance(steps, list) else []
-        tasks: list[dict] = []
-        for step in filter(opens, listed):
-            tasks.append(
-                {
-                    "kind": "task",
-                    "author": "agent",
-                    "id": new_event_id([*page.events, *tasks]),
-                    "subject": {"kind": "page"},
-                    "title": collapse(step["task"]),
-                    "state": "later",
-                }
-            )
-        named = iter(task["id"] for task in tasks)
-        plan = {
-            "kind": "plan",
-            "author": "agent",
-            "steps": [written(step, named) for step in listed]
-            if isinstance(steps, list)
-            else steps,
-        }
-        *_, record = append_all_admitted(page, [*tasks, plan])
         return record

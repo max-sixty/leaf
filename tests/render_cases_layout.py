@@ -9,7 +9,6 @@ import zlib
 from axe_playwright_python.sync_playwright import Axe
 from in_page import restore_cases
 from interact_support import WIDGET_FIXTURES
-from model_folds import CELLS
 from PIL import Image
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
@@ -26,7 +25,7 @@ from leaf.source import render_probes as render_probes_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry.contract import element_declarations
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import open_on_me
+from leaf_dev.browser import open_questions
 
 CUSTOM_WIDGET_PAGE = leaf_page(
     "custom widget",
@@ -485,7 +484,7 @@ SCROLLED_CONTAINER = LONG_PAGE.replace(
     "<div id='riding' style='width: 900px'>Where the content of a scrolled box "
     "starts.</div></div>\n</main>",
 )
-# One question, so a page has something On Me.
+# One question, so a page has something in Questions.
 ONE_QUESTION = (
     '<lf-group id="go-decision" label="Ship it?"><h2 id="go-decision-h">Ship it?</h2>'
     '<lf-options id="go">'
@@ -495,22 +494,14 @@ ONE_QUESTION = (
 )
 
 
-def with_one_question(html):
-    """The page with `ONE_QUESTION` at the foot of its main, where it moves nothing above it."""
-    assert html.count("</main>") == 1, (
-        "the fixture has no single main to add the question to"
-    )
-    return html.replace("</main>", ONE_QUESTION + "</main>")
-
-
-def toggle_on_me(page, open=True):
-    """Open the panel's On Me view from the Leaf icon, or close it by its ✕, and wait
-    for it to stand or go."""
+def toggle_questions(page, open=True):
+    """Open the panel's Questions view from the Leaf icon, or close it by its ✕, and
+    wait for it to stand or go."""
     if open:
-        open_on_me(page)
+        open_questions(page)
     else:
         page.locator(".lf-fp-close").click()
-    panel_settled(page, open=open, view="on-list" if open else None)
+    panel_settled(page, open=open, view="work-list" if open else None)
 
 
 # Enough code for the colors to differ from each other and from the block: a comment, a
@@ -544,7 +535,6 @@ diff --git a/gateway/limits.py b/gateway/limits.py
 +    # the ceiling doubles per approval
 +    return "over" if approvals > 12 else limit
 </pre></lf-diff>"""
-CODE_DIFF = CODE_DIFF_BODY.format(id="code-diff") + "\n</main>"
 
 # Palette overrides reach native theme spans and a diff's spans. A comment using
 # the surrounding ink is a valid theme choice; faint keywords, tinted strings and a
@@ -886,30 +876,6 @@ def button_radius(page):
     )
 
 
-def glyph_action_face(control):
-    """What a user sees of a glyph action, as one reading both its tests share.
-
-    Send and Add option are the same face: a bare glyph in the action's own ink over a
-    disc that stays clear at rest and takes the action's tint under the pointer.
-    The press paints nothing of its own in either state, so `press` is the claim that
-    the disc is the whole of the paint. `discWidth` measures that face separately from
-    the hit box around it.
-    """
-    return control.evaluate(
-        """el => {
-             const press = getComputedStyle(el);
-             const disc = getComputedStyle(el, '::before');
-             return {
-               press: press.backgroundColor,
-               glyph: press.color,
-               disc: disc.backgroundColor,
-               discWidth: disc.width,
-               discRadius: disc.borderRadius,
-             };
-           }"""
-    )
-
-
 def mark_edges(page, ident, ink, outset=None):
     """How wide the mark is painted on each side of an element, in device pixels.
 
@@ -1031,25 +997,6 @@ def mark_edges(page, ident, ink, outset=None):
     }
 
 
-# Native values and prose paths must remain readable in a narrow column.
-UNBREAKABLE_PAGE = leaf_page(
-    "unbreakable",
-    """
-<h1 id="h">Nothing to break on</h1>
-<div class="cells" id="numbers">
-  <dl id="m-token" class="lf-metric"><dt>Bucket key</dt><dd><strong>a_very_long_unbroken_identifier</strong></dd></dl>
-</div>
-<p id="p-token">The one it fails on is
-gateway_middleware_authentication_token_bucket_refill_strategy.py, every time.</p>
-<pre id="tree">
-gateway/
-  middleware/
-    authentication/
-      token_bucket_refill_strategy.py    +6 -2
-</pre>
-""",
-    head=CELLS,
-)
 # One line past any phone column, so the box a diff renders in has to scroll and the
 # rule is the one on trial rather than the fit.
 WIDE_DIFF_PAGE = leaf_page(
@@ -1065,16 +1012,6 @@ diff --git a/client/offline/merge.ts b/client/offline/merge.ts
 +  const clash = theirs.find((t) =&gt; t.field === edit.field &amp;&amp; t.at &gt; edit.at);
 </pre></lf-diff>
 """,
-)
-# The same diff, arriving the other way a widget reaches a user: on a reply, into a
-# column narrower than any page's. A message reads HTML by CommonMark's rules, so the
-# opening tag stands alone on its line to start a block that keeps the `<pre>` whole.
-PANEL_DIFF_MARKUP = WIDE_DIFF_PAGE[
-    WIDE_DIFF_PAGE.index("<lf-diff") : WIDE_DIFF_PAGE.index("</lf-diff>")
-    + len("</lf-diff>")
-].replace(
-    '<lf-diff id="wide-diff"><pre>',
-    '<lf-diff id="rp-diff">\n<pre>',
 )
 
 

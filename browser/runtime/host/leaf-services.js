@@ -22,6 +22,7 @@ import { keyLocation } from "../dom/keyboard/key-location.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import { sendDraft } from "../records/draft-delivery.js";
 import { loadDraft, widgetDraft } from "../records/drafts.js";
+import { unitOf } from "../state/registry-contract.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
 import { offlineInteractive } from "../state/context.js";
 import { registry } from "../state/registry.js";
@@ -43,11 +44,12 @@ const BoundFile = Schema.Struct({
 });
 
 /** Record an action of the widget's `verb`. `attempt` names the generation of the
- *  verb's draft (`draft(id, verb).read()?.attempt`) whose words the action records:
+ *  verb's draft (`draft(id, verb, unit).read()?.attempt`) whose words the action records:
  *  Leaf sends it as that generation while the draft still holds it, and otherwise
  *  sends nothing, so words written since stay unsent. The box reads empty while it is
  *  on its way, a refusal gives the words back, the log taking it settles the draft in
- *  every tab, and taking the action back gives back the words its verb declares. */
+ *  every tab, and taking the action back gives back the words its verb declares. An
+ *  action without an attempt gives back those it leaves out of the user's answer. */
 export class RecordAction extends Command.Service              ()("leaf/RecordAction", {
   args: {
     verb: Schema.String,
@@ -67,7 +69,7 @@ export class TakeBack extends Command.Service          ()("leaf/TakeBack", {
 /** Where `Navigate` takes the user: one of these, told apart by its own field. */
 const Destination = Schema.Union([
   Schema.Struct({ work: Schema.String }),
-  Schema.Struct({ nextOnMeIn: Schema.String }),
+  Schema.Struct({ nextQuestionIn: Schema.String }),
   Schema.Struct({
     datum: Schema.String,
     reference: Schema.String,
@@ -396,14 +398,18 @@ export const leafServicesLayer = (
           // refusal, the words it gives back are that generation again.
           return Effect.promise(async () => {
             if (!identity.id) return "unrecorded"         ;
-            const ctx = widgetDraft(identity.id, action.verb);
-            const holds = () => loadDraft(ctx)?.attempt === attempt;
-            // A verb that adds a child takes words the user composes apart from the
-            // next ones (draft-delivery.js, `sendDraft`).
-            const apart = Boolean(
-              registry[identity.tag]?.verbs?.[action.verb]?.creates,
-            );
-            if (await sendDraft(ctx, holds, dispatch, apart))
+            const verb = registry[identity.tag]?.verbs?.[action.verb];
+            // Words that begin a new unit, as a launch's do, were written before it had a
+            // name, so they stand in the verb's own draft.
+            const own = widgetDraft(identity.id, action.verb);
+            const holding = (draft        ) => loadDraft(draft)?.attempt === attempt;
+            const ctx = holding(own)
+              ? own
+              : widgetDraft(identity.id, action.verb, unitOf(verb, action.detail));
+            const holds = () => holding(ctx);
+            // Words beside a record are composed apart from the next ones, as a
+            // message's are (draft-delivery.js, `sendDraft`).
+            if (await sendDraft(ctx, holds, dispatch, Boolean(verb?.words)))
               return "admitted"         ;
             return holds() ? ("refused"         ) : ("unrecorded"         );
           });
@@ -431,8 +437,8 @@ export const leafServicesLayer = (
         return ({ to }) =>
           Effect.sync(() => {
             if ("work" in to) void navigation.openWork(to.work, identity);
-            else if ("nextOnMeIn" in to)
-              void navigation.nextOnMe(to.nextOnMeIn, identity);
+            else if ("nextQuestionIn" in to)
+              void navigation.nextQuestion(to.nextQuestionIn, identity);
             else
               void navigation.navigateToDatum(identity, to.reference, to.datum, {
                 focus: to.focus ?? false,

@@ -20,6 +20,7 @@ from render_harness import (
     SAMPLE_PAGE,
     active_digit_bindings,
     available_commands,
+    expect_key_faces,
     leaf_page,
     open_page,
     open_views_holding,
@@ -44,13 +45,13 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
 ):
     """The question owns its numbered actions wherever focus stands inside it.
 
-    Tab traverses the real controls without replacing that action map. Another option is
-    the next numbered route into its shared text box rather than an Enter alias on a mark.
+    Tab traverses the real controls without replacing that action map. The field is the
+    next numbered route rather than an Enter alias on a mark.
     """
     url = serve(QUESTION_WITH_CONTEXT_PAGE)
     page = open_page(browser, url)
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     mark = page.locator("#storage-evict .lf-pick")
     # The question's own numbered actions are what the keys reach, under the one context the
     # question owns, with Escape's way out of the current location beside them as it is
@@ -58,11 +59,11 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     assert active_digit_bindings(page) == "1–3"
     assert "Escape" in available_commands(page)["navigation.release"]
     option_hints = page.locator("#storage-options lf-option .lf-key-badge")
-    expect(option_hints).to_have_text(["1", "2"])
+    expect_key_faces(option_hints, "1", "2")
     expect(option_hints.first).to_be_visible()
-    write_hint = page.locator("#storage-options .lf-another > .lf-key-badge")
-    box = page.locator("#storage-options .lf-another leaf-text")
-    expect(write_hint).to_have_text("3")
+    write_hint = page.locator("#storage-options .lf-options-write > .lf-key-badge")
+    box = page.locator("#storage-options .lf-options-write leaf-text")
+    expect_key_faces(write_hint, "3")
     expect(write_hint).to_be_visible()
 
     # Enter has no invented meaning on the question or an option mark. Tab enters the real
@@ -75,16 +76,18 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     page.close()
 
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     mark = page.locator("#storage-evict .lf-pick")
-    box = page.locator("#storage-options .lf-another leaf-text")
+    box = page.locator("#storage-options .lf-options-write leaf-text")
     page.keyboard.press("Tab")
     expect(mark).to_be_focused()
     expect(mark).to_have_attribute("role", "checkbox")
     expect(mark).to_have_attribute("aria-checked", "false")
-    expect(
-        page.locator("#storage-options lf-option .lf-key-badge:not(:empty)")
-    ).to_have_text(["1", "2"])
+    expect_key_faces(
+        page.locator("#storage-options lf-option .lf-key-badge[data-lf-key-face]"),
+        "1",
+        "2",
+    )
     assert active_digit_bindings(page) == "1–3"
     assert "Escape" in available_commands(page)["navigation.release"]
     page.keyboard.press("Enter")
@@ -92,27 +95,22 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     expect(box).not_to_be_focused()
     expect(page.locator("#storage-options lf-option[selected]")).to_have_count(0)
 
-    # The controls remain in document order: the other mark, then the text box.
-    # An option title is one line: Shift+Enter leaves it intact; Enter submits it.
+    # The controls remain in document order: the other mark, then the text box, which
+    # Enter sends.
     page.keyboard.press("Tab")
     expect(page.locator("#storage-stop .lf-pick")).to_be_focused()
     page.keyboard.press("Tab")
     expect(box).to_be_focused()
     write(box, "Keep both layers")
-    expect(box).to_have_attribute("one-line", "")
-    page.keyboard.press("Shift+Enter")
-    expect(box).to_have_js_property("value", "Keep both layers")
     expect(box).to_have_attribute("aria-keyshortcuts", "Enter Meta+Enter Control+Enter")
-    expect(page.locator("#storage-options lf-option[data-lf-added]")).to_have_count(0)
+    own = page.locator("#storage-options lf-option[data-lf-gen]")
+    expect(own).to_have_count(0)
     page.keyboard.press("Enter")
-    added = page.locator("#storage-options lf-option[data-lf-added]")
-    expect(added).to_contain_text("Keep both layers")
-    expect(added.locator(".lf-option-words")).to_have_css("white-space", "normal")
-    expect(added.locator("br")).to_have_count(0)
+    expect(own).to_contain_text("Keep both layers")
     page.close()
 
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     page.keyboard.press("Tab")
     mark = page.locator("#storage-evict .lf-pick")
     expect(mark).to_be_focused()
@@ -124,7 +122,9 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     expect(mark).to_be_focused()
     expect(chosen).to_have_attribute("role", "checkbox")
     expect(chosen).to_have_attribute("aria-checked", "true")
-    expect(page.locator("#storage-options .lf-another leaf-text")).not_to_be_focused()
+    expect(
+        page.locator("#storage-options .lf-options-write leaf-text")
+    ).not_to_be_focused()
     page.close()
 
     # Native focus scrolling reads the floating panel as part of the root scrollport's
@@ -142,21 +142,21 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
     resized(page, 390, 600)
     clearance = """() => document.querySelector('.lf-fp-card').getBoundingClientRect().top
-      - document.querySelector('#storage-options .lf-another')
+      - document.querySelector('#storage-options .lf-options-write')
         .getBoundingClientRect().bottom"""
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     covered = page.evaluate(clearance)
-    assert covered < 0, f"the arrival left the add field {covered}px clear of the panel"
+    assert covered < 0, f"the arrival left the field {covered}px clear of the panel"
     for _ in range(3):
         page.keyboard.press("Tab")
-    box = page.locator("#storage-options .lf-another leaf-text")
+    box = page.locator("#storage-options .lf-options-write leaf-text")
     expect(box).to_be_focused()
     # The browser's own reveal can leave the field under the panel; Leaf lands a Tab's
     # arrival above it at the next render (readings/landing-scroll.js, `landArrival`),
     # so the reading waits for that render rather than racing it.
     rendered(page)
     landed = page.evaluate(clearance)
-    assert landed >= 0, f"the panel covers the add field by {-landed}px"
+    assert landed >= 0, f"the panel covers the field by {-landed}px"
 
 
 def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):

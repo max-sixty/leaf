@@ -66,7 +66,7 @@ def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
     assert sorted(
         (item["input"], item["task"]) for item in state["workflows"]
     ) == sorted([(first["id"], record["id"]), (second["id"], record["id"])])
-    assert [row["id"] for row in state["on_lists"]["on_agent"]] == [record["id"]]
+    assert [row["id"] for row in state["work_lists"]["tasks"]] == [record["id"]]
     assert [item["id"] for item in state["activity"]["answers"]] == [record["id"]]
 
     thread_model.post_reply(
@@ -76,7 +76,7 @@ def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
     )
     answered = state_json(page_dir, "--all")
     assert answered["workflows"] == []
-    assert answered["on_lists"]["on_agent"] == []
+    assert answered["work_lists"]["tasks"] == []
     [done] = [item for item in answered["tasks"] if item["source"]["kind"] == "update"]
     assert (done["id"], done["next_actor"]) == (record["id"], None)
     assert standing_model.answered(done)
@@ -90,15 +90,15 @@ OPTIONS = (
 
 def _listed_once(state) -> dict:
     """The lists of view 1, checked against the rule that keeps a widget the user
-    discussed from being listed twice: a record stands on at most one list, On <agent>
+    discussed from being listed twice: a record stands on at most one list, Tasks
     lists update records and tasks alone, and every widget record the agent holds
     stands beside an open update record the agent owes in the same thread."""
     view = state["views"]["1"]
-    queues = view["on_lists"]
+    queues = view["work_lists"]
     records = {record["id"]: record for record in [*view["questions"], *view["tasks"]]}
-    listed = [row["id"] for row in queues["on_user"] + queues["on_agent"]]
+    listed = [row["id"] for row in queues["questions"] + queues["tasks"]]
     assert len(listed) == len(set(listed))
-    assert {row["kind"] for row in queues["on_agent"]} <= {"task"}
+    assert {row["kind"] for row in queues["tasks"]} <= {"task"}
     owing = [
         record
         for record in records.values()
@@ -111,8 +111,8 @@ def _listed_once(state) -> dict:
                 for other in owing
             )
     return {
-        "on_user": [row["id"] for row in queues["on_user"]],
-        "on_agent": [row["id"] for row in queues["on_agent"]],
+        "questions": [row["id"] for row in queues["questions"]],
+        "tasks": [row["id"] for row in queues["tasks"]],
         "agents": sorted(
             record["id"]
             for record in records.values()
@@ -126,8 +126,8 @@ def _listed_once(state) -> dict:
 def test_a_widget_the_user_discusses_is_listed_once_through_the_comment():
     """A comment on a widget's question, or a reply after a widget an agent sent
     into a thread, hands the widget to the agent until the agent answers. The widget's
-    record turns the agent's and the user's message publishes its own; On <agent> lists
-    the message's alone, and On Me no longer lists the widget."""
+    record turns the agent's and the user's message publishes its own; Tasks lists
+    the message's alone, and Questions no longer lists the widget."""
     document = model.leaf_page("Questions", OPTIONS)
     comment = {
         "kind": "comment",
@@ -137,8 +137,8 @@ def test_a_widget_the_user_discusses_is_listed_once_through_the_comment():
         "anchor": {"element": "a", "quote": "A"},
     }
     assert _listed_once(model.reading(document, [comment])) == {
-        "on_user": [],
-        "on_agent": ["c1"],
+        "questions": [],
+        "tasks": ["c1"],
         "agents": ["c1", "widget:choice"],
     }
 
@@ -154,8 +154,8 @@ def test_a_widget_the_user_discusses_is_listed_once_through_the_comment():
     later = {"kind": "reply", "id": "r", "author": "user", "parent": "t", "text": "C?"}
     bare_page = model.leaf_page("Questions", "<p>Nothing to answer here.</p>")
     assert _listed_once(model.reading(bare_page, [opened, asked, later])) == {
-        "on_user": [],
-        "on_agent": ["r"],
+        "questions": [],
+        "tasks": ["r"],
         "agents": ["r", "widget:t-choice"],
     }
 
@@ -185,11 +185,12 @@ def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
     handed_back = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "C"}
     )
-    thread_model.post_reply(
+    thread_model.fail_answer(
         claimed,
-        {"parent": handed_back["id"], "responds": handed_back["id"]},
+        handed_back["id"],
+        "turn_failed",
         "The agent's turn ended without an answer. Send it again to retry.",
-        failure="turn_failed",
+        attempt="the-failed-attempt",
     )
     board = append_carried_log_record(
         claimed,

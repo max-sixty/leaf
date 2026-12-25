@@ -20,9 +20,8 @@ silent (`reason` `quiet`) or when nothing takes input and an update's task is st
 non-deferred own task) is owed, and `idle` when none is (including pages with only `later`
 own tasks). A start that no longer stands shows on its own item and says nothing of the
 page. Its `intervention` says explicitly when the page asks an operational action of
-the user—independent of On Me and never hidden behind a stall reason: `terminal` for a
-dialog in the agent's own window, `relay` when updates wait that Leaf can't bring the
-session, `nudge` when away with a stranded update, `reclaim`
+the user—independent of Questions and never hidden behind a stall reason: `terminal` for a
+dialog in the agent's own window, `nudge` when away with a stranded update, `reclaim`
 when no session holds the page while updates still await an answer, or None. `presence`
 says whether anyone is there to take input: `here`, `away` between turns, or `gone` when
 no session holds the page. Every reader—browser chrome, Fleet, hooks and agent-facing
@@ -37,7 +36,8 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.base.sessions import turn_open
 from leaf.base.standing import STRANDED, strength
-from leaf.records.tasks import answer_address, last_start
+from leaf.records.goals import goal_leads, waits_on_step
+from leaf.records.tasks import answer_address, answer_ref, last_start
 
 if TYPE_CHECKING:
     from leaf.records.work_reading import WorkReading
@@ -72,22 +72,6 @@ def _quiet(ts: str | None, now: datetime, grace: timedelta) -> bool:
     return bool(written and now - written >= grace)
 
 
-def _answer_bindings(workflows: list[dict], present: dict) -> dict[str, dict]:
-    """Take each workflow's `pickup_refs` off it, and return, by input, the `ref`
-    recorded under the page's current claim (`workflows`, `pickup_refs`) where there
-    is one.
-
-    A reference authorizes only the claim its delivery was captured under, and
-    `post_reply` refuses it once another session claims the page, so a ref
-    captured under an earlier owner is withheld. The update is then deliverable to
-    the new owner again (`delivery.deliverable`), whose pickup records its ref."""
-    bindings = {}
-    for item in workflows:
-        usable = item.pop("pickup_refs", {}).get(present.get("claim_session"))
-        bindings[item["input"]] = {"ref": usable} if usable is not None else {}
-    return bindings
-
-
 def answer_command(answer: dict, page_dir: Path) -> str:
     """The one operation that settles an update's task on the page at `page_dir`, as
     every refusal and reminder naming one says it."""
@@ -99,12 +83,10 @@ def answer_command(answer: dict, page_dir: Path) -> str:
 def reply_command(answer: dict, page_dir: Path) -> str:
     """The `leaf thread reply` that answers a reply `answer`.
 
-    It names the exact `ref` its update's pickup recorded where the page's owner can
-    still use it (`_answer_bindings`). An update the owner holds no ref for, as one
-    the page has not received or one another session received before the page
-    changed hands, is deliverable (`delivery.deliverable`). Minting a ref here would
-    deliver the page's whole pending batch and mark its other input Delivered
-    unseen, so the command names the `leaf wait` that delivers it, after the claim
+    It names the `ref` the page's owner answers at, where the owner has been handed the
+    update (`canonical_activity`). One it has not, as one another session received
+    before the page changed hands, is deliverable (`delivery.deliverable`), so the
+    command names the `leaf wait` that delivers it, after the claim
     its ack needs where this command's session does not hold the page
     (`service.may_receive`)."""
     if "ref" in answer:
@@ -140,7 +122,7 @@ def unanswered(answers: list[dict], page_dir: Path, of: str = "") -> str:
 
 def acknowledged_answers(state: dict) -> list[dict]:
     """The answers owed whose updates the page cursor has passed. A delivery brings
-    one back only to an owner holding no usable ref for it (`delivery.unreferenced`)."""
+    one back only to an owner that has not been handed it (`delivery.deliverable`)."""
     return [
         item for item in state["activity"]["answers"] if item["seq"] <= state["cursor"]
     ]
@@ -163,8 +145,8 @@ def start_holds(start: dict, present: dict) -> bool:
 
     See `src/leaf/session-lifetime.md` ("Workflows and tasks") for when a start
     ends (`tasks.item_starts`, `workflows.handed_over`), why turns and harness
-    background-work reports don't end it, and how prompts and the running check
-    (`marked_running`) keep forgotten starts visible.
+    background-work reports don't end it, and how prompts (`marked_running`) keep
+    forgotten starts visible.
 
     A start names the turn it was written in, and a generation's turns are its own, so
     one naming the current turn belongs to this generation regardless of its timestamp."""
@@ -210,7 +192,7 @@ def item_ids(item: dict) -> set[str]:
 
 def answers_left(state: dict) -> list[dict]:
     """The answers owed that the claimant's closed turn left (`turn_answers`) with a
-    ref the owner can use. An update with no usable ref is input again, which wakes a
+    ref. An update the owner has not been handed is input again, which wakes a
     turn as input does (`delivery.deliverable`)."""
     return [item for item in turn_answers(state) if "ref" in item["answer"]]
 
@@ -218,36 +200,29 @@ def answers_left(state: dict) -> list[dict]:
 def due_own_tasks(state: dict) -> list[dict]:
     """Open own tasks that are ready or stalled (`waiting` or `stalled`: never started,
     or whose start no longer holds, `stopped`, or another session's went `quiet`),
-    excluding `running` (including `terminal`), `later`, and `on_hold`."""
+    excluding `running` (including `terminal`), `later`, `on_hold`, and a goal that
+    only waits on one of its steps (`goals.waits_on_step`)."""
     return [
         task
         for task in state["activity"]["own_tasks"]
-        if task["state"] in {"waiting", "stalled"}
+        if task["state"] in {"waiting", "stalled"} and not waits_on_step(task)
     ]
 
 
 def marked_running(state: dict) -> list[dict]:
     """The items the claimant's session has marked running and still holds
     (`start_holds`): each update's task a start of its holds (`holding_start`), and each
-    open own task one runs on. Each as `{"id", "ids", "text", "ts", "answer"}`: the id
-    the agent names it by, which that start names; the ids its work is written under
-    (`item_ids`); the start's line and moment; and, for an update, the operation that
-    answers it (`answer_command`).
-
-    Each prompt lists them with their ages, and the running check asks once what
-    carries each the first time a turn closes on it (`delivery.reminded`): Stop's
-    hold where no watch follows the turn, else the watch between turns
-    (`wake.left_owed`)."""
+    open own task one runs on. Each as `{"id", "text", "ts"}`: the id the agent names it
+    by, which that start names, and the start's line and moment. Each prompt lists them
+    with their ages (`running_list`)."""
     session = state["claim_session"]
     items: dict[str, dict] = {}
     for owed in state["activity"]["answers"]:
         if start := holding_start(owed, state):
             items[start["item"]] = {
                 "id": start["item"],
-                "ids": item_ids(owed),
                 "text": start["text"],
                 "ts": start["ts"],
-                "answer": owed["answer"],
             }
     for task in state["activity"]["own_tasks"]:
         start = task["start"]
@@ -256,10 +231,8 @@ def marked_running(state: dict) -> list[dict]:
                 task["id"],
                 {
                     "id": task["id"],
-                    "ids": {task["id"]},
                     "text": start["text"],
                     "ts": start["ts"],
-                    "answer": None,
                 },
             )
     return list(items.values())
@@ -269,43 +242,19 @@ def _minutes(ts: str, now: datetime) -> int:
     return int((now - datetime.fromisoformat(ts)) / timedelta(minutes=1))
 
 
-def _running_named(items: list[dict], now: datetime) -> str:
-    return "; ".join(
-        f"{item['id']} (\u201c{item['text']}\u201d, for {_minutes(item['ts'], now)} min)"
-        for item in items
-    )
-
-
 def running_list(items: list[dict], now: datetime) -> str:
     """What each prompt says of the items the agent has marked running
     (`marked_running`): each with its line and how long it has stood. They read On
     it, with that age, until the agent answers or settles them."""
     one = len(items) == 1
-    return (
-        f"{len(items)} item{'' if one else 's'} you marked running "
-        f"read{'s' if one else ''} On it until you answer or settle "
-        f"{'it' if one else 'each'}: {_running_named(items, now)}"
-    )
-
-
-def running_check(items: list[dict], page_dir: Path, now: datetime) -> str:
-    """What the running check asks of the items the agent left marked running on the
-    page at `page_dir` as its turn closed (`marked_running`): what carries each past
-    the turn, or to settle it, with the operation that settles each. Leaf asks once
-    while each stays running."""
-    settles = "; ".join(
-        f"{item['id']} with {answer_command(item['answer'], page_dir)}"
-        if item["answer"]
-        else f"{item['id']} with `leaf task status {page_dir} {item['id']} "
-        'later|on_hold --text "<what>"|done|dropped`'
+    named = "; ".join(
+        f"{item['id']} (\u201c{item['text']}\u201d, for {_minutes(item['ts'], now)} min)"
         for item in items
     )
     return (
-        f"your turn left {len(items)} item{'s' if len(items) != 1 else ''} marked "
-        f"running: {_running_named(items, now)}. If work of yours carries one past "
-        "this turn, such as a worker, a command or a wait on CI, say what "
-        f'with `leaf task status {page_dir} <id> running --text "<what carries it>"`. '
-        f"Otherwise settle it: {settles}. Leaf asks this once while each stays running"
+        f"{len(items)} item{'' if one else 's'} you marked running "
+        f"read{'s' if one else ''} On it until you answer or settle "
+        f"{'it' if one else 'each'}: {named}"
     )
 
 
@@ -590,6 +539,7 @@ def _stand_records(updates: list[dict], workflows: list[dict]) -> list[dict]:
 
 
 def canonical_activity(
+    page_dir: Path,
     present: dict,
     work: "WorkReading",
     now: datetime,
@@ -604,9 +554,9 @@ def canonical_activity(
     `answers` are the answers the agent owes: for each update's task whose next
     actor is the agent, the workflow of the input it names, carrying the task's id as
     `task`, whether a harness queue holds it (`queued`) and, as `answer`, the
-    operation that answers it (`tasks.answer_address`) with what its workflow
-    gives it: the markup a stamped version must hold, and its pickup's `ref`
-    (`_answer_bindings`). `on_it` are the waiting turns a progress message of the
+    operation that answers it (`tasks.answer_address`), with the `ref` to answer at
+    (`tasks.answer_ref`) once the page's owner has been handed the update: its newest
+    pickup is the owner's. `on_it` are the waiting turns a progress message of the
     agent's came after, each with when that message was said (`work_state.lined`).
 
     `counts` are the answers owed, each counted once: as `undelivered` where no turn has
@@ -641,13 +591,18 @@ def canonical_activity(
     own_tasks, own_starts = _stand_own_tasks(
         work.log.open_own_tasks, present, now, held=held
     )
-    bindings = _answer_bindings(workflows, present)
+    owner = present.get("claim_session")
+    handed_over = {
+        item["input"]
+        for item in work.workflows
+        if item["pickup"] is not None and item["delivery_session"] == owner
+    }
 
     def owed_answer(item: dict) -> dict:
-        return {
-            **answer_address(owing[item["input"]]),
-            **bindings[item["input"]],
-        }
+        address = answer_address(owing[item["input"]])
+        if item["input"] in handed_over:
+            address["ref"] = answer_ref(page_dir, item["input"], owner)
+        return address
 
     # The agent's word on each item it has in hand.
     in_hand = {**starts, **own_starts}
@@ -670,6 +625,9 @@ def canonical_activity(
                 item["state"] == "waiting" and item["reason"] is None
             ):
                 item["state"], item["reason"] = "waiting", TERMINAL
+    leads = goal_leads(work.steps, [*own_tasks, *work.questions["all"]])
+    for task in own_tasks:
+        task["leading"] = leads.get(task["id"])
 
     # Every moment at which some belief above lapses, each as a moment and the
     # grace that runs from it. Consumers decide nothing locally and ask this fold
@@ -761,7 +719,9 @@ def canonical_activity(
             filter(None, (_moment(ts), turn.ended or turn.renewed)), default=None
         )
         ts = seen and seen.isoformat()
-    elif answers or any(task["state"] != "later" for task in own_tasks):
+    elif answers or any(
+        task["state"] != "later" and not waits_on_step(task) for task in own_tasks
+    ):
         state = "waiting"
     else:
         state = "idle"
@@ -769,18 +729,12 @@ def canonical_activity(
     # A session the harness has called busy since before its turn ended works on in the
     # background, as a coordinator does while its workers run.
     background = turn.step == WORKING and turn.step_since == turn.ended
-    # Explicit operational intervention asked of the user, kept separate from On Me and
-    # never hidden behind a stall reason: a terminal dialog holds the turn, updates Leaf
-    # can't bring the session need the user to have the agent read them, a stranded
+    # Explicit operational intervention asked of the user, kept separate from Questions and
+    # never hidden behind a stall reason: a terminal dialog holds the turn, a stranded
     # update while away needs a nudge, and owed updates on an unheld page need a claim.
     intervention = (
         "terminal"
         if working and turn.step == TERMINAL
-        else "relay"
-        if not working
-        and presence == "away"
-        and answers
-        and not present["input_reaches"]
         else "nudge"
         if not working and presence == "away" and stranded
         else "reclaim"

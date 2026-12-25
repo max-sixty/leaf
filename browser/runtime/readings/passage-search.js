@@ -1,11 +1,12 @@
 /* Compiled from passage-search.ts by build/typescript.mjs; edit that file. */ /* Live user page search and language-aware display context around a passage.
 
-   Streams visible/revealable search matches across the frame and each reading part in
-   reading order (`pageMatches`), keeping CSS visibility rules out of the shared passage
-   reading, and extracts bounded word-aligned display context (`contextAround`) for
-   Search and Design descriptions. */
+   Streams the page's visible/revealable search matches in reading order
+   (`pageMatches`), keeping CSS visibility rules out of the shared passage reading, and
+   extracts bounded word-aligned display context (`contextAround`) for Search and Design
+   descriptions. */
 
 import {
+  builtIn,
   closestAcross,
   closingStyle,
   closings,
@@ -17,11 +18,61 @@ import {
 import { textUnits } from "../lib/text-alignment.js";
 import { excerptWords } from "../lib/words.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
-import { framePartMarks, pageText, spanIn } from "./passages.js";
+import { spanIn, wholePage } from "./passages.js";
 
 import { EDGE, neighbourhood, spanOf, withinCell } from "./segment-text.js";
 
 const escape = (s        ) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Search finds a word however its letters are written, as the browser's own find does:
+// in either case, in full or half width, and with or without its accents or vowel
+// points. The collator says which marks only accent a letter, since a Hindi vowel sign
+// is a letter of its own. A kana's voicing mark makes another letter, which only the
+// Japanese reader's find, and no collator, says.
+const letters = new Intl.Collator("und", { sensitivity: "base" });
+const MARKED = /\P{ASCII}\p{M}*|\p{ASCII}\p{M}+/gu;
+const folds = new Map                ();
+function foldLetter(written        ) {
+  let folded = folds.get(written);
+  if (folded === undefined) {
+    folded = written
+      .normalize("NFKD")
+      .replace(/(?![\u3099\u309a])\p{M}/gu, (mark) =>
+        letters.compare("a", `a${mark}`) ? mark : "",
+      )
+      .normalize("NFC")
+      .toUpperCase();
+    folds.set(written, folded);
+  }
+  return folded;
+}
+
+
+// Words as search compares them, and where the letter behind each character starts.
+function foldLetters(raw        )         {
+  const places           = [];
+  const parts           = [];
+  let read = 0;
+  const plain = (end        ) => {
+    parts.push(raw.slice(read, end).toUpperCase());
+    for (; read < end; read++) places.push(read);
+  };
+  for (const { 0: written, index } of raw.matchAll(MARKED)) {
+    plain(index);
+    const folded = foldLetter(written);
+    parts.push(folded);
+    for (let i = 0; i < folded.length; i++) places.push(index);
+    read = index + written.length;
+  }
+  plain(raw.length);
+  return { text: parts.join(""), places };
+}
+const foldedReadings = new WeakMap                     ();
+function foldReading(reading             ) {
+  let folded = foldedReadings.get(reading);
+  if (!folded) foldedReadings.set(reading, (folded = foldLetters(reading.raw)));
+  return folded;
+}
 
 // Search counts the words its travel can reveal, but not source data CSS hides. A box
 // that hides itself until travel opens it (lib/shadow-tree.js, `closings`), such as a
@@ -85,7 +136,8 @@ function searchableWords() {
       skipping.set(
         box,
         (value =
-          style(box).contentVisibility === "auto" && ![...box.children].some(drawn)),
+          style(box).contentVisibility === "auto" &&
+          ![...builtIn(box, "children")].some(drawn)),
       );
     return value;
   };
@@ -122,7 +174,7 @@ function searchableWords() {
 // produces exactly the kind of segments capture and resolution use. Each is found as it
 // is asked for, and a match the page doesn't show is a step that finds nothing (null).
 function* findText(text             , query        )                              {
-  const words = query.split(COLLAPSE).filter(Boolean);
+  const words = foldLetters(query).text.split(COLLAPSE).filter(Boolean);
   if (!words.length) return;
   // A gap is whitespace and edges in any order, as one character class: a nested
   // quantifier such as `(?:[ws]+|edge)+` tries every split of a whitespace run, so a
@@ -132,57 +184,36 @@ function* findText(text             , query        )                            
     words
       .map((w) => [...w].map(escape).join(`${EDGE}*`))
       .join(`[${COLLAPSE_CHARS}${EDGE}]+`),
-    "giu",
+    "gu",
   );
   const searchable = searchableWords();
-  for (let match; (match = pattern.exec(text.raw));) {
-    const from = match.index;
-    const to = from + match[0].length;
+  const { text: folded, places } = foldReading(text);
+  for (let match; (match = pattern.exec(folded));) {
+    const from = places[match.index]          ;
+    // A letter written as several, or with marks after it, is found whole.
+    let end = match.index + match[0].length;
+    while (places[end] === places[end - 1]) end++;
+    const to = places[end] ?? text.raw.length;
     const segments = spanOf(text, from, to);
-    if (withinCell(text, from, to) && segments.every(searchable)) yield segments;
-    // A rejected match must not consume the beginning of a reachable one.
-    else {
-      const start = text.raw.slice(from, from + 2);
+    if (withinCell(text, from, to) && segments.every(searchable)) {
+      pattern.lastIndex = end;
+      yield segments;
+      // A rejected match must not consume the beginning of a reachable one.
+    } else {
+      const start = folded.slice(match.index, match.index + 2);
       const point = start[Symbol.iterator]().next();
-      if (!point.done) pattern.lastIndex = from + point.value.length;
+      if (!point.done) pattern.lastIndex = match.index + point.value.length;
       yield null;
     }
   }
 }
 
-// Every match of a search over the page's words, in reading order: the frame's and each
-// part's, each found in its own reading, since a match stands in one passage cell
-// (`findText`) and every part stands in one (`pageText`). Each is found as it is asked
-// for, and a part is read when the search reaches it, so whoever asks can take them a
-// few at a time: on a page of large text documents, reading every part can take
-// seconds, and so can checking each match of a query that matches a great many times
-// is one the page shows (`searchableWords`). A step that
-// finds nothing, the step before a part is read or a match the page hides, is null, so a
-// reader can stop before each part too. The matches are of the page's reading as it
-// stood when the search began, and its reader asks again once the page's words have
-// changed, which a new reading says (`pageText`).
-export function* pageMatches(query        )                              {
-  const framed = pageText();
-  const marks = framePartMarks();
-  const startOf = (mark          ) => framed.segments[mark.at]?.rawStart ?? Infinity;
-  function* inPart(mark          ) {
-    yield null;
-    yield* findText(pageText(mark.root), query);
-  }
-  let m = 0;
-  for (const match of findText(framed, query)) {
-    if (!match) {
-      yield null;
-      continue;
-    }
-    const [first] = match;
-    const at = first ? (framed.positions.get(first.node) ?? 0) + first.start : 0;
-    for (let mark = marks[m]; mark && startOf(mark) <= at; mark = marks[++m])
-      yield* inPart(mark);
-    yield match;
-  }
-  for (const mark of marks.slice(m)) yield* inPart(mark);
-}
+// Every match of a search over the page's words, in reading order. Each is found as it is
+// asked for, so whoever asks can take them a few at a time: checking each match of a query
+// that matches a great many times is one the page shows (`searchableWords`) can take
+// seconds. The matches are of the page's reading as it stood when the search began, and
+// its reader asks again once the page's words have changed.
+export const pageMatches = (query        ) => findText(wholePage(), query);
 
 // How many characters of the words on each side of something a description of it
 // says.

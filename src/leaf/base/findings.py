@@ -76,16 +76,18 @@ class Finding:
     values: dict = field(default_factory=dict)
     widths: tuple[int, int] | None = None
     samples: tuple[str | None, ...] = ()
+    # The words of a finding the TypeScript linters made (`loads`), which name the code.
+    text: str = ""
 
     def __post_init__(self):
-        if self.code not in _TEXT:
+        if self.code not in _TEXT and not self.text:
             raise ValueError(f"no words for finding code {self.code!r}")
 
     def __hash__(self) -> int:
         return hash(json.dumps(self.json(text=False), sort_keys=True))
 
     def __str__(self) -> str:
-        said = _TEXT[self.code]
+        said = _TEXT.get(self.code)
         if isinstance(said, _Refuses):
             return f"{self.said} ({said.how} {said.keeps})"
         return self.said
@@ -108,7 +110,7 @@ class Finding:
         """The finding's words as a refusal (`Rejected`) gives them: its words, then
         the guarantee its code keeps, introduced as what was refused for, since that
         door refuses what it read whichever check found it."""
-        said = _TEXT[self.code]
+        said = _TEXT.get(self.code)
         if not isinstance(said, _Refuses):
             return self.said
         return f"{self.said} (refused so that {said.keeps})"
@@ -117,13 +119,13 @@ class Finding:
     def refuses(self) -> bool:
         """Whether the finding's code refuses what the check read or fails the check
         (`_refuses`, `_fails`), as its `severity` says `error`."""
-        return isinstance(_TEXT[self.code], _Refuses)
+        return isinstance(_TEXT.get(self.code), _Refuses)
 
     @property
     def unread(self) -> bool:
         """Whether the finding's code says the browser could not read the page
         (`_Unread`), which leaves the check as unread as on a host with no browser."""
-        return isinstance(_TEXT[self.code], _Unread)
+        return isinstance(_TEXT.get(self.code), _Unread)
 
     @property
     def severity(self) -> str:
@@ -145,6 +147,7 @@ class Finding:
             found.get("values", {}),
             tuple(found["widths"]) if "widths" in found else None,
             tuple(found.get("samples", ())),
+            "" if found["code"] in _TEXT else found["text"],
         )
 
     def json(self, *, text: bool = True) -> dict:
@@ -286,10 +289,10 @@ _WITHDRAWN = "what the user withdrew stays withdrawn"
 _LIVE = "the log records decisions only from live widgets, never quoted ones"
 _ACTIVATED = "each revision's place in the log is where Leaf activated it"
 _EDITED = "a message shows as edited only when its words changed"
-_ASKED_AGAIN = "each question a reply asks again stands on the user's On Me list"
-_ASKS = "each question on the user's On Me list shows the words that ask it"
+_ASKED_AGAIN = "each question a reply asks again stands on the user's Questions list"
+_ASKS = "each question on the user's Questions list shows the words that ask it"
 _ANSWERABLE = (
-    "each question on the user's On Me list changes what it shows when answered"
+    "each question on the user's Questions list changes what it shows when answered"
 )
 _SAMPLED = (
     "a live sample opens with its authored history, every event one the log admits"
@@ -300,9 +303,6 @@ _CONFINED = "no file from outside the page enters a revision or its export"
 _NAMES = "each write acts on the item its id names"
 _ACTIVATES = "a reply reaches the user with the page edits saved before it"
 _PASSAGE = "each comment anchors to the one passage its quote or id names"
-_TASK_ANSWERS = (
-    "a decision on the page is settled with `leaf task status <page> <action> done`"
-)
 _IN_THREAD = (
     "the questions, tasks and changes a message carries stay shown in its thread"
 )
@@ -353,20 +353,14 @@ def _preview_shift(at: str, v: dict) -> str:
         else f"switching {subject} moved {v['moved']} {v['direction']} {v['px']}px"
     )
     if resized or (v.get("in_bar") and v["direction"] in ("left", "right")):
-        return (
-            f"{head}; keep control sizes constant across states"
-            " (page-margins-and-layers.md, Space for changing text)"
-        )
+        return f"{head}; keep control sizes constant across states"
     if v.get("in_bar"):
         return (
             f"{head}; place controls above the preview or hold the preview's"
-            " height across states (page-margins-and-layers.md, Space for changing text)"
+            " height across states"
         )
     axis = "width" if v["direction"] in ("left", "right") else "height"
-    return (
-        f"{head}; hold the preview's {axis} across states"
-        " (page-margins-and-layers.md, Space for changing text)"
-    )
+    return f"{head}; hold the preview's {axis} across states"
 
 
 def _scroll_mark(v: dict) -> str:
@@ -390,13 +384,7 @@ def _past_column(at: str, v: dict) -> str:
         return (
             f"{head}data-width does not widen an inline element — remove white-space:"
             " nowrap (on it or its children) if set and set overflow-wrap: anywhere"
-            " so long tokens wrap"
-        )
-    if kind == "inline-child":
-        return (
-            f"{head}data-width does not widen an inline element, and it overflows"
-            f" because of {v['child']} — constrain that child to fit the column, or"
-            " move it into a block of its own"
+            " so long tokens wrap, or fit a wide child, such as an image, to the column"
         )
     if kind == "svg-child":
         return (
@@ -607,13 +595,6 @@ def _listed(findings: list[dict]) -> str:
 # What each element `structure.document_declarations` holds declares.
 _DECLARES = {"<base>": "base URL", "<meta>": "HTTP headers", "<script>": "import map"}
 
-# How a page names a module, since delivery owns the import map: said the same way
-# where a bare name is refused and where the page's own map is.
-_IMPORT_BY_URL = (
-    "import a file under page/ by its path, or a package by its full http(s) URL"
-    " (such as https://esm.sh/NAME)"
-)
-
 # The fix for a page's own file named outside page/, whichever reference names it.
 _MOVE_UNDER_PAGE = (
     "move the file into page/ beside index.html and name it by that path, such as"
@@ -626,24 +607,7 @@ _MOVE_UNDER_PAGE = (
 _TEXT = {
     "invalid-output": _fails(
         _DATA,
-        lambda at, v: (
-            f"{at} ("
-            + "; ".join(
-                f"{owner} {part}"
-                for part, owner in (
-                    ("implementation", v["owner"]),
-                    ("output declaration", v.get("declaration_owner")),
-                    ("contract", v.get("contract_owner")),
-                )
-                if owner is not None
-            )
-            + f"): {v['error']}"
-            if any(
-                v.get(key) not in (None, v["owner"])
-                for key in ("declaration_owner", "contract_owner")
-            )
-            else f"{at} ({v['owner']} producer): {v['error']}"
-        ),
+        lambda at, v: f"{at} ({v['owner']} producer): {v['error']}",
     ),
     # What the browser's console and the page's window reported.
     "console-error": _fails(
@@ -768,11 +732,6 @@ _TEXT = {
     "dead-label": lambda at, v: (
         f"{at} says {json_value(v['words'])} but labels no control"
     ),
-    "undeclared-attr": lambda at, v: (
-        f"{at} carries {v['attr']!r}, which its element declaration does not name —"
-        " declare it as a verb's record form (`verbs`) if a revision is meant to carry"
-        " it, or write the state on the chrome the module built"
-    ),
     "relative-render": _fails(
         _STATE,
         lambda at, v: (
@@ -855,7 +814,7 @@ _TEXT = {
         " they no longer line up with the page's; move data-width to the block inside"
         " that needs the room, which a section, article, details or figure around it hands"
         " the page's room; to set an aside beside it in the margin, keep it on the"
-        ' column (page-margins-and-layers.md, "Margin notes and sticky asides")'
+        " column"
     ),
     "preview-shift": _preview_shift,
     "shrunk-labels": lambda at, v: (
@@ -953,7 +912,13 @@ _TEXT = {
         _SERVES,
         lambda at, v: (
             f"{_line(at, v)} declares the document's {_DECLARES[at]}; remove it"
-            + (f", and {_IMPORT_BY_URL}" if at == "<script>" else "")
+            # Delivery owns the import map.
+            + (
+                ", and import a file under page/ by its path, or a package by its full"
+                " http(s) URL (such as https://esm.sh/NAME)"
+                if at == "<script>"
+                else ""
+            )
         ),
     ),
     "allocation-value": _refuses(
@@ -978,220 +943,16 @@ _TEXT = {
             f"{v['sheet']} syntax error at {v['row']}:{v['column']}: {v['message']}"
         ),
     ),
+    "js-syntax": _refuses(
+        _CAPTURED,
+        lambda at, v: (
+            f"{v['file']}:{v['line']}:{v['column']}: JavaScript syntax error:"
+            f" {v['message']}"
+        ),
+    ),
     "css-dropped": lambda at, v: (
         f"{v['sheet']} syntax error at {v['row']}:{v['column']}, a declaration or"
         f" rule a browser drops without a word: {v['message']}"
-    ),
-    "unset-property": lambda at, v: (
-        f"{v['sheet']} reads {v['property']} with no fallback on line"
-        f"{'s' if len(v['rows']) > 1 else ''} {', '.join(map(str, v['rows']))}, and"
-        " no sheet or module in Leaf, the package or its layer sets it, so each"
-        " declaration reading it computes to nothing; read a theme token"
-        ' (extending-leaf.md, "Themes, styling, and Leaf\'s chrome"), set the property, or give a fallback'
-    ),
-    # Static CSS and JS conventions checked identically on bundled and author packages
-    # (`source/css_lint.py`, `source/js_lint.py`, `source/package_lint.py`).
-    "css-responsive-query": lambda at, v: {
-        "media-width": (
-            "{sheet}:{line}: query `@container` instead of viewport `@media` width"
-            " (`{feature}`) so widgets and Layouts adapt to the box that holds them"
-        ),
-        "legacy-feature": (
-            "{sheet}:{line}: use range syntax (such as `(width >= ...)`) instead of"
-            " legacy `{feature}` in `@{at_rule}` queries"
-        ),
-        "unit": (
-            "{sheet}:{line}: use font-relative `rem` or `em` units instead of"
-            " `{unit}` in `@{at_rule}` size queries so breakpoints scale with text size"
-        ),
-    }[v["kind"]].format(**v),
-    "css-layout-isolation": lambda at, v: {
-        "layout-class": (
-            "{sheet}:{line}: `{subject}` reads a Layout class outside `layouts.css`;"
-            " adapt to theme tokens and `@container` queries instead"
-        ),
-        "host-context": (
-            "{sheet}:{line}: avoid `:host-context()` in `{subject}`; adapt to theme"
-            " tokens and `@container` queries instead"
-        ),
-        "layout-typography": (
-            "{sheet}:{line}: `layouts.css` owns placement, not type (`{subject}`)"
-        ),
-    }[v["kind"]].format(**v),
-    "css-page-layer-z-index": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: bare `z-index: {v['value']}` outside local"
-        " stacking range `-1..5`; keep z-index inside a local stacking context"
-        " (`isolation: isolate`) or use a `--lf-z-*` token"
-    ),
-    "css-hover-media": lambda at, v: {
-        "hover-paint": (
-            "{sheet}:{line}: hover paint `{property}: {value}` stands outside"
-            " `@media (hover: hover)`, so a touch tap leaves it painted"
-        ),
-        "no-hover-motion": (
-            "{sheet}:{line}: motion `{property}: {value}` under"
-            " `@media (hover: none)` or `not (hover: hover)` keeps reveal transitions"
-            " active on touch"
-        ),
-        "hover-motion": (
-            "{sheet}:{line}: hover motion `{property}: {value}` stands outside"
-            " `@media (hover: hover)`, so a sticky touch `:hover` keeps the motion"
-            " active"
-        ),
-    }[v["kind"]].format(**v),
-    "css-has-typed-subject": lambda at, v: {
-        "after-has": (
-            "{sheet}:{line}: name an element in the subject after `:has()` in"
-            " `{selector}` so Chromium does not restyle the whole `:has()` subtree on"
-            " attribute writes"
-        ),
-        "scope-bare-has": (
-            "{sheet}:{line}: name an element in `@scope ({selector})` instead of a"
-            " bare `:has()`"
-        ),
-        "scope-unkeyed-has": (
-            "{sheet}:{line}: key `@scope ({selector})` by a class, id, or attribute"
-            " rather than a type alone"
-        ),
-        "root-has": (
-            "{sheet}:{line}: avoid `:has()` on `:root`, `html`, `body`, or `.lf-chrome`"
-            " in `{selector}` (except a direct-child `body:has(> .keyed)`); carry the"
-            " state on the styled container or `.lf-chrome` instead"
-        ),
-        "unguarded-child-has": (
-            "{sheet}:{line}: `:has(> …)` before a later compound on an unkeyed container"
-            " in `{selector}` needs a keyed container or an earlier descendant `:has()`"
-            " guard"
-        ),
-    }[v["kind"]].format(**v),
-    "css-highlight-keyed": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: key `::highlight()` by an element or filtered"
-        f" ancestor in `{v['selector']}`"
-    ),
-    "css-focus-ancestor-type": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: focus state in an ancestor compound before a"
-        f" type-only subject in `{v['selector']}` restyles every matching element on"
-        " focus moves; key the subject with a class, id, attribute, or custom tag"
-    ),
-    "css-from-end-position": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: from-end positional pseudo in `{v['selector']}`"
-        " needs a keyed or custom subject or a filtered ancestor"
-    ),
-    "css-no-has-focus": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: `:has()` reads focus state only in the rule's"
-        f" subject compound, with nothing after it (`.box:has(> .x:focus-visible)`):"
-        f" `{v['selector']}`"
-    ),
-    "css-has-sibling-subject": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: name the element `:has(~ …)` is asked of by a"
-        f" class, id, attribute, or custom tag in `{v['selector']}`"
-    ),
-    "css-has-named-anchor": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: name the element `{v['anchor']}` asks `:has()` of"
-        " by a type, class, id, or attribute before `:has()` so Firefox does not test"
-        " every element as an anchor"
-        if v["scoped"]
-        else f"{v['sheet']}:{v['line']}: name the element `{v['anchor']}` asks `:has()`"
-        " of, or an element in each compound inside `:has()`, so Firefox does not"
-        " restyle unrelated siblings on writes"
-    ),
-    "css-selector-subject-key": lambda at, v: {
-        "listed-subject": (
-            "{sheet}:{line}: subject of `{selector}` is keyed only through a list;"
-            " split into separate selectors or name a key first"
-        ),
-        "sibling-unfiltered": (
-            "{sheet}:{line}: general sibling combinator in `{selector}` lacks a"
-            " filtered ancestor key; name the siblings' parent"
-        ),
-    }[v["kind"]].format(**v),
-    "css-widget-shadow-scoped": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: rule `{v['selector']}` in `widget-shadow.css` must"
-        " name an `lf-` element/class or `:host`"
-    ),
-    "css-no-defined-pseudo": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: avoid `:defined` in `{v['selector']}` — Leaf"
-        " widgets render through `Seat` rather than custom-element upgrades; match"
-        " `[data-lf-rendered]` instead"
-    ),
-    "js-placement": lambda at, v: {
-        "scroll-into-view": (
-            "{file}:{line}: reveal with `scrollIntoView(node, options)` from"
-            " `/runtime/widget-api.js` or `HtmlCommand.scrollIntoView`: native reveal"
-            " can scroll an enclosing page"
-        ),
-        "focus-destination-ref": (
-            "{file}:{line}: call `focusDestination(node, cause)` with its cause"
-            " rather than passing it as a value"
-        ),
-        "focus-destination-cause": (
-            "{file}:{line}: `focusDestination` must name its cause"
-        ),
-        "focus": (
-            "{file}:{line}: place focus with `HtmlCommand.focus` or"
-            " `focusDestination(node, cause)`: a plain `.focus()` publishes as the"
-            " user's own move"
-        ),
-    }[v["kind"]].format(**v),
-    "js-scroll-write": lambda at, v: {
-        "assign": (
-            "{file}:{line}: reveal with `scrollIntoView(node, options)` or set an"
-            " offset with `scrollTo({{top, left, behavior}})` rather than assigning"
-            " `{name}` directly"
-        ),
-        "missing-behavior": (
-            "{file}:{line}: pass an explicit `behavior` option to `{name}()` (such"
-            ' as `behavior: "instant"`) so a page\'s `scroll-behavior: smooth` does'
-            " not override it"
-        ),
-        "bound-end": (
-            '{file}:{line}: widgets declaring `"bound": "end"` follow new entries'
-            " automatically; omit manual `{name}()` scrolling"
-        ),
-    }[v["kind"]].format(**v),
-    "js-rendering-global": lambda at, v: (
-        f"{v['file']}:{v['line']}: use `nextRender`, `nextFrame`, `cancelRender`, or"
-        f" `sizeObserver` (`/runtime/lib/frame-pass.js`) instead of `{v['name']}` so"
-        " Leaf's settled reading tracks rendering work"
-    ),
-    "js-random-uuid": lambda at, v: (
-        f"{v['file']}:{v['line']}: mint ids with the runtime's `randomId()`"
-        " (`base/ids.js`), or a package's own counter or `crypto.getRandomValues`,"
-        " rather than `crypto.randomUUID`, which a page served over plain HTTP lacks"
-    ),
-    "js-top-level-await": lambda at, v: (
-        f"{v['file']}:{v['line']}: avoid top-level `await` in browser modules; await"
-        " inside a function or Effect instead"
-    ),
-    "js-children-spread": lambda at, v: (
-        f"{v['file']}:{v['line']}: pass the array directly to `.children(rows)` rather"
-        " than spreading `...rows`; Effect UI flattens array arguments"
-    ),
-    "js-focus-listener": lambda at, v: (
-        f"{v['file']}:{v['line']}: a `{v['event']}` listener on the {v['target']}"
-        " misses moves inside shadow trees; read where the user is from"
-        " `onCurrentLocation` (`/runtime/widget-api.js`), or hear focus on your own"
-        f' elements with the view\'s `.on("{v["event"]}", …)`'
-    ),
-    "js-widget-component": lambda at, v: {
-        "lit-class": (
-            "{file}:{line}: write drawing widgets with `defineWidget` rather than"
-            " `{name}`"
-        ),
-        "attach-shadow": (
-            "{file}:{line}: widgets draw in light DOM via `defineWidget`; use"
-            " `shadowStage` when wrapping a library that requires a shadow root"
-        ),
-    }[v["kind"]].format(**v),
-    "js-widget-state": lambda at, v: (
-        f"{v['file']}:{v['line']}: keep persistent user state in Leaf (`verbs` +"
-        " `RecordAction`) and tab view state in `kept` members rather than"
-        f" `{v['name']}`"
-    ),
-    "js-widget-keyboard": lambda at, v: (
-        f"{v['file']}:{v['line']}: declare widget shortcuts with `withKeys`"
-        f" instead of global `{v['event']}` listeners so Leaf's keyboard and its"
-        " command reference stay unified"
     ),
     "unserved-media": _refuses(
         _SHOWS,
@@ -1357,6 +1118,11 @@ _TEXT = {
         f"{_line(at, v)}: resolves={v['resolves']!r} names no thread in this"
         " document, so deciding it closes no thread"
     ),
+    "unknown-goal": lambda at, v: (
+        f"{_line(at, v)}: goal={v['goal']!r} names no task you opened on this page, so"
+        " its question stands under no goal; `goal` takes the `id` that `leaf task"
+        " create` or `leaf thread reply --task` printed"
+    ),
     "contract-conflict": _refuses(
         _DATA,
         lambda at, v: (
@@ -1425,6 +1191,18 @@ _TEXT = {
         f" {v['quote']!r}, which open thread {v['thread']} quotes; if a change"
         f" rewrote or cut those words, place the thread with a reply in it:"
         f" {_PLACEMENTS}"
+    ),
+    "covered-rewrite": lambda at, v: (
+        f"the page doesn't show your new words in #{v['element']}, because the user's own"
+        " edit of it stands; if they asked for these words, write them into the user's"
+        " text and "
+        + (
+            "mark it `restated` afresh: it still carries the mark of an earlier"
+            f" revision, so take that off, run `leaf page state {v['page']}`, then add"
+            " it back"
+            if v["marked"]
+            else "mark it `restated`"
+        )
     ),
     # A registry, the vocabulary a page or package declares: `registry` is the file it
     # was read from, and `at` the element declaration a finding concerns. The file:
@@ -1559,30 +1337,6 @@ _TEXT = {
             f"verb `{v['verb']}` (`verbs`) has an invalid detail schema: {v['reason']}"
         )
     ),
-    "creates-unit": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) creates a child, so its fold unit must"
-            " name the detail field carrying the child's id and it declares no record"
-            " form"
-        )
-    ),
-    "creates-detail": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) creates a child, so its detail must be"
-            f" exactly the required id string `{v['unit']}` and the required non-empty"
-            f" words `{v['words']}`"
-        )
-    ),
-    "creates-unknown": _declared(
-        lambda v: f"verb `{v['verb']}` (`verbs`) creates unknown child <{v['child']}>"
-    ),
-    "creates-semantic-owner": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) creates <{v['child']}>, which must be a"
-            " parent-owned member without independent owner capabilities: "
-            + ", ".join(v["keys"])
-        )
-    ),
     "shared-slot": _declared(
         lambda v: (
             f"`verbs` `{v['verbs'][0]}` and `{v['verbs'][1]}` claim the"
@@ -1709,11 +1463,6 @@ _TEXT = {
     "dependency-unreadable": _captured(
         lambda v: f"cannot capture dependency: {v['error']}"
     ),
-    "module-not-local": _captured(
-        lambda v: (
-            f"a bare module name has no import map to resolve it; {_IMPORT_BY_URL}"
-        )
-    ),
     "module-type": _captured(
         lambda v: "a module dependency must be JavaScript or JSON"
     ),
@@ -1729,10 +1478,6 @@ _TEXT = {
         lambda v: "a stylesheet dependency must have CSS MIME type"
     ),
     "css-not-utf8": _captured(lambda v: "CSS is not UTF-8"),
-    "revision-exists": _captured(lambda v: f"revision r{v['revision']} already exists"),
-    "manifest-digest": _captured(
-        lambda v: "captured manifest digest does not match revision"
-    ),
     "layer-import-remote": lambda at, v: (
         _capture_where(v) + "a layer module imports from another server, which the"
         " export leaves to load from there, so the file needs the network to draw"
@@ -1844,13 +1589,6 @@ _TEXT = {
             " answer; send no `answered`"
         ),
     ),
-    "created-exists": _refuses(
-        _ONE_ID,
-        lambda at, v: (
-            f"<{v['tag']}> action {v['verb']!r} creates {v['created']!r}, which already"
-            " names an authored element"
-        ),
-    ),
     "foreign-destination": _refuses(
         _ADMITS,
         lambda at, v: (
@@ -1905,6 +1643,13 @@ _TEXT = {
         lambda at, v: (
             f"{v['kind']} {v['verb']!r} on {v['widget']!r} was made on r{v['revision']},"
             f" and a revision since restated {', '.join(v['restated'])}"
+        ),
+    ),
+    "left-out-widget": _refuses(
+        _AS_SEEN,
+        lambda at, v: (
+            f"{v['kind']} {v['verb']!r} on {v['widget']!r} was made on r{v['revision']},"
+            f" and r{v['newest']} holds no such widget"
         ),
     ),
     # A comment's anchor and hold.
@@ -2016,11 +1761,11 @@ _TEXT = {
         ),
     ),
     # A task, a start and an ending (`work.task_error`).
-    "unknown-plan-item": _refuses(
+    "unknown-parent-task": _refuses(
         _NAMES,
         lambda at, v: (
-            f"{v['item']!r} names no task or question on this page; name an id from"
-            " `leaf page state`, or write a new step as a `task` with its title"
+            f"{v['parent']!r} is not a task you opened on this page; --parent takes the"
+            " `id` that `leaf task create` or `leaf thread reply --task` printed"
         ),
     ),
     "unowed-start": _refuses(
@@ -2089,17 +1834,6 @@ _TEXT = {
         f" no answer ({'; '.join(v['answers'])}); serving or claiming the page does not"
         " answer them"
     ),
-    # `server start` or `page claim` in a session nothing hands its input
-    # (`Harness.hooks_silent`):
-    "hooks-silent": lambda at, v: (
-        f"the user's comments on {v['page']} won't reach you by themselves, since Leaf's"
-        " part of Claude Code isn't running in this session: it paused after an error,"
-        " which the user clears with /reload-plugins, or a setting such as an"
-        " organization's `allowManagedModsOnly` keeps it out. Run `leaf wait` as a"
-        " background task before you end your turn, and again after each batch it"
-        " brings: it ends, and wakes you, when the user comments. In your reply, tell"
-        " the user that a comment may need a word from them here"
-    ),
     # `page release` over a readable page that still has unacknowledged input,
     # answers owed, or open tasks (`hosting.cmd_release`):
     "page-released-with-work": lambda at, v: (
@@ -2121,7 +1855,7 @@ _TEXT = {
         )
         + f" still on it; run `leaf page claim {v['page']}` to take it back"
     ),
-    # `delivery read` acknowledging a delivery's single or final part
+    # `delivery read` acknowledging the delivery it printed
     # (`delivery_ack.cmd_delivery_read`):
     "delivery-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged; no need to run `leaf delivery ack`"
@@ -2130,6 +1864,10 @@ _TEXT = {
     "delivery-partly-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged except on a page that refused it:"
         f" {v['refusal']}"
+    ),
+    # `delivery read` leaving out a page (`delivery.read_delivery`):
+    "delivery-page-unread": lambda at, v: (
+        f"left out and not acknowledged, {v['page']}: {v['error']}"
     ),
     # `delivery read` or `delivery ack` of a delivery an earlier turn already picked up
     # (`delivery.earlier_pickup`), with the answers its updates still owe:
@@ -2157,15 +1895,9 @@ _TEXT = {
         f"{v['page']} is at an older page protocol, and this Leaf could not take it"
         f" to its own: {v['error']}"
     ),
-    # A page a background follow refused (`vendoring.follow_copy`), with why.
-    "page-unreadable": lambda at, v: f"{v['page']}: {v['error']}",
-    "server-stays-stopped": lambda at, v: (
-        f"{v['page']}'s server stays stopped; `leaf server start {v['page']}` serves"
-        " it again."
-    ),
-    "server-unowned": lambda at, v: (
-        f"{v['page']}'s server has no live session owner, so it stays stopped;"
-        f" `leaf server start {v['page']}` serves it for this one."
+    "server-stays-down": lambda at, v: (
+        f"{v['page']}'s server stays down; `leaf server start {v['page']}` serves it"
+        " again."
     ),
     # `page check`'s advice on a page whose live server runs another Leaf
     # (`layer.other_serving_leaf`), named by the path and commit or install timestamp.
@@ -2217,7 +1949,7 @@ _TEXT = {
     ),
     "held-for-a-session": lambda at, v: (
         f"stopped watching {v['page']}: {v['holder']} holds it, and this Leaf acts"
-        f" for no session; `leaf server start {v['page']}` in an agent session takes"
+        f" for no session; `leaf page claim {v['page']}` in an agent session takes"
         " it over"
     ),
     "nothing-to-watch": lambda at, v: (
@@ -2295,7 +2027,7 @@ _TEXT = {
     # draw (`anchor_capture.drawn_part`): one the page shows on the whole visual, and
     # one no drawing of the page could check.
     "part-on-whole": lambda at, v: (
-        f"#{v['element']} drew no part {v['part']!r} {v['when']}, so the thread"
+        f"#{v['element']} drew no part {v['part']!r} when the page was last drawn, so the thread"
         " stands on the whole visual until the visual draws that part; it drew"
         f" {', '.join(v['drew'])}"
     ),
@@ -2319,8 +2051,9 @@ _TEXT = {
         ),
     ),
     "unchecked-part": lambda at, v: (
-        f"Leaf couldn't read what #{v['element']} draws, so it didn't check part"
-        f" {v['part']!r}"
+        f"nothing has drawn #{v['element']} as the page now stands, so Leaf didn't"
+        f" check part {v['part']!r}; `leaf page state <page> {v['element']}` draws it"
+        " and lists its parts"
     ),
     "superseded-reply": _refuses(
         _SHOWN,
@@ -2356,25 +2089,12 @@ _TEXT = {
             " only settles an update you owe an answer"
         ),
     ),
-    "not-a-reply": _refuses(
-        _TASK_ANSWERS,
-        lambda at, v: (
-            f"response {v['reference']!r} requires {v['answer']}, not a reply"
-            if v["answer"]
-            else f"response {v['reference']!r} is settled with `leaf task status`, not"
-            " a reply, and nothing is owed for it now"
-        ),
-    ),
     "ephemeral-content": _refuses(
         _IN_THREAD,
         lambda at, v: (
-            "--ephemeral is for progress text; it cannot ask the user, open a task, hold"
-            " a widget, report failure, or move the thread"
+            "--ephemeral is for progress text, which the answer replaces; it cannot hold"
+            " a widget"
         ),
-    ),
-    "detach-with-target": _refuses(
-        _PLAIN,
-        lambda at, v: "--detach cannot be combined with --quote, --element, or --part",
     ),
     "held-anchor": _refuses(
         _HELD,
@@ -2419,10 +2139,6 @@ _TEXT = {
         " you haven't tried. Where the case fails, or you can't try it, correct the page"
         " and your answer.\n" + "\n".join(f"- {line}" for line in v["lines"])
     ),
-    "decision-returned-to-on-me": lambda at, v: (
-        f"{v['decisions']} returned to On Me; if waiting on task {v['task']!r},"
-        f" `{v['command']}` gates the decision(s) off On Me until the task ends"
-    ),
     "rewritten-anchor": _refuses(
         _PLACED,
         lambda at, v: (
@@ -2439,6 +2155,7 @@ _TEXT = {
 _USER = {
     "stale-move": "The page changed while I moved this; move it again",
     "stale-decision": "The agent has rewritten this; try again on the latest version",
+    "left-out-widget": "No longer on the page",
     "stale-edit": "The message changed while I edited it; edit it again",
     "withdrawn-event": "This has already been undone",
     "withdrawn-parent": "The message this answers was deleted",
@@ -2448,6 +2165,8 @@ _USER = {
 
 
 def _words(finding: Finding) -> str:
+    if finding.text:
+        return finding.text
     said = _TEXT[finding.code]
     if isinstance(said, (_Refuses, _Unread)):
         said = said.words

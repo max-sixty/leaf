@@ -13,7 +13,8 @@ import {
   createGoToSequence,
   goToLayer,
 } from "/runtime/panel/page-keys/go-to-sequence.js";
-import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import { Margin } from "/runtime/annotations/overlay.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { handKey } from "/runtime/base/field-keys.js";
@@ -27,9 +28,9 @@ import {
   noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
 import { wordsText } from "/runtime/base/voice.js";
-import { applicationState } from "/runtime/state/semantic-state.js";
-import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import "./first-answer.mjs";
 
 after(
   provideDocumentLayer(
@@ -40,12 +41,11 @@ after(
     ),
   ),
 );
-applicationState.setPhase("ready");
 
 const goTo = createGoToSequence({
   heldByMode: () => false,
   openPageMap: () => {},
-  marginEntries: null,
+  margin: Effect.runSync(Margin),
   commentBox: () => null,
 });
 // The keyboard, with Go-to's keys as the chrome draws them, which press the sequence.
@@ -90,11 +90,9 @@ searchControl.addEventListener("click", () => {
 });
 
 // The page's destinations, each a row its owner reports naming Go-to its door: one that
-// waits for the saved reading, as `g V` does for Versions, one that can't run now, as
-// `g i` with no draft, and one that runs, as `g H` hides the annotations.
-const versionsReady = createStateAtom(true);
+// can't run now, as `g i` with no draft, and one that runs, as `g H` hides the annotations.
 declareKeys(
-  Atom.make((get) => [
+  Atom.make(() => [
     {
       scope: "page",
       stands: "page",
@@ -106,13 +104,6 @@ declareKeys(
           keys: [],
           through: { command: GO_TO_OPEN, binding: "i" },
           does: "unavailable",
-        },
-        {
-          command: "version.open",
-          title: "versions",
-          keys: [],
-          through: { command: GO_TO_OPEN, binding: "Shift+v" },
-          does: get(versionsReady.atom) ? "unavailable" : "pending",
         },
         {
           command: "annotations.toggle",
@@ -219,17 +210,6 @@ test("a destination's key runs its owner's row, and Go-to rests", async (t) => {
   assert.equal(letters?.includes("i"), false);
   assert.equal(letters?.includes("a"), true);
   goTo.setGoToSequence(false);
-});
-
-test("a destination still waiting for its reading reports no miss", async () => {
-  after(() => {
-    versionsReady.set(true);
-    goTo.setGoToSequence(false);
-  });
-  versionsReady.set(false);
-  await press("g");
-  await press("V", { shiftKey: true });
-  assert.equal(notice(), null);
 });
 
 test("a page key a target wears takes it before the map is drawn", async () => {

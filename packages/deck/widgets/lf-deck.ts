@@ -11,8 +11,8 @@
  * tab moves it too. A comment that leaves the question with the agent, or a question
  * ended without an answer, leaves the card open. Back and Forward step through the
  * cards in authored order (and Forward from the last card opens the recap); the index
- * pips jump directly to any card or the recap, while answering a card or walking On Me
- * (`m`) moves to the next waiting card. At the end, the recap links to each question's
+ * pips jump directly to any card or the recap, while answering a card or walking Questions
+ * (`q`) moves to the next waiting card. At the end, the recap links to each question's
  * answer target, even when the card itself has no id.
  *
  * Single-tree Effect UI:
@@ -85,6 +85,7 @@ import { under } from "/runtime/lib/shadow-tree.js";
 import { atLayoutPrecision } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { heldMember } from "/runtime/lib/held-member.js";
+import { userScrollsAcross } from "/runtime/lib/scroll-range.js";
 import { tally, tallyWords } from "/runtime/lib/tally.js";
 import { counted } from "/runtime/lib/words.js";
 
@@ -565,6 +566,16 @@ const WatchDeck = Mount.makeStream(
                     if (cardIndex < 0 || cardIndex !== current.open) return;
                     const card = views.members[cardIndex];
                     if (!(card instanceof HTMLElement)) return;
+                    // A box holding more than it shows sideways scrolls under the finger.
+                    const path = event.composedPath();
+                    if (
+                      path
+                        .slice(0, path.indexOf(card))
+                        .some(
+                          (node) => node instanceof Element && userScrollsAcross(node),
+                        )
+                    )
+                      return;
                     drag = {
                       card,
                       id: event.pointerId,
@@ -610,6 +621,15 @@ const WatchDeck = Mount.makeStream(
                     drag.card.style.rotate = `${shown / 30}deg`;
                   },
                   { signal },
+                );
+                // The browser takes a sideways drag for any box that may scroll that way,
+                // as a table or a code block may, though it has nowhere to scroll.
+                host.addEventListener(
+                  "touchmove",
+                  (event) => {
+                    if (drag?.moving) event.preventDefault();
+                  },
+                  { signal, passive: false },
                 );
                 host.addEventListener(
                   "pointerup",

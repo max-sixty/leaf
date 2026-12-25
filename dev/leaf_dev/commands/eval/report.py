@@ -37,11 +37,10 @@ import click
 import turbohtml
 from PIL import Image
 
-from leaf.base.schema import MEDIA_TYPES
-from leaf.source.registry.storage import layer_packages
 from leaf_dev import LEAF_COMMAND, gallery
 from leaf_dev.arms import arm_python
 from leaf_dev.eval_records import judgments, run_samples
+from leaf_dev.page_io import MEDIA_TYPES, layer_packages
 from leaf_dev.regrade import saved_comparison
 from leaf_dev.traces import observed_sum
 
@@ -51,7 +50,7 @@ EXPORT_PHASE = """
 from pathlib import Path
 import sys
 from leaf.records.authored_checks.source import check_source
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf.pages.exporting import cmd_export
 from leaf.base.files import stamped_version
 from leaf.records.stamping import cmd_stamp

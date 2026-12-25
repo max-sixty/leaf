@@ -9,7 +9,6 @@
    the same contract can replace this code. */
 import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-child.js";
 import { inSample } from "./runtime/base/sample-port.js";
-import { seatLayer } from "./runtime/host/widget-seat.js";
 import { offlineInteractive, annotationMode } from "./runtime/state/context.js";
 import { initializeServedDocument } from "./runtime/state/document-identity.js";
 import {
@@ -17,7 +16,11 @@ import {
   coreServicesLayer,
   mountDocument,
 } from "./runtime/document-root.js";
-import { pageStartup, reportStartupFailure } from "./runtime/page-startup.js";
+import {
+  Application,
+  pageStartup,
+  reportStartupFailure,
+} from "./runtime/page-startup.js";
 import { buildPageSource } from "./runtime/records/leaf-root.js";
 import { deliveredRoot, pageSourceAtom } from "./runtime/state/page-source.js";
 import {
@@ -36,8 +39,9 @@ import {
 import { renderingState, observePreparations } from "./runtime/base/rendering.js";
 import { paintsAsked } from "./runtime/dom/arrivals.js";
 import { observeQueuedWork } from "./runtime/lib/queued-work.js";
-import { mountApplication } from "./runtime/application.js";
-import { beginRead } from "./runtime/host/state-feed.js";
+import { applicationLayer } from "./runtime/application.js";
+import { AnchorTravel } from "./runtime/features/anchor-travel.js";
+import { documentRead, StateFeed } from "./runtime/host/state-feed.js";
 import { presentationStanding } from "./runtime/state/semantic-state.js";
 import {
   AtomRegistry,
@@ -47,20 +51,13 @@ import {
   Exit,
   Fiber,
   Layer,
-  Scheduler,
   Scope,
 } from "/vendor/effect-ui.js";
 import { withDevToolsFrame } from "./runtime/readings/effect-root.js";
-import { documentRuntime, syncScheduler } from "./runtime/base/effect-runtime.js";
+import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { captureInitialDocument } from "./runtime/features/version.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
-import {
-
-  noMarginChrome,
-} from "./runtime/annotations/margin-chrome.js";
-
-import { hiddenLeafIconLayer } from "./runtime/readings/authored-tree.js";
 import { defineLeafIcon } from "./runtime/panel/leaf-icon.js";
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 import { retainUserIntent, restrictUserIntent } from "./runtime/dom/user-intent.js";
@@ -71,8 +68,44 @@ import { holdSelection } from "./runtime/dom/native-selection.js";
 // (dom/dom-move.js), installed before the boot draws anything.
 installMoveSelection(holdSelection);
 
+// The sample host binds to this child's owners, rather than importing another window's
+// runtime. This capability is ready before the child presents.
+const answerThreadCommand = Effect.gen(function* () {
+  const { floatingPanel } = yield* Application;
+  const { openPageThread } = yield* AnchorTravel;
+  let viewOperation                             ;
+  onSampleNotice("cancel-view", () => viewOperation?.abort());
+  registerSampleCommand("thread", async ({ id, surface }) => {
+    viewOperation?.abort();
+    viewOperation = new AbortController();
+    const { signal } = viewOperation;
+    const retained = retainUserIntent({ available: () => !signal.aborted });
+    // A host view never takes focus, but newer child input still supersedes it.
+    const intent = restrictUserIntent(retained, retained);
+    return afterPresentation(async () => {
+      if (!intent()) return false;
+      if (surface === "panel") {
+        let shown                                                        = null;
+        const show = () => (shown = floatingPanel.showForSample({ thread: id }));
+        if (!intent.handoff(show)) return false;
+        return Boolean(await shown) && intent.available();
+      }
+      // A page surface asks for the page's drawing first, whatever the panel
+      // shows, with the panel as the last resort where the page draws no view.
+      return Boolean(
+        await openPageThread(id, {
+          focus: false,
+          travel: false,
+          intent,
+          reader: "card",
+        }),
+      );
+    });
+  });
+});
+
 // The boot runs in a function, since a compiled module awaits nothing at its top
-// level (`js-top-level-await` in src/leaf/source/js_lint.py says why). Its rejection names
+// level (`js-top-level-await` in `server/source/js-lint.ts` says why). Its rejection names
 // an incomplete startup through the same boundary, wherever boot stopped.
 async function boot() {
   if (document.documentElement.hasAttribute("data-lf-outdated")) return;
@@ -87,7 +120,6 @@ async function boot() {
   );
   const serverClient = Context.get(coreContext, ServerClient);
   try {
-    const initialStateRead = beginRead(coreContext);
     const initialDocument = captureInitialDocument();
     // Keep `entryScope` open if the registry names another layer: `sameLayer`
     // starts `ServerClient`'s source probe to decide and run `location.reload()`.
@@ -178,73 +210,10 @@ async function boot() {
     if (!envContext) return;
 
     const baseAndEnv = Context.merge(coreContext, envContext);
-    const app = mountApplication({ initialDocument, annotationRenderer });
-    // The page's margin (annotations/margin-chrome.js): the overlay's where it presents
-    // the page's annotations, which draws threads, and none elsewhere. Each branch of a
-    // Feature's choice is held to providing it, which a union of the two would hide.
-    const margin = (
-      app.overlay ? app.overlay.chrome : noMarginChrome
-    )                                                    ;
-    // An export has no panel for Leaf's icon to open, so it draws the icon hidden; else
-    // the icon draws the panel's reading and presses the panel's Leaf icon
-    // (panel/panel.js, `features`).
-    const icon = (
-      offlineInteractive ? hiddenLeafIconLayer : app.leafIcon
-    )                                                       ;
-    // The views the root draws from Features: the widgets' seats, the margin's chrome,
-    // the floating panel and Leaf's icon, which draw threads, the comment box and
-    // widgets, and so need what the application provides. A Feature's Subscriptions,
-    // Mounts and Commands run on the Scheduler of the context its Layer is built in,
-    // rather than of the root that draws it, so the views are built on Effect UI's sync
-    // Scheduler, as the root draws: a seat holds its region from the flush that first
-    // draws it (host/widget-seat.js, `makeSeatLayer`), and what the user types in a
-    // field reaches its draft in the task they type in. The application's own services,
-    // built outside it, keep the document's async Scheduler (base/effect-runtime.js).
-    const views = Layer.mergeAll(margin, app.panel, icon).pipe(
-      Layer.provideMerge(seatLayer),
-      Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
-      Layer.provide(app.layer),
-    );
-    const rootLayer = Layer.mergeAll(app.layer, views, AgeElement).pipe(
-      Layer.provideMerge(Layer.succeedContext(baseAndEnv)),
-    );
-    const { floatingPanel } = app;
-
-    // The sample host binds to this child's owners, rather than importing another
-    // window's runtime. This capability is ready before the child presents.
-    if (inSample) {
-      let viewOperation                             ;
-      onSampleNotice("cancel-view", () => viewOperation?.abort());
-      registerSampleCommand("thread", async ({ id, surface }) => {
-        viewOperation?.abort();
-        viewOperation = new AbortController();
-        const { signal } = viewOperation;
-        const retained = retainUserIntent({ available: () => !signal.aborted });
-        // A host view never takes focus, but newer child input still supersedes it.
-        const intent = restrictUserIntent(retained, retained);
-        // The host's usable interface includes comments while history still loads.
-        // Selecting a saved conversation needs the child's authoritative reading.
-        return afterPresentation(async () => {
-          if (!intent()) return false;
-          if (surface === "panel") {
-            let shown                                                        = null;
-            const show = () => (shown = floatingPanel.showForSample({ thread: id }));
-            if (!intent.handoff(show)) return false;
-            return Boolean(await shown) && intent.available();
-          }
-          // A page surface asks for the page's drawing first, whatever the panel
-          // shows, with the panel as the last resort where the page draws no view.
-          return Boolean(
-            await app.openPageThread(id, {
-              focus: false,
-              travel: false,
-              intent,
-              reader: "card",
-            }),
-          );
-        });
-      });
-    }
+    const rootLayer = Layer.mergeAll(
+      applicationLayer({ initialDocument, annotationRenderer }),
+      AgeElement,
+    ).pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv)));
 
     document.adoptedStyleSheets = [
       ...document.adoptedStyleSheets,
@@ -268,18 +237,22 @@ async function boot() {
     if (!offlineInteractive) defineLeafIcon();
     else document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
     // One root on `<body>` draws the page and, after it, the chrome (document-root.js),
-    // within the scope that holds what the application's owners hear, and then starts
-    // the page over what it drew (runtime/page-startup.js).
+    // within the scope that holds what the application's owners hear, once the state
+    // feed has applied the page's first answer, and then starts the page over what it
+    // drew (runtime/page-startup.js).
     await mountDocument(
       rootLayer,
       start,
-      pageStartup({
-        app,
-        scripts: initialDocument.scripts,
-        initialStateRead,
-        bootIntent,
-        layoutRead: annotationRenderer?.syncMarginContentLayout,
+      Effect.gen(function* () {
+        if (inSample) yield* answerThreadCommand;
+        const feed = yield* StateFeed;
+        const answer = yield* documentRead;
+        yield* Effect.tryPromise({
+          try: () => feed.startFeed(answer),
+          catch: (error) => error,
+        });
       }),
+      pageStartup({ scripts: initialDocument.scripts, bootIntent }),
       entryScope,
       memoMap,
     );

@@ -135,6 +135,7 @@ import { threadName } from "../records/thread/messages.js";
 import { closestAcross, isHTML } from "../lib/shadow-tree.js";
 import { flushSubscription } from "../readings/authored-tree.js";
 import { holdUserPlace } from "../readings/user-place.js";
+import { Margin } from "../annotations/overlay.js";
 import { voicedNodes, wordsText } from "../base/voice.js";
 import {
   annotationInventory,
@@ -373,7 +374,7 @@ const CloseRef = Html.ref("PageMap.close", "button");
 const SEARCH = searchFieldMarks("lf-page-map-search", {
   name: "page-map-search",
   label: "Find an action, status or location in Page Map",
-  placeholder: "Find an action, status or location…",
+  placeholder: "Find…",
 });
 
 const needle = (query: string) => query.trim().toLocaleLowerCase();
@@ -454,27 +455,23 @@ class PressMapItem extends UiCommand.Service<PressMapItem>()("PageMap.item", {
 /** `PressMapItem` running the item's act (features/annotation-inventory.js,
  *  `createItemActs`), with what the margin does where it stands: letting go of its own
  *  hold on the entry, and its place for the entry, which the user lands on. */
-export const pressMapItemLayer = ({
-  act,
-  margin,
-}: {
-  act: RunItemAct;
-  margin: {
-    releaseForMap: (entry: Entry) => void;
-    mapFocusTarget: (entry: Entry) => Element | null;
-  } | null;
-}) =>
-  PressMapItem.toLayer(({ item, entry, target, returnTo }) =>
-    Effect.gen(function* () {
-      margin?.releaseForMap(entry);
-      const destination = margin?.mapFocusTarget(entry) ?? null;
-      yield* handOn(readAtom, DialogRef, () =>
-        !destination && target?.isConnected
-          ? focusDestination(target, "move")
-          : handBack(destination, returnTo),
-      );
-      act(item, entry);
-    }),
+export const pressMapItemLayer = (act: RunItemAct) =>
+  PressMapItem.toLayer(
+    Effect.map(
+      Margin,
+      ({ releaseForMap, mapFocusTarget }) =>
+        ({ item, entry, target, returnTo }) =>
+          Effect.gen(function* () {
+            releaseForMap(entry);
+            const destination = mapFocusTarget(entry);
+            yield* handOn(readAtom, DialogRef, () =>
+              !destination && target?.isConnected
+                ? focusDestination(target, "move")
+                : handBack(destination, returnTo),
+            );
+            act(item, entry);
+          }),
+    ),
   );
 
 /** Press a contributed row. A disclosure that owns another contributed control unfolds
@@ -1036,11 +1033,7 @@ export const PageMap = Html.component({
               .class("lf-rows-empty")
               .attr("role", "status")
               .attr("hidden", shown ? "" : undefined)
-              .children(
-                query
-                  ? "No matching actions, statuses or locations."
-                  : "No margin controls, status indicators or locations yet.",
-              ),
+              .children(query ? "Nothing matches." : "Nothing here yet."),
           ),
       );
   },

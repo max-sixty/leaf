@@ -1,8 +1,9 @@
-/* What tests/browser/test_render_sample_delivery.py and its journeys namesake run
-   inside a live sample's page: the command its host sends it to show a thread
-   (host/sample-child.ts, `registerSampleCommand`) over the sample's private port
-   (base/sample-protocol.ts), the page's record of what the user did
-   (transport/interaction-log.ts), and the state its server serves it. */
+/* What tests/e2e/browser/render-sample-delivery.spec.ts and
+   tests/journeys/test_render_sample_delivery.py run inside a live sample's page: the
+   command its host sends it to show a thread (host/sample-child.ts,
+   `registerSampleCommand`) over the sample's private port (base/sample-protocol.ts),
+   the page's record of what the user did (transport/interaction-log.ts), and the state
+   its server serves it. */
 import {
   type ChildMessage,
   type ParentMessage,
@@ -44,7 +45,9 @@ export function checkpoint(checkpoint: string): void {
 }
 
 let request: ChildMessage["id"] | null = null;
-let answered = false;
+// Every id the sample has posted: it may answer in the task that brings the request,
+// before this module's listener reads the request's id.
+const posted = new Set<ChildMessage["id"]>();
 
 /** Watch the sample's private port, which its bootstrap connected, for the host's next
  *  request to show a thread and the sample's answer to it, for `threadRequestIs`. */
@@ -54,7 +57,7 @@ export function watchThreadRequest(): void {
   )?.lfDocumentPort;
   if (!port) throw new Error("the document holds no sample port");
   request = null;
-  answered = false;
+  posted.clear();
   port.addEventListener("message", ({ data }: MessageEvent<ParentMessage>) => {
     if (data.method === "thread") request = data.id;
   });
@@ -64,14 +67,16 @@ export function watchThreadRequest(): void {
     ...args: [ChildMessage, ...unknown[]]
   ) {
     Reflect.apply(post, this, args);
-    if (request !== null && args[0].id === request) answered = true;
+    posted.add(args[0].id);
   } as MessagePort["postMessage"];
 }
 
 /** Whether the request `watchThreadRequest` watches for has been `received`, or the
  *  sample has `answered` it. */
 export function threadRequestIs(state: "received" | "answered"): boolean {
-  return state === "received" ? request !== null : answered;
+  return state === "received"
+    ? request !== null
+    : request !== null && posted.has(request);
 }
 
 /** Post a comment of `text` sent as attempt `attempt` straight to the sample's server. */

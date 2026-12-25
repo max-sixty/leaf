@@ -59,7 +59,7 @@ type check refuses a place named with a space (`key-reading.ts`, `PLACES`). Beca
 scopes follow the DOM tree, a thread rendered in the margin, the panel, or a widget
 inherits whatever scopes surround it, and moving focus notifies only the scopes entered
 or left. When one logical scope appears in several places (such as a question whose
-number keys work from its thread, its On Me card, and the authored group around the
+number keys work from its thread, its Questions card, and the authored group around the
 widget), each of those elements names that scope in `data-lf-key-scope`. One exception
 reaches outside the DOM climb, from a selected tab to its panel's question
 (`key-location.ts` header).
@@ -103,7 +103,8 @@ Native modals and popovers keep the browser's order, and a layer over the user o
 modal they are in takes no Escape from inside it. The platform's close request, such as
 Android's back gesture, takes the same step (`keyboard.ts`, `CloseRequests`), and the
 last step, letting go of a control of the page's, waits until the page's own listeners
-have had the key, so a popup open on that control closes first.
+have had the key, so a popup open on that control closes first. After a finger's press
+there is no last step, so back leaves the page.
 
 - The document is the base. One more Escape returns focus to the containing page in a live
   sample, or notifies a connected embedding host (`base/embed-host.js`).
@@ -123,7 +124,9 @@ have had the key, so a popup open on that control closes first.
 - A selected destination, such as a thread, a question or a heading, steps back to the
   document through `letGo` (`dom/focus-layers.ts`), landing beside it while it is in
   view, else on the visible block, not on the control that opened it, so Tab carries on
-  from there. Page Map returns focus to whatever opened it.
+  from there. A thread's card about something that takes focus and carries its widget's
+  keys, such as a table's row or a chart, steps back onto it while it is in view, so those
+  keys go on. Page Map returns focus to whatever opened it.
 - Go-to, target hints, page search, reactions and the command reference own the keyboard
   while active and handle their own exit. Escape closes a surface even if it was open
   before the interaction began, and closing one with the pointer focuses the control

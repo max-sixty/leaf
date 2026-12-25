@@ -12,15 +12,15 @@ the task and types the user's turns, and sends the user's comments at the journe
 user end. It reads the page's log and claim in process, and stops at the first check
 that fails.
 
-The steps, in order; `setup`, `release`, `answered-twice` and `mid-turn` are those
-more than one harness takes, as `_journey.Terminal` has them, with the task's adapter
-as what listens for the task between turns:
+The steps, in order; `setup`, `release`, `answered-twice`, `mid-turn` and `edited` are
+those more than one harness takes, as `_journey.Terminal` has them, with the task's
+adapter as what listens for the task between turns:
 
 - `setup`, serving the page connecting delivery through the queue.
   With `--sandbox`, the task's shell commands run in Codex's `workspace-write`
   sandbox, which may write the task's directory and the state home's pages directory,
   and nothing else in the state home. Nothing approves an escalation, so the task must
-  serve through the plugin's MCP server (`leaf.agents.mcp_tool`);
+  serve through the plugin's MCP server (`server/agents/mcp.ts`);
 - `release`: the task answers a comment in a turn Leaf starts while it is idle, or, with
   `--case working`, during the user's own turn;
 - `rich-choice` and `rich-question`: comments asking, in the author's own words, for
@@ -40,7 +40,13 @@ as what listens for the task between turns:
   and the journey waits for native closure and Leaf's SessionEnd evidence before
   resuming it;
 - `restart`: with the adapter killed, the user's next turn ends with the agent having
-  started it again, and a comment sent afterwards is answered.
+  started it again, and a comment sent afterwards is answered;
+- `edited`: the user's own turn is handed a comment asking for a name on the page and
+  leaves it unanswered, and while that turn runs the user edits the comment to ask for
+  another name, then interrupts the turn and compacts the task. The adapter opens a turn
+  for the edit, which puts the second name on the page and answers once. The step prints
+  each delivery, and each other text holding either name, that the task read after
+  compacting.
 
 After each step the journey requires what every harness must hold between steps
 (`_journey.Terminal.between`), with the task's adapter as what listens for the task,
@@ -68,12 +74,12 @@ from leaf.agents.app_server import private_app_server
 from leaf.base.leases import adapter_is_live
 from leaf.base.server import running_server
 from leaf.base.sessions import hooks_ran
-from leaf.commands.agent_state import cmd_page_state
 from leaf.log.events import logged_fragment
 from leaf_dev import ROOT
 from leaf_dev.arms import environment
 from leaf_dev.codex_task import Task, queue_to_server, trust_plugin_hooks
 from leaf_dev.commands.journey._journey import (
+    STEP_LIMIT,
     Isolation,
     Terminal,
     User,
@@ -92,7 +98,7 @@ from leaf_dev.review_scenario import (
     require,
 )
 from leaf_dev.sandbox import codex_home, install_codex_plugin
-from leaf_dev.serving import PageClient
+from leaf_dev.serving import PageClient, read_page_state
 from leaf_dev.traces import blocks, now
 
 RESTART_TURN = "Reply with the single word OK."
@@ -152,6 +158,11 @@ class Codex(Terminal):
             }.get(method)
             if marker is not None:
                 normalized.append({"type": marker})
+            elif (
+                method == "item/completed"
+                and params["item"]["type"] == "contextCompaction"
+            ):
+                normalized.append({"type": "compacted"})
             elif method == "thread/tokenUsage/updated":
                 last = params["tokenUsage"]["last"]
                 normalized.append(
@@ -175,6 +186,40 @@ class Codex(Terminal):
     def work(self, turn: str = USER_TURN) -> None:
         self.task.say(turn)
         self.await_command(SLEEP, "the user's turn did not start its command")
+
+    def press_escape(self) -> None:
+        """Interrupt the running turn, as Escape does, and return as it ends, before the
+        adapter can open the next one."""
+        turn = self.task.started[-1]
+        self.task.request("turn/interrupt", {"threadId": self.session, "turnId": turn})
+        deadline = time.monotonic() + STEP_LIMIT
+        while turn in self.task.running and time.monotonic() < deadline:
+            self.task.receive(0.5)
+        require(turn not in self.task.running, "the interrupted turn did not end")
+        # Aborted command items need not emit item/completed. They cannot stand
+        # in for execution of a later turn's command.
+        self.task.running_commands.clear()
+
+    def compact(self) -> Callable[[], list[dict]]:
+        """Interrupt the running turn and compact the task (`Terminal.compact`), which
+        runs as a turn of its own. Codex takes no `/compact` while a turn runs, and
+        Leaf's Stop hook keeps a turn going while it owes an answer, so the user stops
+        the turn first."""
+        self.press_escape()
+        before = len(self.trace)
+        self.task.request("thread/compact/start", {"threadId": self.session})
+
+        def since() -> list[dict]:
+            records = self.trace[before:]
+            ended = [
+                position
+                for position, record in enumerate(records)
+                if record["type"] == "compacted"
+            ]
+            require(ended, "the task did not compact")
+            return records[ended[0] :]
+
+        return since
 
     def listening(self) -> bool:
         """Whether the task's adapter runs, which holds its wait lease between
@@ -260,7 +305,7 @@ def steps(codex: Codex, user: User, page: Path, executable: str) -> None:
             require(
                 any(
                     item["thread"] == posted and item["next_actor"] == "user"
-                    for item in cmd_page_state(page)["questions"]
+                    for item in read_page_state(ROOT, None, page)["questions"]
                 ),
                 "the question is not on the user in its thread",
             )
@@ -291,15 +336,9 @@ def steps(codex: Codex, user: User, page: Path, executable: str) -> None:
     step("mid-turn", started, "mid-turn")
 
     started = time.monotonic()
-    interrupted = task.say(RESUME_TURN)
+    task.say(RESUME_TURN)
     codex.await_command(SLEEP, "the turn to interrupt did not start its command")
-    task.request("turn/interrupt", {"threadId": codex.session, "turnId": interrupted})
-    codex.until(
-        lambda: interrupted not in task.running, "the interrupted turn did not end"
-    )
-    # Aborted command items need not emit item/completed. They cannot stand
-    # in for execution of the resumed turn's first command.
-    task.running_commands.clear()
+    codex.press_escape()
     # The user writes the comment now and sends it the moment the resumed turn
     # starts; in a browser its admission then does not wait on typing in a turn
     # this short.
@@ -387,6 +426,10 @@ def steps(codex: Codex, user: User, page: Path, executable: str) -> None:
     user.comment("restart")
     codex.settle(lambda: user.answered("restart"), "`restart` was not answered")
     step("restart", started, "restart")
+
+    started = time.monotonic()
+    detail = codex.edited(user, page)
+    codex.passed(user, page, "edited", started, detail=detail)
 
 
 @contextmanager

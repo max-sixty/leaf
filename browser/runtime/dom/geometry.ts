@@ -16,6 +16,7 @@ import {
 } from "../lib/rect.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { watchScrolls } from "./arrivals.js";
+import { unpaintedHeaders } from "./root-headers.js";
 import { reachable } from "./scrolling.js";
 import {
   holdingElement,
@@ -35,7 +36,12 @@ import {
 } from "./element-axes.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
-import { scrollRange, userScrollsDown, windowHeight } from "../lib/scroll-range.js";
+import {
+  overflowStyle,
+  scrollRange,
+  userScrollsDown,
+  windowHeight,
+} from "../lib/scroll-range.js";
 import type { Box } from "../base/box.js";
 
 type ClipEntry = {
@@ -61,6 +67,13 @@ export type Holders = Record<keyof Box, Element | null>;
 const nativeViewport = window.visualViewport;
 if (!nativeViewport) throw new Error("Leaf requires an active visual viewport");
 export const visualViewport = nativeViewport;
+
+// The height above an on-screen keyboard, infinite with none up, which Safari can give too
+// large (dom/on-screen-keyboard.ts).
+const keyboard = { above: Infinity };
+export const setAboveKeyboard = (height: number) => {
+  keyboard.above = height;
+};
 
 /* Shared readings of the boxes the page actually shows.
 
@@ -136,13 +149,13 @@ const visibleWindow = () => {
     offsetLeft: Math.round(pageLeft - scrollX),
     offsetTop: Math.round(pageTop - scrollY),
     width,
-    height,
+    height: Math.min(height, keyboard.above),
   };
 };
 // The layout viewport, less an on-screen keyboard drawn over its foot.
 const layoutRoom = () => {
   const { right: width, bottom } = layoutWindow();
-  const height = windowHeight();
+  const height = Math.min(windowHeight(), keyboard.above);
   const offsetTop = height < bottom ? visibleWindow().offsetTop : 0;
   return { offsetLeft: 0, offsetTop, width, height };
 };
@@ -193,23 +206,23 @@ export const coverBoxes = (
 // takes no room from what it holds (`coverBoxes`), as the floating panel's open view
 // covers none of the thread it shows. A chrome owner that changes the box it covers
 // says so (`announceRoom`), since no scroll or resize tells a reader. It says so once,
-// as the change starts. With `rest` the covers count where they come to rest, for a box
-// placed in the room on that news, as a thread card is; by default they count where
-// drawn, as a hit test at the reading line finds them (user-place.js, `readingAt`).
+// as the change starts. `covers` are the boxes to count: by default as they are drawn, as
+// a hit test at the reading line finds them (user-place.js, `readingAt`); a thread
+// card's placement passes one reading of where they come to rest.
 export function shownWindow({
   within = null,
   gap = 0,
   viewport = "visual",
   across = null,
   item = null,
-  rest = false,
+  covers = coverBoxes(item),
 }: {
   within?: Partial<Box> | null;
   gap?: number;
   viewport?: "visual" | "layout";
   across?: { left: number; right: number } | null;
   item?: Node | null;
-  rest?: boolean;
+  covers?: readonly Box[];
 } = {}) {
   const { offsetLeft, offsetTop, width, height } =
     viewport === "visual" ? visibleWindow() : layoutRoom();
@@ -217,7 +230,7 @@ export function shownWindow({
   const right = Math.min(offsetLeft + width, within?.right ?? Infinity) - gap;
   let top = Math.max(offsetTop, within?.top ?? -Infinity);
   let bottom = Math.min(offsetTop + height, within?.bottom ?? Infinity);
-  for (const box of coverBoxes(item, { rest })) {
+  for (const box of covers) {
     if (!overlapsAcross(box, across ?? { left, right })) continue;
     ({ top, bottom } = coverCut(box, top, bottom, { offsetTop, height }));
   }
@@ -255,7 +268,7 @@ export function shownBand(el: Element, matrix?: DOMMatrixReadOnly): Box | null {
   // pinned to the viewport. Every other scroller's visible band can be derived from its
   // own box; the root is the platform-defined exception.
   if (el === doc.scrollingElement) return layoutWindow(doc);
-  const s = getComputedStyle(el);
+  const s = overflowStyle(el);
   const axes = clippingAxes(s);
   if (!axes.x && !axes.y) return null;
   if (isSVG(el) && el.ownerSVGElement) return drawnViewport(el);
@@ -383,7 +396,7 @@ export const scrollsBy = ({
   overflowY,
 }: Pick<CSSStyleDeclaration, "overflowX" | "overflowY">) =>
   scrollport(overflowX) || scrollport(overflowY);
-const scrolls = (el: Element) => scrollsBy(getComputedStyle(el));
+const scrolls = (el: Element) => scrollsBy(overflowStyle(el));
 // A scroll container: the document's own scroller, or a box whose overflow scrolls.
 export const scrollContainer = (box: Element) =>
   box === box.ownerDocument.scrollingElement || scrolls(box);
@@ -393,7 +406,7 @@ export const scrollContainer = (box: Element) =>
 export function scrollsContent(box: Node | null) {
   if (!isElement(box) || box.namespaceURI === "http://www.w3.org/2000/svg")
     return false;
-  const style = getComputedStyle(box);
+  const style = overflowStyle(box);
   return (
     (scrollport(style.overflowX) && box.scrollWidth > box.clientWidth) ||
     (scrollport(style.overflowY) && box.scrollHeight > box.clientHeight)
@@ -658,7 +671,7 @@ export const landingBand = (
 // covers in a destination's columns.
 //
 // Reading the covers keeps a landing above a view the panel holds open, as when a
-// thread opened in the panel lands its passage, `m` walks with On Me open, or a press
+// thread opened in the panel lands its passage, `q` walks with Questions open, or a press
 // on words the view opens over brings them clear. A fixed room above the window's foot
 // needs none of this code. Sized to the panel's row, it left each of those landings
 // under the open view; sized at half the window, it still left some under a tall view,
@@ -673,7 +686,7 @@ function footCover(
   const clear = Number.parseFloat(rootStyle.getPropertyValue("--lf-landing-foot"));
   if (Number.isNaN(clear)) return null;
   const { bottom } = layoutWindow();
-  const shown = windowHeight();
+  const shown = Math.min(windowHeight(), keyboard.above);
   let top = shown;
   for (const box of boxes)
     if (box.top + box.bottom > shown && (!across || overlapsAcross(box, across)))
@@ -760,7 +773,9 @@ export function landingInsets(scroller: Element) {
   const root = scroller === document.documentElement;
   return {
     ...padding,
-    top: Number.isNaN(top) ? padding.top : Math.max(padding.top, top),
+    top:
+      (Number.isNaN(top) ? padding.top : Math.max(padding.top, top)) +
+      (root ? unpaintedHeaders() : 0),
     bottom: root
       ? (footCover(style, coverBoxes(null, { rest: true })) ?? padding.bottom)
       : padding.bottom,
@@ -1185,7 +1200,7 @@ export function outOfWindow({ top, bottom }: Box) {
 // part within the visible viewport's height, less the boxes the chrome covers
 // (`uncovered`), or null where none of it is. `seenRect` reads every item through it,
 // and a box with no element of its own, a search match's line, asks it directly
-// (key-badge-placement.js, `clearPart`).
+// (target-boxes.js, `clearPart`).
 export function inFront(box: Box, item: Node, rest: boolean = false) {
   const held = inViewportHeight(box);
   return held && uncovered(held, item, rest);

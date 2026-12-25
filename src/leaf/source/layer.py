@@ -24,9 +24,11 @@ from datetime import UTC, datetime
 from functools import cache, cached_property
 from pathlib import Path
 
+import tinycss2
+
 from leaf.base import state
 from leaf.base.files import file_stamp
-from leaf.base.locations import first_overlap, path_location, paths_same
+from leaf.base.locations import paths_same
 from leaf.base.machine import package_store
 from leaf.base.page_memory import Stamped, memo, once
 from leaf.base.refusals import Refused
@@ -35,7 +37,6 @@ from leaf.base.schema import (
     BUNDLED_PACKAGES,
     DEFAULT_PACKAGE,
     HTML_NAME,
-    INSTRUCTIONS_DIR,
     JAVASCRIPT_SUFFIXES,
     KERNEL,
     KERNEL_FILES,
@@ -53,7 +54,13 @@ from leaf.source.package import (
     shared_package,
 )
 from leaf.source.registry.contract import MODULES, is_element_name, registry_error
-from leaf.source.styles import CssReading, composed_css, css_stylesheet, read_css
+from leaf.source.styles import (
+    CssReading,
+    composed_css,
+    css_stylesheet,
+    css_tokens,
+    read_css,
+)
 
 
 @cache
@@ -193,22 +200,6 @@ def package_layer(package: Package) -> tuple[Package, ...]:
     )
 
 
-def refuse_overlap(packages: Sequence[Package]) -> None:
-    """Refuse a layer two of whose packages share a file or directory."""
-    placed = [
-        (package.root, [(path, path_location(path)) for path in package.paths])
-        for package in packages
-    ]
-    for index, (left_root, left_paths) in enumerate(placed):
-        for right_root, right_paths in placed[index + 1 :]:
-            if overlap := first_overlap(left_paths, right_paths):
-                left, right = overlap
-                raise Refused(
-                    f"layer inputs {left_root} and {right_root} overlap at {left} and "
-                    f"{right}; package scopes must be separate"
-                )
-
-
 # The document's cascade tiers rank each of Leaf's rules by whose element it styles, and
 # seat a page's base layer between the two kinds. Rules for the author's own elements
 # (`lf-theme`: the kernel's tokens and page shell, markup's reading face, the faces of
@@ -280,20 +271,6 @@ CHROME_RESTYLE_GROUPS = frozenset(
 )
 
 
-def _holds_scope(nodes) -> bool:
-    """Whether any rule among `nodes`, at any depth, is an @scope."""
-    for node in nodes:
-        keyword = getattr(node, "lower_at_keyword", None) or (
-            node.lower_value if node.type == "at-keyword" else None
-        )
-        if keyword == "scope":
-            return True
-        for child in ("prelude", "content", "arguments"):
-            if (tokens := getattr(node, child, None)) and _holds_scope(tokens):
-                return True
-    return False
-
-
 def chrome_restyle(sheet: str, source: Path) -> str:
     """A package's chrome.css as the chrome's sheet takes it, above Leaf's own rules.
 
@@ -314,10 +291,13 @@ def chrome_restyle(sheet: str, source: Path) -> str:
     beside the chrome's, reaching the page, and nested in a rule Chromium matches
     nothing in it.
     """
-    import tinycss2
-
     rules = css_stylesheet(sheet)
-    if _holds_scope(rules):
+    if any(
+        node.type in ("at-rule", "at-keyword")
+        and (node.lower_at_keyword if node.type == "at-rule" else node.lower_value)
+        == "scope"
+        for node in css_tokens(rules)
+    ):
         raise Refused(
             f"{source} holds @scope; Leaf already scopes chrome.css to its chrome, "
             "so write its rules without one"
@@ -485,32 +465,18 @@ def composed_sheets(inputs: Sequence[Package]) -> dict[str, CssReading]:
     }
 
 
-def composed_instructions(packages: Sequence[Package]) -> dict[str, dict[str, str]]:
-    """Package instructions by sorted audience, then by package in the order
-    `packages` lists them. A file holding only whitespace adds nothing."""
-    parts: dict[str, dict[str, str]] = {}
-    for package in packages:
-        for path in package.under(INSTRUCTIONS_DIR):
-            if text := package.text(path).strip():
-                parts.setdefault(Path(path).stem, {})[package.name] = f"{text}\n"
-    return dict(sorted(parts.items()))
-
-
 @dataclass(frozen=True, eq=False)
 class LayerVocabulary:
     """The part of a layer a reader of a page needs: the merged registry, the paths
-    of the files the layer's `widgets/` directory serves, the packages' instructions
-    by audience and package (`composed_instructions`), and the layer's identity.
+    of the files the layer's `widgets/` directory serves, and the layer's identity.
 
-    Reading a page's documents, state or instructions needs only this
-    (`vocabulary.page_vocabulary`, `vocabulary.cmd_reference`), so it is composed
-    apart from the layer's files (`LayerComposition`), which Leaf parses only to
-    serve, export, check or inspect a page, or to capture a revision whose markup
-    names one of them."""
+    Reading a page's documents or state needs only this
+    (`vocabulary.page_vocabulary`), so it is composed apart from the layer's files
+    (`LayerComposition`), which Leaf parses only to serve, export, check or inspect a
+    page, or to capture a revision whose markup names one of them."""
 
     registry: dict
     widgets: frozenset[str]
-    instructions: dict[str, dict[str, str]]
     # The packages composed, in order.
     packages: tuple[Package, ...]
 
@@ -550,7 +516,6 @@ def selected_layer(record: dict, page_dir: Path) -> LayerComposition:
         packages, held = _held(record, page_dir)
 
         def compose() -> LayerComposition:
-            refuse_overlap(packages)
             return _composition(packages, held, shipped=False)
 
         return once(held, "layer", compose)
@@ -742,17 +707,17 @@ def payload_provenance(*, include_path: bool = False, root: Path | None = None) 
         return provenance
     # Git fills in `archived.txt` where Leaf comes from GitHub's archive. Any other
     # payload copied without `.git` (Claude Code's `<cache>/leaf/<sha>`,
-    # Antigravity's `plugins/leaf`, or an extracted arm) dates itself from its
-    # module's mtime rather than invoking Git, which would otherwise walk up into
-    # any enclosing repo. Where the directory name is a commit SHA, as Claude Code
-    # names its cache entries, record that commit too.
+    # Antigravity's `plugins/leaf`, or an extracted arm) dates itself by its module's
+    # ctime, which moves even when a copy keeps mtimes. It doesn't invoke Git, which
+    # would walk up into any enclosing repo. Where the directory name is a commit SHA,
+    # as Claude Code names its cache entries, record that commit too.
     if not (root / ".git").exists():
         if source.is_file():
             commit, committed = source.with_name("archived.txt").read_text().split()
             if _COMMIT_NAME.fullmatch(commit):
                 provenance.update(commit=commit[:12], committed=committed, dirty=False)
                 return provenance
-            installed = datetime.fromtimestamp(source.stat().st_mtime, UTC)
+            installed = datetime.fromtimestamp(source.stat().st_ctime, UTC)
             provenance.update(
                 dirty=False,
                 installed=installed.astimezone().isoformat(timespec="seconds"),
@@ -819,26 +784,29 @@ def other_serving_leaf(page_dir: Path) -> dict | None:
     server runs or this Leaf started it.
 
     A server keeps the runtime and layer it started with, so what this process checks
-    may not be what the user's tab draws until the server restarts. Another Leaf is
-    another install or checkout, this one at another commit (as after a commit or an
-    in-place update under Codex, Pi, or Antigravity), or a non-git copy at
-    another install timestamp, until its server follows the update
-    (`server_lifetime.stop_when_service_ends`, `reconnect.to_follow`). Uncommitted
-    edits don't count, since the record can't say whether they changed after the
-    server started. `leaf server start` restarts such a server under this Leaf
-    (`hosting.start_page`), and `page check` notes it
-    (`authored_checks.source.source_advice`)."""
+    may not be what the user's tab draws until the server restarts, as the session's
+    next prompt restarts one an update left behind (`reconnect.to_move`). `leaf server
+    start` restarts such a server under this Leaf (`hosting.start_page`), and `page
+    check` notes it (`authored_checks.source.source_advice`)."""
     server = running_server(page_dir)
     if server is None:
         return None
     served = server["runtime"]
+    return None if is_running_leaf(served) else served
+
+
+def is_running_leaf(provenance: dict) -> bool:
+    """Whether `provenance`, which another process recorded of itself
+    (`payload_provenance`), is of the Leaf this process runs. Another Leaf is another
+    install or checkout, this one at another commit (as after a commit or an update in
+    place under Codex, Pi or Antigravity), or a non-git copy at another install
+    timestamp. Uncommitted edits don't count, since the record can't say whether they
+    changed after that process started."""
     current = running_leaf()
     here = {"path": str(state.PLUGIN_ROOT), "commit": current.get("commit")}
     if current.get("commit") is None and "installed" in current:
         here["installed"] = current["installed"]
-    if all(served.get(key) == value for key, value in here.items()):
-        return None
-    return served
+    return all(provenance.get(key) == value for key, value in here.items())
 
 
 def provenance_label(provenance: dict) -> str:
@@ -878,9 +846,7 @@ def _vocabulary(packages: Sequence[Package], incoming: dict) -> LayerVocabulary:
         for package in packages
         for path in package.under("widgets")
     )
-    return LayerVocabulary(
-        incoming, widgets, composed_instructions(packages), tuple(packages)
-    )
+    return LayerVocabulary(incoming, widgets, tuple(packages))
 
 
 def compose_layer(
@@ -930,7 +896,6 @@ def _check_modules(
         PUBLIC_MODULES,
         dependency_reference,
         javascript_imports,
-        refuse_bare_import,
     )
 
     # One boundary holds whichever a page runs, the source modules or the compiled
@@ -964,7 +929,6 @@ def _check_modules(
             except UnicodeDecodeError as error:
                 raise artifact_error("script-not-utf8", module) from error
             for _, _, specifier in named:
-                refuse_bare_import(specifier, path)
                 dependency = dependency_reference(specifier, path, module=True)
                 if dependency is None:
                     continue

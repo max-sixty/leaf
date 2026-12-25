@@ -4,7 +4,7 @@
    no words, controls or drawings, and where none does, over the target itself
    (`pinSeating`).
    This module owns the rendered-tree walk (`coverIn`, `childIndex`) that gathers what a
-   pin must keep off, the folded-posture state (`standsFolded`), and the per-entry seating
+   pin must keep off, the folds a pass works on (`passFolds`), and the per-entry seating
    step (`seatEntry`) that applies the pure folds of `margin-placement.js` against the
    footprints already placed in the pass's shared seating order.
 
@@ -13,7 +13,7 @@
    user-visible outcome, not the implementation; a simpler design that preserves the same
    behavior can replace this code. */
 
-import { DIRECT_PRESSES, TAB_STOP } from "../../dom/control-selectors.js";
+import { DIRECT_PRESSES, PRESSES, TAB_STOP } from "../../dom/control-selectors.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { focusBox } from "../../dom/focus-box.js";
 import { blockControlBoxes } from "../../records/block-controls.js";
@@ -42,8 +42,7 @@ import {
 import { pageScroller } from "../../dom/scrolling.js";
 import { pageDocument } from "../../readings/passages.js";
 import { Footprints, packRow, seatRow, seatsBy } from "./margin-placement.js";
-import { overlaps, shifted, union } from "../../lib/rect.js";
-import { createStateAtom } from "../../base/state-atom.js";
+import { hasArea, overlaps, shifted, union } from "../../lib/rect.js";
 import { barLane } from "../../features/margin-bars.js";
 
 import type { Box } from "../../base/box.js";
@@ -88,7 +87,7 @@ type PinSeatingEntry = {
 
 const GAP = 4;
 // Leaf's own surfaces in and over the page, which no seat reads and no row stands by: the
-// chrome, and the key hints command hints lend into a widget (`.lf-binding-seat`), which
+// chrome, and the key badges a widget or a box draws (`.lf-binding-seat`), which
 // take no part in its flow (surfaces.css).
 export const SURFACES = ".lf-chrome, .lf-binding-seat";
 const EVERYWHERE = {
@@ -117,9 +116,10 @@ function partsOf(target: Element) {
 // walk reads in it, as a meter's track does; the walk reaches the drawings and words a
 // light widget draws. A box drawn round words or controls is not cover, since a pin
 // over the empty part of a card hides nothing. The target, and a box that holds it, are
-// not ones to avoid, since the pin stands on them. The walk leaves any subtree whose box
-// misses the band, and finds the children that meet it in an index the pass shares
-// (`childIndex`), so a long page costs each pin what lies near its target.
+// not ones to avoid, since the pin stands on them: a target that is a tab stop but no
+// press, as a table's row is, still has the controls in it read. The walk leaves any
+// subtree whose box misses the band, and finds the children that meet it in an index the
+// pass shares (`childIndex`), so a long page costs each pin what lies near its target.
 //
 // Every tab stop and every direct press is a control (dom/control-selectors.js, `TAB_STOP`
 // and `DIRECT_PRESSES`), as an audio player or a tab a roving stop has left are, so a
@@ -339,20 +339,39 @@ function stillBox(target: Element) {
   return null;
 }
 
-// Where the shown top would stand against `target` once a sticky box around it sticks,
-// which is the same at every scroll.
-function stickyTop(target: Element) {
+// The sticky box around `target`, and where the shown top would stand against it once
+// that box sticks, which is the same at every scroll.
+function stickyAround(target: Element) {
   for (let at: Element | null = target; at; at = renderedParent(at)) {
     const style = getComputedStyle(at);
     const inset = Number.parseFloat(style.top);
-    if (style.position === "sticky" && !Number.isNaN(inset))
-      return at.getBoundingClientRect().top - inset;
+    if (style.position === "sticky" && !Number.isNaN(inset)) {
+      const box = at.getBoundingClientRect();
+      return { node: at, box, shownTop: box.top - inset };
+    }
   }
   return null;
 }
 
+// What of `box` stands clear of `over`, as the bands past each of its sides.
+function clearOf(box: Box, over: Box) {
+  if (!overlaps(box, over)) return [box];
+  const level = {
+    ...box,
+    top: Math.max(box.top, over.top),
+    bottom: Math.min(box.bottom, over.bottom),
+  };
+  return [
+    { ...box, bottom: over.top },
+    { ...box, top: over.bottom },
+    { ...level, right: over.left },
+    { ...level, left: over.right },
+  ].filter(hasArea);
+}
+
 // `standing` is where the block controls stand (`blockControlBoxes`); `children` is the
-// pass's index of what each parent holds.
+// pass's index of what each parent holds. What else scrolls beneath `sticky`, the sticky box
+// the target stands in, counts as far as it shows past that box.
 function coverIn(
   root: Element,
   band: Pick<Box, "top" | "bottom">,
@@ -361,7 +380,16 @@ function coverIn(
   stop: Element,
   standing: readonly DOMRect[],
   children: ReturnType<typeof childIndex>,
+  sticky: ReturnType<typeof stickyAround>,
 ) {
+  const inSight = (shown: Box | null, node: Element): Box[] =>
+    !shown
+      ? []
+      : !sticky || renderedUnder(node, sticky.node)
+        ? [shown]
+        : clearOf(shown, sticky.box);
+  const shownOf = (box: Box, node: Element) =>
+    inSight(clippedRect(box, node, bands, stop), node);
   const cover: Box[] = [];
   const controls: Box[] = [];
   const boxes: { node: Element; box: Box }[] = [];
@@ -384,11 +412,10 @@ function coverIn(
     const rect = left
       ? { left: box.left - left, right: box.left, top, bottom }
       : { left: box.right, right: box.right + right, top, bottom };
-    const shown = clippedRect(rect, node, bands, stop);
-    if (!shown) return;
-    cover.push(shown);
-    words.push(shown);
-    drawnWords += 1;
+    const shown = shownOf(rect, node);
+    cover.push(...shown);
+    words.push(...shown);
+    drawnWords += shown.length;
   };
   // What `node` draws inside it: nothing where it skips its children, bare text
   // included, which has no element to ask `skipped` of; and of a closed disclosure only
@@ -409,11 +436,12 @@ function coverIn(
     let drawn: boolean | undefined;
     for (const line of lines) {
       if (line.bottom <= band.top || line.top >= band.bottom) continue;
-      const shown = clippedContents(line, holder, bands, stop);
-      if (!shown || shown.right - shown.left <= 1 || shown.bottom - shown.top <= 1)
-        continue;
-      into?.push(shown);
-      words.push(shown);
+      const shown = inSight(clippedContents(line, holder, bands, stop), holder).filter(
+        (part) => part.right - part.left > 1 && part.bottom - part.top > 1,
+      );
+      if (!shown.length) continue;
+      into?.push(...shown);
+      words.push(...shown);
       if ((drawn ??= drawsText(holder))) drawnWords += 1;
     }
   };
@@ -442,7 +470,13 @@ function coverIn(
       const boxless = !box.width && !box.height;
       const holds = node !== target && renderedUnder(target, node);
       if (!boxless && !holds && node !== target) boxes.push({ node, box });
-      const control = node.matches(CONTROL);
+      const control =
+        node.matches(CONTROL) && (node !== target || node.matches(PRESSES));
+      // The drawing a pin's subject is in or draws, as a chart is of one of its figures:
+      // its labels are words the pin would hide there.
+      if (node.matches("svg") && (holds || renderedUnder(node, target)))
+        for (const label of node.querySelectorAll("text"))
+          readWords(contentsRects(label), label, cover);
       // A shadow tree is read whole as cover unless the pin stands on its host: the
       // walk crosses the target's own tree, as it crosses those of the hosts holding it.
       const sealed = node.shadowRoot !== null && node !== target;
@@ -452,10 +486,10 @@ function coverIn(
         (sealed || node.matches(DRAWING) || control) &&
         node.checkVisibility()
       ) {
-        const shown = clippedRect(box, node, bands, stop);
-        if (shown) cover.push(shown);
-        if (shown && control) {
-          controls.push(shown);
+        const shown = shownOf(box, node);
+        cover.push(...shown);
+        if (shown.length && control) {
+          controls.push(...shown);
           // A direct press whose focus a box around it shows (`data-lf-focus-face`,
           // dom/focus-box.js), as an `lf-option` tile shows its checkbox mark's, keeps pins off
           // that whole box, its face: the ring tells the user that box is the control.
@@ -472,10 +506,9 @@ function coverIn(
           ) {
             for (const rect of face.getClientRects()) {
               if (!rect.width || !rect.height) continue;
-              const faceBox = clippedRect(rect, face, bands, stop);
-              if (!faceBox) continue;
-              cover.push(faceBox);
-              controls.push(faceBox);
+              const faceBox = shownOf(rect, face);
+              cover.push(...faceBox);
+              controls.push(...faceBox);
             }
           }
         }
@@ -486,8 +519,7 @@ function coverIn(
           const inside = drawnIn(node);
           for (const inner of inside.controls) {
             if (!inner.checkVisibility()) continue;
-            const part = clippedRect(inner.getBoundingClientRect(), inner, bands, stop);
-            if (part) controls.push(part);
+            controls.push(...shownOf(inner.getBoundingClientRect(), inner));
           }
           // Words in skipped content have no boxes to read without laying it out.
           for (const text of inside.texts) {
@@ -559,10 +591,8 @@ function coverIn(
         (drawnWords + controls.length === read || !renderedUnder(node, target)) &&
         paints(node, style) &&
         node.checkVisibility()
-      ) {
-        const shown = clippedRect(box, node, bands, stop);
-        if (shown) cover.push(shown);
-      }
+      )
+        cover.push(...shownOf(box, node));
     }
   };
   visit(root, () => drawnChildren(root));
@@ -576,38 +606,33 @@ function coverIn(
       if (!overlaps(box, seat) || getComputedStyle(node).display === "inline")
         return false;
       if (renderedUnder(node, target) || !node.checkVisibility()) return false;
-      const shown = clippedRect(box, node, bands, stop);
-      return shown !== null && overlaps(shown, seat);
+      return shownOf(box, node).some((shown) => overlaps(shown, seat));
     });
   return { cover, words, controls, beside };
 }
 
-// The rows the last pass stood folded (`seatRow`). This is the one reading of it: the
-// rail draws a row folded from `foldedRowsAtom` (margin-projection.js, `rowReading`), as
-// the margin's keys read it, through `get`. A pass folds and unfolds its rows in the
-// set it works on (`folding`) and publishes it once, as it ends (`publishFolded`), so the
-// readings that follow it read each pass's folds once rather than once a row.
-const foldedRows = createStateAtom<ReadonlySet<Element>>(new Set());
-export const foldedRowsAtom = foldedRows.atom;
-let folding: Set<Element> | null = null;
-export const standsFolded = (row: Element) => (folding ?? foldedRows.peek()).has(row);
-export function clearFolded(row: Element) {
-  standFolded(row, false);
-  publishFolded();
+/** The folds one pass works on, from the rows its layout last stood folded
+ *  (`published`, margin-layout.js, `foldedRowsAtom`): whether a row stands folded, as
+ *  the pass has stood it so far (`stands`), standing it folded or not (`stand`), and the
+ *  pass's folds as it ends (`publish`), which the layout publishes once, so the readings
+ *  that follow a pass read its folds once rather than once a row. */
+export function passFolds(published: ReadonlySet<Element>) {
+  let folding: Set<Element> | null = null;
+  const stands = (row: Element) => (folding ?? published).has(row);
+  return {
+    stands,
+    stand(row: Element, on: boolean) {
+      if (stands(row) === on) return;
+      folding ??= new Set(published);
+      if (on) folding.add(row);
+      else folding.delete(row);
+    },
+    publish(): ReadonlySet<Element> {
+      return folding ?? published;
+    },
+  };
 }
-export function publishFolded() {
-  if (!folding) return;
-  const rows = folding;
-  folding = null;
-  foldedRows.set(rows);
-}
-
-function standFolded(row: Element, on: boolean) {
-  if (standsFolded(row) === on) return;
-  folding ??= new Set(foldedRows.peek());
-  if (on) folding.add(row);
-  else folding.delete(row);
-}
+export type Folds = ReturnType<typeof passFolds>;
 
 // Prepares each pin's seats and what they must keep off (`entry.pin`), which `seatEntry`
 // seats in the shared seating order, avoiding the final rows and held labels already
@@ -651,12 +676,14 @@ export function pinSeating(
     pinInset,
     ringRoom,
     documentScrolls,
+    folds,
   }: {
     bands: ClipCache;
     shell: number;
     pinInset: number;
     ringRoom: number;
     documentScrolls: boolean;
+    folds: Folds;
   },
 ) {
   // What every pin reads alike, read once the first pin is prepared.
@@ -681,7 +708,7 @@ export function pinSeating(
     const { read } = entry;
     if (entry.kept) continue;
     if (read.place !== "pin") {
-      standFolded(read.row, false);
+      folds.stand(read.row, false);
       entry.pin = null;
       // A rail row reads the page only level with itself, for a note it would cover.
       const around = entry.rect.bottom - entry.rect.top + GAP;
@@ -720,7 +747,7 @@ export function pinSeating(
           bottom: line ? (line.top + line.bottom + height) / 2 : preformatted.top - GAP,
         };
     const fold = !preformatted && read.options.fold.able() ? read.options.fold : null;
-    if (!fold) standFolded(row, false);
+    if (!fold) folds.stand(row, false);
     entry.fold = fold;
     const dimensions = fold ? { fold, style: getComputedStyle(row) } : null;
     const across = (count: number, style: CSSStyleDeclaration) =>
@@ -776,6 +803,7 @@ export function pinSeating(
     // page reads nothing standing still in the window, and one in such a box reads only
     // that box, where the window shows it (`stillBox`).
     const still = stillBox(target);
+    const sticky = still ? null : stickyAround(target);
     const room = coverIn(
       still ?? (stop === pageScroller ? page : stop),
       band,
@@ -784,6 +812,7 @@ export function pinSeating(
       stop,
       still ? [] : standing,
       children,
+      sticky,
     );
     const { cover, controls } = room;
     const end = parts.at(-1);
@@ -816,13 +845,13 @@ export function pinSeating(
     // Seat only in the room it shows; otherwise the seat can leave the scroller and
     // targetShown withholds an otherwise reachable action.
     const clipped = clippedRect(EVERYWHERE, target, bands, stop);
-    const shownTop = still ? shown.top : stickyTop(target);
+    const shownTop = still ? shown.top : (sticky?.shownTop ?? null);
     const edgeGap = Math.max(0, pinInset - inset);
     const bounds = {
       left: Math.max(within.left ?? 0, clipped?.left ?? 0) + edgeGap,
       right: Math.min(within.right ?? shell, clipped?.right ?? shell) - edgeGap,
       top: Math.max(
-        shownTop === null ? within.top + headCut : shownTop + ringRoom,
+        shownTop === null ? within.top + headCut : shownTop + gap,
         clipped?.top ?? -Infinity,
       ),
       bottom: Math.min(
@@ -864,7 +893,7 @@ export function pinSeating(
         seats: seatsAt(across(1, dimensions.style)),
         open: across(dimensions.fold.controls(), dimensions.style),
       },
-      folded: standsFolded(row),
+      folded: folds.stands(row),
       bounds,
       ...(marginTop ? { inset: marginTop } : {}),
     };
@@ -874,7 +903,12 @@ export function pinSeating(
 // Seats `entry` among the footprints `occupied` holds, those of the rows seated before
 // it, and answers the footprint it takes. A rail row is pushed down past them; a pin
 // takes the first seat that suits it (`entry.pin`), which becomes its rect.
-export function seatEntry(entry: PinSeatingEntry, occupied: Footprints, shell: number) {
+export function seatEntry(
+  entry: PinSeatingEntry,
+  occupied: Footprints,
+  shell: number,
+  folds: Folds,
+) {
   const { pin } = entry;
   if (!pin) {
     // A widened rail steps back from the shell before collision solving, so the
@@ -895,6 +929,6 @@ export function seatEntry(entry: PinSeatingEntry, occupied: Footprints, shell: n
       : rect.left;
   entry.rect = rect;
   entry.push = 0;
-  if (entry.fold) standFolded(entry.read.row, on);
+  if (entry.fold) folds.stand(entry.read.row, on);
   return rect;
 }

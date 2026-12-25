@@ -1,0 +1,908 @@
+/** How the live page adopts, stamps, reloads, or refuses an arriving version, and
+ *  which URL follows which version. */
+import fs from "node:fs";
+import path from "node:path";
+import type { Route } from "playwright/test";
+import type * as Focus from "../../../in_page/focus.ts";
+import {
+  openPanelThread,
+  PANEL_THREAD,
+  panelField,
+  openThreads,
+  pageComment,
+  selectWords,
+  writeField,
+} from "../../harness/actions.ts";
+import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
+import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { HANDOVER_DEADLINE_MS } from "../../harness/session.ts";
+import {
+  openPage,
+  panelControl,
+  panelView,
+  refuse,
+  sending,
+  rendered,
+  told,
+  waitForRevision,
+  waitUntilReady,
+  compareWith,
+} from "../../harness/waits.ts";
+import { consumeBrowserErrors } from "../../harness/watches.ts";
+import {
+  executableRevision,
+  expectPanelSays,
+  latestPress,
+  LIVE_READING,
+  LIVE_V1,
+  LIVE_V2,
+  LIVE_V3,
+  openVersionsMenu,
+  saveSource,
+  ticked,
+} from "./helpers.ts";
+
+test.use({ watchShifts: false });
+
+const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
+
+interface LiveProbeWindow extends Window {
+  __leafPanelSaid?: Set<string>;
+  __leafDocument?: string;
+  __leafMain?: HTMLElement | null;
+  __leafRevisionMark?: string;
+  leafRanFirst?: boolean;
+  engineGaveUp?: boolean;
+  retainedComment?: Element | null;
+}
+
+test("the live page adopts a revision and stamps it without replacing main", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const first = LIVE_V1.replace("<body>", '<body tabindex="0">');
+  const served = await serve(first);
+  await openPage(page, served.baseUrl);
+  expect(page.url()).not.toContain("/versions/");
+
+  await page.locator("#live-reading").scrollIntoViewIfNeeded();
+  await page.evaluate(() => {
+    const reading = document.getElementById("live-reading")!;
+    document.scrollingElement!.scrollBy({
+      top: reading.getBoundingClientRect().top - 140,
+      behavior: "instant",
+    });
+    const win = window as LiveProbeWindow;
+    win.__leafDocument = "the same runtime";
+    win.__leafMain = document.querySelector("main");
+  });
+  const originalDocument = await page.evaluate(() => performance.timeOrigin);
+  const before = await page
+    .locator("#live-reading")
+    .evaluate((el) => el.getBoundingClientRect().top);
+  await openThreads(page);
+
+  await saveSource(served, page, LIVE_V2);
+  await expect(page).toHaveTitle("Live second");
+
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(originalDocument);
+  expect(await page.evaluate(() => (window as LiveProbeWindow).__leafDocument)).toBe(
+    "the same runtime",
+  );
+  expect(
+    await page.evaluate(
+      () => (window as LiveProbeWindow).__leafMain === document.querySelector("main"),
+    ),
+  ).toBe(true);
+  expect(page.url()).not.toContain("/versions/");
+  await expect(page.locator(".lf-floating-panel")).toHaveAttribute(
+    "data-lf-open",
+    "threads",
+  );
+  const after = await page
+    .locator("#live-reading")
+    .evaluate((el) => el.getBoundingClientRect().top);
+  expect(Math.abs(after - before)).toBeLessThanOrEqual(4);
+
+  await expect(
+    (await panelControl(page, "versions")).locator(".lf-fp-value"),
+  ).toHaveText("Draft");
+  const versions = await openVersionsMenu(page);
+  await expect(versions.locator(".lf-fp-version[data-lf-current]")).toContainText(
+    "Current · Draft after v1",
+  );
+  await page.keyboard.press("Escape");
+
+  expect(await page.locator('meta[name="description"]').getAttribute("content")).toBe(
+    "second",
+  );
+  expect(await page.locator("html").getAttribute("lang")).toBe("fr");
+  expect(await page.locator("html").getAttribute("data-live-root")).toBe("second");
+  await expect(page.locator("html")).toHaveAttribute("data-lf-live", "");
+  await expect(page.locator("html")).toHaveAttribute("data-lf-interactive", "");
+  await expect(page.locator("body")).toHaveClass(/\blive-second\b/);
+  expect(await page.locator("body").getAttribute("data-live-body")).toBe("second");
+  expect(
+    await page
+      .locator("body")
+      .evaluate((el) => el.style.getPropertyValue("--live-body").trim()),
+  ).toBe("2");
+  expect(
+    await page
+      .locator("#live-reading")
+      .evaluate((el) => getComputedStyle(el).getPropertyValue("--live-cut").trim()),
+  ).toBe("2");
+
+  await page.locator("#live-reading").evaluate((el) => {
+    el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+  });
+  await focusInPage.call("releaseFocus", page);
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+    true,
+  );
+
+  await page.evaluate(() => {
+    (window as LiveProbeWindow).__leafMain = document.querySelector("main");
+  });
+  await runLeaf(
+    ["page", "stamp", served.pageDir, "--text", "new findings"],
+    isolatedSession.env,
+  );
+  await told(page);
+  await expect(
+    (await panelControl(page, "versions")).locator(".lf-fp-value"),
+  ).toHaveText("v2");
+  await page.keyboard.press("Escape");
+  expect(
+    await page.evaluate(
+      () => (window as LiveProbeWindow).__leafMain === document.querySelector("main"),
+    ),
+  ).toBe(true);
+
+  await writeField(await pageComment(page), "This comment belongs to the live draft.");
+  await sending(page, "the comment on the live draft", () =>
+    page.keyboard.press("ControlOrMeta+Enter"),
+  );
+  expect((await served.readEvents()).at(-1)?.["revision"]).toBe(2);
+});
+
+test("stamped live draft and its unstamped view keep distinct menu rows", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(LIVE_V1);
+  await openPage(page, served.baseUrl);
+
+  await saveSource(served, page, LIVE_V2);
+  await runLeaf(
+    ["page", "stamp", served.pageDir, "--text", "second"],
+    isolatedSession.env,
+  );
+  await told(page);
+
+  await page.locator("#live-reading").click({ clickCount: 3 });
+  await page.locator(".lf-response-control").click();
+  await writeField(
+    page.locator(".lf-anchored-comment-box-draft leaf-text"),
+    "Keep reading this revision.",
+  );
+  fs.writeFileSync(
+    path.join(served.pageDir, "index.html"),
+    LIVE_V3.replace(LIVE_READING, LIVE_READING.replace("halfway", "most of the way")),
+    "utf8",
+  );
+  await told(page);
+  await expect(page).toHaveTitle("Live second");
+
+  await page.locator(".lf-fp-leaf").focus();
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+V");
+  await expect(page.locator(".lf-floating-panel")).toHaveAttribute(
+    "data-lf-open",
+    "versions",
+  );
+  await expect(page.locator(".lf-anchored-comment-box-draft")).toBeVisible();
+
+  const rows = page.locator(panelView("versions")).locator(".lf-fp-version");
+  await expect(rows).toHaveCount(4);
+  const latest = rows
+    .filter({ hasText: "Current · Draft after v2" })
+    .locator(".lf-fp-item");
+  const stampedRow = rows.filter({ hasText: /^\s*v2\b/ }).locator(".lf-fp-item");
+  const draftRow = rows.filter({ hasText: "This view · v2" }).locator(".lf-fp-item");
+  await expect(stampedRow).toHaveCount(1);
+  await expect(draftRow).toHaveCount(1);
+
+  await latest.press("Enter");
+  await expect(page).toHaveTitle("Live third");
+  await openVersionsMenu(page);
+  await expect(rows).toHaveCount(3);
+  await expect(stampedRow).toHaveCount(1);
+  await expect(draftRow).toHaveCount(0);
+
+  await stampedRow.click();
+  await page.waitForURL(/\/versions\/v2\.html\?pin=$/);
+});
+
+test("a page beneath a reverse-proxy prefix opens its revisions and versions there", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(LIVE_V1);
+  const parsed = new URL(served.baseUrl);
+  const origin = parsed.origin;
+  const own = parsed.pathname.replace(/\/$/, "");
+  const token = parsed.searchParams.get("t") ?? "";
+  expect(own.startsWith("/") && own.length > 1).toBe(true);
+
+  const page = await browser.newPage();
+  const asked: string[] = [];
+
+  await page.route(`${origin}/**`, refuse);
+  await page.route(`${origin}/triage/**`, async (route) => {
+    asked.push(new URL(route.request().url()).pathname);
+    const upstreamUrl = route
+      .request()
+      .url()
+      .replace(`${origin}/triage/`, `${origin}/`);
+    const headers = {
+      ...route.request().headers(),
+      "X-Forwarded-Prefix": "/triage",
+    };
+    if (route.request().isNavigationRequest()) {
+      await route.fulfill({
+        response: await route.fetch({ url: upstreamUrl, headers }),
+      });
+    } else {
+      await route.continue({ url: upstreamUrl, headers });
+    }
+  });
+
+  await page.goto(`${origin}/triage${own}/?t=${token}`);
+  await waitUntilReady(page);
+  await served.publish(2, LIVE_V2, "second");
+  await waitForRevision(page, 2);
+  await expect(page).toHaveTitle("Live second");
+  expect(asked.some((p) => p.startsWith(`/triage${own}/revisions/r2-`))).toBe(true);
+
+  await compareWith(page, 1);
+  await expect(page.locator("main [data-lf-ins-block]")).not.toHaveCount(0);
+  expect(asked).toContain(`/triage${own}/versions/v1.html`);
+
+  await (
+    await openVersionsMenu(page)
+  )
+    .locator(".lf-fp-version:not([data-lf-current]) > .lf-fp-item")
+    .click();
+  await page.waitForURL(new RegExp(`/triage${own}/versions/v1\\.html\\?pin=$`));
+  await waitUntilReady(page);
+  await expect(page).toHaveTitle("Live first");
+});
+
+test("a live revision with new authored code reloads the document", async ({
+  page,
+  serve,
+}) => {
+  const module = `<script type="module">
+customElements.define('page-counter', class extends HTMLElement {
+  connectedCallback() {
+    let count = 0;
+    const button = document.createElement('button');
+    const label = () => { button.textContent = \`Count \${count}\`; };
+    button.addEventListener('click', () => { count += 1; label(); });
+    label();
+    this.append(button);
+  }
+});
+document.querySelector('#counter').append(document.createElement('page-counter'));
+</script>`;
+  const first = LIVE_V1.replace("</head>", `${module}</head>`).replace(
+    "</main>",
+    '<div id="counter"></div></main>',
+  );
+  const second = LIVE_V2.replace(
+    "</head>",
+    `${module.replace("count += 1", "count += 10")}</head>`,
+  ).replace("</main>", '<div id="counter"></div></main>');
+
+  const served = await serve(first);
+  await openPage(page, served.baseUrl);
+  await page.getByRole("button", { name: "Count 0", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Count 1", exact: true }),
+  ).toBeVisible();
+  const originalDocument = await page.evaluate(() => performance.timeOrigin);
+  await page.evaluate(() => {
+    Reflect.set(document, "startViewTransition", undefined);
+  });
+
+  await saveSource(served, page, second);
+
+  await expect(page).toHaveTitle("Live second");
+  await page.getByRole("button", { name: "Count 0", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Count 10", exact: true }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => performance.timeOrigin)).not.toBe(originalDocument);
+  expect(page.url()).not.toContain("/versions/");
+  expect(page.url()).not.toContain("_leaf-revision");
+});
+
+test(
+  "a reloading revision keeps the old page until Leaf runs",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, serve }) => {
+    const context = await browser.newContext();
+    await context.addInitScript(() => {
+      requestAnimationFrame(() => {
+        const win = window as LiveProbeWindow;
+        win.leafRanFirst = Boolean(customElements.get("leaf-text"));
+        win.engineGaveUp = performance.now() > 4500;
+      });
+    });
+
+    const served = await serve(executableRevision(LIVE_V1, "one"));
+    const page = await context.newPage();
+    await openPage(page, served.baseUrl);
+
+    const firstHeld = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await context.route("**/leaf.js", async (route) => {
+      firstHeld.resolve();
+      await release.promise;
+      await route.continue().catch(() => {});
+    });
+
+    const visit = await context.newPage();
+    try {
+      fs.writeFileSync(
+        path.join(served.pageDir, "index.html"),
+        executableRevision(LIVE_V2, "two"),
+        "utf8",
+      );
+      await firstHeld.promise;
+      await visit.goto(served.baseUrl, { waitUntil: "commit" });
+      await visit.waitForFunction(
+        () => (window as LiveProbeWindow).leafRanFirst === false,
+      );
+    } finally {
+      release.resolve();
+      await context.unroute("**/leaf.js");
+    }
+
+    await waitUntilReady(visit);
+    await waitUntilReady(page);
+    await expect(page).toHaveTitle("Live second");
+    expect(
+      await page.evaluate(() => {
+        const win = window as LiveProbeWindow;
+        return Boolean(win.leafRanFirst || win.engineGaveUp);
+      }),
+    ).toBe(true);
+  },
+);
+
+test("executable revision reload defers while typing and reloads on blur", async ({
+  page,
+  serve,
+}) => {
+  const form =
+    '<p><label>Note <input id="note" autocomplete="off"></label> ' +
+    '<label><input id="done" type="checkbox"> Done</label></p>';
+  const first = executableRevision(LIVE_V1.replace("</main>", `${form}</main>`), "one");
+  const second = executableRevision(
+    LIVE_V2.replace("</main>", `${form}</main>`),
+    "two",
+  );
+  const third = executableRevision(
+    LIVE_V3.replace("</main>", `${form}</main>`),
+    "three",
+  );
+
+  const served = await serve(first);
+  await openPage(page, served.baseUrl);
+  const general = await pageComment(page);
+  await expect(general).toBeFocused();
+  const firstDocument = await page.evaluate(() => performance.timeOrigin);
+
+  await saveSource(served, page, second);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(firstDocument);
+  await expect(page).toHaveTitle("Live first");
+  await page.keyboard.type("Keep these words");
+  await expect(general).toHaveJSProperty("value", "Keep these words");
+
+  const reloaded = page.waitForEvent("load");
+  await page.keyboard.press("Escape");
+  await reloaded;
+  await waitUntilReady(page);
+  expect(await page.evaluate(() => performance.timeOrigin)).not.toBe(firstDocument);
+  await expect(page).toHaveTitle("Live second");
+  await expect(general).toHaveJSProperty("value", "Keep these words");
+
+  const note = page.locator("#note");
+  await note.click();
+  await page.keyboard.type("Author ");
+  const secondDocument = await page.evaluate(() => performance.timeOrigin);
+  await saveSource(served, page, third);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(secondDocument);
+  await expect(page).toHaveTitle("Live second");
+  await page.keyboard.type("note");
+  await expect(note).toHaveValue("Author note");
+
+  const done = page.locator("#done");
+  await done.hover();
+  await page.mouse.down();
+  await expect(done).toBeFocused();
+  served.nudge();
+  await told(page);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(secondDocument);
+
+  const reloadedThird = page.waitForEvent("load");
+  await page.mouse.up();
+  await reloadedThird;
+  await waitUntilReady(page);
+  expect(await page.evaluate(() => performance.timeOrigin)).not.toBe(secondDocument);
+  await expect(page).toHaveTitle("Live third");
+  await expect(note).toHaveValue("Author note");
+  await expect(done).toBeChecked();
+  await expect(done).toBeFocused();
+  await expect(general).toHaveJSProperty("value", "Keep these words");
+});
+
+for (const where of ["page", "reply", "passage"] as const) {
+  test(
+    `version ready while writing in panel waits beside Open latest (${where})`,
+    where === "page" ? { tag: "@webkit" } : {},
+    async ({ isolatedSession, page, serve }) => {
+      const version = (source: string, mark: string) =>
+        executableRevision(
+          where === "passage"
+            ? source.replace("<body", '<body data-annotations="page"')
+            : source,
+          mark,
+        );
+
+      const served = await serve(version(LIVE_V1, "one"));
+      const rootOut = await runLeaf(
+        ["thread", "create", served.pageDir, "--text", "Which day?", "--question"],
+        isolatedSession.env,
+      );
+      const rootId = (JSON.parse(rootOut) as { id: string }).id;
+
+      await openPage(page, served.baseUrl);
+      if (where === "reply") {
+        await openPanelThread(page, rootId);
+        await panelField(page).click();
+      } else if (where === "passage") {
+        await selectWords(page, "#live-reading");
+        await page.keyboard.press("c");
+      } else {
+        await pageComment(page);
+      }
+
+      const box =
+        where === "passage"
+          ? page.locator(".lf-fp-response leaf-text")
+          : panelField(page);
+      await expect(box).toBeFocused();
+      await page.keyboard.type("For the lesson I also want");
+      for (let i = 0; i < 4; i += 1) {
+        await page.keyboard.press("ArrowLeft");
+      }
+      const held = where === "reply" ? [box, page.locator(PANEL_THREAD)] : [box];
+      const stands = await Promise.all(held.map((part) => part.boundingBox()));
+      const ready = page.locator(".lf-fp-ready");
+      await expect(ready).toHaveCount(0);
+
+      await saveSource(served, page, version(LIVE_V2, "two"));
+      await expect(ready).toContainText("A newer page is ready");
+      const line = await ready.elementHandle();
+
+      await saveSource(served, page, version(LIVE_V3, "three"));
+      expect(await line!.evaluate((node) => node.isConnected)).toBe(true);
+      expect(await Promise.all(held.map((part) => part.boundingBox()))).toEqual(stands);
+      expect(
+        await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark),
+      ).toBe("one");
+
+      const reloaded = page.waitForEvent("load");
+      await latestPress(page).click();
+      await reloaded;
+      await waitUntilReady(page);
+      expect(
+        await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark),
+      ).toBe("three");
+      await expect(ready).toHaveCount(0);
+      await expect(box).toBeFocused();
+      await expect(box).toHaveJSProperty("value", "For the lesson I also want");
+      await expect(box).toHaveJSProperty("selectionStart", 22);
+    },
+  );
+}
+
+test("Open latest takes the reload a new Leaf owes while the user writes", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LIVE_V1);
+  await openPage(page, served.baseUrl);
+  const box = await pageComment(page);
+  await page.keyboard.type("For the lesson I also want");
+  const firstDocument = await page.evaluate(() => performance.timeOrigin);
+
+  const anotherLeaf = async (route: Route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), "Leaf-Runtime": "0123456789abcdef" },
+    });
+  };
+
+  await page.route("**/api/**", anotherLeaf);
+  await page.route("**/registry.json", anotherLeaf);
+  try {
+    await served.postEvent({ kind: "comment", revision: 1, text: "Wake." });
+    await expect(page.locator(".lf-fp-ready")).toContainText("Leaf updated");
+  } finally {
+    await page.unroute("**/api/**", anotherLeaf);
+    await page.unroute("**/registry.json", anotherLeaf);
+  }
+
+  const reloaded = page.waitForEvent("load");
+  await latestPress(page).click();
+  await reloaded;
+  await waitUntilReady(page);
+  expect(await page.evaluate(() => performance.timeOrigin)).not.toBe(firstDocument);
+  await expect(box).toBeFocused();
+  await expect(box).toHaveJSProperty("value", "For the lesson I also want");
+});
+
+test("stamped URL stays pinned while the live root follows a draft and surfaces invalid saves", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(LIVE_V1);
+  const pinned = await browser.newPage();
+  const live = await browser.newPage();
+  await openPage(pinned, served.url);
+  await openPage(live, served.baseUrl);
+
+  const indexFile = path.join(served.pageDir, "index.html");
+  fs.writeFileSync(indexFile, LIVE_V2.replace("</main>", ""), "utf8");
+  await told(live);
+  await told(pinned);
+  await expectPanelSays(live, "Latest edit not shown", true);
+  await expectPanelSays(pinned, "Latest edit not shown", false);
+  await expect(live).toHaveTitle("Live first");
+
+  fs.writeFileSync(indexFile, LIVE_V2, "utf8");
+  await told(live);
+  await told(pinned);
+
+  await expect(live).toHaveTitle("Live second");
+  await expectPanelSays(live, "Latest edit not shown", false);
+  await expect(
+    (await panelControl(live, "versions")).locator(".lf-fp-value"),
+  ).toHaveText("Draft");
+  await expect(
+    (await openVersionsMenu(live)).locator(".lf-fp-version[data-lf-current]"),
+  ).toContainText("Current · Draft after v1");
+  await expect(pinned).toHaveTitle("Live first");
+  await expect(pinned).toHaveURL(/\/versions\/v1\.html/);
+  await expect(
+    (await panelControl(pinned, "versions")).locator(".lf-fp-value"),
+  ).toHaveText("v1");
+});
+
+test("live page retains page comment editor across revisions and clears retired body attributes", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LIVE_V1);
+  await openPage(page, served.baseUrl);
+  const general = await pageComment(page);
+  await writeField(general, "Do not replace the page under these words.");
+  await general.evaluate((el) => {
+    (window as LiveProbeWindow).retainedComment = el;
+  });
+
+  await saveSource(served, page, LIVE_V2);
+  await expect(page).toHaveTitle("Live second");
+  await expect(page.locator("body")).toHaveClass(/\blive-second\b/);
+  await expect(page.locator("body")).toHaveAttribute("data-live-body", "second");
+  expect(
+    await general.evaluate((el) => el === (window as LiveProbeWindow).retainedComment),
+  ).toBe(true);
+  await expect(general).toBeFocused();
+  await expect(general).toHaveJSProperty(
+    "value",
+    "Do not replace the page under these words.",
+  );
+
+  await page.keyboard.press("Escape");
+  await expect(general).not.toBeFocused();
+  expect(page.url()).not.toContain("/versions/");
+  await expect(general).toHaveJSProperty(
+    "value",
+    "Do not replace the page under these words.",
+  );
+
+  await pageComment(page);
+  await saveSource(served, page, LIVE_V3);
+  await expect(page).toHaveTitle("Live third");
+  await expect(general).toBeFocused();
+  await expect(general).toHaveJSProperty(
+    "value",
+    "Do not replace the page under these words.",
+  );
+
+  await writeField(general, "");
+  await page.locator("#live-reading").click();
+  await told(page);
+  await expect(page).toHaveTitle("Live third");
+  expect(page.url()).not.toContain("/versions/");
+  await expect(page.locator("body")).not.toHaveClass(/\blive-second\b/);
+  expect(await page.locator("body").getAttribute("data-live-body")).toBeNull();
+  expect(
+    await page
+      .locator("body")
+      .evaluate((el) => el.style.getPropertyValue("--live-body").trim()),
+  ).toBe("");
+  expect(await page.locator('meta[name="description"]').getAttribute("content")).toBe(
+    "third",
+  );
+});
+
+test("folded panel announces a waiting revision and keeps words when clicked", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(executableRevision(LIVE_V1, "one"));
+  await openPage(page, served.baseUrl);
+  await page.keyboard.press(".");
+  await expect(page.locator(".lf-floating-panel")).toHaveAttribute(
+    "data-lf-rest",
+    "mark",
+  );
+
+  await selectWords(page, "#live-reading");
+  await page.keyboard.press("c");
+  const words = page.locator(".lf-anchored-comment-box-draft leaf-text");
+  await expect(words).toBeFocused();
+  await page.keyboard.type("Is this still so");
+  const waits = page.locator(".lf-fp-peek[data-lf-shown]");
+  await expect(waits).toHaveCount(0);
+
+  fs.writeFileSync(
+    path.join(served.pageDir, "index.html"),
+    executableRevision(LIVE_V2, "two"),
+    "utf8",
+  );
+  await told(page);
+  await expect(waits).toHaveText("A newer page is ready");
+  await expect(words).toBeFocused();
+  expect(
+    await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark),
+  ).toBe("one");
+
+  const reloaded = page.waitForEvent("load");
+  await page.locator(".lf-fp-leaf").click();
+  await reloaded;
+  await waitUntilReady(page);
+  expect(
+    await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark),
+  ).toBe("two");
+  await expect(waits).toHaveCount(0);
+  await page.keyboard.press("g");
+  await page.keyboard.press("i");
+  await expect(words).toHaveJSProperty("value", "Is this still so");
+});
+
+for (const hands of ["moving", "pressing"] as const) {
+  // The version lands by itself as the hands rest, so the panel asks nothing of the user.
+  test(
+    `no notice of a version that waits only on hands ${hands}`,
+    { tag: "@firefox" },
+    async ({ page, serve }) => {
+      const served = await serve(LIVE_V1);
+      await openPage(page, served.baseUrl);
+      await page.mouse.move(100, 100);
+      await page.evaluate(() => {
+        const words = (node: Node): string =>
+          node instanceof Text
+            ? node.data
+            : [...((node as Element).shadowRoot?.childNodes ?? []), ...node.childNodes]
+                .map(words)
+                .join(" ");
+        const said = new Set<string>();
+        (window as LiveProbeWindow).__leafPanelSaid = said;
+        const read = () => {
+          const panel = document.querySelector(".lf-floating-panel")!;
+          for (const [notice] of words(panel).matchAll(/is ready|Open latest/g))
+            said.add(notice);
+          requestAnimationFrame(read);
+        };
+        read();
+      });
+      if (hands === "pressing") await page.mouse.down();
+      await saveSource(served, page, LIVE_V2);
+      for (let at = 0; at < 10; at += 1) {
+        if (hands === "moving") await page.mouse.move(100 + at, 100);
+        await rendered(page);
+      }
+      await expect(page).toHaveTitle("Live first");
+      if (hands === "pressing") await page.mouse.up();
+      await expect(page).toHaveTitle("Live second");
+      expect(
+        await page.evaluate(() => [...(window as LiveProbeWindow).__leafPanelSaid!]),
+      ).toEqual([]);
+    },
+  );
+}
+
+test("a pending navigation prevents launching a second live activation", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(executableRevision(LIVE_V1, "one"));
+  await openPage(page, served.baseUrl);
+
+  const heldNav = Promise.withResolvers<Route>();
+  let navCount = 0;
+  await page.route("**/*", async (route) => {
+    if (route.request().isNavigationRequest()) {
+      navCount += 1;
+      if (navCount === 1) {
+        heldNav.resolve(route);
+        return;
+      }
+    }
+    await route.continue();
+  });
+
+  try {
+    const indexFile = path.join(served.pageDir, "index.html");
+    fs.writeFileSync(indexFile, executableRevision(LIVE_V2, "two"), "utf8");
+    const route = await heldNav.promise;
+    fs.writeFileSync(indexFile, executableRevision(LIVE_V3, "three"), "utf8");
+    await route.continue();
+    await told(page);
+    await expect(page).toHaveTitle("Live third");
+    expect(navCount).toBe(1);
+  } finally {
+    await page.unroute("**/*");
+  }
+});
+
+test("refused revision fetches keep the beat beating until re-vendor reload", async ({
+  page,
+  serve,
+}) => {
+  const first = leafPage(
+    "Beat first",
+    '<h1 id="bt-title">Beat</h1>\n<p id="bt-line">The cutover has not started.</p>',
+  );
+  const second = first
+    .replace("Beat first", "Beat second")
+    .replace("The cutover has not started.", "The cutover finished.");
+  const served = await serve(first);
+  await openPage(page, served.baseUrl);
+
+  const REFUSALS = 3;
+  let asked = 0;
+  const fourthAsked = Promise.withResolvers<void>();
+  let probes = 0;
+
+  await page.route("**/revisions/*", async (route) => {
+    asked += 1;
+    if (asked <= REFUSALS) {
+      await refuse(route);
+      return;
+    }
+    fourthAsked.resolve();
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), "Leaf-Layer": "re-vendored" },
+    });
+  });
+
+  await page.route("**/registry.json", async (route) => {
+    probes += 1;
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers:
+        probes === 1
+          ? { ...response.headers(), "Leaf-Layer": "re-vendored" }
+          : response.headers(),
+    });
+  });
+
+  try {
+    fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
+    await fourthAsked.promise;
+    await expect(page).toHaveTitle("Beat second", { timeout: HANDOVER_DEADLINE_MS });
+    await waitUntilReady(page);
+    const problems = await consumeBrowserErrors(page, "failed to load");
+    expect(problems.length).toBeGreaterThanOrEqual(2);
+  } finally {
+    await page.unroute("**/revisions/*");
+    await page.unroute("**/registry.json");
+  }
+});
+
+test("Open latest press whose revision failed to load stays spent and waits for an open comment", async ({
+  page,
+  serve,
+}) => {
+  const first = leafPage(
+    "Waiting first",
+    '<h1>Waiting</h1>\n<p id="wt-line">The cutover has not started yet.</p>',
+  );
+  const served = await serve(first);
+  await openPage(page, served.baseUrl);
+
+  let failedCount = 0;
+  let waitAfterPress: { target: number; resolve: () => void } | null = null;
+  const failRoute = async (route: Route) => {
+    failedCount += 1;
+    if (waitAfterPress && failedCount >= waitAfterPress.target) {
+      waitAfterPress.resolve();
+      waitAfterPress = null;
+    }
+    await refuse(route);
+  };
+
+  await page.route("**/revisions/*", failRoute);
+  const editor = page.locator(".lf-response-control");
+  try {
+    fs.writeFileSync(
+      path.join(served.pageDir, "index.html"),
+      first.replace("has not started yet", "finished on Tuesday"),
+      "utf8",
+    );
+    const latest = latestPress(page);
+    await expect(latest).toBeVisible();
+
+    const pressDone = Promise.withResolvers<void>();
+    waitAfterPress = { target: failedCount + 2, resolve: pressDone.resolve };
+    await latest.click();
+    await pressDone.promise;
+
+    await selectWords(page, "#wt-line");
+    await page.keyboard.press("c");
+    await writeField(editor, "Hold the revision for this.");
+  } finally {
+    await page.unroute("**/revisions/*", failRoute);
+  }
+
+  const recovered = Promise.withResolvers<void>();
+  const loadRoute = async (route: Route) => {
+    recovered.resolve();
+    await route.continue();
+  };
+  await page.route("**/revisions/*", loadRoute);
+  try {
+    await recovered.promise;
+    await ticked(page);
+    await ticked(page);
+    await expect(page.locator("#wt-line")).toHaveText(
+      "The cutover has not started yet.",
+    );
+
+    await latestPress(page).click();
+    await waitForRevision(page, 2);
+    await expect(page.locator("#wt-line")).toHaveText(
+      "The cutover finished on Tuesday.",
+    );
+    await expect(editor).toHaveJSProperty("value", "Hold the revision for this.");
+  } finally {
+    await page.unroute("**/revisions/*", loadRoute);
+  }
+  await consumeBrowserErrors(page, "failed to load");
+});

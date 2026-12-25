@@ -30,16 +30,17 @@ _TOO_LARGE = f"exceeds the {MAX_POSTED_BYTES // (1024 * 1024)} MiB limit"
 TOO_DEEP = f"request body nests deeper than {MAX_POSTED_DEPTH} levels"
 NOT_JSON = "request body must be sent as application/json"
 
-# Every answer a Leaf server gives, on this machine or on leaf.page, may be stored but
-# is asked for again before each reuse, unless its address names its bytes
-# (`http_assets.IMMUTABLE_CACHE_CONTROL`). Document and state answers carry no
+# Every answer a Leaf server gives, on this machine or on leaf.page, may be stored by the
+# user's own browser but is asked for again before each reuse, unless its address names
+# its bytes (`http_assets.IMMUTABLE_CACHE_CONTROL`). Document and state answers carry no
 # validator, so a load asks again and shows the page as it is now. While Chrome loads a
 # document from its history, as on restoring tabs or on Back without the back/forward
-# cache, it reuses stored answers without asking, so the page asks for its state
-# `no-store` (`browser/runtime/host/state-feed.ts`): else it would show answers as they
-# stood at an earlier read. A document that may be stored lets Chrome and WebKit keep
-# the whole page in their back/forward cache, so Back restores it at once, focus,
-# selection and open disclosures included, and the runtime catches up from there.
+# cache, it reuses stored answers without asking, so the page takes no state from a
+# stored document and asks for it `no-store` (`browser/runtime/host/state-feed.ts`):
+# else it would show answers as they stood at an earlier read. A document that may be
+# stored lets Chrome and WebKit keep the whole page in their back/forward cache, so Back
+# restores it at once, focus, selection and open disclosures included, and the runtime
+# catches up from there.
 # Chrome drops a page whose document says `no-store` once an answer to a fetch also says
 # so or an HttpOnly cookie changes, as acting on a leaf.page page does.
 #
@@ -48,7 +49,7 @@ NOT_JSON = "request body must be sent as application/json"
 # holds a visitor's images, drafts and compared versions, and Back shows the page to
 # whoever next uses that browser profile. Answering `no-store` on leaf.page would keep
 # them out; the maintainer chose an instant Back over that.
-CACHE_CONTROL = "no-cache"
+CACHE_CONTROL = "private, no-cache"
 
 
 def _reject_json_constant(value: str) -> None:
@@ -130,11 +131,15 @@ def parse_uploaded_media(
     return body, None
 
 
+# What ends the name of the key's Strict cookie (`key_cookies`).
+STRICT = "_strict"
+
+
 def key_cookie_name(token: str) -> str:
     """Share a cookie across same-key listeners without overwriting other keys.
 
     Cookies distinguish hosts but ignore ports. The name is derived from the
-    key rather than a listener, so a plain link to another page on this host
+    key rather than a listener, so a keyless link to another page on this host
     works after one keyed arrival. Every same-host server receives the cookie
     regardless of its name; this does not isolate the key from other ports.
     """
@@ -142,23 +147,54 @@ def key_cookie_name(token: str) -> str:
     return f"lf_key_{digest}"
 
 
+def key_cookies(token: str, headers: Mapping[str, str], scheme: str) -> list[str]:
+    """The `Set-Cookie` values that hold the key in a browser that has shown it.
+
+    `validation.md`, "Delivery policy", says what each opens. The Strict one can't do
+    the Lax one's work: a browser withholds it from a reload or a restored tab whose
+    entry another site opened, and iOS WebKit counts every tab it restores after a
+    relaunch as opened by another site, so a phone's tab would be refused each time iOS
+    reclaims the browser."""
+    name = key_cookie_name(token)
+    host = (headers.get("Host") or "").split(":", 1)[0].lower()
+    framed = headers.get("Sec-Fetch-Dest") in {"iframe", "frame"}
+    if framed and host in {"127.0.0.1", "localhost"}:
+        cookies = {name: "SameSite=None; Secure; Partitioned"}
+    else:
+        # Separate `__Secure-` name keeps the HTTPS cookie off plain HTTP
+        # without colliding with direct `http://host:port` pages on the same
+        # host (RFC 6265bis forbids HTTP from overwriting a `Secure` cookie).
+        prefix, secure = ("__Secure-", "; Secure") if scheme == "https" else ("", "")
+        cookies = {
+            f"{prefix}{name}": f"SameSite=Lax{secure}",
+            f"{prefix}{name}{STRICT}": f"SameSite=Strict{secure}",
+        }
+    return [
+        f"{cookie}={token}; Path=/; Max-Age={KEY_COOKIE_MAX_AGE}; HttpOnly; {policy}"
+        for cookie, policy in cookies.items()
+    ]
+
+
 def check_key_authorization(
-    token: str, query_token: str, cookies: Mapping[str, str]
+    token: str, query_token: str, cookies: Mapping[str, str], counted: str | None
 ) -> tuple[bool, bool]:
-    """Verify the handover key from the query or cookie.
+    """Verify the handover key from the query or from the cookie named `counted`, the
+    one that shows the user sent this request, or None where no cookie does
+    (`http.PageEndpoint.authorized`).
 
     Returns `(authorized, set_cookie)`: a query arrival earns a cookie so
-    subsequent relative fetches and bare-URL reloads authenticate without the
+    subsequent fetches and keyless reloads authenticate without the
     query string. Compares UTF-8 bytes so non-ASCII client input is refused as
     401 rather than raising `TypeError` in `secrets.compare_digest`.
     """
     expected = token.encode("utf-8")
     if secrets.compare_digest(query_token.encode("utf-8"), expected):
         return True, True
-    name = key_cookie_name(token)
+    if counted is None:
+        return False, False
     if any(
         secrets.compare_digest(cookies.get(candidate, "").encode("utf-8"), expected)
-        for candidate in (name, f"__Secure-{name}")
+        for candidate in (counted, f"__Secure-{counted}")
     ):
         return True, False
     return False, False
@@ -198,20 +234,15 @@ def apply_loopback_proxy_headers(scope: dict) -> tuple[dict, str]:
 def delivery_headers(
     *,
     path: str,
-    headers: Mapping[str, str],
     response_layer: str,
     server_id: str,
     release: str | None,
-    token: str | None,
-    set_cookie: bool,
     body_unread: bool,
-    scheme: str,
 ) -> dict[str, str]:
     """What every response carries, whichever route it came from.
 
     Answered or refused, a response passes through here exactly once, so the
-    delivery identity and the key cookie have one writer rather than one per
-    route that remembers them.
+    delivery identity has one writer rather than one per route that remembers it.
     """
     out: dict[str, str] = {}
     if path.startswith(("/api/", "/versions/", "/revisions/")) or path in {
@@ -222,37 +253,6 @@ def delivery_headers(
         out["Leaf-Server"] = server_id
         if release is None:
             out["Leaf-Runtime"] = serving_runtime().identity
-    if set_cookie:
-        assert token is not None
-        host_header = (headers.get("Host") or "").split(":", 1)[0].lower()
-        framed_loopback = headers.get("Sec-Fetch-Dest") in {
-            "iframe",
-            "frame",
-        } and host_header in {"127.0.0.1", "localhost"}
-        base_name = key_cookie_name(token)
-        # Lax, not Strict. A browser withholds a Strict cookie from a reload or a
-        # restored tab whose entry another site opened, and iOS WebKit counts every
-        # tab it restores after a relaunch as opened by another site, so a phone's
-        # tab would be refused each time iOS reclaims the browser. Lax keeps the
-        # key off the fetches, frames and form posts another site's page makes. It
-        # lets another site navigate a window to a Leaf page, which then runs with
-        # the user's authority as on any visit (`validation.md`, "Delivery policy").
-        if framed_loopback:
-            cookie_name = base_name
-            cookie_policy = "HttpOnly; SameSite=None; Secure; Partitioned"
-        elif scheme == "https":
-            # Separate `__Secure-` name keeps the HTTPS cookie off plain HTTP
-            # without colliding with direct `http://host:port` pages on the same
-            # host (RFC 6265bis forbids HTTP from overwriting a `Secure` cookie).
-            cookie_name = f"__Secure-{base_name}"
-            cookie_policy = "HttpOnly; SameSite=Lax; Secure"
-        else:
-            cookie_name = base_name
-            cookie_policy = "HttpOnly; SameSite=Lax"
-        out["Set-Cookie"] = (
-            f"{cookie_name}={token}; Path=/; Max-Age={KEY_COOKIE_MAX_AGE}; "
-            f"{cookie_policy}"
-        )
     if body_unread:
         out["Connection"] = "close"
     # Data and media are distinct from executable page source. Strict MIME

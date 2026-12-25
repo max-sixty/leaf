@@ -74,8 +74,8 @@ export function countedWorkOnPress(press: Element, grown: string, work: number):
 
 // The element inside `widget` a preparation is said from, so the work is the widget's.
 const insideOf = (widget: Element) => {
-  const inside = widget.querySelector(".lf-another");
-  if (!inside) throw new Error(`#${widget.id} holds no .lf-another`);
+  const inside = widget.querySelector(".lf-options-write");
+  if (!inside) throw new Error(`#${widget.id} holds no .lf-options-write`);
   return inside;
 };
 
@@ -203,7 +203,7 @@ export function clipping(field: Element): {
 // ---------- floating boxes placed beside a subject (floating.ts) ----------
 
 type Owner = ReturnType<typeof floatingPlacement>;
-type Ui = Awaited<ReturnType<typeof floatingUi>>;
+type Ui = typeof floatingUi;
 type Plane = "page" | "window";
 type Middleware = Parameters<Owner["position"]>[2]["middleware"];
 type Reference = Parameters<Owner["position"]>[1];
@@ -253,7 +253,7 @@ function standBeside(
  *  and whether the stopped placement stands nowhere and the restarted one begins a new
  *  tenure for the same subject. */
 export async function placeThroughTenures(): Promise<Record<string, boolean | string>> {
-  const ui = await floatingUi();
+  const ui = floatingUi;
   let plane: Plane = "page";
   const subject = byId("subject");
   const { holder, owner, place, watch } = standBeside(
@@ -325,7 +325,7 @@ export async function standInPlane(
   initial: Plane,
   fault: string,
 ): Promise<PlaneReading> {
-  const ui = await floatingUi();
+  const ui = floatingUi;
   let plane = initial;
   const subject = byId("subject");
   let answer: Awaited<ReturnType<Owner["position"]>> = null;
@@ -428,7 +428,7 @@ const frames = (count: number) =>
 /** Stand `#holder`, hidden until it stands, beside `#subject` in the page's plane, as a
  *  camera that follows the subject, through a limiter `cameraRun` sets. */
 export async function standCamera(): Promise<void> {
-  const ui = await floatingUi();
+  const ui = floatingUi;
   const subject = byId("subject");
   limits.offset = 0;
   limits.clampTop = null;

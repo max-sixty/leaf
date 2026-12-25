@@ -16,6 +16,8 @@ from functools import cached_property
 from pathlib import Path
 from types import MappingProxyType
 
+import tinycss2
+
 from leaf.base.page_memory import once
 from leaf.base.refusals import Refused
 from leaf.base.schema import (
@@ -115,35 +117,6 @@ class Package:
         serialized = "".join(parts).translate(_CSS_SURROGATES)
         return serialized if serialized.endswith("\n") else serialized + "\n"
 
-    def sheets(self, *entries: str) -> set[str]:
-        """Each sheet of `entries` it holds, and every sheet those import."""
-        found: set[str] = set()
-        pending = [path for path in entries if path in self.files]
-        while pending:
-            path = pending.pop()
-            if path not in found:
-                found.add(path)
-                pending += [
-                    target
-                    for target in _imports(self.files[path], path, self.root)
-                    if target in self.files
-                ]
-        return found
-
-    @property
-    def paths(self) -> list[Path]:
-        """Where everything it holds really stands, each symlink resolved: its root, its
-        directories and its files. Whether two packages share a file is a fact of the
-        disk the value was read from."""
-        return [
-            path.resolve()
-            for path in (
-                self.root,
-                *(self.root / name for name in PACKAGE_DIRS),
-                *(self.root / name for name in self.files),
-            )
-        ]
-
     def write(self, directory: Path) -> None:
         """Write its files into `directory`, which composes as this value does."""
         for path, data in self.files.items():
@@ -193,7 +166,13 @@ def read_package(
             if flat and not INSTRUCTIONS_FILE.fullmatch(path.name):
                 faults.append(f"{path} must be named <audience>.md")
             if path.suffix != ".ts":
-                files[path.relative_to(root).as_posix()] = path.read_bytes()
+                data = path.read_bytes()
+                if flat:
+                    try:
+                        data.decode("utf-8")
+                    except UnicodeDecodeError:
+                        faults.append(f"{path} must be UTF-8")
+                files[path.relative_to(root).as_posix()] = data
     within = root.resolve()
     sheets = [path for path in files if path.endswith(".css")]
     for sheet in sheets:
@@ -255,8 +234,6 @@ def _imports(css: bytes, path: str, root: Path) -> list[str]:
 def _import(rule, source: Path) -> tuple[str, str | None]:
     """The relative path one `@import` in `source` names, and the cascade layer it asks
     for."""
-    import tinycss2
-
     target, *conditions = [t for t in rule.prelude if t.type != "whitespace"] or [None]
     if target is not None and target.type == "function" and target.lower_name == "url":
         target = next((t for t in target.arguments if t.type == "string"), None)

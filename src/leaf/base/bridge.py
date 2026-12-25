@@ -22,7 +22,7 @@ it or lists it in `sandbox.network.allowedDomains` (`SANDBOX_DOCS`, "Sandboxes")
 bridge refuses a request without the token in its record, which only the user's
 own processes can read: neither another user on the machine nor a page in a
 browser can drive it. Codex's sandbox has no such road, so Codex's agent runs a
-confined command through Leaf's MCP server instead (`mcp_tool.py`).
+confined command through Leaf's MCP server instead (`server/agents/mcp.ts`).
 
 A session that runs no `leaf` command starts no bridge and no hook for one: the
 module (`hooks/claude-code.ts`) starts it only before a command that names `leaf` as
@@ -94,7 +94,6 @@ from leaf.base.state import (
     session_file,
     sessions_home,
     state_home,
-    still_named,
 )
 
 ADDRESS = Record(
@@ -340,13 +339,8 @@ def serve(lease_fd: int) -> None:
     # Closing the server waits for the commands it is running.
     socketserver.ThreadingTCPServer.daemon_threads = False
     # A hook takes the lease and clears a gone bridge's address under this lock
-    # (`ensure`). If the state home was removed while this bridge started, a
-    # later hook may already have started the next bridge on a new lease file,
-    # so this one ends without writing over that bridge's address.
+    # (`ensure`).
     with flocked(bridge_path("sessions.lock")):
-        if not still_named(lease.fileno(), bridge_path("lock")):
-            release_lease(lease)
-            return
         server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
         ADDRESS.write(
             bridge_path("json"),
@@ -372,19 +366,9 @@ def retire(lease, running: set[int]) -> None:
     with it lives, then release it. The last read of the registrations and the
     release share the lock a hook registers under (`ensure`), so a hook that finds
     the lease held has registered a session this bridge goes on serving, and its
-    client never finds the lease unheld while this bridge serves it (`run`).
-
-    Hooks and clients find the bridge only by its lease's path. Once that path
-    names another file or none, as when an eval removes the scratch state home
-    its session ran under, nothing can reach this bridge, so it releases the
-    lease at once. The path is resolved once, since resolving a path through
-    `state_home` creates the state home again."""
-    lock = bridge_path("lock")
+    client never finds the lease unheld while this bridge serves it (`run`)."""
     while True:
         time.sleep(SWEEP_SECONDS)
-        if not still_named(lease.fileno(), lock):
-            release_lease(lease)
-            return
         if running or live_sessions():
             continue
         with flocked(bridge_path("sessions.lock")):

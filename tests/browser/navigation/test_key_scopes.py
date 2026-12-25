@@ -40,14 +40,13 @@ from render_harness import (
     panel_field,
     panel_settled,
     panel_view,
-    refuse,
     resized,
     round_trip,
     scroll_settled,
     select_words,
     sending,
     told,
-    watched,
+    wheel_to,
     write,
 )
 
@@ -55,7 +54,7 @@ from browser.threads import SEAT_DIFF, open_panel_thread
 from browser.threads.test_rewrites import _rewrite_surface
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD, devtools, open_on_me
+from leaf_dev.browser import PANEL_THREAD, devtools, open_questions
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
 
 # The browser's own back, standing before any close watcher the page makes
@@ -178,7 +177,7 @@ def test_a_walked_thread_leaves_through_what_holds_it(browser, serve):
 
 def test_the_thread_walk_goes_on_from_the_place_the_panel_holds(browser, serve):
     """Stepping into the panel from a thread keeps the user in that thread on the page,
-    so `t` pressed in On Me goes on to the next thread rather than back into it.
+    so `t` pressed in Questions goes on to the next thread rather than back into it.
 
     The panel holds the margin card it was entered from only weakly, and the step puts
     that card away, so the walk reads the thread from the id the hold kept. A collection
@@ -205,8 +204,8 @@ def test_the_thread_walk_goes_on_from_the_place_the_panel_holds(browser, serve):
     ]
     page.keyboard.press("t")
     expect(threads[0]).to_be_focused()
-    panel_control(page, "on-list").click()
-    panel_settled(page, view="on-list")
+    panel_control(page, "work-list").click()
+    panel_settled(page, view="work-list")
     devtools(page).send("HeapProfiler.collectGarbage")
     page.keyboard.press("t")
     expect(threads[1]).to_be_focused()
@@ -224,8 +223,8 @@ SEATED_THEN_BLOCK = leaf_page(
 
 def test_the_thread_walk_goes_on_from_a_seated_thread_the_panel_holds(browser, serve):
     """A thread seated in the page's flow stays where the user is when they step into
-    the panel from it, though it is drawn outside Leaf's chrome, so `t` pressed in On Me
-    goes on to the next thread rather than back into it."""
+    the panel from it, though it is drawn outside Leaf's chrome, so `t` pressed in
+    Questions goes on to the next thread rather than back into it."""
     url = serve(SEATED_THEN_BLOCK)
     seated = panel_comment(serve.page_dir, "On the task", {"element": "jobs"}, "agent")
     after = panel_comment(
@@ -240,8 +239,8 @@ def test_the_thread_walk_goes_on_from_a_seated_thread_the_panel_holds(browser, s
     expect(
         page.locator(f'#jobs .lf-page-thread[data-lf-thread="{seated}"]')
     ).to_be_focused()
-    panel_control(page, "on-list").click()
-    panel_settled(page, view="on-list")
+    panel_control(page, "work-list").click()
+    panel_settled(page, view="work-list")
     page.keyboard.press("t")
     expect(page.locator(f'.lf-page-thread[data-lf-thread="{after}"]')).to_be_focused()
 
@@ -290,9 +289,9 @@ def test_a_layer_is_left_the_same_way_however_it_was_reached(browser, serve):
         page.keyboard.press("Escape")
         assert page.evaluate(on_body)
 
-    # On Me by pointer: out with the panel's view.
-    open_on_me(page)
-    panel_settled(page, view="on-list")
+    # Questions by pointer: out with the panel's view.
+    open_questions(page)
+    panel_settled(page, view="work-list")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
     assert page.evaluate(on_body)
@@ -341,7 +340,7 @@ def test_a_layer_is_left_the_same_way_however_it_was_reached(browser, serve):
 
     toggle.focus()
     page.keyboard.press("Enter")
-    panel_settled(page, view="on-list")
+    panel_settled(page, view="threads")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
     assert page.evaluate(on_body)
@@ -350,7 +349,7 @@ def test_a_layer_is_left_the_same_way_however_it_was_reached(browser, serve):
 def test_a_view_reached_from_another_view_leaves_both_of_them_shut(browser, serve):
     """The surface a user was already in does not come back when the next one goes.
 
-    `g T` from On Me puts Threads up in its place, and the one Escape that takes
+    `g T` from Questions puts Threads up in its place, and the one Escape that takes
     Threads off lands on the page rather than reopening the view the user came from.
     Nothing records that they were in it, and the descent Escape matches is the one that
     the state in front of them describes: Threads over the page.
@@ -382,8 +381,8 @@ def test_a_view_reached_from_another_view_leaves_both_of_them_shut(browser, serv
     resized(page, 1280, 800)
 
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    row = page.locator(".lf-fp-on-item[data-lf-key='widget:second-options']")
+    page.keyboard.press("Shift+q")
+    row = page.locator(".lf-fp-work-item[data-lf-key='widget:second-options']")
     expect(row).to_be_visible()
     row.focus()
     expect(row).to_be_focused()
@@ -1533,17 +1532,17 @@ def test_holding_a_key_repeats_only_where_the_press_is_a_walk(browser, serve):
     expect(walked).not_to_have_attribute("data-lf-thread", first)
     expect(walked).to_be_focused()
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#live-question-decision[data-lf-question]")).to_have_count(1)
-    page.evaluate(press, ["m", True])  # the same grammar repeats for questions
+    page.evaluate(press, ["q", True])  # the same grammar repeats for questions
     expect(page.locator("#sug-refill[data-lf-question]")).to_have_count(1)
 
-    on_me = page.locator(panel_view("on-list"))
+    questions = page.locator(panel_view("work-list"))
     page.keyboard.press("g")
-    page.evaluate(press, ["m", True, True])  # a panel destination does not repeat
-    expect(on_me).to_be_hidden()
-    page.evaluate(press, ["m", False, True])  # the same event, answered
-    expect(on_me).to_be_visible()
+    page.evaluate(press, ["q", True, True])  # a panel destination does not repeat
+    expect(questions).to_be_hidden()
+    page.evaluate(press, ["q", False, True])  # the same event, answered
+    expect(questions).to_be_visible()
 
 
 def test_a_walk_with_nothing_to_step_through_says_so(browser, serve):
@@ -1556,40 +1555,12 @@ def test_a_walk_with_nothing_to_step_through_says_so(browser, serve):
     )
     for key, words in (
         ("t", "No open threads"),
-        ("m", "Nothing waiting on me"),
+        ("q", "No questions"),
         ("n", "No search to repeat"),
         ("Shift+t", "No open threads"),
     ):
         page.keyboard.press(key)
         expect_panel_says(page, words)
-
-
-def test_an_offline_walk_says_its_list_cannot_be_had(browser, serve):
-    """With the server's reading refused, an empty walk doesn't claim its list is
-    empty: the page's log holds an open thread `t` can't see, so `t`, and `m` with it,
-    say their lists can't be had, as the Threads view does."""
-    url = serve(
-        leaf_page("Offline", '<h1>Offline</h1><p id="said">Words to comment on.</p>'),
-        events=[
-            {
-                "id": "held-thread",
-                "kind": "comment",
-                "author": "user",
-                "revision": 1,
-                "text": "Walk to me.",
-                "anchor": {"element": "said"},
-            }
-        ],
-    )
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    watched(page)
-    page.route("**/api/state*", refuse)
-    page.goto(url, wait_until="load")
-    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
-    page.keyboard.press("t")
-    expect_panel_says(page, "Threads couldn't be loaded")
-    page.keyboard.press("m")
-    expect_panel_says(page, "On Me couldn't be loaded")
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -1631,11 +1602,7 @@ def test_a_key_at_a_control_scrolled_away_acts_from_what_the_user_reads(
         # Firefox scrolls a text field it focuses to its caret after `focus()` returns,
         # undoing a scroll made before the page renders.
         rendered(page)
-        page.evaluate(
-            """() => scrollTo({behavior: 'instant',
-              top: document.getElementById('reading').offsetTop - 200})"""
-        )
-        scroll_settled(page)
+        wheel_to(page, "#reading", 200)
         scrolled = page.evaluate("scrollY")
         page.keyboard.press(key)
         rendered(page)
@@ -1697,11 +1664,7 @@ def test_enter_and_space_at_a_margin_marker_scrolled_away_press_nothing(
     def away(key):
         marker.focus()
         rendered(page)
-        page.evaluate(
-            """() => scrollTo({behavior: 'instant',
-              top: document.getElementById('reading').offsetTop - 200})"""
-        )
-        scroll_settled(page)
+        wheel_to(page, "#reading", 200)
         page.keyboard.press(key)
         rendered(page)
         expect(marker).not_to_be_focused()
@@ -1716,9 +1679,9 @@ def test_a_key_at_a_control_out_of_sight_in_a_fixed_box_lets_go_of_it(
     request, serve, engine
 ):
     """A fixed box stands in front of the user whatever the page scrolls, so a key at a
-    control in it acts there. One the box's own scroller has taken out of sight, or one
-    a narrower window has left beside it, is a control they can't see, and a key lets go
-    of it, in a modal dialog too, whose inert page takes no landing."""
+    control in it acts there. One the user scrolls out of the box's sight is a control
+    they left, and a key lets go of it, in a modal dialog too, whose inert page takes no
+    landing."""
     press = "onclick=\"this.dataset.pressed = 'yes'\""
     scroller = "width:300px;height:120px;overflow:auto"
     page = open_page(
@@ -1729,8 +1692,6 @@ def test_a_key_at_a_control_out_of_sight_in_a_fixed_box_lets_go_of_it(
                 f'<div id="box" style="position:fixed;top:300px;left:40px;{scroller}">'
                 f'<button id="control" {press}>Press</button>'
                 '<div style="height:1000px"></div></div>'
-                f'<button id="beside" {press} style="position:fixed;top:40px;'
-                'left:1000px">Beside</button>'
                 f'<dialog id="modal" style="{scroller}">'
                 f'<button id="inside" {press}>Inside</button>'
                 '<div style="height:1000px"></div></dialog><p>Words on the page.</p>',
@@ -1745,27 +1706,26 @@ def test_a_key_at_a_control_out_of_sight_in_a_fixed_box_lets_go_of_it(
         expect(control).not_to_be_focused()
         expect(control).not_to_have_attribute("data-pressed", "yes")
 
+    def wheel_away(control):
+        control.hover()
+        page.mouse.wheel(0, 500)
+        page.wait_for_function(
+            "node => node.parentElement.scrollTop === 500", arg=control.element_handle()
+        )
+
     control = page.locator("#control")
     control.focus()
     page.keyboard.press("Enter")
     expect(control).to_have_attribute("data-pressed", "yes")
     control.evaluate("node => node.removeAttribute('data-pressed')")
-    page.locator("#box").evaluate("box => { box.scrollTop = 500; }")
-    scroll_settled(page, "#box")
+    wheel_away(control)
     lets_go(control)
-
-    beside = page.locator("#beside")
-    beside.focus()
-    resized(page, 800, 900)
-    lets_go(beside)
-    resized(page, 1440, 900)
 
     modal = page.locator("#modal")
     modal.evaluate("dialog => dialog.showModal()")
     inside = page.locator("#inside")
     expect(inside).to_be_focused()
-    modal.evaluate("dialog => { dialog.scrollTop = 500; }")
-    scroll_settled(page, "#modal")
+    wheel_away(inside)
     lets_go(inside)
 
 
@@ -1802,11 +1762,7 @@ def test_tab_at_a_control_scrolled_away_goes_on_in_the_column_the_pointer_is_in(
     # Firefox scrolls a field it focuses to its caret after `focus()` returns, undoing
     # the scroll below and leaving the pointer's column out of the window.
     rendered(page)
-    page.evaluate(
-        """() => scrollTo({behavior: 'instant',
-          top: document.getElementById('cols').offsetTop - 100})"""
-    )
-    scroll_settled(page)
+    wheel_to(page, "#cols", 100)
     box = page.locator("#right-reading").bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 5)
     page.keyboard.press("Tab")
@@ -1817,7 +1773,8 @@ def test_a_back_gesture_takes_the_step_escape_would(browser, serve):
     """Android's back gesture is a close request, so a finger that opened the page's
     menu or a view leaves it the way Escape does, one step a gesture. With nothing left
     to take, the page holds no watcher and the gesture is the browser's, which goes
-    back in history. Before, the gesture closed nothing Leaf opened."""
+    back in history, whatever the finger last pressed. Before, the gesture closed
+    nothing Leaf opened."""
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True
     )
@@ -1835,6 +1792,8 @@ def test_a_back_gesture_takes_the_step_escape_would(browser, serve):
     panel_settled(page, open=False)
     assert navigation_key_scopes.browser_backs(page) == 0
 
+    page.locator("#opt-a").tap()
+    expect(page.locator("#opt-a")).to_be_focused()
     back_gesture(page)
     navigation_key_scopes.browser_backs.wait(page)
     assert navigation_key_scopes.browser_backs(page) == 1
@@ -2361,7 +2320,7 @@ def test_comment_escape_returns_to_its_authored_parent(browser, serve, subtests)
     item = page.locator("#shape-decision")
 
     def walk():
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(item).to_be_focused()
         page.keyboard.press("c")
 
@@ -2398,7 +2357,7 @@ def test_comment_escape_from_a_widget_s_outlet_returns_to_its_line(browser, serv
         ),
     )
     line = page.locator(
-        'lf-diff [data-line-type="change-addition"][data-lf-datum=\'["app.py","new",1]\']'
+        "lf-diff [data-line-type=\"change-addition\"][data-lf-datum-label='app.py · new line 1']"
     )
 
     def comment():

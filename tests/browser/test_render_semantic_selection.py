@@ -23,7 +23,6 @@ from render_harness import (
     mode_exit,
     open_page,
     panel_control,
-    preview_parts,
     resized,
     scroll_settled,
     selection_field,
@@ -698,9 +697,8 @@ def test_slash_finds_page_text_without_a_target_kind(browser, serve):
     expect(search_command.locator(".lf-command-reference-description")).to_have_count(0)
     expect(select_command.locator("kbd")).to_have_text("s")
     expect(select_command).to_have_accessible_name(re.compile(r"^Select mode\b"))
-    assert (
-        "Choose an element by pressing it or typing its hint, then comment"
-        in preview_parts(select_command)
+    expect(select_command.locator(".lf-command-reference-description")).to_have_text(
+        "Comment on an element"
     )
     page.keyboard.press("Escape")
     page.keyboard.press("/")
@@ -1699,7 +1697,7 @@ def test_page_search_highlights_every_match_and_distinguishes_the_active_one(
     inline code and diff pills in all engines; stepping moves only the active highlight,
     refining drops stale element marks, and closing or accepting clears every highlight
     so `n` repeats via native selection alone."""
-    from browser.navigation.test_comment_marks import SEEN_APART, _apart, _drawn
+    from browser.navigation import SEEN_APART, _apart, _drawn
 
     html = leaf_page(
         "Search all matches",

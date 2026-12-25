@@ -21,9 +21,11 @@ from __future__ import annotations
 import argparse
 import fcntl
 import json
+import sys
 from pathlib import Path
 
-from order import fetch, fleet_listing, leaf, state_file
+from launch import HarnessError, leaf
+from order import fetch, fleet_listing, state_file
 
 SOURCE = "fleet-answers"
 VERBS = ("launch", "end", "ask")
@@ -42,7 +44,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--text", help="the new thread's message")
     parser.add_argument(
-        "--question", action="store_true", help="put the message on On Me"
+        "--question", action="store_true", help="put the message in Questions"
     )
     args = parser.parse_args(argv)
     page = str(args.page.expanduser())
@@ -86,4 +88,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except HarnessError as error:
+        sys.exit(str(error))

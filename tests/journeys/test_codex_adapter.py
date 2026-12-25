@@ -5,7 +5,6 @@ import json
 import os
 import shlex
 import shutil
-import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -19,6 +18,7 @@ from interact_support import (
     CLAIM_WITHOUT_ADAPTER,
     PAGE,
     PLUGIN_ROOT,
+    SERVE_WITHOUT_ADAPTER,
     STATED_TIMEOUT,
     acknowledged_through,
     activity_reading,
@@ -55,7 +55,6 @@ from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.agents.presence import read_work
 from leaf.base import files as files_model
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
@@ -249,10 +248,8 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
             for prompt in prompts
         ]
         for payload in payloads:
-            assert payload["format"] == delivery_model.DELIVERY.format
             assert all(
-                set(batch)
-                == {"page", "claim", "through_seq", "threads", "handling", "events"}
+                set(batch) == {"page", "threads", "handling", "events"}
                 for batch in payload["batches"]
             )
         carried = [
@@ -394,14 +391,14 @@ import contextlib, json, os, sys
 from pathlib import Path
 from leaf.agents import codex_adapter
 from leaf.pages.hosting import cmd_claim
-native_flocked = codex_adapter.flocked
+native_flocked = codex_adapter.flocked_for_start
 @contextlib.contextmanager
 def observed_flocked(path, **options):
     if Path(path).resolve() == Path(sys.argv[3]).resolve():
         Path(sys.argv[4]).write_text("requested")
     with native_flocked(path, **options) as held:
         yield held
-codex_adapter.flocked = observed_flocked
+codex_adapter.flocked_for_start = observed_flocked
 os.environ["PATH"] = str(Path(sys.argv[2]).parent) + os.pathsep + os.environ["PATH"]
 print(json.dumps(cmd_claim(Path(sys.argv[1]))), flush=True)
 """
@@ -732,15 +729,13 @@ def test_an_offline_sibling_does_not_stop_browser_comments_reaching_codex(
     # A second fake Codex process would declare a replacement session lifetime.
     prepare = (
         CLAIM_WITHOUT_ADAPTER
+        + SERVE_WITHOUT_ADAPTER
         + """\
 import sys
 from pathlib import Path
-from leaf.base.harness import session_harness
-from leaf.pages.hosting import start_server
 live, offline = map(Path, sys.argv[1:])
 claim_page(offline)
-claim_page(live)
-start_server(live, harness=session_harness())
+serve_page(live)
 """
     )
     started = under_codex(
@@ -863,45 +858,6 @@ def test_codex_adapter_exits_when_delivery_retries_outlive_its_claim(
         assert len(calls) == 2
     finally:
         sessions_model.end_session("codex-thread")
-
-
-def test_a_codex_adapter_whose_start_was_never_committed_exits(
-    codex_claimed_page, spawn, codex_env, tmp_path
-):
-    """`leaf page claim` gives its claim back when it is interrupted, so an adapter
-    it announced ready to but never committed would carry a page the start reported
-    as failed. The adapter waits for the caller's acknowledgement after announcing,
-    and a caller that leaves instead ends it with its leases released."""
-    program, log = fake_codex_cli(tmp_path)
-    # A live owner, so the only thing that can end this adapter is the handshake.
-    caller, end = socket.socketpair()
-    adapter = spawn(
-        [
-            *LEAF_COMMAND,
-            "codex",
-            "run",
-            "--codex-path",
-            str(program),
-            "--harness",
-            harness_model.harness_argument(CODEX_TASK),
-            "--handshake",
-            str(end.fileno()),
-        ],
-        env=codex_env | {"FAKE_CODEX_LOG": str(log)},
-        pass_fds=(end.fileno(),),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    end.close()
-    caller.settimeout(STATED_TIMEOUT)
-    try:
-        assert json.loads(caller.makefile("rb").readline()) == {}
-        assert codex_adapter_model.adapter_is_live("codex-thread")
-    finally:
-        caller.close()
-    assert adapter.wait(timeout=STATED_TIMEOUT) == 1
-    assert not codex_adapter_model.adapter_is_live("codex-thread")
-    sessions_model.end_session("codex-thread")
 
 
 def test_a_queued_codex_delivery_leaves_the_turn_ended_stamp_in_place(
@@ -1154,17 +1110,17 @@ from leaf.base.sessions import end_session
 from leaf.base.state import write_json
 from leaf.base.harness import session_harness
 from leaf.pages.hosting import cmd_stop, preparing_delivery
+from leaf_dev import ROOT
 from leaf_dev.commands.preview import PreviewService
 
 page, ready, done = map(Path, sys.argv[1:4])
 handoff = sys.argv[4]
 stated_timeout = float(sys.argv[5])
-preview = PreviewService(page, True)
+preview = PreviewService(page, True, ROOT / "bin/leaf", ROOT)
 foreground = None
 try:
     if handoff == "preview":
-        with preview.starting() as url:
-            pass
+        url = preview.start()
         started = (url, preview.reading(url))
         # Joining the current adapter preserves the preview's acquisition.
         with preparing_delivery(session_harness()):

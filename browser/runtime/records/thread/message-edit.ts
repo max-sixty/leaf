@@ -14,9 +14,10 @@
      draft holds the message's own words, in this tab and in every other.
    - That an editor stands open is disclosure, this document's mechanical state, held
      here by message id. One view of the message draws it: the one it was opened in,
-     or, once that view goes while the editor holds changed words or focus, another
+     or, once that view starts to go while the editor holds changed words or the user
+     stands in it or on its Save or Discard, another
      mounted view or the next view of the message, which takes the editor as a
-     replacement node takes words and caret. An unchanged editor without focus closes
+     replacement node takes words and caret. An unchanged editor the user has left closes
      when its view goes. A view in another tab draws the
      message as it was, since nothing the user did there asked it to change. A thread
      holds one open editor whose words are the message's own: opening another closes
@@ -116,9 +117,11 @@ import { discardDraft, sendDraft } from "../draft-delivery.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { messageWithId } from "./selectors.js";
 import { focusDestination } from "../../dom/focus.js";
+import { holdCurrentLocation } from "../../dom/focus-holds.js";
 import { seenRect } from "../../dom/geometry.js";
 import { revealEditor } from "./reply-landing.js";
 import { landInThread, landSent } from "./landing.js";
+import { dismissReply } from "./replies.js";
 import { PENDING } from "../../state/thread/identity.js";
 import { Notifications } from "../../transport/notifications.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
@@ -129,7 +132,7 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom } from "../../base/state-atom.js";
 import type { MessageReading } from "./messages.js";
 import type { createThreadActions } from "./actions.js";
-import { EditorSessions } from "../editor-sessions.js";
+import { sessionAt } from "../editor-sessions.js";
 
 type LeafTextElement = HTMLElementTagNameMap[typeof TEXT_FIELD];
 type EditOptions = NonNullable<
@@ -142,6 +145,8 @@ type SendRewrite = (
 type RewriteOwnerState = {
   readonly owner: string | null;
   readonly thread: string;
+  // The surface that gave it up, which goes on drawing it until another claims it.
+  readonly left?: string;
 } | null;
 
 // What a message's view answers by opening its rewrite, as a press on its Edit control.
@@ -149,7 +154,7 @@ type RewriteOwnerState = {
 export const OPEN_MESSAGE_EDIT = "lf-open-message-edit";
 
 // Per-message open rewrite owner: null when closed, `{ owner, thread }` while open
-// (`owner: null` once an owning surface unmounts with changed words so another mounted
+// (`owner: null` once an owning surface gives it up, `releaseRewrite`, so another mounted
 // view or the next view of the message claims it).
 const rewriteOwnerAtom = Atom.family((_id: string) =>
   Atom.make<RewriteOwnerState>(null).pipe(Atom.keepAlive),
@@ -207,23 +212,24 @@ export function claimReleasedRewrite(id: string, surface: string) {
   return true;
 }
 
-/** The surface drawing `id`'s editor unmounted; if the user changed its words or kept
- *  focus in it, another mounted view or the next view of `id` takes it, otherwise the
- *  unchanged unfocused editor closes. */
+/** The surface drawing `id`'s editor unmounted or is leaving; if the user changed its
+ *  words, or stands in it or on its Save or Discard, another mounted view or the next
+ *  view of `id` takes it, otherwise the editor closes. */
 export function releaseRewrite(id: string, surface: string) {
   const state = readAtom(rewriteOwnerAtom(id));
   if (state?.owner !== surface) return;
-  const held = getService(EditorSessions).userIn(rewriteContext(id));
+  const held = sessionAt(holdCurrentLocation()?.node) === rewriteContext(id);
   if (!held && isUnchanged(id)) {
     closeRewrite(id, { discard: true });
     return;
   }
-  setOpen(id, { owner: null, thread: state.thread });
+  setOpen(id, { owner: null, thread: state.thread, left: surface });
 }
 
 /** Open a rewrite of `id`, a message of thread `thread`, in `surface`. Another surface
- *  drawing `id` stops drawing its editor reactively, and any unchanged open rewrite on
- *  another message in `thread` closes in the same batch. */
+ *  drawing `id` stops drawing its editor reactively, any unchanged open rewrite on
+ *  another message in `thread` closes in the same batch, and the user is no longer
+ *  writing the thread's reply, which keeps its words. */
 export function openRewrite(id: string, surface: string, thread: string) {
   Atom.batch(() => {
     for (const other of [...openIds]) {
@@ -233,6 +239,7 @@ export function openRewrite(id: string, surface: string, thread: string) {
       if (isUnchanged(other)) closeRewrite(other, { discard: true });
     }
     setOpen(id, { owner: surface, thread });
+    dismissReply(thread);
   });
 }
 

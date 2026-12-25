@@ -107,7 +107,6 @@
   .lf-diff-head .lf-diff-dir {
     color: var(--lf-code-muted);
     flex: 0 1 auto;
-    direction: rtl;
     min-width: 0;
     max-width: max-content;
     overflow: hidden;
@@ -119,14 +118,10 @@
   .lf-diff-head .lf-diff-base {
     flex: 0 1 auto;
     font-weight: 600;
-    direction: rtl;
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .lf-diff-head .lf-diff-base[dir="ltr"] {
-    direction: ltr;
   }
   .lf-diff-path:has(> .lf-diff-source-path > .lf-diff-dir:last-child) .lf-diff-dir {
     flex: 1 0 6ch;
@@ -157,13 +152,15 @@
   }
   /* The row leaves the bar of presses its column, the bar's width and 14px between it
      and the path. */
-  .lf-diff-file:has(> .lf-diff-file-actions > *) > .lf-diff-fold > .lf-diff-head {
+  .lf-diff-file:has(> .lf-diff-file-actions > .lf-diff-file-comment)
+    > .lf-diff-fold
+    > .lf-diff-head {
     padding-right: calc(10px + var(--lf-diff-actions) + 14px);
   }
   /* A metadata row is not pinned, so it wraps. The press is out of its flow, so the row
      reaches at least as far down as the bar's foot: under a finger the bar is the taller
      and the row follows it rather than letting it hang over the patch. */
-  .lf-diff-file:has(> .lf-diff-file-actions > *) .lf-diff-metadata {
+  .lf-diff-file:has(> .lf-diff-file-actions > .lf-diff-file-comment) .lf-diff-metadata {
     box-sizing: border-box;
     min-height: calc(var(--lf-diff-action-top) + var(--lf-diff-action-h));
   }
@@ -174,7 +171,8 @@
      the row's content edge (the border and 7px padding) to the bar's foot, less the 4px
      of leading above a line's ink, so the line whose ink starts under the bar takes the
      full width. */
-  .lf-diff-file:has(> .lf-diff-file-actions > *) .lf-diff-metadata::before {
+  .lf-diff-file:has(> .lf-diff-file-actions > .lf-diff-file-comment)
+    .lf-diff-metadata::before {
     content: "";
     float: right;
     width: calc(var(--lf-diff-actions) + 14px);
@@ -239,12 +237,12 @@
   .lf-diff-file:first-child {
     margin-top: 0;
   }
-  .lf-diff-file:has(> .lf-diff-file-actions > *) {
+  .lf-diff-file:has(> .lf-diff-file-actions > .lf-diff-file-comment) {
     --lf-diff-head-h: var(--lf-diff-head-pressed);
   }
   /* On screen the file's head rises beside its bar of presses; paper drops the bar. */
   @media screen {
-    .lf-diff-file:has(> .lf-diff-file-actions > *)
+    .lf-diff-file:has(> .lf-diff-file-actions > .lf-diff-file-comment)
       > :is(.lf-diff-fold, .lf-diff-metadata) {
       margin-top: calc(-1 * (var(--lf-diff-action-h) + var(--lf-diff-action-top)));
     }
@@ -467,7 +465,6 @@
     overscroll-behavior-x: auto;
     --lf-more-fade-start: 0px;
     container-type: inline-size;
-    container-type: inline-size scroll-state;
     font-family: var(--lf-mono);
     font-size: var(--lf-code-size);
     line-height: var(--lf-code-line);
@@ -597,6 +594,10 @@
   /* Container units are the visible reader width, while max-content lets source rows
      extend horizontally. Inline-size containment keeps a long remark from widening
      the source; sticky positioning keeps the conversation in view while it scrolls.
+     The surface inside the outlet sticks, since a browser takes no scroll anchor in a
+     sticky box: with the outlet itself sticky, an answer moves the question in Safari. The
+     outlet is the anchor only while the user is in it, so a thread they scrolled past
+     grows without moving the lines below.
      The outlet is a row of the code's own ground, and each thread in it stands as a
      card capped at the thread-card measure (surfaces.css). Under a line, the outlet spans
      from the code's first column to a gap short of the rows' end, as an author's note does
@@ -608,7 +609,10 @@
     font: var(--lf-font-message);
     contain: inline-size;
   }
-  .lf-diff-thread-outlet:not(.lf-diff-file-thread-outlet) {
+  .lf-diff-thread-outlet:not(.lf-diff-file-thread-outlet, :focus-within) {
+    overflow-anchor: none;
+  }
+  .lf-diff-thread-outlet:not(.lf-diff-file-thread-outlet) > [data-lf-thread-surface] {
     box-sizing: border-box;
     position: sticky;
     inset-inline-start: 0;
@@ -702,7 +706,7 @@
       inline-size: auto;
       max-inline-size: none;
     }
-    .lf-diff-thread-outlet:not(.lf-diff-file-thread-outlet) {
+    .lf-diff-thread-outlet:not(.lf-diff-file-thread-outlet) > [data-lf-thread-surface] {
       position: static;
       inline-size: 100%;
     }

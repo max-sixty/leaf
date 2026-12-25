@@ -221,11 +221,11 @@ export const drawnAtom = Atom.family((key     ) =>
   }),
 );
 
-const NOTHING = { matches: 0, onMe: 0, threads: 0, changes: 0, active: 0 };
+const NOTHING = { matches: 0, questions: 0, threads: 0, changes: 0, active: 0 };
 
 const plus = (a       , b       )        => ({
   matches: a.matches + b.matches,
-  onMe: a.onMe + b.onMe,
+  questions: a.questions + b.questions,
   threads: a.threads + b.threads,
   changes: a.changes + b.changes,
   active: a.active + b.active,
@@ -237,7 +237,10 @@ const marksAtom = Atom.family((key     ) =>
     const { starts, rowOf } = get(drawnAtom(key));
     const marks = starts.map(() => ({ ...NOTHING }));
     if (!scope || !starts.length) return marks;
-    const count = (kind                                , rows                  ) => {
+    const count = (
+      kind                                     ,
+      rows                  ,
+    ) => {
       for (const row of rows) if (row >= 0) marks[row] [kind] += 1;
     };
     const { threads, places } = readThreads(get, scope);
@@ -249,7 +252,7 @@ const marksAtom = Atom.family((key     ) =>
     );
     const work = readWork(get, scope);
     count(
-      "onMe",
+      "questions",
       work.user.map(({ id }) => rowOf(work.places.get(id))),
     );
     for (const { blocks, at, gap } of comparisonChanges(get, scope)) {
@@ -523,6 +526,7 @@ const GoToSection = Command.make(
     Effect.sync(() => {
       const target = readAtom(drawnAtom({ id, maxLevel })).starts[row];
       if (!(target instanceof HTMLElement)) return Component.noop;
+      history.pushState(null, "");
       for (let at                 = target; at; at = at.parentElement)
         if (at instanceof HTMLDetailsElement && !at.open) at.open = true;
         else if (at.getAttribute("hidden") === "until-found")
@@ -539,10 +543,10 @@ const keyOf = ({ id = "", attrs }                   )      => ({
   maxLevel: Number(attrs?.["max-level"] ?? 6),
 });
 
-const marksWords = ({ matches, onMe, threads, changes }       ) =>
+const marksWords = ({ matches, questions, threads, changes }       ) =>
   [
     matches && counted(matches, "match", "matches"),
-    onMe && `${onMe} waiting on me`,
+    questions && counted(questions, "question"),
     threads && counted(threads, "thread"),
     changes && counted(changes, "change"),
   ]
@@ -612,7 +616,7 @@ export const Toc = Html.component({
         .style({ "--lf-toc-depth": String(depth) })
         .attr(
           "data-lf-toc-mark",
-          held.onMe ? "on-me" : held.threads ? "thread" : undefined,
+          held.questions ? "question" : held.threads ? "thread" : undefined,
         )
         .attr("data-lf-toc-changed", held.changes ? "" : undefined)
         .attr(

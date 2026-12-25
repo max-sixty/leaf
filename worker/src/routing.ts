@@ -199,7 +199,7 @@ export function containerId(sessionId: string, scope: string): string {
 }
 
 /** Ask a visitor's session object, naming the record scope its id begins with, so that
- * an object on a release with another scope can refuse (`LeafSession`). */
+ * an object on a release with another scope can refuse (`VisitorSession`). */
 export function askSession(
   env: Env,
   containerId: string,
@@ -266,11 +266,32 @@ export function sessionCookie(sessionId: string, secure: boolean): string {
   return `${name}=${sessionId}; Path=/${security}; HttpOnly; SameSite=Lax`;
 }
 
-export function activeCookie(secure: boolean, pageRoot: string, scope: string): string {
+/** How long a visitor's copy is kept after their last visit, in seconds. */
+export const COPY_KEPT = 7 * 24 * 60 * 60;
+
+/** The cookies that lead back to a visitor's own copy: their session, and the scope at
+ * which they made this page, and each other one marked in the `held` Cookie header, their
+ * own. Each answer from the copy renews them together, since one object holds all of the
+ * visitor's pages, and they end before it does (`VisitorSession.alarm`), so no request names
+ * a deleted copy. */
+export function copyCookies(
+  sessionId: string,
+  secure: boolean,
+  pageRoot: string,
+  scope: string,
+  held: string | null,
+): string[] {
   const prefix = secure ? ACTIVE_COOKIE_PREFIX : HTTP_ACTIVE_COOKIE_PREFIX;
-  const name = pageCookieName(prefix, pageRoot);
   const security = secure ? "; Secure" : "";
-  return `${name}=${scope}; Path=/${security}; HttpOnly; SameSite=Lax`;
+  const marks = (held ?? "")
+    .split(";")
+    .map((item) => item.trim())
+    .filter((item) => item.startsWith(`${prefix}-`) && item.endsWith(`=${scope}`));
+  const own = new Set([`${pageCookieName(prefix, pageRoot)}=${scope}`, ...marks]);
+  return [
+    sessionCookie(sessionId, secure),
+    ...[...own].map((mark) => `${mark}; Path=/${security}; HttpOnly; SameSite=Lax`),
+  ].map((cookie) => `${cookie}; Max-Age=${COPY_KEPT}`);
 }
 
 // The body as text, or null once it passes maxBytes, whether the client declared that

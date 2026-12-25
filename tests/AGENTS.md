@@ -30,8 +30,9 @@ claimed as passing.
 
 ## Run what the change needs
 
-Run `wt setup` before testing. Run one test by node id or `-k` with `-n0`, and the Node
-tests with `pnpm run test:runtime [file]`.
+Run `wt setup` before testing. Run one Python test by node id or `-k` with `-n0`, Node
+runtime tests with `pnpm run test:runtime [file]`, and TypeScript Playwright tests with
+`pnpm run test:e2e --project=browser|journeys|browser-firefox|firefox-main|webkit-main [file]`.
 
 A test's directory is its tier, the boundary it crosses (`TIERS` in `conftest.py`), with
 a per-test budget on CI's runner (`BUDGETS` in `leaf_dev/commands/suite/profile.py`):
@@ -45,7 +46,12 @@ a per-test budget on CI's runner (`BUDGETS` in `leaf_dev/commands/suite/profile.
   `network`; daily and on dispatch.
 
 Put a new test in the directory of the boundary it crosses, choosing between `model/`
-and `process/` by its subject, and move one earlier by making it cheaper.
+and `process/` by its subject. Put new browser and journey tests in
+`tests/e2e/browser/` or `tests/e2e/journeys/` rather than Python `tests/browser/` or
+`tests/journeys/` (which hold only existing unmigrated tests until `#10097` retires
+them), tagging a Firefox-specific or WebKit-specific regression `{ tag: "@firefox" }`
+or `{ tag: "@webkit" }` so `firefox-main` and `webkit-main` run it on every push to
+`main` and changed-file pull request. Move a test earlier by making it cheaper.
 
 Broad discovery runs the first tier, `--run-main` adds `browser/` and `--run-nightly`
 every tier; both landing gates add the later-tier tests whose own source the change
@@ -102,7 +108,7 @@ one where none does.
   `tests/served.mjs`); a result that depends on a primitive Node and Chrome implement
   differently, such as `Intl.Segmenter`, is tested in the browser.
 - Where the product already answers a question, use its answer (`root_overflow`,
-  `stored_draft`, `event_log.read_events`); read the page through its public entries
+  `stored_draft`, `event_reader.read_events`); read the page through its public entries
   (`/runtime/widget-api.js`, `/runtime/check-api.js`, the overlay's `check-api.js`) and
   a library module by its served path, never a private source path.
 - What stays still for the user as something changes is a case of the matrix in

@@ -1,10 +1,10 @@
 """Tasks, the work the agent owes, and the item the agent is working on.
 
-A task is on the agent's side, on its On <agent> list: a record that says where it
+A task is on the agent's side, on its Tasks list: a record that says where it
 stands as every record does (`standing`), and whose `source` says what opened it. An
 update the user handed over opens one (`source.kind` `update`, `update_task`), which the
 answer to that update settles; the agent opens its own (`source.kind` `task`), which
-only the agent ends. Nothing is a task on the user: everything On Me
+only the agent ends. Nothing is a task on the user: everything in Questions
 is a question whose source says how the user answers it, a widget's own controls or a
 reply in a thread (`questions`), or a task the harness handed back for the user to send
 again, so Leaf adds no Done of its own to any of them. The user chose this over a task
@@ -29,22 +29,20 @@ gives it a terminal state (`done`, `failed` or `dropped`), with a detail saying 
 the result is or why there is none. A reply, a resolution, another revision, or the end
 of the session that opened it leaves it open; that is what an own task adds over an
 update's task, which its answer settles. An open own task keeps its thread the agent's
-(`standing.leading`), counts under `on_lists.on_agent` in `page state`, and shows in the
+(`standing.leading`), counts under `work_lists.tasks` in `page state`, and shows in the
 page's status.
 `../../../skills/leaf/references/conversation-loop.md` tells the agent which work gets
 a task of its own.
 
 Any open own task can start, change state or end. A new one waits for the agent
-(`waiting`) unless deferred (`later`, as for a new plan step) or parked on an
+(`waiting`) unless deferred (`later`, as for a step ahead) or parked on an
 external dependency (`on_hold`). Only waiting work without a live start wakes
 the agent on idle. Each delivery lists the work on hold (`delivery.batch_data`).
 
-The agent names the dependency in `waiting_on` and can also give the other
-task's page directory and id in `following`. A page never reads another
-to fold its own log. Only the agent decides when that wait is over. A start
-promotes deferred or parked work to `waiting` and clears the wait. A status
-change clears the start and sets the new state. An ended own task reads `ended` with
-its outcome (`standing.ended`).
+The agent names the dependency in `waiting_on`. Only the agent decides when that
+wait is over. A start promotes deferred or parked work to `waiting` and clears the
+wait. A status change clears the start and sets the new state. An ended own task reads
+`ended` with its outcome (`standing.ended`).
 
 `gates` on a `task`, open `task_status`, or `reply` carrying `task` lists widget
 question ids (`widget:<id>`) that wait on the own task (`questions.apply_task_gates`).
@@ -74,19 +72,23 @@ with `state="done"` on a press on a page widget. `TaskReading` reads each own ta
 the admitted log. `work_state` serves each standing as `activity` reads it. `commands.tasks`
 writes the records for `leaf task`.
 
-A plan (`plans`) arranges tasks and questions into an outline without owning them, so no
-rule here reads it.
+A task or question can open under an own task, its goal (`goals`), which changes no rule
+here: each keeps its own state and end.
 
 Experimental: tasks and the two lists are new, and their shape is expected to
 change a lot. Change them freely; nothing outside this repository depends on them.
 """
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
+from pathlib import Path
+from urllib.parse import quote
 
 from leaf.base.sessions import acting_turn
 from leaf.base.standing import ended, event_reference, is_open, on
+from leaf.base.state import session_key
 from leaf.log.thread_context import thread_names
 from leaf.source.passages import collapse
 
@@ -115,23 +117,26 @@ def task_fields(
     return fields
 
 
+def opens_own_task(event: dict) -> bool:
+    return event["kind"] == "task" or (event["kind"] == "reply" and "task" in event)
+
+
 def own_task_reading(event: dict, threads: dict[str, str]) -> dict | None:
     """The reading of an event that opens an own task: a `task` event or a reply that
     carries one.
 
     `threads` is `thread_context.thread_names`, which names the thread a reply's own
     task stands on. A reply's own task keeps the reply's identity, as its start does."""
+    if not opens_own_task(event):
+        return None
     if event["kind"] == "task":
         return event
-    if event["kind"] == "reply" and "task" in event:
-        spec = event["task"]
-        return {
-            **{key: value for key, value in event.items() if key != "task"},
-            "kind": "task",
-            "subject": {"kind": "thread", "id": threads[event["id"]]},
-            **spec,
-        }
-    return None
+    return {
+        **{key: value for key, value in event.items() if key != "task"},
+        "kind": "task",
+        "subject": {"kind": "thread", "id": threads[event["id"]]},
+        **event["task"],
+    }
 
 
 def start_event(item: str, text: str, identity: dict) -> dict:
@@ -249,6 +254,17 @@ def answer_address(record: dict) -> dict:
     }
 
 
+# An `answer.ref`: the id of an input, the start of the owner's `session_key`, and the page
+# directory, percent-encoded so that the ref is one shell word. The directory comes last,
+# since an agent puts it in a variable, and zsh reads letters after `$PAGE:` as modifiers.
+ANSWER_REF = re.compile(r"([^:]+):([0-9a-f]{8}):(.+)")
+
+
+def answer_ref(page_dir: Path, input_id: str, owner: str | None) -> str:
+    """The reference at which the page's `owner`, a session or None, answers an input."""
+    return f"{input_id}:{session_key(owner or '')[:8]}:{quote(str(page_dir))}"
+
+
 def _end(event: dict, detail: str | None) -> dict:
     """How an event ended an own task, as a record's `end`: the detail it gave, and which
     event, when and by whom."""
@@ -305,7 +321,6 @@ class TaskReading:
                 identity := start["item"]
             ) in own_tasks:
                 own_tasks[identity].update(state="waiting", waiting_on=None)
-                own_tasks[identity].pop("following", None)
             elif (
                 event["kind"] == "task_status"
                 and (identity := event["item"]) in own_tasks
@@ -313,10 +328,6 @@ class TaskReading:
                 own_task = own_tasks[identity]
                 target = event["state"]
                 own_task["waiting_on"] = event.get("waiting_on")
-                if "following" in event:
-                    own_task["following"] = event["following"]
-                else:
-                    own_task.pop("following", None)
                 if target in _TERMINAL_STATES:
                     own_task.update(ended(target))
                     own_task["end"] = _end(event, event.get("detail"))
@@ -329,3 +340,9 @@ class TaskReading:
     @property
     def open_own_tasks(self) -> list[dict]:
         return [task for task in self.own_tasks if is_open(task)]
+
+
+def own_task_ids(events: list) -> set[str]:
+    """The id of every own task the log holds, ended or not: the namespace a widget's
+    `goal` is checked against (`goals`)."""
+    return {event["id"] for event in events if opens_own_task(event)}

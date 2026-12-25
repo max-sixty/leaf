@@ -436,6 +436,16 @@ a {
     text-decoration-color: currentColor;
   }
 }
+
+a[data-lf-external]:after {
+  content: "";
+  height: .75em;
+  mask: var(--lf-external-icon) center / .75em no-repeat,
+    linear-gradient(transparent, transparent);
+  background: currentColor;
+  margin-inline-start: .24em;
+  padding-inline-start: .75em;
+}
 /* Flow and editorial prose face.
  *
  * Consumed at build time (`build/styles.mjs`) by `packages/reading` (the whole sheet)
@@ -568,7 +578,7 @@ th[scope="row"] {
    focus is in it by a style query on the container the table names, so a focus move
    elsewhere on the page restyles none of the table
    (test_entering_the_column_or_go_to_restyles_no_cell_or_link_it_passes;
-   `css-no-has-focus` says why). */
+   `css-no-has-focus` in `server/source/css-lint.ts` says why). */
 table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-child) {
   isolation: isolate;
   --lf-more-fade-start: 0px;
@@ -597,7 +607,10 @@ table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-chil
   }
   @media screen {
     @container lf-row-names style(--lf-names-focus: 0) {
-      &[data-lf-more-before] > * > tr > :where(th, td):first-child::after {
+      &[data-lf-more-before]
+        > *
+        > tr
+        > :where(th, td):first-child:not([colspan])::after {
         content: "";
         position: absolute;
         inset-block: 0;
@@ -721,6 +734,25 @@ canvas {
   vertical-align: middle;
 }
 
+/* Media fits its container, less Leaf's icons, whose size the icon rule sets
+ * (controls.css). An image sized by its `height` alone keeps that height, as a README's
+ * logo does on GitHub, and draws whole within it where its container is narrower. */
+img,
+svg:where(:not([data-lf-icon])),
+video {
+  max-width: 100%;
+}
+
+img:where(:not([height]:not([width]))),
+svg:where(:not([data-lf-icon])),
+video {
+  height: auto;
+}
+
+img:where([height]:not([width])) {
+  object-fit: contain;
+}
+
 
 summary {
   cursor: pointer;
@@ -729,6 +761,7 @@ summary {
 }
 @media screen and (pointer: coarse) {
   summary {
+    box-sizing: border-box;
     min-block-size: var(--lf-aim-floor);
   }
 }
@@ -918,6 +951,17 @@ a {
   a:hover {
     text-decoration-color: currentColor;
   }
+}
+
+a[data-lf-external]::after {
+  content: "";
+  margin-inline-start: 0.24em;
+  padding-inline-start: 0.75em;
+  height: 0.75em;
+  background: currentColor;
+  mask:
+    var(--lf-external-icon) center / 0.75em no-repeat,
+    linear-gradient(transparent, transparent);
 }
 
 table {

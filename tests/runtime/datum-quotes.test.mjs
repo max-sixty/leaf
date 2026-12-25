@@ -18,7 +18,7 @@ import {
   captured,
   resolveAnchor,
 } from "/runtime/readings/anchor-resolution.js";
-import { findQuote, pageText, readingPart } from "/runtime/readings/passages.js";
+import { findQuote, pageText, readingParts } from "/runtime/readings/passages.js";
 import { registry } from "/runtime/state/registry.js";
 import { shadowStage } from "/runtime/shadow-stage.js";
 
@@ -227,12 +227,13 @@ test("finding a datum's quote reads no words outside the datum", () => {
 });
 
 // Capturing a selection inside the datum, as a triple click on one of its lines makes,
-// reads the datum's words alone too.
+// reads the datum's words alone too, once the page's words have been read.
 test("capturing a selection inside a datum reads no words outside the datum", () => {
   Object.assign(registry, { $layer: { identity: "datum-capture-reads" } });
   const prose = Array.from({ length: 4096 }, (_, i) => `<p>Paragraph ${i}</p>`);
   const datum = page("<p>Alpha</p><p>Beta</p>", prose.join(""));
   const line = datum.querySelectorAll("p")[1].firstChild;
+  pageText();
   const outside = readsOutside(datum, () => {
     assert.equal(anchorForRange(selecting(line))?.quote, "Beta");
   });
@@ -431,7 +432,7 @@ test("a datum's quote counts no copy among the words its slot shows from outside
   const datum = /** @type {Element} */ (
     host.shadowRoot?.querySelector("[data-lf-datum]")
   );
-  assert.equal(readingPart(datum), datum);
+  assert.ok(readingParts().includes(datum));
   assert.match(pageText(datum).raw, /MARK one.*MARK two/s);
   const [first] = findQuote(pageText(datum), "MARK", {}, datum);
   assert.equal(first?.node, datum.querySelector("p")?.firstChild);
@@ -463,5 +464,15 @@ test("a selection between a row with no key and a keyed row stands detached", ()
       [true, undefined, undefined],
       order.join(" then "),
     );
+  }
+});
+
+test("words on both sides of a datum are no one quote, whether or not it holds words", () => {
+  for (const inner of ["", "Alpha"]) {
+    const datum = page(inner);
+    const across = () => findQuote(pageText(), "data Words after", {}).length;
+    assert.equal(across(), 0, `a datum holding ${JSON.stringify(inner)}`);
+    datum.remove();
+    assert.equal(across(), 2, "the datum gone");
   }
 });

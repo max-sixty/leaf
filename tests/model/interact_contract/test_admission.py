@@ -1,5 +1,5 @@
-"""What the event door admits: picks and moves on stated pages, created children and
-ids, undos, reactions, authorship and recorded dependencies."""
+"""What the event door admits: picks, the user's own words and moves on stated pages,
+undos, reactions, authorship and recorded dependencies."""
 
 import json
 import threading
@@ -38,7 +38,6 @@ from leaf.records import event_contracts as event_contracts_model
 from leaf.records.markup_checks.instances import widget_errors
 from leaf.source import passages as passages_model
 from leaf.source import structure as structure_model
-from leaf.source.registry import contract as registry_contract
 from leaf.source.registry.layer import stamp_composition
 from leaf.source.registry.validation import validate_registry
 
@@ -276,7 +275,7 @@ def test_instance_contracts_read_the_sending_revision_and_recheck_changed_domain
     command = {
         key: value
         for key, value in action.items()
-        if key not in {"meaning", "attention"}
+        if key not in {"meaning", "facts", "attention"}
     }
     with pytest.raises(events_model.EventRefused) as refused:
         event_contracts_model.admitted_event(page, [], {**command, "revision": 2})
@@ -348,44 +347,31 @@ STATED_MOVE = {
 
 
 def test_a_pick_names_only_options_its_group_holds():
-    """A `choose` names authored options or ones an `add` in force created.
-
-    The user's own option travels as two sends, the `add` and then the pick of it.
-    Were the `add` refused, the pick behind it would otherwise answer the question with an
-    option nobody can see.
-    """
+    """A `choose` names authored options, and the user's own words beside them name none:
+    a pick of an id the group doesn't hold is refused, or it would answer the question
+    with an option nobody can see."""
     page = ModelPage(STATED_KIT)
-    pick = {
-        **STATED_PICK,
-        "widget": "live-pick",
-        "detail": {"value": ["live-mine"]},
-        "answered": True,
-    }
+    pick = {**STATED_PICK, "widget": "live-pick", "answered": True}
 
-    def admit(log, event):
-        return event_contracts_model.admitted_event(page, log, dict(event))
+    def admit(detail):
+        return event_contracts_model.admitted_event(
+            page, STATED_LOG, {**pick, "detail": detail}
+        )
 
     with pytest.raises(events_model.EventRefused) as refused:
-        admit(STATED_LOG, pick)
+        admit({"value": ["live-mine"], "words": ["My own way"]})
     strangers = refused_on(refused.value)
     assert (strangers.code, strangers.values["strangers"]) == (
         "unknown-members",
         ["live-mine"],
     )
-
-    add = admit(
-        STATED_LOG,
-        {
-            **STATED_PICK,
-            "widget": "live-pick",
-            "verb": "add",
-            "detail": {"option": "live-mine", "text": "My own way"},
-            "answered": False,
-        },
-    )
-    assert add["meaning"]["unit"] == "live-mine"
-    added = {**add, "id": "a1", "ts": "2026-09-19T12:01:00+00:00", "seq": 2}
-    assert admit([*STATED_LOG, added], pick)["detail"] == {"value": ["live-mine"]}
+    own = {"value": [], "words": ["My own way", "live-gps"]}
+    admitted = admit(own)
+    assert admitted["detail"] == own
+    assert admitted["meaning"]["depends"] == ["live-pick"]
+    for words in ("My own way", [""], ["Twice", "Twice"]):
+        with pytest.raises(events_model.EventRefused):
+            admit({"value": [], "words": words})
 
 
 def test_history_keeps_a_pick_as_made():
@@ -424,54 +410,55 @@ def test_history_keeps_a_pick_as_made():
     ]
 
 
-def test_history_words_a_pick_of_an_added_option_by_what_the_user_wrote():
-    """An added option is in no document, so its words come from the `add` that
-    wrote it, as its inline Markdown shows them. The pick of it reads by those
-    words even after the add is undone, since that is what the user picked, and an
-    id an undone add freed and a later add reused reads each gesture by the add
-    in force when that gesture was made."""
+def test_words_set_on_a_widget_a_revision_left_out_are_refused():
+    """Nothing on the live page could show the words, so the refusal gives them back to
+    the user. Another act on what the revision left out stands in the log as before
+    (`test_history_keeps_a_pick_as_made`)."""
+    draft = '<lf-draft id="note"><pre>Two on deck.</pre></lf-draft>'
+    whole = model.leaf_page("Crew", f"<h1>Crew</h1>{draft}")
+    without = model.leaf_page("Crew", "<h1>Crew</h1>")
+    save = {
+        "kind": "action",
+        "widget": "note",
+        "verb": "edit",
+        "detail": {"value": "Four on deck."},
+        "answered": True,
+    }
+    model.reading({1: whole}, (save,))
+    with pytest.raises(events_model.EventRefused) as refused:
+        model.reading({1: whole, 2: without}, (save,))
+    assert [each.code for each in refused.value.findings] == ["left-out-widget"]
+
+
+def test_an_answer_in_the_users_own_words_reads_as_them_everywhere():
+    """What the user typed stands beside their picks in history, on the undo offer and in
+    the question's answer, and a Done says the words the pick it confirms held, whatever a
+    later pick changes."""
     question = model.leaf_page(
         "Route",
         """<h1>Route</h1>
-<lf-options id="route">
-  <lf-option id="fast" label="Fast path"><strong>Fast path</strong> ships on Friday.</lf-option>
-</lf-options>
+<lf-group id="q" label="Which routes?"><lf-options id="route" multiple>
+  <lf-option id="fast" label="Fast path"><strong>Fast path</strong> Ships on Friday.</lf-option>
+</lf-options></lf-group>
 <lf-activity id="feed"></lf-activity>""",
     )
-
-    def add(text):
-        return {
-            "kind": "action",
-            "widget": "route",
-            "verb": "add",
-            "detail": {"option": "route-mine", "text": text},
-            "answered": False,
-        }
-
-    pick = {
-        "kind": "action",
-        "widget": "route",
-        "verb": "choose",
-        "detail": {"value": ["route-mine"]},
-        "answered": True,
-    }
-    events = (
-        add("**Ship** half"),
-        pick,
-        {"kind": "undo", "undoes": "e2", "answered": False},
-        {"kind": "undo", "undoes": "e1", "answered": False},
-        add("Ship everything"),
-        pick,
+    pick = {"kind": "action", "widget": "route", "verb": "choose", "answered": False}
+    words = ["**Ask** Ana first", "fast"]
+    state = model.reading(
+        question,
+        (
+            {**pick, "detail": {"value": ["fast"], "words": words}},
+            {**pick, "verb": "answer", "detail": {}, "answered": True},
+            {**pick, "detail": {"value": ["fast"]}, "answered": True},
+        ),
     )
-
-    history = model.reading(question, events)["history"]
-    for row in history:
+    chosen = ["Fast path", *words]
+    for row in state["history"]:
         assert served_state_error(row, "HistoryRow") is None
-    assert [(row["id"], row["action"]) for row in history] == [
-        ("e6", {"form": "choice", "chosen": ["Ship everything"]}),
-        ("e5", {"form": "add", "words": "Ship everything"}),
-        ("e2", {"form": "choice", "chosen": ["Ship half"]}),
-        ("e1", {"form": "add", "words": "Ship half"}),
+    assert [row["action"] for row in state["history"]] == [
+        {"form": "choice", "chosen": ["Fast path"]},
+        {"form": "answer", "chosen": chosen},
+        {"form": "choice", "chosen": chosen},
     ]
 
 
@@ -688,29 +675,6 @@ def test_admission_decides_from_the_markup_and_the_current_log_alone():
         "unknown-parent", values={"kind": "reply", "parent": "c9"}
     )
     assert admit({**answer, "parent": "c1"})["parent"] == "c1"
-
-
-def test_a_created_child_is_its_actions_unit_and_its_words_stay_payload():
-    # Words that happen to spell an element id never become a dependency; the
-    # created id does once the markup holds it inside the sender.
-    event = {
-        "widget": "group",
-        "detail": {"option": "user-child", "text": "authored-child"},
-        "meaning": {"depends": ["group", "user-child"]},
-    }
-    spec = {"unit": "option", "creates": {"child": "lf-option", "words": "text"}}
-
-    assert registry_contract.created_child(event, spec) == (
-        "user-child",
-        "authored-child",
-    )
-    assert registry_contract.created_child(event, {"unit": "option"}) is None
-    assert event_folds_model.action_rests_on(event, {"authored-child": ("group",)}) == [
-        "group"
-    ]
-    assert event_folds_model.action_rests_on(
-        event, {"authored-child": ("group",), "user-child": ("group",)}
-    ) == ["group", "user-child"]
 
 
 def test_server_withdraws_only_an_event_in_force_of_the_users_own(server, page_dir):
@@ -1061,61 +1025,33 @@ def test_admission_names_dependencies_and_revendoring_preserves_their_meaning(
     within = passages_model.enclosing_ids(structure_model.SourceDocument(source))
     assert revision is not None
     assert event_folds_model.restated_under(
-        accepted, {"flag-first": revision + 1}, within
+        accepted, {"flag-first": revision + 1}, event_folds_model.contents(within)
     ) == ["flag-first"]
     moved = {**within, "flag-first": ("elsewhere", "flag-first")}
     assert not event_folds_model.restated_under(
-        accepted, {"flag-first": revision + 1}, moved
+        accepted, {"flag-first": revision + 1}, event_folds_model.contents(moved)
     )
-
-
-def test_created_ids_cannot_collide_across_page_and_thread_content():
-    markup = '<p id="reserved">Page</p><lf-options id="page-options"></lf-options>'
-    commands: list[dict] = [
-        {"kind": "comment", "text": "Pick a seed."},
-        {
-            "kind": "reply",
-            "author": "agent",
-            "parent": "e1",
-            "text": 'Seeds\n\n<lf-options id="thread-options"></lf-options>',
-            "revision": 1,
-        },
-        {
-            "kind": "action",
-            "widget": "thread-options",
-            "verb": "add",
-            "detail": {"option": "elm", "text": "Elm"},
-            "answered": False,
-        },
-    ]
-    for widget, identity in (("page-options", "elm"), ("thread-options", "reserved")):
-        with pytest.raises(events_model.EventRefused) as refused:
-            model.reading(
-                markup,
-                [
-                    *commands,
-                    {
-                        "kind": "action",
-                        "widget": widget,
-                        "verb": "add",
-                        "detail": {"option": identity, "text": "Duplicate"},
-                        "answered": False,
-                    },
-                ],
-            )
-        assert refused_on(refused.value).code == "created-exists"
 
 
 def test_several_events_land_together_or_not_at_all(page_dir):
     """`append_all_admitted` admits each event after the ones before it and writes
-    none of them where any is refused, a retry naming another payload included."""
+    none of them where any is refused."""
     from leaf.records.transaction import PageTransaction
 
     stamp_version(page_dir)
     before = events_model.read_events(page_dir)
-    asked = {"kind": "comment", "author": "user", "revision": 1, "attempt": "a" * 16}
-    with PageTransaction(page_dir) as page, pytest.raises(events_model.AttemptConflict):
-        event_contracts_model.append_all_admitted(
-            page, [{**asked, "text": "One"}, {**asked, "text": "Two"}]
+    asked = {"kind": "comment", "author": "user", "revision": 1, "text": "One"}
+    answers = [
+        {"kind": "reply", "author": "user", "parent": parent, "text": "Two"}
+        for parent in ("aabb0011", "aabb0012")
+    ]
+    with PageTransaction(page_dir) as page:
+        with pytest.raises(events_model.EventRefused):
+            event_contracts_model.append_all_admitted(
+                page, [{**asked, "id": "aabb0011"}, *answers]
+            )
+        assert events_model.read_events(page_dir) == before
+        landed = event_contracts_model.append_all_admitted(
+            page, [{**asked, "id": "aabb0011"}, answers[0]]
         )
-    assert events_model.read_events(page_dir) == before
+    assert events_model.read_events(page_dir) == [*before, *landed]

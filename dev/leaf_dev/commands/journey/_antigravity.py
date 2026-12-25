@@ -18,9 +18,9 @@ The steps, in order:
   the same turn via `PreInvocation` (`invocationNum > 0`) and is answered before
   the turn closes;
 - `in-place-update`: replacing `.agents/plugins/leaf` in place (as `agy plugin
-  install` does) while holding an open HTTP/1.1 connection triggers `_follow` to
-  restart the page server at its recorded URL, and a follow-up comment still
-  wakes the conversation and receives a reply;
+  install` does) leaves the page server running, and a follow-up comment through it
+  wakes the conversation, whose prompt hook restarts the server at its recorded URL
+  while a tab holds an open HTTP/1.1 connection, and receives a reply;
 - `quit`: terminating `agy acp` ends the session's ancestor process so the
   page's claim becomes inactive and its endpoint is no longer live.
 """
@@ -288,6 +288,7 @@ def steps(agy: Antigravity, user: User, place: Isolation) -> None:
             "in-place-update: keep-alive state check failed before swap",
         )
         _swap_plugin_in_place(place)
+        user.comment("reconnect")
         agy.until(
             lambda: (
                 (current := running_server(page)) is not None
@@ -304,7 +305,6 @@ def steps(agy: Antigravity, user: User, place: Isolation) -> None:
         after["url"] == before["url"],
         f"in-place-update: URL moved from {before['url']} to {after['url']}",
     )
-    user.comment("reconnect")
     agy.until(
         lambda: user.answered("reconnect") and agy.idle(),
         "in-place-update: follow-up comment was not answered after plugin swap",

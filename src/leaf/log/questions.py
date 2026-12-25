@@ -5,18 +5,18 @@ and exact owning message locate thread sources without depending on a live rende
 A widget source owns identity; the group the author declares round it contributes
 only prompt words and arrival (`question_sources.widget_groups`). A widget that asks
 asks one question, identified by the widget's id.
-The inventory is complete even when an On list hides a resolved thread or an
+The inventory is complete even when a work list hides a resolved thread or an
 older prompt.
 
 On the page, the user answers a question only through its source: a widget
 through their own actions on it, an agent message through a message of theirs in
 its thread, words or a reaction. Leaf adds no control of its own, such as a generic
-Done, and nothing reaches On Me unless a widget or a thread answers it (`tasks` records
-the decision). Any widget may ask by declaring `awaits`; content that doesn't is
-asked about in a thread anchored to it. Whether a widget's question is answered is
-the widget's own word, which its actions carry (`action_answers`), so this module
-reads it and keeps no rule of its own for it. The browser draws the same word in the
-input's task, and this reading takes over once it arrives.
+Done, and nothing reaches Questions unless a widget or a thread answers it (`tasks`
+records the decision). Any widget may ask by declaring `awaits`; content that doesn't is
+asked about in a thread anchored to it. Whether a widget's question is answered is the
+widget's own word, which its actions carry (`action_answers`), so this module reads it
+and keeps no rule of its own for it. The browser draws the same word in the input's
+task, and this reading takes over once it arrives.
 
 What the agent owes is a task (`tasks`): an update the user handed over opens one
 (`tasks.update_task`), as the agent does when it opens one itself. A thread is never a question
@@ -25,17 +25,17 @@ itself: its messages ask them.
 An agent message carrying `question` asks a question the user answers in words:
 their next message in its thread, words or a reaction, is its answer. The message owns identity and prompt; its thread only locates it.
 
-That answer takes effect at once, whatever the words say, so the user can clear On Me
-without waiting for the agent. Only the agent can read whether they answered, and
-where they asked back or the step is still to do, its reply's `question` names the
+That answer takes effect at once, whatever the words say, so the user can clear
+Questions without waiting for the agent. Only the agent can read whether they answered,
+and where they asked back or the step is still to do, its reply's `question` names the
 question by id, as one reply can name each question the user's message answered. The
 question then stands open again under the id and the words of the message that first
 asked it, so a plan step naming it follows under the same title, and stands on that
-reply, which On Me shows and the user's next message answers. The user chose this
-over handing the question to the agent until it replied, as a widget's
-does, which left On Me full until the agent had read each reply, and over asking again
-under a new id, which left the plan step reading done. Asking again is the declaration
-asking is, a `question` naming the questions, rather than a second one beside it.
+reply, which Questions shows and the user's next message answers. The user chose this
+over handing the question to the agent until it replied, as a widget's does, which left
+Questions full until the agent had read each reply, and over asking again under a new
+id, which left the plan step reading done. Asking again is the declaration asking is, a
+`question` naming the questions, rather than a second one beside it.
 
 A record says where it stands in the fields every record does (`standing`), and this
 module is their producer for what the user owes. An open one is `waiting` on its next
@@ -58,21 +58,24 @@ retired by a revision that stops its `awaits.when` matching, as `settled` does a
 `lf-options`: markup answers nothing."""
 
 from bisect import bisect_right
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from math import inf
 
 from leaf.base import standing
 from leaf.base.standing import ended, event_reference, is_open, on
+from leaf.log.action_words import own_words
 from leaf.log.events import (
     unanswered_agent_turn,
     updates_to_answer,
 )
 from leaf.log.projection import (
     AuthoredOrders,
+    PageReading,
     StateProjection,
     ThreadMarkupReading,
     attribute_marks,
     question_value,
+    retirement_outcomes,
 )
 from leaf.log.replaced_revisions import once_asked
 from leaf.source.passages import enclosing_of
@@ -121,7 +124,11 @@ def action_answers(
     and so does an action made on an earlier revision that arrives after it. The user's
     next action on the widget says otherwise. An undo says so only while an action made
     since stands: the browser works out an undo's word from the decision it brings back,
-    which may have answered the question as it stood before.
+    which may have answered the question as it stood before. An undo of the newest action
+    on the widget says nothing, since it brings back the word before that action: the
+    browser's own may come from an older version, which doesn't show what the user has
+    done since. Where an undo has since taken back an older action, the word before no
+    longer holds, and the browser's does.
 
     This takes the log in order, through `revision` where a view of one revision reads
     it, as the fold does, so a later revision asks nothing again in a view
@@ -130,6 +137,8 @@ def action_answers(
     with no word is unanswered, whatever its markup holds."""
     widget_of: dict[str, str] = {}
     said: dict[str, bool] = {}
+    # Widget → its actions, oldest first, that an undo can take back to the word before.
+    made: dict[str, list[str]] = {}
     # Element → the newest revision that restated it or an element inside it, and the
     # actions on it made on that revision or later that no undo has taken back.
     asked_again: dict[str, tuple[int, set[str]]] = {}
@@ -143,14 +152,19 @@ def action_answers(
             if event["id"] not in projection.classified:
                 continue
             widget = widget_of[event["id"]] = event["widget"]
+            made.setdefault(widget, []).append(event["id"])
             floor, since = asked_again.get(widget, (0, set()))
             if current := floor <= event["revision"]:
                 since.add(event["id"])
             if "answered" in event and event["id"] in projection.in_force:
                 said[widget] = event["answered"] and current
-        elif kind == "undo" and (widget := widget_of.get(event["undoes"])):
+        elif kind == "undo" and (widget := widget_of.pop(event["undoes"], None)):
             _, since = asked_again.get(widget, (0, set()))
             since.discard(event["undoes"])
+            if made[widget][-1:] == [event["undoes"]]:
+                made[widget].pop()
+                continue
+            made[widget].clear()
             if "answered" in event:
                 said[widget] = event["answered"] and (
                     widget not in asked_again or bool(since)
@@ -171,11 +185,11 @@ def anchors_with_agent(threads: dict) -> list[dict]:
     the user has said something about it and waits on the answer, so it leaves
     their list until the agent answers, through the user's resolve, which takes the
     thread off their list and settles nothing the agent owes. Once the agent replies,
-    the question returns to On Me unless an open task names it in `gates`
+    the question returns to Questions unless an open task names it in `gates`
     (`apply_task_gates`).
     The comment is not an answer, since the widget's state is untouched, and the
     question stays open, its controls live. The browser receives the lists this
-    leaves rather than deciding again, so On Me's count and `page state` cannot
+    leaves rather than deciding again, so Questions' count and `page state` cannot
     disagree about whose turn it is.
 
     Which kind of thread does not enter into it: a seat's, a quote on the question's
@@ -193,15 +207,18 @@ def discussed_by(records: list[dict], within: dict) -> Callable[[dict], list[dic
     """The reading of which questions among `records` a thread anchored at a given
     anchor is about, as a function of the anchor.
 
-    An element is about the innermost question whose widget encloses it, answered or not;
-    failing one, about every question whose widget it encloses; failing those, about
-    every question whose prompt target (its group, `question_sources.widget_groups`)
-    is the innermost to enclose it. So a note on one question's option, or on a part
-    of a group holding one question, leaves its sibling in the group out, while one on
-    anything else in the group, such as the heading naming it where the group holds that
-    heading, or on a section holding the group, is about them all. A note on a name that
-    stands outside its group, as a workspace header's heading can, is about none of the
-    group's questions. `within` is the document's containment (`Passages.enclosing`).
+    An anchor is about the innermost question whose widget encloses its element,
+    answered or not; failing one, where it names the whole element, about every
+    question whose widget that element encloses; failing those, about every question
+    whose prompt target (its group, `question_sources.widget_groups`) is the innermost
+    to enclose it. So a note on one question's option, or on a part of a group holding
+    one question, leaves its sibling in the group out, while one on anything else in
+    the group, such as the heading naming it where the group holds that heading, or on
+    a section holding the group, is about them all. A note on a name that stands
+    outside its group, as a workspace header's heading can, is about none of the
+    group's questions, and neither is one on a section's own words, or on a row of a
+    widget that holds the group: those point at less than the element that holds the
+    question. `within` is the document's containment (`Passages.enclosing`).
 
     The records are indexed once by source, prompt target and each id enclosing
     their source, so a caller asking for every thread on the page reads each
@@ -220,11 +237,10 @@ def discussed_by(records: list[dict], within: dict) -> Callable[[dict], list[dic
         element = anchor["element"]
         chain = within.get(element, ())
         item = next((items[i] for i in reversed(chain) if i in items), None)
+        if item is None and not anchor.keys() & {"quote", "datum", "part", "name"}:
+            item = enclosed.get(element)
         return list(
-            item
-            if item is not None
-            else enclosed.get(element)
-            or next((grouped[i] for i in reversed(chain) if i in grouped), [])
+            item or next((grouped[i] for i in reversed(chain) if i in grouped), [])
         )
 
     return about
@@ -305,152 +321,122 @@ def apply_task_gates(records: list[dict], open_own_tasks: Sequence[dict]) -> Non
             record["next_actor"] = "agent"
 
 
-class _QuestionReducer:
-    """One page or thread-markup question fold over a shared state projection."""
-
-    def __init__(
-        self,
-        sources: QuestionSources,
-        projection,
-        byid,
-        spk,
-        registry: dict,
-        dropped: set,
-        revision: int | None = None,
-        events: list | None = None,
-    ):
-        self.projection = projection
-        self.byid = byid
-        self.spk = spk
-        self.marks = attribute_marks(byid, spk, registry)
-        self.orders = AuthoredOrders(byid, registry)
-        self.registry = registry
-        self.revision = revision
-        self.events = [] if events is None else events
-        self.prompts = sources.prompts
-        self.records = [record for record, _shown in sources.asking]
-        self.answers = action_answers(
-            self.events, projection, enclosing_of(spk), revision
-        )
-
-        self.exists: dict[int, bool] = {}
-        self.local: dict[int, bool] = {}
-        for record, shown in sources.asking:
-            unit = record["attrs"].get("id")
-            self.exists[id(record)] = not ((unit and unit in dropped) or shown)
-            self.local[id(record)] = self.exists[id(record)] and self._local(record)
-
-    def _entry(self, record):
-        return self.registry[record["tag"]]
-
-    def _declaration(self, record):
-        return self._entry(record).get("awaits", {})
-
-    def _local(self, record):
-        return asks(record, self.registry)
-
-    def _answered(self, record):
-        return self.answers.get(record["attrs"].get("id"), False)
-
-    def inventory(self, settled_away: set[str]) -> list:
-        """Every present source remains identifiable after completion or withdrawal.
-
-        A widget's question stands while it asks, once an earlier revision asked
-        (`replaced_revisions.once_asked`), or once the user answered it."""
-        records = []
-        asked = once_asked(self.events, self.revision)
-        for record in self.records:
-            unit = record["attrs"].get("id")
-            owned = self.projection.actions_by_owner.get(unit, {})
-            answered = self._answered(record)
-            if not self.exists[id(record)] and not (unit in settled_away and answered):
-                continue
-            registered = (
-                self._local(record)
-                or unit in asked
-                or any(
-                    "answer" in (held[0].get("meaning") or {})
-                    for held in owned.values()
-                )
-            )
-            if not registered:
-                continue
-            entry = self._entry(record)
-            stands = (
-                ended("done")
-                if answered
-                else on("user")
-                if self.local[id(record)]
-                else ended("dropped")
-            )
-            value_verb = entry["awaits"]["value"]
-            value, has_content = question_value(
-                unit,
-                value_verb,
-                entry["verbs"][value_verb],
-                self.byid,
-                self.marks,
-                self.orders,
-                self.projection,
-                answered=answered,
-            )
-            latest_value_seq = max(
-                (
-                    held[0]["seq"]
-                    for coordinate, held in owned.items()
-                    if coordinate[2] == value_verb
-                ),
-                default=0,
-            )
-            provenance = max(
-                (
-                    held[0]
-                    for held in owned.values()
-                    if held[0]["seq"] >= latest_value_seq
-                    and "answer" in (held[0].get("meaning") or {})
-                ),
-                key=lambda event: event["seq"],
-                default=None,
-            )
-            records.append(
-                {
-                    "id": "widget:" + unit,
-                    "source": {"kind": "widget", "id": unit, "tag": record["tag"]},
-                    "thread": None,
-                    "message": None,
-                    "prompt": dict(self.prompts[unit]),
-                    "answer": {"value": value, "event": event_reference(provenance)}
-                    if has_content
-                    else None,
-                    "end": None,
-                    **stands,
-                }
-            )
-        return records
-
-
-def page_question_readings(
+def _widget_questions(
     sources: QuestionSources,
-    projection,
-    byid,
-    spk,
+    projection: StateProjection,
+    byid: dict,
+    spk: dict,
     registry: dict,
-    dropped: set,
-    threads: dict,
-    within: dict,
+    events: list,
     *,
-    settled_away: set[str] | None = None,
     revision: int | None = None,
-    events: list | None = None,
+    retired: Collection[str] = (),
+    gone: Collection[str] = (),
 ) -> list[dict]:
+    """The question of each widget a page or the thread markup holds, less those in
+    what the user's decisions `retired` or left `gone` (`Passages`), except an answered
+    one that is `gone`.
+
+    Every present source remains identifiable after completion or withdrawal: a
+    widget's question stands while it asks, once an earlier revision asked
+    (`replaced_revisions.once_asked`), or once the user answered it."""
+    marks = attribute_marks(byid, spk, registry)
+    orders = AuthoredOrders(byid, registry)
+    answers = action_answers(events, projection, enclosing_of(spk), revision)
+    asked = once_asked(events, revision)
+    records = []
+    for record, shown in sources.asking:
+        unit = record["attrs"].get("id")
+        owned = projection.actions_by_owner.get(unit, {})
+        answered = answers.get(unit, False)
+        if (shown or unit in retired or unit in gone) and not (
+            unit in gone and answered
+        ):
+            continue
+        asking = asks(record, registry)
+        if not (
+            asking
+            or unit in asked
+            or any(
+                "answer" in (held[0].get("meaning") or {}) for held in owned.values()
+            )
+        ):
+            continue
+        entry = registry[record["tag"]]
+        stands = (
+            ended("done") if answered else on("user") if asking else ended("dropped")
+        )
+        value_verb = entry["awaits"]["value"]
+        value, has_content = question_value(
+            unit,
+            value_verb,
+            entry["verbs"][value_verb],
+            byid,
+            marks,
+            orders,
+            projection,
+            answered=answered,
+        )
+        latest_value_seq = max(
+            (
+                held[0]["seq"]
+                for coordinate, held in owned.items()
+                if coordinate[2] == value_verb
+            ),
+            default=0,
+        )
+        provenance = max(
+            (
+                held[0]
+                for held in owned.values()
+                if held[0]["seq"] >= latest_value_seq
+                and "answer" in (held[0].get("meaning") or {})
+            ),
+            key=lambda event: event["seq"],
+            default=None,
+        )
+        held = owned.get((unit, unit, value_verb))
+        words = own_words(held[0]) if held else []
+        records.append(
+            {
+                "id": "widget:" + unit,
+                "source": {"kind": "widget", "id": unit, "tag": record["tag"]},
+                "thread": None,
+                "message": None,
+                "prompt": dict(sources.prompts[unit]),
+                "answer": {
+                    "value": value,
+                    "event": event_reference(provenance),
+                    **({"words": words} if words else {}),
+                }
+                if has_content
+                else None,
+                "end": None,
+                **stands,
+            }
+        )
+    return records
+
+
+def page_question_readings(page: PageReading, threads: dict) -> list[dict]:
     """Questions in one document basis; a discussion changes attention, not answer:
     a question a thread with the agent is about (`anchors_with_agent`) is the
     agent's."""
-    reducer = _QuestionReducer(
-        sources, projection, byid, spk, registry, dropped, revision, events
+    passages = page.reading.decided_passages(
+        retirement_outcomes(page.projection.actions)
     )
-    records = reducer.inventory(settled_away or set())
-    discussed(records, anchors_with_agent(threads), within)
+    records = _widget_questions(
+        page.reading.question_sources,
+        page.projection,
+        page.document.by_id,
+        page.spoken,
+        page.registry,
+        page.events,
+        revision=page.revision,
+        retired=passages.retired,
+        gone=passages.gone,
+    )
+    discussed(records, anchors_with_agent(threads), page.within)
     return records
 
 
@@ -466,16 +452,14 @@ def thread_question_readings(
     that asks hands the question to the agent until the agent answers that turn,
     as a thread anchored on a page question does (`anchors_with_agent`). That turn
     instead answers a message question, whether it says words or an emoji."""
-    reducer = _QuestionReducer(
+    records = _widget_questions(
         question_sources(reading.structure, registry),
         reading.projection,
         reading.by_id,
         reading.spoken,
         registry,
-        set(),
-        events=events,
+        events,
     )
-    records = reducer.inventory(set())
     for record in records:
         source = record["source"]["id"]
         record["thread"] = reading.thread_by_widget[source]

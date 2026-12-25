@@ -10,7 +10,9 @@ it here from that owner as it reads the source (`page_fixtures.authored_markup`)
 - an `<img>` inside a link to `/examples/<name>/`: that example's
   catalog preview, at the address `leaf page media` gives the bytes of the asset tree
   the build reads, the one the document's checkout pins unless a draft's is handed in;
-- `.example-description` inside a catalog link (`a.example-link`): the example's
+- a catalog link's (`a.example-link`) `id`, `example-<name>`, where a published
+  example's own link back lands;
+- `.example-description` inside a catalog link: the example's
   `<meta name="description">`;
 - `.example-packages` inside a catalog link: each bundled package whose element the
   example's markup uses, in package order;
@@ -33,14 +35,19 @@ import json
 import re
 from pathlib import Path
 
-from leaf.base.schema import ASSETS, BUNDLED_PACKAGES, MEDIA_DIR
-from leaf.base.state import KERNEL_REGISTRY
-from leaf.serving.media import media_name
-from leaf.source.registry.contract import complete_declarations, is_element_name
+from leaf.source.registry.contract import complete_declarations
 from leaf.source.structure import SourceDocument, splice
 from leaf_dev import ROOT, declared_records, prompts
 from leaf_dev.example_data import PRODUCT_DOCS, WORKED_EXAMPLES, document_metadata
 from leaf_dev.leaf_assets import assets_checkout, pinned_assets
+from leaf_dev.page_io import (
+    ASSETS,
+    BUNDLED_PACKAGES,
+    KERNEL_REGISTRY,
+    MEDIA_DIR,
+    is_element_name,
+    media_name,
+)
 
 DOCS = ROOT / PRODUCT_DOCS
 EXAMPLES = ROOT / WORKED_EXAMPLES
@@ -105,8 +112,6 @@ def site_nav(current: str) -> list[str]:
 
 def markup_record(verb_state: dict) -> str:
     """What a verb's current state reads as in markup."""
-    if "creates" in verb_state:
-        return f"creates an <code>{verb_state['creates']['child']}</code>"
     shape = verb_state.get("record")
     if shape is None:
         return "none"
@@ -547,8 +552,8 @@ def event_entries() -> list[str]:
 
 
 def record_entries() -> list[str]:
-    """Each record Leaf keeps outside a page's log and document, the anchored comment box's draft
-    among them, with the `format` it is stored at."""
+    """Each numbered record Leaf keeps outside a page's log and document, the anchored
+    comment box's draft among them, with the `format` it is stored at."""
     draft = read_json(KERNEL_REGISTRY)["$events"]["draft"]
     records = {
         kind: (record.since, record.schema)
@@ -565,8 +570,6 @@ def record_entries() -> list[str]:
             f"<code>{kind}</code>",
             schema,
             [f"Stored with <code>format</code> <code>leaf-{kind}/{since}</code>."],
-            collapsed=kind != "delivery",
-            gist=kind == "delivery",
         )
         for kind, (since, schema) in sorted(records.items())
     ]
@@ -660,6 +663,9 @@ def compose(source: Path, markup: str, *, assets: Path | None = None) -> str:
             address = media_url(catalog_preview(previews, name))
             edits.append((at, at, f' src="{address}"'))
         if link.has_class("example-link"):
+            assert link.source_location is not None
+            at = document.offsets(link.source_location.start_tag)[0] + len("<a")
+            edits.append((at, at, f' id="example-{name}"'))
             _, description = document_metadata(EXAMPLES / f"{name}.html")
             for caption in link.select(".example-description"):
                 fill(caption, html.escape(description, quote=False))

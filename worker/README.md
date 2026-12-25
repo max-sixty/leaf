@@ -218,6 +218,12 @@ minutes a reload still gets the release it replaces.
 As on any deploy, visitors keep their private pages unless the revert moves the page
 protocol or the session store's format (`worker/src/store-format.json`).
 
+Where the change added a session class, keep that class in the revert: every class
+`worker/src/index.ts` exports, every migration in `worker/wrangler.toml`, and the
+container and `PAGES` bindings that name the new one. Cloudflare refuses a deploy that
+stops exporting a class whose objects it holds. Delete the class it replaced later, in a
+deploy of its own.
+
 Do not use `wrangler rollback`. It reactivates an earlier Worker version without its
 Durable Object migrations, so a version from before a migration names a session class
 the migration removed.

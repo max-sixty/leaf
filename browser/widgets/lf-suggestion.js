@@ -381,7 +381,7 @@ const SuggestionMount = Mount.makeStream(
               ? [
                   {
                     id: `suggestion:${current.id}`,
-                    kind: outcome ? "action" : "on-me",
+                    kind: outcome ? "action" : "question",
                     ...(outcome ? {} : { represents: true }),
                     text: outcome
                       ? `${outcome === "accept" ? "Accepted" : "Rejected"} suggested change`

@@ -48,7 +48,7 @@ const sendingPart = selectPart((root) => root.effective.sending);
 export const sendingAtom = sendingPart.atom;
 // The page's history as widgets read it (`readHistory`, widget-api.js).
 const history = selectPart((root) => ({
-  phase: root.phase,
+  phase: root.effective.phase,
   events: root.authoritative?.browser.history ?? [],
 }));
 export const readHistory = (get          ) => get(history.atom);
@@ -85,7 +85,6 @@ export const readApplicationPresentation = presentation.read;
 const semanticReading = applicationState.select((root) => ({
   effective: root.effective,
   data: root.data,
-  phase: root.phase,
   revision: root.document.revision,
 }));
 export const watchSemantic = (

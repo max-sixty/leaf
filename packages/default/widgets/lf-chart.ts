@@ -43,6 +43,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
+import { bodyText } from "/runtime/lib/data-body.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
@@ -74,8 +75,6 @@ const Props = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(Schema.NullOr(Schema.String)),
 });
-const sourceOf = (value: string | null | undefined) =>
-  (value ?? "").replace(/^\n+/, "").trimEnd();
 const PlotInfo = Schema.Struct({
   axis: Schema.Literals(["x", "y"]),
   lengths: Schema.Array(Schema.Number),
@@ -226,6 +225,7 @@ const ChartSurface = Mount.makeStream(
         let at: Point | null = null;
         let place: Point | null = null;
         let away: Point | null = null;
+        let pressed = false;
         let by: By = "pointer";
         let over = false;
         let walked = false;
@@ -250,6 +250,7 @@ const ChartSurface = Mount.makeStream(
           if (nextAt !== at) clearWalk();
           at = nextAt;
           by = nextBy;
+          pressed = false;
           drawing?.present(at);
           send(Message.TipChanged({ said: saidOf(at, by) }));
         };
@@ -323,6 +324,7 @@ const ChartSurface = Mount.makeStream(
           { signal, passive: true },
         );
         node.addEventListener("pointerleave", leave, { signal });
+        node.addEventListener("pointerdown", () => void (pressed = true), { signal });
         const touched = (event: PointerEvent) => {
           if (event.pointerType !== "touch" || !drawing) return;
           const on =
@@ -389,8 +391,10 @@ const ChartSurface = Mount.makeStream(
               }
               if (by !== "pointer") return at && drawing.partAt(at);
               const under =
-                pointer && !away && document.elementFromPoint(pointer.x, pointer.y);
-              return under ? drawing.partUnder(under, pointer, at) : null;
+                pointer &&
+                (!away || pressed) &&
+                document.elementFromPoint(pointer.x, pointer.y);
+              return under ? drawing.partUnder(under, pointer, at ?? away) : null;
             },
             focus: (id) => {
               const point = drawing?.datum(id);
@@ -428,8 +432,8 @@ const ChartSurface = Mount.makeStream(
           lastSeq = action.seq;
           if (action.kind === "dismiss") {
             // Escape lets go of the point the ring stands on, with its tooltip, and so
-            // does a press. The keys step on from it, and the pointer reads it again
-            // once it has been to another.
+            // does a press, though `c` still takes the point pressed. The keys step on
+            // from it, and the pointer reads it again once it has been to another.
             place = by === "pointer" ? place : at;
             away = over ? at : null;
             clearWalk();
@@ -441,6 +445,7 @@ const ChartSurface = Mount.makeStream(
           const landed = stepPoint(plot.reading, at ?? place, action.key);
           at = landed;
           by = "kept";
+          pressed = false;
           place = null;
           plot.present(at);
           if (landed) {
@@ -604,7 +609,7 @@ export const Chart = Html.component({
   },
   view: (h, { waiting, info, said, action }) => {
     const ring = h.id("point");
-    const source = sourceOf(h.props.value);
+    const source = bodyText(h.props.value);
     const stated = Number(h.props.attrs?.["data-height"]);
     const drawing = h.div
       .class("lf-chart-drawing")

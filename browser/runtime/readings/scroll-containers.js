@@ -5,15 +5,21 @@
    scroll rather than this ancestry (`scrollChainOf`), and the box an input scrolls is
    read here too (`inputScroller`). A box Leaf anchors also
    moves with every scroll that moves its anchor (`carriersOf`). */
+import { wheelAxis } from "../dom/arrivals.js";
 import { userInputLayer } from "../dom/user-inputs.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { scrollerFor } from "./reading-regions.js";
-import { userScrollsDown } from "../lib/scroll-range.js";
+import {
+  overflowStyle,
+  userScrollsAcross,
+  userScrollsDown,
+} from "../lib/scroll-range.js";
 import { anchorHolder, anchorNamed } from "../dom/css-anchors.js";
 import {
   aimedTop,
   aimScroll,
   carriedToward,
+  fingerWheel,
   moveScrollerBy,
   pageScroller,
   SCROLL_SLACK,
@@ -96,10 +102,13 @@ export function* carriersOf(node                     )                     {
 // answers here as it does for the browser: a box out of flow passes its scroll to what
 // places it (dom/geometry.js, `placedBy`), so a fixed one passes it to the page, wherever
 // its anchor stands.
-export function* scrollChainOf(node                )                     {
+export function* scrollChainOf(
+  node                ,
+  scrolls = userScrollsDown,
+)                     {
   for (let at = node; at && at !== pageScroller;) {
     const style = getComputedStyle(at);
-    if (userScrollsDown(at, style)) yield at;
+    if (scrolls(at, overflowStyle(at, style))) yield at;
     const placer = placedBy(at, style);
     at = placer === undefined ? renderedParent(at) : placer;
   }
@@ -110,10 +119,15 @@ export function* scrollChainOf(node                )                     {
 // where it lands, the first that can still move the wheel's way, or that its gesture has
 // already carried that way (`carriedToward`), since a wheel the browser scrolled before
 // the page heard it finds the box at the end it reached. So a pane at its end passes the
-// wheel to the page around it, unless it contains its overscroll. A wheel nothing can
-// follow, and every other input, aims at the innermost box.
+// wheel to the page around it, unless it contains its overscroll. A wheel that moves
+// across aims at the innermost box that scrolls that way, where there is one. A wheel
+// nothing can follow, and every other input, aims at the innermost box.
 export const inputScroller = (element                            , event       ) => {
   if (!element) return pageScroller;
+  if (event instanceof WheelEvent && wheelAxis(event) === "left") {
+    const box = scrollChainOf(element, userScrollsAcross).next().value;
+    if (box !== pageScroller) return box;
+  }
   const wheel = event instanceof WheelEvent ? event.deltaY : 0;
   let innermost                 = null;
   for (const box of scrollChainOf(element)) {
@@ -130,17 +144,41 @@ export const inputScroller = (element                            , event       )
   }
   return innermost ?? pageScroller;
 };
+// Whether `touch-action` lets a finger on `at` scroll `box` along `axis`, as a drag
+// handle's, Draw mode's or a sideways slider's doesn't. The browser asks each box out to
+// the one that would scroll. A range input takes a sideways drag whatever its
+// `touch-action` says.
+const PANS = {
+  top: /auto|manipulation|pan-(y|up|down)/,
+  left: /auto|manipulation|pan-(x|left|right)/,
+};
+const fingerScrolls = (
+  at                ,
+  box         ,
+  axis                ,
+)          =>
+  at === null ||
+  (!(axis === "left" && at.matches('input[type="range"]')) &&
+    PANS[axis].test(getComputedStyle(at).touchAction) &&
+    (at === box || fingerScrolls(renderedParent(at), box, axis)));
 /** An input the browser scrolls for starts the scroll of the box it moves
  *  (dom/scrolling.js, `scrollsFor`, `aimScroll`), a frame or more before that box's first
  *  scroll event, which says whether a key set it going (`trackScrollKey`). The input
- *  lands on an element: the one under the pointer, or the one holding focus, the body
- *  where nothing does. Heard for as long as the root stands. */
-export const scrollAimLayer = userInputLayer((event) => {
-  trackScrollKey(event);
-  if (!scrollsFor(event)) return;
-  const [at] = event.composedPath();
-  if (at instanceof Element) aimScroll(inputScroller(at, event), event);
-});
+ *  lands on an element: the one under the pointer, the one the finger landed on, or the
+ *  one holding focus, the body where nothing does. Heard for as long as the root stands. */
+export const scrollAimLayer = userInputLayer(
+  (event) => {
+    trackScrollKey(event);
+    const finger = "touches" in event ? fingerWheel(event              ) : null;
+    const input = "touches" in event ? finger : event;
+    if (!input || !scrollsFor(input)) return;
+    const [at] = event.composedPath();
+    if (!(at instanceof Element)) return;
+    const box = inputScroller(at, input);
+    if (!finger || fingerScrolls(at, box, wheelAxis(finger))) aimScroll(box, input);
+  },
+  ["pointerdown", "keydown", "wheel", "touchstart", "touchmove"],
+);
 
 // Where `node`'s `edge` stands on screen, read as though each box scrolling it stood
 // where Leaf last aimed it (dom/scrolling.js, `aimedTop`): a hold read after a hold then

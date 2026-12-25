@@ -16,14 +16,20 @@ permitted`). Only those readings import it, and `pid_alive` only for a refused
 signal: paths need no third-party library, so ownership discovery need not
 import process inspection."""
 
+from __future__ import annotations
+
 import errno
 import os
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from leaf.base.refusals import Refused
 from leaf.base.state import PLUGIN_ROOT, state_home
+
+if TYPE_CHECKING:
+    import psutil
 
 SETTINGS: dict[str, type] = {"host": str, "instructions": str, "full_trace": bool}
 SETTINGS_FILE = Path("leaf") / "config.toml"
@@ -110,7 +116,7 @@ SANDBOX_DOCS = PLUGIN_ROOT / "skills/leaf/references/harnesses.md"
 # the sandbox runtime Claude Code runs its shell commands under
 # (`SANDBOX_RUNTIME=1`), which the settings in `SANDBOX_DOCS` let reach Leaf's
 # bridge, and Codex's, which Leaf's plugin leaves through the `run` tool of its MCP
-# server (`mcp_tool.py`). Codex names its macOS sandbox (`CODEX_SANDBOX=seatbelt`)
+# server (`server/agents/mcp.ts`). Codex names its macOS sandbox (`CODEX_SANDBOX=seatbelt`)
 # and, on every platform, a sandbox that denies the network
 # (`CODEX_SANDBOX_NETWORK_DISABLED=1`). Each variable is the harness's own
 # statement, as CLAUDE_PID is, rather than a guess from what a refusal looked like.
@@ -225,6 +231,21 @@ def ancestry() -> list[tuple[int, str]]:
     return walked
 
 
+def parent_process(process: psutil.Process) -> psutil.Process | None:
+    """The process above `process`, or None where it has gone or is outside this pid
+    namespace, as under `docker exec`, which gives the parent pid 0.
+
+    Not `Process.parent()`, which lists every process on the machine to find the
+    lowest pid: the listing slows as the machine fills, and Codex's macOS sandbox
+    refuses it."""
+    import psutil
+
+    try:
+        return psutil.Process(pid) if (pid := process.ppid()) else None
+    except psutil.NoSuchProcess:
+        return None
+
+
 def caller_exited() -> Callable[[], bool]:
     """Whether the process that ran this one has exited: a reading taken now and
     repeated by calling the result.
@@ -245,11 +266,8 @@ def caller_exited() -> Callable[[], bool]:
     import psutil
 
     linked = [psutil.Process()]
-    # Not `Process.parent()`, which lists every process to find the lowest pid:
-    # Codex's macOS sandbox refuses that listing. A parent pid of 0, as under
-    # `docker exec`, names a parent outside this pid namespace.
-    parent_pid = linked[0].ppid()
-    if parent_pid and (parent := psutil.Process(parent_pid)).name() == "uv":
+    parent = parent_process(linked[0])
+    if parent is not None and parent.name() == "uv":
         linked.append(parent)
     links = [(process, process.ppid()) for process in linked]
 

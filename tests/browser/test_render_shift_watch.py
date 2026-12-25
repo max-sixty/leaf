@@ -26,7 +26,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import OUTSTANDING, rendered
-from leaf_dev.browser import chromium_alone, slow_cpu
+from leaf_dev.browser import chromium_alone, devtools, slow_cpu
 
 # A field below a box. A key landing in the field grows the box above it, carrying the
 # field, or grows the field itself, as the page's `data-key` says.
@@ -143,6 +143,43 @@ def test_typing_that_carries_its_field_fails_at_the_last_keystroke(browser):
     assert comparison["animation_credit"] == {"left": 0, "top": 0}
     assert comparison["residual"] == comparison["observed"]
     assert comparison["before"]["at"] < comparison["after"]["at"]
+
+
+def test_two_letters_in_a_frame_are_read_from_where_the_field_last_showed(browser):
+    """A field that grows its holder up from its foot, which a ResizeObserver then puts
+    back, never shows out of place, though the second letter finds it there."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote("""<!doctype html><body style="margin:0">
+          <div id="card" style="position:fixed; bottom:200px">
+            <textarea id="field" style="display:block; height:40px"></textarea></div>
+          <script>
+            const card = document.querySelector('#card'), field = card.firstElementChild;
+            field.addEventListener('input', () => {
+              field.style.height = `${field.offsetHeight + 20}px`;
+            });
+            const tall = card.offsetHeight;
+            new ResizeObserver(() => {
+              card.style.bottom = `${200 - (card.offsetHeight - tall)}px`;
+            }).observe(card);
+          </script>""")
+    )
+    page.locator("#field").focus()
+    paint(page)
+    # One key that runs two editing commands, each a trusted edit with its own
+    # `beforeinput`, which a script's `execCommand` doesn't fire.
+    devtools(page).send(
+        "Input.dispatchKeyEvent",
+        {"type": "rawKeyDown", "key": "Enter", "commands": ["insertNewline"] * 2},
+    )
+    expect(page.locator("#field")).to_have_value("\n\n")
+    judge_watches()
+    assert page.lf_errors == []
+
+    page.evaluate("document.querySelector('#card').style.bottom = '80px'")
+    judge_watches()
+    consume_browser_errors(page, moved_within("textarea#field"))
 
 
 def test_native_document_replacement_preserves_sensor_input_ownership(browser):
@@ -1218,6 +1255,60 @@ def test_append_reflow_credits_only_its_measured_suffix_growth(
                 reply_before["y"] + carried
             )
     else:
+        errors = consume_browser_errors(page, {"code": "moved-without-input"})
+        assert names_move(errors, protected), errors
+
+
+@pytest.mark.parametrize(
+    "on, protected",
+    [
+        ("#thread", None),
+        ("#act", None),
+        ("#resolve", None),
+        ("#reply", "button#reply"),
+        ("#other", "button#reply"),
+        (None, "button#reply"),
+    ],
+)
+def test_news_grows_the_page_down_only_in_the_thread_the_user_is_on(
+    browser, on, protected
+):
+    """A thread drawn in the page's flow, here in code that scrolls sideways, may push
+    its reply box and the page after it down where the user is on it or on a control of
+    it above the news. With the user in its reply box, on another thread or nowhere, the
+    same growth is a fault."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            '<!doctype html><body style="margin:0;font:16px monospace">'
+            '<div style="overflow:auto hidden">'
+            '<div id="thread" tabindex="-1" data-lf-thread="one" data-lf-runtime>'
+            '<button id="resolve">Resolve</button>'
+            '<div id="source" data-lf-reflow="append">'
+            '<div id="old" style="height:40px">Already reading. '
+            '<button id="act">Copy</button></div></div>'
+            '<div class="lf-thread-reply" style="position:sticky;left:0">'
+            '<button id="reply">Reply</button></div></div></div>'
+            '<div id="other" tabindex="-1" data-lf-thread="two" data-lf-runtime>'
+            "Another conversation.</div><p>The page goes on.</p></body>"
+        )
+    )
+    if on:
+        page.locator(on).focus()
+    paint(page)
+    before = page.locator("#old").bounding_box()
+    page.evaluate(
+        """() => {
+          const next = document.createElement('div');
+          next.textContent = 'The newly appended reply.';
+          next.style.height = '40px';
+          document.getElementById('source').append(next);
+        }"""
+    )
+    judge_watches()
+    assert page.locator("#old").bounding_box() == before
+    if protected:
         errors = consume_browser_errors(page, {"code": "moved-without-input"})
         assert names_move(errors, protected), errors
 
@@ -2719,10 +2810,11 @@ def test_a_resize_owns_its_layout_before_its_event_dispatches(chromium_browser):
 # a server reading. A stand-in for the runtime never settles its rendering, so the
 # press's rendering is still open when the news lands. What moves the line is the
 # page's `data-motion`: the news growing a box above it (none), the news beginning a
-# bar's slide above it (`news`), or the press beginning that slide, which runs on past
-# news that moves nothing (`press`). The translation arms slide the line itself
-# instead of flowing it: by its margin, or by a registered property its translate
-# reads. `data-retarget` has the news cancel the slide and begin its replacement in the
+# bar's slide above it once the reading is stamped (`news`) or as it draws, before the
+# stamp (`news draws`), or the press beginning that slide, which runs on past news that
+# moves nothing: as the press lands (`press`), or in the frame the news lands in, just
+# before it (`before news`). The translation arms slide the line itself instead of
+# flowing it: by its margin, or by a registered property its translate reads. `data-retarget` has the news cancel the slide and begin its replacement in the
 # task that adopts the reading: from where it is drawn to the same end (`drawn`) or a
 # farther one (`farther`), or from where it began (`restart`). A translation paints no
 # layout shift, which every passive verdict starts from, so a box no reader reads slides
@@ -2764,12 +2856,17 @@ NEWS = """<!doctype html><body style="margin:0">
     while (performance.now() < until) {}
     frames(3, () => {
       arm().inputHeld = String(!document.querySelector('script[data-lf-entry]').lfRenderingState().updatesSettled);
-      document.body.setAttribute("data-lf-reading", "news");
-      if (arm().motion === "news") slide();
-      if (!arm().motion) document.getElementById("above").style.height = "40px";
-      // Once the watch has heard the reading, as the runtime's renderers follow it.
-      if (arm().retarget) queueMicrotask(retarget);
-      arm().newsFromTrustedPress = String(event.isTrusted);
+      if (arm().motion === "before news") slide();
+      // The news is no work of the press's, as a server's message is not.
+      lfWatchPlatform.microtask(() => {
+        if (arm().motion === "news draws") slide();
+        document.body.setAttribute("data-lf-reading", "news");
+        if (arm().motion === "news") slide();
+        if (!arm().motion) document.getElementById("above").style.height = "40px";
+        // Once the watch has heard the reading, as the runtime's renderers follow it.
+        if (arm().retarget) queueMicrotask(retarget);
+        arm().newsFromTrustedPress = String(event.isTrusted);
+      });
     });
   });
 </script>"""
@@ -2798,7 +2895,11 @@ def news_page(browser, motion="", work_ms=65, *, translation="", retarget=""):
     return page
 
 
-@pytest.mark.parametrize("motion", ["", "news"], ids=["grows a box", "begins a slide"])
+@pytest.mark.parametrize(
+    "motion",
+    ["", "news", "news draws"],
+    ids=["grows a box", "begins a slide", "begins a slide as it draws"],
+)
 @pytest.mark.parametrize("work_ms", [65, 650], ids=["ordinary", "ten-times-slower"])
 def test_news_just_after_a_press_moves_nothing(browser, motion, work_ms):
     page = news_page(browser, motion, work_ms)
@@ -2806,10 +2907,12 @@ def test_news_just_after_a_press_moves_nothing(browser, motion, work_ms):
     consume_browser_errors(page, moved_within("div#below"))
 
 
-def test_press_owned_native_height_flow_is_credited(browser):
-    """A press-owned size animation carries a later box in the same flow."""
-    page = news_page(browser, "press")
-    assert page.evaluate("parseFloat(getComputedStyle(bar).height)") > 0
+@pytest.mark.parametrize("motion", ["press", "before news"])
+def test_press_owned_native_height_flow_is_credited(browser, motion):
+    """A press-owned size animation carries a later box in the same flow, even where
+    news lands before any frame has read the motion."""
+    page = news_page(browser, motion)
+    page.wait_for_function("parseFloat(getComputedStyle(bar).height) > 0")
     assert (
         page.locator("#below").bounding_box()["y"]
         > page.locator("#bar").bounding_box()["y"]

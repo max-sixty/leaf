@@ -9,6 +9,10 @@
  *   `role`, `aria-label`, `aria-labelledby`, `tabindex`) is declarative. Under a
  *   Layout-less `<main>`, each `<lf-tab>` acts as a `data-lf-layout-shell` size
  *   container for its child page Layout.
+ * - A closed panel is plain `hidden`, so the browser's own find misses its words, and
+ *   Leaf's `/` search finds them. `hidden="until-found"` would let the browser reach
+ *   them, but Firefox styles everything such a panel holds each time the page loads, and
+ *   the maintainer chose the faster load.
  * - The keys on a tab (`Contribute`) are the strip's own scope, so they apply where focus
  *   is on a tab and never in a panel.
  * - `TabFacts` derives reactive page structure (`root`, `flow`, strip `label`, `agent`),
@@ -126,7 +130,7 @@ const TabsPanel = Schema.Struct({
   face: Schema.NullOr(Schema.String),
   changes: Schema.Number,
   asked: Schema.NullOr(TabsAsked),
-  onMe: Schema.Boolean,
+  questions: Schema.Boolean,
 });
 
 
@@ -277,7 +281,7 @@ export const TabFacts = UiAtom.family(
             ...tally(items),
             words: items.length === 1 ? answerWords(get, items[0] ) : "",
           },
-          onMe: Boolean(held?.user.length),
+          questions: Boolean(held?.user.length),
         };
       });
 
@@ -473,9 +477,15 @@ export function rowFacts(
 ) {
   const { onUser, onAgent, open, total, words } = panel.asked ?? unasked;
   // A thread can need the user even when every question has an answer.
-  const mine = onUser > 0 || panel.onMe;
-  const icon = mine ? actionIcon("on-me") : open ? "waiting" : total ? "check" : null;
-  const turn = onUser ? "To answer" : onAgent ? `On ${agent}` : "Open";
+  const mine = onUser > 0 || panel.questions;
+  const icon = mine
+    ? actionIcon("question")
+    : open
+      ? "waiting"
+      : total
+        ? "check"
+        : null;
+  const turn = onUser ? "To answer" : onAgent ? `Waiting on ${agent}` : "Open";
   const answer = total === 1 && !open ? words : "";
   const group = side ? panel.group : null;
   const summarized = side && panel.face === null && panel.summary !== null;
@@ -494,7 +504,7 @@ export function rowFacts(
     summarized && !answer ? "" : panel.summary,
     changes ? counted(changes, "change") : "",
     matches && !changes ? counted(matches, "match", "matches") : "",
-    panel.onMe && !onUser ? "To answer" : "",
+    panel.questions && !onUser ? "To answer" : "",
     progress(),
   ]
     .filter(Boolean)
@@ -651,6 +661,16 @@ const Tab = (
     .attr("aria-label", panel.face === null ? undefined : panel.label)
     .attr("aria-selected", open ? "true" : "false")
     .attr("aria-description", description || undefined)
+    .attr(
+      "data-lf-tab-mark",
+      panel.changes
+        ? "changed"
+        : activeMatch
+          ? "active"
+          : matches
+            ? "match"
+            : undefined,
+    )
     .attr("tabindex", open ? "0" : "-1")
     .on("click", () => TabsMessage.PressedTab({ id: panel.id }))
     .on("focus", () => TabsMessage.FocusedTab({ id: panel.id }))
@@ -679,24 +699,6 @@ const Tab = (
             .onMount(TitleWhereCut({}))
             .children(drawInline(h, answer))
         : null,
-      h.span
-        .class("lf-tabdiff lf-chip")
-        .children(panel.changes ? `Δ${panel.changes}` : ""),
-      h.span
-        .class("lf-tab-matches lf-chip")
-        .attr("aria-hidden", "true")
-        .attr(
-          "data-lf-tab-matches",
-          matches && !panel.changes ? String(matches) : undefined,
-        )
-        .attr(
-          "data-lf-tone",
-          matches && !panel.changes ? (activeMatch ? "ok" : "warn") : undefined,
-        )
-        .attr(
-          "data-lf-tab-match",
-          matches && !panel.changes ? (activeMatch ? "active" : "match") : undefined,
-        ),
       icon
         ? h.span
             .class("lf-tab-status")
@@ -1034,12 +1036,12 @@ export const TabViews = Html.component({
                       .key("label")
                       .class("lf-tabbar-label")
                       .children(activePanel?.label ?? ""),
-                    activeFacts?.icon === actionIcon("on-me")
+                    activeFacts?.icon === actionIcon("question")
                       ? h.span
-                          .key("on-me")
-                          .class("lf-tabbar-on-me")
+                          .key("question")
+                          .class("lf-tabbar-question")
                           .attr("aria-hidden", "true")
-                          .children(Icon(h, "on-me", "lf-tab-on-me-icon"))
+                          .children(Icon(h, "question", "lf-tab-question-icon"))
                       : null,
                     panels.length > 0 && activeIndex >= 0
                       ? h.span
@@ -1173,7 +1175,7 @@ const plainPanel = ({
   face: null,
   changes: 0,
   asked: null,
-  onMe: false,
+  questions: false,
 });
 
 /** Canonical attributes for a generated `<lf-tab>` panel inside `inlineTabs`. */

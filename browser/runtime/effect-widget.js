@@ -31,14 +31,13 @@ import {
   WidgetPresentation,
   WidgetRootRef,
 } from "./readings/widget-primitives.js";
-import { contents, registered, strictRef } from "./lib/effect-helpers.js";
+import { contents, strictRef } from "./lib/effect-helpers.js";
 
 
 import { reportFailure } from "./lib/failure.js";
 import { inlineText,             } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
-import { stateAppliedAtom } from "./readings/presentation.js";
 import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { ServerClient } from "./transport/server-client.js";
@@ -325,7 +324,7 @@ const fieldMarks = (scope        , bindings                   ) => {
  *
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
  *  a question (`awaits`, as `h.props.id` names it) offers its answers, the rows marked
- *  `decision`, to a surface that answers it away from the widget, as On Me does
+ *  `decision`, to a surface that answers it away from the widget, as Questions does
  *  (records/questions/offered.ts), and their `contextKeys` report while the user is in
  *  the question's own scope, whose name Leaf puts on the widget's host and on each place
  *  that stands for the question (state/work/source.ts, `questionScope`). */
@@ -724,12 +723,6 @@ export function HoldReading                                         (
             lastPending = decision.pending;
             Queue.offerUnsafe(queue, decision);
           }
-          // Read again as the page applies its first answer, so the reading of that
-          // answer's data becomes the baseline even where the source held still.
-          const atoms = yield* AtomRegistry.AtomRegistry;
-          yield* registered(() =>
-            atoms.subscribe(stateAppliedAtom, () => evaluate(latest, false)),
-          );
           yield* Stream.runForEach(changes, (next) =>
             Effect.sync(() => {
               const nextRelease = readRelease?.(next);

@@ -3,37 +3,98 @@
 from urllib.parse import urlsplit
 
 import pytest
-from browser.navigation.test_arrival_record import (
-    ARRIVAL_PAGE,
-    ENGINES,
-    hold_the_next_documents_reading,
-    long_card,
-    new_url_thread,
-    release,
-    revise,
-)
-from browser.startup.test_readiness import answer_as_another_runtime
 from in_page import navigation_arrival_record
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import executable_revision, live_url, panel_comment
 from render_harness import (
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     LONG_PAGE,
     holding,
+    leaf_page,
+    open_latest,
     open_page,
     open_threads,
     scroll_settled,
     stamp_page,
     take_browser_errors,
+    told,
     wait_for_revision,
     write,
 )
 
+from journeys.startup.test_readiness import answer_as_another_runtime
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+ENGINES = ["browser", "firefox_browser"]
+_FILLER = "".join(f"<p>Filler paragraph {n}.</p>" for n in range(30))
+ARRIVAL_PAGE = leaf_page(
+    "Arrivals",
+    f"""<h1>Arrivals</h1><section id="above">{_FILLER}</section>
+<p id="lead">The note below holds what the user types.</p>
+<label>Note <input id="note"></label>
+<section id="below">{_FILLER}</section>""",
+)
+
+
+def held_back(source):
+    return source.replace("</main>", HELD_WIDGET + "</main>", 1)
+
+
+def hold_the_next_documents_widget(page):
+    held, gate = [], {"hold": False}
+    page.on("framenavigated", lambda frame: gate.update(hold=True))
+    page.route(
+        HELD_WIDGET_MODULE,
+        lambda route: held.append(route) if gate["hold"] else route.continue_(),
+    )
+    return held
+
+
+def release(page, held):
+    page.unroute(HELD_WIDGET_MODULE)
+    for route in held:
+        route.continue_()
+    held.clear()
+
+
+def revise(page, serve, source, mark):
+    birth = page.evaluate("performance.timeOrigin")
+    stamp_page(serve.page_dir, executable_revision(source, mark), f"Revise: {mark}")
+    told(page)
+    if page.evaluate("performance.timeOrigin") == birth:
+        open_latest(page)
+
+
+def long_card(serve, extra=""):
+    root = panel_comment(
+        serve.page_dir, "Why here?", {"element": "p1", "quote": "Paragraph 1."}
+    )
+    for n in range(7):
+        text = f"Reply {n}. " + "More of the explanation. " * 30
+        if n == 3:
+            text += extra or "See [the last paragraph](#p59)."
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "reply",
+                "author": "agent",
+                "agent": "Claude",
+                "parent": root,
+                "revision": 1,
+                "text": text,
+            },
+        )
+    return root
+
+
+def new_url_thread(page):
+    return page.evaluate("new URL(location.href).searchParams.get('thread')")
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -100,11 +161,11 @@ def test_a_reload_recovery_asks_for_again_returns_to_the_record(serve, browser):
 def test_back_during_a_revisions_arrival_ends_it(request, serve, engine, when):
     """Back while a revision's reload is still arriving ends that arrival: the page
     stays at the entry Back reached and returns the user to that entry's record, rather
-    than going back to where the revision's entry was once the arrival's first reading
-    of the page comes. So it does whether Back lands before Leaf's modules have started,
-    while only the platform hears it, or once the arrival has begun and waits for the
-    page's state; and Forward then returns to the entry the reload was for."""
-    url = live_url(serve(LONG_PAGE))
+    than going back to where the revision's entry was once the arriving page presents.
+    So it does whether Back lands before Leaf's modules have started, while only the
+    platform hears it, or once the arrival has begun and waits for the page's widgets;
+    and Forward then returns to the entry the reload was for."""
+    url = live_url(serve(held_back(LONG_PAGE)))
     first = panel_comment(
         serve.page_dir, "Why here?", {"element": "p10", "quote": "Paragraph 10."}
     )
@@ -127,24 +188,30 @@ def test_back_during_a_revisions_arrival_ends_it(request, serve, engine, when):
     module = []
     if when == "before Leaf starts":
         page.route("**/leaf.js", lambda route: module.append(route))
-    held = hold_the_next_documents_reading(page)
+    held = hold_the_next_documents_widget(page)
     born = page.evaluate("performance.timeOrigin")
     try:
-        stamp_page(serve.page_dir, executable_revision(LONG_PAGE, "back"), "Revise")
+        stamp_page(
+            serve.page_dir,
+            executable_revision(held_back(LONG_PAGE), "back"),
+            "Revise",
+        )
         if when == "before Leaf starts":
             holding(page, module, 1, "the arriving document's entry module")
         # Back waits until the arriving document stands, parsed. A held request doesn't
         # show that: Firefox can ask for the arriving document's module before that
-        # document commits, and the departing document can still read the page's state
-        # after the reload's rename opens the hold.
+        # document commits.
         page.wait_for_function(
             "(born) => performance.timeOrigin !== born"
             " && document.readyState !== 'loading'",
             arg=born,
         )
         if when == "as the arrival waits":
-            wait_until_ready(page, through="upgraded")
-            holding(page, held, 1, "the arriving document's first reading")
+            holding(page, held, 1, "the arriving document's widget module")
+            # The panel mounts in the task that installs the arrival (leaf.js).
+            page.wait_for_function(
+                "document.querySelector('.lf-floating-panel') !== null"
+            )
         page.evaluate("history.back()")
         page.wait_for_function(
             f"new URL(location.href).searchParams.get('thread') === '{first}'"
@@ -240,11 +307,13 @@ def test_back_before_leaf_starts_leaves_the_reload_s_place_to_its_entry(
 def test_a_revision_during_a_revisions_arrival_keeps_what_it_owes(serve, browser):
     """A second revision that reloads the page while the first one's reload is still
     arriving carries what the first owes the user, the words they had selected, rather
-    than a reading of the page half put back."""
-    reworded = ARRIVAL_PAGE.replace(
+    than a reading of the page half put back. Where the words are back first, the second
+    revision waits for the user, as it does over any selection, and Open latest brings
+    it."""
+    reworded = held_back(ARRIVAL_PAGE).replace(
         "holds what the user types", "keeps what the user types"
     )
-    url = live_url(serve(ARRIVAL_PAGE))
+    url = live_url(serve(held_back(ARRIVAL_PAGE)))
     page = open_page(browser, url)
     stamp_page(serve.page_dir, reworded, "Reword the lead")
     wait_for_revision(page, 2)
@@ -255,12 +324,16 @@ def test_a_revision_during_a_revisions_arrival_keeps_what_it_owes(serve, browser
     }""")
     selected = page.evaluate("getSelection().toString()")
     assert selected
-    held = hold_the_next_documents_reading(page)
+    held = hold_the_next_documents_widget(page)
     try:
         revise(page, serve, reworded, "third")
-        holding(page, held, 1, "the third revision's first reading")
+        holding(page, held, 1, "the third revision's widget module")
         stamp_page(serve.page_dir, executable_revision(reworded, "fourth"), "Fourth")
+        birth = page.evaluate("performance.timeOrigin")
         release(page, held)
+        told(page)
+        if page.evaluate("performance.timeOrigin") == birth:
+            open_latest(page)
         wait_for_revision(page, 4)
         page.wait_for_function("t => getSelection().toString() === t", arg=selected)
     finally:
@@ -311,10 +384,10 @@ def test_words_typed_before_leaving_through_another_site_come_back(
 def test_two_backs_while_the_page_starts_leave_each_entry_its_record(
     request, serve, engine
 ):
-    """Back twice while a reload's first reading of the page is held: the entry the
-    first Back reached keeps the record it had, rather than a reading of the page that
-    hadn't been put back yet."""
-    url = serve(LONG_PAGE)
+    """Back twice while a reload is still arriving: the entry the first Back reached
+    keeps the record it had, rather than a reading of the page that hadn't been put
+    back yet."""
+    url = serve(held_back(LONG_PAGE))
     ids = [
         panel_comment(
             serve.page_dir,
@@ -334,10 +407,10 @@ def test_two_backs_while_the_page_starts_leave_each_entry_its_record(
     )
     before = page.evaluate(states)
     held = []
-    page.route("**/api/state*", lambda route: held.append(route))
+    page.route(HELD_WIDGET_MODULE, lambda route: held.append(route))
     try:
         page.reload(wait_until="commit")
-        holding(page, held, 1, "the reload's first reading")
+        holding(page, held, 1, "the reload's widget module")
         for root in (ids[1], ids[0]):
             page.evaluate("history.back()")
             page.wait_for_function(
@@ -360,7 +433,7 @@ def test_a_restoration_ends_at_the_users_own_input(request, serve, engine, move)
     """A reload's return to its entry, and every route it starts, as the opening of the
     thread view the entry names, ends once the user presses a key or scrolls while it
     still waits: none of it moves a user who has moved."""
-    url = serve(LONG_PAGE)
+    url = serve(held_back(LONG_PAGE))
     root = panel_comment(
         serve.page_dir, "Why here?", {"element": "p40", "quote": "Paragraph 40."}
     )
@@ -370,15 +443,14 @@ def test_a_restoration_ends_at_the_users_own_input(request, serve, engine, move)
     page.locator(".lf-fp-thread").first.click()
     expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')).to_be_visible()
     held = []
-    page.route("**/api/state*", lambda route: held.append(route))
+    page.route(HELD_WIDGET_MODULE, lambda route: held.append(route))
     try:
         page.wait_for_function("navigation.transition === null")
         page.reload(wait_until="commit")
-        holding(page, held, 1, "the reload's first reading")
-        wait_until_ready(page, through="upgraded")
+        holding(page, held, 1, "the reload's widget module")
         # What the restoration allows the routes it starts, a thread view's opening
         # without focus among them (records/thread/destination.js, `openPageThread`).
-        assert navigation_arrival_record.restoration_available(page) is True
+        navigation_arrival_record.restoration_available.wait(page)
         if move == "key":
             page.keyboard.press("ArrowDown")
         else:

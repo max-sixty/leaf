@@ -74,8 +74,8 @@ export function countedWorkOnPress(press         , grown        , work        ) 
 
 // The element inside `widget` a preparation is said from, so the work is the widget's.
 const insideOf = (widget         ) => {
-  const inside = widget.querySelector(".lf-another");
-  if (!inside) throw new Error(`#${widget.id} holds no .lf-another`);
+  const inside = widget.querySelector(".lf-options-write");
+  if (!inside) throw new Error(`#${widget.id} holds no .lf-options-write`);
   return inside;
 };
 
@@ -253,7 +253,7 @@ function standBeside(
  *  and whether the stopped placement stands nowhere and the restarted one begins a new
  *  tenure for the same subject. */
 export async function placeThroughTenures()                                            {
-  const ui = await floatingUi();
+  const ui = floatingUi;
   let plane        = "page";
   const subject = byId("subject");
   const { holder, owner, place, watch } = standBeside(
@@ -325,7 +325,7 @@ export async function standInPlane(
   initial       ,
   fault        ,
 )                        {
-  const ui = await floatingUi();
+  const ui = floatingUi;
   let plane = initial;
   const subject = byId("subject");
   let answer                                         = null;
@@ -428,7 +428,7 @@ const frames = (count        ) =>
 /** Stand `#holder`, hidden until it stands, beside `#subject` in the page's plane, as a
  *  camera that follows the subject, through a limiter `cameraRun` sets. */
 export async function standCamera()                {
-  const ui = await floatingUi();
+  const ui = floatingUi;
   const subject = byId("subject");
   limits.offset = 0;
   limits.clampTop = null;

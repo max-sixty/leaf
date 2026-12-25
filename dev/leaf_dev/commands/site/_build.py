@@ -64,13 +64,14 @@ from leaf.base.schema import (
 from leaf.base.state import kernel_protocol, record_name
 from leaf.serving.drafts import DRAFTS
 from leaf.source.resource_urls import javascript_imports
+from leaf.source.structure import SourceDocument, splice
 from leaf_dev import ROOT, docs
 from leaf_dev.arms import run_leaf
 from leaf_dev.commands.site._distribution import prepare
 from leaf_dev.docs import catalog_preview, media_url, product_route, product_sources
 from leaf_dev.example_data import catalog_sources, document_metadata, published_sources
 from leaf_dev.leaf_assets import pinned_assets
-from leaf_dev.page_fixtures import prepare_page, read_fixture
+from leaf_dev.page_fixtures import prepare_page, product_document, read_fixture
 from leaf_dev.website import asset_site, install_tree, site_lock
 from leaf_website import HOSTED_PACKAGE, SITE_MANIFEST
 from leaf_website.live_shell import write_live_shell
@@ -281,6 +282,25 @@ def deduplicate_tree(
         os.link(existing, path)
 
 
+def with_site_nav(name: str, markup: str) -> str:
+    """An example's markup, opened by the site's first two routes, each at the example's
+    card, or at the page's top where it has none. A phone can show an example in an
+    app's own browser, with no Back button and no address to edit; the hosted package's
+    `overrides.css` shows the routes there alone."""
+    document = SourceDocument(markup)
+    body = document.tree.select_one("body")
+    assert body is not None and body.source_location is not None
+    _, start = document.offsets(body.source_location.start_tag)
+    (home, leaf), (gallery, examples) = docs.SITE_NAV[:2]
+    card = f"#example-{name}"
+    nav = (
+        '<nav class="example-nav" aria-label="Site">'
+        f'<a class="brand" href="{home}{card}">{leaf}</a>'
+        f'<a href="{gallery}{card}">{examples}</a></nav>'
+    )
+    return splice(markup, [(start, start, nav)])
+
+
 def publish_pages(
     out: Path, run: Callable, assets: Path, *, include_products: bool
 ) -> None:
@@ -296,6 +316,11 @@ def publish_pages(
             replace(fixture, packages=(*fixture.packages, HOSTED_PACKAGE)),
             run,
             current_note="As published",
+            dressed=(
+                None
+                if product_document(source)
+                else partial(with_site_nav, source.stem)
+            ),
             assets=assets,
         )
         pages[root] = target
@@ -353,11 +378,13 @@ def publish_live_shells(
         asset_root = f"/_leaf-release/{release}/{key}"
         kind = "example" if page_root.startswith("/examples/") else "product"
         states = {}
+        readings = {}
         revisions = revision_names(page_dir)
         # The active revision comes last, so its initial state supplies the manifest.
         for revision in revisions:
             state_path = f"/_leaf/state/{key}--r{revision}.json"
             state = initial_state(page_dir, release, revision)
+            readings[revision] = state
             state_file = assets / state_path.lstrip("/")
             state_file.parent.mkdir(parents=True, exist_ok=True)
             state_file.write_text(
@@ -383,6 +410,7 @@ def publish_live_shells(
         write_live_shell(
             page_dir,
             destination,
+            readings=readings,
             page_root=page_root,
             release_id=release,
             asset_root=asset_root,

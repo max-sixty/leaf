@@ -21,6 +21,12 @@
     if (state !== undefined) window.navigation.updateCurrentEntry({ state });
   };
   const root = document.documentElement;
+  const script = (() => {
+    const entry = document.currentScript;
+    if (!(entry instanceof HTMLScriptElement))
+      throw new Error("The Leaf bootstrap needs its HTML script entry");
+    return entry;
+  })();
   const arrived = new URL(location.href);
   // `_leaf-recovered` is the mark recovery puts on the one document it asks for, so a
   // document that comes back on the same dead release, or fails to load again from the
@@ -30,17 +36,20 @@
   // a link the user can copy, share, or screen without handing out every page on the
   // machine. All three leave before the user sees them.
   const recovered = arrived.searchParams.has("_leaf-recovered");
-  const marks = ["_leaf-revision", "_leaf-recovered", "t"];
-  if (marks.some((mark) => arrived.searchParams.has(mark))) {
-    for (const mark of marks) arrived.searchParams.delete(mark);
-    rename(arrived);
-  }
-  const script = (() => {
-    const entry = document.currentScript;
-    if (!(entry instanceof HTMLScriptElement))
-      throw new Error("The Leaf bootstrap needs its HTML script entry");
-    return entry;
-  })();
+  const marks = ["_leaf-revision", "_leaf-recovered", "t"].filter((mark) =>
+    arrived.searchParams.has(mark),
+  );
+  for (const mark of marks) arrived.searchParams.delete(mark);
+  // A page opened at the server's root, or at an address that isn't its own, takes its
+  // own (`page_root` in src/leaf/base/server.py). A redirect would do that too, but
+  // Firefox makes a redirected reload a new entry, which drops the record the old one
+  // held.
+  const pageRoot = new URL(`${script.dataset.lfPageRoot}/`, location.origin).pathname;
+  const away = !arrived.pathname.startsWith(pageRoot);
+  if (away)
+    arrived.pathname =
+      pageRoot + (/(?:versions|revisions)\/[^/]+$/.exec(arrived.pathname)?.[0] ?? "");
+  if (away || marks.length) rename(arrived);
   // runtime/base/ids.js's randomId, which this classic script cannot import: a sample
   // child served by `leaf --host` over plain HTTP has no crypto.randomUUID, nor does a
   // site build served that way.
@@ -56,14 +65,13 @@
   // keeps the page from starting, as an entry module that never loaded, and its
   // departure. The runtime takes the port from there (base/sample-port.js).
   if (root.hasAttribute("data-lf-sample")) {
-    const sample = new URL(`${script.dataset.lfPageRoot}/`, location.origin).pathname;
     const nonce = randomId();
     const connection                            = new Promise((connected) => {
       const connect = (event                                       ) => {
         const port = event.ports[0];
         if (
           event.source !== window.parent ||
-          event.data?.sample !== sample ||
+          event.data?.sample !== pageRoot ||
           event.data.nonce !== nonce ||
           !port
         )
@@ -81,7 +89,10 @@
     // (host/sample-child.js, `WearAppearance`). A document opened as a window has no
     // containing page and paints at once.
     root.toggleAttribute("data-lf-sample-connecting", window.parent !== window);
-    window.parent.postMessage({ type: "leaf-sample-connect", sample, nonce }, "*");
+    window.parent.postMessage(
+      { type: "leaf-sample-connect", sample: pageRoot, nonce },
+      "*",
+    );
     // A frame's own navigation never keeps its document in the page cache, so a
     // persisted pagehide is the containing page's, which takes this document and its
     // port along and brings both back together (host/sample.js keeps the host then).
@@ -136,6 +147,7 @@
     let started = !page && whole();
     const status = document.createElement("p");
     status.className = "lf-chrome";
+    status.dir = "ltr";
     status.setAttribute("data-lf-runtime", "");
     status.setAttribute("role", "status");
     status.textContent = root.hasAttribute("data-lf-outdated")

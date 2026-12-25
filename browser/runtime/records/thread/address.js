@@ -53,10 +53,10 @@
    browser put it, as a fragment's return doesn't (records/document-arrival.js):
    the thread opens where the page stands, with the user in it, so the next `t` goes
    on from it. Where the URL also names an
-   element, which places the page, the thread opens beside it without focus. So a widget
+   element, which places the page, the thread opens beside it without focus, moving
+   nothing. An element holding the thread's passage doesn't place the page, so a widget
    that names the view it opens in the fragment, as a view holder names the panel the
-   thread's passage stands in, leaves an address a reload or a copied link still reaches
-   the thread by.
+   passage stands in, leaves an address a copied link still reaches the thread by.
 
    A message's Copy link (messages.js) copies `messageLink`: the page's address naming
    the message, with no fragment, since a fragment left from an earlier step in the page
@@ -71,6 +71,7 @@ import { replaceEntry } from "../history.js";
 import { getService } from "../../base/document-context.js";
 import { Errors } from "../../transport/errors.js";
 import { THREADS_OFFLINE, threadNamed, threadStateAtom } from "./state.js";
+import { PENDING } from "../../state/thread/identity.js";
 
 
 import { retainUserIntent,                 } from "../../dom/user-intent.js";
@@ -163,7 +164,9 @@ export function createThreadAddress({
   function threadOrError(id        ) {
     const state = readAtom(threadStateAtom);
     const thread = threadNamed(id, state);
-    if (!thread)
+    // Only the page that sent a pending thread knew it by that id. Where its comment came
+    // back unsent, a notice says so (records/drafts.js, `tellUnsent`).
+    if (!thread && !id.startsWith(PENDING))
       getService(Errors).raiseError(
         state.collection.phase === "offline"
           ? THREADS_OFFLINE
@@ -211,8 +214,8 @@ export function createThreadAddress({
   function arrive(intent            , plan               ) {
     if (plan.kind === "none") return null;
     const { id } = plan;
-    const restored = plan.kind === "restored";
     const beside = plan.kind === "fresh" && plan.besideFragment;
+    const travel = plan.kind === "fresh" && !beside;
     return async () => {
       if (!intent()) return null;
       const thread = threadOrError(id);
@@ -222,8 +225,8 @@ export function createThreadAddress({
       return openPageThread(id, {
         part: reply ? "message" : "thread",
         focus: !beside,
-        travel: !restored && !beside,
-        ...(restored && { scroll: false }),
+        travel,
+        scroll: travel,
         history: false,
         intent,
       });

@@ -24,7 +24,6 @@ from leaf.source.registry import layer as registry_layer
 from leaf.source.registry import validation as registry_validation
 from model.interact_contract import (
     _stateful_page_declaration,
-    _value_verb,
     declare_vocabulary,
     vocabulary,
 )
@@ -32,9 +31,13 @@ from model.interact_contract import (
 
 def test_unrecorded_fold_units_are_required_strings(page_dir):
     registry = vocabulary(page_dir)
-    add = registry["lf-options"]["verbs"]["add"]
-    add.pop("creates")
-    add["detail"]["properties"]["option"] = {"type": "integer"}
+    registry["lf-options"]["verbs"]["add"] = {
+        "detail": {
+            "properties": {"option": {"type": "integer"}},
+            "required": ["option"],
+        },
+        "unit": "option",
+    }
     declare_vocabulary(page_dir, registry)
 
     status, findings = check_findings(page_dir)
@@ -159,12 +162,13 @@ def test_recorded_effect_payloads_are_validated_at_admission(page_dir):
 
 @pytest.mark.parametrize("writer", ["user", "agent"])
 def test_attribute_records_admit_only_sets_of_owned_members(page_dir, writer):
-    """Both writers may clear or select authored/generated members, once each."""
+    """Both writers may clear or select members, once each."""
     registry = vocabulary(page_dir)
     options = registry["lf-options"]
     if writer == "agent":
         options.pop("awaits")
         options["verbs"]["choose"]["writer"] = "agent"
+        del options["verbs"]["choose"]["words"]
     registry_validation.validate_registry(registry, "test registry")
     page = ModelPage(
         '<lf-options id="owned" multiple>'
@@ -174,21 +178,6 @@ def test_attribute_records_admit_only_sets_of_owned_members(page_dir, writer):
         '<lf-option id="foreign">Foreign</lf-option></lf-options>',
         registry=registry,
     )
-    added = event_contracts_model.admitted_event(
-        page,
-        [],
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "owned",
-            "verb": "add",
-            "detail": {"option": "generated", "text": "Another route"},
-            # Where the group asks, it says each gesture leaves it open until Done.
-            **({"answered": False} if writer == "user" else {}),
-        },
-    )
-    log = [{**added, "seq": 1, "ts": "2026-10-06T12:00:00+00:00"}]
     command = {
         "kind": "action" if writer == "user" else "report",
         "author": writer,
@@ -198,16 +187,16 @@ def test_attribute_records_admit_only_sets_of_owned_members(page_dir, writer):
         # A user's pick on a multiple choice leaves it open until Done.
         **({"answered": False} if writer == "user" else {}),
     }
-    for value in ([], ["first"], ["first", "second"], ["generated"]):
+    for value in ([], ["first"], ["first", "second"]):
         admitted = event_contracts_model.admitted_event(
-            page, log, {**command, "detail": {"value": value}}
+            page, [], {**command, "detail": {"value": value}}
         )
         assert admitted["detail"] == {"value": value}
         assert set(admitted["meaning"]["depends"]) == {"owned", *value}
     for value in (["foreign"], ["missing"], ["first", "foreign"], ["first", "first"]):
         with pytest.raises(events_model.EventRefused):
             event_contracts_model.admitted_event(
-                page, log, {**command, "detail": {"value": value}}
+                page, [], {**command, "detail": {"value": value}}
             )
 
 
@@ -465,7 +454,7 @@ def test_a_widget_orders_its_own_members():
     served = model.served_reading(
         reading.document.html, [move], registry=reading.registry
     )
-    events = served["events"]
+    events = [{**event, "facts": {}} for event in served["events"]]
 
     assert [row["action"] for row in served["browser"]["history"]] == [
         {"form": "move", "unit": "A"}
@@ -675,9 +664,10 @@ def test_member_records_compose_without_claiming_each_others_state(tmp_path):
     ]
 
     def card_attributes(commands):
-        events = model.served_reading(
+        served = model.served_reading(
             reading.document.html, commands, registry=reading.registry
-        )["events"]
+        )
+        events = [{**event, "facts": {}} for event in served["events"]]
         projection = page_reading(reading, events, 1).projection
         pending = constructed_content(
             reading.document,
@@ -795,26 +785,3 @@ def test_member_scalar_and_parent_selection_cannot_share_an_attribute():
     finding = refused_on(refused.value)
     assert finding.code == "member-record-slot"
     assert finding.values["owner"] == "right"
-
-
-def test_creates_targets_are_members_while_authored_widgets_keep_owner_capabilities():
-    registry = deepcopy(model_layer())
-    child = registry["lf-option"]
-    child.update(
-        {
-            "shadow": True,
-            "visual": "whole",
-        }
-    )
-    with_modules(registry, "lf-option")
-    registry_validation.validate_registry(registry, "presentation members")
-    child["attributes"]["properties"].update(
-        phase={"type": "string"}, restated={"type": "boolean"}
-    )
-    child["verbs"] = {"phase": _value_verb("phase")}
-    with pytest.raises(registry_contract.RegistryError) as refused:
-        registry_validation.validate_registry(registry, "independent created owner")
-    assert refused.value.findings[0].code == "creates-semantic-owner"
-
-    del registry["lf-options"]["verbs"]["add"]
-    registry_validation.validate_registry(registry, "independent authored owner")

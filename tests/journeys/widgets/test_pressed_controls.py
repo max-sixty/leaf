@@ -6,20 +6,20 @@ spinner or delivery status is not that result. A widget that keeps its own recor
 a send in flight breaks it twice: the control under the pointer flickers to a busy
 cursor or a disabled face for one round trip, and a second press in that window is
 swallowed. So this presses every control in every bundled package's worked examples
-(`widget_quality.served_examples`) with the server's answer held."""
+(`preview.served_examples`) with the server's answer held."""
 
 import pytest
 from in_page import widgets_pressed_controls
 from interact_support import BUNDLED_PACKAGE_ROOTS
-from render_harness import round_trip
+from render_harness import past_a_double_press, round_trip
 
-from leaf.pages.render_check.scheme import served
-from leaf.pages.render_check.widget_quality import (
+from leaf.pages.render_check.preview import (
     WRAPPERS,
     example_pages,
     own_tags,
     served_examples,
 )
+from leaf.pages.render_check.scheme import served
 from leaf.source.layer import compose_layer, package_layer
 from leaf.source.package import read_package
 from leaf.source.render_probes import (
@@ -112,7 +112,7 @@ STATES = {
 
 # The packages with widgets whose worked examples show no control to press, by
 # directory, so a sweep that finds none anywhere else has lost its controls.
-UNPRESSABLE = {"diagram", "file-tree", "monitoring", "motion", "work"}
+UNPRESSABLE = {"diagram", "file-tree", "inbox", "monitoring", "motion", "work"}
 
 # The widgets whose presses could flicker, which the sweep must reach sending.
 REACHED = {"lf-playground", "lf-options", "lf-suggestion"}
@@ -213,10 +213,12 @@ def press_each_control(page, within, restore=None):
             if travelling != face:
                 changed = True
             # A control the press replaced, as Undo takes Accept's seat, is another
-            # control, whose press may rightly send nothing.
-            elif not all(unsent for *_, unsent in new) and page.evaluate(
+            # control, whose press may rightly send nothing. Nor does Leaf take a gesture
+            # back while another that the same press sent is travelling.
+            elif [unsent for *_, unsent in new] == [False] and page.evaluate(
                 UNDER_POINTER, [*point, index]
             ):
+                past_a_double_press(page)
                 page.mouse.click(*point)
                 rendered(page)
                 if widgets_pressed_controls.unresolved_gestures(page) == pressed:
@@ -253,12 +255,13 @@ def test_a_pressed_control_keeps_its_face_and_takes_the_next_press(browser, pack
     package = read_package(package)
     tags, pages = _example_pages(package)
     failures, pressed, reached = [], set(), set()
-    for _, url, _ in served_examples(package, pages):
-        page = open_served(browser.unwatched, url)
-        names, sent, found = press_each_control(page, ", ".join(tags))
-        pressed |= names
-        reached.update(name.split("#")[0] for name, _ in sent)
-        failures += found
+    with served_examples(package, pages) as served:
+        for _, url, _ in served:
+            page = open_served(browser.unwatched, url)
+            names, sent, found = press_each_control(page, ", ".join(tags))
+            pressed |= names
+            reached.update(name.split("#")[0] for name, _ in sent)
+            failures += found
     assert bool(pressed) != (not tags or package.name in UNPRESSABLE), sorted(pressed)
     assert REACHED & set(tags) <= reached
     assert not failures, "\n".join(failures)

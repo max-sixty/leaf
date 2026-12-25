@@ -19,14 +19,14 @@ import click
 from PIL import Image
 from playwright.sync_api import Browser, Page
 
-from leaf.agents.delivery import freeze_delivery, receive_held
+from leaf.agents.delivery import receive_held, record_delivery
 from leaf.agents.thread import post_reply
 from leaf.base.harness import detached_environment, session_harness
+from leaf.base.service import prepare_claim
 from leaf.base.sessions import session_record
 from leaf.commands.hook_transport import read_plans
-from leaf.pages.hosting import claim_and_start, cmd_stop
+from leaf.pages.hosting import start_page
 from leaf.pages.render_check.scheme import rendered_revision
-from leaf.pages.vendoring import cmd_init
 from leaf.records.stamping import (
     authored_digest,
     authored_files,
@@ -35,6 +35,7 @@ from leaf.records.stamping import (
 )
 from leaf.source.render_probes import wait_until_ready
 from leaf_dev import LEAF_COMMAND, ROOT
+from leaf_dev.arms import run_leaf
 from leaf_dev.browser import (
     Window,
     headless_shell,
@@ -43,7 +44,7 @@ from leaf_dev.browser import (
     tab,
 )
 from leaf_dev.in_page import quotes
-from leaf_dev.page_fixtures import source_packages
+from leaf_dev.page_fixtures import package_selection_args, source_packages
 from leaf_dev.serving import PageClient
 
 DEMO_SOURCE = ROOT / "examples" / "review-a-plan.html"
@@ -111,7 +112,7 @@ class DemoWaiter:
         if not stdout.strip():
             payload = {}
         elif hooked:
-            payload = freeze_delivery(
+            payload = record_delivery(
                 [plan.batch for plan in read_plans(harness.session)[0] if plan.batch]
             )
             record = session_record(harness.session)
@@ -284,7 +285,6 @@ def record(
         {"responds": comment_id},
         DEMO_REPLY,
         quote=DEMO_REVISED,
-        validate_source=True,
     )
     waiter.rearm()
     page.get_by_text(DEMO_REPLY, exact=True).first.wait_for(state="visible")
@@ -342,14 +342,33 @@ def capture_demo() -> dict[str, bytes]:
         demo_session(Path(scratch)),
     ):
         page_dir = Path(scratch) / "page"
-        cmd_init(page_dir, packages)
+        run_leaf(
+            ROOT,
+            None,
+            "page",
+            "init",
+            *package_selection_args(packages),
+            str(page_dir),
+            env=dict(os.environ),
+            check=True,
+        )
         (page_dir / "index.html").write_text(
             DEMO_SOURCE.read_text(encoding="utf-8"), encoding="utf-8"
         )
-        cmd_stamp(page_dir, "Plan for account deletion")
-        with claim_and_start(page_dir) as started:
-            pass
-        url = started.url
+        run_leaf(
+            ROOT,
+            None,
+            "page",
+            "stamp",
+            str(page_dir),
+            "--text",
+            "Plan for account deletion",
+            env=dict(os.environ),
+            check=True,
+        )
+        harness = session_harness()
+        assert harness is not None  # `demo_session` names one
+        url = start_page(page_dir, claim=prepare_claim(harness, page_dir))
         waiter = DemoWaiter(page_dir)
         try:
             with (
@@ -364,4 +383,12 @@ def capture_demo() -> dict[str, bytes]:
                 }
         finally:
             waiter.stop()
-            cmd_stop(page_dir)
+            run_leaf(
+                ROOT,
+                None,
+                "server",
+                "stop",
+                str(page_dir),
+                env=dict(os.environ),
+                check=True,
+            )

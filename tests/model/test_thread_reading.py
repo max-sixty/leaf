@@ -6,6 +6,7 @@ import json
 import pytest
 from interact_support import (
     _interaction_prompt_evidence,
+    answer_refs,
     append_carried_log_record,
     append_command,
     command_findings,
@@ -593,7 +594,12 @@ def test_agent_sees_a_real_summary_suggestion(page_dir, capsys, snapshot):
     )
     assert session_model.cmd_wait(page_dir) == 0
     payload, _, _ = delivered(capsys)
-    envelope = json.loads(json.dumps(payload).replace(payload["id"], "<delivery>"))
+    [ref] = answer_refs(payload)
+    envelope = json.loads(
+        json.dumps(payload)
+        .replace(payload["id"], "<delivery>")
+        .replace(ref.split(":")[1], "<owner>")
+    )
     [batch] = envelope["batches"]
     assert batch["threads"][0]["summary_hint"]
     # The event carries the answer it owes as well as the digest, so an agent that reads only

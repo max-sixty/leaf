@@ -1,4 +1,4 @@
-/* On Me counts destinations, the same ones the m walk visits. A question about a
+/* Questions counts destinations, the same ones the `q` walk visits. A question about a
  * choice shares its destination, but takes its own reply. Keep each prompt on a
  * separate press so the reader can go straight to either source. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
@@ -17,7 +17,7 @@ import {
 } from "/runtime/lib/inline.js";
 import { readThreads } from "/runtime/threads.js";
 import { agentName, answerWords, nameOf, readWork } from "/runtime/widget-api.js";
-import { gatingTasks, outline } from "./plan.js";
+import { gatingTasks, goalNames } from "./plan.js";
 
 // What waits on the user: a question, or a task handed back to send again.
 type Item = ReturnType<typeof readWork>["all"][number];
@@ -25,7 +25,7 @@ type Item = ReturnType<typeof readWork>["all"][number];
 const MyWorkReading = UiAtom.share(
   Atom.make((get) => {
     const { phase, work, unanswered } = readWork(get);
-    const { goals } = get(outline);
+    const goals = get(goalNames);
     const topics = new Map(
       readThreads(get).threads.map((thread) => [thread.id, thread.title]),
     );
@@ -52,7 +52,7 @@ const MyWorkReading = UiAtom.share(
               : "Answer",
       };
     };
-    const requests = work.on_user.flatMap((group) =>
+    const requests = work.questions.flatMap((group) =>
       group.map((item, i) => prompt(item, i > 0)),
     );
 
@@ -68,7 +68,7 @@ const MyWorkReading = UiAtom.share(
     }));
     return {
       phase,
-      count: work.on_user.length,
+      count: work.questions.length,
       requests,
       waiting,
       finished,
@@ -94,16 +94,14 @@ const MyWork = Html.component({
     drawRoot(h, (root) => {
       const { phase, count, requests, waiting, finished, agent } = h.reads.work;
       const empty = (text: string) => h.div.class("lf-work-empty").children(text);
-      const body = root.attr("role", "region").attr("aria-label", "On Me");
+      const body = root.attr("role", "region").attr("aria-label", "Questions");
       if (phase !== "ready")
-        return body.children(
-          empty(phase === "offline" ? "On Me couldn't be loaded" : "Loading On Me…"),
-        );
+        return body.children(empty("Questions couldn't be loaded"));
       return body.children(
         h.div
           .class("lf-work-heading")
           .children(
-            h.span.children("On Me"),
+            h.span.children("Questions"),
             count
               ? h.span
                   .class("lf-chip")
@@ -137,7 +135,7 @@ const MyWork = Html.component({
                   ),
               ),
             )
-          : empty("Nothing waiting on me"),
+          : empty("No questions"),
         waiting.length
           ? h.details
               .key("waiting")

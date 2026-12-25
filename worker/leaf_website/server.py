@@ -11,17 +11,18 @@ hosted agent and its hooks write the page as they would on any machine.
 
 The adapter also runs the hosted agent. The Worker posts each accepted event that owes
 a reply to `/_leaf/agent/start`, and `attach` starts or resumes one Codex App Server
-thread rooted at the page directory and hands it the event in Leaf's delivery envelope.
+thread rooted at the page directory and hands it the event in a Leaf delivery.
 An event that arrives while a turn runs reaches that turn through the plugin's hooks,
 at its next tool call or as it would stop, and one that misses it starts the next turn
 when that turn ends. A repeated start for the same event starts nothing new. Earlier,
 when the visitor focuses a text box, the Worker posts `/_leaf/agent/prewarm`, and the
 adapter composes the page's layer while they type, so their write doesn't wait for it.
 Codex has the prepared Leaf plugin installed and runs its hooks, as a terminal agent's
-Codex does (`THREAD_CONFIG`), and `CODEX_INSTRUCTIONS` (`hosted-agent.md`) adds the
-session's environment and scope and how to answer a visitor. Each turn is bound to its delivery id, sent as
-`clientUserMessageId`, so the turn's follower knows its turn from the start. The agent
-answers each update with `leaf thread reply`, as on every other harness.
+Codex does (`THREAD_CONFIG`). `CODEX_INSTRUCTIONS` (`hosted-agent.md`) takes the place of
+Codex's own instructions, and says what the session's environment and scope are and how to
+answer a visitor. Each turn is bound to its delivery id, sent as `clientUserMessageId`, so
+the turn's follower knows its turn from the start. The agent answers each update with
+`leaf thread reply`, as on every other harness.
 
 `HostedTurn` follows a turn on the connection that started it. Completion ends it, and
 so do a dropped connection, silence past `STREAM_SILENCE`, and any fault; for those the
@@ -48,7 +49,6 @@ import re
 import shutil
 import signal
 import subprocess
-import sys
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -77,19 +77,19 @@ from leaf.agents.codex import (
 from leaf.agents.delivery import (
     confirm_entered,
     deliverable,
-    read_delivery,
     record_pickup,
 )
 from leaf.agents.inference.codex import rate_limited
 from leaf.agents.presence import read_work
 from leaf.agents.thread import fail_answer, post_answer
-from leaf.base.files import latest_revision, revision_path
+from leaf.base.event_reader import read_events
+from leaf.base.files import latest_revision, revision_name
 from leaf.base.harnesses.base import EmbeddedHarness
 from leaf.base.harnesses.codex import CodexHarness
 from leaf.base.leases import release_lease, take_wait_lease, waiter_lease_path
 from leaf.base.page_memory import Slot, memo
 from leaf.base.refusals import Refused
-from leaf.base.schema import LAYER_TOP_FILES, PAGE_ROUTE_DIRS, REVISION_NAME
+from leaf.base.schema import PAGE_RESOURCE, REVISION_NAME
 from leaf.base.server import preview_metadata
 from leaf.base.service import page_claim
 from leaf.base.sessions import (
@@ -100,14 +100,13 @@ from leaf.base.sessions import (
     session_record,
     turn_open,
 )
-from leaf.base.state import flocked
-from leaf.log.event_log import read_events
+from leaf.base.state import flocked, launcher
 from leaf.log.observation_log import append_observations
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.records.event_contracts import hand_over
 from leaf.records.page_data import bound_data
-from leaf.records.revisioning import activate_source
+from leaf.records.revisioning import activated_page
 from leaf.records.transaction import PageTransaction, restore_page_claim
 from leaf.serving import drafts
 from leaf.serving.http import PageEndpoint
@@ -128,8 +127,7 @@ if TYPE_CHECKING:
     from leaf_website.storage import Publications
 
 PORT = 8080
-# The model every hosted task runs on. Its threads are titled on Codex's title
-# model (`inference.codex.CODEX_MODEL`).
+# The model every hosted task runs on.
 HOSTED_MODEL = "gpt-6-luna"
 # Every thread runs the Leaf plugin's hooks, as a user's Codex does once they trust
 # them. Codex runs a plugin's hooks only once its config records their hashes, and no
@@ -160,10 +158,6 @@ PUBLICATION = {"agent": WEBSITE_AGENT}
 # edge shell and this adapter — have to name the same one.
 SITE_ORIGIN = "https://leaf.page"
 SITE_NAME = "leaf"
-PAGE_RESOURCE = re.compile(
-    rf"^/(?:{'|'.join(PAGE_ROUTE_DIRS)})(?:/|$)"
-    rf"|^/(?:{'|'.join(map(re.escape, LAYER_TOP_FILES))})$"
-)
 # A healthy App Server stream is quiet between items, so a running turn says nothing
 # for stretches — through a model request, or a `leaf` command that renders a page.
 # Past this bound the silence is no longer a turn working, and since the subscription
@@ -207,15 +201,16 @@ CONTAINER_FAILURE = "turn_failed"
 AGENT_START_PATH = "/_leaf/agent/start"
 AGENT_FAIL_PATH = "/_leaf/agent/fail"
 AGENT_PREWARM_PATH = "/_leaf/agent/prewarm"
-LEAF_COMMAND = str(Path(sys.executable).with_name("leaf"))
+LEAF_COMMAND = str(launcher())
 # The private diagnostic milestones consumed by hosted reply evaluations. Their
 # producer owns these names; an arm lacking them cannot supply that experiment.
 HOSTED_TURN_RECORDS = {
     "terminal": "turn_stream_completed",
     "following": "turn_following_ended",
 }
-# What a visitor's comment needs, in one text: the agent opens the installed skill, which
-# it finds through Codex's ordinary plugin mechanism, only to look something up.
+# All the agent is told, in place of Codex's own instructions, which are long and for a
+# person's coding session. Every model request carries these, and they count toward the
+# tokens a minute that all visitors share.
 CODEX_INSTRUCTIONS = (
     (Path(__file__).parent / "hosted-agent.md").read_text(encoding="utf-8").strip()
 )
@@ -466,8 +461,7 @@ def pending_agent_inputs(page_dir: Path) -> dict[str, str | None]:
     Membership says a move still needs an answer. Its value names an existing
     provider delivery, or None where the harness may start one.
     """
-    with PageTransaction(page_dir) as page:
-        activation = activate_source(page_dir, transaction=page)
+    with activated_page(page_dir) as (page, activation):
         if activation.error:
             raise ValueError(activation.error)
         return input_holders(page_dir, page)
@@ -572,7 +566,7 @@ class HostedTurn:
         harness,
         page_dir: Path,
         thread_id: str,
-        delivery_id: str,
+        delivery: dict,
         event_ids: tuple[str, ...],
         turn_id: str,
         socket,
@@ -583,7 +577,7 @@ class HostedTurn:
         self.harness = harness
         self.page_dir = page_dir
         self.session_id = thread_id
-        self.delivery_id = delivery_id
+        self.delivery = delivery
         self.event_ids = event_ids
         self.turn_id = turn_id
         self.generation = lifecycle["generation"]
@@ -663,11 +657,9 @@ class HostedTurn:
         self.record("turn_following_started")
         if not turn_open(self.epoch()):
             raise RuntimeError("the hosted turn no longer owns its session epoch")
-        if not record_taken(
-            read_delivery(self.delivery_id), self.session_id, self.turn_id
-        ):
+        if not record_taken(self.delivery, self.session_id, self.turn_id):
             raise RuntimeError("the App Server delivery no longer owns its page")
-        self.record("turn_delivery_bound", deliveryId=self.delivery_id)
+        self.record("turn_delivery_bound", deliveryId=self.delivery["id"])
 
     def observe(self, message: dict) -> None:
         """Record what one notification said: the turn's token use, the timing of
@@ -817,8 +809,8 @@ class HostedTurn:
         fail_unanswered(
             self.page_dir,
             self.session_id,
-            delivery_owed_updates(read_delivery(self.delivery_id)),
-            partial(self.record, deliveryId=self.delivery_id),
+            delivery_owed_updates(self.delivery),
+            partial(self.record, deliveryId=self.delivery["id"]),
         )
 
 
@@ -1097,8 +1089,7 @@ class WebsiteCodexHarness:
         How the turn ended is already on the record: `turn_stream_completed` carries
         its status and fault before this runs.
         """
-        with PageTransaction(page_dir) as page:
-            activation = activate_source(page_dir, transaction=page)
+        with activated_page(page_dir) as (page, activation):
             with flocked(session_lock_path(thread_id)):
                 current = session_record(thread_id)
                 claim = page.active_claim
@@ -1230,7 +1221,7 @@ class WebsiteCodexHarness:
             self,
             page_dir,
             thread_id,
-            prepared.payload["id"],
+            prepared.payload,
             prepared_events,
             turn_id,
             socket,
@@ -1298,7 +1289,7 @@ class WebsiteCodexHarness:
                     # The outer Cloudflare Container is the per-user VM sandbox. Its
                     # kernel does not permit Codex's nested bubblewrap namespaces.
                     "sandbox": "danger-full-access",
-                    "developerInstructions": CODEX_INSTRUCTIONS,
+                    "baseInstructions": CODEX_INSTRUCTIONS,
                     "config": {**THREAD_CONFIG, "model_reasoning_effort": "low"},
                 },
             )
@@ -1761,7 +1752,7 @@ def initial_state(
         page_dir,
         latest.document,
         revision,
-        url=f"/revisions/{revision_path(page_dir, revision).name}",
+        url=f"/revisions/{revision_name(page_dir, revision)}.html",
         process=False,
         data=bound_data(page_dir, latest.registry, read_events(page_dir)),
     )

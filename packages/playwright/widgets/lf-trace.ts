@@ -434,8 +434,11 @@ const ShowEvidence = Command.make(
       const viewport = Option.getOrNull(yield* refs.lookup(ViewportRef));
       if (open && tree && !tree.open) tree.open = true;
       if (travel && node) scrollIntoView(node, { block: "nearest" });
-      else if (travel && viewport && !alreadyShown(viewport))
-        scrollIntoView(viewport, { block: "center" });
+      else if (travel && viewport && !alreadyShown(viewport)) {
+        // A narrow player's stage has no box of its own.
+        const stage = viewport.closest(".lf-trace-stage")!;
+        scrollIntoView(stage.checkVisibility() ? stage : viewport, { block: "center" });
+      }
       return Component.noop;
     }),
 );
@@ -488,7 +491,7 @@ function visit($: Update, index: number, travel: boolean) {
     : step;
 }
 
-const Drags = Schema.Literals(["none", "mouse", "sideways", "any"]);
+const Drags = Schema.Literals(["none", "mouse", "any"]);
 const ImageCanvas = Mount.makeStream(
   "TraceImageCanvas",
   { args: { drags: Drags } },
@@ -496,13 +499,15 @@ const ImageCanvas = Mount.makeStream(
     let { drags } = initial;
     const gestures = listenEvents<Msg>((send, signal) => {
       let measured = "";
-      const sizes = sizeObserver(() => {
+      const measure = () => {
         const { clientWidth: width, clientHeight: height } = canvas;
         if (measured === (measured = `${width} ${height}`)) return;
         const size = width && height ? { width, height } : null;
         send(Message.MeasuredCanvas({ canvas: size }));
-      });
+      };
+      const sizes = sizeObserver(measure);
       sizes.observe(canvas);
+      measure();
       const held = new Map<number, typeof Spot.Type>();
       let dragging = false;
       const grip = () => {
@@ -531,9 +536,8 @@ const ImageCanvas = Mount.makeStream(
         if (!last || !event.buttons) return drop(event);
         if (!dragging) {
           const [across, down] = [Math.abs(x - last.x), Math.abs(y - last.y)];
-          const scrolls = drags === "mouse" || (drags === "sideways" && down > across);
-          if ((pointerType === "touch" && scrolls) || Math.hypot(across, down) < 3)
-            return;
+          const scrolls = pointerType === "touch" && drags === "mouse";
+          if (scrolls || Math.hypot(across, down) < 3) return;
           dragging = true;
         }
         canvas.setPointerCapture(pointerId);
@@ -773,9 +777,7 @@ function MomentList(
             : drawn;
           return tooltip(h, row, { key: `moment:${one.index}`, side: "inline-end" });
         }),
-        listed.length
-          ? null
-          : h.p.class("lf-rows-empty").children("No saved moments in this stream."),
+        listed.length ? null : h.p.class("lf-rows-empty").children("No moments."),
       ),
   );
 }
@@ -844,8 +846,6 @@ function drawToolbar({ h, props, model, stand, quoted }: Drawing) {
           .attrs(offerAttributes("select", ""))
           .attrs({
             name: `${idOf(props)}-pace`,
-            "aria-description":
-              "Review pace slows near recorded input and marked results, and speeds quiet intervals.",
           })
           .disabled(quoted)
           .value(model.pace)
@@ -876,7 +876,8 @@ function drawToolbar({ h, props, model, stand, quoted }: Drawing) {
 }
 
 function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
-  const { scope, point, displayed, pending } = stand;
+  const { scope, point, displayed, pending, wanted } = stand;
+  const full = displayed ?? wanted;
   const { size } = scope;
   const { image } = model;
   const sent = inputAt(stand);
@@ -967,10 +968,10 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
                     .class("lf-trace-missing-image")
                     .children(
                       pending
-                        ? "Loading captured image…"
+                        ? "Loading image…"
                         : model.shown
-                          ? "Captured image could not load."
-                          : "No captured image is available at or before this timeline point.",
+                          ? "Image couldn’t load"
+                          : "No image yet.",
                     ),
               sent &&
                 h.span
@@ -1020,26 +1021,20 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
                     "First capture after this point",
                 ]),
             ),
-          displayed &&
+          full &&
             h.a
               .attrs(offerAttributes("a", "lf-trace-full-image"))
               .attrs({
                 target: "_blank",
                 rel: "noopener noreferrer",
-                href: scopedMediaUrl(displayed.url),
+                href: scopedMediaUrl(full.url),
               })
               .children("Open full-size image"),
         ),
   ];
 }
 const dragsOf = (model: Model, quoted: boolean) =>
-  quoted || !model.viewed
-    ? "none"
-    : model.playing
-      ? "mouse"
-      : model.image
-        ? "any"
-        : "sideways";
+  quoted || !model.viewed ? "none" : model.playing || !model.image ? "mouse" : "any";
 
 function drawDetails({ h, props, model, reading, stand, origin }: Drawing) {
   const { scope, position, point, saved } = stand;
@@ -1064,8 +1059,8 @@ function drawDetails({ h, props, model, reading, stand, origin }: Drawing) {
             .class("lf-trace-note")
             .children(
               saved?.tree
-                ? `${saved.tree.nodes.length} elements · ${PHASES[saved.phase!]} checkpoint at ${clock(reading.treeTime(saved))}. Saved element boxes may differ from the image.`
-                : "No accessibility tree was saved at this point.",
+                ? `${saved.tree.nodes.length} elements · ${PHASES[saved.phase!]} checkpoint at ${clock(reading.treeTime(saved))}`
+                : "Nothing saved here.",
             ),
           h.lazy(TreeRows, saved, model.treeOpen, origin, reading),
         ),
@@ -1074,7 +1069,7 @@ function drawDetails({ h, props, model, reading, stand, origin }: Drawing) {
         .children(
           point
             ? `Step ${position + 1} of ${scope.points.length}`
-            : "No recorded checkpoints or frames in this recording scope.",
+            : "Nothing recorded.",
         ),
       call &&
         phase && [
@@ -1097,10 +1092,8 @@ function drawDetails({ h, props, model, reading, stand, origin }: Drawing) {
             .class("lf-trace-note")
             .children(
               joined([
-                scope.fromStart
-                  ? "Times are elapsed since the recording started"
-                  : "Times are elapsed from the first captured event",
-                reading.streams > 1 && "each stream has its own clock",
+                !scope.fromStart && "Times start at the first captured event",
+                reading.streams > 1 && "Each stream has its own clock",
               ]),
             ),
     );
@@ -1418,9 +1411,7 @@ export const Trace = Html.component({
     const { body, steps } = drawing
       ? drawRecording(drawing)
       : {
-          body: h.p
-            .class("lf-trace-waiting")
-            .children("Waiting for a Playwright recording."),
+          body: h.p.class("lf-trace-waiting").children("No recording yet."),
           steps: [],
         };
     const drawn = JSON.stringify([

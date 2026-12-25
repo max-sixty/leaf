@@ -6,7 +6,6 @@ from itertools import combinations
 
 import pytest
 import turbohtml
-from browser.widgets.test_playgrounds import _field_values
 from click.testing import CliRunner
 from in_page import reading_regions, render_widgets
 from interact_support import (
@@ -42,7 +41,7 @@ from render_harness import (
 )
 
 from browser.widgets import PLAYGROUND_PAGE, expect_accept_all
-from journeys import first_thread_head
+from journeys import _field_values, first_thread_head
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.commands import cli as cli_model
@@ -79,11 +78,11 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     one at a time. Where the set holds both (`>= 41.5rem`), the list is a proportional
     column left of the open panel, walked down as well as across; below `41.5rem` it
     collapses into a 1-line queue bar over the full-width panel and opens the same
-    vertical list as an overlay drawer. A row shows On Me's symbol beside its name
+    vertical list as an overlay drawer. A row shows Questions' symbol beside its name
     while it waits on the user. A pick replaces that symbol with a check and puts the
     option's title in the summary's place. A tab's name is the words its row shows,
     and its description the state they leave out. The widget says whether its question
-    is answered, so an undo puts On Me's symbol back in its own press, before the log
+    is answered, so an undo puts Questions' symbol back in its own press, before the log
     admits it, and the agent settling the question keeps the check. Answering moves no
     row, and a panel bounds what it holds."""
 
@@ -154,8 +153,8 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(tabs.first).to_have_attribute("aria-selected", "true")
 
     answer = tabs.first.locator(".lf-tab-answer")
-    on_me = tabs.first.locator("[data-lf-icon=inbox]")
-    expect(on_me).to_be_visible()
+    questions = tabs.first.locator("[data-lf-icon=inbox]")
+    expect(questions).to_be_visible()
     expect(answer).to_have_count(0)
     page.locator("#o-a-fix .lf-pick").click()
     told(page)
@@ -199,12 +198,12 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     page.route("**/api/event", lambda route: held.append(route))
     page.keyboard.press("ControlOrMeta+z")
     holding(page, held, 1, "the undo")
-    expect(on_me).to_be_visible()
+    expect(questions).to_be_visible()
     expect(answer).to_have_count(0)
     held[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)
-    expect(on_me).to_be_visible()
+    expect(questions).to_be_visible()
     expect(answer).to_have_count(0)
     expect(tabs.first).to_have_accessible_description("To answer")
 
@@ -336,11 +335,11 @@ def test_pr_walkthrough_moves_from_semantic_call_to_exact_patch_comment(
     expect(call_diff.locator(".lf-call-line")).to_have_count(30)
     location = call_diff.get_by_role("link", name="src/summary.rs:259").first
     expect(location).to_be_visible()
-    # Source links keep the platform's separate-tab route for root and child calls.
+    # Source links keep the platform's separate-tab route.
     # The original tab must keep its semantic view until an ordinary activation.
     before = page.url
     destination = before.split("#")[0] + "#pr-exact-patch"
-    for link in [call_diff.locator(".lf-call-root-location a").first, location]:
+    for link in [call_diff.get_by_role("link").first, location]:
         tab = opened_tab(
             page, destination, lambda link=link: link.click(modifiers=["ControlOrMeta"])
         )
@@ -356,7 +355,7 @@ def test_pr_walkthrough_moves_from_semantic_call_to_exact_patch_comment(
     location.click()
 
     line = page.locator(
-        '#pr-exact-patch [data-lf-datum=\'["src/summary.rs","new",259]\']'
+        "#pr-exact-patch [data-lf-datum-label='src/summary.rs · new line 259']"
     )
     # The URL names the line by its source key, so a reload or a copied URL reaches it.
     source_key = '["src/summary.rs","source","new",259]'.replace('"', "%22")
@@ -383,7 +382,7 @@ def test_pr_walkthrough_moves_from_semantic_call_to_exact_patch_comment(
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "comment" and event.get("text")
     ]
-    assert comments[-1]["anchor"]["datum"] == '["src/summary.rs","new",259]'
+    assert comments[-1]["anchor"]["datum"] == line.get_attribute("data-lf-datum")
 
 
 def test_built_code_comparison_drives_both_candidates(browser, serve):
@@ -422,6 +421,14 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     measurements_match_readers()
     resized(page, initial_viewport["width"], initial_viewport["height"])
     measurements_match_readers()
+    frames = page.locator(".treatment").evaluate_all(
+        "cards => cards.map(card => getComputedStyle(card).borderColor)"
+    )
+    playground.get_by_role("radio", name="B", exact=True).check()
+    expect(page.locator("#treatment-a")).to_have_css("border-color", frames[1])
+    expect(page.locator("#treatment-b")).to_have_css("border-color", frames[0])
+    playground.get_by_role("radio", name="A", exact=True).check()
+    assert frames[0] != frames[1]
     expect(playground.get_by_role("radio", name="A", exact=True)).to_be_checked()
     expect(spacing["a"].get_by_role("radio", name="Compact")).to_be_checked()
     expect(spacing["b"].get_by_role("radio", name="Comfortable")).to_be_checked()
@@ -447,8 +454,20 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     )
     expect(playground.get_by_role("radio", name="A", exact=True)).to_be_checked()
 
-    playground.get_by_role("button", name="Reset", exact=True).click()
-    assert (line_height(candidate_a), line_height(candidate_b)) == (1.25, 1.65)
+    # Reset's result is drawn by the first frame after the press.
+    drawn = playground.get_by_role("button", name="Reset", exact=True).evaluate(
+        """reset => {
+          reset.click();
+          const lineHeight = (pick) => {
+            const s = getComputedStyle(
+              document.querySelector(`[data-candidate="${pick}"] .lf-code-source`));
+            return Math.round(parseFloat(s.lineHeight) / parseFloat(s.fontSize) * 100) / 100;
+          };
+          return new Promise((resolve) =>
+            requestAnimationFrame(() => resolve([lineHeight("A"), lineHeight("B")])));
+        }"""
+    )
+    assert drawn == [1.25, 1.65]
     # The viewport is a scene, which Reset and the choice leave alone.
     expect(candidate_a).to_have_css("width", "320px")
 
@@ -651,7 +670,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
     if destination == "patch":
         page.keyboard.press("Enter")
         target = page.locator(
-            '#pr-exact-patch [data-lf-datum=\'["src/summary.rs","new",259]\']'
+            "#pr-exact-patch [data-lf-datum-label='src/summary.rs · new line 259']"
         )
         expect(target).to_be_focused()
         expect(page.locator(".lf-live")).to_have_text(
@@ -660,8 +679,10 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
         expect(target).to_be_in_viewport()
     datum = target.get_attribute("data-lf-datum")
     owner = target.evaluate("node => node.closest('lf-diff, lf-call-diff').id")
+    # A call's key names a place in its tree, so its anchor holds the value it showed
+    # as well; a line's key holds its words.
     value = target.get_attribute("data-lf-value")
-    assert datum and owner and value
+    assert datum and owner and (value is None) == (destination == "patch")
     page.keyboard.press("e")
     expect(
         page.locator('[data-lf-margin-entry-owner="responses"]:visible')
@@ -675,7 +696,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
     )
     assert reaction["anchor"]["element"] == owner
     assert reaction["anchor"]["datum"] == datum
-    assert reaction["anchor"]["value"] == value
+    assert reaction["anchor"].get("value") == value
 
 
 def test_a_playground_preset_reset_and_narrow_layout_share_the_same_state(
@@ -749,9 +770,9 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     ).to_have_accessible_name("Checkout needs attention")
     with sending(page, "the notification configuration"):
         playground.get_by_role("button", name="Create notification").click()
-    expect(playground.locator("lf-playground-output")).to_have_attribute(
-        "data-lf-playground-lead", re.compile("^✓ Sent")
-    )
+    expect(
+        playground.get_by_role("button", name="Create notification")
+    ).to_have_attribute("aria-pressed", "true")
     action = next(
         event
         for event in reversed(events_model.read_events(serve.page_dir))
@@ -1058,9 +1079,37 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
     expect(showing).to_have_text("12")
 
 
+def test_planet_explorer_filters_take_presses_over_a_commented_row(browser, serve):
+    """The marker of a comment on a row passes beneath the filters with the row."""
+    page = open_page(browser, serve(named_source("data-explorer")))
+    explorer = page.locator("#planets")
+    showing = explorer.locator(".count strong")
+    row = explorer.locator(".row:not(.names)").nth(3)
+    row.locator(".ask").click()
+    box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    write(box, "What is this one like?")
+    with sending(page, "the comment on a row"):
+        box.press("ControlOrMeta+Enter")
+    page.keyboard.press("Escape")
+
+    marker = page.get_by_role("button", name="Thread, div · Planets").bounding_box()
+    # Scrolled until the marker's row passes behind the filter's number.
+    dimming = explorer.get_by_role("button", name=re.compile("^Dimming its star"))
+    number = dimming.locator(".n")
+    left = number.inner_text()
+    page.evaluate("() => scrollTo(0, 1000)")
+    stuck = number.bounding_box()
+    middle = stuck["y"] + stuck["height"] / 2
+    page.evaluate("y => scrollTo(0, y)", marker["y"] + marker["height"] / 2 - middle)
+    assert number.bounding_box()["y"] == stuck["y"]
+    rendered(page)
+    page.mouse.click(marker["x"] + marker["width"] / 2, middle)
+    expect(showing).to_have_text(left)
+
+
 def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
-    """A revision colors, names, enlarges and filters the planets in the open window. The
-    reader's own filters stand until one changes `filters`, and what they set after it
+    """A revision colors, names, enlarges and filters the planets in the open window, and
+    chooses what the chart draws them by. The reader's own filters stand until one changes `filters`, and what they set after it
     outlasts a reload."""
     source = named_source("data-explorer")
     page = open_page(browser, live_url(serve(source)))
@@ -1092,6 +1141,10 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     revise('color="how" dots="2" labels="size=0.8..1.25&amp;light=0.25..1.6"')
     expect(names).to_have_count(11)
     expect(showing).to_have_text("570")
+    # What the revision changed is tinted for a moment, the legend's dots with it.
+    explorer.evaluate(
+        "el => Promise.all(el.getAnimations({subtree: true}).map(cue => cue.finished))"
+    )
     legend = explorer.locator(".facet-how .value").evaluate_all(
         """values => values.map(value => [
           getComputedStyle(value.querySelector('.dot')).backgroundColor,
@@ -1135,6 +1188,33 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     page.reload()
     wait_until_ready(page)
     expect(showing).to_have_text("5,840")
+
+    # A box dragged on the chart narrows whichever two ranges it draws.
+    expect(explorer.locator(".neighbour")).to_have_count(6)
+    revise('x="distance" y="orbit"')
+    axes = explorer.locator(".axis")
+    expect(axes).to_have_text(["Orbit, days", "Distance from us, light-years"])
+    expect(explorer.locator(".neighbour")).to_have_count(0)
+    plot = explorer.locator(".plot").bounding_box()
+    page.mouse.move(plot["x"] + plot["width"] / 4, plot["y"] + plot["height"] / 4)
+    page.mouse.down()
+    page.mouse.move(
+        plot["x"] + plot["width"] / 2, plot["y"] + plot["height"] / 2, steps=4
+    )
+    page.mouse.up()
+    chips = explorer.get_by_role("button", name=re.compile("^(Distance|Orbit) .*[0-9]"))
+    expect(chips).to_have_count(2)
+
+
+def reset_drawn(playground):
+    """Press a playground's Reset and return once the first frame after the press has
+    begun, by which Leaf draws a reset (`lf-playground.ts`, `nextRender`)."""
+    playground.get_by_role("button", name="Reset", exact=True).evaluate(
+        """reset => {
+          reset.click();
+          return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        }"""
+    )
 
 
 def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
@@ -1242,7 +1322,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
         "filter-1",
     ]
     expect(instruction).to_contain_text("risk above 80 and region is europe")
-    playground.get_by_role("button", name="Reset", exact=True).click()
+    reset_drawn(playground)
     assert rows.evaluate_all("els => els.map(el => el.dataset.filterId)") == [
         "filter-1",
         "filter-2",
@@ -1257,7 +1337,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     expect(page.locator(".query-result-count")).to_have_text("6 releases shown")
     playground.get_by_role("button", name="Up to 4 results").click()
     expect(page.locator(".query-result-count")).to_have_text("4 releases shown")
-    playground.get_by_role("button", name="Reset", exact=True).click()
+    reset_drawn(playground)
     rows.first.get_by_label("Value").fill("asia")
     expect(instruction).to_contain_text("region is asia and risk above 40")
 

@@ -85,7 +85,7 @@ def test_a_decision_is_independent_and_survives_revision_until_restated():
     assert items["widget:permit"]["answer"]["event"]["id"] == "approval"
     assert items["widget:choice"]["state"] == "waiting"
     assert any(
-        item["id"] == "approval" for item in state["views"]["1"]["on_lists"]["on_agent"]
+        item["id"] == "approval" for item in state["views"]["1"]["work_lists"]["tasks"]
     )
 
     # Explicit `task_status` `done` settles the agent's update while the log keeps the pick.
@@ -106,7 +106,7 @@ def test_a_decision_is_independent_and_survives_revision_until_restated():
     state = model.reading({1: document, 2: revised}, [approved, stamp, settled])
     items = {item["id"]: item for item in page_questions(state, 2)["all"]}
     assert standing_model.answered(items["widget:permit"])
-    assert state["views"]["2"]["on_lists"]["on_agent"] == []
+    assert state["views"]["2"]["work_lists"]["tasks"] == []
 
     state = model.reading(
         document,
@@ -330,8 +330,7 @@ def test_a_view_reads_what_earlier_versions_asked_from_the_log():
         events,
         4,
         {3, 4},
-        readings.__getitem__,
-        work_state(events, readings[4], 4, model.UNCLAIMED, model.NOW),
+        work_state(Path("page"), events, readings[4], 4, model.UNCLAIMED, model.NOW),
     )
     for revision in (3, 4):
         [item] = page_questions(state, revision)["all"]
@@ -400,8 +399,7 @@ def test_a_pinned_view_reads_its_threads_under_its_own_registry():
         events,
         2,
         {1, 2},
-        readings.__getitem__,
-        work_state(events, readings[2], 2, model.UNCLAIMED, model.NOW),
+        work_state(Path("page"), events, readings[2], 2, model.UNCLAIMED, model.NOW),
     )
 
     def read(revision):
@@ -416,7 +414,7 @@ def test_a_pinned_view_reads_its_threads_under_its_own_registry():
             [entry["event"]["id"] for entry in view["thread"]["projection"]["entries"]],
             (item["id"], item["state"], item["outcome"]),
             thread["leading"],
-            [item["id"] for item in view["on_lists"]["on_user"]],
+            [item["id"] for item in view["work_lists"]["questions"]],
         )
 
     assert read(2) == (
@@ -700,12 +698,12 @@ def test_a_group_around_a_decision_widget_stays_one_question():
 
 
 def lists(state) -> tuple[list, list, list]:
-    """On Me and On <agent> as served, and the open questions whose next move is the
-    agent's, which On <agent> lists through the update's task that handed them over."""
-    queues = state["views"]["1"]["on_lists"]
+    """Questions and Tasks as served, and the open questions whose next move is the
+    agent's, which Tasks lists through the update's task that handed them over."""
+    queues = state["views"]["1"]["work_lists"]
     return (
-        sorted(item["id"] for item in queues["on_user"]),
-        sorted(item["id"] for item in queues["on_agent"]),
+        sorted(item["id"] for item in queues["questions"]),
+        sorted(item["id"] for item in queues["tasks"]),
         sorted(
             item["id"]
             for item in state["views"]["1"]["questions"]
@@ -714,7 +712,7 @@ def lists(state) -> tuple[list, list, list]:
     )
 
 
-def test_on_me_lists_one_row_for_each_place_the_user_answers_at():
+def test_questions_lists_one_row_for_each_place_the_user_answers_at():
     """A thread's reply answers every question asked in it, so they share its row, and a
     thread about a decision is one place with it, so its row rides on the decision's.
     Each record still settles by its own rule: answering the decision leaves the
@@ -756,7 +754,7 @@ def test_on_me_lists_one_row_for_each_place_the_user_answers_at():
     def rows(state):
         return sorted(
             (row["id"], row["also"])
-            for row in state["views"]["1"]["on_lists"]["on_user"]
+            for row in state["views"]["1"]["work_lists"]["questions"]
         )
 
     assert rows(model.reading(document, events)) == [
@@ -776,11 +774,10 @@ def test_on_me_lists_one_row_for_each_place_the_user_answers_at():
     ]
 
 
-def test_a_page_listing_names_the_rows_on_me_holds():
-    """The listing a page publishes names a widget's On Me row by its group's prompt and
-    target, and a thread's by the thread's name and thread id,
-    never by the Markdown it was asked in; names go whole for callers to cut at their
-    own width. Unread open threads travel beside them without message bodies."""
+def test_a_page_listing_names_the_rows_questions_holds():
+    """The listing a page publishes names a widget's Questions row by its group's prompt
+    and target, and a thread's by the thread's name and id, never by the Markdown it was
+    asked in; names go whole for callers to cut at their own width. Unread open threads travel beside them without message bodies."""
     asked = [
         {"kind": "comment", "id": "t", "author": "user", "text": "Why poll?"},
         {
@@ -812,11 +809,11 @@ def test_a_page_listing_names_the_rows_on_me_holds():
     ]
     plain = model.leaf_page("Questions", '<p id="intro">Context.</p>')
 
-    def on_me(document, events):
+    def questions(document, events):
         listing = model.served_page_listing(document, events)
-        return listing["on_user_items"], listing["unread_threads"]
+        return listing["questions"], listing["unread_threads"]
 
-    assert on_me(page(context="route"), asked) == (
+    assert questions(page(context="route"), asked) == (
         [
             {
                 "id": "widget:choice",
@@ -842,19 +839,22 @@ def test_a_page_listing_names_the_rows_on_me_holds():
         ],
     )
     # Read and resolved threads stay out of unread_threads.
-    assert on_me(page(context="route"), [*asked, read_reply, *resolved_thread])[1] == []
-    assert on_me(plain, []) == ([], [])
+    assert (
+        questions(page(context="route"), [*asked, read_reply, *resolved_thread])[1]
+        == []
+    )
+    assert questions(plain, []) == ([], [])
     long = (
         "Which route should the nightly export take " + "past the archive " * 8 + "now?"
     )
     document = page(context="route").replace("Which route?", long)
-    items, unread = on_me(document, [])
+    items, unread = questions(document, [])
     assert ([item["title"] for item in items], unread) == ([long], [])
 
 
 FRAMED = model.leaf_page(
     "Questions",
-    '<p id="intro">Context.</p><section id="case">'
+    '<p id="intro">Context.</p><section id="case"><p>Two weeks of work.</p>'
     '<lf-group id="frame" label="Two routes"><h2 id="head">Two routes</h2><div id="first">'
     + OPTIONS.format(attrs="")
     + "</div>"
@@ -872,20 +872,32 @@ FRAMED = model.leaf_page(
         ({"element": "shown-a", "quote": "A"}, ["widget:choice", "widget:y-choice"]),
         ({"element": "first"}, ["widget:choice"]),
         ({"element": "case"}, ["widget:choice", "widget:y-choice"]),
+        ({"element": "case", "quote": "Two weeks"}, []),
+        ({"element": "case", "datum": "row-1"}, []),
         ({"element": "intro", "quote": "Context"}, []),
     ],
-    ids=["option", "name", "display-only", "part", "section", "elsewhere"],
+    ids=[
+        "option",
+        "name",
+        "display-only",
+        "part",
+        "section",
+        "section-words",
+        "section-row",
+        "elsewhere",
+    ],
 )
 def test_a_comment_on_an_question_is_the_agents_turn_until_the_agent_replies(
     anchor, held
 ):
     """The user's comment about an open question hands it to the agent without answering
-    it: the question leaves On Me while the comment's answer stands on On <agent>,
-    through the user's resolve, and returns to On Me once the agent replies — even when
-    that reply opens a `--task`. A comment on one question, or on the part of
-    the group holding it, leaves its sibling in the group with the user; one on the
-    heading naming the group, on a widget there that asks nothing or on the section
-    holding the group is about both, and one elsewhere about none."""
+    it: the question leaves Questions while the comment's answer stands in Tasks,
+    through the user's resolve, and returns to Questions once the agent replies — even
+    when that reply opens a `--task`. A comment on one question, or on the part of the
+    group holding it, leaves its sibling in the group with the user; one on the heading
+    naming the group, on a widget there that asks nothing or on the section holding the
+    group is about both, and one elsewhere, on that section's own words or on a row it
+    draws about none."""
     comment = {
         "kind": "comment",
         "id": "c1",
@@ -917,8 +929,8 @@ def test_a_comment_on_an_question_is_the_agents_turn_until_the_agent_replies(
         ["p1"],
         [],
     )
-    # Explicit `gates` keeps only the named widget question(s) off On Me until the
-    # task ends, leaving siblings on On Me.
+    # Explicit `gates` keeps only the named widget question(s) out of Questions until
+    # the task ends, leaving siblings in Questions.
     gating = {
         **reply,
         "id": "p2",
@@ -944,8 +956,8 @@ def test_a_comment_on_an_question_is_the_agents_turn_until_the_agent_replies(
 
 
 def test_todo_gates_releases_on_task_end():
-    """Explicit `gates` on a standalone `task` keeps the named widget off On Me until
-    the task closes with any end state, while still allowing an early user answer
+    """Explicit `gates` on a standalone `task` keeps the named widget out of Questions
+    until the task closes with any end state, while still allowing an early user answer
     (and returning to gated if undone while the task is open)."""
     own_task = {
         "kind": "task",

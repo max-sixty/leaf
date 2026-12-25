@@ -2,14 +2,7 @@
    delivered it, the interactive export's payload, and read-only views of the semantic
    root. Accepted facts are never installed here independently of application
    publication. */
-import {
-  Context,
-  Effect,
-  HttpClient,
-  HttpClientResponse,
-  Layer,
-  Option,
-} from "/vendor/effect-ui.js";
+import { Context, Layer } from "/vendor/effect-ui.js";
 import { selectPart } from "./semantic-state.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import type { AuthoredAllocations } from "../../types/contract.js";
@@ -33,7 +26,7 @@ export type DocumentConfigShape = Readonly<{
   runtimeModule: (path: string) => string;
   runtimeResource: (path: string) => string;
   isOfflineMediaUrl: (url: string) => boolean;
-  offlineState: Effect.Effect<any, unknown, HttpClient.HttpClient>;
+  offlineState: any;
 }>;
 
 // Where a delivered document's captured layer is addressed. The entry names an
@@ -101,25 +94,6 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     const hash = url.indexOf("#");
     return offlineMediaUrls.has(hash === -1 ? url : url.slice(0, hash));
   };
-  // An interactive export's reading: the state it was exported with, each bound source
-  // taking its value from the gzipped data the export carries.
-  const offlineState = Effect.gen(function* () {
-    if (!offlineInteractive) return null;
-    const answer = Option.getOrThrow(
-      HttpClientResponse.toWeb(yield* HttpClient.get(offlinePayload.data)),
-    );
-    const values = yield* Effect.tryPromise(() =>
-      new Response(
-        (answer.body as ReadableStream<BufferSource>).pipeThrough(
-          new globalThis.DecompressionStream("gzip"),
-        ),
-      ).json(),
-    );
-    const state = structuredClone(offlinePayload.state);
-    for (const [source, value] of Object.entries(values))
-      state.data.sources[source].value = value;
-    return state;
-  });
   const runtimeModule = (path: string) =>
     offlineInteractive ? `leaf:${path.startsWith("/") ? path : `/${path}`}` : path;
   const runtimeResource = (path: string) => {
@@ -144,7 +118,7 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     runtimeModule,
     runtimeResource,
     isOfflineMediaUrl,
-    offlineState,
+    offlineState: offlinePayload?.state,
   });
 }
 
@@ -197,7 +171,7 @@ const viewPart = selectPart((root) => root.effective.view);
 const undoPart = selectPart((root) => root.effective.view?.undo ?? []);
 const unresolvedPart = selectPart((root) => root.unresolved);
 const livePart = selectPart((root) => root.document.live);
-const phasePart = selectPart((root) => root.phase);
+const phasePart = selectPart((root) => root.effective.phase);
 const documentPart = selectPart((root) => root.document);
 const workflowsPart = selectPart((root) => root.effective.workflows);
 const dataPart = selectPart((root) => root.data);

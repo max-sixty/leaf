@@ -88,7 +88,7 @@ class Harness:
       the session (for example, Antigravity's `agentapi`, a turn whose prompt
       ran before the session held a page, or a retired background-job worker).
 
-    The envelope states what the transport decides (`../../agents/delivery.py`).
+    What the agent reads states what the transport decides (`../../agents/delivery.py`).
     """
 
     session: str
@@ -97,6 +97,9 @@ class Harness:
     name: ClassVar[str]
     # How a hook confirms input it hands into a turn (`DeliveryAck`).
     delivery_ack: ClassVar[DeliveryAck] = "none"
+    # Whether an update of Leaf replaces the copy this harness runs, rather than
+    # installing another beside it (`loaded_copy.py`).
+    updates_in_place: ClassVar[bool] = True
     # Whether a detached adapter opens this session's turns for input between them.
     adapter: ClassVar[bool] = False
     # Whether what a Stop hook prints continues the turn. Where it doesn't, Stop only
@@ -117,7 +120,7 @@ class Harness:
     # outside the sandbox before a shell command naming `leaf` (`hooks.main`).
     # False where no sandbox confines `leaf` commands or the sandbox leaves no
     # road out (Codex and sandboxed Antigravity run confined commands through
-    # Leaf's MCP server instead, `mcp_tool.py`).
+    # Leaf's MCP server instead, `server/agents/mcp.ts`).
     sandbox_bridge: ClassVar[bool] = False
 
     @classmethod
@@ -175,8 +178,7 @@ class Harness:
 
     def hooks_silent(self) -> bool:
         """Whether nothing hands this session its input, as this command's environment
-        shows it, so that only a `leaf wait` the agent runs brings it any. Taking a page
-        says so (`hosting.handoff_page`)."""
+        shows it, so that only a `leaf wait` the agent runs brings it any."""
         return False
 
     def turn_takes_input(self) -> bool:
@@ -244,12 +246,6 @@ class Harness:
         (`delivery.confirm_entered`)."""
         return []
 
-    def prompt_dropped(self, payload: dict, turn: str) -> bool:
-        """Whether the harness's own record, named in hook `payload`, shows that the
-        prompt of `turn` never reached the conversation: an interrupt dropped it
-        while its prompt hooks ran. False where the record can't tell."""
-        return False
-
     def nudge(
         self,
         line: Callable[[], str],
@@ -269,9 +265,15 @@ class Harness:
 
     def input_reaches(self) -> bool:
         """Whether Leaf brings this session its input, as another process, such as the
-        page's server, can tell. Where it doesn't, the page asks the user to have the
-        agent read it (`activity.py`, `relay`)."""
+        page's server, can tell. Where it doesn't, the message that wakes the session
+        names the command that does (`wake.input_line`)."""
         return True
+
+    def moved_from(self) -> str | None:
+        """The session whose conversation the harness moved into this one, ending that
+        one, or None where it says of no such move. A copy of a session that can go on
+        is no move."""
+        return None
 
     def input_wakes(self) -> bool:
         """Whether `nudge` would now start a turn of this session's for the page's

@@ -1,17 +1,10 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import json
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from browser.startup.test_hosting import (
-    NESTED,
-    SAMPLE_DOCUMENT,
-    SAMPLE_REGISTRY,
-    held_sample_page,
-    live_sample,
-    readiness,
-)
 from in_page import copy_outcomes, startup_hosting
 from interact_support import PLUGIN_ROOT, running_http_server
 from playwright.sync_api import expect
@@ -25,9 +18,36 @@ from render_harness import (
     watched,
 )
 
+from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered, start_near_work, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+SAMPLE_DOCUMENT = re.compile(r"/api/samples/([^/]+)/$")
+SAMPLE_REGISTRY = re.compile(r"/api/samples/[^/]+/revisions/[^/]+/registry\.json$")
+
+
+def live_sample(sample_id, attributes="", content="<p>Practice</p>"):
+    return (
+        f'<lf-sample id="{sample_id}"{attributes}><template id="{sample_id}-source"'
+        f" data-sample>{content}</template></lf-sample>"
+    )
+
+
+NESTED = (
+    '<h1>Containing page</h1><lf-sample id="outer" window>'
+    '<template id="outer-source" data-sample><h1>Outer</h1>'
+    '<a href="about:blank" id="leave">Leave</a>'
+    '<lf-sample id="inner" window><template id="inner-source" data-sample>'
+    "<p>Inner</p></template></lf-sample></template></lf-sample>"
+)
+
+
+def readiness(frame):
+    stage = frame.evaluate(
+        render_probes_model.OUTSTANDING, {"held": None, "through": None}
+    )
+    return None if stage == "ready" else stage
 
 
 def test_a_sample_counts_each_document_its_frame_loads(browser, serve):
@@ -36,7 +56,21 @@ def test_a_sample_counts_each_document_its_frame_loads(browser, serve):
     ends the count of the document that left, whose inner sample never comes. Reset
     begins a document the page counts as arriving until it, and the samples inside
     it, have arrived."""
-    page, _ = held_sample_page(browser, serve, NESTED, hold_first=False)
+    page = browser.new_page(viewport={"width": 1200, "height": 900})
+    watched(page)
+    unanswered, passing = [], []
+
+    # The outer sample's document goes on; the inner sample's waits.
+    def hold_inner(route):
+        if not passing or route.request.url in passing:
+            passing.append(route.request.url)
+            route.continue_()
+        else:
+            unanswered.append(route)
+
+    page.route(SAMPLE_DOCUMENT, hold_inner)
+    page.goto(serve(leaf_page("Sample arrival", NESTED)), wait_until="commit")
+    holding(page, unanswered, 1, "the inner sample's document")
     expect(page.locator("#outer")).to_have_attribute("data-lf-load-state", "ready")
     child = page.locator("#outer iframe").content_frame
     expect(child.locator("body")).to_have_attribute("data-lf-presented", "1")
@@ -432,7 +466,7 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
                 "title": "Sidecar clipboard",
                 "url": embedded_url,
                 "embed_url": embedded_url,
-                "on_user": 1,
+                "questions": 1,
                 "threads": {"open": 0, "unread": 0},
                 "harness": "antigravity",
                 "claim_session": "conv-1",

@@ -2,10 +2,10 @@
 
 The document and log remain the authority. A server publishes their canonical
 activity fold to state-home page-listings/<page-key>.json, together with its title, its
-working directory, its agent name, the user's On Me items and open unread thread
+working directory, its agent name, the user's questions and open unread thread
 headers, and its thread counts, which neighbors, `leaf page list`, and Leaf's Claude
 Code band show.
-The record is bound to service.server_id, so another server
+The listing names service.server_id and its address, so another server
 incarnation cannot inherit it; the server lease decides whether any listing exists.
 Deleting every listing only hides neighbors until their next maintenance look. No
 server removes its own listing, since a server can die without a last word; the reader
@@ -37,17 +37,17 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from leaf.agents.page_listings import page_listing_path
 from leaf.agents.presence import (
     PRESENCE_CACHE_S,
     live_facts,
 )
 from leaf.agents.wake import wake_interrupted, wake_retry_at
 from leaf.base.detached import retry_delay
-from leaf.base.page_listings import PAGE_LISTING, page_listing_path
 from leaf.base.page_memory import memory_of
 from leaf.base.server import preview_metadata
 from leaf.base.service import page_claim
-from leaf.base.state import page_key
+from leaf.base.state import write_json
 from leaf.serving.served_state.service import PageStateService
 from leaf.serving.server_lifetime import note_server_fault
 from leaf.source.page_inputs import page_reading
@@ -56,10 +56,11 @@ from leaf.source.page_inputs import page_reading
 class PageListingPublisher:
     """The serving process's held input key and last delivered compact page listing."""
 
-    def __init__(self, page_dir: Path, server_id: str):
+    def __init__(self, page_dir: Path, server_id: str, url: str):
         self.page_dir = page_dir
         self.memory = memory_of(page_dir)
         self.server_id = server_id
+        self.url = url
         self.service = PageStateService(page_dir, preview=preview_metadata(page_dir))
         self.reading = None
         self.live = None
@@ -116,7 +117,7 @@ class PageListingPublisher:
             reading == self.reading
             and live == self.live
             and not due
-            and PAGE_LISTING.file(self.path).is_file()
+            and self.path.is_file()
         ):
             return
         # Read before the fold, so that a deadline passing during it is due at once.
@@ -135,14 +136,14 @@ class PageListingPublisher:
         retry_due = wake_retry_at(page_claim(self.page_dir))
         deadlines = [t for t in (activity_due, retry_due) if t is not None and t > now]
         self.transition = min(deadlines) if deadlines else None
-        if listing != self.listing or not PAGE_LISTING.file(self.path).is_file():
-            PAGE_LISTING.write(
+        if listing != self.listing or not self.path.is_file():
+            write_json(
                 self.path,
                 {
                     "page": str(self.page_dir),
-                    "page_key": page_key(self.page_dir),
                     "server_id": self.server_id,
-                    "listing": listing,
+                    "url": self.url,
+                    **listing,
                 },
             )
             self.listing = listing

@@ -19,7 +19,6 @@ from playwright.sync_api import BrowserContext
 from playwright.sync_api import Page as BrowserPage
 
 from leaf.agents.delivery import (
-    delivery_pointer_xml,
     inline_context,
     pointer_context,
 )
@@ -27,14 +26,6 @@ from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.commands.hook_transport import ATTENTION_OPENING
 from leaf.log.observation_log import read_observations
-from leaf.records.reply_phases import (
-    LEAF_WAKE,
-    claude_code_debug_records,
-    claude_code_records,
-    pickup_wait,
-    reply_breakdown,
-    turn_phases,
-)
 from leaf_dev import ROOT
 from leaf_dev.commands.journey import _claude_code as journey_claude_code
 from leaf_dev.commands.journey import _journey as journey
@@ -42,6 +33,14 @@ from leaf_dev.commands.journey import _pi as journey_pi
 from leaf_dev.commands.journey import chart as journey_chart
 from leaf_dev.commands.journey import run as journey_run
 from leaf_dev.page_fixtures import record_run_context
+from leaf_dev.reply_phases import (
+    LEAF_WAKE,
+    claude_code_debug_records,
+    claude_code_records,
+    pickup_wait,
+    reply_breakdown,
+    turn_phases,
+)
 from leaf_dev.review_scenario import SLEEP
 
 
@@ -629,7 +628,6 @@ def test_a_stop_hook_that_hands_a_delivery_over_fails_the_step(hand_over):
     the turn already holds, and a prompt hook's delivery, continue nothing."""
     delivery = {
         "id": "0123456789abcdef",
-        "format": "leaf-delivery/15",
         "batches": [{"page": "p", "events": [{"kind": "resolve", "id": "f4a21046"}]}],
     }
 
@@ -645,11 +643,6 @@ def test_a_stop_hook_that_hands_a_delivery_over_fails_the_step(hand_over):
 
     quiet = [
         hook("Stop", f"{ATTENTION_OPENING}\n- reply to f4a21046"),
-        hook(
-            "Stop",
-            f"{ATTENTION_OPENING}\n- reply to f4a21046\nRead these unanswered "
-            f"updates:\n\n{delivery_pointer_xml(delivery['id'])}",
-        ),
         hook("UserPromptSubmit", hand_over(delivery)),
     ]
     assert not journey_claude_code.stop_continued(quiet)
@@ -664,7 +657,7 @@ def test_a_delivered_update_waits_for_the_turn_it_opened_to_end():
     idle instead read the idle an Escape wrote before the delivery's turn started,
     and found the page's claim holding that running turn open."""
     delivery = {
-        "format": "leaf-delivery/15",
+        "id": "0" * 16,
         "batches": [{"events": [{"kind": "resolve", "id": "f4a21046"}]}],
     }
     records = [
@@ -1124,7 +1117,7 @@ def test_the_release_ask_over_http_is_the_shared_check(tmp_path, monkeypatch):
     revision naming the release; it reads nothing a browser would. A step's comment
     is posted on its section."""
     from leaf.agents.thread import post_reply
-    from leaf.log.event_log import read_events
+    from leaf.base.event_reader import read_events
     from leaf_dev.arms import run_leaf
     from leaf_dev.review_scenario import post, prepare
     from leaf_dev.serving import serving
@@ -1138,8 +1131,7 @@ def test_the_release_ask_over_http_is_the_shared_check(tmp_path, monkeypatch):
     paused = []
 
     def pause(seconds):
-        """The agent, as the journey waits: it records the release
-        and answers."""
+        """The agent, as the journey waits: it records the release and answers."""
         paused.append(seconds)
         if len(paused) > 1:
             return
@@ -1160,7 +1152,6 @@ def test_the_release_ask_over_http_is_the_shared_check(tmp_path, monkeypatch):
             {"parent": comment["id"], "responds": comment["id"]},
             "Recorded.",
             identity=agent,
-            validate_source=True,
         )
 
     with serving(ROOT, state, page) as url:

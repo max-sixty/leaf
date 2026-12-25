@@ -6,7 +6,7 @@ import { drawRoot } from "/runtime/effect-widget.js";
 
 const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
-const { Equal } = await import("/vendor/effect-ui.js");
+const { Effect, Equal } = await import("/vendor/effect-ui.js");
 const { threadLeading } = await import("/runtime/records/thread/workflow.js");
 const { threadName, prepareAuthoredMessage, messageReading, threadPassage, movedOff } =
   await import("/runtime/records/thread/messages.js");
@@ -376,7 +376,7 @@ test("a thread the server hasn't named goes by the words its opening renders, ev
 // update of the user's opens, so a record made from them carries every field the
 // server sends.
 const ASKED = servedReading("question").browser.views["1"].questions[0];
-const UPDATE_TASK = servedReading("on lists on both sides").browser.views[
+const UPDATE_TASK = servedReading("work lists on both sides").browser.views[
   "1"
 ].tasks.find(
   ({ source, next_actor }) => source.kind === "update" && next_actor === "agent",
@@ -542,7 +542,7 @@ async function placingRouter({
       if (reader !== undefined) router.record(id, reader);
       cardOpen.resolve();
       cardOpen = Promise.withResolvers();
-      return { presented: Promise.resolve(true) };
+      return { presented: Effect.succeed(true) };
     },
     focusTarget: () => card,
     accompanied: () => null,
@@ -819,7 +819,7 @@ test("the primary's view of a thread moved to the page stands until the user lan
     open: (id, { reader }) => {
       opened.push(reader);
       router.record(id, reader);
-      return { presented: presented.promise };
+      return { presented: Effect.promise(() => presented.promise) };
     },
     focusTarget: () => card,
     accompanied: () => null,
@@ -927,92 +927,6 @@ test("a change of primary reader aborts an in-flight primary thread navigation",
   workspace.remove();
 });
 
-// A widget's held region whose source holds still as the first answer applies takes
-// that answer's data as its baseline, so the next change it would move the reader with
-// is held rather than shown whole.
-test("a held reading takes its baseline from the first answer's data, read once more as it applies", async () => {
-  const { Html, Mount, Schema, UiAtom, UiSchema } =
-    await import("/vendor/effect-ui.js");
-  const { HoldReading, widgetProps } = await import("/runtime/effect-widget.js");
-  const { defineTestWidget } = await import("./test-widgets.mjs");
-  await import("./boot.mjs");
-  const { walkSource } = await import("/runtime/readings/authored-tree.js");
-  const { mountTree } = await import("./mount-tree.mjs");
-  const { adoptRegistry } = await import("/runtime/state/registry.js");
-  const { markStateApplied, stateApplied } =
-    await import("/runtime/readings/presentation.js");
-  const { applicationState, readApplication } =
-    await import("/runtime/state/semantic-state.js");
-  assert.equal(stateApplied(), false, "no answer has applied before this test");
-  const phase = readApplication().phase;
-  // An answer's phase turns ready before its data reaches the widgets.
-  applicationState.setPhase("ready");
-  const value = createStateAtom("authored");
-  const Value = UiAtom.share(value.atom, {
-    name: "TestFirstAnswerValue",
-    schema: Schema.String,
-  });
-  const Tag = "lf-test-first-answer-hold";
-  adoptRegistry({
-    $layer: { identity: "first-answer-hold" },
-    $modules: { [Tag]: `widgets/${Tag}.js` },
-    [Tag]: {},
-  });
-  const Hold = HoldReading(
-    { current: Schema.String },
-    { current: ({ current }) => current },
-  );
-  const Held = UiSchema.TaggedEnum({ Held: { shown: Schema.String } });
-  defineTestWidget(
-    Tag,
-    Html.component({
-      name: "TestFirstAnswerHost",
-      props: Schema.Struct(widgetProps),
-      model: Schema.String,
-      message: Held,
-      reads: { current: Value },
-    }).make({
-      init: () => value.peek(),
-      update: { Held: ($, { shown }) => $.set(shown) },
-      view: (h, shown) =>
-        drawRoot(h, (root) =>
-          root.children(
-            h.div
-              .attr("data-shown", shown)
-              .onMount(
-                Hold({ current: h.reads.current }).pipe(
-                  Mount.map(({ shown }) => Held.Held({ shown })),
-                ),
-              ),
-          ),
-        ),
-    }),
-  );
-  const container = document.body.appendChild(document.createElement("div"));
-  const template = document.createElement("template");
-  template.innerHTML = `<${Tag} id="first-answer-host"></${Tag}>`;
-  const tree = mountTree(container, walkSource(template.content));
-  try {
-    await afterTask();
-    const box = container.querySelector("[data-shown]");
-    assert.ok(box);
-    box.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
-    // Before the answer, the region shows each reading whole.
-    value.set("served");
-    await afterTask();
-    assert.equal(box.getAttribute("data-shown"), "served");
-    markStateApplied({ reading: "first", taken: 1, activity: {} });
-    await afterTask();
-    value.set("grown");
-    await afterTask();
-    assert.equal(box.getAttribute("data-shown"), "served");
-  } finally {
-    tree.close();
-    container.remove();
-    applicationState.setPhase(phase);
-  }
-});
-
 const flushMicrotasks = async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
 };
@@ -1032,16 +946,10 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   const { documentContextFor, provideDocumentLayer } =
     await import("/runtime/base/document-context.js");
   const { Context, Layer, Option } = await import("/vendor/effect-ui.js");
-  const { markStateApplied } = await import("/runtime/readings/presentation.js");
-  const { applicationState, readApplication } =
-    await import("/runtime/state/semantic-state.js");
 
-  const phase = readApplication().phase;
   const previousThreads = Option.getOrUndefined(
     Context.getOption(documentContextFor(document), ThreadActions),
   );
-  applicationState.setPhase("ready");
-  markStateApplied({ reading: "ready", taken: 1, activity: {} });
 
   const value = createStateAtom("initial");
   const Value = UiAtom.share(value.atom, {
@@ -1222,18 +1130,11 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
     tree.close();
     container.remove();
     restoreThreads();
-    applicationState.setPhase(phase);
   }
 });
 
 test("an implicit HeldReading treats null as a real accepted baseline", async () => {
   const { HeldReading } = await import("/runtime/records/thread/held-news.js");
-  const { markStateApplied } = await import("/runtime/readings/presentation.js");
-  const { applicationState, readApplication } =
-    await import("/runtime/state/semantic-state.js");
-  const phase = readApplication().phase;
-  applicationState.setPhase("ready");
-  markStateApplied({ reading: "ready", taken: 1, activity: {} });
   const region = document.body.appendChild(document.createElement("section"));
   region.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
   const held = new HeldReading(
@@ -1257,7 +1158,6 @@ test("an implicit HeldReading treats null as a real accepted baseline", async ()
   } finally {
     held.dispose();
     region.remove();
-    applicationState.setPhase(phase);
   }
 });
 
@@ -1267,7 +1167,7 @@ const placesOf = async () => {
   const { decide, shownIn } = await import("/runtime/records/thread/held-news.js");
   const { threadReading } = await import("/runtime/records/thread/thread-card.js");
   const { threadChange } = await import("/runtime/records/thread/held-news.js");
-  const reading = (answer, extra = [], changes = {}) =>
+  const reading = (answer, extra = [], changes = {}, tasks = []) =>
     threadReading(
       readThreadRecords(
         [
@@ -1283,6 +1183,8 @@ const placesOf = async () => {
         NO_DOCUMENT,
         new Map(),
         [],
+        [],
+        tasks,
       )[0],
       "Codex",
     );
@@ -1459,15 +1361,11 @@ test("a card leaving before its successor hands on the summaries it kept open", 
 
 // What holds where (held-news.js, `holds`): nothing before the page has read the log,
 // while the reading is broken or a gesture of the user's stands in the thread, nor in a
-// closed disclosure; the panel's view shows the answer to the user's last turn; the
+// closed disclosure; the panel's view shows an answer the agent owes; the
 // margin's card shows a resolution; a seat shows a reader in it all but a resolution.
 test("each surface's rule for what it holds", async () => {
   const { shownIn, reading, measured, MOVES } = await placesOf();
   const asked = reading("Ready.");
-  const turn = (text) =>
-    reading("Ready.", [
-      agent("turn", { seq: 3, author: "user", parent: "opening", text }),
-    ]);
   const held = (place, from, now, measure = MOVES, more = {}) =>
     shownIn(
       measured(measured(EMPTY_PLACES, place, from), place, now, measure, more),
@@ -1480,14 +1378,23 @@ test("each surface's rule for what it holds", async () => {
   assert.equal(held("outlet", asked, edited, { ...MOVES, folded: true }), false);
   assert.equal(held("outlet", asked, edited, { ...MOVES, inside: true }), false);
   assert.equal(held("panel", asked, edited, { ...MOVES, inside: true }), true);
-  // The answer to the user's last turn shows at once in the panel's view.
-  const waiting = turn("Any news?");
-  const answered = reading("Ready.", [
-    agent("turn", { seq: 3, author: "user", parent: "opening", text: "Any news?" }),
-    agent("reply", { seq: 4, parent: "turn", text: "Yes." }),
+  // An answer the agent owes shows at once in the panel's view, to a pick in its own
+  // message as to the user's words, and one it owes nobody waits.
+  const owed = reading("Ready.", [], {}, [
+    {
+      ...UPDATE_TASK,
+      id: "pick",
+      source: { kind: "update", id: "pick", subject: { kind: "widget", id: "choice" } },
+      thread: "opening",
+      message: "answer",
+    },
   ]);
-  assert.equal(held("panel", waiting, answered), false);
-  assert.equal(held("outlet", waiting, answered), true);
+  const answered = reading("Ready.", [
+    agent("reply", { seq: 3, parent: "opening", text: "Merged." }),
+  ]);
+  assert.equal(held("panel", owed, answered), false);
+  assert.equal(held("outlet", owed, answered), true);
+  assert.equal(held("panel", asked, answered), true);
   // A resolution: the margin shows it at once, a seat holds it from a reader in it
   // where its resolution control is in sight.
   const resolved = reading("Ready, and much longer now.", [], {
@@ -1568,19 +1475,19 @@ test("news answers only a user turn that still stands", async () => {
     author: "user",
     body: "And this?",
   };
-  const reading = (messages, words) => ({
+  const reading = (messages, words, kind = "update") => ({
     messages,
-    source: { msgs: messages },
+    source: { msgs: messages, tasks: [{ source: { kind }, next_actor: "agent" }] },
     summaries: [],
     working: { words },
   });
   const before = reading([root, turn], "Working");
-  assert.deepEqual(threadChange(before, reading([root, turn], "More work")).answers, {
-    turn: "followup",
-    reply: null,
-  });
+  assert.equal(threadChange(before, reading([root, turn], "More work")).answers, true);
+  // Work the agent put on its own list is no answer the user waits for.
+  const own = reading([root, turn], "Working", "task");
+  assert.equal(threadChange(own, reading([root, turn], "More work")).answers, false);
   // Undo removes the interjection while work on the original question continues.
-  assert.equal(threadChange(before, reading([root], "More work")).answers, null);
+  assert.equal(threadChange(before, reading([root], "More work")).answers, false);
 });
 
 test("a step its turn ended above the user's message is news a seat can hold", async () => {
@@ -1602,7 +1509,7 @@ test("a step its turn ended above the user's message is news a seat can hold", a
   const working = { words: "Checking the title" };
   const was = {
     messages: [root, step, turn, later],
-    source: { msgs: [root, step, turn, later] },
+    source: { msgs: [root, step, turn, later], tasks: [] },
     summaries: [],
     working,
   };

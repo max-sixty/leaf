@@ -33,6 +33,9 @@ export function composedRanges(
     if (host) range.setEndAfter(host);
     return range ? [range] : [];
   }
+  return platformRanges(selection, shadowRoots).map(withinNodes);
+}
+function platformRanges(selection: Selection, shadowRoots: ShadowRoot[]) {
   try {
     return selection.getComposedRanges({ shadowRoots });
   } catch {
@@ -44,6 +47,17 @@ export function composedRanges(
     return ranges;
   }
 }
+// WebKit puts the caret of a focused field that is removed in the field's parent, and
+// leaves it past the parent's end once the rest is removed too, where a Range throws.
+const withinNodes = (range: StaticRange) =>
+  new StaticRange({
+    startContainer: range.startContainer,
+    startOffset: Math.min(range.startOffset, nodeLength(range.startContainer)),
+    endContainer: range.endContainer,
+    endOffset: Math.min(range.endOffset, nodeLength(range.endContainer)),
+  });
+export const nodeLength = (node: Node) =>
+  node instanceof CharacterData ? node.length : node.childNodes.length;
 
 // The range the user actually drew. Chrome keeps the legacy Range in the light DOM: a
 // drag wholly inside a widget's shadow tree comes back with `commonAncestorContainer` at
@@ -82,7 +96,10 @@ export function pageRange(sel: Selection) {
   const range = document.createRange();
   range.setStart(ends.startContainer, ends.startOffset);
   range.setEnd(ends.endContainer, ends.endOffset);
-  if (isCaret(sel, outer)) range.collapse(true);
+  // Words selected in a native field are the field's own, and Chromium reports them as a
+  // range round the field: Tab into one selects all it holds.
+  if (isCaret(sel, outer) || soleElement(ends)?.matches("input, textarea"))
+    range.collapse(true);
   return range;
 }
 
@@ -104,12 +121,12 @@ const declaredRootAt = (node: Node, offset: number, end: boolean) => {
 // element to just after it. The platform's type alone can't say it: Firefox also reports
 // "Caret" for a drag that runs from the page into a shadow tree, or over one.
 function isCaret(selection: Selection, range: AbstractRange) {
-  if (selection.type !== "Caret") return false;
-  const host = edgeAt(range.startContainer, range.startOffset, false);
-  return (
-    range.collapsed ||
-    (!!host && host === edgeAt(range.endContainer, range.endOffset, true))
-  );
+  return selection.type === "Caret" && (range.collapsed || soleElement(range) !== null);
+}
+// The element `range` runs from just before to just after, or null.
+function soleElement(range: AbstractRange) {
+  const element = edgeAt(range.startContainer, range.startOffset, false);
+  return element === edgeAt(range.endContainer, range.endOffset, true) ? element : null;
 }
 
 // Where the user's caret stands, or null with no selection. The caret is the
@@ -322,8 +339,7 @@ export function holdSelection(placed: Iterable<Node>): (() => void) | null {
   // page in Chromium.
   const [anchor, focus] = directedEnds(selection, range);
   const stands = ([node, offset]: SelectionEnd) =>
-    node.isConnected &&
-    offset <= (node instanceof CharacterData ? node.length : node.childNodes.length);
+    node.isConnected && offset <= nodeLength(node);
   return () => {
     const now = selection.rangeCount ? drawnRange(selection) : null;
     const kept =
@@ -363,7 +379,7 @@ export function selectionBackward(
   const direction = selection.direction ?? "none";
   if (direction !== "none") return direction === "backward";
   const anchor = selection.anchorNode;
-  if (!anchor) return false;
+  if (!anchor || range.collapsed) return false;
   if (anchor.getRootNode() !== range.commonAncestorContainer.getRootNode())
     return programmaticSelection(selection) && writtenBackward;
   const probe = document.createRange();

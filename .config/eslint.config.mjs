@@ -1312,12 +1312,17 @@ export default [
       ".venv/**",
       "browser/vendor/**",
       "packages/*/vendor/**",
+      "server/vendor/**",
       "**/*.d.ts",
-      // Non-browser TypeScript sources checked by `tsc` in `pnpm run check` rather than
-      // the browser/packages Babel ESLint config below.
+      // Declarations, and TypeScript outside the browser, which `tsc` checks in `pnpm run
+      // check` rather than the browser/packages Babel ESLint config below.
+      "browser/types/*.ts",
       "hooks/**/*.ts",
       "worker/**/*.ts",
+      "server/**/*.ts",
       "oxfmt.config.ts",
+      ".config/playwright.config.ts",
+      "tests/e2e/**/*.ts",
       ...compiledJs,
     ],
   },
@@ -1395,6 +1400,7 @@ export default [
       "dev/leaf_dev/main_thread.js",
       "dev/leaf_dev/frames.js",
       "dev/leaf_dev/animations.js",
+      "dev/leaf_dev/person.js",
     ],
     languageOptions: { globals: globals.browser },
   },
@@ -1862,7 +1868,7 @@ export default [
     // return Leaf reads as a return, so the native-layers and layer-returns rules are
     // off here too. A package sets a box's scroll offset with the browser's own
     // `scrollTo`, which the runtime hears by its scroll events (runtime/dom/arrivals.js),
-    // under the scroll-write rule `src/leaf/source/js_lint.py` keeps (`js-scroll-write`).
+    // under the scroll-write rule `server/source/js-lint.ts` keeps (`js-scroll-write`).
     files: ["packages/*/**/*.ts"],
     rules: {
       "architecture/open-layers": "off",
@@ -1890,7 +1896,7 @@ export default [
   // Shipped stylesheets (`browser/` and `packages/*/` excluding vendored copies):
   // Leaf-internal theme-token and kernel-boundary rules enforced via `@eslint/css`
   // (`.config/eslint-css-rules.mjs`). Shared CSS convention and selector-cost rules
-  // live once in `src/leaf/source/css_lint.py` (`leaf package check`, `leaf-dev lint`).
+  // live once in `server/source/css-lint.ts` (`leaf package check`, `leaf-dev lint`).
   {
     files: ["browser/**/*.css", "packages/*/**/*.css"],
     ignores: ["browser/styles/vendor/**"],
@@ -1965,10 +1971,10 @@ export default [
             // Speculative fold preview uses a dashed accent outline (detail/defaults.css).
             'details:not([open])[data-lf-dial-ghost="comes"] > summary',
             '.lf-dial-more[data-lf-dial-ghost="comes"]',
-            // Marks on the author's own controls, whose box shadow may be in use: the answer
-            // that stands and a field changed since it was sent (playground/defaults.css).
-            ':where([data-lf-playground-submit][aria-pressed="true"]):not(:focus-visible)',
+            // A field changed since it was sent, whose own box shadow may be in use
+            // (playground/defaults.css).
             '[data-lf-playground-changed]:not([type="hidden"], :focus-visible)',
+            'fieldset > label:has( > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible) )',
           ],
         },
       ],

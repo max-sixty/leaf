@@ -424,21 +424,6 @@ export const WatchName = Mount.makeStream("WatchShotName", {}, (label           
     }),
   ),
 );
-// Works around Effect: `Slider` does not ignore non-primary `pointerdown` events.
-// A second finger must not start a drag or steal focus from the primary contact's
-// destination, so this capture listener stops non-primary contacts before `Slider`'s
-// control sees them. Removed once `Slider` checks `event.isPrimary` in `onDown`.
-const GuardDivider = Mount.makeStream("GuardShotDivider", {}, (node                ) =>
-  listenEvents       ((_send, signal) => {
-    node.addEventListener(
-      "pointerdown",
-      (event) => {
-        if (!event.isPrimary) event.stopPropagation();
-      },
-      { capture: true, signal },
-    );
-  }),
-);
 const SyncPanes = Mount.makeStream("SyncShotPanes", {}, (canvas                ) =>
   listenEvents       ((_send, signal) => {
     canvas.addEventListener(
@@ -514,6 +499,11 @@ export function inspectionOf(model       , props       ) {
       .map((choice) => [choice, model[choice]]),
   );
 }
+const keepInspection = (model       , props       ) =>
+  Kept.set(
+    { id: props.id ?? "", name: "inspection", scope: props.scope },
+    inspectionOf(model, props),
+  );
 
 // What the view draws from: the frames the capture query holds, and the reading and
 // mask read for them.
@@ -646,63 +636,34 @@ export const Shot = Html.component({
         view,
         pixelsVisited: $.model.pixelsVisited || view === "pixels",
       };
-      return $.set(next).run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
-          inspectionOf(next, $.props),
-        ),
-      );
+      return $.set(next).run(keepInspection(next, $.props));
     },
     ScaleChosen: ($, { scale }) => {
       const next        = { ...$.model, scale };
       return $.set(next).run(
         HtmlCommand.focus(Trigger, noop),
-        Kept.set(
-          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
-          inspectionOf(next, $.props),
-        ),
+        keepInspection(next, $.props),
       );
     },
     OptionsOpened: ($) =>
       $.run(ReadFit.make(), HtmlCommand.focus(ScaleButton.at($.model.scale), noop)),
     FullFrameChanged: ($, { full }) => {
       const next        = { ...$.model, full };
-      return $.set(next).run(
-        ReadFit.make(),
-        Kept.set(
-          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
-          inspectionOf(next, $.props),
-        ),
-      );
+      return $.set(next).run(ReadFit.make(), keepInspection(next, $.props));
     },
     OutlinesChanged: ($, { outlines }) => {
       const next        = { ...$.model, outlines };
-      return $.set(next).run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
-          inspectionOf(next, $.props),
-        ),
-      );
+      return $.set(next).run(keepInspection(next, $.props));
     },
     DividerPressed: ($) => $.evolve({ dragged: false }),
     DividerRead: ($, { position }) => {
       const next        = { ...$.model, position, dragged: true };
-      return $.set(next).run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
-          inspectionOf(next, $.props),
-        ),
-      );
+      return $.set(next).run(keepInspection(next, $.props));
     },
     SliderClicked: ($) => {
       if ($.model.dragged) return $;
       const next        = { ...$.model, position: $.model.position > 50 ? 0 : 100 };
-      return $.set(next).run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
-          inspectionOf(next, $.props),
-        ),
-      );
+      return $.set(next).run(keepInspection(next, $.props));
     },
   },
   view: (h, inspected) => {
@@ -779,12 +740,7 @@ export const Shot = Html.component({
                       .control(h.div.class("lf-shot-slider-control").attrs(generated))
                       .children(
                         slider
-                          .track(
-                            h.div
-                              .class("lf-shot-divider-track")
-                              .attrs(generated)
-                              .onMount(GuardDivider({})),
-                          )
+                          .track(h.div.class("lf-shot-divider-track").attrs(generated))
                           .children(
                             h.span
                               .attrs(offerAttributes("span", "lf-shot-divider-line"))
@@ -1044,11 +1000,7 @@ function toolbar(
   const aligned = alignedPair(shown.capture);
   const offer = offerAttributes;
   const scaleSays = (scale                   ) =>
-    scale === "actual"
-      ? metadata.pixelRatio
-        ? "Captured CSS size"
-        : "One image pixel per CSS pixel"
-      : model.fit !== null && `Fit · ${Math.round(100 * model.fit)}%`;
+    scale !== "actual" && model.fit !== null && `Fit · ${Math.round(100 * model.fit)}%`;
   const options = h.div
     .attrs(offer("div", "lf-shotoptions lf-popover"))
     .attrs({

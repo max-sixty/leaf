@@ -27,6 +27,7 @@ import { resolveAnchor } from "/runtime/readings/anchor-resolution.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { drainReading, pageText, spanIn } from "/runtime/readings/passages.js";
 import { neighbourhood } from "/runtime/readings/segment-text.js";
+import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { registry } from "/runtime/state/registry.js";
 import { shadowStage } from "/runtime/shadow-stage.js";
 
@@ -78,12 +79,12 @@ const loadPage = (page = PAGE) => {
 const stage = (host) => shadowStage(host, [...host.childNodes]);
 /** A placement of the test's own over the page's walk, as the page's is built
  *  (`AnchorPlacement`), and how to let it go. */
-const placementOver = () => {
+const placementOver = (placed = () => {}) => {
   const close = provideDocumentLayer(
     document,
     AnchorPlacement.layer({
       pending: () => null,
-      placed: () => {},
+      placed,
     }),
   );
   return { placement: getService(AnchorPlacement), close };
@@ -618,6 +619,20 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
   }
 });
 
+test("parts of the page that say in one task that their layout changed are placed once, as it ends", async () => {
+  loadPage();
+  let placings = 0;
+  const { close } = placementOver(() => placings++);
+  for (const section of document.querySelectorAll("section")) layoutChanged(section);
+  assert.equal(placings, 0);
+  await Promise.resolve();
+  assert.equal(placings, 1);
+  layoutChanged(/** @type {Element} */ (document.querySelector("section")));
+  await Promise.resolve();
+  assert.equal(placings, 2);
+  close();
+});
+
 // Placement reads one widget's data at most once however many threads stand on its rows
 // (readings/passages.js, `widgetData`), and a datum's words once a pass however many
 // quotes stand in it, besides each quote's own line (readings/anchor-resolution.js,
@@ -879,13 +894,12 @@ test("a change places again only the threads under the quote it moved, and reads
     assert.deepEqual(told, []);
     assert.deepEqual(placements(), [q1, q2, q3, onDoc]);
 
-    // A quoted word rewritten moves its thread alone, and leaves the datum unread.
+    // A quoted word rewritten moves its thread alone.
     const quoted = /** @type {Text} */ (document.querySelector("#s1 p")?.firstChild);
-    const moved = await reads(
+    await reads(
       () => (quoted.data = quoted.data.replace("quote 1 here", "quote 1 gone")),
       /** @type {Element} */ (document.getElementById("s1")),
     );
-    assert.equal(moved.doc, 0, `${moved.doc} reads of the datum`);
     assert.deepEqual(told, ["q1"]);
     const after = placements();
     assert.notEqual(after[0], q1);

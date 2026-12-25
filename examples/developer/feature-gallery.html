@@ -201,22 +201,23 @@
             <hgroup>
               <p class="bg-feature-elements">lf-group · lf-options · lf-option</p>
               <h2>
-                <strong>On Me</strong
+                <strong>Questions</strong
                 ><span class="bg-feature-detail">: decisions and answers</span>
               </h2>
             </hgroup>
             <p id="bg-core-surfaces-guide">
               A named group, an <code>lf-group</code> whose <code>label</code> asks the
               question, puts the question and its context around the choice below.
-              <strong>On Me</strong> lists everything waiting on you: open questions, a
-              question in a thread among them (such as the gallery thread about a pasted
-              image), and updates whose reply failed and need sending again. Each is
-              answered where it asks: a widget's own controls, or a reply in its thread.
+              <strong>Questions</strong> lists everything waiting on you: open
+              questions, a question in a thread among them (such as the gallery thread
+              about a pasted image), and updates whose reply failed and need sending
+              again. Each is answered where it asks: a widget's own controls, or a reply
+              in its thread.
             </p>
             <ul id="bg-core-surfaces-steps">
               <li>
-                Press <kbd>m</kbd>: the page moves to the next item on you in page
-                order, and <kbd>Shift+M</kbd> walks back. The panel's field leads with a
+                Press <kbd>q</kbd>: the page moves to the next item on you in page
+                order, and <kbd>Shift+Q</kbd> walks back. The panel's field leads with a
                 pip per item, the one you're at wide. Where that item is in another
                 view, it appears at once and the view's tab name briefly highlights;
                 with reduced motion, there is no glide or highlight.
@@ -226,20 +227,21 @@
                 its row counts what is on you.
               </li>
               <li>
-                Press it, or <kbd>g</kbd> then <kbd>Shift+M</kbd>: the On view opens
-                above the panel's row on On Me, with a tab for the agent's list, such as
-                <strong>On Claude</strong>, each tab counting its list. What left each
-                list stands under it as Done: answered questions under On Me, sent
-                replies and ended tasks under the agent's. The agent's tab shows the
-                latest result until you open Done. Expand Plan when there is one to see
-                how your decisions fit among the agent's tasks.
+                Press it, then <strong>Questions</strong>, or press <kbd>g</kbd> then
+                <kbd>Shift+Q</kbd>: the tabbed view stands on Questions, above the
+                panel's row, with a tab beside it, <strong>Tasks</strong>, for the
+                agent's list, each tab counting its list. What left each list stands at
+                its foot as Done: answered questions in the first, sent replies and
+                ended tasks in the second. Tasks shows the latest result until you open
+                Done. Expand Plan when there is one to see how your decisions fit among
+                the agent's tasks.
               </li>
               <li>
                 Find the sample picnic booking among the questions. Its row takes you to
                 the request, where a pick answers it and pressing it again reopens it.
               </li>
               <li>
-                Comment on the map question, then press <kbd>m</kbd> until it lands
+                Comment on the map question, then press <kbd>q</kbd> until it lands
                 there: the discussion stays closed while you read and choose, even when
                 Tab enters the controls. Press <kbd>c</kbd> to reply in that discussion,
                 <kbd>t</kbd> to read it, or, under a finger, its Thread marker to open
@@ -306,12 +308,12 @@
               <h3>The floating panel</h3>
               <p>
                 Leaf's controls stand in one panel hovering over the foot of the page.
-                In the window below, press the Leaf icon for the menu, and the panel's
-                field to comment. Choose
-                <strong>Fold to the Leaf icon</strong> in the menu, then press the Leaf
-                icon to unfold it: the mark stays visible and travels with the panel's
-                outline. Press <kbd>.</kbd> twice quickly to reverse it in flight. With
-                reduced motion, both take their final place at once.
+                In the window below, press the Leaf icon, or <kbd>o</kbd>, for Threads,
+                and the panel's field to comment. Choose
+                <strong>Fold to the Leaf icon</strong> in the menu, one tab over, then
+                press <kbd>.</kbd> to unfold it: the mark stays visible and travels with
+                the panel's outline. Press <kbd>.</kbd> twice quickly to reverse it in
+                flight. With reduced motion, both take their final place at once.
               </p>
               <lf-sample id="bg-chrome-floating" label="floating panel" window>
                 <template id="bg-chrome-floating-page" data-sample>
@@ -362,7 +364,9 @@
               lists its columns,
               <a id="bg-link-table" href="#bg-margin-layer-table">the session table</a>
               its first rows and the thread about it,
-              <a id="bg-link-steps" href="#bg-core-surfaces-steps">the On Me steps</a>
+              <a id="bg-link-steps" href="#bg-core-surfaces-steps"
+                >the Questions steps</a
+              >
               their first items,
               <a id="bg-link-code" href="#bg-javascript-code">the code sample</a>
               its first lines, and
@@ -981,7 +985,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 command="--show-thread"
                 value="panel:2be2443f0bb6cc49fc86b52f340e6073"
               >
-                On Me
+                Questions
               </button>
               <button
                 type="button"
@@ -1057,8 +1061,8 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               >
                 <h1>Workshop agenda</h1>
                 <p id="bg-thread-pending">
-                  <strong>A title still pending.</strong> The workshop schedule leaves
-                  lunch open. Open Threads to view it.
+                  <strong>A question.</strong> The workshop schedule leaves lunch open.
+                  Open Threads to view it.
                 </p>
                 <p id="bg-thread-text">
                   <strong>An existing thread.</strong> The sample agenda has room for
@@ -1086,8 +1090,8 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               ><span class="bg-feature-detail">: anchored threads</span>
             </h2>
             <p id="bg-threads-guide">
-              Each thread has a short title the agent chose; open one to read its
-              messages. With Threads closed, a thread opens inline beside its passage.
+              Each thread goes by its opening words; open one to read its messages. With
+              Threads closed, a thread opens inline beside its passage.
             </p>
             <ul id="bg-threads-steps">
               <li>
@@ -1116,7 +1120,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 back the unfinished comment.
               </li>
               <li>
-                Look at a row: its title leads, and a thread waiting on you says so.
+                Look at a row: its name leads, and a thread waiting on you says so.
                 Ordinary open threads carry no extra status label.
               </li>
               <li>
@@ -1129,7 +1133,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 Resolved immediately, or Undo to restore the open thread.
               </li>
               <li>
-                Send a reply: focus stays on the card or its title, in the floating card
+                Send a reply: focus stays on the card or its name, in the floating card
                 too. Press
                 <kbd>c</kbd> to write again, or <kbd>Escape</kbd> to leave a floating
                 card for its target on the page.
@@ -1176,7 +1180,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 </li>
                 <li>
                   Once you answer the channel question, compare the package's lists with
-                  Leaf's On view: both show the same outcome.
+                  Leaf's tabbed view: both show the same outcome.
                 </li>
                 <li>
                   Use first-unread and question navigation: each lands in this reader.
@@ -1336,9 +1340,9 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
             <section id="bg-message-questions">
               <h3>A message waiting on me</h3>
               <p>
-                Open Full view, then On Me, and reply to the environment question: the
-                question leaves On Me. Its entry opens the page thread. Reset restores
-                the question.
+                Open Full view, then Questions, and reply to the environment question:
+                it leaves the list. Its entry opens the page thread. Reset restores the
+                question.
               </p>
               <lf-sample
                 id="bg-message-question-sample"
@@ -1467,25 +1471,25 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
             <section id="bg-thread-state-titles">
               <h3>Thread names</h3>
               <p id="bg-thread-pending">
-                <strong>A question.</strong> The workshop schedule leaves
-                lunch open. Open Threads to view it. Its row reads the question
-                itself, then this passage.
+                <strong>A question.</strong> The workshop schedule leaves lunch open.
+                Open Threads to view it. Its row reads the question itself, then this
+                passage.
               </p>
               <p id="bg-thread-text">
-                <strong>An existing thread.</strong> The sample agenda has room for
-                one more topic. Its speech-bubble control is green, and hovering it
-                shows “Your turn” under the label. The image question still needs an
-                answer even though the agent added a later progress message. In
-                Threads, “Your turn” still says so. Open the control and reply: the
-                control turns blue as the thread comes back to the agent. The same
-                reading fills this target’s Page Map row.
+                <strong>An existing thread.</strong> The sample agenda has room for one
+                more topic. Its speech-bubble control is green, and hovering it shows
+                “Your turn” under the label. The image question still needs an answer
+                even though the agent added a later progress message. In Threads, “Your
+                turn” still says so. Open the control and reply: the control turns blue
+                as the thread comes back to the agent. The same reading fills this
+                target’s Page Map row.
               </p>
               <p id="bg-thread-media">
-                <strong>Pasted images.</strong> That thread includes an image
-                supplied by its companion thread log, outside this document. Click
-                the image to inspect it in Leaf’s Image viewer. Paste a screenshot
-                into its reply box to see the thumbnail Leaf keeps in the draft
-                without exposing image Markdown.
+                <strong>Pasted images.</strong> That thread includes an image supplied
+                by its companion thread log, outside this document. Click the image to
+                inspect it in Leaf’s Image viewer. Paste a screenshot into its reply box
+                to see the thumbnail Leaf keeps in the draft without exposing image
+                Markdown.
               </p>
               <figure id="bg-image-viewer">
                 <a href="/media/051bee487bfb5d13.png">
@@ -1497,10 +1501,11 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                   />
                 </a>
                 <figcaption>
-                  Open this screenshot, zoom to 100%, and pan by dragging or with
-                  arrow keys. Fit or z returns to the whole image, where
-                  <kbd>←</kbd> and <kbd>→</kbd> step to the page's other images;
-                  Escape or Close returns to the image shown last.
+                  Open this screenshot, zoom to 100%, and pan by dragging or with arrow
+                  keys. Fit or z returns to the whole image, where
+                  <kbd>←</kbd> and <kbd>→</kbd> step to the page's other images; Escape
+                  or Close returns to the image shown last, and <kbd>c</kbd> comments on
+                  it.
                 </figcaption>
               </figure>
             </section>
@@ -1516,10 +1521,10 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
             <section id="bg-retained-quote">
               <h3>Quotations after a revision</h3>
               <p id="bg-retained-quote-guide">
-                Open “Old release plan” in Threads. Its quoted passage belonged to a
-                section the current page removed. Full quote expands the retained words
-                here; press it again to return to the compact preview. The control stays
-                above the words while they expand.
+                Open “Does the earlier approval requirement still apply?” in Threads.
+                Its quoted passage belonged to a section the current page removed. Full
+                quote expands the retained words here; press it again to return to the
+                compact preview. The control stays above the words while they expand.
               </p>
               <lf-sample
                 id="bg-retained-quote-sample"
@@ -1871,14 +1876,13 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 Walk the list with the up and down arrows: they pass the headings by.
               </li>
               <li>
-                Press Next On Me in the tally: it opens the first question, whose row
-                ends its name's line with On Me's symbol.
+                Press Next question in the tally: it opens the first question, whose row
+                ends its name's line with the symbol for Questions.
               </li>
               <li>
                 Choose Fix, then Escalate to engineering: the row keeps its name and
                 summary while the outcome changes on its own line. Undo restores Fix
-                without moving the rows; undo again restores On Me's symbol and the
-                tally.
+                without moving the rows; undo again restores that symbol and the tally.
               </li>
               <li>
                 Narrow the window below the set's 44rem: the list collapses to a 1-line
@@ -2076,7 +2080,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
             <p id="bg-margin-layer-status-guide">
               <strong>Delivery status without a rail.</strong> This sample starts with a
               recorded card move on a board with no right rail. Status-only markers
-              (<code>On Me</code>, <code>Queued</code>, <code>Delivered</code>,
+              (<code>Waiting on me</code>, <code>Queued</code>, <code>Delivered</code>,
               <code>Stale</code>, <code>Working</code>) draw in the open desktop right
               rail and stay omitted off-rail so cards and narrow viewports stay
               uncluttered while the floating Leaf panel carries delivery status. When a
@@ -2589,7 +2593,7 @@ gallery/
                 Open “Preview a reply”, then choose Merged and Leaf. Only the comment
                 fix remains. Press Reset to see the draft still open.
               </p>
-              <lf-filter id="bg-filter" by="status repository">
+              <lf-filter id="bg-filter" by="Status, Repository">
                 <section data-repository="Leaf">
                   <h4>Leaf reviews</h4>
                   <details data-status="Merged">
@@ -2620,6 +2624,105 @@ gallery/
                     <p>List the branches that would be removed.</p>
                   </details>
                 </section>
+              </lf-filter>
+            </section>
+
+            <section id="bg-filtered-runs">
+              <hgroup>
+                <p class="bg-feature-elements">lf-filter</p>
+                <h3><strong>Filter a table by its numbers</strong></h3>
+              </hgroup>
+              <p id="bg-runs-guide">
+                Drag across the left half of Cost’s bars. The failed runs go, and so
+                does the one still running, which has no cost yet. Duration’s dark bars
+                show how long the cheap runs took. Drag the range to move it, or type
+                over either number.
+              </p>
+              <lf-filter id="bg-runs" by="Status" numbers="Duration:min, Cost:$">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Run</th>
+                      <th>Status</th>
+                      <th>Duration</th>
+                      <th>Cost</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Fix the login redirect</td>
+                      <td>Merged</td>
+                      <td>6 min</td>
+                      <td>$0.81</td>
+                    </tr>
+                    <tr>
+                      <td>Cache the search index</td>
+                      <td>Merged</td>
+                      <td>14 min</td>
+                      <td>$1.73</td>
+                    </tr>
+                    <tr>
+                      <td>Retry failed webhooks</td>
+                      <td>Failed</td>
+                      <td>38 min</td>
+                      <td>$4.10</td>
+                    </tr>
+                    <tr>
+                      <td>Add CSV import</td>
+                      <td>Merged</td>
+                      <td>21 min</td>
+                      <td>$2.65</td>
+                    </tr>
+                    <tr>
+                      <td>Speed up image uploads</td>
+                      <td>Merged</td>
+                      <td>9 min</td>
+                      <td>$1.20</td>
+                    </tr>
+                    <tr>
+                      <td>Remove the old signup form</td>
+                      <td>Merged</td>
+                      <td>4 min</td>
+                      <td>$0.38</td>
+                    </tr>
+                    <tr>
+                      <td>Test session expiry</td>
+                      <td>Failed</td>
+                      <td>55 min</td>
+                      <td>$6.92</td>
+                    </tr>
+                    <tr>
+                      <td>Explain the audit log</td>
+                      <td>Merged</td>
+                      <td>3 min</td>
+                      <td>$0.29</td>
+                    </tr>
+                    <tr>
+                      <td>Move refunds to the worker</td>
+                      <td>Merged</td>
+                      <td>27 min</td>
+                      <td>$3.05</td>
+                    </tr>
+                    <tr>
+                      <td>Rename the billing job</td>
+                      <td>Merged</td>
+                      <td>5 min</td>
+                      <td>$0.44</td>
+                    </tr>
+                    <tr>
+                      <td>Limit password resets</td>
+                      <td>Merged</td>
+                      <td>11 min</td>
+                      <td>$1.31</td>
+                    </tr>
+                    <tr>
+                      <td>Split the metrics page</td>
+                      <td>Running</td>
+                      <td></td>
+                      <td></td>
+                    </tr>
+                  </tbody>
+                </table>
               </lf-filter>
             </section>
 
@@ -3605,7 +3708,7 @@ flag or command it touches, such as `--config`.
             <details id="bg-construction-reading">
               <summary>Inspect the page and find what to edit</summary>
               <p id="bg-construction-guide">
-                Move the card, submit a draft, or add an option above. Run
+                Move the card, submit a draft, or answer a question above. Run
                 <code>leaf page state PAGE</code> against this preview's page directory.
                 Its content keeps your exact words, selected options, and card order;
                 source locations and edit routes distinguish authored content from user
@@ -3781,6 +3884,31 @@ flag or command it touches, such as `--config`.
             if (event.target.closest("#bg-remove-sample")) void remove();
           });
         </script>
+      </section>
+
+      <section id="focus-slice">
+        <h2>Focused slice (<code>?focus=</code>)</h2>
+        <p>
+          Append <code>?focus=focus-slice-ask</code> to this page’s URL to isolate the
+          single decision below without reloading or detaching page scripts, keeping the
+          enclosing <code>&lt;section&gt;</code> because it holds one asking group. An
+          embedding host (such as <code>&lt;lf-inbox&gt;</code>) can also toggle
+          <code>expanded</code> or switch targets over <code>leaf-embed</code>’s
+          <code>focus</code> message.
+        </p>
+        <p>
+          <a href="?focus=focus-slice-ask">Open this decision in focus mode</a>
+        </p>
+        <lf-group id="focus-slice-ask" label="Focus slice sample">
+          <lf-options id="focus-slice-choice">
+            <lf-option id="focus-slice-keep" label="Keep focus slice"
+              >Keep focus slice</lf-option
+            >
+            <lf-option id="focus-slice-full" label="Show full page"
+              >Show full page</lf-option
+            >
+          </lf-options>
+        </lf-group>
       </section>
     </main>
   </body>

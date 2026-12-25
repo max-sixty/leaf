@@ -3,10 +3,10 @@
    dresses in place. The module stands among the widgets that read a file, which import
    it at `/widgets/markdown-file.js`. */
 import { makeMarkdown,                    } from "/runtime/lib/markdown.js";
-import { DOMPurify } from "/vendor/purify.esm.js";
+import { DOMPurify } from "/vendor/html-purify.esm.js";
 
 
-const parser = makeMarkdown(false, true);
+const parser = makeMarkdown({ file: true, html: true });
 
 const holdsHtml = (token       )          =>
   token.type === "html_block" ||

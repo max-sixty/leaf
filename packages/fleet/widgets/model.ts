@@ -3,44 +3,61 @@
  *
  * Kept free of DOM globals so runtime tests can exercise every rule directly.
  *
- * Rail order in Attention grouping (maintainer choice, Fleet agent-order page,
- * 18 Dec 2026): the listing settles a row's band and, within Needs attention, whether
- * its session sits idle until the user answers (`idle`), which puts it before the rows
- * whose agent has work. The agent holding Fleet ranks the rows within each of those
- * groups (`agentOrder`, from the `fleet-order` data that `scripts/order.py` writes).
- * One move rule covers both: a change of an existing row's band or `idle`, like a new
- * order, applies whenever the reader's pointer and focus are outside the sidebar, and
- * while either is in it the move is held (`syncRailOrder`'s `held`) until they leave
- * or look away (`lf-fleet.ts`). A row held above its own band draws a muted title
- * (`isHeld`). A new row is the exception: it places at once, at the end of its group
- * until the agent ranks it, since holding it would hide it. A filter shows the rows it
- * matches in that same order.
+ * The rail's unit is the session (maintainer choice, "How should Fleet's sidebar show
+ * sessions?", 22 Dec 2026): each session holding pages Fleet lists is one entry, its
+ * pages beneath it in Fleet's own order of urgency, and a page no session holds is an
+ * entry of its own, since it has no session to sit under (`railEntries`). An entry
+ * stands where its most urgent page would, shows one mark and status line for its
+ * session (`leadPage`: a question in a terminal or a stall on any page first, else the
+ * newest status line), and parks, ranks and ends as one.
  *
- * A row in Needs attention shows the agent's reason for its place as its second line
+ * Rail order in Attention grouping (maintainer choice, Fleet agent-order page,
+ * 18 Dec 2026): the listing settles an entry's band and, within Needs attention,
+ * whether its session sits idle until the user answers (`idle`), which puts it before
+ * the entries whose agent has work. The agent holding Fleet ranks the sessions within
+ * each of those groups (`agentOrder`, from the `fleet-order` data that
+ * `scripts/order.py` writes); a page no session holds keeps Fleet's own order. One move
+ * rule covers both: a change of an existing entry's band or `idle`, like a new order,
+ * applies whenever the reader's pointer and focus are outside the sidebar, and while
+ * either is in it the move is held (`syncRailOrder`'s `held`) until they leave or look
+ * away (`lf-fleet.ts`). An entry held above its own band draws a muted title
+ * (`isHeld`), and one held in a folded band draws its row under that band's heading
+ * (`drawn`), since the fold would hide a session that has come to need the user. A new
+ * entry is the exception: it places at once, at the end of its group
+ * until the agent ranks it, since holding it would hide it. A filter shows the entries
+ * it matches in that same order.
+ *
+ * An entry in Needs attention shows the agent's reason for its place as its second line
  * while something waits on the user there and nothing changed since the agent read it
  * (`agentReason`): a question asked or answered, or a thread gaining unread messages
  * (`waitingChanged`, which reads a thread's newest unread message, so any reply counts,
- * read thread or not). Reading a thread is no change, since the order stands.
- * `scripts/order.py` wakes the agent by the same rule. A question in the terminal or a
- * stall takes the second line over a reason (`rowSubtitle`), since it says what the
- * session needs now.
+ * read thread or not), on any of its pages (`entryWaiting`). Reading a thread is no
+ * change, since the order stands. `scripts/order.py` wakes the agent by the same rule.
+ * Until the agent gives a new reason, the line is the title of what waits
+ * (`waitingTitle`). A question in the terminal or a stall takes it over both
+ * (`rowSubtitle`), since it says what the session needs now.
  *
  * The standing words are Fleet Hub's, which match the floating panel's status
  * (`runtime/state/activity-words.ts`) for a silence ("Last checked in", "Stopped"),
  * where the age that follows them is a live `<lf-age>` the view draws (`dated`). The
  * band of unheld pages says "no agent", as the panel does, and stays folded until
  * opened (the maintainer's pick on the package's decision page, over opening it when
- * nothing needs attention).
+ * nothing needs attention). Fleet offers nothing that waits on those pages, their
+ * questions and unread threads included, since nobody is there to act on an answer
+ * (`offered`; maintainer choice, 23 Dec 2026).
  *
- * A row ends in the same marks as the page's own Leaf icon (maintainer choice): a
- * number that counts only what waits on the user (`priorityCounter`), and a blue dot
- * before it for unread threads (`lf-fleet.ts`). Either can show without the other. A
- * number that counted unread threads whenever nothing waited on the user would keep its
- * figure, with a new meaning, after the user answered the page's last question. Unread
- * threads also put a row in the Needs attention band (`urgencyRank`).
+ * A page's row ends in the Questions count and unread blue dot of the page's own Leaf icon
+ * (maintainer choice), on each page beneath its session's row as on a session's one
+ * row. Either can show without the other. Fleet adds two marks of its own
+ * (`priorityCounters`, 23 Dec 2026): `>_` beside the count when a question waits in the
+ * terminal, and a soft green tint on the count while the entry's lead page is running.
+ * A number that counted unread threads whenever nothing waited on the user would keep
+ * its figure, with a new meaning, after the user answered the page's last question.
+ * Unread threads also put a row in the Needs attention band (`urgencyRank`).
  *
- * What the user asks of Fleet's agent, a new session, the end of one or a page from
- * one, stands in the rail as a row of its own from the press until the thread that
+ * What the user asks of Fleet's agent, a new session, the end of one, the close of one
+ * of its pages or a page from one, stands in the rail as a row of its own from the
+ * press until the thread that
  * answers it is resolved (`fleetRequests`; the maintainer's pick, 20 Dec 2026, over a
  * notice, which is gone before an answer that takes the agent a minute). Requests lead
  * the rail in a band of their own, and one that failed or waits on the user leads Needs
@@ -50,6 +67,12 @@
  * request about a page or session listed in the rail (`about`) shows where the user
  * pressed for it (`lf-fleet.ts`), so its row joins once they leave the sidebar rather
  * than push down the list they are working through. */
+import { counted } from "/runtime/lib/words.js";
+import {
+  buildPageTargetUrl,
+  rewriteSameHostUrl,
+  type HostBase,
+} from "/runtime/lib/same-host-url.js";
 import type {
   DataFleetAnswers,
   DataFleetOrder,
@@ -58,10 +81,7 @@ import type {
 } from "../../../browser/types/contract.js";
 import type { WidgetState } from "../../../browser/types/domain.js";
 
-export type HostBase = Readonly<{
-  protocol: string;
-  hostname: string;
-}>;
+export { buildPageTargetUrl, type HostBase };
 
 export type RailGroup = "attention" | "repo";
 
@@ -97,21 +117,39 @@ export type FleetPage = ServedLivePage &
     parkSignature: string;
   }>;
 
+/** One entry of the rail: a session with the pages Fleet lists of it, most urgent
+ *  first, or a page no session holds. `key` is the session's id in its harness
+ *  (`claim_session`), or the page's key where no session holds it; `session` is null
+ *  there. `title` is the session's name (`railEntries`), or a one-page entry's page
+ *  title, since that page's row stands for its session. `lead` is the page whose standing the entry's row
+ *  shows (`leadPage`). */
+export type RailEntry = Readonly<{
+  key: string;
+  session: string | null;
+  title: string;
+  pages: readonly [FleetPage, ...FleetPage[]];
+  lead: FleetPage;
+  band: RailBand;
+  idle: boolean;
+  waiting: Waiting;
+  parkSignature: string;
+}>;
+
 export type RailSlot = Readonly<{
   band: RailBand;
   idle: boolean;
   seq: number;
 }>;
 
-/** What waits on the user in a row, sorted: the ids of its On Me items, and of the
+/** What waits on the user in a row, sorted: the ids of its questions, and of the
  *  newest unread message of each thread holding messages they haven't read. */
 export type Waiting = Readonly<{
-  on_user: readonly string[];
+  questions: readonly string[];
   unread: readonly string[];
 }>;
 
-/** A row's place in the agent's order: its rank, its reason, and what waited on the
- *  user in the row when the agent read it. */
+/** A session's place in the agent's order: its rank, its reason, and what waited on
+ *  the user in its pages when the agent read them. */
 export type AgentPlace = Readonly<{ rank: number; why: string; waiting: Waiting }>;
 
 export type AgentOrder = Readonly<Record<string, AgentPlace>>;
@@ -129,15 +167,20 @@ export const HARNESS_NAMES: Readonly<Record<FleetSession["harness"], string>> = 
   antigravity: "Antigravity",
 };
 
-export type CollapsibleBand = "quiet" | "stranded" | "parked";
+export type CollapsibleBand = "quiet" | "stranded" | "parked" | "sessions";
 
 export type RailSection = Readonly<{
   id: string;
   label: string;
   requests: readonly FleetRequest[];
-  pages: readonly FleetPage[];
-  count: number;
-  toggleId: CollapsibleBand | null;
+  entries: readonly RailEntry[];
+  // The entries whose rows stand: an open band's all, and a folded one's held there
+  // though they now belong in another band.
+  drawn: readonly RailEntry[];
+  // Running sessions holding no page Fleet lists, in the band of their own.
+  sessions: readonly FleetSession[];
+  /** What a band that folds is remembered by, and how many it holds. */
+  fold: Readonly<{ toggle: CollapsibleBand; count: number }> | null;
   open: boolean;
   showInlineUnpark: boolean;
 }>;
@@ -148,6 +191,7 @@ export type RailSection = Readonly<{
  *  session. */
 export type FleetRequest = Readonly<{
   id: string;
+  verb: string;
   about: string | null;
   title: string;
   asked: string;
@@ -164,7 +208,7 @@ export type ThreadStandings = Readonly<
 >;
 
 export type PriorityCounter = Readonly<{
-  kind: "terminal" | "onme" | "stranded";
+  kind: "terminal" | "questions" | "questions-running";
   text: string;
   title: string;
 }>;
@@ -186,8 +230,6 @@ export type SweepStop = Readonly<{
   target: string | null;
   thread: string | null;
 }>;
-
-export type OnMeTotal = Readonly<{ count: number; stranded: boolean }>;
 
 const UNATTACHED_REPO = "No repository";
 
@@ -233,54 +275,18 @@ function repoLocation(cwd: string | null): string | null {
   return worktree ? `${repo} · ${worktree}` : repo;
 }
 
-/** Rewrites a neighbor URL onto the browser's current scheme and host while keeping its
- *  port and path, so forwarded or Tailscale hosts match the Fleet tab's origin host. */
-function rewriteSameHostUrl(rawUrl: string, base: HostBase): string {
-  const parsed = URL.parse(rawUrl);
-  if (!parsed) return rawUrl;
-  parsed.protocol = base.protocol;
-  parsed.hostname = base.hostname;
-  return parsed.href;
-}
-
-/** Deep-link URL for a framed Leaf page. After the iframe's first load (once bootstrap
- *  has stripped `?t=` into the shared host cookie), pass `stripQuery: true` so switching
- *  to `#thread=<id>` or `#<target>` navigates in place without reloading the frame. */
-export function buildPageTargetUrl(
-  rawUrl: string,
-  base: HostBase,
-  options: {
-    readonly target?: string | null;
-    readonly thread?: string | null;
-    readonly stripQuery?: boolean;
-  } = {},
-): string {
-  const parsed = URL.parse(rewriteSameHostUrl(rawUrl, base));
-  if (!parsed) return rawUrl;
-  if (options.stripQuery) parsed.searchParams.delete("t");
-  parsed.searchParams.delete("thread");
-  if (options.thread) {
-    parsed.hash = `#thread=${encodeURIComponent(options.thread)}`;
-  } else if (options.target) {
-    parsed.hash = `#${encodeURIComponent(options.target)}`;
-  } else {
-    parsed.hash = "";
-  }
-  return parsed.href;
-}
-
 export function isTerminalBlocked(page: Pick<ServedLivePage, "activity">): boolean {
   return page.activity.intervention === "terminal";
 }
 
 function waitingOn(page: ServedLivePage): Waiting {
   return {
-    on_user: page.on_user_items.map((item) => item.id).sort(),
+    questions: page.questions.map((item) => item.id).sort(),
     unread: page.unread_threads.map((thread) => thread.last_unread).sort(),
   };
 }
 
-const NOTHING_WAITING: Waiting = { on_user: [], unread: [] };
+const NOTHING_WAITING: Waiting = { questions: [], unread: [] };
 
 /** Whether what waits on the user in a row changed between two readings: a question
  *  asked or answered, or a message the user hasn't read arriving in a thread, whether
@@ -293,8 +299,8 @@ export function waitingChanged(
 ): boolean {
   const unreadBefore = new Set(before.unread);
   return (
-    before.on_user.length !== after.on_user.length ||
-    before.on_user.some((id, index) => id !== after.on_user[index]) ||
+    before.questions.length !== after.questions.length ||
+    before.questions.some((id, index) => id !== after.questions[index]) ||
     after.unread.some((id) => !unreadBefore.has(id))
   );
 }
@@ -304,16 +310,14 @@ export function waitingChanged(
 function waitsOnlyOnReader(page: ServedLivePage): boolean {
   return (
     isTerminalBlocked(page) ||
-    (page.on_user_items.length > 0 &&
-      (page.activity.state === "idle" ||
-        page.activity.intervention === "nudge" ||
-        page.activity.intervention === "relay"))
+    (page.questions.length > 0 &&
+      (page.activity.state === "idle" || page.activity.intervention === "nudge"))
   );
 }
 
 function pageParkSignature(page: ServedLivePage, waiting: Waiting): string {
   const act = page.activity;
-  return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${act.intervention ?? ""}|${waiting.on_user.join(",")}|${waiting.unread.join(",")}`;
+  return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${act.intervention ?? ""}|${waiting.questions.join(",")}|${waiting.unread.join(",")}`;
 }
 
 export function describeStanding(page: ServedLivePage): Standing {
@@ -336,10 +340,10 @@ export function describeStanding(page: ServedLivePage): Standing {
         : said("stalled", "Haven’t checked in yet");
   }
   if (act.state === "running") return said("running", act.detail || "Working");
-  if (page.on_user_items.length > 0) {
+  if (page.questions.length > 0) {
     return said("waiting_me", page.agent ? `${page.agent} awaits` : "Waiting on me");
   }
-  if (act.presence === "here") return said("idle", "Idle · 0 On Me");
+  if (act.presence === "here") return said("idle", "Idle");
   return said("idle", "Away");
 }
 
@@ -349,62 +353,58 @@ export function needsAttention(page: FleetPage): boolean {
   return (
     isTerminalBlocked(page) ||
     page.activity.state === "stalled" ||
-    page.on_user_items.length > 0 ||
+    page.questions.length > 0 ||
     page.threads.unread > 0
   );
 }
 
-/** Whether a row stands in a higher band than its page's own, held there while the
- *  reader is in the sidebar (`syncRailOrder`). */
-export function isHeld(page: FleetPage, railOrder: RailOrder): boolean {
-  const slot = railOrder[page.page_key];
-  return slot !== undefined && BAND_PRIORITY[slot.band] < BAND_PRIORITY[page.band];
+/** Whether an entry stands in a higher band than its own, held there while the reader
+ *  is in the sidebar (`syncRailOrder`). */
+export function isHeld(entry: RailEntry, railOrder: RailOrder): boolean {
+  const slot = railOrder[entry.key];
+  return slot !== undefined && BAND_PRIORITY[slot.band] < BAND_PRIORITY[entry.band];
 }
 
 function urgencyRank(page: ServedLivePage): number {
   const act = page.activity;
-  const onUser = page.on_user_items.length;
+  const onUser = page.questions.length;
   const unread = page.threads.unread;
 
-  if (act.presence === "gone") {
-    if (onUser > 0) return 8;
-    if (unread > 0) return 9;
-    return 10;
-  }
+  if (act.presence === "gone") return 8;
   if (isTerminalBlocked(page)) return 0;
   if (onUser > 0) return 2;
   if (act.state === "stalled") return 3;
   if (unread > 0) return 4;
   if (act.state === "running") return 6;
   if (act.presence === "here") return 7;
-  return 10;
+  return 9;
 }
 
 function bandForRank(rank: number): RailBand {
   if (rank <= 5) return "needs_attention";
   if (rank === 6) return "working";
-  if (rank === 8 || rank === 9) return "stranded";
+  if (rank === 8) return "stranded";
   return "quiet";
 }
 
-/** The agent's order as ranks by page key, from the `fleet-order` data. */
+/** The agent's order as ranks by session, from the `fleet-order` data. */
 export function agentOrder(value: DataFleetOrder | null | undefined): AgentOrder {
   const order: Record<string, AgentPlace> = {};
-  for (const [rank, { page_key, why, waiting }] of (value?.order ?? []).entries()) {
-    order[page_key] ??= { rank, why, waiting };
+  for (const [rank, { session, why, waiting }] of (value?.order ?? []).entries()) {
+    order[session] ??= { rank, why, waiting };
   }
   return order;
 }
 
-/** The agent's reason for a row's place, while something waits on the user in the
- *  row and `waiting`, what the reader saw there, is what the agent read. */
+/** The agent's reason for an entry's place, while something waits on the user in it
+ *  and `waiting`, what the reader saw there, is what the agent read. */
 export function agentReason(
-  pageKey: string,
+  key: string,
   order: AgentOrder,
   waiting: Waiting,
 ): string | null {
-  const place = order[pageKey];
-  const somethingWaits = waiting.on_user.length + waiting.unread.length > 0;
+  const place = order[key];
+  const somethingWaits = waiting.questions.length + waiting.unread.length > 0;
   return place && somethingWaits && !waitingChanged(place.waiting, waiting)
     ? place.why
     : null;
@@ -418,11 +418,24 @@ function compareTitleThenKey(
   return byTitle !== 0 ? byTitle : a.page_key.localeCompare(b.page_key);
 }
 
+/** The page with what Fleet offers the user on it: nothing once no session holds it. */
+function offered(page: ServedLivePage): ServedLivePage {
+  return page.activity.presence === "gone"
+    ? {
+        ...page,
+        questions: [],
+        unread_threads: [],
+        threads: { ...page.threads, unread: 0 },
+      }
+    : page;
+}
+
 export function normalizePages(
   rawList: readonly ServedLivePage[],
   base: HostBase,
 ): readonly FleetPage[] {
   return rawList
+    .map(offered)
     .map((raw): FleetPage => {
       const { repo, worktree } = parseRepoWorktree(raw.session_cwd);
       const rank = urgencyRank(raw);
@@ -445,45 +458,165 @@ export function normalizePages(
     .sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : compareTitleThenKey(a, b)));
 }
 
-export function isParked(page: FleetPage, parked: ParkedMap): boolean {
-  return parked[page.page_key] === page.parkSignature;
+// The order in which a session's row shows its pages' standings: the first a page
+// shows wins, so a question in a terminal or a stall on any page marks the session.
+const STANDING_ORDER: readonly StandingMark[] = [
+  "detached",
+  "terminal",
+  "stalled",
+  "running",
+  "waiting_me",
+  "idle",
+];
+
+const lastActed = (page: FleetPage) =>
+  page.activity.ts ? Date.parse(page.activity.ts) : Number.NEGATIVE_INFINITY;
+
+/** The page whose standing a session's row shows: the one whose mark comes first in
+ *  `STANDING_ORDER`, and among those the one its agent acted on last, which holds the
+ *  newest status line. */
+function leadPage(pages: readonly [FleetPage, ...FleetPage[]]): FleetPage {
+  const place = (page: FleetPage) => STANDING_ORDER.indexOf(page.standing.mark);
+  return pages.reduce((lead, page) =>
+    place(page) < place(lead) ||
+    (place(page) === place(lead) && lastActed(page) > lastActed(lead))
+      ? page
+      : lead,
+  );
+}
+
+/** What waits on the user across an entry's pages, as one reading: each id named with
+ *  its page's key, since two pages may hold items of the same id. `scripts/order.py`
+ *  reads a session the same way (`session_waiting`). */
+function entryWaiting(pages: readonly FleetPage[]): Waiting {
+  const named = (pick: (waiting: Waiting) => readonly string[]) =>
+    pages
+      .flatMap((page) => pick(page.waiting).map((id) => `${page.page_key}:${id}`))
+      .sort();
+  return {
+    questions: named((waiting) => waiting.questions),
+    unread: named((waiting) => waiting.unread),
+  };
+}
+
+/** The session holding a page, or null where none does. */
+const holder = (page: FleetPage) =>
+  page.activity.presence === "gone" ? null : page.claim_session;
+
+/** The rail's entries, in order of their most urgent page: each session holding pages
+ *  in `pages`, with those pages, and each page no session holds alone. `pages` comes
+ *  in Fleet's order of urgency (`normalizePages`), which each entry keeps. A session of
+ *  several pages goes by what its harness calls it (`session_name`), or else where it
+ *  works (`repoLocation`). */
+export function railEntries(pages: readonly FleetPage[]): readonly RailEntry[] {
+  const groups: [FleetPage, ...FleetPage[]][] = [];
+  const bySession = new Map<string, [FleetPage, ...FleetPage[]]>();
+  for (const page of pages) {
+    const session = holder(page);
+    const group = session === null ? undefined : bySession.get(session);
+    if (group) {
+      group.push(page);
+    } else {
+      const started: [FleetPage, ...FleetPage[]] = [page];
+      groups.push(started);
+      if (session !== null) bySession.set(session, started);
+    }
+  }
+  return groups.map((group): RailEntry => {
+    const [first] = group;
+    const session = holder(first);
+    const lead = leadPage(group);
+    const band = group.reduce(
+      (best, page) =>
+        BAND_PRIORITY[page.band] < BAND_PRIORITY[best] ? page.band : best,
+      first.band,
+    );
+    return {
+      key: session ?? first.page_key,
+      session,
+      title:
+        group.length === 1
+          ? first.title
+          : first.session_name || repoLocation(first.session_cwd) || "Untitled session",
+      pages: group,
+      lead,
+      band,
+      // A session sits idle until the user answers where it waits at a terminal, or
+      // where one of its pages waits only on the user and none has its agent at work.
+      idle:
+        group.some(isTerminalBlocked) ||
+        (group.some((page) => page.idle) &&
+          group.every((page) => page.idle || page.activity.state !== "running")),
+      waiting: entryWaiting(group),
+      parkSignature: [...group]
+        .sort((a, b) => a.page_key.localeCompare(b.page_key))
+        .map((page) => `${page.page_key}=${page.parkSignature}`)
+        .join(";"),
+    };
+  });
+}
+
+export function isParked(entry: RailEntry, parked: ParkedMap): boolean {
+  return parked[entry.key] === entry.parkSignature;
+}
+
+/** The keys of the pages of parked entries, which a Sweep and the Questions total pass
+ *  over. */
+export function parkedPages(
+  entries: readonly RailEntry[],
+  parked: ParkedMap,
+): ReadonlySet<string> {
+  return new Set(
+    entries
+      .filter((entry) => isParked(entry, parked))
+      .flatMap((entry) => entry.pages.map((page) => page.page_key)),
+  );
 }
 
 export function toggleParked(
-  pages: readonly FleetPage[],
+  entries: readonly RailEntry[],
   parked: ParkedMap,
-  target: FleetPage,
+  target: RailEntry,
 ): { readonly parked: ParkedMap; readonly nowParked: boolean } {
-  // An entry whose page is missing from `pages` (offline, restarting) carries forward:
-  // only a live page whose standing changed has outlived its park.
+  // A park whose entry is missing from `entries` (offline, restarting) carries forward:
+  // only a live entry whose standing changed has outlived its park.
   const next: Record<string, string> = { ...parked };
-  for (const page of pages) {
-    if (Object.hasOwn(next, page.page_key) && !isParked(page, parked)) {
-      delete next[page.page_key];
+  for (const entry of entries) {
+    if (Object.hasOwn(next, entry.key) && !isParked(entry, parked)) {
+      delete next[entry.key];
     }
   }
-  const nowParked = !Object.hasOwn(next, target.page_key);
-  if (nowParked) next[target.page_key] = target.parkSignature;
-  else delete next[target.page_key];
+  const nowParked = !Object.hasOwn(next, target.key);
+  if (nowParked) next[target.key] = target.parkSignature;
+  else delete next[target.key];
   return { parked: next, nowParked };
 }
 
-function filterPages(pages: readonly FleetPage[], query: string): readonly FleetPage[] {
+function pageMatches(page: FleetPage, needle: string): boolean {
+  return (
+    page.title.toLowerCase().includes(needle) ||
+    page.repo.toLowerCase().includes(needle) ||
+    page.worktree.toLowerCase().includes(needle) ||
+    page.agent.toLowerCase().includes(needle) ||
+    page.standing.text.toLowerCase().includes(needle) ||
+    page.questions.some((item) => (item.title ?? "").toLowerCase().includes(needle)) ||
+    page.unread_threads.some((thread) =>
+      (thread.title ?? "").toLowerCase().includes(needle),
+    )
+  );
+}
+
+/** The entries a filter's words match, in their title or any of their pages. */
+function filterEntries(
+  entries: readonly RailEntry[],
+  query: string,
+): readonly RailEntry[] {
   const needle = query.trim().toLowerCase();
-  if (!needle) return pages;
-  return pages.filter(
-    (page) =>
-      page.title.toLowerCase().includes(needle) ||
-      page.repo.toLowerCase().includes(needle) ||
-      page.worktree.toLowerCase().includes(needle) ||
-      page.agent.toLowerCase().includes(needle) ||
-      page.standing.text.toLowerCase().includes(needle) ||
-      page.on_user_items.some((item) =>
-        (item.title ?? "").toLowerCase().includes(needle),
-      ) ||
-      page.unread_threads.some((thread) =>
-        (thread.title ?? "").toLowerCase().includes(needle),
-      ),
+  if (!needle) return entries;
+  return entries.filter(
+    (entry) =>
+      entry.title.toLowerCase().includes(needle) ||
+      entry.pages.some((page) => pageMatches(page, needle)),
   );
 }
 
@@ -499,11 +632,11 @@ function filterRequests(
   );
 }
 
-/** Each unparked row's slot: a new row joins the end of its group, and an existing row
- *  whose band or `idle` changed moves to the end of its new group unless `held`, when it
- *  keeps its slot until a later sync. */
+/** Each unparked entry's slot: a new entry joins the end of its group, and an existing
+ *  entry whose band or `idle` changed moves to the end of its new group unless `held`,
+ *  when it keeps its slot until a later sync. */
 export function syncRailOrder(
-  pages: readonly FleetPage[],
+  entries: readonly RailEntry[],
   parked: ParkedMap,
   current: RailOrder,
   seq: number,
@@ -511,22 +644,48 @@ export function syncRailOrder(
 ): { readonly order: RailOrder; readonly seq: number } {
   const next: Record<string, RailSlot> = {};
   let nextSeq = seq;
-  for (const page of pages) {
-    if (isParked(page, parked)) continue;
-    const slot = current[page.page_key];
-    const moved = slot && (slot.band !== page.band || slot.idle !== page.idle);
+  for (const entry of entries) {
+    if (isParked(entry, parked)) continue;
+    const slot = current[entry.key];
+    const moved = slot && (slot.band !== entry.band || slot.idle !== entry.idle);
     if (!slot || (moved && !held)) {
       nextSeq += 1;
-      next[page.page_key] = { band: page.band, idle: page.idle, seq: nextSeq };
+      next[entry.key] = { band: entry.band, idle: entry.idle, seq: nextSeq };
     } else {
-      next[page.page_key] = slot;
+      next[entry.key] = slot;
     }
   }
   return { order: next, seq: nextSeq };
 }
 
+/** The keys `j` and `k` step through. Answering the shown page's last question moves its
+ *  row away, so from there they go on from where it stood as the reader went into the
+ *  page (`entered`): after the nearest page above it then that is still listed. */
+export function steppingOrder(
+  visible: readonly FleetPage[],
+  shown: string | null,
+  entered: readonly string[] | null,
+): readonly string[] {
+  const keys = visible.map((page) => page.page_key);
+  const needed = visible.some(
+    (page) => page.page_key === shown && needsAttention(page),
+  );
+  if (shown === null || entered === null || needed) return keys;
+  const others = keys.filter((key) => key !== shown);
+  const above = entered
+    .slice(0, entered.indexOf(shown))
+    .findLast((key) => others.includes(key));
+  const at = above === undefined ? 0 : others.indexOf(above) + 1;
+  return others.toSpliced(at, 0, shown);
+}
+
+const compareEntries = (a: RailEntry, b: RailEntry) => {
+  const byTitle = a.title.localeCompare(b.title);
+  return byTitle !== 0 ? byTitle : a.key.localeCompare(b.key);
+};
+
 export function buildRailSections(
-  pages: readonly FleetPage[],
+  entries: readonly RailEntry[],
   options: {
     readonly group: RailGroup;
     readonly search: string;
@@ -540,49 +699,55 @@ export function buildRailSections(
     readonly quietOpen: boolean;
     readonly strandedOpen: boolean;
     readonly parkedOpen: boolean;
+    // The machine's running sessions (`fleet-sessions`), of which those holding no page
+    // listed stand in a band of their own at the foot.
+    readonly sessions: readonly FleetSession[];
+    /** The session holding the Fleet page. */
+    readonly agent: string | null;
+    readonly sessionsOpen: boolean;
   },
 ): readonly RailSection[] {
   const { heldRequests } = options;
-  const filtered = filterPages(pages, options.search);
+  const filtered = filterEntries(entries, options.search);
   const requests = filterRequests(options.requests, options.search).filter(
     ({ id, about }) =>
       !heldRequests || about === null || Object.hasOwn(heldRequests, id),
   );
   const searching = options.search.trim().length > 0;
-  const parkedList = filtered.filter((page) => isParked(page, options.parked));
-  const unparked = filtered.filter((page) => !isParked(page, options.parked));
+  const parkedList = filtered.filter((entry) => isParked(entry, options.parked));
+  const unparked = filtered.filter((entry) => !isParked(entry, options.parked));
   const inAttention = (request: FleetRequest) =>
     options.group === "attention" &&
     (heldRequests ? heldRequests[request.id] === true : requestNeedsUser(request));
   const urgent = requests.filter(inAttention);
   const asked = requests.filter((request) => !inAttention(request));
   const sections: RailSection[] = [];
-  const add = (
-    id: string,
-    label: string,
-    holds: Partial<RailSection> & Pick<RailSection, "count">,
-  ) => {
-    if (!holds.requests?.length && !holds.pages?.length) return;
+  const add = (id: string, label: string, holds: Partial<RailSection>) => {
+    if (!holds.requests?.length && !holds.entries?.length && !holds.sessions?.length) {
+      return;
+    }
     sections.push({
       id,
       label,
       requests: [],
-      pages: [],
-      toggleId: null,
+      entries: [],
+      drawn: (holds.open ?? true) ? (holds.entries ?? []) : [],
+      sessions: [],
+      fold: null,
       open: true,
       showInlineUnpark: false,
       ...holds,
     });
   };
 
-  add("requests", "Requests", { requests: asked, count: asked.length });
+  add("requests", "Requests", { requests: asked });
   if (options.group === "repo") {
-    const byRepo = new Map<string, FleetPage[]>();
-    for (const page of unparked) {
-      const repo = page.repo || UNATTACHED_REPO;
+    const byRepo = new Map<string, RailEntry[]>();
+    for (const entry of unparked) {
+      const repo = entry.lead.repo || UNATTACHED_REPO;
       const list = byRepo.get(repo);
-      if (list) list.push(page);
-      else byRepo.set(repo, [page]);
+      if (list) list.push(entry);
+      else byRepo.set(repo, [entry]);
     }
     const repoNames = [...byRepo.keys()].sort((a, b) => {
       if (a === UNATTACHED_REPO) return 1;
@@ -590,62 +755,76 @@ export function buildRailSections(
       return a.localeCompare(b);
     });
     for (const repo of repoNames) {
-      const list = (byRepo.get(repo) ?? []).sort(compareTitleThenKey);
-      add(`repo:${repo}`, repo, { pages: list, count: list.length });
+      const list = (byRepo.get(repo) ?? []).sort(compareEntries);
+      add(`repo:${repo}`, repo, { entries: list });
     }
   } else {
-    const buckets: Record<RailBand, FleetPage[]> = {
+    const buckets: Record<RailBand, RailEntry[]> = {
       needs_attention: [],
       working: [],
       stranded: [],
       quiet: [],
     };
-    const slot = (page: FleetPage): RailSlot =>
-      options.railOrder[page.page_key] ?? { band: page.band, idle: page.idle, seq: 0 };
-    for (const page of unparked) buckets[slot(page).band].push(page);
-    const rank = (page: FleetPage) =>
-      options.agentOrder[page.page_key]?.rank ?? Number.MAX_SAFE_INTEGER;
-    const byPlace = (a: FleetPage, b: FleetPage) =>
+    const slot = (entry: RailEntry): RailSlot =>
+      options.railOrder[entry.key] ?? { band: entry.band, idle: entry.idle, seq: 0 };
+    for (const entry of unparked) buckets[slot(entry).band].push(entry);
+    const rank = (entry: RailEntry) =>
+      options.agentOrder[entry.key]?.rank ?? Number.MAX_SAFE_INTEGER;
+    const byPlace = (a: RailEntry, b: RailEntry) =>
       Number(slot(b).idle) - Number(slot(a).idle) ||
       rank(a) - rank(b) ||
       slot(a).seq - slot(b).seq ||
-      compareTitleThenKey(a, b);
+      compareEntries(a, b);
     for (const list of Object.values(buckets)) list.sort(byPlace);
-    const banded = (band: RailBand) => ({
-      pages: buckets[band],
-      count: buckets[band].filter((page) => page.band === band).length,
-    });
+    const folding = (band: "stranded" | "quiet", open: boolean) => {
+      const held = buckets[band].filter((entry) => entry.band !== band);
+      return {
+        entries: buckets[band],
+        drawn: open ? buckets[band] : held,
+        fold: { toggle: band, count: buckets[band].length - held.length },
+        open,
+      };
+    };
 
-    const attention = banded("needs_attention");
     add("needs_attention", "Needs attention", {
-      ...attention,
+      entries: buckets.needs_attention,
       requests: urgent,
-      count: attention.count + urgent.length,
     });
-    add("working", "Running", banded("working"));
-    add("stranded", "Open · no agent", {
-      ...banded("stranded"),
-      toggleId: "stranded",
-      open: searching || options.strandedOpen,
-    });
-    add("quiet", "Quiet", {
-      ...banded("quiet"),
-      toggleId: "quiet",
-      open:
+    add("working", "Running", { entries: buckets.working });
+    add(
+      "stranded",
+      "Open · no agent",
+      folding("stranded", searching || options.strandedOpen),
+    );
+    add(
+      "quiet",
+      "Quiet",
+      folding(
+        "quiet",
         searching ||
-        options.quietOpen ||
-        (buckets.needs_attention.length === 0 &&
-          buckets.working.length === 0 &&
-          buckets.stranded.length === 0),
-    });
+          options.quietOpen ||
+          (buckets.needs_attention.length === 0 &&
+            buckets.working.length === 0 &&
+            buckets.stranded.length === 0),
+      ),
+    );
   }
 
   add("parked", "Parked", {
-    pages: parkedList.sort(compareTitleThenKey),
-    count: parkedList.length,
-    toggleId: "parked",
+    entries: parkedList.sort(compareEntries),
+    fold: { toggle: "parked", count: parkedList.length },
     open: searching || options.parkedOpen,
     showInlineUnpark: true,
+  });
+  const unpaged = sessionsWithoutPage(
+    options.sessions,
+    [options.agent, ...entries.map((entry) => entry.session)],
+    options.search,
+  );
+  add("sessions", "Sessions without a page", {
+    sessions: unpaged,
+    fold: { toggle: "sessions", count: unpaged.length },
+    open: searching || options.sessionsOpen,
   });
   return sections;
 }
@@ -664,55 +843,55 @@ export const sessionKey = ({
   session,
 }: Pick<FleetSession, "harness" | "session">) => `${harness}:${session}`;
 
-/** The running sessions that hold none of the pages Fleet lists, as each page's
- *  listing names the session holding it (`claim_session`), in the order
+/** The running sessions but those `holding` a page, the Fleet page or one Fleet lists,
+ *  as each page's listing names its session (`claim_session`), in the order
  *  `fleet-sessions` gives them, that a filter's words match as they match a row: in
  *  the session's name, where it runs or its directory. Each harness lists its sessions
  *  apart from any Leaf, so this shows a session whose page Fleet's Leaf can't read
  *  beside one that never opened a page. */
-export function sessionsWithoutPage(
+function sessionsWithoutPage(
   sessions: readonly FleetSession[],
-  pages: readonly FleetPage[],
+  holding: readonly (string | null)[],
   search: string,
 ): readonly FleetSession[] {
-  const holding = new Set(pages.map((page) => page.claim_session));
   const needle = search.trim().toLowerCase();
   return sessions.filter(
     (session) =>
-      !holding.has(session.session) &&
+      !holding.includes(session.session) &&
       [session.name, sessionPlace(session), session.cwd ?? ""].some((text) =>
         text.toLowerCase().includes(needle),
       ),
   );
 }
 
+/** The rows an entry draws, by the key each row's press goes by: a session of several
+ *  pages draws its own row, by its key, over a row for each page; a one-page entry draws
+ *  its page's row alone. */
+export const entryRows = (entry: RailEntry): readonly string[] =>
+  entry.pages.length > 1
+    ? [entry.key, ...entry.pages.map((page) => page.page_key)]
+    : [entry.pages[0].page_key];
+
 /** The rows a reader can act on, in the rail's order: each request that opens a thread
- *  by its id, and each page by its key. */
+ *  by its id, and each entry's rows (`entryRows`). */
 export const railRows = (sections: readonly RailSection[]): readonly string[] =>
-  sections.flatMap(({ requests, pages, open }) => [
+  sections.flatMap(({ requests, drawn }) => [
     ...requests.filter(({ thread }) => thread !== null).map(({ id }) => id),
-    ...(open ? pages.map((page) => page.page_key) : []),
+    ...drawn.flatMap(entryRows),
   ]);
 
-export function visiblePagesInSections(
+export const visiblePagesInSections = (
   sections: readonly RailSection[],
-): readonly FleetPage[] {
-  const out: FleetPage[] = [];
-  for (const section of sections) {
-    if (section.open) out.push(...section.pages);
-  }
-  return out;
-}
+): readonly FleetPage[] =>
+  sections.flatMap(({ drawn }) => drawn.flatMap((entry) => entry.pages));
 
 export function dedupedUnreadThreads(
-  page: Pick<ServedLivePage, "on_user_items" | "unread_threads">,
+  page: Pick<ServedLivePage, "questions" | "unread_threads">,
 ): ServedLivePage["unread_threads"] {
-  const onMeThreads = new Set(
-    page.on_user_items
-      .map((item) => item.thread)
-      .filter((id): id is string => id !== null),
+  const questionThreads = new Set(
+    page.questions.map((item) => item.thread).filter((id): id is string => id !== null),
   );
-  return page.unread_threads.filter((thread) => !onMeThreads.has(thread.id));
+  return page.unread_threads.filter((thread) => !questionThreads.has(thread.id));
 }
 
 const IMAGE_LINE = /^!\[[^\]]*\]\([^)]*\)$/;
@@ -734,6 +913,10 @@ const REQUEST_KINDS: Readonly<
 > = {
   launch: ({ prompt }) => ({ title: promptTitle(String(prompt)), about: null }),
   end: ({ title, page_key }) => ({ title: `End ${title}`, about: String(page_key) }),
+  close: ({ title, page_key }) => ({
+    title: `Close ${title}`,
+    about: String(page_key),
+  }),
   ask: ({ name, harness, session }) => ({
     title: `Ask ${name} for a page`,
     about: sessionKey({
@@ -761,6 +944,7 @@ export function fleetRequests(
         return [
           {
             id,
+            verb,
             ...kind(detail),
             asked: String(detail.asked),
             line: answer?.line ?? null,
@@ -779,32 +963,46 @@ export function fleetRequests(
 /** Whether a request stands in Needs attention: it failed, or waits on the user. */
 export const requestNeedsUser = ({ failed, onUser }: FleetRequest) => failed || onUser;
 
-/** What waits on the user from a row: `>_` for a question in the agent's terminal, else
- *  the On Me count, grey once the agent has gone. Null when nothing waits on them. */
-export function priorityCounter(page: FleetPage): PriorityCounter | null {
+/** What waits on the user from a page's row, per the header's mark rules. */
+export function priorityCounters(
+  page: FleetPage,
+  lead: FleetPage,
+): readonly PriorityCounter[] {
+  const counters: PriorityCounter[] = [];
   if (isTerminalBlocked(page)) {
-    return {
+    counters.push({
       kind: "terminal",
       text: ">_",
       title: "Question waiting in the terminal",
-    };
+    });
   }
-  const onUser = page.on_user_items.length;
-  if (onUser > 0) {
-    const stranded = page.activity.presence === "gone";
-    return {
-      kind: stranded ? "stranded" : "onme",
-      text: String(onUser),
-      title: stranded ? `${onUser} On Me (no agent)` : `${onUser} On Me`,
-    };
+  const count = page.questions.length;
+  if (count > 0) {
+    const running = lead.standing.mark === "running";
+    const questions = counted(count, "question");
+    counters.push({
+      kind: running ? "questions-running" : "questions",
+      text: String(count),
+      title: running ? `${questions} · Working` : questions,
+    });
   }
-  return null;
+  return counters;
 }
 
-/** A row's second line. `reason` is the agent's reason for the row's place, where the
- *  row shows one (`agentReason`); it gives way only to a question in the terminal and a
- *  stall, and stands in for a running agent's status line, since the row's mark already
- *  says it runs. */
+/** The title of what waits on the user in an entry's pages: the first question, or else
+ *  the first thread with messages they haven't read. */
+export function waitingTitle(pages: readonly FleetPage[]): string | null {
+  const waiting = [
+    ...pages.flatMap((page) => page.questions),
+    ...pages.flatMap(dedupedUnreadThreads),
+  ];
+  return waiting.find((item) => item.title)?.title ?? null;
+}
+
+/** A row's second line. `reason` says why the row needs the user, where it does
+ *  (`agentReason`, or else `waitingTitle`); it gives way only to a question in the
+ *  terminal and a stall, and stands in for a running agent's status line, since the
+ *  row's mark already says it runs. */
 export function rowSubtitle(
   page: FleetPage,
   group: RailGroup,
@@ -855,44 +1053,40 @@ export function pageMetaParts(page: FleetPage): readonly string[] {
   return parts;
 }
 
-/** The lines a row's tooltip adds to its title: where the page is and what waits on
- *  the user there. The view ends the first line with the page's live age. */
-export function rowTooltipDetail(page: FleetPage): readonly string[] {
-  const meta = [...pageMetaParts(page)];
-  if (isTerminalBlocked(page)) meta.push("Question waiting in the terminal");
-  if (page.on_user_items.length > 0) meta.push(`${page.on_user_items.length} On Me`);
+/** The line a row's tooltip adds to its title: where the page is and what waits on the
+ *  user there. The view ends it with the page's live age. */
+export function rowTooltipDetail(page: FleetPage, lead: FleetPage): string {
+  const counters = priorityCounters(page, lead);
+  const meta = [...pageMetaParts(page), ...counters.map(({ title }) => title)];
   if (page.threads.unread > 0) meta.push(`${page.threads.unread} unread`);
-  return [meta.join(" · ")];
+  return meta.join(" · ");
 }
 
-/** What waits on the user across the rail's unparked pages, for the top bar a hidden
- *  rail leaves: questions on live pages and questions in their agents' terminals, or,
- *  where none waits on a live page, the questions left on pages no session holds. */
-export function onMeTotal(pages: readonly FleetPage[], parked: ParkedMap): OnMeTotal {
-  let live = 0;
-  let stranded = 0;
-  for (const page of pages) {
-    if (isParked(page, parked)) continue;
-    if (page.activity.presence === "gone") stranded += page.on_user_items.length;
-    else live += page.on_user_items.length + (isTerminalBlocked(page) ? 1 : 0);
-  }
-  return live > 0
-    ? { count: live, stranded: false }
-    : { count: stranded, stranded: true };
+/** What waits on the user across the rail's pages but those `parked`
+ *  (`parkedPages`), for the top bar a hidden rail leaves: open questions, and questions
+ *  in the agents' terminals. */
+export function questionTotal(
+  pages: readonly FleetPage[],
+  parked: ReadonlySet<string>,
+): number {
+  return pages
+    .filter((page) => !parked.has(page.page_key))
+    .reduce(
+      (count, page) =>
+        count + page.questions.length + (isTerminalBlocked(page) ? 1 : 0),
+      0,
+    );
 }
 
-/** A Sweep's stops, in the rail's order of urgency: each unparked page's question in
- *  its agent's terminal, then its open questions. Pages no session holds join only
- *  when nothing waits on a live page. */
+/** A Sweep's stops, in the rail's order of urgency: the question in its agent's
+ *  terminal of each page but those `parked` (`parkedPages`), then its open questions. */
 export function sweepStops(
   pages: readonly FleetPage[],
-  parked: ParkedMap,
+  parked: ReadonlySet<string>,
 ): readonly SweepStop[] {
-  const live = !onMeTotal(pages, parked).stranded;
   const stops: SweepStop[] = [];
   for (const page of pages) {
-    if (isParked(page, parked)) continue;
-    if (live && page.activity.presence === "gone") continue;
+    if (parked.has(page.page_key)) continue;
     const stop = { pageKey: page.page_key, pageTitle: page.title };
     if (isTerminalBlocked(page)) {
       stops.push({
@@ -903,7 +1097,7 @@ export function sweepStops(
         thread: null,
       });
     }
-    for (const item of page.on_user_items) {
+    for (const item of page.questions) {
       stops.push({
         ...stop,
         item: item.id,
@@ -917,7 +1111,7 @@ export function sweepStops(
 }
 
 /** Whether the user has answered a Sweep's stop since the Sweep began: its question
- *  left the page's On Me, or its terminal stopped waiting. */
+ *  left the page's Questions, or its terminal stopped waiting. */
 export function sweepStopAnswered(
   stop: SweepStop,
   pages: readonly FleetPage[],
@@ -925,44 +1119,42 @@ export function sweepStopAnswered(
   const page = pages.find((entry) => entry.page_key === stop.pageKey);
   if (!page) return false;
   if (stop.item === null) return !isTerminalBlocked(page);
-  return !page.on_user_items.some((item) => item.id === stop.item);
+  return !page.questions.some((item) => item.id === stop.item);
 }
 
 /** The Sweep's next stop from `from` in `direction`, wrapping, passing over the stops
- *  of pages parked since it began, or null where every stop's page is parked. */
+ *  of pages parked since it began (`parkedPages`), or null where every stop's page is
+ *  parked. */
 export function nextSweepStop(
   stops: readonly SweepStop[],
   from: number,
   direction: 1 | -1,
-  pages: readonly FleetPage[],
-  parked: ParkedMap,
+  parked: ReadonlySet<string>,
 ): number | null {
   const count = stops.length;
   for (let step = 1; step <= count; step += 1) {
     const at = (((from + direction * step) % count) + count) % count;
-    const page = pages.find((entry) => entry.page_key === stops[at]?.pageKey);
-    if (!page || !isParked(page, parked)) return at;
+    const stop = stops[at];
+    if (stop && !parked.has(stop.pageKey)) return at;
   }
   return null;
 }
 
-/** The page shown once the user parks the shown page `key`: the next unparked page
- *  after it in order of urgency, wrapping, preferring one that needs attention, then
- *  one at work. */
+/** The page shown once the user parks the entry holding the shown page `key`: the next
+ *  page after it in order of urgency but those `parked` (`parkedPages`), wrapping,
+ *  preferring one that needs attention, then one at work. */
 export function pageAfterPark(
   pages: readonly FleetPage[],
-  parked: ParkedMap,
+  parked: ReadonlySet<string>,
   key: string,
 ): FleetPage | null {
   const at = pages.findIndex((page) => page.page_key === key);
   const after = at < 0 ? pages : [...pages.slice(at + 1), ...pages.slice(0, at)];
   const candidates = after.filter(
-    (page) => page.page_key !== key && !isParked(page, parked),
+    (page) => page.page_key !== key && !parked.has(page.page_key),
   );
   return (
-    candidates.find(
-      (page) => page.band === "needs_attention" || page.band === "stranded",
-    ) ??
+    candidates.find((page) => page.band === "needs_attention") ??
     candidates.find((page) => page.band === "working") ??
     candidates[0] ??
     null

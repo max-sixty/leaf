@@ -59,9 +59,9 @@ import secrets
 from collections.abc import Callable
 from pathlib import Path
 
+from leaf.base.event_reader import admitted_attempts
 from leaf.base.schema import DRAFTS_FILE, DRAFTS_LOCK
 from leaf.base.state import Record, described, flocked, object_schema
-from leaf.log.event_log import admitted_attempts
 from leaf.source.registry.schema import schema_error
 
 # The host that keeps each page's store of record outside this machine, as leaf.page's
@@ -234,7 +234,8 @@ def _cancelled_keys(record: dict) -> set[str]:
 def write_draft(page_dir: Path, payload: dict) -> dict:
     """Take a tab's generation where it replaces one it names, and answer with
     the context's record as the store now holds it. `written` says the write was
-    taken. `settled` says the store already put away the offered generation.
+    taken. `settled` says it was not, because the offered generation was already sent
+    or put away.
     ValueError for a write of the wrong shape."""
     if error := schema_error(_WRITE, payload):
         raise ValueError(f"invalid draft: {error}")
@@ -278,7 +279,10 @@ def write_draft(page_dir: Path, payload: dict) -> dict:
                     **record,
                     "version": stored["version"],
                 }
-        return written or bool(added) or changed, (written, False, current)
+        return (
+            written or bool(added) or changed,
+            (written, admitted and not written, current),
+        )
 
     stored, (written, settled, current) = _change(page_dir, change)
     return {

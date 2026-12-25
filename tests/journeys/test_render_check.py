@@ -1,11 +1,11 @@
 """Browser-gate, arrival, layout, and layer integration tests."""
 
-import itertools
 import json
+import sys
 from urllib.parse import urlsplit
 
 import pytest
-from browser.margin.test_entries import _refreshes_restate_no_margin_name
+from browser.margin import _refreshes_restate_no_margin_name
 from browser.test_render_check import (
     BOUNDED_WORKSPACE_PAGE,
     DIAGRAM_FAMILIES,
@@ -58,7 +58,7 @@ from render_cases_layout import (
     motions,
     moved_at,
     page_at_rest,
-    toggle_on_me,
+    toggle_questions,
 )
 from render_cases_widgets import (
     GENERIC_VISUAL_LAYER,
@@ -78,6 +78,7 @@ from render_harness import (
     open_views_holding,
     plant_quiet_word,
     primed,
+    render_revision,
     resized,
     root_overflow,
     still_page,
@@ -87,8 +88,6 @@ from render_harness import (
 from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_check import scheme as render_check_scheme
-from leaf.pages.render_check import version as render_check_model
 from leaf.pages.render_check.preview import preview_server
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered, wait_until_ready
@@ -268,7 +267,7 @@ def test_a_drawing_fitted_until_its_labels_are_unreadable_gets_advice_and_still_
         for label in drawn["natural"]
     ), drawn
 
-    reading = render_check_model.render_revision(browser, url)
+    reading = render_revision(browser, url)
 
     assert reading.failures == []
 
@@ -299,80 +298,7 @@ def test_a_drawing_fitted_until_its_labels_are_unreadable_gets_advice_and_still_
 def test_the_render_check_reads_content_through_bounded_pane_regions(browser, serve):
     """Pane bounds are real scroll bounds, so content past a pane's first fold remains
     reachable without being exempted from the ordinary geometry checks."""
-    assert (
-        render_check_model.render_revision(
-            browser, serve(BOUNDED_WORKSPACE_PAGE)
-        ).failures
-        == []
-    )
-
-
-def test_a_probe_module_that_stops_loading_is_a_gate_finding(browser, serve):
-    """The module loader has the gate's deadline even though page.evaluate has none."""
-    asked = []
-
-    def hold_probe(page):
-        def never_finishes(route):
-            asked.append(route.request.url)
-            route.fulfill(
-                status=200,
-                content_type="text/javascript; charset=utf-8",
-                body="await new Promise(() => {});",
-            )
-
-        page.route("**/probes/index.js", never_finishes)
-
-    # A probe that never loads reads nothing of the page, which the check says
-    # beside a passing status, as a host with no browser does.
-    failures = render_check_model.render_revision(
-        primed(browser, hold_probe), serve(LONG_PAGE), served_timeout_ms=500
-    ).findings
-
-    assert asked, "the probe route was never requested, so no module load stalled"
-    errors = [failure.values["error"] for failure in failures]
-    assert errors
-    assert all("did not load" in error and "within 500ms" in error for error in errors)
-    assert all('File "' not in error for error in errors), failures
-
-
-@pytest.mark.parametrize("fault", ["exception", "null"])
-def test_a_failed_probe_import_keeps_its_original_throw_site(browser, serve, fault):
-    thrown = (
-        "new TypeError('probe import rejected')" if fault == "exception" else "null"
-    )
-
-    def failing_probe(page):
-        page.route(
-            "**/probes/index.js",
-            lambda route: route.fulfill(
-                status=200,
-                content_type="text/javascript; charset=utf-8",
-                body=f"function loadBrowserProbes() {{ throw {thrown}; }} loadBrowserProbes();",
-            ),
-        )
-
-    # A probe that fails reads nothing of the page, which the check says beside a
-    # passing status, as a host with no browser does.
-    failures = render_check_model.render_revision(
-        primed(browser.unwatched, failing_probe),
-        serve(LONG_PAGE),
-    ).findings
-    assert len(failures) == 1, failures
-    assert {failure.code for failure in failures} == {"browser-error"}, failures
-    errors = [failure.values["error"] for failure in failures]
-    assert all('File "' not in error for error in errors), failures
-    if fault == "exception":
-        # Firefox's stack, unlike V8's, has no header line naming the error's type.
-        assert all(
-            "probe import rejected" in error
-            and "loadBrowserProbes" in error
-            and "probes/index.js:" in error
-            for error in errors
-        ), failures
-    else:
-        assert all(
-            "null" in error and "did not load" not in error for error in errors
-        ), failures
+    assert render_revision(browser, serve(BOUNDED_WORKSPACE_PAGE)).failures == []
 
 
 def test_the_gate_passes_what_the_renderer_draws(browser, serve):
@@ -430,7 +356,7 @@ erDiagram
         )
         .replace('<lf-diagram id="trend">', extra, 1)
     )
-    reading = render_check_model.render_revision(browser, serve(page))
+    reading = render_revision(browser, serve(page))
     assert reading.failures == []
     # The parts each diagram drew, as the reading keeps them for `page state`.
     drawn = {
@@ -540,7 +466,7 @@ def test_page_fixture_renders(browser, serve, source):
         url="/",
     )
     with preview_server(serve.page_dir, snapshot) as preview:
-        gate = render_check_model.render_revision(browser.unwatched, preview)
+        gate = render_revision(browser.unwatched, preview)
     # Reduced motion, which the still_page asks for, also holds the sort film still
     # while the scroll pass measures its writes.
     page = still_page(browser, url, width=RESIZE_PATH[0])
@@ -610,6 +536,10 @@ def test_closing_a_surface_leaks_nothing(browser, serve):
     assert surface_findings(page, leaks=True) == []
 
 
+@pytest.mark.skipif(
+    sys.platform == "darwin",
+    reason="Firefox's console says the same on Linux, in half the time",
+)
 @pytest.mark.watch_shifts
 def test_the_corpus_opens_without_firefox_console_warnings(firefox_browser, serve):
     """Firefox says in its console what Chrome never does, such as a `document.write`
@@ -735,7 +665,7 @@ def test_the_render_check_reports_a_box_its_container_clips_away(browser, serve)
     expect(page.locator("#clipped-drawing-control")).to_have_text("Inspect")
     expect(page.locator("#clean-drawing-control")).to_have_text("Inspect")
     page.close()
-    reading = render_check_model.render_revision(browser, url)
+    reading = render_revision(browser, url)
     advice = reading.advice
     failures = reading.failures
     clipped = {(f.at, f.values["container"]) for f in advice if f.code == "clipped-out"}
@@ -802,30 +732,6 @@ def test_the_render_check_reports_a_box_its_container_clips_away(browser, serve)
     )
 
 
-def test_the_render_check_reads_one_light_page_at_the_desktop_window(browser, serve):
-    """The gate loads the page once, in the light scheme at the desktop window, and a
-    page laid out by Leaf's native arrangements passes it."""
-    source = leaf_page(
-        "native layout in the gate",
-        '<h1>Migration plan</h1><h2 id="move">Move</h2>'
-        "<p>Shift one cohort at a time while keeping the old readers available.</p>",
-    )
-    seen = []
-
-    def record_page(page):
-        viewport = page.viewport_size
-        dark = page.evaluate("() => matchMedia('(prefers-color-scheme: dark)').matches")
-        seen.append(
-            (viewport["width"], viewport["height"], "dark" if dark else "light")
-        )
-
-    reading = render_check_model.render_revision(
-        primed(browser, record_page), serve(source, packages=())
-    )
-    assert reading.failures == []
-    assert seen == [(1280, 720, "light")]
-
-
 def test_the_render_check_requires_a_defined_element(
     browser, serve, tmp_path, monkeypatch
 ):
@@ -844,13 +750,13 @@ def test_the_render_check_requires_a_defined_element(
         "</lf-undefined>\n</main>",
     )
 
-    failures = render_check_model.render_revision(
+    failures = render_revision(
         browser.unwatched, serve(page, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
     ).failures
 
     assert not [f for f in failures if "custom-note" in f.at], failures
     assert any(
-        f.code == "console-error"
+        f.code == "page-report"
         and "lf-undefined" in str(f)
         and "defineWidget" in str(f)
         for f in failures
@@ -959,7 +865,7 @@ def test_the_render_check_reads_widgets_in_the_page_and_in_replies_alike(
         f"{current} — the replay would be handed nothing and report clean"
     )
 
-    failures = render_check_model.render_revision(browser, url).failures
+    failures = render_revision(browser, url).failures
 
     assert not [f for f in failures if "an-set" in f.at], failures
 
@@ -1022,7 +928,7 @@ def test_every_table_the_theme_sets_honestly_passes_the_gate(browser, serve):
     # Vacuous otherwise: the gate has to be looking at a page that carries both.
     expect(open_page(browser, url).locator(".lf-mark-note")).to_have_count(2)
 
-    reading = render_check_model.render_revision(browser, url)
+    reading = render_revision(browser, url)
     assert (reading.failures, reading.advice) == ([], []), reading
 
 
@@ -1072,6 +978,16 @@ body { max-width: 768px; margin-inline: auto; }
 <div id="fixed-margin">A stable route in the margin.</div>
 <div id="fixed-half">A route crossing into the argument.</div>
 """
+    hold_scroll = (
+        "<script>addEventListener('DOMContentLoaded', () => {"
+        "  const hold = () => {"
+        "    const box = document.getElementById('rolled');"
+        "    if (box) box.scrollLeft = 400;"
+        "    requestAnimationFrame(hold);"
+        "  };"
+        "  hold();"
+        "});</script>"
+    )
     source = LONG_PAGE.replace(
         "</main>",
         "".join(
@@ -1084,25 +1000,12 @@ body { max-width: 768px; margin-inline: auto; }
             )
         )
         + fixed
+        + hold_scroll
         + "</main>",
     )
 
-    def scroll_it(page):
-        page.add_init_script(
-            "addEventListener('DOMContentLoaded', () => {"
-            "  const hold = () => {"
-            "    const box = document.getElementById('rolled');"
-            "    if (box) box.scrollLeft = 400;"
-            "    requestAnimationFrame(hold);"
-            "  };"
-            "  hold();"
-            "});"
-        )
-
     url = serve(source)
-    failures = render_check_model.render_revision(
-        primed(browser, scroll_it), url
-    ).findings
+    failures = render_revision(browser, url).findings
 
     def reported(code, at):
         return [f for f in failures if f.code == code and f.at == at]
@@ -1163,7 +1066,7 @@ def test_the_render_check_reports_a_compact_spill(browser, serve):
         '<p id="compact-overflow">This row spills only from compact viewports.</p>',
         head="<style>@media(max-width:600px){#compact-overflow{width:700px}}</style>",
     )
-    reading = render_check_model.render_revision(browser, serve(source, packages=()))
+    reading = render_revision(browser, serve(source, packages=()))
     assert [(f.code, f.at, f.widths) for f in reading.advice] == [
         ("past-column", "<p id=compact-overflow>", (360, 600))
     ], reading.findings
@@ -1201,7 +1104,7 @@ def test_the_render_check_reads_a_page_that_scrolls_sideways_only_between_viewpo
 </style>""",
     )
 
-    reading = render_check_model.render_revision(
+    reading = render_revision(
         browser,
         serve(source, packages=("default",)),
         desktop={"width": 1280, "height": 900},
@@ -1265,7 +1168,6 @@ def test_every_restore_case_a_user_can_return_to_is_arrived_in(browser, serve):
                         "origin": "lf-suggestion",
                         "unit": "widget",
                         "record": None,
-                        "creates": None,
                         "decides": True,
                         "detail": {
                             "type": "object",
@@ -1307,29 +1209,6 @@ def test_every_restore_case_a_user_can_return_to_is_arrived_in(browser, serve):
         assert held & arranged == {case["key"]}, finding
 
 
-def test_the_readiness_wait_names_the_stage_a_page_still_owes(browser, serve):
-    """An upgraded page whose first state answer is held has replayed nothing, so the
-    wait fails there by the runtime's own stage rather than timing out unexplained,
-    and passes once the answer lands."""
-    page = browser.new_page()
-    held = []
-    page.route("**/api/state*", lambda route: held.append(route))
-    page.goto(serve(LONG_PAGE), wait_until="load")
-    render_probes_model.wait_for_probe(page, "upgraded")
-
-    with pytest.raises(render_probes_model.PageNotReady) as unready:
-        wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
-    assert unready.value.stage == "log"
-    assert str(unready.value) == (
-        f"the runtime never finished replaying the log: no progress in {EXPECTED_STALL_MS}ms"
-    )
-
-    for route in held:
-        route.continue_()
-    page.unroute("**/api/state*")
-    wait_until_ready(page)
-
-
 def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
     browser, serve, live_page, static_site, tmp_path
 ):
@@ -1358,7 +1237,7 @@ def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
             (other, "Another server"),
         )
     )
-    failures = render_check_model.render_revision(
+    failures = render_revision(
         browser.unwatched,
         serve(leaf_page("Framing", f"<h1>Framing</h1>{frames}"), packages=()),
     ).failures
@@ -1366,24 +1245,6 @@ def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
         failure.code == "console-error" and failure.values["text"] == "Framed fault"
         for failure in failures
     ), failures
-
-    page = browser.unwatched.new_page()
-    render_check_scheme.stand_in_other_pages(page)
-    page.set_content(
-        f'<iframe id="a" src="{framed}/"></iframe>'
-        f'<iframe id="b" src="{named_loopback}/"></iframe>'
-    )
-    expect(page.frame_locator("#a").locator("p")).to_have_text(
-        "Another Leaf page, checked on its own."
-    )
-    expect(page.frame_locator("#b").locator("p")).to_have_text(
-        "Another Leaf page, checked on its own."
-    )
-    state = f"{framed}/api/state"
-    with page.expect_response(state) as answer:
-        page.evaluate("url => fetch(url, {mode: 'no-cors'}).catch(() => {})", state)
-    # The live server's own refusal of a browser without its key.
-    assert answer.value.status == 401
 
 
 def test_the_render_check_refuses_visual_inventories_it_cannot_trust(
@@ -1412,7 +1273,7 @@ def test_the_render_check_refuses_visual_inventories_it_cannot_trust(
         """<lf-test-visual-prefixed id="prefixed"></lf-test-visual-prefixed>
 </main>""",
     )
-    failures = render_check_model.render_revision(
+    failures = render_revision(
         browser.unwatched,
         serve(markup, layer_registry=layer, layer_widgets=widgets),
     ).failures
@@ -1454,7 +1315,7 @@ customElements.define("author-card", class extends HTMLElement {
         '<span slot="lead">Slotted lead.</span>Unslotted source.</author-card>',
         head=author_card,
     )
-    reading = render_check_model.render_revision(browser, serve(source))
+    reading = render_revision(browser, serve(source))
     assert reading.findings == []
 
 
@@ -1479,23 +1340,11 @@ def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(
     for — which is the whole difference from reading `getAnimations` once the page is
     up, a race this machine wins and a loaded one does not.
 
-    Held against a first visit rather than against a list of what may move. The page
-    plays one animation of its own while it arrives — the waiting surface's — and a
-    list would have had to name it, which is naming the page's furniture, the closed
-    list this project keeps not writing. A return may move less than a first visit; it
-    may not move more.
-
-    That only works if every load here arrives the same way, and left to itself none
-    of them does: the waiting surface is what the page shows when the first poll has
-    not answered yet, so on a load quick enough to present without painting a frame it
-    never runs at all. Comparing two loads then compares two guesses about how busy
-    the machine was — the first visit can come up too quickly to show it while the
-    return does not, and the return would then read as having moved a surface neither
-    of them owns.
-    So the poll is held on every load and let go once the surface is up, which is this
-    suite's answer to a race wherever it finds one, and the reading it waits for is the
-    page's own. The window that opens is also the one this test is about: it is where a
-    restore is put back, and waiting in it is strictly more than catching it.
+    Held against a first visit rather than against a list of what may move, since a
+    list would have to name the page's own furniture, the closed list this project
+    keeps not writing. A return may move less than a first visit; it may not move
+    more. Every load here arrives the same way, drawing from the state answer its
+    document carries.
 
     What the user left open is the restore case the runtime declares, all of them
     in turn, so another remembered surface is covered the day it starts remembering.
@@ -1527,40 +1376,20 @@ def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(
         return found
 
     def arrive():
-        """One load, waiting in the arrival rather than catching it as it goes past."""
-        held = []
-        polls = itertools.count()
-        page.route(
-            "**/api/state*",
-            lambda route: held.append(route) if next(polls) == 0 else route.continue_(),
-        )
+        """One load, through to the page's readiness."""
         page.goto(url, wait_until="load")
-        render_probes_model.wait_for_probe(page, "upgraded")
-        # The page's own statement that it is waiting: the surface it shows while the
-        # log is outstanding has finished its dwell and is painting. Waiting for it is
-        # what makes every load here the same load, so what a return moves can be held
-        # against what a first visit moves without either answer depending on how busy
-        # the machine was.
-        page.wait_for_function(
-            "() => Number(getComputedStyle(document.body, '::after').opacity) > 0"
-        )
-        assert held, "the first poll went through, so no arrival was stood in"
-        held.pop(0).continue_()
         wait_until_ready(page)
-        # This arrival is complete and the next call navigates away, so no later wait
-        # depends on a poll this unroute might strand.
-        page.unroute("**/api/state*")
         return moved()
 
     cases = [case["name"] for case in restore_cases.declared(page)]
     assert len(cases) > 1, "the runtime declares nothing to arrive in"
 
-    # The control, and the whole reason the silences below say anything: opening On Me
-    # by hand is the gesture whose motion the arrivals must not have. What it paints
-    # is the runtime's business and is not named here; that it paints at all is this
-    # reading's, and a reading that reports nothing when something moved would pass
+    # The control, and the whole reason the silences below say anything: opening
+    # Questions by hand is the gesture whose motion the arrivals must not have. What it
+    # paints is the runtime's business and is not named here; that it paints at all is
+    # this reading's, and a reading that reports nothing when something moved would pass
     # every assertion after it.
-    toggle_on_me(page)
+    toggle_questions(page)
     gesture = moved()
     assert gesture, "a gesture moved nothing the browser reported, so no silence counts"
 
@@ -1596,40 +1425,6 @@ def test_a_handover_waits_while_arrivals_land_and_ends_once_they_stop(browser, s
     assert unready.value.stage == "arrived", unready.value
 
 
-# A widget whose module draws a 120px box, where its authored markup holds nothing.
-@pytest.mark.parametrize("resource", ["module", "theme"])
-def test_an_unanswered_startup_resource_fails_the_render_check(
-    browser, serve, resource
-):
-    """A missing response fails navigation rather than admitting an unread page."""
-    holding = []
-
-    def configure(page):
-        page.set_default_timeout(EXPECTED_STALL_MS)
-
-        def hold(route):
-            if holding:
-                route.continue_()
-            else:
-                holding.append(route)
-
-        page.route("**/runtime/*.js" if resource == "module" else "**/theme.css", hold)
-
-    failures, completed = render_check_model._render_page(
-        primed(browser.unwatched, configure),
-        serve(
-            leaf_page("Unanswered resource", "<h1>Waiting for a resource</h1>"),
-            packages=(),
-        ),
-        {"width": 1200, "height": 900},
-        EXPECTED_STALL_MS,
-        [],
-    )
-    assert holding, "the positive control held no resource"
-    assert completed is False
-    assert [failure.code for failure in failures] == ["not-ready"]
-
-
 @pytest.mark.parametrize("nested", [False, True], ids=["far", "nested"])
 def test_the_gate_reads_a_sample_far_below_the_window(browser, serve, nested):
     """A live sample starts its page only as the reader nears it, but the gate reads
@@ -1652,11 +1447,9 @@ def test_the_gate_reads_a_sample_far_below_the_window(browser, serve, nested):
         '<template id="far-source" data-sample>'
         f"{content}</template></lf-sample>",
     )
-    failures = render_check_model.render_revision(
-        browser.unwatched, serve(source)
-    ).failures
+    failures = render_revision(browser.unwatched, serve(source)).failures
     assert any(
-        failure.code == "page-exception"
+        failure.code == "page-report"
         and "thrown in the sample" in failure.values["text"]
         for failure in failures
     ), failures

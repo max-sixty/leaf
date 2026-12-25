@@ -43,9 +43,10 @@
    that doesn't travel, as a press on the passage's words, moves the page only where the
    view now stands over the passage, as far as brings it clear, as a freshly opened card
    may scroll to open clear of its target (browser/AGENTS.md, "A box floating over the
-   page grows inside the window"). A thread about an element an agent sent
-   in a message has no drawing beside its subject: `showElement` opens that
-   message and lands on the element there.
+   page grows inside the window"). Where what the thread is about is taller than the
+   room there, its pin in sight is enough, and the page stays. A thread about an
+   element an agent sent in a message has no drawing beside its subject: `showElement`
+   opens that message and lands on the element there.
 
    A command retains its original intent through placement
    and returns its actual focus destination. A route that names no part lands where
@@ -84,12 +85,13 @@ import {
   AtomRegistry,
   Effect,
   Equal,
+  Exit,
   Fiber,
   Option,
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
-import { readAtom, type AtomRead } from "../base/state-atom.js";
+import { type AtomRead, firstReading, readAtom } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { focusDestination, focused } from "../dom/focus.js";
@@ -100,11 +102,11 @@ import { presented } from "../dom/geometry.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { reveal } from "../dom/widget-elements.js";
-import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { GO_TO_OPEN, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
+import { threadRunsPast } from "../records/thread/placement.js";
 import { awaitsDrawing } from "../readings/anchor-resolution.js";
 import { elementById } from "../readings/passages.js";
 import { registerDraftHost } from "../records/draft-editors.js";
@@ -120,12 +122,13 @@ import {
   replyIsEditing,
   replyThreadKey,
 } from "../records/thread/replies.js";
-import { drawnThreadId, THREAD, threadPart } from "../records/thread/selectors.js";
+import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { draftThread, threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { surfaceFocusTarget } from "../records/thread/surfaces.js";
 import { deleted, editable, threadKey } from "../state/thread/model.js";
-import type { Arrive, NavigationStep } from "../dom/arrival-plan.js";
+import type { Arrive, LandingTarget, NavigationStep } from "../dom/arrival-plan.js";
 import type { UserIntent } from "../dom/user-intent.js";
+import type { FocusDestination } from "../dom/focus-targets.js";
 import {
   drawnNow,
   handOn,
@@ -160,24 +163,25 @@ export type Navigation = {
 };
 /** Anchor travel's steps a route takes inside its own navigation, and the scope travel
  *  stands in, which a passive move's route outlives the move in (`outlive`). */
-type TravelSteps = {
+export type TravelSteps = {
   navigate: (retained: UserIntent, thread: string | null) => Navigation;
-  travellingTo: (id: string) => boolean;
-  arrive: Arrive;
+  travellingTo: (id?: string) => boolean;
+  arrive: (...step: Parameters<Arrive>) => Effect.Effect<boolean>;
   scrollToThread: (
     id: string,
     options: {
       part?: ThreadPart;
       focus?: boolean;
-      presented?: PromiseLike<unknown> | null;
-      open?: ThreadCardOpen | null;
+      // Draws what the thread is read in, as its card, once its place is revealed;
+      // `false` ends the travel there.
+      present?: Effect.Effect<boolean> | null;
       intent: UserIntent;
       departure: NavigationStep | null;
       block?: "center" | "nearest";
       drawn?: boolean;
     },
-  ) => Promise<boolean>;
-  revealThread: (id: string, intent: UserIntent) => Promise<boolean>;
+  ) => Effect.Effect<boolean>;
+  revealThread: (id: string, intent: UserIntent) => Effect.Effect<boolean>;
   scope: Scope.Scope;
 };
 
@@ -217,6 +221,33 @@ export function createThreadRoutes(
     });
   // Waits on `work`, which interrupting the route the wait stands in stops (the header).
   const waiting = <A>(work: PromiseLike<A>) => Effect.promise(() => work);
+  // Lands the user on the part `find` gives, brought into view where it `shows`, with
+  // focus on the control in it that `focusIn` names, or on the part.
+  const landOn = <T extends LandingTarget & FocusDestination>(
+    find: () => T | null,
+    {
+      shows,
+      focusIn = (landed) => landed,
+      intent,
+    }: {
+      shows: boolean;
+      focusIn?: (landed: T) => FocusDestination;
+      intent: UserIntent;
+    },
+  ) =>
+    arrive(
+      () => {
+        const at = find();
+        return (
+          at && {
+            where: at,
+            focus: focusIn(at),
+            scroll: shows ? [{ at, block: "nearest" }] : [],
+          }
+        );
+      },
+      { intent },
+    );
   const route = (
     id: string,
     {
@@ -228,14 +259,25 @@ export function createThreadRoutes(
       intent = retainUserIntent(),
       origin = null,
       reader = null,
-    }: OpenThreadOptions & { reader?: ThreadReader } = {},
-  ): Route<Element | null> =>
-    Effect.gen(function* () {
+      replyControl = null,
+    }: OpenThreadOptions & {
+      reader?: ThreadReader;
+      // The control of the drawing's reply that takes focus in place of its box.
+      replyControl?: ReturnType<typeof replyControlDestination>;
+    } = {},
+  ): Route<Element | null> => {
+    let opened: ThreadCardOpen = null;
+    return Effect.gen(function* () {
       if (!intent()) return null;
       part ??= openingPart();
       const seatedPart = part;
       // The page's drawing of the thread in the outlet a widget seats it in, as it stands.
       const seated = () => surfaceFocusTarget(readAtom, id, { part: seatedPart });
+      const focusIn = <T extends FocusDestination>(landed: T) =>
+        (replyControl &&
+          landed instanceof Element &&
+          replyControl(closestAcross(landed, THREAD))) ||
+        landed;
       const page = reader === "page";
       const card = reader === "card";
       // A navigation step moves the page, so a destination that may move no scroller takes none.
@@ -255,9 +297,10 @@ export function createThreadRoutes(
       // has no close of its own, so the opening ends once the route has moved the thread
       // there (`release`): a seat that later stops drawing it, once the user has moved on,
       // gives it to no other view (the header).
-      const seatTakes = Effect.sync(() => {
+      const movedToSeat = () => {
+        handOn();
         if (thread && drawnNow()?.at === "seat") release(thread.key);
-      });
+      };
       // Whether the thread is on a part its widget hasn't drawn, or has drawn where the
       // page doesn't show it, as in a file the user closed or a line a diff's search
       // hides, so travel has the widget show the part (`onPage`, `inPrimary`).
@@ -290,8 +333,8 @@ export function createThreadRoutes(
                 selected.released.removeEventListener("abort", done),
               );
             });
-            const whileAttached = <T>(work: PromiseLike<T>) =>
-              Effect.raceFirst(waiting(work), released.pipe(Effect.as(undefined)));
+            const whileAttached = <T>(work: Effect.Effect<T>) =>
+              Effect.raceFirst(work, released.pipe(Effect.as(undefined)));
             // The reading still puts the thread in this primary: one it moved to the page
             // while the primary opened it lands no one here (`carry`).
             const mayPresent = () => {
@@ -318,15 +361,20 @@ export function createThreadRoutes(
             // A route that travels brings the passage into view after the reader's view
             // (below); the widget starts drawing its part in the gesture's own task, as on
             // the page (`onPage`), so a search that hid it gives way to this gesture rather
-            // than to a wait after it. A thread Leaf placed in the primary goes back to the
-            // page once the page draws it (`drawnAtom`), so its part is drawn only after the
-            // user lands in the reader's view, which hands that return the reply they are
-            // writing.
+            // than to a wait after it. A thread Leaf placed in the primary has its part drawn
+            // only after the user lands in the reader's view, since the page drawing it
+            // sooner would take the thread from the primary (`drawnAtom`).
             if (navigationStep && !drawnNow()?.placed && partUndrawn())
-              void revealThread(id, intent);
+              yield* revealThread(id, intent).pipe(
+                Effect.ignoreCause({
+                  log: "Unhandled",
+                  message: "Drawing a thread's part failed",
+                }),
+                Effect.forkIn(scope, { startImmediately: true }),
+              );
             // The reader takes the thread: its layout, then its drawing of it.
             if (result && typeof result === "object" && "then" in result)
-              yield* whileAttached(result);
+              yield* whileAttached(waiting(result));
             if (!mayPresent()) return null;
             const destination = selected.reader.destination(thread, request);
             if (destination === null) return null;
@@ -340,7 +388,7 @@ export function createThreadRoutes(
                 "A Thread destination must be a retained part of its registered presentation",
               );
             if (focus === false) {
-              yield* whileAttached(reveal(destination, intent).ready);
+              yield* whileAttached(waiting(reveal(destination, intent).ready));
               return mayPresent() ? destination : null;
             }
             // The user lands in the reader's view at once. The page then brings the
@@ -357,24 +405,19 @@ export function createThreadRoutes(
             // revision removed, is a step as well.
             departure?.plan(destination);
             const reached = yield* whileAttached(
-              arrive(
-                () => {
-                  const current = selected.reader.destination(thread, request);
-                  return (
-                    current && {
-                      where: current,
-                      focus: current,
-                      scroll: navigationStep ? [{ at: current, block: "nearest" }] : [],
-                    }
-                  );
-                },
-                { intent: arriving },
-              ),
+              landOn(() => selected.reader.destination(thread, request), {
+                shows: navigationStep,
+                focusIn,
+                intent: arriving,
+              }),
             );
             if (!reached) return null;
+            const pin = navigationStep ? null : marginCardNow()?.control(thread.id);
+            const pinHolds = pin && alreadyShown(pin) && threadRunsPast(thread.id);
             if (
               thread.anchor &&
-              (navigationStep || (scroll && opening.placeDrawn(readAtom, thread.id)))
+              (navigationStep ||
+                (scroll && opening.placeDrawn(readAtom, thread.id) && !pinHolds))
             )
               yield* whileAttached(
                 scrollToThread(thread.id, {
@@ -396,16 +439,16 @@ export function createThreadRoutes(
       const onPage = Effect.gen(function* () {
         const preview = marginCardNow();
         const mayPresent = () => (focus === false ? intent.available() : intent());
+        const openCard = (margin: MarginCard) =>
+          intent.handoff(() => {
+            opened = margin.open(id, { origin, card, reader: pageReader });
+          });
         // A thread on a part its widget hasn't drawn, or has drawn where the page doesn't
         // show it, as in a file the user closed, moves there or gains a seat beside it
         // once the widget shows the part, so travel has the widget show it before
         // choosing which of the page's drawings shows the thread
         // (readings/anchor-resolution.js, `awaitsDrawing`).
-        if (
-          navigationStep &&
-          partUndrawn() &&
-          !(yield* waiting(revealThread(id, intent)))
-        )
+        if (navigationStep && partUndrawn() && !(yield* revealThread(id, intent)))
           return null;
         if (!mayPresent()) return null;
         // A route to a message is an arrival at it, so a seat holding it back shows it,
@@ -420,34 +463,14 @@ export function createThreadRoutes(
               // opens first.
               if (surface) yield* waiting(reveal(surface, intent).ready);
               if (!mayPresent()) return null;
-              if (
-                !(yield* waiting(
-                  scrollToThread(id, { part, focus, intent, departure }),
-                ))
-              )
+              if (!(yield* scrollToThread(id, { part, focus, intent, departure })))
                 return null;
             } else if (focus === false) {
               if (scroll) yield* waiting(reveal(seated(), intent).ready);
               if (!mayPresent()) return null;
-            } else if (
-              !(yield* waiting(
-                arrive(
-                  () => {
-                    const current = seated();
-                    return (
-                      current && {
-                        where: current,
-                        focus: current,
-                        scroll: scroll ? [{ at: current, block: "nearest" }] : [],
-                      }
-                    );
-                  },
-                  { intent },
-                ),
-              ))
-            )
+            } else if (!(yield* landOn(seated, { shows: scroll, focusIn, intent })))
               return null;
-            handOn();
+            movedToSeat();
             return seated();
           });
         const openSurface = Effect.suspend(
@@ -458,7 +481,7 @@ export function createThreadRoutes(
             if (!scroll && (!surface || !presented(surface)))
               return Effect.succeed(DECLINED);
             record(id, pageReader);
-            return inSeat(surface).pipe(Effect.ensuring(seatTakes));
+            return inSeat(surface);
           },
         );
         // A seat placement gives the thread draws it in a task after the reading that
@@ -486,19 +509,16 @@ export function createThreadRoutes(
           opening.threadTarget(readAtom, id) &&
           !opening.placeDrawn(readAtom, id)
         ) {
-          let opened: ReturnType<MarginCard["open"]> = null;
-          const arrived = yield* waiting(
-            scrollToThread(id, {
-              part,
-              focus,
-              intent,
-              departure,
-              open: () => {
-                opened = preview.open(id, { origin, card, reader: pageReader });
-                return opened;
-              },
+          const arrived = yield* scrollToThread(id, {
+            part,
+            focus,
+            intent,
+            departure,
+            present: Effect.suspend(() => {
+              openCard(preview);
+              return opened ? Effect.as(opened.presented, true) : Effect.succeed(false);
             }),
-          );
+          });
           if (!opened) return mayPresent() ? DECLINED : null;
           if (!arrived) return null;
           handOn();
@@ -510,26 +530,17 @@ export function createThreadRoutes(
           yield* waiting(reveal(place, intent).ready);
           if (!mayPresent()) return null;
         }
-        const invocation: { opened: ReturnType<MarginCard["open"]> } = {
-          opened: null,
-        };
-        if (preview && (!place || opening.placeDrawn(readAtom, id)))
-          intent.handoff(() => {
-            invocation.opened = preview.open(id, { origin, card, reader: pageReader });
-          });
-        const opened = invocation.opened;
+        if (preview && (!place || opening.placeDrawn(readAtom, id))) openCard(preview);
         if (opened) {
           if (navigationStep) {
             if (
-              !(yield* waiting(
-                scrollToThread(id, {
-                  part,
-                  focus,
-                  presented: opened.presented,
-                  intent,
-                  departure,
-                }),
-              ))
+              !(yield* scrollToThread(id, {
+                part,
+                focus,
+                present: Effect.as(opened.presented, true),
+                intent,
+                departure,
+              }))
             )
               return null;
           } else {
@@ -537,23 +548,12 @@ export function createThreadRoutes(
             // until the user has left it (`handedOn`), so focus moves to the
             // page's drawing before that view goes, and the panel keeps the thread where
             // the card cannot place.
-            if (!(yield* waiting(opened.presented)) || !mayPresent()) return null;
+            if (!(yield* opened.presented) || !mayPresent()) return null;
             if (
               focus !== false &&
-              !(yield* waiting(
-                arrive(
-                  () => {
-                    const current = opening.threadFocusTarget(id, { part, page: true });
-                    return (
-                      current && {
-                        where: current,
-                        focus: current,
-                        scroll: scroll ? [{ at: current, block: "nearest" }] : [],
-                      }
-                    );
-                  },
-                  { intent },
-                ),
+              !(yield* landOn(
+                () => opening.threadFocusTarget(id, { part, page: true }),
+                { shows: scroll, focusIn, intent },
               ))
             )
               return null;
@@ -597,37 +597,18 @@ export function createThreadRoutes(
         if (shown && shown !== DECLINED) return shown;
         if (!shown || !navigationStep || !opening.placeDrawn(readAtom, id)) return null;
         const control = focus ? (marginCardNow()?.control(id) ?? null) : null;
-        const arrived = yield* waiting(
-          scrollToThread(id, {
-            part: null,
-            focus: focus && !control,
-            intent,
-            departure,
-          }),
-        );
+        const arrived = yield* scrollToThread(id, {
+          part: null,
+          focus: focus && !control,
+          intent,
+          departure,
+        });
         if (!arrived) return null;
         if (focus && seated()) {
           record(id, pageReader);
-          return yield* Effect.gen(function* () {
-            const landed = yield* waiting(
-              arrive(
-                () => {
-                  const current = seated();
-                  return (
-                    current && {
-                      where: current,
-                      focus: current,
-                      scroll: [{ at: current, block: "nearest" }],
-                    }
-                  );
-                },
-                { intent },
-              ),
-            );
-            if (!landed) return null;
-            handOn();
-            return seated();
-          }).pipe(Effect.ensuring(seatTakes));
+          if (!(yield* landOn(seated, { shows: true, intent }))) return null;
+          movedToSeat();
+          return seated();
         }
         if (!control) {
           if (thread) release(thread.key);
@@ -643,7 +624,18 @@ export function createThreadRoutes(
       // Nothing on the page shows the thread, so the primary takes it as the last resort,
       // which the opening records as Leaf's placement there (`drawnAtom`).
       return primary ? yield* inPrimary(primary) : null;
-    });
+    }).pipe(
+      Effect.onExit((exit) =>
+        Exit.isSuccess(exit) && exit.value
+          ? Effect.void
+          : Effect.forkIn(
+              Effect.suspend(() => finishMove(id, opened)),
+              scope,
+              { startImmediately: true },
+            ),
+      ),
+    );
+  };
 
   // Where the user stands on a thread, or stood in a place a draw took away
   // (`holdCurrentLocation`): in its reply box, on Send among its controls, which names
@@ -688,20 +680,17 @@ export function createThreadRoutes(
   const seatUndrawn = (get: AtomRead, id: string, part: Standing["part"]) =>
     get(seatedThreadsAtom).has(id) && surfaceFocusTarget(get, id, { part }) === null;
   const seatDraws = (id: string, part: Standing["part"]) =>
-    Stream.runForEachWhile(
-      Atom.toStream(Atom.make((get) => seatUndrawn(get, id, part))),
-      (undrawn) => Effect.succeed(undrawn),
-    );
-  // Where in a drawing of the thread `landed` stands in a user who stood on a message
-  // of it, or on a control inside one, goes back to: the same place, by the key history
-  // names it by (records/carry.js).
-  const inMessage = (on: Standing, landed: Element | null) =>
-    on.part === "thread" && on.key?.on === "message" && landed
+    firstReading((get) => (seatUndrawn(get, id, part) ? null : true));
+  // Where in the drawing of the thread `landed` stands in a user who stood on a message
+  // or a control of it goes back to: the same place, by the key history names it by
+  // (records/carry.js), else the thread.
+  const samePlace = (on: Standing, landed: Element | null) =>
+    on.part === "thread" && on.key?.thread && landed
       ? focusedBy(on.key, () => closestAcross(landed, THREAD))
       : null;
   // After a route that landed them on the thread, the user goes back to that place.
-  const backInMessage = (on: Standing, landed: Element | null, intent: UserIntent) => {
-    const at = inMessage(on, landed);
+  const backInPlace = (on: Standing, landed: Element | null, intent: UserIntent) => {
+    const at = samePlace(on, landed);
     if (at && at !== focused(readAtom))
       intent.handoff(() =>
         focusDestination(at, "return", {
@@ -709,38 +698,55 @@ export function createThreadRoutes(
         }),
       );
   };
-  // The user lands in the page's drawing of the thread on the part they stood on: on the
-  // counterpart of the reply control (replies.js, `replyControlDestination`), else the
-  // box or the thread, brought into view where `shows`.
+  // Where in the page's drawing of the thread the user goes on: on the counterpart of the
+  // control they stood on (replies.js, `replyControlDestination`; `samePlace`), else the
+  // box or the thread.
+  const placeOnPage = (id: string, on: Standing) => {
+    const part = opening.threadFocusTarget(id, { part: on.part, page: true });
+    const thread =
+      on.part === "reply" && on.control && part ? closestAcross(part, THREAD) : null;
+    return (
+      (thread && on.part === "reply" && on.control?.(thread)) ||
+      samePlace(on, part) ||
+      part
+    );
+  };
+  // The user lands there (`placeOnPage`), brought into view where `shows`: a change of
+  // the reading that moves no one, as the log's answer naming the thread, ends the move
+  // but leaves this landing to its own intent.
   const landIn = (
     id: string,
     on: Standing,
     shows: boolean,
     intent: ReturnType<typeof retainUserIntent>,
-  ) =>
-    Effect.promise(() =>
-      arrive(
-        () => {
-          const part = opening.threadFocusTarget(id, { part: on.part, page: true });
-          const thread =
-            on.part === "reply" && on.control && part
-              ? closestAcross(part, THREAD)
-              : null;
-          const at =
-            (thread && on.part === "reply" && on.control?.(thread)) ||
-            inMessage(on, part) ||
-            part;
-          return (
-            at && {
-              where: at,
-              focus: at,
-              scroll: shows ? [{ at, block: "nearest" as const }] : [],
-            }
-          );
-        },
-        { intent },
-      ),
-    );
+  ) => outlive(landOn(() => placeOnPage(id, on), { shows, intent }));
+  // Ends a move of the open thread to the page whose landing was cut short, once the page
+  // has drawn it: a user still in the primary's view goes on in the page's drawing where
+  // they stood, moving no scroller, since the input that ended the landing is no reason to
+  // leave the thread in both or the user on nothing. A newer navigation lands them
+  // itself. A thread the page never comes to draw stays in the primary's view.
+  const finishMove = (name: string, opened: ThreadCardOpen) =>
+    Effect.gen(function* () {
+      const drawn = drawnNow();
+      if (!drawn || !namesKey(name, drawn.key) || drawn.at === "primary") return;
+      if (drawn.at === "seat") yield* seatDraws(drawn.id, "thread");
+      else if (!opened || !(yield* opened.presented)) return;
+      if (drawnNow() !== drawn) return;
+      const on = userOn(drawn);
+      if (
+        on &&
+        on.part !== "writing" &&
+        !travellingTo() &&
+        renderedUnder(on.node, primaryNow()?.owner)
+      ) {
+        const at = placeOnPage(drawn.id, on);
+        const caret = (on.part === "thread" && on.key?.caret) || null;
+        if (at) focusDestination(at, "return", { caret });
+      }
+      handOn();
+      // The seat holds the thread from here, as a route into one leaves it (`movedToSeat`).
+      if (drawn.at === "seat") release(drawn.key);
+    });
   // Leaf moving the open thread into or out of the primary, or from the margin's card
   // into a seat, as a window crossing the card breakpoint, a thread reopened or a seat a
   // widget comes to draw does (the header), moves no one. The view the reading now puts
@@ -780,25 +786,27 @@ export function createThreadRoutes(
             intent,
             reader: "primary",
           });
-          if (on) backInMessage(on, landed, intent);
+          if (on) backInPlace(on, landed, intent);
         }
         return;
       }
-      if (drawn.at === "card") {
-        const opened = marginCardNow()?.open(drawn.id, { origin: null, card: true });
-        if (!opened || !(yield* Effect.promise(async () => opened.presented))) return;
-      } else if (on) yield* seatDraws(drawn.id, on.part);
-      // A seat taking the thread from a card stands where the page puts it, which may
-      // be out of the window, as a line far down its diff; a move out of the primary
-      // moves no scroller.
-      const shows = drawn.at === "seat" && from === "card";
-      if (on && !(yield* landIn(drawn.id, on, shows, intent))) return;
-      handOn();
-      // The seat holds the thread from here, as a route into one leaves it (`seatTakes`).
-      if (drawn.at === "seat") release(drawn.key);
+      const opened =
+        (drawn.at === "card" &&
+          marginCardNow()?.open(drawn.id, { origin: null, card: true })) ||
+        null;
+      if (on) {
+        if (drawn.at === "seat") yield* seatDraws(drawn.id, on.part);
+        else if (!opened || !(yield* opened.presented)) return;
+        // A seat taking the thread from a card stands where the page puts it, which may
+        // be out of the window, as a line far down its diff; a move out of the primary
+        // moves no scroller.
+        const shows = drawn.at === "seat" && from === "card";
+        yield* landIn(drawn.id, on, shows, intent);
+      }
+      yield* finishMove(drawn.key, opened);
     });
   // A seat taking or letting go of a thread `carry` isn't moving, as one a route put in
-  // a seat (`seatTakes`), one standing for itself in the margin, or the open thread a
+  // a seat (`movedToSeat`), one standing for itself in the margin, or the open thread a
   // seat draws beside the primary's view of it, moves a user who stood on it anywhere
   // but in a view still drawing it: one the draw took from their place in it, or one on
   // a margin entry standing for it. They go on with it as a route there without travel
@@ -851,9 +859,7 @@ export function createThreadRoutes(
               intent,
             });
           }).pipe(
-            Effect.tap((landed) =>
-              Effect.sync(() => backInMessage(on, landed, intent)),
-            ),
+            Effect.tap((landed) => Effect.sync(() => backInPlace(on, landed, intent))),
           ),
         );
     });
@@ -877,20 +883,15 @@ export function createThreadRoutes(
           thread && (!thread.resolved || replyIsEditing(readAtom, threadKey(thread))),
         );
       });
-      if (!intent()) return null;
+      if (!intent()) return;
       opening.placeFirst(id);
-      const shown = yield* route(id, {
+      yield* route(id, {
         part: "reply",
         intent,
         travel: false,
         reader: opening.standingReader(id),
+        replyControl: control,
       });
-      const thread = shown instanceof Element ? closestAcross(shown, THREAD) : null;
-      if (!thread || focused(readAtom) !== shown || !intent()) return null;
-      const at = control ? control(thread) : threadPart(thread, "reply");
-      if (!at) return null;
-      if (at !== focused(readAtom)) intent.handoff(() => focusDestination(at, "move"));
-      return focused(readAtom) === at && intent() ? at : null;
     });
   // Of the threads whose seats changed, the one the user stood on goes on first; a reply written elsewhere goes on only where no such user
   // does, and needs nothing where a seat takes its thread, which draws its box.
@@ -1005,28 +1006,26 @@ export function createThreadRoutes(
             })
           : document;
         if (!within) return false;
-        return yield* waiting(
-          arrive(
-            () => {
-              const where = elementById(id, within);
-              return where?.isConnected
-                ? {
-                    where,
-                    focus: where,
-                    scroll: message
-                      ? [{ at: where, block: "nearest" }]
-                      : [
-                          {
-                            at: where,
-                            block: "start",
-                            when: () => !alreadyShown(where, { block: "start" }),
-                          },
-                        ],
-                  }
-                : null;
-            },
-            { intent },
-          ),
+        return yield* arrive(
+          () => {
+            const where = elementById(id, within);
+            return where?.isConnected
+              ? {
+                  where,
+                  focus: where,
+                  scroll: message
+                    ? [{ at: where, block: "nearest" }]
+                    : [
+                        {
+                          at: where,
+                          block: "start",
+                          when: () => !alreadyShown(where, { block: "start" }),
+                        },
+                      ],
+                }
+              : null;
+          },
+          { intent },
         );
       }),
       false,
@@ -1082,7 +1081,7 @@ export function createThreadRoutes(
   };
 
   // Go-to's `b`, a page command that names Go-to its door. A finger reaches a thread
-  // through its passage or a row of Threads, so it has no touch row: opening the Leaf icon's
+  // through its passage or a row of Threads, so it has no touch row: opening the Leaf
   // menu takes the user out of the thread, so a menu row could only reopen it.
   const declareReturnKeys = () =>
     declareKeys(
@@ -1099,9 +1098,8 @@ export function createThreadRoutes(
                 title: "Back to last thread",
                 keys: [],
                 through: { command: GO_TO_OPEN, binding: "b" },
-                does: !savedReadingSettled(get)
-                  ? "pending"
-                  : name !== null && threadNamed(name, get(threadStateAtom)) !== null
+                does:
+                  name !== null && threadNamed(name, get(threadStateAtom)) !== null
                     ? "runs"
                     : "unavailable",
                 travels: true,

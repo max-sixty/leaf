@@ -1,12 +1,30 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.navigation.test_keyboard_journey import TABS, tab_strips
-from render_harness import open_page
+from render_harness import leaf_page, open_page
 
 from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+TABS = 40
+
+
+def tab_strips(count):
+    return leaf_page(
+        "Many tab strips",
+        "<h1>Many tab strips</h1>"
+        + "".join(
+            f'<lf-tabs id="tabs-{n}">'
+            + "".join(
+                f'<lf-tab id="s{n}-{part}" label="Part {part}"><p id="p{n}-{part}">'
+                f"Strip {n}, part {part}.</p></lf-tab>"
+                for part in range(3)
+            )
+            + "</lf-tabs>"
+            for n in range(count)
+        ),
+    )
 
 
 def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):

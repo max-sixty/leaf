@@ -1,4 +1,4 @@
-/* The publisher's own question reading, which the On panel's Done list and the `m`
+/* The publisher's own question reading, which the tabbed view's Done list and the `q`
    walk select from. */
 import { readApplication } from "/runtime/check-api.js";
 
@@ -7,7 +7,7 @@ import { readApplication } from "/runtime/check-api.js";
  *  all: null. */
 export function questionsAnswered(): string | null {
   const application = readApplication();
-  if (application.phase !== "ready") return null;
+  if (application.effective.phase !== "ready") return null;
   const items = application.effective.work;
   const all = items.all.filter((item) => item.source.kind === "widget");
   const unanswered = items.unanswered.filter((item) => item.source.kind === "widget");

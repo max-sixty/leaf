@@ -4,22 +4,25 @@
 # ///
 """Keep a Fleet page's sidebar in order, for the agent session holding the page.
 
-Run through `leaf package run fleet order.py COMMAND PAGE`, where PAGE is the Fleet
-page's directory:
+Fleet's sidebar lists sessions, each with the pages it holds, and the agent ranks the
+sessions (`sessions_of`, as `railEntries` in `widgets/model.ts` groups them). Run
+through `leaf package run fleet order.py COMMAND PAGE`, where PAGE is the Fleet page's
+directory:
 
-- `rows PAGE` prints how to order Fleet's rows, then the numbered rows in the last order,
-  marking new and changed ones.
+- `rows PAGE` prints how to order Fleet's sessions, then the numbered sessions in the
+  last order, each with its pages, marking new and changed ones.
 - `set PAGE` reads `{"order": [{"row": N, "why": "..."}]}` from standard input and writes
   the order as the page's `fleet-order` data, which `<lf-fleet source="fleet-order">`
-  draws. N is a row's number in the last listing `rows` printed.
-- `watch PAGE` waits for a change in what a row needs from the user since the agent's last
-  `set` or `keep`, prints what changed, and exits. `changed_rows` says which rows don't
-  count, and why.
+  draws. N is a session's number in the last listing `rows` printed.
+- `watch PAGE` waits for a change in what a page needs from the user since the agent's
+  last `set` or `keep`, prints what changed under each session's name, and exits.
+  `changed_rows` says which pages don't count, and why.
 - `keep PAGE` records that the agent read the change `watch` printed and the order
   stands.
 
-The listing `set` numbers by and what the agent last read stay in the state home
-(`state_file`), not in the page.
+A page no session holds has no session to rank, and keeps Fleet's own order. The listing
+`set` numbers by and what the agent last read stay in the state home (`state_file`), not
+in the page.
 """
 
 from __future__ import annotations
@@ -29,48 +32,92 @@ import datetime
 import hashlib
 import json
 import os
-import subprocess
 import sys
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-ORDER_INSTRUCTIONS = """\
-You order the rows of a sidebar listing a user's live agent sessions, so the row most
-worth their attention comes first. Each row is an agent's page: its title, the agent,
-where it works, what the agent is doing, and what waits on the user (questions on their
-On Me list, and threads with messages they haven't read).
+from launch import HarnessError, leaf, leaf_pages
 
-Put first what the user's answer unblocks most: a question other sessions' work depends
+ORDER_INSTRUCTIONS = """\
+You order the sessions of a sidebar listing a user's live agent sessions, so the
+session most worth their attention comes first. Each session is listed by its name, its
+agent and where it works, then each page it holds: its title, what the agent is doing
+there, and what waits on the user (the questions in their Questions, and threads with
+messages they haven't read). The sidebar shows a session's pages beneath it in an order
+of its own, so you rank sessions, not pages.
+
+Put first what the user's answers unblock most: a question other sessions' work depends
 on, a session that can't go on without it, a decision that takes one click. Put later
 what can wait: threads that only report, and sessions with nothing waiting on the user.
 Fleet itself lifts sessions that sit idle until the user answers above those whose agent
-is working, the moment either changes, so rank each row by what answering it is worth,
-not by whether its agent is working right now. Weigh how long something has waited.
-Infer loosely from titles and questions which sessions work on related things, and say
-so where one blocks another.
+is working, the moment either changes, so rank each session by what answering it is
+worth, not by whether its agent is working right now. Weigh how long something has
+waited. Infer loosely from names, titles and questions which sessions work on related
+things, and say so where one blocks another.
 
-For each row write "why": at most 32 characters, which the sidebar shows on one line, to
-the user, saying what it waits on or what answering unblocks, for example "merge #10230
-is one click" or "FYI only; nothing to decide". Don't restate the title, and leave out whether its
-agent is working now, which the row shows and which changes without a new order.
+For each session write "why": at most 32 characters, which the sidebar shows on one line
+under the session's name, to the user, saying what waits across its pages or what
+answering unblocks, for example "merge #10230 is one click" or "FYI only; nothing to
+decide". Don't restate the name or a page's title, and leave out whether its agent is
+working now, which the row shows and which changes without a new order.
 
-Return every row exactly once."""
+Return every session exactly once."""
 
 MAX_LISTED = 4
 
 
 def waiting_on(row: dict) -> dict:
-    """What waits on the user in a row, sorted: the ids of its On Me items, and of the
+    """What waits on the user in a row, sorted: the ids of its questions, and of the
     newest unread message of each thread holding messages they haven't read
     (`waitingOn` in `widgets/model.ts`)."""
     return {
-        "on_user": sorted(item["id"] for item in row["on_user_items"]),
+        "questions": sorted(item["id"] for item in row["questions"]),
         "unread": sorted(thread["last_unread"] for thread in row["unread_threads"]),
     }
 
 
-NOTHING_WAITING = {"on_user": [], "unread": []}
+NOTHING_WAITING = {"questions": [], "unread": []}
+
+
+def held(row: dict) -> bool:
+    """Whether a session holds the row's page."""
+    return row["activity"]["presence"] != "gone" and bool(row["claim_session"])
+
+
+def sessions_of(rows: list[dict]) -> list[dict]:
+    """The sessions holding `rows`' pages, in the order their first pages come, each
+    `{"session", "title", "pages"}`: its id in its harness, its title, and its pages.
+    A one-page session takes its page's title, and another what its harness calls it,
+    or else its working directory. Only the ordering agent reads the title, in the
+    listing and the order's `title`, which the sidebar doesn't draw. A page no session
+    holds has no session."""
+    sessions: dict[str, dict] = {}
+    for row in rows:
+        if held(row):
+            sessions.setdefault(
+                row["claim_session"], {"session": row["claim_session"], "pages": []}
+            )["pages"].append(row)
+    for session in sessions.values():
+        pages = session["pages"]
+        first = pages[0]
+        session["title"] = (
+            first["title"]
+            if len(pages) == 1
+            else first["session_name"] or first["session_cwd"] or "Untitled session"
+        )
+    return list(sessions.values())
+
+
+def session_waiting(pages: list[dict]) -> dict:
+    """What waits on the user across a session's pages, as one reading: each id after
+    its page's key and a colon, since two pages may hold items of the same id
+    (`entryWaiting` in `widgets/model.ts`)."""
+    readings = [(page["page_key"], waiting_on(page)) for page in pages]
+    return {
+        kind: sorted(f"{key}:{id}" for key, waiting in readings for id in waiting[kind])
+        for kind in ("questions", "unread")
+    }
 
 
 def waiting_changed(before: dict | None, after: dict | None) -> bool:
@@ -81,7 +128,7 @@ def waiting_changed(before: dict | None, after: dict | None) -> bool:
     before = before or NOTHING_WAITING
     after = after or NOTHING_WAITING
     new_unread = set(after["unread"]) - set(before["unread"])
-    return before["on_user"] != after["on_user"] or bool(new_unread)
+    return before["questions"] != after["questions"] or bool(new_unread)
 
 
 def state_file(page: Path) -> Path:
@@ -101,21 +148,9 @@ def write_state(page: Path, state: dict) -> None:
     path.write_text(json.dumps(state), encoding="utf-8")
 
 
-def leaf(*arguments: str, stdin: str | None = None) -> str:
-    result = subprocess.run(
-        [os.environ["LEAF_BIN"], *arguments],
-        input=stdin,
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        sys.exit(f"`leaf {' '.join(arguments)}` failed: {result.stderr.strip()}")
-    return result.stdout
-
-
 def fleet_listing(page: Path) -> tuple[dict, list[dict]]:
     """The serving Fleet page's own entry in `leaf page list`, and every listed page."""
-    pages = json.loads(leaf("page", "list"))["pages"]
+    pages = leaf_pages()
     own = page.resolve()
     entry = next((e for e in pages if Path(e["page"]).resolve() == own), None)
     if entry is None or not entry["url"]:
@@ -178,9 +213,7 @@ def age(ts: str | None, now: datetime.datetime) -> str | None:
 def agent_doing(activity: dict, now: datetime.datetime) -> str:
     """What the agent is doing: its state as Leaf reads it, its own status line, and
     when it last acted."""
-    if activity["presence"] == "gone":
-        doing = "no session holds its page"
-    elif activity["intervention"] == "terminal":
+    if activity["intervention"] == "terminal":
         doing = "stopped at a question in its terminal"
     elif activity["state"] == "stalled":
         doing = "owes work but has gone quiet"
@@ -207,60 +240,70 @@ def listed(label: str, titles: list[str]) -> str | None:
 
 
 def order_request(
-    rows: list[dict], previous: list[dict] | None, now: datetime.datetime
+    sessions: list[dict], previous: list[dict] | None, now: datetime.datetime
 ) -> str:
-    """The request for one order: the instructions, then `rows` as numbered. `previous`
-    is the last order written, or None to order from scratch."""
-    last = {entry["page_key"]: entry for entry in previous or []}
+    """The request for one order: the instructions, then `sessions` (`sessions_of`) as
+    numbered. `previous` is the last order written, or None to order from scratch."""
+    last = {entry["session"]: entry for entry in previous or []}
     lines = [ORDER_INSTRUCTIONS, ""]
     if previous is None:
         lines.append(
-            "Rows are listed in the order they arrived, which says nothing about "
+            "Sessions are listed in the order they arrived, which says nothing about "
             "importance. Order them from scratch."
         )
     else:
         lines.append(
-            "Rows are listed in your last order, each with the reason you gave. Rows "
-            "marked (new) or (changed) are what changed since. Return the whole order "
-            "as it should stand now, with a reason for every row."
+            "Sessions are listed in your last order, each with the reason you gave. "
+            "Sessions marked (new) or (changed) are what changed since. Return the "
+            "whole order as it should stand now, with a reason for every session."
         )
-        here = {row["page_key"] for row in rows}
+        here = {session["session"] for session in sessions}
         gone = [
             f'"{entry["title"]}" (your last reason: {entry["why"]})'
             for entry in previous
-            if entry["page_key"] not in here
+            if entry["session"] not in here
         ]
         if gone:
             lines.append(
-                f"Gone since your last order (answered, quiet or closed): {'; '.join(gone)}."
+                f"Gone since your last order (answered, quiet or ended): {'; '.join(gone)}."
             )
-    lines += [f"There are {len(rows)} rows; return all {len(rows)}.", ""]
-    for number, row in enumerate(rows, start=1):
-        before = last.get(row["page_key"])
+    lines += [
+        f"There are {len(sessions)} sessions; return all {len(sessions)}.",
+        "",
+    ]
+    for number, session in enumerate(sessions, start=1):
+        pages = session["pages"]
+        before = last.get(session["session"])
         mark = ""
         if previous is not None and before is None:
             mark = " (new)"
-        elif before is not None and waiting_changed(before["waiting"], waiting_on(row)):
-            mark = " (changed)"
-        activity = row["activity"]
-        lines.append(f"[{number}]{mark} {clip(row['title'], 90)}")
-        lines.append(
-            f"    {row['agent'] or 'Agent'} · {row['session_cwd'] or 'no working directory'}"
-        )
-        lines.append(f"    agent: {agent_doing(activity, now)}")
-        asked = [
-            ("message: " if item["kind"] == "message" else "")
-            + (item["title"] or "untitled")
-            for item in row["on_user_items"]
-        ]
-        for line in (
-            listed("waiting on the user", asked),
-            listed(
-                "unread threads", [t["title"] or t["id"] for t in row["unread_threads"]]
-            ),
+        elif before is not None and waiting_changed(
+            before["waiting"], session_waiting(pages)
         ):
-            if line:
-                lines.append(line)
+            mark = " (changed)"
+        first = pages[0]
+        lines.append(f"[{number}]{mark} {clip(session['title'], 90)}")
+        lines.append(
+            f"    {first['agent'] or 'Agent'} · "
+            f"{first['session_cwd'] or 'no working directory'}"
+        )
+        for row in pages:
+            lines.append(f'    page "{clip(row["title"], 90)}"')
+            lines.append(f"      agent: {agent_doing(row['activity'], now)}")
+            asked = [
+                ("message: " if item["kind"] == "message" else "")
+                + (item["title"] or "untitled")
+                for item in row["questions"]
+            ]
+            for line in (
+                listed("waiting on the user", asked),
+                listed(
+                    "unread threads",
+                    [t["title"] or t["id"] for t in row["unread_threads"]],
+                ),
+            ):
+                if line:
+                    lines.append(f"  {line}")
         if before is not None:
             lines.append(f"    your last reason: {before['why']}")
     return "\n".join(lines)
@@ -270,74 +313,87 @@ def cmd_rows(page: Path) -> None:
     url = fleet_listing(page)[0]["url"]
     source = fetch(url, "/api/state")["data"]["sources"].get("fleet-order", {})
     previous = source.get("value", {}).get("order")
-    rank = {entry["page_key"]: index for index, entry in enumerate(previous or [])}
-    rows = sorted(
-        next(pages_listings(url))["pages"],
-        key=lambda row: rank.get(row["page_key"], len(rank)),
+    rank = {entry["session"]: index for index, entry in enumerate(previous or [])}
+    sessions = sorted(
+        sessions_of(next(pages_listings(url))["pages"]),
+        key=lambda session: rank.get(session["session"], len(rank)),
     )
-    print(order_request(rows, previous, datetime.datetime.now(datetime.UTC)))
+    print(order_request(sessions, previous, datetime.datetime.now(datetime.UTC)))
     state = read_state(page)
     state["listed"] = [
-        {"page_key": row["page_key"], "title": row["title"], "waiting": waiting_on(row)}
-        for row in rows
+        {
+            "session": session["session"],
+            "title": session["title"],
+            "waiting": session_waiting(session["pages"]),
+            "pages": {row["page_key"]: waiting_on(row) for row in session["pages"]},
+        }
+        for session in sessions
     ]
     write_state(page, state)
 
 
 def cmd_set(page: Path) -> None:
     state = read_state(page)
-    rows = state.get("listed")
-    if rows is None:
+    sessions = state.get("listed")
+    if sessions is None:
         sys.exit(
-            "No rows listed yet: run `order.py rows` first and number the answer by it"
+            "No sessions listed yet: run `order.py rows` first and number the answer "
+            "by it"
         )
     order: list[dict] = []
     placed: set[str] = set()
     for item in json.load(sys.stdin)["order"]:
         number = item.get("row")
-        if not isinstance(number, int) or not 1 <= number <= len(rows):
+        if not isinstance(number, int) or not 1 <= number <= len(sessions):
             continue
-        row = rows[number - 1]
-        if row["page_key"] in placed:
+        session = sessions[number - 1]
+        if session["session"] in placed:
             continue
-        placed.add(row["page_key"])
-        order.append({**row, "why": " ".join(str(item.get("why", "")).split())})
+        placed.add(session["session"])
+        order.append(
+            {
+                "session": session["session"],
+                "title": session["title"],
+                "why": " ".join(str(item.get("why", "")).split()),
+                "waiting": session["waiting"],
+            }
+        )
     leaf("data", "set", str(page), "fleet-order", stdin=json.dumps({"order": order}))
-    state["read"] = {row["page_key"]: row["waiting"] for row in rows}
+    state["read"] = {
+        key: waiting
+        for session in sessions
+        for key, waiting in session["pages"].items()
+    }
     state.pop("woke", None)
     write_state(page, state)
     for number, entry in enumerate(order, start=1):
         print(f"{number}. {entry['title']} | {entry['why']}")
-    left_out = [row["title"] for row in rows if row["page_key"] not in placed]
+    left_out = [s["title"] for s in sessions if s["session"] not in placed]
     if left_out:
         print(
-            f"Left out, so Fleet puts them after the ranked rows: {'; '.join(left_out)}"
+            "Left out, so Fleet puts them after the ranked sessions: "
+            f"{'; '.join(left_out)}"
         )
-
-
-def unheld(row: dict) -> bool:
-    """Whether no session holds the row's page."""
-    return row["activity"]["presence"] == "gone"
 
 
 def changed_rows(read: dict, rows: list[dict], own: set[str]) -> list[str]:
     """The page keys of listed rows whose waiting changed since `read`, apart from
     `own`, which the agent changed itself.
 
-    A change on a page no session holds doesn't wake the agent. Fleet puts such pages
-    below every held page with something waiting or running (`urgencyRank` in
+    A change on a page no session holds (`held`) doesn't wake the agent. Fleet puts such
+    pages below every session with something waiting or running (`urgencyRank` in
     `widgets/model.ts`), so a change there moves no row above them, and agents' previews
     and test copies come and go there with their questions. The change counts once a
     session holds the page again.
 
-    Nor does a row leaving the listing. The order names each row by its page, so
-    no other row moves, and a restart of the page's server takes its row out only until
-    the restarted server lists it again."""
+    Nor does a page leaving the listing. The order names each session, so no other row
+    moves, and a restart of the page's server takes its row out only until the restarted
+    server lists it again."""
     return [
         row["page_key"]
         for row in sorted(rows, key=lambda row: row["page_key"])
         if row["page_key"] not in own
-        and not unheld(row)
+        and held(row)
         and waiting_changed(read.get(row["page_key"]), waiting_on(row))
     ]
 
@@ -349,10 +405,10 @@ def what_changed(before: dict | None, row: dict) -> str:
     after = waiting_on(row)
     changes = [
         f'a question asked, "{clip(item["title"] or "untitled", 90)}"'
-        for item in row["on_user_items"]
-        if item["id"] not in before["on_user"]
+        for item in row["questions"]
+        if item["id"] not in before["questions"]
     ]
-    if answered := len(set(before["on_user"]) - set(after["on_user"])):
+    if answered := len(set(before["questions"]) - set(after["questions"])):
         changes.append(f"{answered} question{'s' if answered > 1 else ''} answered")
     changes += [
         f'new messages in "{clip(thread["title"] or "an untitled thread", 90)}"'
@@ -372,14 +428,21 @@ def cmd_watch(page: Path) -> None:
         if changed := changed_rows(read, rows, own):
             state = read_state(page)
             state["woke"] = {
-                row["page_key"]: waiting_on(row) for row in rows if not unheld(row)
+                row["page_key"]: waiting_on(row) for row in rows if held(row)
             }
             write_state(page, state)
-            by_key = {row["page_key"]: row for row in rows}
             print("What waits on the user changed since your last order:")
-            for key in changed:
-                row = by_key[key]
-                print(f"- {row['title']}: {what_changed(read.get(key), row)}")
+            for session in sessions_of(rows):
+                pages = session["pages"]
+                said = [
+                    # A session's one page goes by the session's title.
+                    ("" if len(pages) == 1 else f'"{row["title"]}": ')
+                    + what_changed(read.get(row["page_key"]), row)
+                    for row in pages
+                    if row["page_key"] in changed
+                ]
+                if said:
+                    print(f"- {session['title']}: {'; '.join(said)}")
             return
     sys.exit("Fleet's server stopped before anything changed: run `watch` again")
 
@@ -406,4 +469,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except HarnessError as error:
+        sys.exit(str(error))

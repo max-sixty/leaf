@@ -5,10 +5,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
+import "./first-answer.mjs";
 
 const { putAwayReactions, reactionsLayer } =
   await import("/runtime/annotations/reactions.js");
-const { supplyMargin } = await import("/runtime/annotations/overlay.js");
+const { Margin } = await import("/runtime/annotations/overlay.js");
 const {
   closeReactions,
   endReactions,
@@ -16,8 +17,8 @@ const {
   raiseReactions,
   standingReactions,
 } = await import("/runtime/annotations/margin-reactions.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
-const { applicationState } = await import("/runtime/state/semantic-state.js");
 const { pageScriptsRan } = await import("/runtime/state/page-source.js");
 const { registry } = await import("/runtime/state/registry.js");
 const { handKey } = await import("/runtime/base/field-keys.js");
@@ -26,23 +27,25 @@ const { Effect, Exit, Layer, Scope } = await import("/vendor/effect-ui.js");
 
 test("a raise the margin can't show leaves no reactions, and one it shows stands until put away", async (t) => {
   const scope = Scope.makeUnsafe();
-  Effect.runSync(Layer.buildWithScope(reactionsLayer, scope));
-  registry.$reactions = { emoji: ["👍"] };
   let shown = false;
-  const unsupply = supplyMargin({
+  const margin = Layer.succeed(Margin, {
     closeCard: () => {},
     reactionsShown: () => shown,
-    returnToCovered: () => {},
     marginEntryContextContains: () => false,
   });
+  Effect.runSync(
+    Layer.buildWithScope(
+      reactionsLayer.pipe(Layer.provide([margin, documentRuntime.layer])),
+      scope,
+    ),
+  );
+  registry.$reactions = { emoji: ["👍"] };
   t.after(() => {
     Effect.runSync(Scope.close(scope, Exit.void));
-    unsupply();
     endReactions();
     pageScriptsRan.set(false);
     delete registry.$reactions;
   });
-  applicationState.setPhase("ready");
   pageScriptsRan.set(true);
   document.body.replaceChildren();
   const target = document.createElement("p");
@@ -66,7 +69,7 @@ test("a raise the margin can't show leaves no reactions, and one it shows stands
   await settled();
   putAwayReactions(true);
   assert.equal(readAtom(standingReactions), null);
-  assert.deepEqual(marginReactions.peek()?.closing, { back: true });
+  assert.deepEqual(marginReactions.peek()?.closing, { back: true, covered: false });
 });
 
 test("reactions the page took out from under them go with no way back, and those a close marked go as it said", async (t) => {
@@ -78,7 +81,7 @@ test("reactions the page took out from under them go with no way back, and those
   const target = document.createElement("p");
   const leave = async (closing, from) => {
     raiseReactions({ anchor: { element: "gone" }, target, from });
-    if (closing) closeReactions(closing.back);
+    if (closing) closeReactions(closing);
     const { key } = marginReactions.peek();
     const box = document.createElement("div");
     document.body.append(box);

@@ -358,19 +358,9 @@ def wrap_source_template(doc: SourceDocument) -> str:
         moved_scripts.append(source[start:end])
         edits.append((start, end, ""))
     open_at = wrapper_tags["body"][1]
-    close_at = len(source)
-    for tag in ("body", "html"):
-        element = tree.find(tag)
-        if element and (location := element.source_location) and location.end_tag:
-            close_at = doc.offsets(location.end_tag)[0]
-            break
     opening = '<template id="lf-source">' + "".join(moved_scripts)
-    if open_at == close_at:
-        edits.append((open_at, open_at, opening + "</template>"))
-    else:
-        edits.append((open_at, open_at, opening))
-        edits.append((close_at, close_at, "</template>"))
-    return splice(source, edits)
+    edits.append((open_at, open_at, opening))
+    return splice(source, edits) + "</template>"
 
 
 def unwrap_source_template(source: str) -> str:
@@ -395,11 +385,13 @@ class DeliveryAddress:
     """Where an HTTP host serves each logical path of one revision's document.
 
     Media is the page's own and answers at the page root. Every other path is the
-    revision's and answers beneath `asset_root`, where its capture is served.
+    revision's and answers beneath `asset_root`, where its capture is served, under a
+    query that changes with what the file draws (`RevisionArtifact.marks`).
     """
 
     page_root: str
     asset_root: str
+    marks: Mapping[str, str] = field(default_factory=dict)
 
     def __call__(self, path: str) -> str:
         located = urlsplit(path)
@@ -408,10 +400,12 @@ class DeliveryAddress:
             if located.path.startswith(f"/{MEDIA_DIR}/")
             else self.asset_root
         )
-        suffix = ("?" + located.query if located.query else "") + (
+        file = unquote(located.path)
+        query = "&".join(filter(None, (located.query, self.marks.get(file))))
+        suffix = ("?" + query if query else "") + (
             "#" + located.fragment if located.fragment else ""
         )
-        return root.rstrip("/") + quote(unquote(located.path), safe="/") + suffix
+        return root.rstrip("/") + quote(file, safe="/") + suffix
 
 
 def layer_import_map(asset_root: str) -> dict:
@@ -614,6 +608,10 @@ class Delivery:
     runtime: str | None = None
     # The host's own head metadata, such as a published page's link card.
     head: str = ""
+    # The page's first state answer, which a served document carries so the runtime
+    # draws the page from it (`runtime/host/state-feed.js`, `documentRead`): the
+    # `status` and `body` of a state answer, and the response `headers` it would carry.
+    answer: Mapping | None = None
     # The page root the document names as canonical: the live root, each stamped
     # version, and each immutable revision all serve it, and the page root stands for
     # them. Relative to the delivery, which has no origin to know.
@@ -643,8 +641,8 @@ def compose_document(
     runtime paint declared marks (`declared-marks.ts`) and draw the body on boot.
     Delivery's head arrives right after `<head>`, ahead of any authored head elements:
     the prelude, import map, canonical address, prelude script, runtime script, theme,
-    adopted sheets, host metadata, and runtime entry. The root carries host attributes
-    and the page's Layout (`data-lf-layout`).
+    adopted sheets, host metadata, the first state answer, and runtime entry. The root
+    carries host attributes and the page's Layout (`data-lf-layout`).
     """
     import_map = delivery.import_map
     source = rebase_document(
@@ -722,6 +720,15 @@ def compose_document(
             else ""
         )
         + delivery.head
+        + (
+            runtime_element(
+                "script",
+                {"type": "application/json", "data-lf-first-answer": True},
+                json_script(delivery.answer),
+            )
+            if delivery.answer is not None
+            else ""
+        )
         + (
             runtime_element(
                 "script",

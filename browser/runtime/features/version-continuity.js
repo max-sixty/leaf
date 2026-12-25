@@ -39,14 +39,16 @@
  * the comparison standing: it reads the revision again as the root draws it
  * (features/version.js, `comparisonLoad`).
  */
+import { nativeModalAdmits } from "../dom/layer-stack.js";
 import {
   afterSettling,
   observePreparations,
   renderingState,
 } from "../base/rendering.js";
 
-import { frameFor, watchScrollEnds } from "../dom/arrivals.js";
+import { setScroll, watchScrollEnds } from "../dom/arrivals.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
   SCROLL_SLACK,
@@ -55,6 +57,8 @@ import {
   pageScroller,
   placeKept,
   scrollChoices,
+  scrollLimit,
+  scrollsFor,
 } from "../dom/scrolling.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 
@@ -65,13 +69,15 @@ import {
   nextRender,
   sizeObserver,
 } from "../lib/frame-pass.js";
-import { closedOver, under } from "../lib/shadow-tree.js";
+import { builtIn, under } from "../lib/shadow-tree.js";
 import {
   anchoringIsReady,
   fragmentAddress,
   fragmentTarget,
+  elementOf,
   revealAddressed,
 } from "../readings/anchor-resolution.js";
+import { followingItsEnd } from "../readings/bounds.js";
 
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import {
@@ -80,15 +86,17 @@ import {
   inPage,
   pageDocument,
 } from "../readings/passages.js";
+import { bringBackSurfaceOf } from "../readings/off-flow.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
-  blocksOnScreen,
   capturePlace,
   hasLandmark,
   pageReadingBlock,
+  passageUndrawn,
   placeNode,
   placeOffset,
   rawOffsetFits,
+  readingBlock,
   restorePlace,
 } from "../readings/reading-place.js";
 
@@ -124,6 +132,7 @@ import {
   draftEditingStands,
   restoreDraftEditing,
 } from "../records/draft-editors.js";
+import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { arrivedControls, pendingRestoration, retarget } from "../records/history.js";
 
 import {                readAtom, stateOf } from "../base/state-atom.js";
@@ -155,7 +164,8 @@ export function createVersionContinuity({
   const whileOpen = (remove               ) =>
     signal.addEventListener("abort", remove, { once: true });
 
-  // The view the tab saved as its page left (`savedView`), an entry of the tab's store.
+  // The view the tab saved as its page left (`savedView`), an entry of the tab's store,
+  // with the newest revision the tab had shown by then.
   const savedViews = stateOf(tabValue("lf-view"));
 
   // What a departure carries of the page's controls beside what the page holds
@@ -170,7 +180,9 @@ export function createVersionContinuity({
   // (features/thread-routes.js, passive moves).
   function captureEditingContinuity() {
     const draftEditing = captureDraftEditing();
+    const input = draftEditing?.input;
     return {
+      inputInView: input && seenRect(input, new Map()) ? input : null,
       draftEditing: draftEditing?.mirrored ? null : draftEditing,
       // Question location is the fallback for unnamed controls. An exact editor already
       // has a replacement identity, so its parent question does not also own focus.
@@ -194,7 +206,8 @@ export function createVersionContinuity({
     currentIntent            ,
   ) {
     if (!currentIntent()) return;
-    const { draftEditing, questionCurrentLocation } = continuity;
+    const { inputInView, draftEditing, questionCurrentLocation } = continuity;
+    if (inputInView?.isConnected) bringBackSurfaceOf(inputInView);
     currentIntent.handoff(() =>
       restoreQuestionCurrentLocation(questionCurrentLocation),
     );
@@ -211,9 +224,18 @@ export function createVersionContinuity({
 
   // ---------- reading continuity across a replacement ----------
   // Capture passage and decision landmarks plus each reading region's position. Resolve
-  // a passage first, then its section, then a raw offset in the same scroller at the
-  // same width and revision (readings/reading-place.js, `rawOffsetFits`). Document travel stores
+  // the control the user is on first, then a passage, then its section, then a raw offset
+  // in the same scroller at the same width and revision
+  // (readings/reading-place.js, `rawOffsetFits`). Document travel stores
   // this reading per tab; restored chrome layout precedes scroll recovery.
+
+  // Behind a modal dialog the page answers no hit test (readings/reading-place.js), so the
+  // place recorded before it opened stands until the reader scrolls.
+  const behindModal = (region                      ) =>
+    !nativeModalAdmits(region?.body ?? pageDocument());
+  const standing = (region                      ) =>
+    (behindModal(region) && places.get(region?.id ?? PAGE)?.reading) ||
+    capturePlace(region);
 
   function captureView()               {
     dropGonePlaces();
@@ -225,11 +247,12 @@ export function createVersionContinuity({
       if (!shownRegionBounds(region)) continue;
       if (regionScrollBehavior(region) !== "bounded" && region.id !== active?.id)
         continue;
-      const reading = capturePlace(region);
+      const reading = standing(region);
       if (reading) regions[region.id] = reading;
     }
     return {
-      page: capturePlace(null),
+      page: standing(null),
+      partShown: fragmentShown(fragmentAddress(location.hash)),
       revision: runtime.currentRevision,
       activeRegion: active?.id,
       regions,
@@ -237,8 +260,8 @@ export function createVersionContinuity({
   }
 
   function restoreView(view              , currentIntent            ) {
-    // Every restore of a whole view is a handoff that supersedes the places a shift
-    // was holding, as a shift while widgets upgrade before an arrival lands.
+    // Every restore of a whole view is a handoff that supersedes the places held
+    // before it, as a shift's are while widgets upgrade before an arrival lands.
     releaseHolds();
     const regions = new Map(readingRegions().map((region) => [region.id, region]));
     const active =
@@ -247,6 +270,18 @@ export function createVersionContinuity({
       readingRegionFor(pageReadingBlock());
     if (active) reveal(active.host, currentIntent);
     const restored = new Set();
+    const land = (box         , reading              ) => {
+      restoreAndHold(box, reading, currentIntent);
+      restored.add(box);
+      const id = boxId(box);
+      if (id === undefined || !currentIntent()) return;
+      places.set(id, {
+        reading,
+        at: places.get(id)?.at ?? 0,
+        choices: scrollChoices(),
+        inputs: inputCount(),
+      });
+    };
     const activePlace = active
       ? {
           region: active,
@@ -263,22 +298,16 @@ export function createVersionContinuity({
         (rawOffsetFits(activePlace.reading, activePlace.box) &&
           activePlace.box !== pageScroller))
     ) {
-      restorePlace(activePlace.reading, activePlace.region, currentIntent);
-      restored.add(activePlace.box);
-    } else if (view.page) {
-      restorePlace(view.page, null, currentIntent);
-      restored.add(pageScroller);
-    }
+      land(activePlace.box, activePlace.reading);
+    } else if (view.page) land(pageScroller, view.page);
     // A bounded region can stand in a page that scrolls as well, as a shot's capture
     // stage does in a document page: the page keeps its own place beside the region's.
     if (
       view.page &&
       !restored.has(pageScroller) &&
       (hasLandmark(view.page) || rawOffsetFits(view.page, pageScroller))
-    ) {
-      restorePlace(view.page, null, currentIntent);
-      restored.add(pageScroller);
-    }
+    )
+      land(pageScroller, view.page);
     for (const [id, reading] of Object.entries(view.regions ?? {})) {
       const region = regions.get(id);
       if (!region) continue;
@@ -295,9 +324,35 @@ export function createVersionContinuity({
       const box = effectiveScroller(region);
       if (restored.has(box)) continue;
       if (!hasLandmark(reading) && !rawOffsetFits(reading, box)) continue;
-      restorePlace(reading, region, currentIntent);
-      restored.add(box);
+      land(box, reading);
     }
+    // Once the layout settles, the records these holds put off are made: a field a reload
+    // returned focus to is the user's place from then on.
+    watchHolds(() => {
+      const ended = [...holds.values()];
+      holds.clear();
+      for (const { box, located } of ended) {
+        const scroller = box.deref();
+        if (scroller) recordPlaces([scroller], { currentLocation: located });
+      }
+    });
+  }
+
+  // An arrival's view can name words the page's own script has yet to draw, as one that
+  // fetches its data first does. Each change of the page's size until they stand looks
+  // for them, and the reader's own input ends the wait.
+  function restoreOnceDrawn(view              , currentIntent            ) {
+    restoreView(view, currentIntent);
+    const { page } = view;
+    const undrawn = () => currentIntent() && page && passageUndrawn(page);
+    if (!undrawn()) return;
+    const drawing = sizeObserver(() => {
+      if (undrawn()) return;
+      drawing.disconnect();
+      if (currentIntent()) restoreView(view, currentIntent);
+    });
+    drawing.observe(pageDocument());
+    whileOpen(() => drawing.disconnect());
   }
 
   // A whole view's restore puts back the region the user works first, so that a box two
@@ -312,10 +367,10 @@ export function createVersionContinuity({
     if (recent) return recent;
     return candidates
       .flatMap((region) => {
-        const measured = blocksOnScreen(region).next().value;
-        return measured ? [{ region, rect: measured[1] }] : [];
+        const block = readingBlock(region);
+        return block ? [{ region, top: block.getBoundingClientRect().top }] : [];
       })
-      .sort((a, b) => a.rect.top - b.rect.top)[0]?.region;
+      .sort((a, b) => a.top - b.top)[0]?.region;
   };
 
   // ---------- the user's place in each scroller, across layout changes ----------
@@ -354,18 +409,22 @@ export function createVersionContinuity({
   // Leaving the window or opening the browser's find bar moves nothing, so neither ends
   // a hold; the scroll find makes is read like any other. Nothing records over a held
   // box, so the next shift starts from the words the user read rather than from wherever
-  // the runtime left them, and while the shift's layout settles the place is applied
-  // again (`watchHolds`), as a widget drawing a frame late moves it. A revision ends
-  // every hold, since its own handoff places the reader. Between a shift and its restore
-  // nothing is recorded, since the shift's own scrolls are no one's place, and a box the
-  // reader chose a scroll in since its place was recorded is left where they chose. The
-  // end of a scroll a restore started is the runtime's, wherever layout carried the box
-  // before it (`writing`), and input counts for the box it scrolls, not the document.
+  // the runtime left them, and while the layout settles the place is applied again
+  // (`watchHolds`), as a widget drawing a frame late moves it. A revision or an arrival
+  // replaces every hold, and the place recorded in each box it restores, with the place
+  // it brings, and holds those only until its layout settles (`restoreView`). Between a
+  // shift and its restore nothing is recorded, since the shift's own scrolls are no one's
+  // place, and a box the reader chose a scroll in since its place was recorded is left
+  // where they chose. The end of a scroll a restore started is the runtime's, wherever
+  // layout carried the box before it
+  // (`writing`), and input counts for the box it scrolls, not the document.
   //
   // A region can show one subject of several in turn (readings/reading-regions.js,
   // `showReadingSubject`). The place of a subject leaving is kept by subject, and the
   // one showing returns the reader to theirs.
   const PAGE = "$page";
+
+
 
 
 
@@ -398,7 +457,7 @@ export function createVersionContinuity({
   // Layout moves the words, under a box that stays or that anchoring moves to keep
   // something else still, by a distance of its own, and the next application puts them
   // back. A scroll and a layout change in one frame are ambiguous: they read as
-  // layout's only while the shift's layout settles, and as someone's after that. A
+  // layout's only while the layout settles, and as someone's after that. A
   // landmark the box no longer carries, or a box that no longer scrolls as the one held,
   // ends the hold.
   const held = (box         ) => {
@@ -433,7 +492,7 @@ export function createVersionContinuity({
   // Whether the held place still stands in its box: null where it does, or where
   // layout alone moved it; "carried" where a scroll took the landmark with the box;
   // "gone" where the box no longer carries it. A box that scrolled while its landmark
-  // moved by another distance is layout's while the shift's layout settles, when
+  // moved by another distance is layout's while the layout settles, when
   // anchoring answers a change the layout made, and someone's after that, as a script
   // that scrolls as content grows above the reader. A landmark a widget is repainting is
   // missing only for a moment while the layout settles, so the hold waits it out.
@@ -509,13 +568,18 @@ export function createVersionContinuity({
     dropGonePlaces();
     for (const box of boxes) {
       const region = regionForBox(box);
-      if (region === undefined || held(box)) continue;
+      if (region === undefined) continue;
+      const hold = held(box);
+      if (hold) {
+        hold.located ||= currentLocation;
+        continue;
+      }
       if (region && !(inPage(region.host) && shownRegionBounds(region))) continue;
       const before = places.get(region ? region.id : PAGE);
       const acted =
-        currentLocation ||
         readerChose(box, before?.choices ?? 0) ||
-        inputSince(box, before?.inputs ?? 0);
+        (!behindModal(region) &&
+          (currentLocation || inputSince(box, before?.inputs ?? 0)));
       if (before && !acted) continue;
       const reading = capturePlace(region);
       if (!reading || reading.scroller === undefined) continue;
@@ -558,6 +622,30 @@ export function createVersionContinuity({
         found = { ...entry, lands: carried || (node && under(box, node)) };
     }
     return found?.lands ? found : null;
+  }
+
+  // Put `box` back at a place, and hold it there while the layout settles (`watchHolds`).
+  function restoreAndHold(
+    box         ,
+    reading              ,
+    currentIntent            ,
+  ) {
+    const region = regionForBox(box);
+    if (region === undefined) return;
+    const from = box.scrollTop;
+    restorePlace(reading, region, currentIntent);
+    wrote(box, from);
+    const offset = placeOffset(reading, region);
+    if (offset === null) return;
+    holds.set(region ? region.id : PAGE, {
+      box: new WeakRef(box),
+      reading,
+      since: inputCount(),
+      offset,
+      top: box.scrollTop,
+      located: false,
+      currentIntent,
+    });
   }
 
   function restoreShifted(
@@ -604,34 +692,22 @@ export function createVersionContinuity({
       if (region === undefined) continue;
       const place = placeFor(box, recorded, returning.has(box) ? null : before);
       if (!place || readerChose(box, place.choices)) continue;
-      const from = box.scrollTop;
-      restorePlace(place.reading, region, currentIntent);
-      wrote(box, from);
-      const offset = placeOffset(place.reading, region);
-      if (offset === null) continue;
-      holds.set(region ? region.id : PAGE, {
-        box: new WeakRef(box),
-        reading: place.reading,
-        since: inputCount(),
-        offset,
-        top: box.scrollTop,
-        currentIntent,
-      });
+      restoreAndHold(box, place.reading, currentIntent);
     }
     // The layout is settling from here, so the holds are read under its window.
     watchHolds();
     for (const id of [...holds.keys()]) holdOf(id);
   }
 
-  // Apply each held place again while the shift's layout settles, as a widget drawing
-  // a frame late changes it, and only then: re-application exists for that late layout,
-  // and outliving it would put back a place under whatever else changes the page. The
+  // While the layout a shift or a revision began settles, put each held place back when a
+  // late drawing moves it, and only then: outliving that layout would put back a place
+  // under whatever else changes the page. `settled` runs as the window closes. The
   // window closes at the first quiet rendering update after the last widget
   // preparation lands (base/rendering.js, `afterSettling`), which includes the layout the
   // preparation committed and the size changes it made, with every region standing
-  // where it was last seen (`regionsSettled`); or once the last hold ends, or a
-  // revision ends them all. A preparation keeps it open however long a slow device
-  // takes, and its release, not a frame, is what the window waits on. Two caps stand
+  // where it was last seen (`regionsSettled`); or once the last hold ends. A
+  // preparation keeps it open however long a slow device takes, and its release, not a
+  // frame, is what the window waits on. Two caps stand
   // for a page that never settles, as one whose animated chart keeps redrawing:
   // `SETTLING` deliveries, and `SETTLING_MS` with no preparation pending, counted from
   // the window's opening or the last release and closing a rendering update after, so a
@@ -656,10 +732,10 @@ export function createVersionContinuity({
     holds.clear();
     stopReapplying();
   };
-  function watchHolds() {
+  function watchHolds(settled = () => {}) {
     stopReapplying();
     if (!holds.size) return;
-    const again = frameFor(document.documentElement, () => {
+    const again = () => {
       for (const id of [...holds.keys()]) {
         const hold = holdOf(id);
         if (!hold) continue;
@@ -676,15 +752,19 @@ export function createVersionContinuity({
         hold.top = box.scrollTop;
       }
       if (!holds.size) stopReapplying();
-    });
+    };
     let deliveries = 0;
     const observer = sizeObserver(() => {
       if (reapply !== observer) return;
-      if (++deliveries > SETTLING) return stopReapplying();
+      if (++deliveries > SETTLING) return close();
       again();
     });
     reapply = observer;
-    const close = () => reapply === observer && stopReapplying();
+    const close = () => {
+      if (reapply !== observer) return;
+      stopReapplying();
+      settled();
+    };
     const prepared = () => renderingState().preparationsSettled;
     let unwait = () => {};
     let cap = 0;
@@ -704,7 +784,7 @@ export function createVersionContinuity({
       unwait = afterSettling(
         () => prepared() && (regionsSettled(held()) ? close() : wait()),
       );
-      cap = setTimeout(
+      cap = window.setTimeout(
         () => nextAnimation(() => nextAnimation(() => mine === turn && close())),
         SETTLING_MS,
       );
@@ -723,7 +803,7 @@ export function createVersionContinuity({
     for (const hold of holds.values()) {
       const box = hold.box.deref();
       if (box && box !== pageScroller)
-        for (const child of box.children) reapply.observe(child);
+        for (const child of builtIn(box, "children")) reapply.observe(child);
     }
   }
 
@@ -915,10 +995,7 @@ export function createVersionContinuity({
     // resized records nothing (`regionsSettled`), so a shift there restores the place
     // recorded before the input.
     const settling = new Map                 ();
-    const recordCurrentLocation = () => {
-      const at = focused(readAtom);
-      if (!at || !focusInPage(at)) return;
-      const box = boxOf(at);
+    const recordLocation = (box         ) => {
       cancelRender(settling.get(box));
       settling.set(
         box,
@@ -927,6 +1004,19 @@ export function createVersionContinuity({
           recordPlaces([box], { currentLocation: true });
         }),
       );
+    };
+    // A user on a pane's own control beside the box it scrolls, as a listing's Show all
+    // is, reads in the pane, as the reading keys have it (`readingRegionFor`).
+    const paneBeside = (at                ) => {
+      const pane = readingRegionFor(at)?.body;
+      return pane && pane !== boxOf(at) && !followingItsEnd(pane) ? pane : null;
+    };
+    const recordCurrentLocation = () => {
+      const at = focused(readAtom);
+      if (!at || !focusInPage(at)) return;
+      recordLocation(boxOf(at));
+      const pane = paneBeside(at);
+      if (pane) recordLocation(pane);
     };
     whileOpen(onCurrentLocation(recordCurrentLocation));
     whileOpen(onReadingInput(recordCurrentLocation));
@@ -944,6 +1034,9 @@ export function createVersionContinuity({
         const box = inputScroller(element, event);
         touched.set(box, inputCount());
         held(box);
+        // A quick press can act before the next frame.
+        const pane = event.type === "pointerdown" && paneBeside(element);
+        if (pane) recordPlaces([pane], { currentLocation: true });
       }),
     );
     nextRender(() =>
@@ -988,33 +1081,40 @@ export function createVersionContinuity({
     // What the tab can't read is no saved view.
     const savedView = offline
       ? null
-      : ((savedViews.peek() ?? null)                       );
+      : ((savedViews.peek() ?? null)
+
+                );
+    const fragment = fragmentTarget(url.hash);
+    const passage = elementOf(
+      threadNamed(threadId ?? "", get(threadStateAtom))?.anchor,
+    );
     const arrival = resolveDocumentArrival({
       offline,
       navigation,
       hasEntryRecord: Boolean(restoration?.record),
       hasSavedView: Boolean(savedView),
       savedViewRevision: savedView?.revision,
+      newestShown: savedView?.newestShown ?? 0,
       threadId,
-      hasFragmentTarget: Boolean(fragmentTarget(url.hash)),
+      hasFragmentTarget: Boolean(fragment && !(passage && under(passage, fragment))),
     });
 
     // A fresh URL aimed at an element stays landed while the page arrives. The browser
     // lands it at parse time, before a widget hides the tabs around it, collapses a
     // disclosure over it, or declares a strip that covers it, and before presentation
     // adds controls above it; so the arrival lands it again at each step that changes
-    // the page's geometry: once widgets upgrade, before the first state read, once
-    // the page presents, and after declared deferred arrivals settle. Each landing uses
+    // the page's geometry: once widgets upgrade, once the page presents, and after
+    // declared deferred arrivals settle. Each landing uses
     // `scrollToFragment` — the target's start at its scroller's landing edge, or an
     // earlier visible `aria-details` subject's start when both fit the band — taken in the
     // geometry of that step, so an already-aligned target stays where it is. The fragment
     // is read before widgets upgrade, since the page's open view is then named in the URL
     // (records/views.js, as a root view holder's open panel), and that is display state, not a
-    // destination. A reload or history traversal returns to its entry's record instead (records/history.js), and input during the arrival ends it. However
-    // the page arrived, a URL naming a widget's key asks the widget to draw the key's
-    // part (`revealAddressed`) where the page doesn't show it once widgets upgrade
-    // (anchor-travel.js, `fragmentShown`), so the widget shows the state the URL names:
-    // the one a reload's restored offset was read over. The answer counts as a deferred
+    // destination. A reload or history traversal returns to its entry's record instead (records/history.js), and input during the arrival ends it. A URL
+    // naming a widget's key asks the widget to draw the key's part (`revealAddressed`)
+    // where the page doesn't show it once widgets upgrade (anchor-travel.js,
+    // `fragmentShown`), and on a reload or a traversal only where the user left it
+    // showing (`partShown`), as the restored offset was read over. The answer counts as a deferred
     // arrival, and a fresh URL lands on the part once it is drawn, or on the widget where
     // it draws none. A fragment followed once the page is here is travel's
     // (anchor-travel.js, `followFragment`), as is Back or Forward to one the page has
@@ -1039,14 +1139,11 @@ export function createVersionContinuity({
       // The browser aimed its target (`:target`) at the element as it parsed, which
       // the root has since drawn anew (document-root.ts).
       if (first && aimedAt && location.hash === arrivedAt) retarget();
-      // Asking a widget for a part opens whatever hides the widget (`revealAddressed`).
-      // A reload or a traversal keeps the views the user left (records/views.js,
-      // `openingOf`), so it asks no widget that a closed box hides; a fresh URL does.
       if (
         address?.key != null &&
         !fragmentShown(address) &&
         !drawing &&
-        (aimedAt || !closedOver(address.element))
+        (aimedAt || restoration?.record?.partShown)
       ) {
         const trip = revealAddressed(
           address.element,
@@ -1088,16 +1185,56 @@ export function createVersionContinuity({
     // unaddressed page whose native `[autofocus]` already took focus before boot.
     // Decide from the same `arrival.landsAutofocus` rule used at landing time.
     const keepNativeAutofocus =
-      arrival.landsAutofocus(Boolean(fragmentTarget(url.hash)), currentRevision) &&
+      arrival.landsAutofocus(Boolean(fragment), currentRevision) &&
       Boolean(focused(get)?.matches("[autofocus]"));
     if (!keepNativeAutofocus) releaseInitialFocus?.();
 
+    const currentIntent = restoration.intent;
+    // Until its place lands by its words (`landArrival`), the page stands at the offset
+    // the reader left, so a scroll meanwhile goes on from there rather than from the top.
+    // Nothing done while the page was still blank ends the arrival, and nor does a scroll
+    // that moved nothing, on a page too short to reach that offset until its scripts draw.
+    const { record: left } = restoration;
+    let standing                                        = left ? [] : null;
+    let onlyScrolls = true;
+    const standWhereLeft = () => {
+      if (!left || !standing) return;
+      if (onlyScrolls && standing.every(([box, top]) => box.scrollTop === top))
+        restoration.countFromNow();
+      standing = null;
+      if (!currentIntent()) return;
+      let short = false;
+      const stood = [
+        [pageScroller, left.page]         ,
+        ...readingRegions()
+          .filter((region) => regionScrollBehavior(region) === "bounded")
+          .map(
+            (region) => [effectiveScroller(region), left.regions?.[region.id]]         ,
+          ),
+      ].flatMap(([box, reading]) => {
+        if (!reading) return [];
+        setScroll(box, { top: reading.y });
+        short ||= scrollLimit(box) + SCROLL_SLACK < reading.y;
+        return [[box, box.scrollTop]         ];
+      });
+      if (short) standing = stood;
+    };
+    standWhereLeft();
+    const stopHearing = onUserInput((event) => {
+      onlyScrolls &&= scrollsFor(event);
+    });
     installReadingContinuity();
     addEventListener(
       "pagehide",
       () => {
         if (anchoringIsReady() && !pendingRestoration()?.owes())
-          savedViews.set(captureView());
+          savedViews.set({
+            ...captureView(),
+            newestShown: Math.max(
+              savedView?.newestShown ?? 0,
+              runtime.currentRevision ?? 0,
+            ),
+          });
       },
       { signal },
     );
@@ -1109,7 +1246,6 @@ export function createVersionContinuity({
     // and is owed nothing of where they were in it either, since their input ended the
     // arrival's claim on the place (dom/user-inputs.js, `UserInputs`); so its record
     // goes unrestored.
-    const currentIntent = restoration.intent;
     const initialCarry = arrivedControls(navigation);
     // A record is older than what the user has typed since the document arrived into the
     // control it names, or into the one that stood for it then, as before a page's own
@@ -1126,9 +1262,9 @@ export function createVersionContinuity({
         (record) =>
           ![first.get(record), control(record)].some((node) => node && edited(node)),
       );
-    const restoreArrived = () => {
+    const restoreArrived = (tell = false) => {
       if (initialCarry)
-        restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
+        restoreCarry(unchanged(initialCarry), undefined, currentIntent.handoff, tell);
     };
     restoreArrived();
     // What the arrival still owes the page of what it carried: the words until they have
@@ -1169,14 +1305,16 @@ export function createVersionContinuity({
         );
         owesWords = false;
         delivered();
+        standWhereLeft();
+        stopHearing();
         if (!currentIntent()) return;
-        await returnToRecord(restoreView);
+        await returnToRecord(restoreOnceDrawn);
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&
           arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
         ) {
-          restoreView(savedView, currentIntent);
+          restoreOnceDrawn(savedView, currentIntent);
         } else landDefaultFocus();
       });
     return {
@@ -1184,9 +1322,10 @@ export function createVersionContinuity({
       landFragment,
       landArrival,
       reapplyCarry: () => {
-        restoreArrived();
+        restoreArrived(true);
         owesValues = false;
         delivered();
+        standWhereLeft();
       },
     };
   }

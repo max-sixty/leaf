@@ -16,10 +16,11 @@ from render_cases_interaction import (
     open_seat_box,
     panel_comment,
 )
-from render_cases_navigation import patch_value
+from render_cases_navigation import line_key
 from render_harness import (
     PASTE_PNG,
     allow_clipboard,
+    go_to_versions,
     leaf_page,
     open_page,
     open_threads,
@@ -164,8 +165,10 @@ def append_user_reply(page_dir, parent, text):
     )
 
 
-def append_agent_reply(page_dir, parent, text, markup=None):
-    """An agent's reply; `markup` is HTML written after its words, as `leaf thread reply` reads it."""
+def append_agent_reply(page_dir, parent, text, markup=None, *, responds=None):
+    """An agent's reply; `markup` is HTML written after its words, as `leaf thread reply`
+    reads it. The agent still owes the thread an answer unless `responds` names the
+    message this one answers."""
     event = {
         "kind": "reply",
         "author": "agent",
@@ -175,6 +178,8 @@ def append_agent_reply(page_dir, parent, text, markup=None):
         "revision": 1,
         "text": text if markup is None else f"{text}\n\n{markup}",
     }
+    if responds is not None:
+        event["responds"] = responds
     return append_carried_log_record(page_dir, event)
 
 
@@ -232,11 +237,8 @@ def long_diff_thread(serve, lead=""):
             "text": "Keep this check beside the changed line.",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )["id"]
@@ -353,28 +355,6 @@ LANDING_WORDS = (
 )
 
 
-def seed_panel_threads(page_dir, threads, long_index=None, messages=12):
-    """`threads` panel threads of two turns each, the one at `long_index` with
-    `messages` turns, so it stands taller than the list's scrollport."""
-    roots = []
-    for i in range(threads):
-        root = panel_comment(page_dir, f"Thread {i} opening. " + LANDING_WORDS)
-        roots.append(root)
-        for turn in range(1, messages if i == long_index else 2):
-            agent = turn % 2 == 1
-            append_carried_log_record(
-                page_dir,
-                {
-                    "kind": "reply",
-                    "author": "agent" if agent else "user",
-                    **({"agent": "Codex"} if agent else {}),
-                    "parent": root,
-                    "text": f"Turn {turn} of thread {i}. " + LANDING_WORDS,
-                },
-            )
-    return roots
-
-
 def reply_by_keyboard(page, root):
     """Open the thread in the panel, stand on its view and press `c` into its reply,
     the panel's field; return the view."""
@@ -387,21 +367,6 @@ def reply_by_keyboard(page, root):
     expect(reply).to_have_attribute("name", "reply")
     rendered(page)
     return view
-
-
-# Where a node stands against the open panel view's landing band: its scrollport less
-# the scroll padding the focus ring takes.
-IN_LANDING_BAND = """node => {
-  const list = document.querySelector('.lf-fp-view');
-  const shown = list.getBoundingClientRect();
-  const style = getComputedStyle(list);
-  const band = [shown.top + (parseFloat(style.scrollPaddingTop) || 0),
-                shown.bottom - (parseFloat(style.scrollPaddingBottom) || 0)];
-  const box = node.getBoundingClientRect();
-  return {inside: box.top >= band[0] - 1 && box.bottom <= band[1] + 1,
-          box: [Math.round(box.top), Math.round(box.bottom)],
-          band: band.map(Math.round)};
-}"""
 
 
 SEAT_FILLER = "".join(
@@ -420,6 +385,8 @@ SEAT_DIFF = (
     "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
     '@@ -1 +1 @@\n-return "old"\n+return "new"\n'
 )
+# The same file once a fix rewrites its new line, which takes that line's thread off it.
+SEAT_DIFF_REWRITTEN = SEAT_DIFF.replace('"new"', '"newer"')
 
 
 THIRTY_LINES = "\n".join(f"Pasted line {n}" for n in range(30))
@@ -555,7 +522,7 @@ def pressed_send_surface(browser, serve, surface):
         page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
         page = open_page(browser, url)
         line = page.locator(
-            'lf-diff [data-line-type="change-addition"][data-lf-datum=\'["app.py","new",1]\']'
+            "lf-diff [data-line-type=\"change-addition\"][data-lf-datum-label='app.py · new line 1']"
         )
         line.hover()
         page.get_by_role(
@@ -666,11 +633,16 @@ def capture_page(browser, serve, *, touch=False):
     return page
 
 
-def open_capture_area(page, *, touch=False):
+def open_capture_area(page, *, touch=False, nested=False):
     """Enter the screenshot tool through its ordinary page-control route: the Leaf
     menu, Annotations, Capture area, and wait for it to dim the page. It opens with no
     area drawn, inviting a drag. It returns once the panel has finished folding from
-    the menu to its one row, which a press on the page would otherwise land on."""
+    the menu to its one row, which a press on the page would otherwise land on. Where it
+    is `nested` in a standing Design mode, which a press on the Leaf icon would end, the
+    menu is the one behind Versions."""
+    if nested:
+        go_to_versions(page)
+        page.keyboard.press("Escape")
     annotations = panel_menu(page, "annotate", touch=touch)
     press_visible(
         page,

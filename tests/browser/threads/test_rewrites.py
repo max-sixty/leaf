@@ -11,7 +11,13 @@ import pytest
 from interact_support import append_carried_log_record, wait_for
 from PIL import Image
 from playwright.sync_api import expect
-from render_cases_interaction import PANEL_PAGE, THREAD_DIFF_PAGE, panel_comment
+from render_cases_interaction import (
+    PANEL_PAGE,
+    THREAD_DIFF_PAGE,
+    draw_over,
+    live_url,
+    panel_comment,
+)
 from render_harness import (
     FEATURE_GALLERY,
     LONG_PAGE,
@@ -23,19 +29,21 @@ from render_harness import (
     http_error_console,
     leaf_page,
     open_page,
+    panel_control,
     resized,
     rgb_pixel,
     round_trip,
     scroll_settled,
     sending,
+    stamp_page,
     stored_draft_text,
     stored_drafts,
     told,
+    wait_for_revision,
     write,
 )
 
 from browser.margin import MARGIN_EDITOR_ROOTS, open_long_thread
-from browser.test_render_drawing import draw_over
 from browser.threads import (
     LANDING_WORDS,
     PANEL_NEWS,
@@ -351,12 +359,14 @@ def _rewrite_surface(
     text="Fit the north bracket.",
     init_script=None,
     context=None,
+    sent=None,
 ):
     """A thread holding the user's message and the agent's answer, drawn on `surface`:
     the floating panel's view of a thread about the whole page, the seat in the
     page's flow, the margin card, or a package reader's Feed mode; `resolved`, resolved;
-    `thanks`, with the user's own reply after the answer. Returns the page, the thread,
-    and the message as that surface draws it."""
+    `thanks`, with the user's own reply after the answer; the user's message as of
+    `sent`, or now. Returns the page, the thread, and the message as that surface draws
+    it."""
     url = (
         serve(PANEL_PAGE)
         if surface == "card"
@@ -377,6 +387,7 @@ def _rewrite_surface(
             "revision": 1,
             "text": text,
             **({} if surface == "panel" else {"anchor": {"element": anchor}}),
+            **({} if sent is None else {"ts": sent}),
         },
     )
     answer = append_carried_log_record(
@@ -756,7 +767,7 @@ def test_a_package_feed_keeps_a_rewrite_where_a_card_would(browser, serve):
     The Edit control opens it there, Save sends it, and words kept through the page's
     going come back under Resume writing on the next visit, on the message where Feed
     draws it, the reader staying in Feed. (A reload returns the user to the rewrite
-    itself: tests/browser/navigation/test_arrival_record.py.)"""
+    itself: tests/e2e/browser/navigation/arrival-record.spec.ts.)"""
     page, workspace, message = _rewrite_surface(browser, serve, "feed")
     mine = message.get_attribute("data-lf-event")
     feed = workspace.get_by_role("button", name="Feed", exact=True)
@@ -1146,10 +1157,15 @@ def test_a_cards_message_controls_cover_its_head(browser, serve):
     measure, where the labels end clear of the pair."""
     context = browser.new_context(has_touch=True, is_mobile=True)
     page, card, message = _rewrite_surface(
-        browser, serve, "card", size=(1440, 844), context=context
+        browser,
+        serve,
+        "card",
+        size=(1440, 844),
+        context=context,
+        sent="2025-09-24T10:44:00+00:00",
     )
-    # A saved rewrite marks the message edited, and the agent owes it an answer, so
-    # the head carries its labels out to its end.
+    # A saved rewrite marks the message edited, and the agent owes it an answer. With
+    # an old message's date, the head carries its labels out to its end.
     message.locator(".lf-msg-edit").tap()
     page.keyboard.type(" Then the south one.")
     with sending(page, "the first rewrite"):
@@ -1630,6 +1646,37 @@ def test_undoing_a_tall_rewrite_in_a_margin_card_collapses_the_card(browser, ser
     assert card.bounding_box()["height"] == pytest.approx(resting_height, abs=0.5)
 
 
+def test_a_version_lands_once_the_card_holding_an_unsent_reply_closes(browser, serve):
+    """The user leaves words in a card's reply box, rewrites a message above it, and
+    closes the card. They are writing nothing then, so the next version lands, and the
+    reply's words are still in its box."""
+    url = live_url(serve(PANEL_PAGE))
+    root = panel_comment(serve.page_dir, "Why this cap?", {"element": "how-cap"})
+    page = open_page(browser, url)
+    resized(page, 1400, 900)
+    marker = page.locator('[data-lf-margin-for="how-cap"] .lf-margin-marker')
+    marker.click()
+    card = page.locator(".lf-margin-preview")
+    reply = card.locator('leaf-text[name="reply"]')
+    write(reply, "Unsent words.")
+    opening = card.locator(f'.lf-msg[data-lf-message="{root}"]')
+    opening.locator(".lf-msg-text").dblclick()
+    write(opening.locator(".lf-msg-editor leaf-text"), "Why this cap now?")
+    with sending(page, "the rewrite"):
+        page.keyboard.press("Enter")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(card).to_be_hidden()
+    stamp_page(
+        serve.page_dir,
+        PANEL_PAGE.replace("</main>", "<p>New.</p></main>"),
+        "add a line",
+    )
+    wait_for_revision(page, 2)
+    marker.click()
+    expect(reply).to_have_js_property("value", "Unsent words.")
+
+
 def test_a_second_rewrite_lands_over_a_first_still_sending(browser, serve):
     """A rewrite opened while the one before it is still on its way names that one by
     the id the log gave it, once the log has answered. Named by its pending id, which
@@ -2028,10 +2075,9 @@ def test_a_refused_rewrite_puts_the_resolved_thread_back(browser, serve):
 def test_a_rewrite_s_late_picture_leaves_a_transcript_the_user_scrolled_away(
     browser, serve
 ):
-    """A picture attached to a rewrite comes into view as it arrives, unless the user
-    has moved on since attaching it: one whose upload ends after they scrolled the
-    transcript elsewhere arrives under its message and leaves the transcript where they
-    put it, as every reveal yields to the user's own scroll."""
+    """A picture pasted into a rewrite comes into view at the paste, and once only: its
+    upload ending after the user scrolled the transcript elsewhere leaves the transcript
+    where they put it."""
     page, card, transcript = open_long_thread(browser, serve)
     held = []
     page.route("**/api/media", lambda route: held.append(route))
@@ -2050,16 +2096,16 @@ def test_a_rewrite_s_late_picture_leaves_a_transcript_the_user_scrolled_away(
     )
     scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
     held[0].continue_()
+    expect(editor).not_to_have_attribute("aria-busy", "true")
     expect(root.locator(".lf-msg-editor .lf-compose-media-item")).to_have_count(1)
     rendered(page)
     assert transcript.evaluate(past_end) <= 1
 
 
 def test_a_rewrite_s_picture_comes_into_view_as_it_arrives(browser, serve):
-    """A rewrite's pictures stand under its words, where the newest of those an upload
-    brings can arrive past the transcript's foot: it is the paste's result, so it comes
-    into view in the draw that holds it, though the draft holds it only once the
-    rewrite saves what landed."""
+    """A rewrite's pictures stand under its words, where the newest of those pasted can
+    stand past the transcript's foot: it is the paste's result, so it comes into view as
+    it draws."""
     page, card, transcript = open_long_thread(browser, serve, height=480)
     root = card.locator(".lf-msg").first
     root.locator(".lf-msg-edit").click()
@@ -2178,3 +2224,26 @@ def test_mod_s_saves_a_message_edit(browser, serve):
     expect(message.locator(".lf-msg-text")).to_have_text(
         "Fit the south bracket instead."
     )
+
+
+def test_undo_on_a_phone_reopens_a_thread_resolved_after_a_discarded_rewrite(
+    webkit_browser, iphone, serve
+):
+    """WebKit keeps the removed rewrite's caret at an offset its emptied container no
+    longer has, and reading that caret as a range throws."""
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Is seven years right?")
+    page = open_page(webkit_browser, url, context=iphone)
+    thread = open_panel_thread(page, root, touch=True)
+    message = thread.locator(".lf-msg").first
+    message.get_by_role("button", name="Edit message").tap()
+    expect(message.locator(".lf-msg-editor leaf-text")).to_be_focused()
+    page.keyboard.type("Or eight? ")
+    message.get_by_role("button", name="Discard").tap()
+    expect(message.locator(".lf-msg-editor")).to_have_count(0)
+    with sending(page, "the resolution"):
+        page.get_by_role("button", name="Resolve thread").tap()
+    with sending(page, "the withdrawal"):
+        panel_control(page, "command:history.undo").tap()
+    expect(thread).to_be_visible()
+    expect(page.get_by_role("button", name="Resolve thread")).to_be_visible()

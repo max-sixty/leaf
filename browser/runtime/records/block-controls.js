@@ -35,8 +35,8 @@
    gutter has no room for it, as on a phone, leaving the top-right corner free for
    standing margin pins.
 
-   Where a control stands is measured as it is drawn and in the frame a window resize
-   draws, by the Mount on its stand (`MeasureBlock`): the anchor it stands by, the block's
+   Where a control stands is measured as it is drawn and in the frame after a window
+   resize or a widget's move (`LAYOUT`), by the Mount on its stand (`MeasureBlock`): the anchor it stands by, the block's
    colour scheme, the frames the page's sticky headers cut it in (dom/css-anchors.js,
    `headerLevels`), its anchor's insets, and a heading's line. Each control keeps its own
    measurement, and draws itself and its frames from it once it arrives. The control
@@ -72,6 +72,7 @@ import {
   nameAnchor,
 } from "../dom/css-anchors.js";
 import { focusDestination, focused } from "../dom/focus.js";
+import { onPress } from "../dom/press.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { actionPress,                  } from "../lib/controls.js";
 import { contents, listenEvents, Press } from "../lib/effect-helpers.js";
@@ -80,6 +81,7 @@ import { layoutPx } from "../lib/keeps.js";
 import { hasArea, union } from "../lib/rect.js";
 import { drawn } from "../lib/shadow-tree.js";
 import { contentsRects } from "../lib/shown-box.js";
+import { LAYOUT } from "../lib/widget-events.js";
 import { fragmentUrl } from "../base/anchor-coordinate.js";
 import { inChrome } from "../base/ui-marks.js";
 import { DATA_BODY } from "../readings/syntax.js";
@@ -259,7 +261,7 @@ function measure(block         , kind           )          {
 }
 
 /** The Mount on a control's stand, which measures where the control stands over its
- *  block: as it is drawn, in the frame a window resize draws, and as a revision draws
+ *  block: as it is drawn, after a window resize or a widget's move, and as a revision draws
  *  the block as no longer one, as code taken out of its `pre` while the user stays on
  *  it, and as one again. */
 const MeasureBlock = Mount.makeStream(
@@ -278,16 +280,17 @@ const MeasureBlock = Mount.makeStream(
       const redrawn = new MutationObserver(report);
       if (block) redrawn.observe(block, { attributes: true, attributeFilter: [BLOCK] });
       let frame = 0;
-      window.addEventListener(
-        "resize",
-        () => {
-          frame ||= nextRender(() => {
-            frame = 0;
-            report();
-          });
-        },
-        { passive: true, signal },
-      );
+      for (const type of ["resize", LAYOUT])
+        window.addEventListener(
+          type,
+          () => {
+            frame ||= nextRender(() => {
+              frame = 0;
+              report();
+            });
+          },
+          { passive: true, signal },
+        );
       return () => {
         cancelRender(frame);
         redrawn.disconnect();
@@ -495,8 +498,8 @@ const Model = Schema.Struct({
   copiedOn: Schema.NullOr(Schema.String),
 });
 
-// The block a pointer is over, by its own or its control's id; and a finger landing on a
-// block, which stands the user on it.
+// The block a pointer is over, by its own or its control's id; and a tap on a block, which
+// stands the user on it.
 const pointing = Subscription.make("block-controls/pointer", null, () =>
   listenEvents                     ((send, signal) => {
     const options = { capture: true, passive: true, signal };
@@ -524,17 +527,18 @@ const pointing = Subscription.make("block-controls/pointer", null, () =>
       },
       options,
     );
-    window.addEventListener(
-      "pointerdown",
-      (event) => {
-        if (event.pointerType !== "touch") return;
-        const target = event.target instanceof Element ? event.target : null;
-        const block = target?.closest(`[${BLOCK}]`);
-        if (inPage(block) && (block.localName === "pre" || headingAddress(block)))
-          send(Message.Touched({ id: block.getAttribute(BLOCK)  }));
-      },
-      options,
-    );
+    // As the finger lifts, since one that lands on a block may be scrolling the page.
+    const quiet = onPress((start) => {
+      if (start.pointerType !== "touch") return;
+      const target = start.target instanceof Element ? start.target : null;
+      const block = target?.closest(`[${BLOCK}]`);
+      if (!inPage(block) || (block.localName !== "pre" && !headingAddress(block)))
+        return;
+      return (_end, completed) => {
+        if (completed) send(Message.Touched({ id: block.getAttribute(BLOCK)  }));
+      };
+    });
+    signal.addEventListener("abort", quiet, { once: true });
   }),
 );
 

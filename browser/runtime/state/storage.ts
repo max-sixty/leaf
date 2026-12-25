@@ -1,8 +1,10 @@
 /* What this browser keeps for the page and for the user, in three stores, each a
  * `KeyValueStore` that its own `Atom.runtime` acquires: the tab's (`sessionStorage`) and
- * the writing place's (`localStorage`), scoped to the page, and the user's preferences
- * (a cookie each), which are theirs on every page of the host. An entry of each is an atom
- * (`tabEntry` or `tabValue`, `writingEntry`, `preference`) whose backing is chosen as its
+ * the page's (`localStorage`), scoped to the page, and the user's preferences
+ * (a cookie each), which are theirs on every page of the host. `unsentStore` is a layer
+ * that records/drafts.js reads and writes itself, and `browserStore` one that
+ * records/undo.js does. An entry of the three is an atom
+ * (`tabEntry` or `tabValue`, `pageEntry`, `preference`) whose backing is chosen as its
  * store is acquired: memory where the browser refuses the store, so a refusal costs the
  * user the keeping and never the page, and in a live sample, whose state stays in its
  * disposable realm and apart from the reader's even in a tab of its own. */
@@ -28,26 +30,28 @@ export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope ?? "";
 // still gets the page. Said once, as each store's backing (`backing`).
 //
 // Which store is the part worth reading at a call site, and naming them is what puts it
-// there. The tab's is what only this window keeps, and it dies with the tab — the reading
-// position, which panel of a widget stands open, whether design mode is on — because each
-// of those is about the window rather than about the page. The writing place's is where in
-// this page this browser was last writing, which Resume writing returns to, and it
+// there. The tab's is what only this window keeps, and it dies with the tab — the
+// reading position, which panel of a widget stands open, whether design mode is on —
+// because each of those is about the window rather than about the page. The page's is
+// what every window of this browser shares: where in this page the user was last
+// writing, which Resume writing returns to, and whether they hid its annotations. It
 // outlives the tab, because closing one is the ordinary end of a tab here. The words
 // themselves, what the user typed or drew into a composition the log settles (a
 // comment, a reply, an `lf-draft`) and hasn't sent, are every tab's and every device's,
-// so the page's server keeps them (records/drafts.js), and the agent reads none of them, because
-// sending is when the user says them. An edit to a bound file is not one: the file on
-// disk is what tabs share, so its buffer stays in its tab. The tab holds unsent words
-// only from a page to its reload, while the server has yet to answer their writes
-// (records/drafts.js). A `preference` is this user's lasting choice across pages, which
-// is the chrome they arrange and expect to find arranged. The stores reach this tab or
-// this browser. What another browser or the agent must read is none of them: it goes in
-// the log, which every tab already follows, such as a playground's settings before the
-// user submits them, or for unsent words, the page's drafts. The skill's
-// `extending-leaf.md`, "Where a widget keeps its state", tells package authors which kind
-// of state goes where. None of the stores is on the helper surface: a widget keeps its
-// choices for the tab under its own element, which tab-store.js owns, a module reaches
-// its drafts through `draft`, and the chrome the user arranges is the runtime's own.
+// so the page's server keeps them (records/drafts.js), and the agent reads none of
+// them, because sending is when the user says them. An edit to a bound file is not one:
+// the file on disk is what tabs share, so its buffer stays in its tab. This browser
+// keeps unsent words too while the server has yet to answer for them, for the page's
+// next opening here (`unsentStore`). A `preference` is this user's lasting choice
+// across pages, which is the chrome they arrange and expect to find arranged. The
+// stores reach this tab or this browser. What another browser or the agent must read is
+// none of them: it goes in the log, which every tab already follows, such as a
+// playground's settings before the user submits them, or for unsent words, the page's
+// drafts. The skill's `extending-leaf.md`, "Where a widget keeps its state", tells
+// package authors which kind of state goes where. None of the stores is on the helper
+// surface: a widget keeps its choices for the tab under its own element, which
+// tab-store.js owns, a module reaches its drafts through `draft`, and the chrome the
+// user arranges is the runtime's own.
 const backing = (layer: Layer.Layer<KeyValueStore.KeyValueStore>) =>
   document.documentElement.hasAttribute("data-lf-sample")
     ? KeyValueStore.layerMemory
@@ -60,19 +64,19 @@ type Store = Readonly<{
   written: (get: Atom.AtomContext, key: string) => void;
 }>;
 
-// A store in web storage, whose keys stand under `scope`. The tab's and the writing
-// place's are the page's (`PAGE_SCOPE`), so what one page on the origin keeps never
+// A store in web storage, whose keys stand under `scope`. The tab's and the page's stand
+// under the page's own (`PAGE_SCOPE`), so what one page on the origin keeps never
 // reaches another's: the reading position a user left on one example was once handed
 // back on the next, at an offset that meant nothing there. The browser tells this
 // document of another's write by a `storage` event that names the key, or names none as
 // a clear does.
+const scoped = (open: () => Storage, scope: string) =>
+  Layer.effect(
+    KeyValueStore.KeyValueStore,
+    KeyValueStore.KeyValueStore.useSync(KeyValueStore.prefix(scope)),
+  ).pipe(Layer.provide(backing(KeyValueStore.layerStorage(open))));
 const webStorage = (open: () => Storage, scope: string): Store => ({
-  runtime: Atom.runtime(
-    Layer.effect(
-      KeyValueStore.KeyValueStore,
-      KeyValueStore.KeyValueStore.useSync(KeyValueStore.prefix(scope)),
-    ).pipe(Layer.provide(backing(KeyValueStore.layerStorage(open)))),
-  ),
+  runtime: Atom.runtime(scoped(open, scope)),
   written: (get, key) => {
     const written = (event: StorageEvent) => {
       if (event.key === null || event.key === scope + key) get.refreshSelf();
@@ -83,7 +87,13 @@ const webStorage = (open: () => Storage, scope: string): Store => ({
 });
 
 const tabStore = webStorage(() => sessionStorage, PAGE_SCOPE);
-const writingStore = webStorage(() => localStorage, PAGE_SCOPE);
+const pageStore = webStorage(() => localStorage, PAGE_SCOPE);
+/** The unsent words this browser keeps for the page, an entry for each attempt
+ *  (records/drafts.js, `keepUnsent`). */
+export const unsentStore = scoped(() => localStorage, `${PAGE_SCOPE}lf-unsent:`);
+/** The page's own part of this browser's store, for a write that must be in it at once, as
+ *  one a closing page makes (records/undo.js): an entry's reaches the store a little later. */
+export const browserStore = scoped(() => localStorage, PAGE_SCOPE);
 
 // The user's store keeps each choice in a cookie, which belongs to the host on every port,
 // where web storage belongs to one origin and `leaf server start` serves each page on a
@@ -216,11 +226,10 @@ export const tabEntry = <S extends Schema.ConstraintCodec<unknown, unknown>>(
   options: EntryOptions<S>,
 ) => entry(tabStore, options);
 
-/** What this browser keeps for the page under `key` across tabs (`entry`): where the
- *  user was writing (records/drafts.js). */
-export const writingEntry = <S extends Schema.ConstraintCodec<unknown, unknown>>(
+/** What this browser keeps for the page under `key` across tabs (`entry`). */
+export const pageEntry = <S extends Schema.ConstraintCodec<unknown, unknown>>(
   options: EntryOptions<S>,
-) => entry(writingStore, options);
+) => entry(pageStore, options);
 
 /** The JSON value the tab keeps for the page under `key` until the tab closes, or
  *  undefined where it keeps none (`tabEntry`). A value is kept as `JSON.stringify`
@@ -244,6 +253,15 @@ export const tabValue = Atom.family(
     ).pipe(Atom.keepAlive);
   },
 );
+
+export const ANNOTATIONS_KEY = "lf-annotations";
+/** Whether the user hid the page's annotations, which annotations/annotation-layer.js
+ *  alone sets. It stands here, below the records, since Undo reads it too. */
+export const annotationsHiddenAtom = pageEntry({
+  key: ANNOTATIONS_KEY,
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
 
 // The floating panel's resting size (`row` or `mark`). Only reading-column pages
 // (`layout-column`, without `layout-workspace`) start as the row; workspaces and

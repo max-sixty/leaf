@@ -1,19 +1,23 @@
 """The managed application entry for the console script and `python -m leaf`.
 
-Click parses and dispatches every command here, including the harness entries
-`leaf hook`, `leaf session-end`, and `leaf mcp`. Loading Click costs a managed hook
+Click parses and dispatches every Python command here, including the harness entries
+`leaf hook` and `leaf session-end`. Loading Click costs a managed hook
 about 8 ms of CPU (measured on macOS), which is accepted so that one parser owns
 every command's arguments, usage and errors rather than a second hand-rolled one.
 
-Only one path stays off this entry and Click: `bin/leaf` runs a command confined by
-Claude Code's sandbox (`SANDBOX_RUNTIME`) through the bridge client (`bridge.py`),
-which forwards its arguments to Leaf unparsed.
+Commands ported to the Effect v4 server dispatch through `bin/leaf`, which names them,
+to `server/main.ts` on Bun; `bin/leaf` also runs Python commands confined by Claude
+Code's sandbox (`SANDBOX_RUNTIME`) through the bridge client (`bridge.py`), which
+forwards arguments to Leaf unparsed.
 """
 
 import atexit
 import gc
 
+# isort: off
+import leaf.base.loaded_copy  # noqa: F401  Reads which copy this is before the rest loads.
 from leaf.commands.cli import cli
+# isort: on
 
 
 def main() -> None:

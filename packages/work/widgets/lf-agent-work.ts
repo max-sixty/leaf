@@ -19,7 +19,7 @@ import { pressAttributes } from "/runtime/lib/controls.js";
 import { drawInline, inlineText } from "/runtime/lib/inline.js";
 import type { Work as PageWork } from "./plan.js";
 
-type Row = PageWork["on_agent"][number];
+type Row = PageWork["tasks"][number];
 
 const Work = UiAtom.share(
   Atom.make((get) => {
@@ -56,7 +56,7 @@ const Work = UiAtom.share(
           thread !== null || (subject.kind !== "page" && !!sourceById(get, subject.id)),
       };
     };
-    const open = work.on_agent.map(describe);
+    const open = work.tasks.map(describe);
     const results = work.finished.map(describe);
     return { agent, phase, open, results };
   }),
@@ -129,18 +129,16 @@ const AgentWork = Html.component({
       };
       const empty =
         phase === "offline"
-          ? `On ${agent} couldn't be loaded`
-          : phase === "waiting"
-            ? `Loading On ${agent}…`
-            : `Nothing waiting on ${agent}`;
+          ? "Tasks couldn't be loaded"
+          : `Nothing waiting on ${agent}`;
       return root
         .attr("role", "region")
-        .attr("aria-label", `On ${agent}`)
+        .attr("aria-label", "Tasks")
         .children(
           h.div
             .class("lf-work-heading")
             .children(
-              h.span.children(`On ${agent}`),
+              h.span.children("Tasks"),
               open.length
                 ? h.span
                     .class("lf-chip")

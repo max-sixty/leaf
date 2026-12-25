@@ -33,7 +33,7 @@ from leaf.base.schema import MEDIA_DIR
 from leaf.base.state import aware_instant, now_iso
 from leaf.log.event_log import EventRefused, logged_ids
 from leaf.log.events import logged_fragment, thread_structure
-from leaf.log.projection import generated_children, logged_words
+from leaf.log.projection import logged_words
 from leaf.log.thread_context import sample_events, thread_ids, thread_names
 from leaf.records.event_contracts import admitted_event, command_error
 from leaf.records.event_meaning import AdmissionReadings
@@ -51,6 +51,7 @@ from leaf.records.markup_checks.markup import (
     page_boundary_errors,
 )
 from leaf.records.page_view import InitialPageView
+from leaf.records.tasks import own_task_ids
 from leaf.source.anchor_capture import capture_anchor
 from leaf.source.data_contracts import declared_data_bindings
 from leaf.source.passages import JOINS_WORDS_TAGS, markdown_dialect
@@ -89,6 +90,7 @@ def _page_errors(
             parser.ids,
             parser.by_id,
             thread_ids=thread_ids,
+            task_ids=own_task_ids(events),
         )
     )
     errors.extend(invoker_errors(parser, parser.ids))
@@ -133,7 +135,7 @@ def text_media_errors(
     and unused definitions as text, so neither asks for a file the page will not load."""
     refs = {
         url
-        for token in markdown_dialect(True, html=html).parse(text)
+        for token in markdown_dialect(html=html).parse(text)
         for child in token.children or ()
         if child.type in {"link_open", "image"}
         if (url := child.attrGet("href" if child.type == "link_open" else "src"))
@@ -205,7 +207,7 @@ def message_static_findings(
     registry: dict,
     own: Callable[[], Iterable[Finding]] = tuple,
 ) -> list[Finding]:
-    """What a message's markup says on its own, which `render_check.messages.message_check`
+    """What a message's markup says on its own, which `render_check.command.message_check`
     asks before it draws one, with the `own` checks `message_markup_findings` adds.
 
     Where Markdown broke up HTML the author wrote, the other checks would judge that
@@ -262,6 +264,7 @@ def message_markup_findings(
             ids,
             {**page.by_id, **frag.by_id},
             thread_ids=thread_ids(events),
+            task_ids=own_task_ids(events),
         )
         yield from invoker_errors(frag, ids)
         # A child selecting the thread this message joins would hold this sample again,
@@ -383,19 +386,11 @@ def _fixture_anchor(
     document, projection = page.document, page.projection
     element = anchor.get("element") or ""
     thread = readings.thread
-    created_in_thread = {
-        child["id"]: owner
-        for owner, children in generated_children(
-            thread.projection.desired, thread.structure.ids
-        ).items()
-        for child in children
-    }
-    target = created_in_thread.get(element, element)
-    if target in thread.structure.ids:
+    if element in thread.structure.ids:
         document = next(
             fragment
             for fragment in thread.structure.fragments.values()
-            if target in fragment.ids
+            if element in fragment.ids
         )
         projection = thread.projection
     captured, found = capture_anchor(
@@ -406,7 +401,7 @@ def _fixture_anchor(
         "" if "datum" in anchor else anchor.get("quote", ""),
         element,
         part=anchor.get("part"),
-        **logged_words(projection, document.ids),
+        **logged_words(projection),
     )
     if not ({"prefix", "suffix"} & anchor.keys()):
         return {**anchor, **captured}, found

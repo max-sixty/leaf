@@ -488,22 +488,31 @@ export function setScroll(box: Element, to: { top?: number; left?: number }) {
 // glide is about as long as the browser's own PageDown. Its clock starts at its first
 // frame and counts no frame as longer than FRAME_MS, so the reader still sees the way the
 // page went where the key's own work, such as drawing the card a walk opens, holds a
-// frame back. It holds the distance still to go, so whatever else moves the box meanwhile
-// moves its goal as far, as scroll anchoring does when content above draws at another
-// height. A new goal for a glide under way keeps the stop it takes focus to.
+// frame back. `aim` reads how far the box has still to go to its destination, on each
+// frame, so the glide lands there whatever moves the box or the page meanwhile: scroll
+// anchoring, when content above draws at another height, or Firefox putting the page
+// back where a stop found it some frames after the stop. Without one, the glide holds
+// the distance still to go. A new goal for a glide under way keeps its aim, as much
+// further on as the new goal is.
 const GLIDE_MS = 150;
 const FRAME_MS = 1000 / 30;
 export function glideTo(
   box: Element,
   top: number,
-  focus = sequences.get(box)?.focus ?? null,
+  aim = sequences.get(box)?.glide?.aim,
 ) {
   const distance = top - box.scrollTop;
-  const glide = { ahead: distance };
+  const further = distance - (aim?.() ?? 0);
+  let held = distance;
+  const ahead = () => {
+    const still = aim?.() ?? null;
+    return still === null ? held : still + further;
+  };
+  const glide = { ahead, aim };
   const sequence = sequenceIn(box);
   placed.delete(box);
   delete sequence.reader;
-  Object.assign(sequence, { glide, focus });
+  sequence.glide = glide;
   inSequence(box);
   let left = GLIDE_MS;
   let last: number | undefined;
@@ -512,11 +521,11 @@ export function glideTo(
     left = Math.max(0, left - Math.min(now - (last ?? now), FRAME_MS));
     last = now;
     const rest = Math.trunc(distance * (left / GLIDE_MS) ** 3);
-    const goal = box.scrollTop + glide.ahead;
+    const goal = box.scrollTop + ahead();
     const to = { top: goal - rest };
     if (scrollMoves(box, to)) {
       box.scrollTo({ ...to, behavior: "instant" });
-      glide.ahead = goal - box.scrollTop;
+      held = goal - box.scrollTop;
       announceScroll(box);
     }
     if (rest) nextFrame(ease);
@@ -527,7 +536,7 @@ export function glideTo(
 // The offset the glide under way in `box` is headed for, or null where none runs.
 export function glideGoal(box: Element) {
   const glide = sequences.get(box)?.glide;
-  return glide ? box.scrollTop + glide.ahead : null;
+  return glide ? box.scrollTop + glide.ahead() : null;
 }
 // Put each glide under way at its goal. A key that asks the browser to scroll the box
 // too, as PageDown does, has its scroll go on from there.
@@ -539,12 +548,6 @@ export function finishGlides() {
     setScroll(box, { top });
     if (sequence.reader) startReaderScroll(box);
   }
-}
-// The focused stop can still be offscreen until the last scroll paints,
-// especially a card the browser anchors to a moving passage.
-export function glidingTo(node: Element) {
-  for (const { focus } of sequences.values()) if (focus === node) return true;
-  return false;
 }
 // The runtime's own scroll write is drawn by the rendering update after it, and a
 // reading of the whole scene waits for that update (`scrollDrawn`): what flows in the box
@@ -579,14 +582,14 @@ export const scrollDrawn = () => undrawn?.promise ?? null;
 // no instant write, even one that moves the box, stops the smooth scroll a key such as
 // PageDown sets off, in Chromium or Firefox, and Firefox doesn't stop any smooth scroll
 // for a write of the position the page last saw (Chromium 158 and Firefox 159). So a
-// `m` pressed as PageDown moved the page lost its landing to PageDown. A smooth write
+// `q` pressed as PageDown moved the page lost its landing to PageDown. A smooth write
 // takes the box from whatever moves it, in both, and the instant one after ends that
 // write's own motion where the box stands.
 export function stopWhereItStands(box: Element) {
   const at = { top: box.scrollTop, left: box.scrollLeft };
   box.scrollTo({ ...at, behavior: "smooth" });
   box.scrollTo({ ...at, behavior: "instant" });
-  leaveGlide(sequenceIn(box));
+  delete sequenceIn(box).glide;
   placed.set(box, at);
   heardAt.set(box, standing(box));
   drawLater();
@@ -654,14 +657,13 @@ const SETTLE_MS = 80;
 const endListeners: Set<(box: Element) => void> = new Set();
 type Sequence = {
   heard: number;
-  glide?: { ahead: number };
-  focus?: Element | null;
+  glide?: { ahead: () => number; aim: (() => number | null) | undefined };
   reader?: { top: number; left: number; fromEnd: number };
 };
 
 // Each box whose sequence runs, with how many of its scrolls have been heard, the glide
-// under way in it, the stop a walk's glide takes focus to, kept until the sequence ends,
-// and where the box stood when the reader's input started it (`startReaderScroll`).
+// under way in it, and where the box stood when the reader's input started it
+// (`startReaderScroll`).
 const sequences = new Map<Element, Sequence>();
 // Where the runtime last put each box (`setScroll`), until the box's sequence ends.
 const placed: WeakMap<Element, { top: number; left: number }> = new WeakMap();
@@ -673,11 +675,6 @@ function sequenceIn(box: Element): Sequence {
   let sequence = sequences.get(box);
   if (!sequence) sequences.set(box, (sequence = { heard: 0 }));
   return sequence;
-}
-// The box goes somewhere other than its glide's goal, so its stop isn't coming into view.
-function leaveGlide(sequence: Sequence) {
-  delete sequence.glide;
-  delete sequence.focus;
 }
 function inSequence(box: Element) {
   const sequence = sequenceIn(box);
@@ -748,7 +745,7 @@ export function startReaderScroll(
     }
   }
   const sequence = sequenceIn(box);
-  if (wheel) leaveGlide(sequence);
+  if (wheel) delete sequence.glide;
   sequence.reader = found;
   inSequence(box);
   return found;

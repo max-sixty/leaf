@@ -1,6 +1,5 @@
 /* Compiled from widget-loader.ts by build/typescript.mjs; edit that file. */ /* Registry loading and dynamic widget imports. */
 import { Component, Effect, HttpClient } from "/vendor/effect-ui.js";
-
 import { loadShadowRules } from "../dom/shadow.js";
 
 import {
@@ -29,20 +28,26 @@ const widgetUrl = (tag        ) =>
 // provides (host/widget-seat.js, `SeatedWidget`).
 
 
+// `import()` rejects without saying where a syntax error is. A script of the same address
+// has the window's `error` event report its file, line and column.
+const importWidget = (tag        ) =>
+  import(widgetUrl(tag)).catch((reason         ) => {
+    if (reason instanceof SyntaxError) {
+      const script = document.createElement("script");
+      script.type = "module";
+      script.src = widgetUrl(tag);
+      document.head.append(script);
+      script.remove();
+    }
+    throw reason;
+  });
+
 const loadWidget = (tag        ) =>
   Component.lazy(tag, async ()                  => {
-    // A creator can draw its declared child directly. Have the sheet ready before
-    // either can mount, with the same failure boundary as the widget's own code.
-    const entry                    = registry[tag];
-    const shadow =
-      entry?.shadow ||
-      Object.values(entry?.verbs ?? {}).some(
-        (verb) => verb.creates && registry[verb.creates.child]?.shadow,
-      );
-    const [mod] = await Promise.all([
-      import(widgetUrl(tag)),
-      shadow && loadShadowRules(),
-    ]);
+    // Have the sheet ready before the widget can mount, with the same failure
+    // boundary as its own code.
+    const shadow = registry[tag]?.shadow;
+    const [mod] = await Promise.all([importWidget(tag), shadow && loadShadowRules()]);
     const widget = mod?.default                      ;
     if (!widget) {
       throw new Error(

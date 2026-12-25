@@ -14,8 +14,9 @@ import {
   uiInside,
 } from "/runtime/check-api.js";
 import { clippingAxes } from "/runtime/lib/rect.js";
-import { userScrollport } from "/runtime/lib/scroll-range.js";
+import { overflowStyle, userScrollport } from "/runtime/lib/scroll-range.js";
 import {
+  builtIn,
   closings,
   isSVG,
   openRoot,
@@ -30,7 +31,17 @@ import { drawnPage, memo } from "./open-roots.js";
 import { clippedControls, sealedAxes } from "./reachability.js";
 import { coveredWords, shrunkLabelReading } from "./words.js";
 
-export const rootOverflow = () => pageScroller.scrollWidth - pageScroller.clientWidth;
+// Whether the window hides what runs past it sideways, by the root's own overflow or by
+// the `body`'s it takes where the root has none.
+const windowHides = () => {
+  const root = getComputedStyle(pageScroller);
+  const { overflowX } =
+    root.overflow === "visible" ? getComputedStyle(document.body) : root;
+  return /^(hidden|clip)$/.test(overflowX);
+};
+// How far the user can scroll the page sideways.
+export const rootOverflow = () =>
+  windowHides() ? 0 : pageScroller.scrollWidth - pageScroller.clientWidth;
 /** @param {Element} el */
 const at = (el) => (el === pageScroller ? "<root scrollport>" : element(el));
 // A direct document child granted a wider track by its own declared width.
@@ -75,7 +86,7 @@ function overflowCulprits(drawn, named) {
       Boolean(
         parent &&
         parent !== pageScroller &&
-        (isSVG(parent) || clippingAxes(getComputedStyle(parent)).x || excluded(parent)),
+        (isSVG(parent) || clippingAxes(overflowStyle(parent)).x || excluded(parent)),
       );
     skip.set(el, out);
     return out;
@@ -165,7 +176,7 @@ export function outOfReach() {
 
 // One settled-size geometry sample: every reading that moves with the window, which the
 // gate takes only as these samples, across its sweep and at each render's own size
-// (render_check/version.py), each field read by its own consumer in readings.py. These
+// (server/render/version.ts), each field read by its own consumer in readings.ts. These
 // readers are synchronous and read-only: taking them in one browser turn preserves
 // their findings while removing the protocol round trips between fields. Resize and
 // rendering completion belong to the caller, so a sample neither advances the page nor
@@ -203,7 +214,7 @@ function takesItsWords(el) {
   const prose = rtl
     ? box.right - parseFloat(style.paddingRight)
     : box.left + parseFloat(style.paddingLeft);
-  return [...el.children].some((child) => {
+  return [...builtIn(el, "children")].some((child) => {
     if (
       child.matches("figcaption") ||
       (child.localName.includes("-") && child.hasAttribute("data-lf-space")) ||
@@ -291,7 +302,7 @@ export function arrangedBoxes(open, { shown = false } = {}) {
     ) {
       const parent = at.parentElement;
       if (!parent) return basePath;
-      const idx = [...parent.children].indexOf(at);
+      const idx = [...builtIn(parent, "children")].indexOf(at);
       if (idx < 0) return basePath;
       steps.push(` > :nth-child(${idx + 1})`);
     }
@@ -306,7 +317,7 @@ export function arrangedBoxes(open, { shown = false } = {}) {
     const authored = widget ? authoredIn(el) : null;
     const container = authored ?? el;
     const basePath = authored ? pathBetween(el, authored, path) : path;
-    [...container.children].forEach((child, i) => {
+    [...builtIn(container, "children")].forEach((child, i) => {
       if (!closings(container, child).length)
         walk(child, `${basePath} > :nth-child(${i + 1})`);
     });
@@ -711,47 +722,18 @@ function misplacements() {
     const item = ["flex", "grid"].find((kind) => display.includes(kind));
     return item && getComputedStyle(el).minInlineSize === "auto" ? { item } : {};
   };
-  /** @param {Element} el */
-  const isInlineFlow = (el) =>
-    !isSVG(el) && getComputedStyle(el).display === "inline" && !el.matches(DRAWING);
-  /** @param {Element} el @returns {{kind?: "inline" | "inline-child" | "svg-child", child?: string}} */
+  /** @param {Element} el @returns {{kind?: "inline" | "svg-child"}} */
   const boxKind = (el) => {
     if (isSVG(el)) return el.ownerSVGElement ? { kind: "svg-child" } : {};
-    if (!isInlineFlow(el)) return {};
-    let holder = renderedParent(el);
-    while (
-      holder &&
-      (isInlineFlow(holder) || getComputedStyle(holder).display === "contents")
-    )
-      holder = renderedParent(holder);
-    const hs = holder && getComputedStyle(holder);
-    const room =
-      holder && hs
-        ? holder.clientWidth - parseFloat(hs.paddingLeft) - parseFloat(hs.paddingRight)
-        : right - left;
-    /** @type {Element | null} */
-    let atomic = null;
-    let widest = -1;
-    for (const [desc, [past]] of over) {
-      if (desc === el || !el.contains(desc) || isInlineFlow(desc)) continue;
-      const ds = getComputedStyle(desc);
-      const extent =
-        desc.getBoundingClientRect().width +
-        Math.max(0, parseFloat(ds.marginLeft) || 0) +
-        Math.max(0, parseFloat(ds.marginRight) || 0);
-      if (extent <= room + 1) continue;
-      if (past > widest) {
-        widest = past;
-        atomic = desc;
-      }
-    }
-    return atomic ? { kind: "inline-child", child: at(atomic) } : { kind: "inline" };
+    return getComputedStyle(el).display === "inline" && !el.matches(DRAWING)
+      ? { kind: "inline" }
+      : {};
   };
   // Each finding is a record (findings.py) carrying its element's place
   // (locate.js) beside its code, so a reader that takes this pass at several widths
   // (the gate's sweep) can tell one fault met again from a new one by those two,
   // whatever pixel count the width gives it.
-  /** @typedef {{past: number, item?: string, kind?: "inline" | "inline-child" | "svg-child", child?: string, built?: boolean, host?: string, container?: string} | {marginContent: string} | {across: number, down: number, built?: boolean}} Misplacement */
+  /** @typedef {{past: number, item?: string, kind?: "inline" | "svg-child", built?: boolean, host?: string, container?: string} | {marginContent: string} | {across: number, down: number, built?: boolean}} Misplacement */
   /** @type {(Misplacement & {code: string, at: string, place: ReturnType<typeof place>})[]} */
   const found = [];
   /** @type {Element[]} */
@@ -825,8 +807,10 @@ function misplacements() {
   // in the clip is half unreadable: the group above leaves 7px of a 192px note
   // showing, which is nothing an "overlaps at all" reading would have objected to.
   // A box's blank padding is no loss, so what is asked is where its content stands.
-  /** @param {CSSStyleDeclaration} s */
-  const scrolls = (s) => userScrollport(s.overflowX);
+  const windowScrolls = !windowHides();
+  /** @param {Element} box @param {CSSStyleDeclaration} s */
+  const scrolls = (box, s) =>
+    box === pageScroller ? windowScrolls : userScrollport(s.overflowX);
   const lost = new Map();
   // Up the containing blocks rather than the markup, since those are the boxes that
   // hold this one: an absolutely-placed box hangs off the nearest ancestor that
@@ -884,7 +868,7 @@ function misplacements() {
     /** @param {{left: number, right: number}} box */
     const pastClip = ({ left, right }) =>
       Math.round(
-        !scrolls(s)
+        !scrolls(a, s)
           ? Math.max(band.left - left, right - band.right)
           : s.direction === "rtl"
             ? right - band.right + a.scrollLeft

@@ -22,8 +22,8 @@ from websockets.exceptions import ConnectionClosedError
 from leaf.agents.app_server import AppServerRequestRejected
 from leaf.agents.codex import delivery_owed_updates
 from leaf.agents.delivery import read_delivery
+from leaf.base.event_reader import read_events
 from leaf.base.sessions import session_record
-from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.records.event_contracts import hand_over
 from leaf.source.registry.storage import layer_record
@@ -496,7 +496,7 @@ def test_an_acknowledged_start_answers_a_user_with_no_turn_started_notification(
 
         def recv(self, timeout):
             # The agent answers with `leaf thread reply`, and then its turn completes.
-            answer_as_the_agent(follow.delivery_id, "Deployment verified.")
+            answer_as_the_agent(follow.delivery["id"], "Deployment verified.")
             return json.dumps(
                 {
                     "method": "turn/completed",

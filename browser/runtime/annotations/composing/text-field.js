@@ -8,10 +8,10 @@
  * message's disabled checkbox, a rule as the rule, a table as its grid, an entity as
  * the character it names, an inline or display formula as Temml MathML
  * (readings/formulas.js), a picture as the picture, drawn after its source while the
- * caret is in it, and a link that leaves the page with the mark the page draws after
+ * caret is in it, and a link that leaves the page with the mark a message draws after
  * one (base/links.js). The syntax that produces each (backticks, asterisks, brackets,
  * hashes, list markers, a rule's dashes, a table's `|`s and delimiter row, an escape's
- * or a break's backslash, an entity's name, a formula's LaTeX, a picture's source) is
+ * backslash, an entity's name, a formula's LaTeX, a picture's source) is
  * hidden unless a caret touches the construct or a non-enclosing selection overlaps it;
  * mouse drags hold the current preview until mouseup so dragging across prose does not
  * reflow. A table's syntax shows while the caret or a non-enclosing selection is in the
@@ -26,31 +26,23 @@
  * (`markdownTokens`), never from a second grammar, so the preview and the message agree
  * on what is a link, a heading or code, Shift+Enter and pasted code continue the quotes
  * and list items the message will hold, and Tab nests a list item while Shift+Tab takes
- * an item or quote out a level (down to plain text, stopping at the margin in `file` mode).
+ * an item or quote out a level (down to plain text, stopping at a body's margin).
  * A fence is left as a code span is, by typing its marks, wherever the code's last line
  * ends, and the next words go below it (field-editor-settling.js, `fenceBreak`). Down from the
- * draft's last line leaves it too, and leaves the indented code a body reads
- * (field-editor-motion.js, `leaveCode`).
+ * draft's last line leaves it too (field-editor-motion.js, `leaveCode`).
  *
- * A field that edits words where they are shown, as a draft's does over its body, is
- * marked `file`, before its editor builds: its words read as the Markdown file the
- * body shows, so it draws a line break inside a paragraph as a space, Return splits a
- * paragraph or list item (falling back to a hard break inside inline markup such as
- * emphasis or a link), and Shift+Enter writes a hard break directly
- * (field-editor-preview.js, `joints`; field-editor-blocks.js, `newLine`). It draws each heading at its level's size and a
- * table in the table's type, as the body's reading face does (prose-face.css), and a
- * quote and a code block at the theme's insets, as the body does (rendered.css).
+ * A field that edits a Markdown body where the page shows it, as a draft's does, is
+ * marked `body`. It draws each heading at its level's size and a table in the table's
+ * type, as the body's reading face does (prose-face.css), and a quote and a code block at
+ * the theme's insets, as the body does (rendered.css).
  *
  * Every line of the source is a row, and every blank line a row of the words' height,
- * so each Return shows a line, Return at the start of a paragraph pushes it down a
- * blank line, and Return at the start of a heading or other non-paragraph block opens
- * a blank line above it (`newLine`). The user chose this for how
- * dependable it is: a line's height follows from the words alone, so no caret move,
- * click or selection lays a run out again. A body the field edits in place draws its
- * blocks by the same rule: a line of space for each source line it draws nothing for,
- * such as a blank line, a link's definition or a setext heading's underline, which
- * the field draws as a row of the words' height, a definition one row tall until the
- * caret comes to it, and touching where there is none (lib/markdown.js,
+ * so each Return shows a line. The user chose this for how dependable it is: a line's
+ * height follows from the words alone, so no caret move, click or selection lays a run
+ * out again. A body the field edits in place draws its blocks by the same rule: a line of
+ * space for each source line it draws nothing for, such as a blank line or a link's
+ * definition, which the field draws as a row of the words' height, a definition one row
+ * tall until the caret comes to it, and touching where there is none (lib/markdown.js,
  * `data-lf-gap` and `data-lf-trail`; draft.css). So the field has no gap to imitate
  * and no word moves as it opens (browser/AGENTS.md, "Editing something keeps it where
  * it stood and as it read"). The body's own rules
@@ -94,7 +86,7 @@
  * `placeholder` inherits. The words are hidden from assistive technology, which reads
  * them as the content node's `aria-placeholder`.
  * A child in slot `start` or `end` is a control of the box's own at the placeholder's
- * start or far end, such as clickable walk pips (`start`) or a press like Next On Me
+ * start or far end, such as clickable walk pips (`start`) or a press like Next question
  * (`end`): it stands beside `::part(placeholder)`, so a face a box gives the words
  * never reaches it. It stands while the field is empty, the words shorten beside it, it
  * stays in the accessibility tree beside the textbox rather than in it (below), and it
@@ -125,8 +117,7 @@
  *
  * The content node inside is the field's one textbox, where focus and assistive
  * technology land: it wears the host's `aria-label`, the placeholder as
- * `aria-placeholder`, whether it holds one line as `aria-multiline`, and the host's
- * description through `ariaDescribedByElements`, the one reference that reaches from
+ * `aria-placeholder`, and the host's description through `ariaDescribedByElements`, the one reference that reaches from
  * inside a shadow root to the page around it. The host is the group around that
  * textbox and the box's own press, and the control accessibility tooling addresses,
  * since nothing outside a closed root sees into it: it takes `role="group"` and a tab
@@ -160,12 +151,11 @@
  * Leaf's key dispatcher owns submission and Escape. Return inserts a newline unless
  * its owner cancels `lf-edit-return` to reserve the press for submission. Android's
  * EditContext supplies no native insertion after CodeMirror handles the press, so this
- * editing route is explicit. Shift+Enter inserts a line and continues each quote and
- * list item the caret stands in; on a line holding only their markers, it leaves the
- * innermost (`continueBlocks`, field-editor-blocks.js). A host the page marks `one-line`,
- * such as an option's title, holds one line: Shift+Enter inserts nothing, a line break
- * pasted or inserted any other way becomes a space, and its owner reserves Return. Mod+Z
- * and Mod+Shift+Z walk one history: the words' edits, and the steps an owner records
+ * editing route is explicit. A line begun with Return or Shift+Enter continues each quote
+ * and list item the caret stands in, and on a line holding only their markers, it leaves
+ * the innermost (`continueBlocks`, field-editor-blocks.js). In a list, Return begins the
+ * next item and Shift+Enter a line of the same one, and where the owner reserves Return,
+ * Shift+Enter begins the next item. Mod+Z and Mod+Shift+Z walk one history: the words' edits, and the steps an owner records
  * for what its draft holds beside them (`record`), such as an anchored comment box's drawing, each
  * taken back or redone in the order it was made.
  *
@@ -196,6 +186,7 @@ import { keeps } from "../../lib/keeps.js";
 import { contentsRects } from "../../lib/shown-box.js";
 import { keepFieldKeys } from "../../base/field-keys.js";
 import { fieldMoved } from "../../dom/focus-targets.js";
+import { holdPage } from "../../dom/on-screen-keyboard.js";
 import { marksSheet } from "../../base/stylesheets.js";
 import { overlapsAcross } from "../../lib/rect.js";
 
@@ -253,8 +244,10 @@ sheet.replaceSync(`
      height whether it shows the plain words or a keyed hint. */
   .lf-field-placeholder { pointer-events: none; display: flex; align-items: baseline;
     block-size: 1lh; contain: inline-size; color: var(--lf-quiet); }
-  .lf-field-placeholder-words { flex: 1 1 auto; min-width: 0; white-space: nowrap;
-    overflow-x: clip; text-overflow: ellipsis; }
+  .lf-field-placeholder-words { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
+  .lf-field-placeholder-words, .lf-field-placeholder-plain { overflow-x: clip;
+    text-overflow: ellipsis; }
+  .lf-field-placeholder-plain { display: block; }
   :host(:not(:state(placeholder-shown))) .lf-field-placeholder,
   .lf-field:has(> .lf-field-rest[placeholder]:not(:placeholder-shown))
     > .lf-field-placeholder { visibility: hidden; }
@@ -267,6 +260,7 @@ sheet.replaceSync(`
   .lf-field-start::slotted(*),
   .lf-field-end::slotted(*) { flex: none; pointer-events: auto; }
   :host(:state(slot-held)) .lf-field-placeholder { z-index: 1; }
+  :host(:state(slot-held)) .lf-field { overflow: visible; }
   /* The trailing action's room, on every line. */
   .lf-field { padding-inline-end: var(--lf-field-end-room); }
   /* A draft wears the sent message's faces, or where it stands in place, the reading
@@ -288,10 +282,10 @@ sheet.replaceSync(`
     background: var(--lf-code-inline-bg, var(--lf-chip)); border-radius: var(--lf-r-s);
     padding: var(--lf-code-inline-pad); box-decoration-break: slice; }
   .lf-md-heading { font-weight: bold; }
-  /* A file field's heading stands at its level's size and a table at the table's, as
-     the body it edits draws them (prose-face.css, \`h1\`, \`table\`). A message's
+  /* In a field editing a body, a heading stands at its level's size and a table at the
+     table's, as the body draws them (prose-face.css, \`h1\`, \`table\`). A message's
      heading is bold at its words' size. */
-  :host([file]) {
+  :host([body]) {
     & .lf-md-h1 { font-size: var(--lf-t-1); line-height: 1.16; letter-spacing: -0.014em; }
     & .lf-md-h2 { font-size: var(--lf-t-2); line-height: 1.25; letter-spacing: -0.008em; }
     & .lf-md-h3 { font-size: var(--lf-t-3); line-height: 1.3; }
@@ -330,7 +324,7 @@ sheet.replaceSync(`
   .lf-md-circle { list-style-type: circle; }
   .lf-md-square { list-style-type: square; }
   .lf-md-number { list-style-type: decimal; }
-  .lf-md-code-block { color-scheme: var(--lf-code-scheme, inherit); font-family: var(--lf-mono);
+  .lf-md-code-block { direction: ltr; color-scheme: var(--lf-code-scheme, inherit); font-family: var(--lf-mono);
     font-size: var(--lf-code-size);
     line-height: var(--lf-code-line); color: var(--lf-code-ink); background: var(--lf-pre-bg);
     font-variant-ligatures: none; border-inline: 1px solid var(--lf-code-border);
@@ -339,8 +333,8 @@ sheet.replaceSync(`
     border-start-start-radius: var(--lf-r); border-start-end-radius: var(--lf-r); }
   .cm-line.lf-md-code-last { border-block-end: 1px solid var(--lf-code-border);
     border-end-start-radius: var(--lf-r); border-end-end-radius: var(--lf-r); }
-  /* A picture fits the field as media fits its container on the page, centred on its
-     line (base.css), and the mark after a link that leaves the page is the page's
+  /* A picture fits the field as media fits its container in a message, centred on its
+     line (prose-face.css), and the mark after a link that leaves the page is Leaf's
      own (surfaces.css). A display formula matches the body's typeset \`<pre>\`
      (readings/formulas.js, code-face.css) so opening a draft holding a math fence
      moves nothing. */
@@ -473,7 +467,7 @@ class Draft {
   }
 }
 
-/** For its tag (`runtime-globals.d.ts`). */
+/** For its tag (`runtime-globals.ts`). */
 
 
 
@@ -679,12 +673,7 @@ class LeafText extends HTMLElement {
     return reading;
   }
 
-  static observedAttributes = [
-    "aria-label",
-    "aria-describedby",
-    "one-line",
-    "placeholder",
-  ];
+  static observedAttributes = ["aria-label", "aria-describedby", "placeholder"];
 
   constructor() {
     super();
@@ -697,7 +686,12 @@ class LeafText extends HTMLElement {
     words.setAttribute("aria-hidden", "true");
     const hint = document.createElement("slot");
     hint.name = "placeholder";
-    hint.append(this.#placeholderText);
+    // `dir="auto"` reads no words through a slot, so the plain words have a box in it.
+    const plain = document.createElement("span");
+    plain.className = "lf-field-placeholder-plain";
+    plain.dir = "auto";
+    plain.append(this.#placeholderText);
+    hint.append(plain);
     words.append(hint);
     this.#start.name = "start";
     this.#start.className = "lf-field-start";
@@ -722,6 +716,11 @@ class LeafText extends HTMLElement {
       this.#rest.addEventListener(type, (event) => this.#typeAtRest(event));
     this.#rest.addEventListener("keydown", (event) => {
       if (event.key === "Enter") this.#shiftedReturn = event.shiftKey;
+    });
+    // However the focus came: a call, a press, or Safari's own as a finger lands.
+    this.#frame.addEventListener("focusin", (event) => {
+      if (!this.#frame.contains(event.relatedTarget               ))
+        holdPage(this, this.#view?.contentDOM ?? this.#rest);
     });
     this.#frame.append(this.#placeholderLayer, this.#rest);
     this.#root.append(this.#frame);
@@ -761,8 +760,7 @@ class LeafText extends HTMLElement {
   // place, and the draft takes it from there, words and caret, so the editor builds
   // holding it: read again after each input, as the page's own `input`, and after an
   // input method finishes. Return asks its owner first, as in the editor, whether it
-  // may make a new line; Shift+Return, a line break, does unless the field holds one
-  // line (`#oneLine`).
+  // may make a new line; Shift+Return, a line break, does.
   #typeAtRest(event       ) {
     if (this.#content.kind !== "draft") return;
     if (event.type === "compositionstart") {
@@ -771,8 +769,7 @@ class LeafText extends HTMLElement {
     }
     if (event instanceof InputEvent && event.type === "beforeinput") {
       if (event.inputType !== "insertLineBreak") return;
-      if ((!this.#shiftedReturn && !this.#returned()) || this.#oneLine)
-        event.preventDefault();
+      if (!this.#shiftedReturn && !this.#returned()) event.preventDefault();
       return;
     }
     if (event.type === "compositionend") this.#composing = false;
@@ -784,18 +781,15 @@ class LeafText extends HTMLElement {
     if (event.type === "compositionend" && editor) this.#build();
   }
 
-  // Takes the words and caret of the empty line's place into the draft. A one-line
-  // field takes a pasted line break as a space, as its editor does.
+  // Takes the words and caret of the empty line's place into the draft.
   #readRest(draft       ) {
     const { value, selectionStart, selectionEnd, selectionDirection } = this.#rest;
-    const text = this.#oneLine ? value.replaceAll("\n", " ") : value;
     const backward = selectionDirection === "backward";
     Object.assign(draft, {
-      text,
+      text: value,
       anchor: backward ? selectionEnd : selectionStart,
       head: backward ? selectionStart : selectionEnd,
     });
-    if (text !== value) this.#paintRest();
   }
 
   // The words a field without an editor shows, plain, in the empty line's place, and,
@@ -827,9 +821,7 @@ class LeafText extends HTMLElement {
       readOnly: this.#readOnly,
       attributes: this.#contentAttributes(),
       returned: () => this.#returned(),
-      oneLine: () => this.#oneLine,
-      // Words edited where a Markdown body shows them read as that body does.
-      message: () => !this.hasAttribute("file"),
+      body: () => this.hasAttribute("body"),
       // The caret counts toward the corner only while it shows.
       focused: () => this.#measureOverflow(),
       revealed: (view, pos) => moveScrollerBy(this, this.#rowTravel(module, view, pos)),
@@ -861,6 +853,15 @@ class LeafText extends HTMLElement {
   get #length() {
     const state = this.#state;
     return state instanceof Draft ? state.text.length : state.doc.length;
+  }
+  // The selection as the user left it: a key that only moves the caret in the empty
+  // line's place fires no input, so its draft learns the move here, as `held` does.
+  // `#range` must not read it, since `#paintRest` paints the draft's caret from it.
+  get #selection() {
+    const content = this.#content;
+    if (content.kind === "draft" && this.#root.activeElement === this.#rest)
+      this.#readRest(content.draft);
+    return this.#range;
   }
   // The selection's `anchor` and `head`.
   get #range() {
@@ -1100,16 +1101,13 @@ class LeafText extends HTMLElement {
     this.#view.dispatch({ selection: { anchor: at } });
   }
 
-  get #oneLine() {
-    return this.hasAttribute("one-line");
-  }
-
   #contentAttributes() {
     const attributes                         = {
+      dir: "auto",
       spellcheck: "true",
       autocorrect: "on",
       autocapitalize: "sentences",
-      "aria-multiline": String(!this.#oneLine),
+      "aria-multiline": "true",
     };
     if (this.placeholder) attributes["aria-placeholder"] = this.placeholder;
     const label = this.getAttribute("aria-label");
@@ -1317,16 +1315,33 @@ class LeafText extends HTMLElement {
     this.#measureOverflow();
   }
 
+  /** The caret, as a node a reveal can land, or null while the field shows no editor. */
+  get caret()                         {
+    const content = this.#content;
+    if (content.kind !== "view") return null;
+    const { module, view } = content;
+    return module.LeafEditorView.caretAt(view, view.state.selection.main.head)
+      .destination;
+  }
+  /** Where the caret stands, in client pixels. */
+  get caretBox()      {
+    const at = this.#view?.coordsAtPos(this.#range.head);
+    const { left, right, top, bottom } = at ?? this.#rest.getBoundingClientRect();
+    return !at && getComputedStyle(this).direction === "rtl"
+      ? { left: right - 1, right, top, bottom }
+      : { left, right: left + 1, top, bottom };
+  }
+
   get selectionStart() {
-    const { anchor, head } = this.#range;
+    const { anchor, head } = this.#selection;
     return Math.min(anchor, head);
   }
   get selectionEnd() {
-    const { anchor, head } = this.#range;
+    const { anchor, head } = this.#selection;
     return Math.max(anchor, head);
   }
   get selectionDirection() {
-    const { anchor, head } = this.#range;
+    const { anchor, head } = this.#selection;
     return anchor === head ? "none" : head < anchor ? "backward" : "forward";
   }
   // A textarea's clamping: each end within the words, and a start past the end moved to

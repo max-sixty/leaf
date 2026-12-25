@@ -21,12 +21,12 @@
  * A drawn widget is asked by the Source it was drawn from (`drawnFrom`).
  *
  * Each reading has one implementation, which takes `get` and reads an element's words
- * through it (passages.js, `named`, `elementReading`). A reader that hands a Source
+ * through it (passages.js, `named`, `saysWith`). A reader that hands a Source
  * element follows the page's Source, the settlements that take words off the page and
  * the modules' options, whatever the page draws: what the author's markup settles is a
  * fold of the Source. One that hands a drawn element reads what the page draws, as a
  * widget or a script may draw an element no Source holds, and follows what the walk
- * tells of the words it reads (`elementReading`), of how the elements it reads are put
+ * tells of the words it reads (`saysWith`), of how the elements it reads are put
  * together (`followOwn`) and of what names a part (`followFiling`), as each naming it
  * reads does. A form without `get` reads once (`readAtom`), for a caller such as a
  * paint or a press. */
@@ -35,12 +35,12 @@ import { registry } from "../state/registry.js";
 import {
   authoredScope,
   CAPTIONS,
-  elementInlineReading,
-  elementReading,
   followFiling,
   followOwn,
   HEADING,
   named,
+  saysInlineWith,
+  saysWith,
   SUMMARY,
   TEXT_BLOCK_TAGS,
 } from "./passages.js";
@@ -52,7 +52,7 @@ import {
 } from "../state/page-source.js";
 import { readSourceIndex, widgetMetaAtom } from "../state/widget-output.js";
 import { addressableWord } from "../lib/element-word.js";
-import { upFrom } from "../lib/shadow-tree.js";
+import { builtIn, upFrom } from "../lib/shadow-tree.js";
 import { AUTHORED, drawnFrom, uiInside } from "../base/ui-marks.js";
 import { authoredHolder } from "../base/widget-roots.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
@@ -74,7 +74,7 @@ const widgetSays = (get: AtomRead, node: Nameable) => {
 // chrome is excluded by the same passage reader used for anchor resolution. Display
 // surfaces constrain these complete words to their available space.
 const saysOf = (get: AtomRead, addressable: Element) =>
-  widgetSays(get, addressable) || elementReading(get, addressable);
+  widgetSays(get, addressable) || saysWith(get, addressable);
 export const addressableSays = (addressable: Element | null | undefined) =>
   addressable ? saysOf(readAtom, addressable) : "";
 
@@ -137,7 +137,9 @@ const bareWords = (child: Node) =>
 // chrome, which only a drawn element holds, is passed over.
 const childOf = (node: Nameable, wanted: ReadonlySet<string>): Nameable | null =>
   (drawn(node)
-    ? [...node.children].find((at) => wanted.has(at.localName) && !uiInside(at, node))
+    ? [...builtIn(node, "children")].find(
+        (at) => wanted.has(at.localName) && !uiInside(at, node),
+      )
     : node.children.find(
         (at): at is SourceElement => typeof at !== "string" && wanted.has(at.tag),
       )) ?? null;
@@ -239,7 +241,7 @@ const namedBy = (
 export const addressableName = (node: Nameable | null | undefined) =>
   node ? inlineText(namingInline(addressableNaming(readAtom, node))) : "";
 
-// What the chrome calls an element away from it: an On Me row, a Page Map heading,
+// What the chrome calls an element away from it: a question row, a Page Map heading,
 // a thread's anchor, a feed row. The element's name comes first: `addressableName`,
 // else its own caption, the `aria-label` its author gave it, or a control's <label>.
 // An element its module names (a module's `says`), or whose words are its own (a block
@@ -332,7 +334,7 @@ const saysItself = (node: Nameable) =>
 // The label is read from the authored Source handed it, which a reader that takes `get`
 // follows with the settlements and the modules' options, or from a drawn element. A
 // drawn element's label follows the words it is read from, each reading following its
-// own (`elementReading`, `named`), and how the element and its holders are put together
+// own (`saysWith`, `named`), and how the element and its holders are put together
 // (`followOwn`), which decides whether it holds words of its own and what names it: a
 // section named by its heading follows the heading and its own children, not a counter
 // a script rewrites in a paragraph further down, and a result its section names follows
@@ -352,7 +354,7 @@ export function addressableLabelWith(
   if (drawn(node)) followOwn(get, authoredHolder(node));
   const excerpt = () =>
     excerptInline(
-      drawn(node) ? elementInlineReading(get, node) : named(get, node),
+      drawn(node) ? saysInlineWith(get, node) : named(get, node),
       LABEL_WORDS,
     );
   if (saysItself(node)) {

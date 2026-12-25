@@ -4,7 +4,6 @@ import re
 
 import pytest
 from browser.threads import capture_page, open_capture_area
-from browser.threads.test_media import DIAGRAM, DIAGRAM_SVG
 from in_page import widget_preparation
 from PIL import Image
 from playwright.sync_api import expect
@@ -13,16 +12,25 @@ from render_harness import (
     leaf_page,
     mode_exit,
     open_page,
+    page_path,
     press_visible,
     resized,
 )
 
 from leaf.log import event_log as events_model
 from leaf.pages import exporting as exporting_model
+from leaf.serving import media as media_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+# A diagram that states no size of its own, only a shape, as a diagram renderer writes one.
+DIAGRAM_SVG = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200">'
+    b'<rect width="400" height="200" fill="#cde"/></svg>'
+)
+DIAGRAM = media_model.media_name(DIAGRAM_SVG, ".svg")
 
 
 @pytest.mark.shifts_unsurveyed
@@ -161,6 +169,11 @@ def test_linked_images_zoom_and_return_to_the_report(browser, serve, tmp_path, o
         ).to_be_visible()
         page.keyboard.press("w")
         expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+        if offline:
+            # An exported page takes no comments, so its viewer has no `c`.
+            page.keyboard.press("c")
+            rendered(page)
+            expect(viewer).to_be_visible()
         page.keyboard.press("Escape")
         expect(viewer).to_be_hidden()
         expect(image_link).to_be_focused()
@@ -258,8 +271,10 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
         )
     expect(surface).to_be_hidden()
     attachment = page.locator(".lf-compose-media-item img")
-    expect(attachment).to_be_visible()
-    image = Image.open(serve.page_dir / attachment.get_attribute("src").lstrip("/"))
+    expect(attachment).to_have_attribute("src", re.compile("/media/"))
+    image = Image.open(
+        serve.page_dir / page_path(attachment.get_attribute("src")).lstrip("/")
+    )
     assert image.size == (360, 260)
     # Which element each part of the removal tap reached, for the reading below.
     page.evaluate("""() => {

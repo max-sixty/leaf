@@ -8,7 +8,7 @@ import { createSemanticApplication } from "../../browser/runtime/state/semantic-
 const registry = AtomRegistry.make();
 import {
   servedGestureSequence,
-  servedOnListRow,
+  servedWorkListRow,
   servedReading,
   servedState,
   servedThread,
@@ -21,7 +21,6 @@ const definition = (tag, spec) => ({
   origin: tag,
   unit: spec.unit,
   record: spec.record ?? null,
-  creates: spec.creates ?? null,
   decides: spec.decides ?? false,
   detail: spec.detail ?? null,
 });
@@ -107,15 +106,15 @@ const wireQuestion = (
   ...OPEN,
 });
 // A view's questions as the served lists hold them: each open on the user on their list,
-// On Me, and each that is no longer open, done.
-const questionOnLists = (records) => {
+// Questions, and each that is no longer open, done.
+const questionWorkLists = (records) => {
   const item = (record) =>
-    servedOnListRow(record, {
+    servedWorkListRow(record, {
       subject: { kind: "widget", id: record.source.id },
     });
   return {
-    on_user: records.filter((record) => record.next_actor === "user").map(item),
-    on_agent: [],
+    questions: records.filter((record) => record.next_actor === "user").map(item),
+    tasks: [],
     done: records.filter((record) => record.state === "ended").map(item),
   };
 };
@@ -227,7 +226,7 @@ test("a publication of the page's reach alone moves no semantic reading", () => 
     .select((root) => ({
       effective: root.effective,
       data: root.data,
-      phase: root.phase,
+      phase: root.effective.phase,
       revision: root.document.revision,
     }))
     .subscribe(() => {
@@ -395,19 +394,6 @@ test("a publication that moves no widget's part reads no widget again", () => {
   assert.ok(reads > unread);
   assert.equal(outcomeOf(registry.get(selected.atom).state), "accept");
   stop();
-});
-
-test("widget actions await a complete reading after loading or failed history", () => {
-  const app = setup();
-  const selected = app.selectWidget(descriptor);
-  for (const phase of ["waiting", "offline", "ready"]) {
-    app.setPhase(phase);
-    assert.equal(
-      registry.get(selected.atom).actions.decide.available,
-      phase === "ready",
-      phase,
-    );
-  }
 });
 
 test("an offline document publishes every host command as unavailable", () => {
@@ -638,7 +624,7 @@ test("accepted reading order includes non-event activity and data taken in order
     .select((root) => ({
       effective: root.effective,
       data: root.data,
-      phase: root.phase,
+      phase: root.effective.phase,
       revision: root.document.revision,
     }))
     .subscribe(() => {
@@ -938,7 +924,7 @@ test("semantic readings include visible revision facts but not transport metadat
     .select((root) => ({
       effective: root.effective,
       data: root.data,
-      phase: root.phase,
+      phase: root.effective.phase,
       revision: root.document.revision,
     }))
     .subscribe(() => {
@@ -954,7 +940,7 @@ test("semantic readings include visible revision facts but not transport metadat
   const beforeRevisionFacts = semanticMoves;
   const revisionFacts = structuredClone(asked);
   revisionFacts.taken = 3;
-  revisionFacts.browser.views[1].on_lists = questionOnLists([choice]);
+  revisionFacts.browser.views[1].work_lists = questionWorkLists([choice]);
   app.adopt(revisionFacts);
   assert.ok(semanticMoves > beforeRevisionFacts);
   const { basis: _basis, ...published } = revisionFacts.browser.views[1];
@@ -1272,12 +1258,12 @@ test("a comment the log holds leaves the ledger once its POST accepts it", () =>
     revision: 1,
   };
   app.enqueue(comment, "now");
-  assert.equal(app.peek().phase, "waiting");
+  assert.equal(app.peek().effective.phase, "offline");
   assert.equal(
     app.peek().effective.thread.collection.threads[0].root.text,
     "Keep this",
   );
-  assert.equal(app.peek().effective.thread.collection.phase, "waiting");
+  assert.equal(app.peek().effective.thread.collection.phase, "offline");
   assert.equal(app.peek().effective.thread.collection.threads.length, 1);
   const accepted = { ...comment, id: "e1", author: "user", ts: "now" };
   const read = state(2);
@@ -1402,7 +1388,7 @@ test("refusal removes a local thread without requiring a saved reading", () => {
   );
   assert.equal(app.peek().effective.thread.collection.threads.length, 1);
   app.refuse("early");
-  assert.equal(app.peek().phase, "waiting");
+  assert.equal(app.peek().effective.phase, "offline");
   assert.deepEqual(app.peek().effective.thread.collection.threads, []);
 });
 
@@ -1471,10 +1457,10 @@ for (const resolved of [null, { author: "user" }]) {
   });
 }
 
-test("a pending gesture leaves questions and On Me as served until the log answers", () => {
+test("a pending gesture leaves questions and Questions as served until the log answers", () => {
   // The user's reaction answered the agent's question, so the server lists the question as
-  // done. Which questions taking it back reopens is the log's reading, so On Me moves
-  // when the server answers the undo, not before.
+  // done. Which questions taking it back reopens is the log's reading, so Questions
+  // moves when the server answers the undo, not before.
   const item = {
     kind: "comment",
     id: "question",
@@ -1503,19 +1489,19 @@ test("a pending gesture leaves questions and On Me as served until the log answe
     ...ANSWERED,
   };
   accepted.browser.views[1].questions = [answered];
-  const done = servedOnListRow(answered, {
+  const done = servedWorkListRow(answered, {
     subject: { kind: "thread", id: item.id },
   });
-  accepted.browser.views[1].on_lists = { ...questionOnLists([]), done: [done] };
+  accepted.browser.views[1].work_lists = { ...questionWorkLists([]), done: [done] };
   accepted.browser.views[1].thread.threads = [servedThread([item, kept])];
   app.adopt(accepted);
 
   app.enqueue({ kind: "undo", undoes: kept.id, attempt: "take-back" }, "now");
   const pending = app.peek().effective;
   assert.deepEqual(pending.work.user, []);
-  assert.deepEqual(pending.on_lists.on_user, []);
+  assert.deepEqual(pending.work_lists.questions, []);
   assert.deepEqual(
-    pending.on_lists.done.map(({ kind, id }) => [kind, id]),
+    pending.work_lists.done.map(({ kind, id }) => [kind, id]),
     [["question", answered.id]],
   );
 
@@ -1523,10 +1509,10 @@ test("a pending gesture leaves questions and On Me as served until the log answe
   const undo = { kind: "undo", id: "e-undo", undoes: kept.id, attempt: "take-back" };
   const answeredUndo = state(3, [kept, undo]);
   answeredUndo.browser.views[1].questions = [reopened];
-  answeredUndo.browser.views[1].on_lists = {
-    ...questionOnLists([]),
-    on_user: [
-      servedOnListRow(reopened, {
+  answeredUndo.browser.views[1].work_lists = {
+    ...questionWorkLists([]),
+    questions: [
+      servedWorkListRow(reopened, {
         subject: { kind: "thread", id: item.id },
       }),
     ],
@@ -1535,23 +1521,16 @@ test("a pending gesture leaves questions and On Me as served until the log answe
     servedThread([item], { leading: reopened.id }),
   ];
   app.adopt(answeredUndo);
-  const { thread, on_lists: lists } = app.peek().effective;
+  const { thread, work_lists: lists } = app.peek().effective;
   assert.deepEqual(thread.collection.threads[0].leading, reopened);
   assert.deepEqual(
-    lists.on_user.map(({ kind, id }) => [kind, id]),
+    lists.questions.map(({ kind, id }) => [kind, id]),
     [["question", answered.id]],
   );
 });
 
 test("the publisher carries the server's question reading, page questions before thread questions", () => {
   const app = capture();
-  // The authored document names the question, but only the log's reading says whether it
-  // still stands, so neither the wait for that reading nor an offline page lists it.
-  for (const phase of ["waiting", "offline"]) {
-    app.setPhase(phase);
-    assert.deepEqual(app.peek().effective.work.all, []);
-  }
-
   const read = state(2);
   const page = wireQuestion("question", "section", "choice", "lf-choice");
   const threadAsk = {
@@ -1796,7 +1775,7 @@ test("A question contains the local typed answer while completion waits for admi
   const reading = state(2);
   const item = wireQuestion("choice-context", "lf-context", "choice", "lf-choice");
   reading.browser.views[1].questions = [item];
-  reading.browser.views[1].on_lists = questionOnLists([item]);
+  reading.browser.views[1].work_lists = questionWorkLists([item]);
   app.adopt(reading);
   assert.equal(app.peek().effective.work.all[0].answer, null);
   app.enqueue(action("typed"), "now");
@@ -1808,7 +1787,7 @@ test("A question contains the local typed answer while completion waits for admi
   assert.equal(pending.all[0].state, "waiting");
   assert.equal(pending.all[0], pending.user[0]);
   assert.equal(pending.all[0], pending.unanswered[0]);
-  assert.equal(app.peek().effective.on_lists.on_user[0].kind, "question");
+  assert.equal(app.peek().effective.work_lists.questions[0].kind, "question");
   app.refuse("typed");
   assert.equal(app.peek().effective.work.all[0].answer, null);
 });
@@ -1846,11 +1825,11 @@ test("empty completed answer and wrapper changes preserve question identity", ()
     answer: { value: [], event: null },
   };
   reading.browser.views[1].questions = [item];
-  reading.browser.views[1].on_lists = questionOnLists([item]);
+  reading.browser.views[1].work_lists = questionWorkLists([item]);
   app.adopt(reading);
   assert.deepEqual(app.peek().effective.work.all[0].answer.value, []);
-  assert.equal(app.peek().effective.on_lists.on_user.length, 0);
-  assert.equal(app.peek().effective.on_lists.done[0].kind, "question");
+  assert.equal(app.peek().effective.work_lists.questions.length, 0);
+  assert.equal(app.peek().effective.work_lists.done[0].kind, "question");
   const wrapped = structuredClone(reading);
   wrapped.taken = 3;
   wrapped.browser.views[1].questions[0].prompt.target = "new-context";
@@ -1909,7 +1888,7 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
       answer: { value, event: accepted },
     };
     reading.browser.views[1].questions = [item];
-    reading.browser.views[1].on_lists = questionOnLists([item]);
+    reading.browser.views[1].work_lists = questionWorkLists([item]);
     app.adopt(reading);
     assert.deepEqual(app.peek().effective.work.all[0].answer.value, value);
     // The widget says the undo leaves its question open, as the runtime asks it.
@@ -1918,7 +1897,7 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
     });
     assert.equal(app.peek().effective.work.all[0].state, "waiting");
     assert.equal(app.peek().effective.work.all[0].answer, null);
-    assert.equal(app.peek().effective.on_lists.on_user[0].record.answer, null);
+    assert.equal(app.peek().effective.work_lists.questions[0].record.answer, null);
     app.refuse("undo-empty");
     assert.deepEqual(app.peek().effective.work.all[0].answer.value, value);
   }
@@ -1976,7 +1955,7 @@ test("pending undo removes a custom question answer before authoritative complet
     answer: { value: { outcome: "accept" }, event: accepted },
   };
   reading.browser.views[1].questions = [item];
-  reading.browser.views[1].on_lists = questionOnLists([item]);
+  reading.browser.views[1].work_lists = questionWorkLists([item]);
   app.adopt(reading);
   assert.deepEqual(app.peek().effective.work.all[0].answer.value, {
     outcome: "accept",
@@ -1985,7 +1964,7 @@ test("pending undo removes a custom question answer before authoritative complet
   const pending = app.peek().effective.work.all[0];
   assert.equal(pending.state, "ended");
   assert.equal(pending.answer, null);
-  assert.equal(app.peek().effective.on_lists.done[0].record.answer, null);
+  assert.equal(app.peek().effective.work_lists.done[0].record.answer, null);
   app.refuse("undo-answer");
   assert.deepEqual(app.peek().effective.work.all[0].answer.value, {
     outcome: "accept",
@@ -2075,59 +2054,4 @@ test("unchanged selection republishes when a move changes its members", () => {
   assert.equal(paints, 3);
   assert.deepEqual(registry.get(destination.atom).memberships, { selected: [] });
   stop();
-});
-
-test("parent memberships include flat creations until undone", () => {
-  const sow = {
-    unit: "seed",
-    writer: "user",
-    creates: { child: "lf-seedling", words: "label" },
-  };
-  const choose = {
-    unit: "widget",
-    writer: "user",
-    record: { kind: "attribute", attr: "selected" },
-  };
-  const tray = {
-    ...descriptor,
-    id: "tray",
-    tag: "lf-tray",
-    declaration: {
-      verbs: { sow, choose },
-    },
-  };
-  const app = setup(
-    [[tray.id, tray]],
-    [
-      [
-        tray.id,
-        {
-          tag: tray.tag,
-          specs: new Map([
-            ["sow", sow],
-            ["choose", choose],
-          ]),
-          state: {
-            sow: { value: {}, units: {} },
-            choose: { action: null, value: [], detail: { value: [] } },
-          },
-        },
-      ],
-    ],
-  );
-  const selected = app.selectWidget(tray);
-  const created = app.enqueue(
-    {
-      kind: "action",
-      revision: 1,
-      widget: "tray",
-      verb: "sow",
-      detail: { seed: "elm", label: "Elm" },
-      attempt: "sow-elm",
-    },
-    "now",
-  );
-  assert.deepEqual(registry.get(selected.atom).memberships.selected, ["elm"]);
-  app.enqueue({ kind: "undo", undoes: created.localId, attempt: "undo-sow" }, "now");
-  assert.deepEqual(registry.get(selected.atom).memberships.selected, []);
 });

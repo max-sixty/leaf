@@ -5,9 +5,10 @@ what a person would have met: every dialog, the page as it changed, and the term
 
 It is `dev/trial/first-page/run.py` of `claude/task-ymo6xx`, whose header says how it works,
 with this trial's arms, project and request, in auto mode. ARM is `today` (2f0dd99c5e) or
-`soon` (f93a1ac543). Each run has a TMPDIR of its own, since HyperKitty's suite keeps its
-search index's files there and two suites sharing one break each other. `/home/src-hyperkitty`
-is a repository that holds the branch and its base and nothing after them.
+`soon` (72cd480121). Runs 1 to 3 came before that
+wording: 2 was `soon` at f93a1ac543, and all three had the merge base as `main`. Each run has a TMPDIR of its own, since HyperKitty's suite keeps its
+search index's files there and two suites sharing one break each other. `/home/src-hk2/hyperkitty`
+is a repository that holds the branch and the `master` it met, and nothing after them.
 """
 
 import argparse
@@ -22,7 +23,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 # The agent sees these paths, so they don't name the arm either.
-ARMS = {"today": "/home/plugins/a", "soon": "/home/plugins/b"}
+ARMS = {"today": "/home/plugins/a", "soon": "/home/plugins/c"}
 MODELS = {"sonnet": "claude-sonnet-5-6", "opus": "claude-opus-5-6"}
 REQUESTS = {
     "walk": (
@@ -32,7 +33,7 @@ REQUESTS = {
 }
 # Each review's branch name, base and head. glab's is the second parent of merge
 # 497b962cf, from where it left main: 3 files, +206/-31.
-BRANCHES = {"walk": ("feat-disable-archive-search", "02a3ca53", "ef686841")}
+BRANCHES = {"walk": ("disable-archive-search", "a7b043b4", "ef686841")}
 KEPT = (
     "HTTPS_PROXY https_proxy NO_PROXY no_proxy NODE_EXTRA_CA_CERTS "
     "SSL_CERT_FILE REQUESTS_CA_BUNDLE CURL_CA_BUNDLE ANTHROPIC_BASE_URL"
@@ -73,12 +74,12 @@ def prepare(home: Path, arm: str, request: str, log: Path) -> tuple[Path, dict]:
     work = home / name
     (home / "tmp").mkdir(parents=True)
     env = environment(home)
-    steps = [["git", "clone", "-q", f"/home/src-{name}", str(work)]]
+    steps = [["git", "clone", "-q", f"/home/src-hk2/{name}", str(work)]]
     git = ["git", "-C", str(work)]
     if request in BRANCHES:
         branch, base, head = BRANCHES[request]
         steps += [
-            [*git, "checkout", "-q", "-B", "main", base],
+            [*git, "checkout", "-q", "-B", "master", base],
             [*git, "checkout", "-q", "-b", branch, head],
             # Later releases' tags would say that the branch has long been merged.
             [
@@ -134,7 +135,7 @@ class Session:
         given = [f"{name}={value}" for name, value in env.items()]
         self.tmux("new-session", "-d", "-s", self.pane, "-x", "160", "-y", "200")
         self.tmux("respawn-pane", "-k", "-t", self.pane, "-c", str(work), "env", "-i",
-                  *given, "claude", "--model", model, "--permission-mode", "auto")  # fmt: skip
+                  *given, "CLAUDE_CODE_DISABLE_ARTIFACT=1", "claude", "--model", model, "--permission-mode", "auto")  # fmt: skip
 
     def screen(self) -> str:
         return self.tmux("capture-pane", "-p", "-t", self.pane)

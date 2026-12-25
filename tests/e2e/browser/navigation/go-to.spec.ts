@@ -27,6 +27,7 @@ import {
   openPage,
   panelControl,
   panelSettled,
+  panelTab,
   pressVisible,
   rendered,
   resized,
@@ -2240,6 +2241,39 @@ test(
     await panelSettled(page, true, "threads");
     await expect(page.locator(".lf-fp-view").getByText("Which shop?")).toBeVisible();
     await rendered(page);
+    const settled = (await letters.allTextContents()).sort();
+    await page.evaluate(() => dispatchEvent(new Event("resize")));
+    await rendered(page);
+    expect(settled).toEqual((await letters.allTextContents()).sort());
+  },
+);
+
+test(
+  "the letters name a view that fades in at the last view's height",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(PANEL_PAGE, {
+      events: Array.from({ length: 8 }, (_, at) =>
+        commentOn("how-store", `Question ${at}`),
+      ),
+    });
+    // Short enough that both views stand at the height the window leaves them.
+    await page.setViewportSize({ width: 1200, height: 360 });
+    await openPage(page, served.url);
+    await page.locator(".lf-fp-leaf").click();
+    const view = page.locator(".lf-fp-view");
+    const height = async () => (await view.boundingBox())?.height;
+    const letters = page.locator(`${CHIPS}:visible`);
+    await (await panelTab(page, "Menu")).click();
+    await panelSettled(page, true, "menu");
+    const menu = await height();
+    await page.keyboard.press("g");
+    await expect(letters).not.toHaveCount(0);
+    await page.locator(".lf-fp-tab", { hasText: "Threads" }).click();
+    await panelSettled(page, true, "threads");
+    await expect(view.getByText("Question 7")).toBeVisible();
+    await rendered(page);
+    expect(await height()).toBe(menu);
     const settled = (await letters.allTextContents()).sort();
     await page.evaluate(() => dispatchEvent(new Event("resize")));
     await rendered(page);

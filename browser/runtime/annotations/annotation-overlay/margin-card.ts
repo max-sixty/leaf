@@ -68,7 +68,8 @@
    to the words. The user chose this over letting the card drop, which moves both its
    edges and slides it out from under the pointer. A message's rewrite, whose field stands
    in the transcript, holds the top
-   as well, so the rewrite grows down. Below a subject it has room to stand clear of, the
+   as well, so the rewrite grows down, and news waits behind the thread's notice until the
+   rewrite ends, since the card rises and widens for an answer. Below a subject it has room to stand clear of, the
    card keeps its top even while the user writes, so it never grows up over it. Over its subject it
    keeps its foot while the user writes too. What they type grows the card up, and once the
    card fills the room above those words, the draft takes its room from the transcript. A
@@ -266,6 +267,7 @@ import {
 } from "../../records/thread/card.js";
 import type { HeadLine } from "../../records/thread/thread-view.js";
 import { dismissReply, replyIsEditing } from "../../records/thread/replies.js";
+import { rewritingAtom } from "../../records/thread/message-edit.js";
 import { showReturnTurn } from "../../records/thread/reply-landing.js";
 import { errorOver } from "../../transport/errors.js";
 import { draftIn } from "../../records/draft-editors.js";
@@ -633,7 +635,7 @@ export function createMarginCard({
     const beside = side === "left" || side === "right";
     const line: "top" | "foot" | "line" =
       writing && beside ? "line" : attachedEdge(side);
-    return { line, typing, writing, beside };
+    return { active, line, typing, writing, beside };
   }
 
   // Whether growth at the end of the card's thread moves what the user is on (card.ts,
@@ -643,16 +645,18 @@ export function createMarginCard({
     const shown = shownNow();
     const standing = landed.peek();
     if (!card || !standing || standing.key !== shown?.threadKey) return false;
-    const { line } = keptLine(card, standing.side);
-    const focusedNode = focused(readAtom);
-    const at = focusedNode && under(focusedNode, card) ? focusInSight() : null;
+    const { active, line } = keptLine(card, standing.side);
+    const at = active && under(active, card) ? focusInSight() : null;
     const on = at && standingAt(at);
     const inReply = Boolean(
       on && (on.matches(THREAD) || closestAcross(on, ".lf-thread-reply")),
     );
+    // Held by its top the card still rises for an answer that outgrows the room under it,
+    // and widens for a long one, so either moves the words of a message being rewritten.
     return line !== "top"
       ? !inReply
-      : inReply && replyIsEditing(readAtom, standing.key);
+      : readAtom(rewritingAtom(standing.key)) ||
+          (inReply && replyIsEditing(readAtom, standing.key));
   }
 
   function threadCardCluster(entry: Entry, control: Element) {

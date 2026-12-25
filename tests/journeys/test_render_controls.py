@@ -181,10 +181,10 @@ CONTROL_STABILITY_PAGE = leaf_page(
   <div id="stable-playground-preview">
     <article id="stable-playground-card"><strong>Release card</strong><p>The ceiling doubles per approval.</p></article>
   </div>
-  <lf-playground-output id="stable-playground-instruction">Use a
+  <output name="summary" id="stable-playground-instruction">Use a
     <output for="radius"></output>px corner radius and a
     <output for="tone"></output> tone.
-  </lf-playground-output>
+  </output>
 </lf-playground></lf-group>
 <lf-diff id="stable-diff"><pre>
 diff --git a/gateway/limits.py b/gateway/limits.py

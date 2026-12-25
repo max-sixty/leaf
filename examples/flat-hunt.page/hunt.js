@@ -74,7 +74,8 @@ export const FACTS = {
     values: ["yes", "no"],
     say: (v) => (v === "yes" ? "Elevator" : "No elevator"),
     ask: "Is there an elevator?",
-    matters: (f) => !f.floor || Number(f.floor.value) > 2,
+    matters: (f, _hunt, _place, walkupMax) =>
+      !f.floor || Number(f.floor.value) > (walkupMax ?? 2),
   },
   faces: {
     topic: "which way it faces",
@@ -83,20 +84,22 @@ export const FACTS = {
     values: ["street", "back"],
     say: (v) => (v === "street" ? "Faces the street" : "Faces the back"),
     ask: "Do the windows face the street or the back?",
+    matters: (f) => !f.floor || Number(f.floor.value) <= 1,
   },
   heat: {
     topic: "heat",
     gap: "Heat",
     name: "Heat",
-    values: ["included", "gas", "electric", "oil"],
+    values: ["included", "gas", "heatpump", "electric", "oil"],
     say: (v) =>
       ({
         included: "Heat in the rent",
         gas: "Gas heat, you pay",
-        electric: "Electric heat, you pay",
+        heatpump: "Heat pump / mini-splits, you pay",
+        electric: "Electric baseboard, you pay",
         oil: "Oil heat, you pay",
       })[beside(v)[0]],
-    ask: "Is heat included, and if it isn't, is it gas or electric?",
+    ask: "Is heat included, and if it isn't, is it gas, heat pump / mini-splits, or electric baseboard?",
   },
   laundry: {
     topic: "laundry",
@@ -149,6 +152,36 @@ export const FACTS = {
     say: (v) => `${Number(v).toLocaleString("en-US")} sq ft`,
     ask: "How big is it, and is there a floor plan?",
   },
+  upfront: {
+    topic: "what’s due at signing",
+    gap: "Move-in cash",
+    name: "Move-in cash",
+    values: ["1", "2", "3"],
+    say: (v) =>
+      ({
+        1: "First month up front",
+        2: "Two months up front",
+        3: "Three months up front",
+      })[v],
+    matters: (_f, hunt) => Boolean(hunt?.upfrontCap),
+    ask: "What's due at signing — first and security, or first, last and security?",
+  },
+  rooms: {
+    topic: "the second bedroom",
+    gap: "Second room",
+    name: "Second room",
+    values: ["real", "small", "interior", "walkthrough"],
+    say: (v) =>
+      ({
+        real: "Separate room with door",
+        small: "Small second room — check desk & door",
+        interior: "Interior room, sliding door",
+        walkthrough: "Walk-through bedroom",
+      })[v],
+    matters: (_f, hunt, place) =>
+      Boolean(hunt?.needDoors) && (!place || place.beds >= 2),
+    ask: "Does the second bedroom have a solid door and room for a desk?",
+  },
   from: {
     topic: "when it’s free",
     gap: "Move-in",
@@ -159,12 +192,6 @@ export const FACTS = {
   },
 };
 const OTHER = {
-  upfront: (v) =>
-    ({
-      1: "First month up front",
-      2: "Two months up front",
-      3: "Three months up front",
-    })[v],
   walk: (v) => `Says ${beside(v)[1]} minutes to ${beside(v)[0]}`,
   open: (v) =>
     `Open Saturday ${v
@@ -208,18 +235,51 @@ export function factsOf(place, fixes) {
 }
 
 /** What the advert leaves out or leaves in doubt, as the facts to ask about. */
-export const missing = (facts) =>
+export const missing = (facts, hunt, place, walkupMax = null) =>
   Object.keys(FACTS).filter(
-    (key) => (!facts[key] || facts[key].guess) && (FACTS[key].matters?.(facts) ?? true),
+    (key) =>
+      (!facts[key] ||
+        facts[key].guess ||
+        (key === "rooms" &&
+          hunt?.needDoors &&
+          ["small", "interior"].includes(facts[key].value))) &&
+      (FACTS[key].matters?.(facts, hunt, place, walkupMax) ?? true),
   );
 
-// The most telling first: what it costs, then whether they can have it at all.
-const TELLING = ["heat", "cat", "floor", "lift", "faces", "laundry"];
+// The most telling first: what it costs, stairs/elevator when walk-ups are capped,
+// move-in cash when capped, then whether they can have it at all.
+const TELLING = [
+  "heat",
+  "floor",
+  "lift",
+  "upfront",
+  "cat",
+  "rooms",
+  "faces",
+  "laundry",
+];
 /** The one missing thing that matters most, in a few words. */
-export const mostMissing = (facts) => {
-  const asks = missing(facts);
+export const mostMissing = (facts, hunt, place, walkupMax = null) => {
+  const asks = missing(facts, hunt, place, walkupMax);
+  if (
+    walkupMax != null &&
+    facts.floor &&
+    Number(facts.floor.value) > walkupMax &&
+    !facts.lift
+  ) {
+    const f = Number(facts.floor.value);
+    const ord = f === 3 ? "3rd" : `${f}th`;
+    return `${ord} floor, elevator?`;
+  }
+  if (walkupMax != null && facts.lift?.value === "no" && !facts.floor)
+    return "Walk-up, floor not said";
   const key = TELLING.find((one) => asks.includes(one));
-  return key ? `${FACTS[key].gap} ${facts[key] ? "unclear" : "not said"}` : "";
+  if (!key) return "";
+  if (key === "rooms" && facts.rooms)
+    return facts.rooms.value === "interior"
+      ? "Sliding door — check sound"
+      : "Small 2nd room — check desk";
+  return `${FACTS[key].gap} ${facts[key] ? "unclear" : "not said"}`;
 };
 
 /** What a month costs: the sum's lines, and its total. `open` names what isn't known. */
@@ -231,15 +291,17 @@ export function allIn(place, facts, heatTable) {
   else {
     const [kind, known] = beside(facts.heat.value);
     const n = known ? Number(known) : heatTable[kind]?.[beds];
-    if (n)
+    if (n) {
+      const label = kind === "heatpump" ? "heat pump" : `${kind} heat`;
       lines.push([
         n,
         known
-          ? `${money(n)} ${kind} heat, by their figure`
+          ? `${money(n)} ${label}, by their figure`
           : facts.heat.guess
-            ? `about ${money(n)} if the heat is ${kind}`
-            : `about ${money(n)} ${kind} heat`,
+            ? `about ${money(n)} if it’s ${kind === "heatpump" ? "a heat pump" : `${kind} heat`}`
+            : `about ${money(n)} ${label}`,
       ]);
+    }
   }
   const pet = facts.cat && beside(facts.cat.value)[1];
   if (pet) lines.push([Number(pet), `${money(Number(pet))} for the cat`]);
@@ -267,8 +329,7 @@ export const RULES = {
   },
   climb: {
     say: (n) => `${ORDINAL[n]} or higher, no elevator`,
-    of: ({ facts }) =>
-      facts.floor && Number(facts.floor.value) >= 3 ? facts.floor.value : null,
+    of: ({ facts }) => (facts.floor && Number(facts.floor.value) >= 3 ? "3" : null),
     test: ({ facts }, n) =>
       Boolean(facts.floor) &&
       !facts.floor.guess &&
@@ -276,7 +337,7 @@ export const RULES = {
       sure(facts.lift, "no"),
   },
   electric: {
-    say: () => "Electric heat",
+    say: () => "Electric baseboard",
     test: ({ facts }) => sure(facts.heat, "electric"),
   },
   oil: { say: () => "Oil heat", test: ({ facts }) => sure(facts.heat, "oil") },
@@ -289,6 +350,10 @@ export const RULES = {
     test: ({ facts }) => sure(facts.laundry, "none"),
   },
   cat: { say: () => "No cats", test: ({ facts }) => sure(facts.cat, "no") },
+  doors: {
+    say: () => "No separate 2nd room with door",
+    test: ({ facts }) => sure(facts.rooms, "walkthrough", "interior"),
+  },
   one: { say: () => "One bedroom", test: ({ place }) => place.beds === 1 },
   small: {
     say: (n) => `Under ${n} sq ft`,
@@ -330,25 +395,32 @@ export const settingsOf = (hunt, set) => ({
   })),
 });
 
-// What was read from the adverts changes only with a correction, not with a limit.
+// What was read from the adverts changes only with a correction or climb rule, not with a limit.
 let read = {};
-function readings(hunt, fix) {
-  if (read.hunt !== hunt || read.fix !== fix)
+function readings(hunt, fix, walkupMax) {
+  if (read.hunt !== hunt || read.fix !== fix || read.walkupMax !== walkupMax)
     read = {
       hunt,
       fix,
+      walkupMax,
       homes: hunt.places.map((place) => {
         const facts = factsOf(place, fix ?? {});
         const [x, y] = placeAt(place.at);
         const cost = allIn(place, facts, hunt.heat);
+        const upfront = facts.upfront ? place.rent * Number(facts.upfront.value) : null;
         return {
           place,
           id: place.id,
           facts,
           cost,
+          upfront,
+          upfrontOver:
+            upfront != null && hunt.upfrontCap
+              ? Math.max(0, upfront - hunt.upfrontCap)
+              : 0,
           x,
           y,
-          asks: missing(facts),
+          asks: missing(facts, hunt, place, walkupMax),
           asksFee: sure(facts.fee, "half", "month"),
         };
       }),
@@ -376,25 +448,43 @@ export function survey(hunt, state, settings) {
         .map(({ rule }) => rule),
     ),
   ];
+  const climbMin = rules
+    .filter((rule) => rule.startsWith("climb:"))
+    .map((rule) => Number(rule.split(":")[1]))
+    .sort((a, b) => a - b)[0];
+  const walkupMax = climbMin != null ? climbMin - 1 : null;
+  const held = hunt.hold ?? {};
   const fields = settings.people.map(({ at, by }) => fieldTo(at, by, settings.pace));
-  const homes = readings(hunt, state.correction).map((read) => {
+  const homes = readings(hunt, state.correction, walkupMax).map((read) => {
     const { place, cost } = read;
     const minutes = fields.map((field) => tripOf(field, read)?.total ?? null);
     const home = { ...read, minutes };
     const strike = strikes[place.id];
     const struck = strike?.out ? strike : null;
+    const broken = rules.filter((rule) => breaks(home, rule));
+    const walkupDoubt =
+      walkupMax != null &&
+      ((home.facts.floor &&
+        Number(home.facts.floor.value) > walkupMax &&
+        !home.facts.lift) ||
+        (sure(home.facts.lift, "no") && !home.facts.floor));
     return {
       ...home,
       struck,
+      holding: held[place.id] ?? null,
+      walkupDoubt,
       gone: Boolean(place.gone),
-      rules: rules.filter((rule) => breaks(home, rule)),
+      rules: broken,
       far: minutes.map((m, i) => m === null || m > settings.people[i].limit),
       over: Math.max(0, cost.total - settings.money),
       fresh: place.came.slice(0, 10) === hunt.looked.slice(0, 10),
       week: minutes.every((m) => m !== null)
         ? minutes.reduce((sum, m, i) => sum + 2 * m * settings.people[i].days.length, 0)
         : null,
-      pick: struck || place.gone ? "no" : (state.pick?.[place.id]?.what ?? "no"),
+      pick:
+        struck || place.gone || broken.length
+          ? "no"
+          : (state.pick?.[place.id]?.what ?? "no"),
     };
   });
   for (const home of homes) {
@@ -404,6 +494,7 @@ export function survey(hunt, state, settings) {
   return {
     homes,
     rules,
+    walkupMax,
     fields,
     by: new Map(homes.map((home) => [home.id, home])),
   };
@@ -464,42 +555,83 @@ function between(a, b, pace) {
     : { by: "train", minutes: train };
 }
 
+const BUSY_PAD = 10; // buffer before a fixed appointment
+
 /** The round that sees the most of `homes` with the least travel and waiting, starting no
  *  earlier than that needs. A time an agent has been given (`told`) is kept while the day
- *  still works round it, and the places in `order` come in that order. */
-export function round(homes, pace, told, order = []) {
-  const free = plan(homes, pace, {}, order);
+ *  still works round it, `order` keeps those places in order, and `busy` blocks hold
+ *  fixed commitments with travel to and from them. */
+export function round(homes, pace, told, order = [], busy = []) {
+  const free = plan(homes, pace, {}, order, busy);
   if (!homes.some(({ id }) => told[id]?.at != null)) return free;
-  const kept = plan(homes, pace, told, order);
+  const kept = plan(homes, pace, told, order, busy);
   return kept.left.length > free.left.length ? free : kept;
 }
 
 const STEP = 5; // times are given to five minutes
-function plan(homes, pace, told, order) {
+function plan(homes, pace, told, order, busy = []) {
   const stops = homes.slice(0, MOST);
   const ways = stops.map((a) =>
     stops.map((b) => (a === b ? null : between(a, b, pace))),
   );
+  const blocks = [...busy]
+    .map((b) => {
+      const [x, y] = placeAt(b.at);
+      const spot = { place: { at: b.at }, x, y };
+      return {
+        ...b,
+        from: minutesOf(b.from),
+        to: minutesOf(b.to),
+        toBlock: stops.map((s) => between(s, spot, pace)),
+        fromBlock: stops.map((s) => between(spot, s, pace)),
+      };
+    })
+    .sort((a, b) => a.from - b.from);
   const windows = stops.map(({ id, facts }) => {
     const at = told[id]?.at;
     if (at != null) return { from: at, to: at };
     if (!facts.open) return { from: FIRST, to: LAST };
     const [from, to] = facts.open.value.split("-").map(minutesOf);
-    return { from, to: to - 15 };
+    return { from, to: to - Math.min(LOOK, to - from) };
   });
   const ranks = stops.map(({ id }) => order.indexOf(id));
+  const placeAfter = (ready, i, prev, prevAt) => {
+    let at = Math.ceil(Math.max(ready, windows[i].from) / STEP) * STEP;
+    for (const b of blocks) {
+      if (prev != null && prevAt >= b.to) continue;
+      const fitsBefore = at + LOOK + b.toBlock[i].minutes + BUSY_PAD <= b.from;
+      if (fitsBefore) break;
+      if (prev != null && prevAt + LOOK + b.toBlock[prev].minutes + BUSY_PAD > b.from)
+        return null;
+      at =
+        Math.ceil(Math.max(at, b.to + b.fromBlock[i].minutes, windows[i].from) / STEP) *
+        STEP;
+    }
+    return at > windows[i].to ? null : at;
+  };
   // The last stop as early as the order allows, and each before it as late as that lets.
   const times = (route) => {
     const at = [];
-    route.forEach((i, n) => {
-      const ready = n
-        ? at[n - 1] + LOOK + ways[route[n - 1]][i].minutes
-        : windows[i].from;
-      at.push(Math.ceil(Math.max(ready, windows[i].from) / STEP) * STEP);
-    });
+    for (let n = 0; n < route.length; n++) {
+      const i = route[n];
+      const prev = n ? route[n - 1] : null;
+      const ready = n ? at[n - 1] + LOOK + ways[prev][i].minutes : windows[i].from;
+      const start = placeAfter(ready, i, prev, n ? at[n - 1] : 0);
+      if (start === null) return null;
+      at.push(start);
+    }
     for (let n = route.length - 2; n >= 0; n--) {
-      const leave = at[n + 1] - LOOK - ways[route[n]][route[n + 1]].minutes;
-      const late = Math.floor(Math.min(leave, windows[route[n]].to) / STEP) * STEP;
+      const cur = route[n];
+      const next = route[n + 1];
+      let ceiling = at[n + 1] - LOOK - ways[cur][next].minutes;
+      for (const b of blocks) {
+        if (at[n] + LOOK <= b.from && at[n + 1] >= b.to)
+          ceiling = Math.min(
+            ceiling,
+            b.from - LOOK - b.toBlock[cur].minutes - BUSY_PAD,
+          );
+      }
+      const late = Math.floor(Math.min(ceiling, windows[cur].to) / STEP) * STEP;
       at[n] = Math.max(at[n], late);
     }
     return at;
@@ -508,17 +640,20 @@ function plan(homes, pace, told, order) {
   const walk = (route, left, soonest, rank) => {
     if (route.length >= best.route.length && route.length) {
       const at = times(route);
-      const score = [route.length, at[0] - at.at(-1), -at.at(-1)];
-      const n = score.findIndex((value, i) => value !== best.score[i]);
-      if (n >= 0 && score[n] > best.score[n]) best = { route, at, score };
+      if (at) {
+        const score = [route.length, at[0] - at.at(-1), -at.at(-1)];
+        const n = score.findIndex((value, i) => value !== best.score[i]);
+        if (n >= 0 && score[n] > best.score[n]) best = { route, at, score };
+      }
     }
     for (const i of left) {
       if (ranks[i] >= 0 && ranks[i] < rank) continue;
+      const prev = route.length ? route.at(-1) : null;
       const ready = route.length
-        ? soonest + LOOK + ways[route.at(-1)][i].minutes
+        ? soonest + LOOK + ways[prev][i].minutes
         : windows[i].from;
-      const at = Math.ceil(Math.max(ready, windows[i].from) / STEP) * STEP;
-      if (at > windows[i].to) continue;
+      const at = placeAfter(ready, i, prev, soonest);
+      if (at === null) continue;
       walk(
         [...route, i],
         left.filter((j) => j !== i),
@@ -534,17 +669,51 @@ function plan(homes, pace, told, order) {
     -1,
   );
   const { route, at } = best;
+  const scheduled = route.map((i, n) => {
+    const prev = n ? route[n - 1] : null;
+    const crossed =
+      n > 0 ? blocks.filter((b) => at[n - 1] + LOOK <= b.from && at[n] >= b.to) : [];
+    const way = n && !crossed.length ? ways[prev][i] : null;
+    return {
+      home: stops[i],
+      at: at[n],
+      way,
+      wait: way ? at[n] - at[n - 1] - LOOK - way.minutes : 0,
+      open: Boolean(stops[i].facts.open),
+      afterBlocks: crossed.map((b) => ({
+        ...b,
+        wayTo: b.toBlock[prev],
+        wayFrom: b.fromBlock[i],
+        waitAfter: at[n] - b.to - b.fromBlock[i].minutes,
+      })),
+    };
+  });
+  // Explain why any left-out stop didn't fit when a busy block blocked it.
+  const leftReasons = new Map();
+  for (const home of homes) {
+    if (route.some((i) => stops[i] === home)) continue;
+    const idx = stops.indexOf(home);
+    if (idx >= 0 && home.facts.open && blocks.length) {
+      const [oFrom, oTo] = home.facts.open.value.split("-").map(minutesOf);
+      const hit = blocks.find(
+        (b) =>
+          b.from < oTo &&
+          b.to + b.fromBlock[idx].minutes + LOOK > oTo &&
+          oFrom + LOOK + b.toBlock[idx].minutes + BUSY_PAD > b.from,
+      );
+      if (hit) {
+        const arrive = Math.ceil((hit.to + hit.fromBlock[idx].minutes) / STEP) * STEP;
+        leftReasons.set(
+          home.id,
+          `doesn’t fit around ${hit.label}: a ${hit.fromBlock[idx].minutes} min ${hit.fromBlock[idx].by === "foot" ? "walk" : "train"} from there reaches it at ${clock(arrive)}, and it’s open only ${clock(oFrom)} to ${clock(oTo)}.`,
+        );
+      }
+    }
+  }
   return {
-    stops: route.map((i, n) => {
-      const way = n ? ways[route[n - 1]][i] : null;
-      return {
-        home: stops[i],
-        at: at[n],
-        way,
-        wait: n ? at[n] - at[n - 1] - LOOK - way.minutes : 0,
-        open: Boolean(stops[i].facts.open),
-      };
-    }),
+    stops: scheduled,
     left: homes.filter((home) => !route.some((i) => stops[i] === home)),
+    leftReasons,
+    blocks,
   };
 }

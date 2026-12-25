@@ -24,12 +24,44 @@
       }
     ],
     "money": 3700,
+    "upfrontCap": 7500,
+    "needDoors": true,
     "pace": 20,
     "heat": {
       "gas": [75, 100, 130],
+      "heatpump": [80, 115, 150],
       "electric": [130, 190, 250],
       "oil": [120, 170, 220]
     },
+    "busy": [
+      {
+        "from": "12:30",
+        "to": "13:15",
+        "label": "Annika’s lab check at Harvard",
+        "where": "Harvard",
+        "at": [42.3782, -71.1165]
+      }
+    ],
+    "hold": {
+      "green": {
+        "note": "Yusuf wants the 26-min commute & heat pumps; Annika objects to daily pricing and $50 pet rent."
+      },
+      "lee": {
+        "note": "Annika wants to stretch $20 for the 1868 house & 19-min walk; Yusuf drew the line at $3,700."
+      }
+    },
+    "changes": [
+      {
+        "place": "green",
+        "text": "Back in at {cost} ({minutes}) — heat pumps split from baseboard; between you vs Lee St.",
+        "thread": "green-pumps"
+      },
+      {
+        "place": "saturday",
+        "text": "Re-timed round Annika’s 12:30–1:15 lab check at Harvard; Fayette St squeezed out.",
+        "thread": "sat-lab"
+      }
+    ],
     "places": [
       {
         "id": "orchard",
@@ -53,7 +85,13 @@
             "key": "floor",
             "value": "2"
           },
-          ", two real bedrooms plus a small study off the kitchen. ",
+          ", ",
+          {
+            "text": "two real bedrooms plus a small study off the kitchen",
+            "key": "rooms",
+            "value": "real"
+          },
+          ". ",
           {
             "text": "Heat and hot water are included",
             "key": "heat",
@@ -196,7 +234,7 @@
           {
             "text": "High-efficiency climate control in every room",
             "key": "heat",
-            "value": "electric",
+            "value": "heatpump",
             "guess": true
           },
           ". ",
@@ -334,7 +372,13 @@
             "key": "lift",
             "value": "yes"
           },
-          ", plenty of storage. The second bedroom is a proper room and takes a double bed with space for a desk. ",
+          ", plenty of storage. ",
+          {
+            "text": "The second bedroom is a proper room and takes a double bed with space for a desk",
+            "key": "rooms",
+            "value": "real"
+          },
+          ". ",
           {
             "text": "Rent includes heat and hot water",
             "key": "heat",
@@ -437,7 +481,13 @@
             "key": "faces",
             "value": "street"
           },
-          " let the light pour in. Bedrooms are equal in size, which roommates tell us they love. Updated bath, tile kitchen, plenty of cabinets. ",
+          " let the light pour in. ",
+          {
+            "text": "Bedrooms are equal in size",
+            "key": "rooms",
+            "value": "real"
+          },
+          ", which roommates tell us they love. Updated bath, tile kitchen, plenty of cabinets. ",
           {
             "text": "Gas forced air, separate meter",
             "key": "heat",
@@ -510,7 +560,13 @@
             "key": "floor",
             "value": "2"
           },
-          ", with its own front door. Two good bedrooms, a parlor with a working fireplace (the flue was swept in May) and a kitchen of the older kind. ",
+          ", with its own front door. ",
+          {
+            "text": "Two good bedrooms",
+            "key": "rooms",
+            "value": "real"
+          },
+          ", a parlor with a working fireplace (the flue was swept in May) and a kitchen of the older kind. ",
           {
             "text": "Oil heat, at the tenants' expense",
             "key": "heat",
@@ -663,7 +719,13 @@
             "key": "floor",
             "value": "2"
           },
-          ", eat-in kitchen, a back porch big enough for two chairs and a tomato plant. The bedrooms are not huge but they're ",
+          ", eat-in kitchen, a back porch big enough for two chairs and a tomato plant. ",
+          {
+            "text": "The bedrooms are not huge",
+            "key": "rooms",
+            "value": "small"
+          },
+          " but they're ",
           {
             "text": "both on the garden side",
             "key": "faces",
@@ -841,7 +903,7 @@
           {
             "text": "All-electric heat pumps, resident pays",
             "key": "heat",
-            "value": "electric"
+            "value": "heatpump"
           },
           ". ",
           {
@@ -899,7 +961,13 @@
             "key": "floor",
             "value": "2"
           },
-          " means second floor. Two bedrooms, one is small, my last tenant used it for a rowing machine. ",
+          " means second floor. ",
+          {
+            "text": "Two bedrooms, one is small, my last tenant used it for a rowing machine",
+            "key": "rooms",
+            "value": "small"
+          },
+          ". ",
           {
             "text": "Gas heat and hot water, you pay, it runs $70 to $160",
             "key": "heat",
@@ -1052,7 +1120,13 @@
             "key": "floor",
             "value": "0"
           },
-          ", so cool in summer; the windows are at the height of the hydrangeas. Two bedrooms, one of them off the other. ",
+          ", so cool in summer; the windows are at the height of the hydrangeas. ",
+          {
+            "text": "Two bedrooms, one of them off the other",
+            "key": "rooms",
+            "value": "walkthrough"
+          },
+          ". ",
           {
             "text": "It gives on to the back garden",
             "key": "faces",
@@ -1598,7 +1672,13 @@
             "key": "lift",
             "value": "yes"
           },
-          ", huge windows. The second bedroom is an interior room with a sliding door and a transom, so tell me if you need a window in there. ",
+          ", huge windows. ",
+          {
+            "text": "The second bedroom is an interior room with a sliding door and a transom",
+            "key": "rooms",
+            "value": "interior"
+          },
+          ", so tell me if you need a window in there. ",
           {
             "text": "4th floor",
             "key": "floor",
@@ -1750,7 +1830,13 @@
             "key": "lift",
             "value": "no"
           },
-          ". The third bedroom is small enough that I'd call it an office if I were being straight with you, which I am. ",
+          ". ",
+          {
+            "text": "The third bedroom is small enough that I'd call it an office",
+            "key": "rooms",
+            "value": "real"
+          },
+          " if I were being straight with you, which I am. ",
           {
             "text": "Gas heat, separate meter",
             "key": "heat",
@@ -2091,7 +2177,7 @@
           {
             "text": "Electric heat, mini splits",
             "key": "heat",
-            "value": "electric"
+            "value": "heatpump"
           },
           ", they work well, budget for February. ",
           {
@@ -2753,7 +2839,13 @@
             "key": "floor",
             "value": "2"
           },
-          ". Two bedrooms and a sewing room, a pantry, and a back stair to the garden. ",
+          ". ",
+          {
+            "text": "Two bedrooms and a sewing room",
+            "key": "rooms",
+            "value": "real"
+          },
+          ", a pantry, and a back stair to the garden. ",
           {
             "text": "The bedrooms are at the rear",
             "key": "faces",
@@ -2837,7 +2929,7 @@
           {
             "text": "Electric heat pump, resident responsible for utilities",
             "key": "heat",
-            "value": "electric"
+            "value": "heatpump"
           },
           ". ",
           {
@@ -3111,7 +3203,13 @@
           "reach": "text 617-555-0143"
         },
         "ad": [
-          "Cheapest two bed you'll see this side of the river that has a door on both bedrooms. ",
+          "Cheapest two bed you'll see this side of the river that ",
+          {
+            "text": "has a door on both bedrooms",
+            "key": "rooms",
+            "value": "real"
+          },
+          ". ",
           {
             "text": "Garden level",
             "key": "floor",
@@ -3585,7 +3683,13 @@
             "key": "faces",
             "value": "back"
           },
-          ". Two real bedrooms downstairs, living above, so guests never see your laundry. ",
+          ". ",
+          {
+            "text": "Two real bedrooms downstairs",
+            "key": "rooms",
+            "value": "real"
+          },
+          ", living above, so guests never see your laundry. ",
           {
             "text": "Washer and dryer in the unit",
             "key": "laundry",
@@ -4507,7 +4611,13 @@
             "key": "floor",
             "value": "2"
           },
-          ", two bedrooms, home office nook. ",
+          ", ",
+          {
+            "text": "two bedrooms, home office nook",
+            "key": "rooms",
+            "value": "real"
+          },
+          ". ",
           {
             "text": "Bedrooms and deck on the yard",
             "key": "faces",

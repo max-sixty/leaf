@@ -5,7 +5,7 @@ name: ci
 # (`tests/conftest.py`, `TIERS`):
 # - a pull request runs `model`, `process` and `smoke`, plus the `browser` and
 #   `journeys` tests it edits, and the website gate;
-# - `main-suite`, every three hours, adds `browser`;
+# - `main-suite`, every four hours, adds `browser`;
 # - the daily schedule and a manual dispatch run every product test, and their summary lists
 #   the tests over their directory's budget; `test-macos` runs them on macOS too, and
 #   `test-firefox` runs those that take the `browser` fixture in Firefox.

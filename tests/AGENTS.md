@@ -41,7 +41,7 @@ a per-test budget on CI's runner (`BUDGETS` in `leaf_dev/commands/suite/profile.
   tests what a server or subprocess itself does; `model/` holds the rest, and its tests
   may still start a subprocess or a server.
 - `smoke/`: the browser journeys both landing gates keep, every run.
-- `browser/`: a browser, its pages and gestures; under 8 s, every three hours on `main`.
+- `browser/`: a browser, its pages and gestures; under 8 s, every four hours on `main`.
 - `journeys/`: tests over budget, or needing the external network and marked
   `network`; daily and on dispatch.
 
@@ -50,7 +50,7 @@ and `process/` by its subject. Put new browser and journey tests in
 `tests/e2e/browser/` or `tests/e2e/journeys/` rather than Python `tests/browser/` or
 `tests/journeys/` (which hold only existing unmigrated tests until `#10097` retires
 them), tagging a Firefox-specific or WebKit-specific regression `{ tag: "@firefox" }`
-or `{ tag: "@webkit" }` so `firefox-main` and `webkit-main` run it every three hours
+or `{ tag: "@webkit" }` so `firefox-main` and `webkit-main` run it every four hours
 on `main` and on a pull request that changes its file. Move a test earlier by making it
 cheaper.
 

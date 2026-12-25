@@ -1,6 +1,6 @@
 {
   "lf-rehearsal": {
-    "description": "One evening's rehearsal of a choir: the engraved scores with the conductor's pencil on them, who is there, and how the minutes are spent. A comment names its place as its `datum`: `bar:lift-23` (piece and bar), `mark:lift-23` (a mark's id), `singer:alun`, `item:first` (a stretch of the evening's plan) or `line:line-3` (a sentence of the last memo). A link to `#<id>:<datum>` goes there. The choir, messages, memos, marks and past evenings are the `source`; the engravings and the notes the page plays are in `page/scores/` and `page/scores.json`, which `engrave.py` writes.",
+    "description": "One evening's rehearsal of a choir: the engraved scores with the conductor's pencil on them, who is there, and how the minutes are spent. A comment names its place as its `datum`: `bar:lift-23` (piece and bar), `mark:lift-23` (a mark's id), `singer:alun`, `item:first` (a stretch of the evening's plan) or `line:line-3` (a sentence of the last memo). A link to `#<id>:<datum>` goes there. The choir, messages, memos, marks and past evenings are the `source`; the engravings and the notes the page plays are in `page/scores/` and `page/scores.json`.",
     "attributes": {
       "properties": { "source": { "type": "string" } },
       "required": ["id", "source"]

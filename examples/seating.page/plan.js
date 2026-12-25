@@ -1,6 +1,6 @@
 /* The room, who sits in it and what is wrong with that. Everything the page says about a
- * seat is worked out here, from the guests, the rules and where people sit, and
- * `make/build.mjs` found the plan the page opens with by the same reckoning.
+ * seat is worked out here, from the guests, the rules and where people sit, as is the
+ * plan the page opens with.
  *
  * Lengths are in the drawing's units, 45 to the metre. A chair is `<table>.<n>`, counted
  * clockwise, and `where` maps each seated guest to one. */

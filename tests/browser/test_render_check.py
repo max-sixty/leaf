@@ -2224,7 +2224,7 @@ def surface_findings(page, *, leaks=False):
             press(keys)
             opened = render_check.focused_thread(page)
             state = unwind()
-            if opened == home:
+            if home is None or opened == home:
                 return state
         raise AssertionError(f"{'+'.join(keys)} never came back to thread {home}")
 

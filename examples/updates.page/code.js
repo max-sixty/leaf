@@ -1,4 +1,4 @@
-// Made by make/code.mjs: each file of the checkout with its lines, and the lines' lengths.
+// Each file of the checkout with its lines, and the lines' lengths.
 export const TOTAL = 498580;
 export const PARTS = [
   {

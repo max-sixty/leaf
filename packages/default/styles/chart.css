@@ -52,6 +52,7 @@ lf-chart .lf-chart-drawing svg[role="img"] {
 /* The legend has room for the label face. Inside the plot, weight distinguishes
    axis titles from tick labels without increasing the type size. */
 lf-chart .lf-chart-drawing [class*="-swatches"] {
+  direction: ltr;
   margin-bottom: var(--lf-sp-1);
   font: var(--lf-font-status);
   color: var(--lf-ink-2);

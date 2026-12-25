@@ -733,7 +733,7 @@ export function standBox({ host, card, restBox, field }            , read       
       if ((typing || typed) && !placing)
         placing = nextRender(() => {
           placing = 0;
-          placeThread(host, read);
+          placeThread(host, read, typing);
         });
     },
     { signal },

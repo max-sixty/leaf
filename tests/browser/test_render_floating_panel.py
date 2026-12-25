@@ -1351,6 +1351,7 @@ def test_a_phone_s_thread_opens_at_the_end_its_subject_isn_t_in(
         "near the top": ("p5", 170, "foot", "foot"),
         "above the middle": ("p10", 340, "foot", "top"),
         "below the middle": ("p20", 480, "top", "top"),
+        "behind the keyboard": ("p25", 620, "top", "top"),
         "the page's end": ("p59", None, "top", "top"),
     }
     phone_threads(serve.page_dir, *(at for at, *_ in spots.values()))
@@ -1393,6 +1394,9 @@ def test_a_phone_s_thread_opens_at_the_end_its_subject_isn_t_in(
             typing = page.evaluate(PHONE_THREAD, at)
             assert (typing["end"], typing["scrolled"]) == (end, before), typing
             assert clear_of(typing), typing
+            if typing["subject"]["top"] >= 844 - 340:
+                # The keyboard hides the subject, so the thread has all that's left.
+                assert typing["card"]["bottom"] == 844 - 340 - 14, typing
             assert typing["card"]["top"] >= 0, typing
             assert typing["field"]["bottom"] <= 844 - 340, typing
             page.evaluate("(by) => scrollBy(0, by)", -300 if y is None else 300)

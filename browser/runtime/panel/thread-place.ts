@@ -21,7 +21,7 @@ import { panelThread } from "./panel-state.js";
 const endFor = (subject: number, middle: number): "top" | "foot" =>
   subject > middle ? "top" : "foot";
 
-function standing(where: Element | Range, shown: DOMRect) {
+function standing(where: Element | Range, shown: DOMRect, typing: boolean) {
   const subject = placeBox(where);
   const scroller = verticalScroller(placeHolder(where)!, new Map());
   const band = (scroller && shownBand(scroller)) ?? shown;
@@ -38,21 +38,24 @@ function standing(where: Element | Range, shown: DOMRect) {
     : Math.min(Math.max(subject.top, top), bottom - subject.height);
   const end = endFor(tall ? lands : lands + subject.height / 2, middle);
   // Up to a subject that shows whole and leaves the thread room, else to the middle.
+  // Nothing brings in a subject the keyboard hides, so its thread takes the whole window.
   const near = lands === subject.top && subject.height <= shown.height / 2;
-  const edge = end === "top" ? subject.top : subject.bottom;
+  const hidden = typing && (subject.top >= bottom || subject.bottom <= top);
+  const [edge, far] =
+    end === "top" ? [subject.top, shown.bottom] : [subject.bottom, shown.top];
   // What is fixed counts from the layout window's top, which boxes in Safari don't
   // (dom/geometry.ts, `visibleWindow`).
   const above = visualViewport.offsetTop - visibleWindow().offsetTop;
-  return { end, reach: layoutPx((near ? edge : middle) + above) };
+  return { end, reach: layoutPx((hidden ? far : near ? edge : middle) + above) };
 }
 
-export function placeThread(host: HTMLElement, read: AtomRead) {
+export function placeThread(host: HTMLElement, read: AtomRead, typing = false) {
   const thread = panelThread(read);
   const where = thread && threadDestination(thread.id);
   // What a message in the panel shows is nothing the panel covers.
   const stands =
     where && !under(placeHolder(where), host)
-      ? standing(where, shownWindow({ viewport: "layout", item: host }))
+      ? standing(where, shownWindow({ viewport: "layout", item: host }), typing)
       : null;
   host.toggleAttribute("data-lf-at-top", stands?.end === "top");
   host.style.setProperty("--lf-thread-reach", stands?.reach ?? "");

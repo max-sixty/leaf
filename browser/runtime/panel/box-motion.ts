@@ -733,7 +733,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
       if ((typing || typed) && !placing)
         placing = nextRender(() => {
           placing = 0;
-          placeThread(host, read);
+          placeThread(host, read, typing);
         });
     },
     { signal },

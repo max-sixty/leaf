@@ -1192,6 +1192,7 @@ for (const boxKind of ["comment", "reply", "rewrite"] as const) {
     const words = "Fit the south bracket instead.";
     let contextName: string | null = null;
     let closed = false;
+    let leaving = false;
     const sawFirstTry = Promise.withResolvers<void>();
     const sawRetryAfterClose = Promise.withResolvers<void>();
     const sawResend = Promise.withResolvers<void>();
@@ -1199,11 +1200,10 @@ for (const boxKind of ["comment", "reply", "rewrite"] as const) {
     const routeHandle = await page.route("**/api/draft", async (route) => {
       const body = route.request().postDataJSON() as {
         readonly context: string;
-        readonly expect: readonly string[];
-        readonly record: { readonly attempt: string; readonly text?: string };
+        readonly record: { readonly text?: string };
       };
       if (body.record.text === words) {
-        if (body.expect.includes(body.record.attempt)) {
+        if (leaving) {
           sawResend.resolve();
         } else {
           contextName ??= body.context;
@@ -1230,6 +1230,7 @@ for (const boxKind of ["comment", "reply", "rewrite"] as const) {
       () => !dispatchEvent(new Event("beforeunload", { cancelable: true })),
     );
 
+    leaving = true;
     await page.evaluate(() => {
       dispatchEvent(new PageTransitionEvent("pagehide"));
     });

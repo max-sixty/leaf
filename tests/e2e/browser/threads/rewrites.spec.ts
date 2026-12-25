@@ -1309,9 +1309,13 @@ test("an answer leaves a message where it stands while the user rewrites it", as
   );
 });
 
-for (const ended of ["Save", "Discard"] as const)
+for (const [opened, ended] of [
+  ["Edit", "Save"],
+  ["Edit", "Discard"],
+  ["↑", "Discard"],
+] as const)
   test(
-    `an answer waits in a margin card until the user ends a rewrite in it with ${ended}`,
+    `an answer waits in a margin card until the user ends a rewrite opened with ${opened} by ${ended}`,
     { tag: "@webkit" },
     async ({ page, serve }) => {
       const served = await serve(THREAD_DIFF_PAGE);
@@ -1322,7 +1326,11 @@ for (const ended of ["Save", "Discard"] as const)
       await markerFor(page, "cd-lede").click();
       const thread = marginCard(page, mine);
       const message = byEvent(thread, mine);
-      await message.locator(".lf-msg-edit").click();
+      if (opened === "Edit") await message.locator(".lf-msg-edit").click();
+      else {
+        await thread.locator(".lf-thread-reply leaf-text").click();
+        await page.keyboard.press("ArrowUp");
+      }
       const words = message.locator(".lf-msg-editor leaf-text");
       await expect(words).toBeFocused();
       await page.keyboard.type(" Is it up?");

@@ -121,7 +121,7 @@ import { focusDestination } from "../../dom/focus.js";
 import { holdCurrentLocation } from "../../dom/focus-holds.js";
 import { seenRect } from "../../dom/geometry.js";
 import { revealEditor } from "./reply-landing.js";
-import { landInThread, landSent } from "./landing.js";
+import { landSent } from "./landing.js";
 import { dismissReply } from "./replies.js";
 import { PENDING } from "../../state/thread/identity.js";
 import { Notifications } from "../../transport/notifications.js";
@@ -343,10 +343,11 @@ export function threadRewrites({
     edit: {
       // The rung above a rewrite Discard or unchanged Escape takes back is the thread's reply box,
       // where ↑ came from, while it is in view; a thread showing none, as a resolved
-      // one, or one whose box is off screen, hands the user on as a send does.
+      // one, or one whose box is off screen, hands the user on as a send does. Coming back
+      // to the empty box begins no reply (replies.js), so an answer that waited shows.
       land: (message         ) => {
         const input = box();
-        if (input && seenRect(input, new Map())) landInThread(input);
+        if (input && seenRect(input, new Map())) focusDestination(input, "return");
         else landSent(home(message));
       },
       // A save lands on the thread, as every send does.

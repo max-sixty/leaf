@@ -938,7 +938,7 @@ body {
 
 /* ---- Narrow ---- */
 /* The reason stands under the name, and an open package takes the window. */
-@media (width < 1240px) {
+@media (width < 77.5rem) {
   #updates {
     --row: 40px;
   }
@@ -1000,7 +1000,7 @@ body {
     gap: 28px;
   }
 }
-@media (width < 760px) {
+@media (width < 47.5rem) {
   #loom {
     padding: 0 14px;
   }

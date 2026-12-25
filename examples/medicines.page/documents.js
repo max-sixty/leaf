@@ -26,13 +26,13 @@ function sheetGroup(h, group, { line, mark } = {}, near = null) {
     .key(group.name)
     .class("sheet-group")
     .children(
-      h.h4.children(...marked(h, group.name, here ? mark : null)),
+      h.h4.children(marked(h, group.name, here ? mark : null)),
       h.ul.children(
         lines.map((l) =>
           h.li
             .key(l.id)
             .class(line === undefined || l.id === line ? "line" : "line near")
-            .children(...marked(h, l.text, l.id === line ? mark : null)),
+            .children(marked(h, l.text, l.id === line ? mark : null)),
         ),
       ),
     );
@@ -68,7 +68,7 @@ export function sheetPart(h, sheet, at) {
     );
   return h.div
     .class("paper sheet")
-    .children(h.div.class("paper-head").children(h.b.children(sheet.from)), ...body);
+    .children(h.div.class("paper-head").children(h.b.children(sheet.from)), body);
 }
 
 const aboutRows = (h, rows, marks = []) =>
@@ -89,7 +89,7 @@ const aboutRows = (h, rows, marks = []) =>
 export const leafletPart = (h, { section, text, quote }) =>
   h.div
     .class("paper leaflet")
-    .children(h.p.children(h.b.children(section), " ", ...marked(h, text, quote)));
+    .children(h.p.children(h.b.children(section), " ", marked(h, text, quote)));
 
 export function sheetWhole(h, sheet, line) {
   const page = (n) =>
@@ -124,9 +124,9 @@ function record(h, list, lines, { line, mark } = {}) {
           .key(l.id)
           .class(line === undefined || l.id === line ? "line" : "line near")
           .children(
-            h.td.children(...cell(l.drug)),
-            h.td.children(...cell(l.sig)),
-            h.td.children(...cell(l.last)),
+            h.td.children(cell(l.drug)),
+            h.td.children(cell(l.sig)),
+            h.td.children(cell(l.last)),
           );
       }),
     ),
@@ -179,16 +179,16 @@ export function label(h, box, data, mark) {
       h.p
         .class("rx")
         .children(h.span.children(`Rx ${box.rx}`), h.span.children("KESSLER, LEON")),
-      h.p.class("sig").children(...m(box.sig)),
-      h.p.class("drug").children(...m(box.drug)),
-      box.generic ? h.p.class("generic").children(...m(box.generic)) : null,
+      h.p.class("sig").children(m(box.sig)),
+      h.p.class("drug").children(m(box.drug)),
+      box.generic ? h.p.class("generic").children(m(box.generic)) : null,
       h.p
         .class("fill")
         .children(
           h.span.children(`QTY ${box.qty}`),
           h.span.children(`REFILLS ${box.refills}`),
-          h.span.children("FILLED ", ...m(slashDate(box.filled))),
-          h.span.children("USE BY ", ...m(slashDate(box.discard))),
+          h.span.children("FILLED ", m(slashDate(box.filled))),
+          h.span.children("USE BY ", m(slashDate(box.discard))),
         ),
     );
 }
@@ -199,7 +199,7 @@ export function wardNote(h, note, reading, mark) {
     .class("paper note")
     .children(
       h.p.children(
-        ...marked(h, before, mark),
+        marked(h, before, mark),
         h.span.class("unsure").children(note.read.as),
         after,
       ),

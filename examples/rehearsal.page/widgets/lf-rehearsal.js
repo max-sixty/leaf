@@ -151,7 +151,7 @@ const Msg = UiSchema.TaggedEnum({
   Went: { week: Schema.Number },
   Opened: { on: Schema.Boolean },
   Edited: { to: Schema.String, value: Schema.String },
-  Settled: { to: Schema.String },
+  LetterSettled: { to: Schema.String },
   Afresh: { to: Schema.String },
   TookBack: {},
   HandedOver: {},
@@ -601,7 +601,7 @@ const Hands = Mount.makeStream("lf-rehearsal/Hands", {}, (host) =>
 );
 
 // Where the page is worked in one hand, as its stylesheet has it.
-const podium = matchMedia("(width < 1100px)");
+const podium = matchMedia("(width < 68.75rem)");
 const Measure = Mount.makeStream("lf-rehearsal/Measure", {}, (host) =>
   listenEvents((send) => {
     const size = () => {
@@ -868,7 +868,7 @@ const Show = Command.make(
         const box = place.getBoundingClientRect();
         const { head: top, foot } = clearing();
         const inSight = !whole && box.top > top + 30 && box.bottom < foot - 20;
-        let by = inSight
+        const by = inSight
           ? 0
           : whole
             ? box.top - top - 8
@@ -1546,7 +1546,7 @@ const Rehearsal = Html.component({
       const notes = value === kept ? rest : { ...rest, [letterKey(to)]: value };
       return $.evolve({ notes: () => notes }).run(keepNotes($, notes, $.model.writing));
     },
-    Settled: ($, { to }) => {
+    LetterSettled: ($, { to }) => {
       if (!(letterKey(to) in $.model.notes)) return $;
       const notes = noted($.model, letterKey(to), "");
       return $.evolve({ notes: () => notes, turns: turned($, to) }).run(
@@ -3012,7 +3012,7 @@ function asks(h, { data, book, marks, choir }, item) {
 }
 
 function evening(h, model, reading) {
-  const { data, items, choir, book, marks, state } = reading;
+  const { data, items, choir } = reading;
   const { start, minutes } = data.rehearsal;
   const total = totalOf(items);
   const wide = Math.max(minutes + 6, total + 2);
@@ -3392,7 +3392,7 @@ function post(h, model, reading) {
                         .on("input", ({ value }) =>
                           Msg.Edited({ to: letter.to, value }),
                         )
-                        .on("change", Msg.Settled({ to: letter.to })),
+                        .on("change", Msg.LetterSettled({ to: letter.to })),
                     ),
                 ),
               ),

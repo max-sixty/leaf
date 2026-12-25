@@ -1186,11 +1186,17 @@ const noRoundedSideEdgeRule = {
           ) {
             hasEdge = true;
           } else if (prop === "box-shadow") {
-            for (const m of val.matchAll(INSET_SHADOW_RE)) {
-              if (Math.abs(Number(m[1])) >= 2 !== Math.abs(Number(m[2])) >= 2) {
-                hasEdge = true;
-              }
-            }
+            // Insets on two opposite sides, such as a highlight above and a lip below,
+            // mould the whole box rather than edge one side of it.
+            const insets = [...val.matchAll(INSET_SHADOW_RE)].map((m) => [
+              Number(m[1]),
+              Number(m[2]),
+            ]);
+            hasEdge ||= insets.some(([x, y]) => {
+              const across = Math.abs(x) >= 2;
+              if (across === Math.abs(y) >= 2) return false;
+              return !insets.some(([u, v]) => (across ? u * x : v * y) < 0);
+            });
           } else if (RADIUS_PROP_RE.test(prop) && !ZERO_RADIUS_RE.test(val)) {
             radiusNode = decl;
           }

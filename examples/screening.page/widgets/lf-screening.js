@@ -97,7 +97,7 @@ const START = "ask";
 
 const Size = { width: Schema.Number, height: Schema.Number, narrow: Schema.Boolean };
 // Where the style sheet lays the page out for a phone.
-const PHONE = "(max-width: 1179px)";
+const PHONE = "(width < 73.75rem)";
 const Msg = UiSchema.TaggedEnum({
   Sized: Size,
   Went: { to: Schema.String },

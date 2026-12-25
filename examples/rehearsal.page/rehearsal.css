@@ -1115,13 +1115,13 @@ lf-rehearsal .post {
 
 /* ---- A laptop's height, and narrower ---- */
 
-@media (width < 1500px) {
+@media (width < 93.75rem) {
   lf-rehearsal {
     --side: 17.5rem;
     column-gap: 1.5rem;
   }
 }
-@media (width < 1340px) {
+@media (width < 83.75rem) {
   lf-rehearsal {
     --dock: 4.9rem;
     --desk: 11.1rem;
@@ -1163,7 +1163,7 @@ lf-rehearsal .post {
 
 /* ---- On the podium, in one hand ---- */
 
-@media (width < 1100px) {
+@media (width < 68.75rem) {
   lf-rehearsal {
     --head: 3.25rem;
     --desk: 3.2rem;

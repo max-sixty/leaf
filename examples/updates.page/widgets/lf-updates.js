@@ -573,7 +573,6 @@ const toneAt = (g, id) =>
     : "touches";
 
 function field(h, model, r, open) {
-  const spots = r.data.spots;
   const lit = new Map();
   for (const g of r.groups)
     for (const id of g.at) {
@@ -1301,7 +1300,7 @@ function foot(h, model, r) {
       .key(where)
       .children(
         h.i.class(`slot-mark ${where}`).attr("aria-hidden", "true"),
-        h.span.children(...words),
+        h.span.children(words),
       );
   const fixes = r.packs(r.of("fix"));
   const wait = r.packs(r.of("wait"));
@@ -1430,7 +1429,7 @@ function orderSheet(h, r, order, handed, same) {
         ),
       h.div.class("doing").children(
         r.now.length ? sums(h, r) : null,
-        ...(same
+        same
           ? [
               h.p.key("stands").children("Handed over as it stands."),
               h.button
@@ -1450,7 +1449,7 @@ function orderSheet(h, r, order, handed, same) {
                 .attr("type", "button")
                 .on("click", Msg.Handed())
                 .children(handed ? "Hand this over instead" : "Hand it over"),
-            ]),
+            ],
       ),
     );
 }

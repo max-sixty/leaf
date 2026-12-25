@@ -756,7 +756,7 @@ lf-still-broken .reset {
   text-underline-offset: 3px;
 }
 /* Short code leaves room under it, and the note takes that. */
-@media (1040px <= width < 1360px) {
+@media (65rem <= width < 85rem) {
   lf-still-broken .brief {
     grid-template-rows: auto auto minmax(0, 1fr);
   }
@@ -771,7 +771,7 @@ lf-still-broken .reset {
     grid-area: 3 / 1;
   }
 }
-@media (width >= 1360px) {
+@media (width >= 85rem) {
   lf-still-broken .case {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr);
   }
@@ -919,7 +919,7 @@ lf-still-broken .about h2 {
    One column: the pile, then the case with its code, held short, ahead of what happens now. The
    decisions stay at the window's foot for as long as the case is being read. */
 
-@media (width < 1040px) {
+@media (width < 65rem) {
   lf-still-broken .bench {
     display: flex;
     flex-direction: column;
@@ -1030,7 +1030,7 @@ lf-still-broken .about h2 {
     display: inline;
   }
 }
-@media (width < 760px) {
+@media (width < 47.5rem) {
   #still-broken {
     --pad: 16px;
     --pile: clamp(180px, 27dvh, 260px);

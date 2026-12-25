@@ -24,7 +24,6 @@ import { iconSvg } from "/runtime/lib/icon-paths.js";
 import {
   clockOf,
   dateOf,
-  DAY,
   dayKey,
   feet,
   fromLocal,
@@ -1532,7 +1531,7 @@ function note(h, model, scene) {
 }
 
 function families(h, scene) {
-  const { known, chosen, holds } = scene;
+  const { known, holds } = scene;
   const asked = known.moves
     .map(({ to }) => to)
     .find((id) => holds.some((hold) => hold.id === id));

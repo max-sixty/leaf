@@ -14,9 +14,8 @@ export function scaleOf({ from, day, open, wide }) {
   const bend = (u) => (u <= -1 ? 0 : u >= 1 ? 1 : (u - u ** 3 / 3 + 2 / 3) * 0.75);
   const xAt = (ms) => ((ms - from) / DAY) * day + wide * bend((ms - open) / reach);
   const msAt = (x) => {
-    let a = from - DAY;
+    let a = from + ((x - wide) / day) * DAY - DAY;
     let b = from + ((x + wide) / day) * DAY + DAY;
-    a = from + ((x - wide) / day) * DAY - DAY;
     for (let i = 0; i < 40; i++) {
       const mid = (a + b) / 2;
       if (xAt(mid) < x) a = mid;
@@ -114,7 +113,7 @@ export function paintStrip(ctx, scene) {
   } = scene;
   const { xAt, msAt } = scale;
   const at = (ms) => xAt(ms) - cam;
-  const { curve, suns, forecast } = place;
+  const { curve, suns } = place;
   const first = Math.max(known.from, msAt(cam - 40));
   const last = Math.min(known.until, msAt(cam + width + 40));
   const days = known.days

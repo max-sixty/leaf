@@ -417,7 +417,7 @@ lf-low-water .spot span {
 lf-low-water .spot i {
   font-style: normal;
 }
-@media (700px <= width < 1600px) {
+@media (43.75rem <= width < 100rem) {
   lf-low-water .spot i {
     display: none;
   }
@@ -1062,7 +1062,7 @@ lf-low-water .flag.talked.on {
 
 /* On a phone the drawing comes under the day, with the presses beneath it by the thumb,
    and the year runs down the page. */
-@media (width < 1180px) {
+@media (width < 73.75rem) {
   lf-low-water .to-note {
     padding-top: 40px;
   }
@@ -1098,7 +1098,7 @@ lf-low-water .flag.talked.on {
     margin-top: 12px;
   }
 }
-@media (width < 700px) {
+@media (width < 43.75rem) {
   #low-water {
     --gutter: 16px;
   }
@@ -1306,7 +1306,7 @@ lf-low-water .flag.talked.on {
 }
 
 /* The narrower drawing (stage.js, `narrow`) stacks the open day's words. */
-@media (width < 900px) {
+@media (width < 56.25rem) {
   lf-low-water .flag.off:not(.on) small {
     display: block;
   }

@@ -126,7 +126,7 @@ lf-medicine-week .top {
 #bar a {
   display: none;
 }
-@media screen and (min-width: 1241px) {
+@media screen and (width > 77.5rem) {
   /* Leaf's button stands in this margin once the title has scrolled away. */
   lf-medicine-week :is(.bench, .calls, .supply, .jobs, .letters) {
     padding-inline-end: 40px;
@@ -1366,7 +1366,7 @@ lf-medicine-week .letter-notes {
   display: grid;
   gap: 20px;
 }
-@media screen and (min-width: 1241px) {
+@media screen and (width > 77.5rem) {
   lf-medicine-week .letter-notes {
     order: 1;
   }
@@ -1485,7 +1485,7 @@ lf-medicine-week .fridge-sheet th {
   border-top: 2px solid var(--sheet-ink);
   font: 700 17px/1.3 var(--lf-sans);
 }
-@media screen and (min-width: 1241px) {
+@media screen and (width > 77.5rem) {
   lf-medicine-week .fridge-sheet td:nth-child(2) {
     white-space: nowrap;
   }
@@ -1566,7 +1566,7 @@ lf-medicine-week .one-label.here .label {
 
 /* ---- A larger window ---------------------------------------------------------------------------- */
 
-@media screen and (min-width: 1241px) and (max-width: 1390px) {
+@media screen and (width > 77.5rem) and (width <= 86.875rem) {
   lf-medicine-week .well {
     padding-inline: 0;
   }
@@ -1580,7 +1580,7 @@ lf-medicine-week .one-label.here .label {
     font-size: 13px;
   }
 }
-@media (min-width: 1600px) and (min-height: 980px) {
+@media (width >= 100rem) and (height >= 61.25rem) {
   lf-medicine-week .tray {
     grid-template-rows: auto minmax(140px, auto) repeat(3, minmax(74px, auto));
   }
@@ -1596,7 +1596,7 @@ lf-medicine-week .one-label.here .label {
 
 /* ---- A narrow window: the box stands on end, a day to a row ------------------------------------- */
 
-@media screen and (max-width: 1240px) {
+@media screen and (width <= 77.5rem) {
   /* Leaf's button has a seat here, so it never stands on the page. */
   #bar {
     position: sticky;
@@ -1945,7 +1945,7 @@ lf-medicine-week .one-label.here .label {
 }
 
 /* The narrowest phones. */
-@media screen and (max-width: 385px) {
+@media screen and (width <= 24.0625rem) {
   lf-medicine-week .signs {
     grid-template-columns: repeat(var(--n), 18px);
     gap: 3px;
@@ -1957,7 +1957,7 @@ lf-medicine-week .one-label.here .label {
 }
 
 /* Between a phone and a laptop there is room for the larger signs. */
-@media screen and (min-width: 620px) and (max-width: 1240px) {
+@media screen and (width >= 38.75rem) and (width <= 77.5rem) {
   lf-medicine-week .tally {
     min-height: 1lh;
   }

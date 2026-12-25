@@ -733,7 +733,7 @@ const Leave = Mount.makeStream("lf-seating/Leave", {}, (input) =>
   }),
 );
 
-const NARROW = "(width < 1250px)";
+const NARROW = "(width < 78.125rem)";
 const Width = Mount.makeStream("lf-seating/Width", {}, () =>
   listenEvents((send, signal) => {
     const query = matchMedia(NARROW);

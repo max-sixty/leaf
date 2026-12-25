@@ -1009,7 +1009,7 @@ lf-correspondence .bring.on {
 
 /* ---- Narrow -------------------------------------------------------------------------- */
 
-@container (width < 1160px) {
+@container (width < 72.5rem) {
   lf-correspondence .desk {
     grid-template-columns: 256px minmax(0, 1fr);
   }
@@ -1020,7 +1020,7 @@ lf-correspondence .bring.on {
     display: none;
   }
 }
-@container (width < 860px) {
+@container (width < 53.75rem) {
   lf-correspondence .desk {
     display: block;
   }

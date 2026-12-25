@@ -1282,7 +1282,7 @@ lf-seating.narrow {
   margin-inline: auto;
 }
 /* On a smaller laptop the names keep their size as the room shrinks. */
-@media (width < 1400px) {
+@media (width < 87.5rem) {
   lf-seating {
     grid-template-columns: minmax(0, 1fr) 300px;
     column-gap: 22px;
@@ -1300,7 +1300,7 @@ lf-seating.narrow {
     font-size: 15px;
   }
 }
-@media (width < 1250px) {
+@media (width < 78.125rem) {
   #who-sits-where {
     padding: 0 14px 8px;
   }
@@ -1480,7 +1480,7 @@ lf-seating .near-box {
 }
 
 /* On a phone a table's plates stand in a row, with who can't have what below them. */
-@media screen and (width < 1250px) {
+@media screen and (width < 78.125rem) {
   lf-seating .kitchen :is(table, thead, tbody, tfoot) {
     display: block;
   }
@@ -1628,7 +1628,7 @@ lf-seating .kitchen th.n {
   padding-inline-end: 34px;
 }
 
-@media (width < 1250px) {
+@media (width < 78.125rem) {
   lf-seating h1,
   lf-seating .title p {
     white-space: normal;
@@ -1673,7 +1673,7 @@ lf-seating .whys li::before {
   inset: 6px auto auto 0;
 }
 
-@media screen and (width < 1250px) {
+@media screen and (width < 78.125rem) {
   lf-seating .kitchen :is(th.n, th.n.plain, td.n) {
     padding-inline: 0;
   }
@@ -1697,7 +1697,7 @@ lf-seating .side .talk {
 :is(.trading, .carrying) .daylight {
   fill: none;
 }
-@media (1250px <= width < 1400px) {
+@media (78.125rem <= width < 87.5rem) {
   lf-seating h1 {
     font-size: 23px;
   }
@@ -1724,7 +1724,7 @@ lf-seating .best li .hard {
 lf-seating .bar {
   padding-inline-end: 62px;
 }
-@media (width < 1250px) {
+@media (width < 78.125rem) {
   #leaf-seat {
     display: none;
   }
@@ -1732,7 +1732,7 @@ lf-seating .bar {
     padding-inline-end: 0;
   }
 }
-@media screen and (width < 1250px) {
+@media screen and (width < 78.125rem) {
   lf-seating .kitchen tr {
     grid-template-columns: 66px repeat(4, minmax(0, 1fr)) 42px;
   }
@@ -1746,14 +1746,14 @@ lf-seating .source .better {
   margin: 10px 0 4px;
 }
 
-@media screen and (width < 1250px) {
+@media screen and (width < 78.125rem) {
   lf-seating .kitchen thead th.n:not(.plain) {
     padding-inline-end: 14px;
   }
 }
 
 /* On a phone Leaf's button stands at the lower right, so this keeps to the left. */
-@media (width < 1250px) {
+@media (width < 78.125rem) {
   lf-seating .did .add {
     margin-inline-start: 0;
   }
@@ -1786,7 +1786,7 @@ lf-seating .side h2 {
   font: 700 35px var(--lf-sans);
   fill: var(--lf-ink);
 }
-@media (width >= 520px) {
+@media (width >= 32.5rem) {
   .at-door {
     font-size: 27px;
   }
@@ -1794,7 +1794,7 @@ lf-seating .side h2 {
 
 /* Until somebody is looked at, a phone shows the room and then what is wrong in it, with
    one table up close after that. */
-@media (width < 1250px) {
+@media (width < 78.125rem) {
   lf-seating.view-room:not(.looking) {
     display: flex;
     flex-direction: column;

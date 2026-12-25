@@ -41,14 +41,7 @@ import { iconSvg } from "/runtime/lib/icon-paths.js";
 import * as H from "../hunt.js";
 import * as L from "../letters.js";
 import { drawCity, pullLimit } from "../map.js";
-import {
-  fieldTo,
-  lineFamily,
-  lineName,
-  PACES,
-  placeAt,
-  wholeMinutes,
-} from "../reach.js";
+import { fieldTo, lineFamily, lineName, PACES, wholeMinutes } from "../reach.js";
 
 const { money, plural } = H;
 const Person = Schema.String;
@@ -214,7 +207,7 @@ const NOBODY = Object.freeze({});
 function planOf(reading, state, typing, moving) {
   const key = [reading, state, typing, moving];
   if (key.every((part, i) => part === lastPlan.key[i])) return lastPlan.plan;
-  const { hunt, by, homes, settings } = reading;
+  const { hunt, homes, settings } = reading;
   const sent = state.handover ?? null;
   const told = sent?.standing ?? NOBODY;
   const count = sent?.count ?? 0;
@@ -1432,7 +1425,7 @@ const whyLook = (home, { settings }) => {
 
 function everyPlace(h, reading, title, about) {
   const { homes, rules, hunt, settings } = reading;
-  const { sort, trying } = reading.model;
+  const { sort } = reading.model;
   const on = homes.filter((home) => home.on);
   const fresh = on.filter((home) => home.fresh);
   const others = on.filter((home) => !home.fresh);
@@ -1641,7 +1634,7 @@ const BACK = {
 
 function onePlace(h, reading, home) {
   const { model } = reading;
-  const { place, id, facts, cost, asks, struck, gone, rules } = home;
+  const { place, id, facts, cost, struck, gone } = home;
   const { hunt, homes, settings } = reading;
   const held = reading.held.includes(id);
   const near = H.nearby(home, homes);
@@ -2568,7 +2561,6 @@ function letters(h, reading, plan) {
 // ---- Side by side --------------------------------------------------------------------
 
 function sideBySide(h, reading) {
-  const { model } = reading;
   const { settings } = reading;
   const homes = reading.held.map((id) => reading.by.get(id)).filter(Boolean);
   const least = (values) => {
@@ -2751,7 +2743,6 @@ const shortFact = (key, { value }) =>
 // ---- The foot ------------------------------------------------------------------------
 
 function foot(h, reading, plan, face, seat) {
-  const { model } = reading;
   const day = H.dayName(reading.hunt.viewing);
   const tab = (to, words, n) =>
     h.button

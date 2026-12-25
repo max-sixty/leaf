@@ -465,7 +465,7 @@ lf-screening button.pile.on {
   text-underline-offset: 3px;
 }
 /* Only the row that asks has its words whole. The others' stand marked in the abstract. */
-@media (min-width: 1180px) {
+@media (width >= 73.75rem) {
   .reading:not(.turns) .read {
     overflow: clip;
     overflow-clip-margin: 3px;
@@ -1228,12 +1228,12 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
   font-weight: 600;
 }
 
-@media (min-width: 1600px) {
+@media (width >= 100rem) {
   .abstract {
     font-size: 17.5px;
   }
 }
-@media (max-width: 1240px) {
+@media (width <= 77.5rem) {
   .criterion p {
     font-size: 14px;
   }
@@ -1247,7 +1247,7 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
 }
 
 /* ---- On a phone or a narrow window: the picture, the piles, and the paper under them ---- */
-@media (max-width: 1179px) {
+@media (width < 73.75rem) {
   #review {
     block-size: auto;
     min-block-size: 0;
@@ -1323,7 +1323,7 @@ lf-screening .lever .to-ask[aria-pressed="true"] {
   .piles .n {
     font-weight: 400;
   }
-  @media (min-width: 600px) {
+  @media (width >= 37.5rem) {
     .piles {
       flex-wrap: wrap;
       padding-block: 8px;

@@ -73,7 +73,7 @@ lf-flat-hunt {
   font: 400 14px/1.4 var(--lf-sans);
   font-variant-numeric: tabular-nums;
 }
-@media (min-width: 1600px) {
+@media (width >= 100rem) {
   lf-flat-hunt {
     grid-template-columns: minmax(0, 1fr) 472px;
     font-size: 15px;
@@ -1266,17 +1266,17 @@ lf-flat-hunt .off svg {
 }
 
 /* Where the map's column is narrow, each slider takes a line of its own. */
-@media (min-width: 901px) {
+@media (width > 56.25rem) {
   lf-flat-hunt > .rulers {
     container-type: inline-size;
   }
 }
-@media (min-width: 901px) and (max-width: 1240px) {
+@media (width > 56.25rem) and (width <= 77.5rem) {
   lf-flat-hunt {
     grid-template-columns: minmax(0, 1fr) 390px;
   }
 }
-@container (max-width: 860px) {
+@container (width <= 53.75rem) {
   .ruler {
     grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 0 12px;
@@ -1315,7 +1315,7 @@ lf-flat-hunt .off svg {
   z-index: 1;
   background: var(--paper);
 }
-@media (min-width: 1241px) {
+@media (width > 77.5rem) {
   lf-flat-hunt:has(.side[data-wide]) {
     grid-template-columns: minmax(0, 1fr) 660px;
   }
@@ -1325,7 +1325,7 @@ lf-flat-hunt .off svg {
 
 /* The map fills the window, the limits lie over its top and the column is a sheet that
    comes up over its foot. ../map.js, `free`, knows the sheet's low and half heights. */
-@media (max-width: 900px) {
+@media (width <= 56.25rem) {
   lf-flat-hunt {
     display: block;
     position: relative;

@@ -117,10 +117,14 @@ An anchor on something other than authored words uses other fields:
 - **`from`** and `datum` are the first and last items of a selection across several,
   such as a drag over a diff's lines.
 - **`part`** names a declared part of a picture.
-- **`name`** is the accessible name of what a design comment landed on. It describes the
-  target without identifying it, so unless the target has an id of its own or a quote
-  places it, the comment is on the whole `element`. What a user has typed into a native
-  input or `textarea` never goes into a `name` or a quote.
+- **`name`** says what inside `element` the user pressed. In a design comment it is the
+  accessible name of a control, region or picture. In any other it names a mark that has
+  no id: its own words, `title` or `data-` values, or, where those don't tell it from
+  the rest, its place among the elements of its tag in `element`, as `circle 14 of 62`,
+  as the page stood when the user pressed. It describes the target without identifying
+  it, so unless the target has an id of its own or a quote places it, the comment is on
+  the whole `element`. What a user has typed into a native input or `textarea` never
+  goes into a `name` or a quote.
 - **`detached: true`** keeps the words of a selection that the browser couldn't tell
   from an identical passage, and claims no place for them.
 

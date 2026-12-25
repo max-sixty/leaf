@@ -62,8 +62,14 @@ const readOrUndefined = (path: string) =>
     Effect.orElseSucceed(() => undefined),
   );
 
-/** A Codex task that serves a page: a shell named `codex` runs its commands. */
-const codexTask = Effect.gen(function* () {
+/** What Leaf runs from. */
+const PLUGIN_DIRS = ["bin", "browser", "packages", "server"];
+
+/**
+ * A Codex task that serves a page: a shell named `codex` runs its commands, with this
+ * Leaf or, where `ownCopy`, one of its own at `plugin`.
+ */
+const codexTask = Effect.fnUntraced(function* (ownCopy = false) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -83,7 +89,15 @@ const codexTask = Effect.gen(function* () {
     PATH: `${at("bin")}:${pathService.dirname(process.execPath)}:${yield* Config.String("PATH")}`,
     CODEX_THREAD_ID: session,
   };
-  const leafBin = pathService.join(yield* pluginRoot(), "bin", "leaf");
+  const plugin = ownCopy ? at("plugin") : yield* pluginRoot();
+  if (ownCopy) {
+    const shipped = yield* pluginRoot();
+    yield* fs.makeDirectory(plugin);
+    yield* Effect.forEach(PLUGIN_DIRS, (name) =>
+      fs.copy(pathService.join(shipped, name), pathService.join(plugin, name)),
+    );
+  }
+  const leafBin = pathService.join(plugin, "bin", "leaf");
   /** Start a Codex process on the task, and run `leaf` commands in it. */
   const codex = Effect.gen(function* () {
     const typed = yield* Queue.unbounded<string>();
@@ -185,13 +199,14 @@ const codexTask = Effect.gen(function* () {
     page,
     server,
     session,
+    url,
   };
 });
 
 describe.concurrent("integration/codex-adapter", () => {
   it.live("ends once Codex quits, though a claim still names its task", () =>
     Effect.gen(function* () {
-      const task = yield* codexTask;
+      const task = yield* codexTask();
 
       yield* task.host.kill();
 
@@ -208,7 +223,7 @@ describe.concurrent("integration/codex-adapter", () => {
 
   it.live("starts a page's server again when it dies between turns", () =>
     Effect.gen(function* () {
-      const task = yield* codexTask;
+      const task = yield* codexTask();
       const died = yield* eventually(task.server);
 
       yield* ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
@@ -228,7 +243,7 @@ describe.concurrent("integration/codex-adapter", () => {
 
   it.live("queues a comment in a task whose hooks haven't run since it came back", () =>
     Effect.gen(function* () {
-      const task = yield* codexTask;
+      const task = yield* codexTask();
       const hook = (event: string) =>
         JSON.stringify({
           hook_event_name: event,
@@ -251,7 +266,7 @@ describe.concurrent("integration/codex-adapter", () => {
 
   it.live("queues a comment in a task whose hooks last ran before Codex quit", () =>
     Effect.gen(function* () {
-      const task = yield* codexTask;
+      const task = yield* codexTask();
       for (const event of ["UserPromptSubmit", "Stop"]) {
         yield* task.leaf(
           ["hook", "--harness", "codex"],
@@ -278,7 +293,7 @@ describe.concurrent("integration/codex-adapter", () => {
 
   it.live("hands a comment made while Codex was away to the prompt alone", () =>
     Effect.gen(function* () {
-      const task = yield* codexTask;
+      const task = yield* codexTask();
       const hook = (event: string, turn: string) =>
         [
           ["hook", "--harness", "codex"],
@@ -343,7 +358,7 @@ describe.concurrent("integration/codex-adapter", () => {
 
   it.live("starts anew for a task that comes back while its adapter is ending", () =>
     Effect.gen(function* () {
-      const task = yield* codexTask;
+      const task = yield* codexTask();
       const starting = yield* Scope.fork(yield* Scope.Scope);
       const waiting = yield* Scope.fork(yield* Scope.Scope);
       const comeBack = yield* Effect.gen(function* () {
@@ -372,7 +387,7 @@ describe.concurrent("integration/codex-adapter", () => {
 
   it.live("says a delivery is an earlier turn's when a second turn picks it up", () =>
     Effect.gen(function* () {
-      const task = yield* codexTask;
+      const task = yield* codexTask();
       const hook = (event: string, turn: string) =>
         task.leaf(
           ["hook", "--harness", "codex"],
@@ -433,7 +448,7 @@ describe.concurrent("integration/codex-adapter", () => {
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const task = yield* codexTask;
+        const task = yield* codexTask();
         const prompt = (turn: string) =>
           task.leaf(
             ["hook", "--harness", "codex"],
@@ -484,10 +499,36 @@ describe.concurrent("integration/codex-adapter", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("queues a comment once while an update has Leaf's files away", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const task = yield* codexTask(true);
+      const logged = (text: string) =>
+        eventually(
+          fs
+            .readFileString(task.at("page", "events.jsonl"))
+            .pipe(Effect.map((log) => (log.includes(text) ? true : undefined))),
+        );
+
+      yield* fs.rename(task.at("plugin"), task.at("away"));
+      yield* fs.makeDirectory(task.at("page", "page"), { recursive: true });
+      yield* fs.writeFileString(task.at("page", "page", "registry.json"), "{}");
+      yield* Effect.promise(() => fetch(task.url.replace("?", "api/state?")));
+      yield* logged('"revision":2');
+      yield* task.comment("Why thistle?");
+
+      yield* logged('"phase":"queued"');
+      assert.strictEqual(
+        yield* fs.readFileString(task.at("bin", "queued")),
+        `${task.session}\n`,
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("says in the task's log why Codex took no input", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const task = yield* codexTask;
+      const task = yield* codexTask();
       yield* fs.writeFileString(task.at("bin", "refuses"), "");
 
       yield* task.comment("Why thistle?");

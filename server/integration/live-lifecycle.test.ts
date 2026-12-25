@@ -22,8 +22,10 @@ import {
   Path,
   Predicate,
   Scope,
+  Stream,
 } from "effect";
 import { Command } from "effect/cli";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { queuedAgentLines } from "../agents/agent-queue";
 import { Claims } from "../agents/claims";
 import { Delivery, inlineDelivery } from "../agents/delivery";
@@ -49,7 +51,7 @@ import { SignalExit } from "../platform/run-main";
 import { activateSource } from "../records/activation";
 import { readObservations } from "../records/observations";
 import { PageServices } from "../serving/service-record";
-import { EVENTS_FILE, canonicalPath } from "../storage/files";
+import { EVENTS_FILE, canonicalPath, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 
 interface SseFrame {
@@ -152,6 +154,47 @@ const runCliLines = (args: ReadonlyArray<string>, env: Record<string, string>) =
   }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))));
 
 describe("integration/live-lifecycle", () => {
+  it.live("says in its exit status which signal ended `leaf server run`", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-server-run-" });
+      const page = pathService.join(dir, "page");
+      const leafBin = pathService.join(yield* pluginRoot(), "bin", "leaf");
+      const env = {
+        HOME: pathService.join(dir, "home"),
+        XDG_STATE_HOME: pathService.join(dir, "state"),
+        PATH: `${pathService.dirname(process.execPath)}:${yield* Config.String("PATH")}`,
+      };
+      const leaf = (...args: ReadonlyArray<string>) =>
+        ChildProcess.make(leafBin, args, { env, stdin: "ignore", stderr: "inherit" });
+      yield* spawner.exitCode(leaf("page", "init", page));
+      yield* fs.writeFileString(
+        pathService.join(page, "index.html"),
+        "<!doctype html><html lang=en><head><title>Feeder</title></head><body><main><p>Thistle</p></main></body></html>",
+      );
+
+      const statuses = yield* Effect.forEach(
+        [
+          ["persistent", "SIGINT"],
+          ["persistent", "SIGTERM"],
+          ["temporary", "SIGINT"],
+        ] as const,
+        ([lifetime, signal]) =>
+          Effect.gen(function* () {
+            const server = yield* spawner.spawn(
+              leaf("server", "run", page, "--lifetime", lifetime),
+            );
+            yield* server.stdout.pipe(Stream.take(1), Stream.runDrain);
+            process.kill(server.pid, signal);
+            return Number(yield* server.exitCode);
+          }),
+      );
+      assert.deepStrictEqual(statuses, [130, 143, 130]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live(
     "drives HTTP comment -> real Unix socket wake -> hook delivery -> tellAgent note queueing -> thread reply -> SSE push -> SIGTERM server_exit & claim close",
     () =>

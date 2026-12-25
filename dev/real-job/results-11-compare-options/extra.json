@@ -61,6 +61,68 @@
    "dollars": 0.68
   }
  },
+ "compare-options-leaf-plain-bun2": {
+  "leaf": {
+   "seconds": {
+    "instructions": 8.3,
+    "writing": 83.7,
+    "checks": 32.4,
+    "later": 66.2,
+    "hooks": 3.0
+   },
+   "dollars": {
+    "instructions": 0.385,
+    "writing": 0.389,
+    "checks": 0.06,
+    "later": 0.329,
+    "hooks": 0.21
+   },
+   "instruction_tokens": {
+    "added": 28617,
+    "carried": 370667
+   }
+  },
+  "plain": {
+   "seconds": {
+    "instructions": 0.0,
+    "writing": 63.0,
+    "checks": 10.5,
+    "later": 46.4,
+    "hooks": 0.1
+   },
+   "dollars": {
+    "instructions": 0.0,
+    "writing": 0.295,
+    "checks": 0.081,
+    "later": 0.256,
+    "hooks": 0.0
+   },
+   "instruction_tokens": {
+    "added": 0,
+    "carried": 0
+   }
+  },
+  "extra": {
+   "seconds": {
+    "instructions": 8.3,
+    "writing": 20.7,
+    "checks": 21.9,
+    "later": 19.8,
+    "hooks": 2.9
+   },
+   "dollars": {
+    "instructions": 0.385,
+    "writing": 0.094,
+    "checks": -0.021,
+    "later": 0.073,
+    "hooks": 0.21
+   }
+  },
+  "measured": {
+   "seconds": 72,
+   "dollars": 0.74
+  }
+ },
  "compare-options-leaf-plain-main1": {
   "leaf": {
    "seconds": {
@@ -121,6 +183,68 @@
   "measured": {
    "seconds": 48,
    "dollars": 0.69
+  }
+ },
+ "compare-options-leaf-plain-main2": {
+  "leaf": {
+   "seconds": {
+    "instructions": 7.3,
+    "writing": 86.0,
+    "checks": 28.2,
+    "later": 70.6,
+    "hooks": 2.0
+   },
+   "dollars": {
+    "instructions": 0.456,
+    "writing": 0.385,
+    "checks": 0.052,
+    "later": 0.303,
+    "hooks": 0.21
+   },
+   "instruction_tokens": {
+    "added": 36237,
+    "carried": 458889
+   }
+  },
+  "plain": {
+   "seconds": {
+    "instructions": 0.0,
+    "writing": 56.0,
+    "checks": 5.5,
+    "later": 39.1,
+    "hooks": 0.2
+   },
+   "dollars": {
+    "instructions": 0.0,
+    "writing": 0.214,
+    "checks": 0.074,
+    "later": 0.25,
+    "hooks": 0.0
+   },
+   "instruction_tokens": {
+    "added": 0,
+    "carried": 0
+   }
+  },
+  "extra": {
+   "seconds": {
+    "instructions": 7.3,
+    "writing": 30.0,
+    "checks": 22.7,
+    "later": 31.5,
+    "hooks": 1.8
+   },
+   "dollars": {
+    "instructions": 0.456,
+    "writing": 0.171,
+    "checks": -0.022,
+    "later": 0.053,
+    "hooks": 0.21
+   }
+  },
+  "measured": {
+   "seconds": 90,
+   "dollars": 0.87
   }
  },
  "compare-options-plain-leaf-bun1": {
@@ -185,6 +309,68 @@
    "dollars": 0.71
   }
  },
+ "compare-options-plain-leaf-bun2": {
+  "plain": {
+   "seconds": {
+    "instructions": 0.0,
+    "writing": 58.9,
+    "checks": 4.6,
+    "later": 44.5,
+    "hooks": 0.1
+   },
+   "dollars": {
+    "instructions": 0.0,
+    "writing": 0.235,
+    "checks": 0.085,
+    "later": 0.281,
+    "hooks": 0.0
+   },
+   "instruction_tokens": {
+    "added": 0,
+    "carried": 0
+   }
+  },
+  "leaf": {
+   "seconds": {
+    "instructions": 7.4,
+    "writing": 92.4,
+    "checks": 20.4,
+    "later": 97.4,
+    "hooks": 2.7
+   },
+   "dollars": {
+    "instructions": 0.442,
+    "writing": 0.423,
+    "checks": 0.0,
+    "later": 0.398,
+    "hooks": 0.19
+   },
+   "instruction_tokens": {
+    "added": 36715,
+    "carried": 449466
+   }
+  },
+  "extra": {
+   "seconds": {
+    "instructions": 7.4,
+    "writing": 33.5,
+    "checks": 15.8,
+    "later": 52.9,
+    "hooks": 2.6
+   },
+   "dollars": {
+    "instructions": 0.442,
+    "writing": 0.188,
+    "checks": -0.085,
+    "later": 0.117,
+    "hooks": 0.19
+   }
+  },
+  "measured": {
+   "seconds": 114,
+   "dollars": 0.85
+  }
+ },
  "compare-options-plain-leaf-main1": {
   "plain": {
    "seconds": {
@@ -245,6 +431,68 @@
   "measured": {
    "seconds": 96,
    "dollars": 1.02
+  }
+ },
+ "compare-options-plain-leaf-main2": {
+  "plain": {
+   "seconds": {
+    "instructions": 0.0,
+    "writing": 55.3,
+    "checks": 4.6,
+    "later": 41.3,
+    "hooks": 0.1
+   },
+   "dollars": {
+    "instructions": 0.0,
+    "writing": 0.22,
+    "checks": 0.072,
+    "later": 0.23,
+    "hooks": 0.0
+   },
+   "instruction_tokens": {
+    "added": 0,
+    "carried": 0
+   }
+  },
+  "leaf": {
+   "seconds": {
+    "instructions": 8.7,
+    "writing": 70.4,
+    "checks": 8.8,
+    "later": 56.7,
+    "hooks": 1.3
+   },
+   "dollars": {
+    "instructions": 0.376,
+    "writing": 0.295,
+    "checks": 0.0,
+    "later": 0.251,
+    "hooks": 0.17
+   },
+   "instruction_tokens": {
+    "added": 29614,
+    "carried": 313024
+   }
+  },
+  "extra": {
+   "seconds": {
+    "instructions": 8.7,
+    "writing": 15.1,
+    "checks": 4.2,
+    "later": 15.4,
+    "hooks": 1.2
+   },
+   "dollars": {
+    "instructions": 0.376,
+    "writing": 0.075,
+    "checks": -0.072,
+    "later": 0.021,
+    "hooks": 0.17
+   }
+  },
+  "measured": {
+   "seconds": 42,
+   "dollars": 0.57
   }
  }
 }

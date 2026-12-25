@@ -1,6 +1,6 @@
 """Each run's figures and ratios, and each version's means, from a kept set's files.
 
-    uv run --frozen python dev/real-job/ranges.py dev/real-job/results-11-compare-options
+    uv run --frozen python dev/real-job/ranges.py dev/real-job/results-11-compare-options [REQUEST]
 
 A run is named for its version (`compare-options-leaf-plain-bun1`). Each Leaf side is
 divided by its own run's plain side, and by the mean of every plain side in the set.
@@ -69,7 +69,11 @@ def version(name: str) -> str:
 if __name__ == "__main__":
     place = Path(sys.argv[1])
     waits = json.loads((place / "waits.json").read_text())
-    got = {run: figures(place / run, timed) for run, timed in waits.items()}
+    job = sys.argv[2] if len(sys.argv) > 2 else ""
+    got = {
+        run: figures(place / run, timed)
+        for run, timed in waits.items() if run.startswith(job)
+    }  # fmt: skip
     show(got)
     if (place / "strays.json").exists():
         for run, sides in json.loads((place / "strays.json").read_text()).items():

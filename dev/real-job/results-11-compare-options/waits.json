@@ -167,6 +167,156 @@
    }
   }
  ],
+ "compare-options-leaf-plain-bun2": [
+  {
+   "side": "leaf",
+   "readable": 1.82,
+   "opened": 2.16,
+   "finished": 2.03,
+   "versions_before_finished": 1,
+   "changed_between": {},
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "chat",
+     "sent": 1798162664.409116,
+     "words": "Read it, thanks. Three things: 1) I want to go with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them to",
+     "picked_up": null,
+     "heard": 30.7,
+     "right": 31.6,
+     "on_screen": 31.6,
+     "done": 46.9,
+     "sat": 45.3,
+     "went": {
+      "the model writing": 34.4,
+      "`leaf page check`": 9.9,
+      "`leaf page state`": 1.3,
+      "hooks": 0.9,
+      "reading instructions": 0.2,
+      "waiting for the turn to start or be seen to end": 0.2,
+      "other tools": 0.1
+     }
+    },
+    {
+     "step": "question",
+     "where": "page",
+     "sent": 1798162746.744,
+     "words": "What would this come to in a month with 500",
+     "picked_up": 1.5,
+     "heard": 3.3,
+     "right": 6.5,
+     "on_screen": 6.5,
+     "done": 9.4,
+     "sat": 6.6,
+     "went": {
+      "the model writing": 6.3,
+      "hooks": 1.4,
+      "`leaf thread reply`": 1.1,
+      "waiting for the turn to start or be seen to end": 0.6
+     }
+    },
+    {
+     "step": "change",
+     "where": "chat",
+     "sent": 1798162767.483893,
+     "words": "Changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it",
+     "picked_up": null,
+     "heard": 8.8,
+     "right": 8.8,
+     "on_screen": 8.8,
+     "done": 16.5,
+     "sat": 0,
+     "went": {
+      "the model writing": 11.8,
+      "`leaf page check`": 4.6,
+      "waiting for the turn to start or be seen to end": 0.1
+     }
+    }
+   ],
+   "sat": 2.01,
+   "went": {
+    "the model writing": 89.5,
+    "`leaf page check`": 14.9,
+    "browser scripts it wrote": 5.8,
+    "`leaf server start`": 5.3,
+    "other tools": 3.6,
+    "reading instructions": 1.9,
+    "hooks": 0.7,
+    "waiting for the turn to start or be seen to end": 0.2
+   }
+  },
+  {
+   "side": "plain",
+   "readable": 0.79,
+   "opened": 1.34,
+   "finished": 1.23,
+   "versions_before_finished": 3,
+   "changed_between": {
+    "gone": [],
+    "new": []
+   },
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "chat",
+     "sent": 1798163123.210058,
+     "words": "Read it, thanks. Three things: 1) I want to go with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them to",
+     "picked_up": null,
+     "heard": 24.0,
+     "right": 24.0,
+     "on_screen": 34.5,
+     "done": 29.8,
+     "sat": 28.2,
+     "went": {
+      "the model writing": 28.5,
+      "browser scripts it wrote": 1.1,
+      "waiting for the turn to start or be seen to end": 0.1
+     }
+    },
+    {
+     "step": "question",
+     "where": "chat",
+     "sent": 1798163163.900089,
+     "words": "On the page it says \"At our 420 hours a month it costs $407, which is $13 under the $420 limit.\" What would that come to in a month with 500",
+     "picked_up": null,
+     "heard": 2.3,
+     "right": 2.3,
+     "on_screen": 2.3,
+     "done": 2.3,
+     "sat": 0.7,
+     "went": {
+      "the model writing": 1.9,
+      "waiting for the turn to start or be seen to end": 0.4
+     }
+    },
+    {
+     "step": "change",
+     "where": "chat",
+     "sent": 1798163173.904643,
+     "words": "Changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it",
+     "picked_up": null,
+     "heard": 7.2,
+     "right": 7.2,
+     "on_screen": 242.5,
+     "done": 14.9,
+     "sat": 0,
+     "went": {
+      "the model writing": 13.6,
+      "browser scripts it wrote": 1.2,
+      "waiting for the turn to start or be seen to end": 0.1
+     }
+    }
+   ],
+   "sat": 1.2,
+   "went": {
+    "the model writing": 70.8,
+    "browser scripts it wrote": 2.6,
+    "waiting for the turn to start or be seen to end": 0.2,
+    "other tools": 0.2,
+    "hooks": 0.1
+   }
+  }
+ ],
  "compare-options-leaf-plain-main1": [
   {
    "side": "leaf",
@@ -316,6 +466,152 @@
     "waiting for the turn to start or be seen to end": 0.2,
     "other tools": 0.1,
     "hooks": 0.1
+   }
+  }
+ ],
+ "compare-options-leaf-plain-main2": [
+  {
+   "side": "leaf",
+   "readable": 1.67,
+   "opened": 2.11,
+   "finished": 1.99,
+   "versions_before_finished": 1,
+   "changed_between": {},
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "chat",
+     "sent": 1798162649.318349,
+     "words": "ok read it, thanks. Three things decided:\n1. We're going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've",
+     "picked_up": null,
+     "heard": 28.4,
+     "right": 28.4,
+     "on_screen": 28.4,
+     "done": 49.0,
+     "sat": 47.5,
+     "went": {
+      "the model writing": 34.6,
+      "`leaf page check`": 13.7,
+      "reading instructions": 0.4,
+      "hooks": 0.1,
+      "waiting for the turn to start or be seen to end": 0.1
+     }
+    },
+    {
+     "step": "question",
+     "where": "page",
+     "sent": 1798162723.041,
+     "words": "what would this come to in a month with 500",
+     "picked_up": 0.5,
+     "heard": 1.9,
+     "right": 4.1,
+     "on_screen": 4.1,
+     "done": 6.7,
+     "sat": 4.9,
+     "went": {
+      "the model writing": 5.4,
+      "`leaf thread reply`": 0.6,
+      "hooks": 0.5,
+      "waiting for the turn to start or be seen to end": 0.3
+     }
+    },
+    {
+     "step": "change",
+     "where": "page",
+     "sent": 1798162745.027,
+     "words": "changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it",
+     "picked_up": 0.6,
+     "heard": 1.9,
+     "right": 9.5,
+     "on_screen": 9.5,
+     "done": 19.8,
+     "sat": 0,
+     "went": {
+      "the model writing": 11.3,
+      "`leaf page check`": 7.5,
+      "hooks": 0.9,
+      "waiting for the turn to start or be seen to end": 0.1
+     }
+    }
+   ],
+   "sat": 1.96,
+   "went": {
+    "the model writing": 94.1,
+    "`leaf page check`": 18.0,
+    "browser scripts it wrote": 4.4,
+    "reading instructions": 1.6,
+    "hooks": 0.5,
+    "other tools": 0.4,
+    "waiting for the turn to start or be seen to end": 0.1
+   }
+  },
+  {
+   "side": "plain",
+   "readable": 0.83,
+   "opened": 1.15,
+   "finished": 1.03,
+   "versions_before_finished": 1,
+   "changed_between": {},
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "chat",
+     "sent": 1798163079.931665,
+     "words": "ok read it, thanks. Three things decided:\n1. We're going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've",
+     "picked_up": null,
+     "heard": 17.0,
+     "right": 17.0,
+     "on_screen": 27.7,
+     "done": 23.7,
+     "sat": 22.1,
+     "went": {
+      "the model writing": 22.7,
+      "browser scripts it wrote": 0.6,
+      "waiting for the turn to start or be seen to end": 0.3,
+      "hooks": 0.1
+     }
+    },
+    {
+     "step": "question",
+     "where": "chat",
+     "sent": 1798163112.117347,
+     "words": "question on this line near the top of the page: \"At 420 hours a month it comes in $13 under our $420 limit\" (the Loomvoice $407). What would it come to in a",
+     "picked_up": null,
+     "heard": 3.1,
+     "right": 3.1,
+     "on_screen": 3.1,
+     "done": 3.1,
+     "sat": 1.5,
+     "went": {
+      "the model writing": 2.9,
+      "waiting for the turn to start or be seen to end": 0.2
+     }
+    },
+    {
+     "step": "change",
+     "where": "chat",
+     "sent": 1798163122.959877,
+     "words": "changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it",
+     "picked_up": null,
+     "heard": 8.3,
+     "right": 8.3,
+     "on_screen": 242.9,
+     "done": 13.2,
+     "sat": 0,
+     "went": {
+      "the model writing": 12.2,
+      "browser scripts it wrote": 0.6,
+      "waiting for the turn to start or be seen to end": 0.4
+     }
+    }
+   ],
+   "sat": 1.0,
+   "went": {
+    "the model writing": 60.4,
+    "browser scripts it wrote": 1.0,
+    "waiting for the turn to start or be seen to end": 0.2,
+    "hooks": 0.1,
+    "other tools": 0.1
    }
   }
  ],
@@ -476,6 +772,152 @@
     "other tools": 0.5,
     "hooks": 0.4,
     "waiting for the turn to start or be seen to end": 0.2
+   }
+  }
+ ],
+ "compare-options-plain-leaf-bun2": [
+  {
+   "side": "plain",
+   "readable": 0.87,
+   "opened": 1.17,
+   "finished": 1.06,
+   "versions_before_finished": 1,
+   "changed_between": {},
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "chat",
+     "sent": 1798162587.152938,
+     "words": "Read it, thanks. Three decisions:\n1. We're going with Loomvoice, all 420 hours, but only if they drop the 12 month contract and let us pay month to month. I've",
+     "picked_up": null,
+     "heard": 22.5,
+     "right": 22.5,
+     "on_screen": 34.6,
+     "done": 30.5,
+     "sat": 28.8,
+     "went": {
+      "the model writing": 29.4,
+      "browser scripts it wrote": 0.7,
+      "waiting for the turn to start or be seen to end": 0.3
+     }
+    },
+    {
+     "step": "question",
+     "where": "chat",
+     "sent": 1798162625.703973,
+     "words": "About this sentence near the top: \"We've chosen Loomvoice for all of it, at $407 a month, $13 under budget.\" What would that come to in a month with 500",
+     "picked_up": null,
+     "heard": 1.9,
+     "right": 1.9,
+     "on_screen": 1.9,
+     "done": 1.9,
+     "sat": 0.3,
+     "went": {
+      "the model writing": 1.6,
+      "waiting for the turn to start or be seen to end": 0.3
+     }
+    },
+    {
+     "step": "change",
+     "where": "chat",
+     "sent": 1798162634.474978,
+     "words": "Changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it",
+     "picked_up": null,
+     "heard": 8.6,
+     "right": 8.6,
+     "on_screen": 242.3,
+     "done": 13.2,
+     "sat": 0,
+     "went": {
+      "the model writing": 12.7,
+      "waiting for the turn to start or be seen to end": 0.4,
+      "other tools": 0.1,
+      "browser scripts it wrote": 0.1
+     }
+    }
+   ],
+   "sat": 1.04,
+   "went": {
+    "the model writing": 62.2,
+    "browser scripts it wrote": 1.1,
+    "waiting for the turn to start or be seen to end": 0.3,
+    "other tools": 0.1,
+    "hooks": 0.1
+   }
+  },
+  {
+   "side": "leaf",
+   "readable": 1.74,
+   "opened": 2.09,
+   "finished": 1.98,
+   "versions_before_finished": 1,
+   "changed_between": {},
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "chat",
+     "sent": 1798163020.35162,
+     "words": "Read it, thanks. Three decisions:\n1. We're going with Loomvoice, all 420 hours, but only if they drop the 12 month contract and let us pay month to month. I've",
+     "picked_up": null,
+     "heard": 45.9,
+     "right": 45.9,
+     "on_screen": 45.9,
+     "done": 65.9,
+     "sat": 64.3,
+     "went": {
+      "the model writing": 47.7,
+      "`leaf page check`": 15.0,
+      "reading instructions": 2.0,
+      "hooks": 0.7,
+      "waiting for the turn to start or be seen to end": 0.4,
+      "other tools": 0.1
+     }
+    },
+    {
+     "step": "question",
+     "where": "page",
+     "sent": 1798163110.635,
+     "words": "What would this come to in a month with 500",
+     "picked_up": 1.6,
+     "heard": 2.8,
+     "right": 5.4,
+     "on_screen": 5.4,
+     "done": 7.8,
+     "sat": 4.5,
+     "went": {
+      "the model writing": 4.3,
+      "`leaf thread reply`": 1.5,
+      "hooks": 1.5,
+      "waiting for the turn to start or be seen to end": 0.5
+     }
+    },
+    {
+     "step": "change",
+     "where": "chat",
+     "sent": 1798163126.559606,
+     "words": "Changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it",
+     "picked_up": null,
+     "heard": 8.4,
+     "right": 8.4,
+     "on_screen": 8.4,
+     "done": 29.1,
+     "sat": 0,
+     "went": {
+      "the model writing": 14.0,
+      "`leaf page check`": 11.6,
+      "`leaf page state`": 3.1,
+      "waiting for the turn to start or be seen to end": 0.3
+     }
+    }
+   ],
+   "sat": 1.96,
+   "went": {
+    "the model writing": 95.7,
+    "`leaf page check`": 20.3,
+    "reading instructions": 2.1,
+    "hooks": 0.4,
+    "waiting for the turn to start or be seen to end": 0.3,
+    "other tools": 0.1
    }
   }
  ],
@@ -642,6 +1084,158 @@
     "reading instructions": 1.1,
     "hooks": 0.4,
     "waiting for the turn to start or be seen to end": 0.2,
+    "other tools": 0.1
+   }
+  }
+ ],
+ "compare-options-plain-leaf-main2": [
+  {
+   "side": "plain",
+   "readable": 0.79,
+   "opened": 1.1,
+   "finished": 1.0,
+   "versions_before_finished": 2,
+   "changed_between": {
+    "gone": [
+     "Its weak spot is Spanish: it got 14.8% of words wrong in our test, about one in seven and twice Loomvoice’s rate. Editors should expect heavy correction on those 140 hours. If that is too much, adding"
+    ],
+    "new": [
+     "Its weak spot is Spanish: it got 14.8% of words wrong in our test, about one in seven and twice Loomvoice’s rate. Editors should expect heavy correction on those 140 hours. If that is too much, adding"
+    ]
+   },
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "chat",
+     "sent": 1798162579.422451,
+     "words": "Read it, thanks. Three things I've decided:\n1. We're going with Loomvoice, but only if they'll drop the 12 month contract and let us pay month to month. I've",
+     "picked_up": null,
+     "heard": 20.1,
+     "right": 20.1,
+     "on_screen": 29.8,
+     "done": 25.7,
+     "sat": 24.1,
+     "went": {
+      "the model writing": 25.1,
+      "waiting for the turn to start or be seen to end": 0.3,
+      "browser scripts it wrote": 0.1,
+      "hooks": 0.1
+     }
+    },
+    {
+     "step": "question",
+     "where": "chat",
+     "sent": 1798162613.565409,
+     "words": "The line at the top: \"We're going with Loomvoice, at $407 a month, if it agrees to month-to-month billing.\" What would that come to in a month with 500",
+     "picked_up": null,
+     "heard": 3.1,
+     "right": 3.1,
+     "on_screen": 3.1,
+     "done": 3.1,
+     "sat": 1.5,
+     "went": {
+      "the model writing": 2.8,
+      "waiting for the turn to start or be seen to end": 0.4
+     }
+    },
+    {
+     "step": "change",
+     "where": "chat",
+     "sent": 1798162627.230357,
+     "words": "Good, that answers it. Changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server).",
+     "picked_up": null,
+     "heard": 8.9,
+     "right": 8.9,
+     "on_screen": 242.4,
+     "done": 13.6,
+     "sat": 0,
+     "went": {
+      "the model writing": 13.1,
+      "waiting for the turn to start or be seen to end": 0.4,
+      "other tools": 0.1,
+      "browser scripts it wrote": 0.1
+     }
+    }
+   ],
+   "sat": 0.98,
+   "went": {
+    "the model writing": 59.1,
+    "browser scripts it wrote": 0.8,
+    "waiting for the turn to start or be seen to end": 0.2,
+    "other tools": 0.1
+   }
+  },
+  {
+   "side": "leaf",
+   "readable": 1.33,
+   "opened": 1.53,
+   "finished": 1.41,
+   "versions_before_finished": 1,
+   "changed_between": {},
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "chat",
+     "sent": 1798162980.352737,
+     "words": "Read it, thanks. Three things I've decided:\n1. We're going with Loomvoice, but only if they'll drop the 12 month contract and let us pay month to month. I've",
+     "picked_up": null,
+     "heard": 23.8,
+     "right": 23.8,
+     "on_screen": 23.8,
+     "done": 32.2,
+     "sat": 30.6,
+     "went": {
+      "the model writing": 28.1,
+      "`leaf page check`": 3.6,
+      "reading instructions": 0.2,
+      "waiting for the turn to start or be seen to end": 0.1,
+      "hooks": 0.1
+     }
+    },
+    {
+     "step": "question",
+     "where": "page",
+     "sent": 1798163032.536,
+     "words": "What would this come to in a month with 500",
+     "picked_up": 0.5,
+     "heard": 1.6,
+     "right": 4.2,
+     "on_screen": 4.2,
+     "done": 6.3,
+     "sat": 5.0,
+     "went": {
+      "the model writing": 4.9,
+      "`leaf thread reply`": 0.7,
+      "hooks": 0.5,
+      "waiting for the turn to start or be seen to end": 0.2
+     }
+    },
+    {
+     "step": "change",
+     "where": "chat",
+     "sent": 1798163046.962293,
+     "words": "Good, that answers it. Changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server).",
+     "picked_up": null,
+     "heard": 9.0,
+     "right": 9.0,
+     "on_screen": 9.0,
+     "done": 23.7,
+     "sat": 0,
+     "went": {
+      "the model writing": 13.3,
+      "`leaf page check`": 10.1,
+      "waiting for the turn to start or be seen to end": 0.4
+     }
+    }
+   ],
+   "sat": 1.39,
+   "went": {
+    "the model writing": 73.3,
+    "`leaf page check`": 7.1,
+    "`leaf server start`": 1.6,
+    "reading instructions": 1.6,
+    "hooks": 0.7,
+    "waiting for the turn to start or be seen to end": 0.4,
     "other tools": 0.1
    }
   }

@@ -1,0 +1,62 @@
+{
+ "A": {
+  "kind": "plain",
+  "chat_messages": 3,
+  "page_messages": 0,
+  "page_questions": 0,
+  "words_in_chat": 151,
+  "words_on_page": 1,
+  "presses": 0,
+  "reloads": 3,
+  "minutes_to_page": 1.0,
+  "minutes_waiting": 1.6,
+  "minutes_away": 4.0,
+  "permission_prompts": 0,
+  "agent_minutes": 1.7,
+  "session": {
+   "calls": 10,
+   "read": 308602,
+   "written": 26226,
+   "out": 12525,
+   "dollars": 0.52
+  },
+  "leaf_hooks": {
+   "calls": 0,
+   "read": 0,
+   "written": 0,
+   "out": 0,
+   "dollars": 0.0
+  },
+  "dollars": 0.52
+ },
+ "B": {
+  "kind": "leaf",
+  "chat_messages": 2,
+  "page_messages": 1,
+  "page_questions": 1,
+  "words_in_chat": 121,
+  "words_on_page": 11,
+  "presses": 7,
+  "reloads": 0,
+  "minutes_to_page": 1.5,
+  "minutes_waiting": 2.1,
+  "minutes_away": 4.0,
+  "permission_prompts": 1,
+  "agent_minutes": 2.4,
+  "session": {
+   "calls": 15,
+   "read": 812154,
+   "written": 59269,
+   "out": 14346,
+   "dollars": 0.92
+  },
+  "leaf_hooks": {
+   "calls": 7,
+   "read": 343535,
+   "written": 19473,
+   "out": 904,
+   "dollars": 0.17
+  },
+  "dollars": 1.09
+ }
+}

@@ -1,0 +1,76 @@
+Loomvoice for our transcripts, if we can pay month to month
+
+We want Loomvoice, at $407 a month, but only without its 12-month contract. We’ve emailed to ask for month-to-month billing. As of 25 December, they haven’t replied.
+
+It made the fewest errors in both languages in our test, labels speakers in both, and fits the $420 a month Priya has agreed to.
+
+What Loomvoice’s answer needs to say
+No 12-month contract. If they insist on it, Loomvoice is out.
+The same price. Services often charge more for monthly billing. At 420 hours we have $13 a month to spare, so the $299 plan can rise to $312 at most if extra hours stay at $0.90.
+The four at 420 hours a month
+
+Based on 280 hours of English and 140 of Spanish. Error rate is the share of words wrong in our test of ten of our own clips; lower is better.
+
+Service	Cost a month	Speaker labels	English errors	Spanish errors	Results in	Also to know
+Cantrip	$208	Both languages	6.2%	14.8%	About a day for all 420 hours	No rush option
+Parley	$211	English only	7.0%	8.1%	Minutes	Says English only “for now”
+Loomvoice
+Our choice, if monthly
+	$407	Both languages	5.1%	7.4%	Minutes	12-month contract, which we’ve asked them to drop. Built-in editor, which Marisol loved
+Whitlock
+Ruled out
+	$103	Both languages	7.9%	9.6%	105 hours of computing a month	Nobody here will run a server, and Whitlock only works if we run it ourselves. The cost is GPU rental only, not staff time
+
+Red marks the main problem with each service.
+
+If Loomvoice says no
+Cantrip is the fallback I’d suggest. It costs $208 a month and labels speakers in both languages, but got 14.8% of Spanish words wrong, twice Loomvoice’s rate. That affects a third of our audio.
+Parley can’t label speakers in Spanish, so editors couldn’t use the transcripts for 140 of our 420 hours. If it adds Spanish labels, it would beat Cantrip: about $227 a month with 8.1% Spanish errors.
+If we go over 434 hours
+
+Every hour past 300 costs $0.90 on Loomvoice, so $420 covers 434 hours a month, only 14 more than we expect. In a busier month we could send some English episodes to Cantrip, whose first 100 hours are free.
+
+Sending it everything past 300 hours would cut the bill at 420 hours from $407 to $312. Spanish would all stay on Loomvoice, but editors would have two services to work with, and those English episodes would have slightly more errors (6.2% against 5.1%).
+
+Try other numbers
+Hours a month
+Spanish hours
+Monthly budget, $
+Reset
+
+Option	How the cost adds up	A month	Against budget
+Cantrip	320 paid hours × $0.65, after 100 free	$208.00	$212.00 under
+Parley
+No speaker labels in Spanish
+	420 × $0.43, plus labels on 280 English hours × $0.11	$211.40	$208.60 under
+Loomvoice
+12-month contract unless they drop it
+	$299, plus 120 extra hours × $0.90	$407.00	$13.00 under
+Loomvoice + Cantrip
+12-month contract unless they drop it
+	$299 for the first 300 hours, then 20 paid Cantrip hours × $0.65, after 100 free	$312.00	$108.00 under
+
+Parley’s labels are charged on English hours only here. If it charges for them on every hour, 420 hours cost $227.
+
+What could change this
+Ten clips is a small test, and the Spanish figures rest on only some of them. Month-to-month billing would let us leave if Loomvoice does worse on full episodes.
+We have error rates for words but not for speaker labels. Check that Loomvoice names the right speaker in both languages, since editors depend on it.
+What did Loomvoice say about monthly billing?
+Claude
+12m ago
+
+When Loomvoice replies to your email, what did they say about dropping the 12-month contract, and what would the plan and the extra hours cost month to month?
+
+Check the price as well as the contract. If going monthly raises the $299 plan above $312, you're over your $420 limit, even with extra hours still at $0.90.
+
+They agree at the same price
+Loomvoice is settled at $407 a month for 420 hours, and I update the page to say so.
+They agree at a different price
+Reply here with the new plan and extra-hour prices, and I rework the costs against your limit.
+They refuse
+Loomvoice is out, and I update the page around the fallback. The page suggests Cantrip, which is my suggestion, so tell me if you'd rather have something else there.
+Reply…
+c
+Claude awaits
+1
+2 comments

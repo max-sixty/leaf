@@ -1,0 +1,78 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798162503.9728687, "code": 0, "seconds": 4.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798162508.4106898, "code": 0, "seconds": 120.9}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:44363/…/?t=…"], "at": 1798162632.224015, "code": 0, "seconds": 1.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a1.png"], "at": 1798162633.6605284, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798162634.3271673, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "700"], "at": 1798162637.5610468, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a2.png"], "at": 1798162638.173057, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["click", "e136"], "at": 1798162638.7812662, "code": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a3.png"], "at": 1798162640.488786, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798162641.0392222, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["--help"], "at": 1798162641.531638, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "chat", "args": ["ok read it, thanks. Three things decided:\n1. We're going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them to ask, haven't heard back yet.\n2. Priya has agreed to go up to $420 a month, so that's the limit now, not $300.\n3. Take Whitlock off the page. Nobody here is going to run a server."], "at": 1798162647.9343452, "code": 0, "seconds": 2.9}
+{"label": "A", "tool": "wait", "args": [], "at": 1798162650.8703964, "code": 0, "seconds": 50.8}
+{"label": "A", "tool": "browser", "args": ["press", "Escape"], "at": 1798162701.7441895, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a4.png"], "at": 1798162702.3655024, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798162702.986948, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["click", "f1e6"], "at": 1798162706.7210631, "code": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["press", "c"], "at": 1798162708.300374, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a5.png"], "at": 1798162708.8747256, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798162709.3762755, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["press", "Escape"], "at": 1798162714.2715607, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousemove", "129", "191"], "at": 1798162714.7496037, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798162715.2943518, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousemove", "400", "191"], "at": 1798162715.8016138, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousemove", "580", "192"], "at": 1798162716.3456564, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798162716.866373, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a6.png"], "at": 1798162717.3960936, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798162717.9730444, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["press", "c"], "at": 1798162720.8912616, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["type", "what would this come to in a month with 500 hours?"], "at": 1798162721.3570743, "code": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["press", "Enter"], "at": 1798162722.5510123, "code": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a7.png"], "at": 1798162724.2906113, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "wait", "args": [], "at": 1798162724.8675025, "code": 0, "seconds": 8.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a8.png"], "at": 1798162733.3175426, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798162733.882889, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["press", "Escape"], "at": 1798162738.6777165, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["click", "f1e9"], "at": 1798162739.2621949, "code": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["press", "Escape"], "at": 1798162740.8060768, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["press", "c"], "at": 1798162741.3605645, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a9.png"], "at": 1798162741.9024522, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["type", "changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it isn't there."], "at": 1798162742.4735165, "code": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a10.png"], "at": 1798162744.0736732, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["press", "Enter"], "at": 1798162744.5705566, "code": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a11.png"], "at": 1798162747.2275252, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "away", "args": [], "at": 1798162747.9939559, "code": 0, "seconds": 240.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a12.png"], "at": 1798162990.0127647, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798162990.565782, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "chat", "args": [], "at": 1798162991.1455061, "code": 0, "seconds": 0.0}
+{"label": "A", "tool": "browser", "args": ["click", "f1e216"], "at": 1798162993.5468912, "code": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a13.png"], "at": 1798162995.1744854, "code": 0, "seconds": 0.7}
+{"label": "A", "tool": "browser", "args": ["click", "f1e116"], "at": 1798162995.9196393, "code": 0, "seconds": 1.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a14.png"], "at": 1798162997.8443565, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["press", "Escape"], "at": 1798162998.4243958, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798162998.9980254, "code": 0, "seconds": 4.4}
+{"label": "B", "tool": "wait", "args": [], "at": 1798163003.4578264, "code": 0, "seconds": 63.7}
+{"label": "B", "tool": "browser", "args": ["goto", "file://~/B/work/transcription-comparison.html"], "at": 1798163069.8821027, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b1.png"], "at": 1798163070.763668, "code": 0, "seconds": 0.7}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "700"], "at": 1798163071.5184605, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b2.png"], "at": 1798163072.6556296, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "700"], "at": 1798163073.2606173, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b3.png"], "at": 1798163074.2878914, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798163074.9576719, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "chat", "args": ["ok read it, thanks. Three things decided:\n1. We're going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them to ask, haven't heard back yet.\n2. Priya has agreed to go up to $420 a month, so that's the limit now, not $300.\n3. Take Whitlock off the page. Nobody here is going to run a server."], "at": 1798163078.5771759, "code": 0, "seconds": 2.9}
+{"label": "B", "tool": "wait", "args": [], "at": 1798163081.52619, "code": 0, "seconds": 25.6}
+{"label": "B", "tool": "browser", "args": ["reload"], "at": 1798163107.1937597, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b4.png"], "at": 1798163107.7221398, "code": 0, "seconds": 0.7}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798163108.4190624, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "chat", "args": ["question on this line near the top of the page: \"At 420 hours a month it comes in $13 under our $420 limit\" (the Loomvoice $407). What would it come to in a month with 500 hours?"], "at": 1798163111.2496843, "code": 0, "seconds": 2.4}
+{"label": "B", "tool": "wait", "args": [], "at": 1798163113.7176528, "code": 0, "seconds": 4.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b5.png"], "at": 1798163118.5601602, "code": 0, "seconds": 0.7}
+{"label": "B", "tool": "chat", "args": ["changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it isn't there."], "at": 1798163121.8987224, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "away", "args": [], "at": 1798163124.535103, "code": 0, "seconds": 240.2}
+{"label": "B", "tool": "chat", "args": [], "at": 1798163364.802252, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b6.png"], "at": 1798163364.8350072, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["reload"], "at": 1798163365.3763452, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["press", "Home"], "at": 1798163365.9305673, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b7.png"], "at": 1798163366.8773873, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798163367.422825, "code": 0, "seconds": 0.6}

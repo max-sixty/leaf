@@ -381,6 +381,18 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
           );
           assert.strictEqual(questionsMap.get(`message:${askId}`), true);
 
+          // A choice with no heading of its own reads as the message that asks it.
+          const thread = yield* Thread;
+          yield* thread.cmdComment(
+            pageDir,
+            'Which store?\n\n<lf-options id="store"><lf-option id="store-a" label="A">A</lf-option></lf-options>',
+            { question: true, title: "Store" },
+          );
+          const asked = yield* pageFacts(
+            yield* presence.readWork(pageDir, yield* readEvents(pageDir)),
+          );
+          assert.include(yield* forkPrompt([asked]), "Which store?");
+
           const widgetQuestionEvents: ReadonlyArray<EventRecord> = [
             {
               id: "w-ask",

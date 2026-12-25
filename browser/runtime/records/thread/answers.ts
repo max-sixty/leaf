@@ -36,10 +36,12 @@ import { readerScrolls, setScroll } from "../../dom/arrivals.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { underPointer } from "../../readings/user-place.js";
 import { scrollAxes } from "../../dom/element-axes.js";
-import { carried, showsContents } from "../../dom/geometry.js";
+import { carried, showsContents, stuckBox } from "../../dom/geometry.js";
 import { motionPlays, unfoldBlock, type HeightTransition } from "../../dom/motion.js";
 import { MESSAGE_BODY } from "../../base/ui-marks.js";
 import { PRESSES } from "../../dom/control-selectors.js";
+import { PRESS_FACE } from "../../dom/focus-box.js";
+import { under } from "../../lib/shadow-tree.js";
 import { wholeThread } from "./selectors.js";
 import { endThreadLanding } from "./reply-landing.js";
 import { transcriptMessage, type ChangeReading } from "./held-news.js";
@@ -200,6 +202,16 @@ export function threadAnswers({
   const headInSight = (message: HTMLElement, scroller: HTMLElement) =>
     headroom(message, scroller) >= -SCROLL_SLACK;
 
+  // Whether a scroll of the box would move a control from under the resting pointer.
+  const aimedIn = (scroller: HTMLElement) => {
+    const control = underPointer();
+    return Boolean(
+      control?.matches(`${PRESSES}, ${PRESS_FACE}`) &&
+      under(control, scroller) &&
+      !stuckBox(control, scroller),
+    );
+  };
+
   // Places what arrived, where the box stands at its size, after layout and before the
   // frame is shown.
   function fit() {
@@ -221,7 +233,7 @@ export function threadAnswers({
     const places =
       !stands &&
       !readerScrolls(scroller) &&
-      !underPointer()?.matches(PRESSES) &&
+      !aimedIn(scroller) &&
       stood.limit - top <= SCROLL_SLACK;
     const next = above.nextElementSibling;
     const from =

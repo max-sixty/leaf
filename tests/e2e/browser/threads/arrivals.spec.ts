@@ -328,40 +328,44 @@ test("narrow and capped margin cards unfold tall replies and reveal held news wi
 });
 
 for (const surface of ["panel", "card"] as const)
-  test(
-    `an answer comes into sight with the mouse left on the thread (${surface})`,
-    { tag: ["@firefox", "@webkit"] },
-    async ({ page, serve }) => {
-      const served = await serve(PANEL_PAGE);
-      const root = appendComment(served, "Fit the north bracket.", {
-        anchor: { element: "h-how" },
-      });
-      appendAgentReply(
-        served,
-        root,
-        Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
-      );
-      const mine = appendUserReply(served, root, "And the south one?").id;
-      await openPage(page, served.url);
-      if (surface === "card") await markerFor(page, "h-how").click();
-      const thread =
-        surface === "card" ? marginCard(page, root) : await openPanelThread(page, root);
-      const asked = byEvent(thread, mine);
-      await asked.scrollIntoViewIfNeeded();
-      await scrollSettled(page);
-      const answered = async (words: string) => {
-        appendAgentReply(served, mine, words);
+  for (const rest of ["message", "reply box"] as const)
+    test(
+      `an answer comes into sight with the mouse left on the ${rest} (${surface})`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const served = await serve(PANEL_PAGE);
+        const root = appendComment(served, "Fit the north bracket.", {
+          anchor: { element: "h-how" },
+        });
+        appendAgentReply(
+          served,
+          root,
+          Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
+        );
+        const mine = appendUserReply(served, root, "And the south one?").id;
+        await openPage(page, served.url);
+        if (surface === "card") await markerFor(page, "h-how").click();
+        const thread =
+          surface === "card"
+            ? marginCard(page, root)
+            : await openPanelThread(page, root);
+        const asked = byEvent(thread, mine);
+        await asked.scrollIntoViewIfNeeded();
+        await scrollSettled(page);
+
+        const reply =
+          surface === "card"
+            ? thread.locator(".lf-thread-reply leaf-text").first()
+            : page.locator(PANEL_REPLY);
+        await (rest === "message" ? asked.locator(".lf-msg-text") : reply).hover();
+        appendAgentReply(served, mine, "Both brackets are fitted.");
         await told(page);
         await rendered(page);
-        return thread.getByText(words);
-      };
-
-      await asked.locator(".lf-msg-text").hover();
-      await expect(await answered("Both brackets are fitted.")).toBeInViewport({
-        ratio: 1,
-      });
-    },
-  );
+        await expect(thread.getByText("Both brackets are fitted.")).toBeInViewport({
+          ratio: 1,
+        });
+      },
+    );
 
 test("an answer leaves the control under the mouse where it is, and New reply says it came", async ({
   page,

@@ -341,14 +341,12 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             return;
           }
 
-          const standing = yield* claims.list(sid).pipe(Effect.orElseSucceed(() => []));
           if (
             (event === "UserPromptSubmit" ||
               event === "PostToolBatch" ||
               event === "PostToolUse" ||
               event === "Stop") &&
-            spec.deliveryAck === "transcript" &&
-            standing.length > 0
+            spec.deliveryAck === "transcript"
           ) {
             yield* delivery.confirmEntered(hooked, payload).pipe(Effect.ignore);
           }

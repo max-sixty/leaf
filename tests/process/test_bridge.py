@@ -142,7 +142,9 @@ def test_a_command_whose_connection_drops_runs_once(page_dir, monkeypatch):
             headers = b""
             while (line := self.rfile.readline()) != b"\r\n":
                 headers += line
-            length = int(re.search(rb"(?i)content-length: (\d+)", headers)[1])
+            stated = re.search(rb"(?i)content-length: (\d+)", headers)
+            assert stated
+            length = int(stated[1])
             address = urlsplit(target.decode())
             with socket.create_connection((address.hostname, address.port)) as bridge:
                 bridge.sendall(request + headers + b"\r\n" + self.rfile.read(length))

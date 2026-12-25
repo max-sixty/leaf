@@ -16,7 +16,8 @@
  * on the bottom border under a finger (draft.css): Edit (a pencil, whose tooltip names the ⌘-click
  * route) and Copy at rest, Save, Discard and Copy while editing. Copy copies
  * the Markdown source the box shows. Escape saves changed words, as a press away does,
- * so a stray back swipe sends a turn as a stray tap does (Max's decision). Both save only
+ * so a stray back swipe sends a turn as a stray tap does (Max's decision). The tick over
+ * an iPhone's keyboard is a press away too. All save only
  * words the user typed on this visit (`wrote`). Words kept from an earlier one, over
  * which the agent may have written since, stay in the open editor at a press away, for
  * Save to send. Words an undo took back wait for Resume writing, and Edit opens on what
@@ -77,6 +78,7 @@ import {
   draft,
   focusDestination,
   scrollIntoView,
+  onPress,
   onPressAway,
   pageLinks,
   sourceById,
@@ -848,6 +850,9 @@ const editModifierHeld = (key                 ) =>
 
 // What the draft hears beyond its own nodes: while it edits, a press away from it
 // leaves it, judged by whether its own element, by its id, stands on the press's path.
+// The tick over an iPhone's keyboard sends the page no press, only the editor's focus
+// going nowhere, which a press on the page also does, as on the draft's own marks. Where
+// focus went is read a task later, as Firefox names a frame that took it only then.
 // While a pointer rests over its prose, the modifier's keys arm or disarm Edit, heard
 // before any field keeps its keys to itself, as Leaf's text field does, and the window
 // losing focus or the page going out of sight, as ⌘-Tab away does, disarms it.
@@ -857,18 +862,39 @@ const draftSubscriptions = (
 ) => [
   editing &&
     Subscription.make("Draft.away", id, (draftId) =>
-      listenEvents          ((send) =>
-        onPressAway(
-          (path) =>
-            !path.some(
-              (node) =>
-                node instanceof Element &&
-                node.localName === "lf-draft" &&
-                node.id === draftId,
-            ),
-          () => send(DraftMessage.PressedAway()),
-        ),
-      ),
+      listenEvents          ((send, signal) => {
+        const within = (path               ) =>
+          path.some(
+            (node) =>
+              node instanceof Element &&
+              node.localName === "lf-draft" &&
+              node.id === draftId,
+          );
+        const leave = () => send(DraftMessage.PressedAway());
+        let pressed = false;
+        const stopPresses = onPress(() => {
+          pressed = true;
+          return () => () => {
+            pressed = false;
+          };
+        });
+        const stopAway = onPressAway((path) => !within(path), leave);
+        document.addEventListener(
+          "focusout",
+          (event) => {
+            if (pressed || !within(event.composedPath())) return;
+            setTimeout(() => {
+              if (document.hasFocus() && document.activeElement === document.body)
+                leave();
+            });
+          },
+          { signal },
+        );
+        return () => {
+          stopPresses();
+          stopAway();
+        };
+      }),
     ),
   hovering &&
     HtmlSubscription.onDocument(

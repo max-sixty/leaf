@@ -1732,6 +1732,47 @@ test(
   },
 );
 
+test(
+  "the tick over a phone's keyboard saves a draft that a press in it or a frame leaves",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Draft notes",
+        '<h1>Draft notes</h1><lf-draft id="note"><pre>We meet at nine.</pre></lf-draft>' +
+          '<iframe title="Map" srcdoc="<input aria-label=Search>"></iframe>',
+      ),
+    );
+    const page = await openPage(await browser.newPage({ hasTouch: true }), served.url);
+    const editor = await openEdit(page, "note");
+    await writeField(editor, "We meet at ten.");
+    await draftControl(page, "cancel", "note").tap();
+    await expect(editor).toHaveCount(0);
+
+    await openEdit(page, "note");
+    await writeField(editor, "We meet at eleven.");
+    const search = page.frameLocator("iframe").getByLabel("Search");
+    await search.tap();
+    await expect(search).toBeFocused();
+    await roundTrip(page);
+    await expectVal(editor, "We meet at eleven.");
+    expect(await actionValues(served)).toEqual([]);
+
+    await writeField(editor, "We meet at noon.");
+    // The tick blurs the field and sends the page nothing else, so the words watch
+    // reports words that no press put away.
+    await sending(page, "the edit", () =>
+      editor.evaluate((field) => (field as HTMLElement).blur()),
+    );
+    await expect(editor).toHaveCount(0);
+    expect(await actionValues(served)).toEqual(["We meet at noon."]);
+    await consumeBrowserErrors(page, {
+      code: "words-left-screen",
+      words: "We meet at noon.",
+    });
+  },
+);
+
 test("a rendered continuation click edits the exact source position", async ({
   page,
   serve,

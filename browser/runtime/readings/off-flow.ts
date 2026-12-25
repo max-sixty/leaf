@@ -24,7 +24,9 @@
    - a shrink of the room the window shows a page in (`revealOnShrink`) that covers a
      focused text box the window showed, as an on-screen keyboard does whether it resizes
      the layout viewport or stands over its foot. Under a finger, whose shrink is a
-     keyboard's, the words the box is about (`subject`) come back with it. A shrink moves
+     keyboard's, the words the box is about (`subject`) come back with it. An element too
+     tall to show whole comes back from its head, below the height a box over it takes
+     (`room`), which would otherwise cover that head. A shrink moves
      only the window's foot, so it covers no box the user had scrolled out of the window,
      and such a box stays where the user left it. A phone turned while its user types
      wraps the whole page again, which can leave the box screens away whichever way the
@@ -59,7 +61,7 @@ import type { AtomRead } from "../base/state-atom.js";
 import { watchScrolls } from "../dom/arrivals.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
-import { layoutWindow, seenRect } from "../dom/geometry.js";
+import { layoutWindow, seenRect, shownWindow } from "../dom/geometry.js";
 import { userCaret } from "../dom/native-selection.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
@@ -76,6 +78,7 @@ type OffFlowSurface = {
   standing: () => Promise<boolean> | null;
   box: () => Element | null;
   subject: () => Range | Element | null;
+  room: () => number;
   bringBack: () => unknown;
 };
 const surfaces = new Map<Element, OffFlowSurface>();
@@ -96,13 +99,23 @@ const cutFrom = (box: Box, surface: Element) => {
 };
 
 function follow(
-  { surface, floats, standing, subject, bringBack }: OffFlowSurface,
+  { surface, floats, standing, subject, room, bringBack }: OffFlowSurface,
   node: Element,
   { withSubject = false, caret }: { withSubject?: boolean; caret?: () => Box } = {},
 ) {
   const judge = () => {
     if (!floats()) return;
     const about = withSubject ? subject() : null;
+    if (about instanceof Element) {
+      const shown = shownWindow({ item: about });
+      if (about.getBoundingClientRect().height + room() > shown.height) {
+        landTarget(about, { sideways: false });
+        const [carrier] = carriersOf(about);
+        const { top } = about.getBoundingClientRect();
+        if (carrier) moveScrollerBy(carrier, top - shown.top - room());
+        return;
+      }
+    }
     if (about && !alreadyShown(about))
       return landTarget(about, { block: "nearest", sideways: false });
     if (caret && cutFrom(caret(), surface) === 0) return;
@@ -128,15 +141,17 @@ export function declareOffFlowSurface(
     standing = () => null,
     box = () => surface,
     subject = () => null,
+    room = () => 0,
     bringBack,
-  }: Omit<OffFlowSurface, "surface" | "floats" | "standing" | "box" | "subject"> & {
+  }: Pick<OffFlowSurface, "bringBack"> & {
     floats?: () => boolean;
     standing?: () => Promise<boolean> | null;
     box?: () => Element | null;
     subject?: () => Range | Element | null;
+    room?: () => number;
   },
 ) {
-  const reading = { surface, floats, standing, box, subject, bringBack };
+  const reading = { surface, floats, standing, box, subject, room, bringBack };
   surfaces.set(surface, reading);
   const listening = new AbortController();
   surface.addEventListener(

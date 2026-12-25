@@ -1852,6 +1852,54 @@ for (const [keyboard, cases] of [
   );
 }
 
+test(
+  "a keyboard leaves a tall question's head in view, clear of the comment box",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Firing",
+        '<h1>Firing</h1><div style="height: 1000px"></div>' +
+          '<lf-group id="glaze"><h2>Which glaze next?</h2><lf-options id="glaze-pick">' +
+          ["Celadon", "Tenmoku", "Shino", "Ash"]
+            .map(
+              (name) =>
+                `<lf-option id="${name.toLowerCase()}" label="${name}">` +
+                `<strong>${name}</strong> It has been through this kiln twice.</lf-option>`,
+            )
+            .join("") +
+          '</lf-options></lf-group><div style="height: 3000px"></div>',
+      ),
+    );
+    const page = await browser.newPage(IPHONE_15);
+    await page.setViewportSize({ width: 402, height: 714 });
+    await page.addInitScript(OVERLAID_KEYBOARD);
+    const question = page.locator("#glaze");
+    const head = question.getByRole("heading");
+    for (const top of [12, 140, 600]) {
+      await test.step(`top=${top}`, async () => {
+        await openPage(page, served.url);
+        await question.evaluate(
+          (node, at) => scrollTo(0, scrollY + node.getBoundingClientRect().top - at),
+          top,
+        );
+        await rendered(page);
+        await question.getByRole("button", { name: /^Comment/ }).tap();
+        const field = page.locator(".lf-anchored-comment-box leaf-text");
+        await expect(field).toBeFocused();
+        await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+        await expect
+          .poll(async () => {
+            const box = (await field.boundingBox())!;
+            const words = (await head.boundingBox())!;
+            return box.y >= 0 && box.y + box.height <= words.y && words.y < 200;
+          })
+          .toBe(true);
+      });
+    }
+  },
+);
+
 for (const keyboard of ["shortens the window", "stands over the page"] as const) {
   test(
     `a keyboard leaves the line a link opened in view (${keyboard})`,

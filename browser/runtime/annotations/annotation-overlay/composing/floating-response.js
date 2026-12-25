@@ -76,6 +76,7 @@ import {
   commentPlacement,
   drawingOf,
   windowCorner,
+  COMMENT_GAP,
 } from "../comment-placement.js";
 import { marginBeside, railStandsBeside } from "../margin-layout.js";
 import { pointBand } from "../../../readings/pointed-place.js";
@@ -687,6 +688,10 @@ export function placeComment(boxElement             ) {
       const found = resolveSubject(anchor);
       return targetRange(found) ?? pointIn(targetAt(anchor)) ?? targetElement(found);
     },
+    room: () =>
+      /^(top|bottom)/.test(boxElement.getAttribute("data-lf-placement") ?? "")
+        ? (boxField()?.offsetHeight ?? 0) + 2 * COMMENT_GAP
+        : 0,
     bringBack: () => {
       const anchor = subject();
       const found = resolveSubject(anchor);

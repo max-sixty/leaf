@@ -1060,7 +1060,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-noted-" });
-        const env = sessionEnv(`${dir}/state`, "noted");
+        const env = {
+          ...sessionEnv(`${dir}/state`, "noted"),
+          LEAF_DELIVERS: String(process.pid),
+        };
         const { page, url } = yield* servedPage(env, `${dir}/page`);
         yield* promptHook(env, "noted");
         yield* comment(page, "Please look at this");

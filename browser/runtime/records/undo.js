@@ -284,10 +284,6 @@ import {
 
 
 
-
-
-
-
 /** The fields a withdrawal reads, shared by an admitted event and a locally drawn
  *  gesture, with the definition an action stands under (`declaredWords`), which
  *  admission stamps and a drawn action carries from its widget's registry. */

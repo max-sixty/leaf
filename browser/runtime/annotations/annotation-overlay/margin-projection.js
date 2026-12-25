@@ -931,8 +931,7 @@ export function createMarginProjection({
     const drawingOnly =
       entry?.items.length &&
       entry.items.every(
-        (item) =>
-          item.kind === "comment" && item.thread && inkStands(get, item.thread),
+        (item) => item.kind === "comment" && item.thread && inkStands(get, item.thread),
       );
     // So does the thread the user is in, where the comment marks mark it: its words lit,
     // or its element's contour (annotations/comment-marks.js). A card whose thread

@@ -190,7 +190,8 @@ const markReadingAtom = Atom.make((get)              => {
     if (placement.status === "outdated" || thread.resolved) continue;
     if (targetElement(placement)) {
       remember(placement);
-      if (!inkStands(get, thread)) parts.set(thread.id, shownTargetParts(get, placement));
+      if (!inkStands(get, thread))
+        parts.set(thread.id, shownTargetParts(get, placement));
     } else if (!inkStands(get, thread) && placement.kind === "passage")
       passages.set(thread.id, {
         id: thread.id,

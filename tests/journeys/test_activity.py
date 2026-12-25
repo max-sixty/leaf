@@ -2,7 +2,6 @@
 
 from datetime import datetime, timedelta
 
-from click.testing import CliRunner
 from interact_support import (
     activity_reading,
     declare,
@@ -10,11 +9,10 @@ from interact_support import (
     page_state,
     record_claim,
 )
+from leaf_support import run_leaf, session_file, write_json
 
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
-from leaf.base import state as cleanup_model
-from leaf.commands import cli as cli_model
 from leaf.records import activity as activity_model
 
 
@@ -68,10 +66,7 @@ def test_only_a_fresh_turn_whose_hooks_take_input_reads_listening(
     )
     due = activity_reading(claimed)
     assert (due["presence"], due["state"]) == ("here", "waiting")
-    ended = CliRunner().invoke(
-        cli_model.cli, ["task", "status", str(claimed), old_start["item"], "done"]
-    )
-    assert ended.exit_code == 0, ended.output
+    run_leaf("task", "status", claimed, old_start["item"], "done")
     claim = service_model.page_claim(claimed)
     opened = now - activity_model.WORKING_GRACE - timedelta(minutes=1)
     assert claim is not None
@@ -91,9 +86,9 @@ def test_only_a_fresh_turn_whose_hooks_take_input_reads_listening(
     # `turn_opened`, owes no belief either: this Leaf reads no record of it.
     lifecycle = sessions_model.session_record("s1")
     assert lifecycle is not None
-    path = cleanup_model.session_file("s1", sessions_model.SESSION_SUFFIX)
+    path = session_file("s1", sessions_model.SESSION_SUFFIX)
     sessions_model.SESSION.remove(path)
-    cleanup_model.write_json(
+    write_json(
         path.with_name(f"{path.stem}@13{path.suffix}"),
         {
             "format": "leaf-session/13",

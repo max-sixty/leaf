@@ -6,9 +6,14 @@ import json
 import re
 import shutil
 
-from click.testing import CliRunner
 from in_page import thread_reading
-from interact_support import WIDGET_FIXTURES, append_carried_log_record, record_claim
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_carried_log_record,
+    record_claim,
+    write_handover,
+)
+from leaf_support import run_leaf, set_data
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -33,6 +38,7 @@ from render_harness import (
     panel_settled,
     panel_view,
     press_visible,
+    rendered,
     resized,
     scroll_settled,
     show_resolved,
@@ -40,11 +46,6 @@ from render_harness import (
 )
 
 from leaf.base import leases as leases_model
-from leaf.commands import cli as cli_model
-from leaf.records import page_data as page_data_model
-from leaf.records import transaction as transaction_model
-from leaf.records.event_contracts import hand_over
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import (
     PANEL_THREAD,
     mouse_press,
@@ -135,23 +136,19 @@ def open_panel_thread(page, thread_id, *, touch=False):
 # bookkeeping `read` of its own, so the log's tail is not reliably this summary.
 def summarize_thread(page_dir, first, last, text, *, label=None):
     """Admit one agent summary through the public command door."""
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "summarize",
-            str(page_dir),
-            "--from",
-            first,
-            "--through",
-            last,
-            "--text",
-            text,
-            *(["--label", label] if label is not None else []),
-        ],
+    result = run_leaf(
+        "thread",
+        "summarize",
+        page_dir,
+        "--from",
+        first,
+        "--through",
+        last,
+        "--text",
+        text,
+        *(["--label", label] if label is not None else []),
     )
-    assert result.exit_code == 0, result.output
-    return json.loads(result.output)
+    return json.loads(result.stdout)
 
 
 def append_agent_reply(page_dir, parent, text, markup=None, *, responds=None):
@@ -180,8 +177,7 @@ def claim_for_codex(page_dir, request):
     lease = leases_model.take_wait_lease(lease_path)
     assert lease
     request.addfinalizer(lease.close)
-    with transaction_model.PageTransaction(page_dir) as transaction:
-        hand_over(transaction)
+    write_handover(page_dir)
 
 
 def paste_image(field, pixels, *, count=1):
@@ -211,7 +207,7 @@ def long_diff_thread(serve, lead=""):
             "</lf-diff><p>Reading the paragraph after the diff.</p>",
         )
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1,79 +1,79 @@\n"
@@ -464,7 +460,7 @@ def pressed_send_surface(browser, serve, surface):
                 'source="review-patch"></lf-diff>',
             )
         )
-        page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+        set_data(serve.page_dir, "review-patch", SEAT_DIFF)
         page = open_page(browser, url)
         line = page.locator(
             "lf-diff [data-line-type=\"change-addition\"][data-lf-datum-label='app.py · new line 1']"

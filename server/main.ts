@@ -12,7 +12,13 @@ import { enforceBunFloor, handleFastMainFlags } from "./platform/fast-entry";
 const rawArgs = process.argv.slice(2);
 const protocol = kernelRegistry.$events.protocol;
 
-if (!enforceBunFloor(rawArgs) && !handleFastMainFlags(rawArgs)) {
+// Bun compiles a bundle to bytecode only where no module awaits at its top level
+// (`server/platform/build.ts`).
+const main = async () => {
+  if (enforceBunFloor(rawArgs) || handleFastMainFlags(rawArgs)) return;
+  // A command ends before the code that Bun would optimize pays for its compiling.
+  if (rawArgs[1] !== "_serve") Bun.unsafe.setJITPolicy(8);
+
   const first = rawArgs[0];
 
   if (rawArgs.length === 1 && first === "--version") {
@@ -194,4 +200,6 @@ if (!enforceBunFloor(rawArgs) && !handleFastMainFlags(rawArgs)) {
             ),
     });
   }
-}
+};
+
+void main();

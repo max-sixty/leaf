@@ -239,7 +239,7 @@ export const withAnswering = <A, E, R>(
     );
   });
 
-/** Build the Bun command and args to spawn this Leaf checkout's `server/main.ts`. */
+/** Build the Bun command and args to spawn this Leaf, as `bin/leaf` runs it. */
 export const leafServerSpawnSpec = (
   rootDir: string,
   pathService: Path.Path,
@@ -251,7 +251,7 @@ export const leafServerSpawnSpec = (
     "--no-env-file",
     "--config=/dev/null",
     `--tsconfig-override=${pathService.join(rootDir, "server", "vendor", "tsconfig.json")}`,
-    pathService.join(rootDir, "server", "main.ts"),
+    pathService.join(rootDir, "server", "platform", "start.js"),
     ...subcommandArgs,
   ],
 });

@@ -4,6 +4,7 @@ each is given, and the launcher that runs a hook through uv."""
 import io
 import json
 import os
+import pathlib
 import re
 import shlex
 import shutil
@@ -270,7 +271,8 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     broken = tmp_path / "plugin"
     (broken / "hooks" / "scripts").mkdir(parents=True)
     (broken / "server" / "vendor").mkdir(parents=True)
-    (broken / "server" / "main.ts").write_text(
+    (broken / "server" / "platform").mkdir()
+    (broken / "server" / "platform" / "start.js").write_text(
         'console.error("broken leaf"); process.exit(2);\n'
     )
     shutil.copy(
@@ -743,8 +745,8 @@ def test_bin_leaf_dispatches_all_commands_to_bun_and_routes_sandbox_through_brid
     launcher = project / "bin/leaf"
     launcher.parent.mkdir(parents=True)
     shutil.copy(PLUGIN_ROOT / "bin/leaf", launcher)
-    (project / "server").mkdir(parents=True)
-    (project / "server/main.ts").touch()
+    (project / "server/platform").mkdir(parents=True)
+    (project / "server/platform/start.js").write_text("// Leaf\n")
 
     tools = tmp_path / "tools"
     _write_bun_stub(
@@ -777,7 +779,7 @@ def test_bin_leaf_dispatches_all_commands_to_bun_and_routes_sandbox_through_brid
         "--no-env-file",
         "--config=/dev/null",
         f"--tsconfig-override={project}/server/vendor/tsconfig.json",
-        f"{project}/server/main.ts",
+        f"{project}/server/platform/start.js",
     ]
 
     # 1. `--root` and `mcp` bypass SANDBOX_RUNTIME directly on Bun.
@@ -1079,8 +1081,8 @@ def test_the_registered_hook_runs_through_bun_without_python_or_uv(
     launcher.parent.mkdir(parents=True)
     launcher.write_bytes((PLUGIN_ROOT / "bin/leaf").read_bytes())
     launcher.chmod(0o755)
-    (project / "server").mkdir(parents=True)
-    (project / "server/main.ts").touch()
+    (project / "server/platform").mkdir(parents=True)
+    (project / "server/platform/start.js").write_text("// Leaf\n")
     cleanup_model.state_home()  # Leaf has run here before.
     tools = tmp_path / "tools"
     _write_bun_stub(
@@ -1119,12 +1121,49 @@ def test_the_registered_hook_runs_through_bun_without_python_or_uv(
         "--no-env-file",
         "--config=/dev/null",
         f"--tsconfig-override={project}/server/vendor/tsconfig.json",
-        f"{project}/server/main.ts",
+        f"{project}/server/platform/start.js",
         *_registered_hook_arguments(harness, event),
     ]
     assert received.read_text() == payload
     assert not python_called.exists()
     assert not uv_called.exists()
+
+
+@pytest.mark.parametrize(
+    "place,builds",
+    [("work/leaf", False), (".codex/plugins/cache/leaf/leaf/local", True)],
+)
+def test_only_a_copy_in_a_harness_cache_builds_its_bundle(place, builds, tmp_path):
+    root = tmp_path / place
+    launcher = root / "bin/leaf"
+    launcher.parent.mkdir(parents=True)
+    launcher.write_bytes((PLUGIN_ROOT / "bin/leaf").read_bytes())
+    launcher.chmod(0o755)
+    (root / "server/platform").mkdir(parents=True)
+    (root / "server/platform/start.js").write_text("// Leaf\n")
+    calls = tmp_path / "calls"
+    _write_bun_stub(tmp_path / "tools/bun", body=f'echo "$*" >> {calls}')
+
+    # Every process the launcher starts holds this pipe, so it ends with the last one.
+    ended, held = os.pipe()
+    subprocess.run(
+        [launcher, "--root"],
+        env=os.environ | {"PATH": f"{tmp_path / 'tools'}:/usr/bin:/bin"},
+        pass_fds=(held,),
+        check=True,
+        timeout=STATED_TIMEOUT,
+    )
+    os.close(held)
+    with open(ended, "rb") as pipe:
+        pipe.read()
+
+    ran = sorted(
+        pathlib.Path(word).name
+        for line in calls.read_text().splitlines()
+        for word in line.split()
+        if word.startswith(f"{root}/")
+    )
+    assert ran == ["build.ts"] * builds + ["start.js"]
 
 
 def test_a_codex_session_ends_however_slowly_leaf_starts(claimed, tmp_path, spawn):

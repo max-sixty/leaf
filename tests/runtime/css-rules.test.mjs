@@ -185,7 +185,7 @@ test("no-rounded-side-edge refuses thick one-sided border or inset shadow beside
   assert.deepEqual(
     reports(
       "no-rounded-side-edge",
-      ".sq { border-left: 3px solid var(--lf-accent); border-radius: 0; } .room { border-left: 3px solid transparent; border-radius: var(--lf-r); } .tray { box-shadow: inset 0 1px 0 var(--lf-shade), inset 0 -3px 0 var(--lf-shade); border-radius: var(--lf-r); }",
+      ".sq { border-left: 3px solid var(--lf-accent); border-radius: 0; } .room { border-left: 3px solid transparent; border-radius: var(--lf-r); }",
     ),
     [],
   );

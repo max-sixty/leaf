@@ -285,16 +285,21 @@ lf-medicine-week .tray {
   grid-template-columns: 84px minmax(0, 388px) repeat(7, minmax(0, 1fr));
   grid-template-rows: auto minmax(104px, auto) repeat(3, minmax(42px, auto));
   gap: 7px;
-  padding: 8px 14px 14px 18px;
+  padding: 8px 14px 11px 18px;
+  margin-block-end: 3px;
   border-radius: 18px;
   background: var(--tray);
   color: var(--tray-ink);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.18),
-    inset 0 -3px 0 rgb(0 0 0 / 0.22);
+    0 3px 0 color-mix(in srgb, var(--tray), black 22%);
 }
 lf-medicine-week .tray {
   scroll-margin-top: 16px;
+}
+/* Its rows' margin stays inside it, so the box's lip keeps its own room above. */
+lf-medicine-week .apart {
+  display: flow-root;
 }
 lf-medicine-week .day {
   grid-row: 1;
@@ -1707,7 +1712,7 @@ lf-medicine-week .one-label.here .label {
     grid-template-columns: 34px repeat(4, minmax(0, 1fr));
     grid-template-rows: auto repeat(7, minmax(66px, auto));
     gap: 5px;
-    padding: 8px 6px 12px;
+    padding: 8px 6px 9px;
     border-radius: 14px;
   }
   lf-medicine-week .day {

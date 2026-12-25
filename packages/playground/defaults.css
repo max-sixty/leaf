@@ -415,16 +415,13 @@ lf-playground[controls="rail"] {
 /* Wide enough for headings beside the settings, in one column down the playground, and for
  * the buttons beside the sections, whose last row takes what the buttons add. */
 @container (width >= 44rem) {
-  lf-playground[controls]
-    > form:where(
-      :not([controls="rail"] > :first-of-type):has(
-        > :not(footer, button, [type="hidden"])
-      )
-    ) {
-    --lf-playground-gutter: 5.75rem;
+  lf-playground[controls] > form:where(:not([controls="rail"] > :first-of-type)) {
+    &:has(> :not(footer, button, [type="hidden"])) {
+      --lf-playground-gutter: 5.75rem;
+    }
 
     /* Settings in no section share the last row's end with the buttons. */
-    & > footer {
+    & > :not(button, [type="hidden"]) ~ footer {
       flex: 0 1 auto;
       justify-content: end;
       max-inline-size: 17rem;

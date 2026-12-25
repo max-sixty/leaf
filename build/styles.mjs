@@ -1,5 +1,5 @@
 /** Draw Leaf's control faces onto the controls a page writes itself, and compose the
- * bundled themes' face sheets from the kernel's.
+ * bundled themes' face sheets, and the playground's, from the kernel's.
  *
  * Leaf's sheets need no build: layer composition and the serving runtime place each
  * `@import` of a file beside them inline (`leaf.source.package.Package.sheet`). The faces of

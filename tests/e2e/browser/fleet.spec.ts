@@ -11,7 +11,7 @@ import {
   writeField,
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { leafPage, runLeaf } from "../harness/serve.ts";
+import { leafPage, runLeaf, type ServedPage } from "../harness/serve.ts";
 import {
   holdRoutes,
   openPage,
@@ -82,15 +82,24 @@ function sessionPages(
   );
 }
 
-/** Lists `pages` as they stand each time Fleet asks, which it does again a moment after
- *  the answer's stream ends. */
+/** Lists `pages` as they stand each time Fleet asks, beside the page's own news. Fleet
+ *  asks again a moment after the answer's stream ends. */
 async function listPages(page: Page, pages: readonly unknown[]): Promise<void> {
-  await page.route("**/api/news*", (route) => {
-    if (!route.request().url().includes("pages=1")) return route.continue();
+  await page.route("**/api/news*", async (route) => {
+    const request = route.request();
+    if (!request.url().includes("pages=1")) return route.continue();
+    // The server holds its stream open, so this takes the news it opens with.
+    const held = new AbortController();
+    const own = await fetch(request.url().replace("?pages=1", ""), {
+      headers: await request.allHeaders(),
+      signal: held.signal,
+    });
+    const news = await own.body!.getReader().read();
+    held.abort();
     const listed = JSON.stringify(pages);
     const listing = `{"reading":${JSON.stringify(listed)},"pages":${listed}}`;
     return route.fulfill({
-      body: `event: pages\ndata: ${listing}\n\n`,
+      body: `${new TextDecoder().decode(news.value)}event: pages\ndata: ${listing}\n\n`,
       contentType: "text/event-stream",
     });
   });
@@ -99,6 +108,29 @@ async function listPages(page: Page, pages: readonly unknown[]): Promise<void> {
       body: '<!doctype html><meta charset="utf-8">',
       contentType: "text/html",
     }),
+  );
+}
+
+/** Fleet's agent answers the page's one request made by `verb` with a question, which
+ *  `text` holds and `line` gives the row. */
+async function answer(
+  served: ServedPage,
+  env: NodeJS.ProcessEnv,
+  verb: string,
+  said: { line: string; failed: boolean; title: string; text: string },
+): Promise<void> {
+  const [asked] = (await served.readEvents()).filter((event) => event["verb"] === verb);
+  const { request } = asked!["detail"] as { request: string };
+  const { line, failed, title, text } = said;
+  const words = ["--title", title, "--text", text, "--question"];
+  const created = await runLeaf(["thread", "create", served.pageDir, ...words], env);
+  const { id } = JSON.parse(created) as { id: string };
+  const answers = JSON.stringify({
+    answers: { [request]: { thread: id, line, failed } },
+  });
+  await runLeaf(
+    ["data", "set", served.pageDir, "fleet-answers", "--text", answers],
+    env,
   );
 }
 
@@ -399,42 +431,13 @@ test("a launch request stands in the list until its answer is resolved", async (
   await page.mouse.move(900, 400);
   await page.getByRole("button", { name: "New session" }).blur();
 
-  const launches = (await served.readEvents()).filter(
-    (event) => event["verb"] === "launch",
-  );
-  const requestId = (launches[0]!["detail"] as { request: string }).request;
-  const created = JSON.parse(
-    await runLeaf(
-      [
-        "thread",
-        "create",
-        served.pageDir,
-        "--title",
-        "Bench flake",
-        "--text",
-        "Is ~/work trusted?",
-        "--question",
-      ],
-      isolatedSession.env,
-    ),
-  ) as { id: string };
-
   const line = "Couldn’t start: ~/work isn’t trusted";
-  await runLeaf(
-    [
-      "data",
-      "set",
-      served.pageDir,
-      "fleet-answers",
-      "--text",
-      JSON.stringify({
-        answers: {
-          [requestId]: { thread: created.id, line, failed: true },
-        },
-      }),
-    ],
-    isolatedSession.env,
-  );
+  await answer(served, isolatedSession.env, "launch", {
+    line,
+    failed: true,
+    title: "Bench flake",
+    text: "Is ~/work trusted?",
+  });
 
   const attention = page.locator(".lf-fleet-band", { hasText: "Needs attention" });
   await expect(attention.locator(".lf-fleet-row")).toHaveText(
@@ -557,8 +560,15 @@ test.describe("under a finger", () => {
     watchShifts: false,
   });
 
-  test("an open drawer holds its rows until it closes", async ({ page, serve }) => {
-    const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
+  test("an open drawer holds its rows until it closes", async ({
+    page,
+    serve,
+    isolatedSession,
+  }) => {
+    const served = await serve(FLEET_LAUNCH_HTML, {
+      packages: ["ui", "fleet"],
+      reading: false,
+    });
     const pages: Record<string, unknown>[] = sessionPages(new URL(served.url).origin, {
       "Cut the film": { questions: 1 },
       "Fit the baffles": { questions: 1 },
@@ -592,18 +602,38 @@ test.describe("under a finger", () => {
       hasText: "Mount the poles",
     });
     const [stood] = await boxes(poles);
-    await poles
-      .getByRole("button", { name: "Details and actions for Mount the poles" })
-      .tap();
+    const actions = poles.getByRole("button", {
+      name: "Details and actions for Mount the poles",
+    });
+    await actions.tap();
     await sending(page, "the end request", () =>
       page.getByRole("button", { name: "End session" }).tap(),
     );
     await expect(poles).toContainText("End requested");
     expect((await boxes(poles))[0]?.top).toBe(stood?.top);
 
+    // The agent's answer takes those words' place, and the row's menu opens it.
+    const line = "End it? Unpushed commits";
+    await answer(served, isolatedSession.env, "end", {
+      line,
+      failed: false,
+      title: "Ending Mount the poles",
+      text: "Three commits are on no remote.",
+    });
+    await expect(poles).toContainText(line);
+    expect((await boxes(poles))[0]?.top).toBe(stood?.top);
+    await actions.tap();
+    await page.getByRole("button", { name: "Open answer" }).tap();
+    await expect(
+      page.getByText("Three commits are on no remote.").locator("visible=true").first(),
+    ).toBeVisible();
+
+    // Its own row says it from then on.
+    await page.keyboard.press("Escape");
     await row("Fit the baffles").tap();
     await drawer.tap();
-    await expect(page.locator("lf-fleet .lf-fleet-request")).toHaveCount(1);
+    await expect(page.locator("lf-fleet .lf-fleet-request")).toContainText([line]);
+    await expect(poles.filter({ hasText: line })).toHaveCount(1);
     await expect(row("Cut the film")).toHaveCount(0);
   });
 });

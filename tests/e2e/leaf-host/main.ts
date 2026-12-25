@@ -142,9 +142,13 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
       return withLive(
         request.env,
         Thread.use((t) =>
-          t.failAnswer(request.pageDir, request.responds, "turn_failed", request.text, {
-            attempt: "the-failed-attempt",
-          }),
+          t.failAnswer(
+            request.pageDir,
+            request.responds,
+            "turn_failed",
+            "The agent's turn ended without an answer to this message. Send it again to retry.",
+            { attempt: "the-failed-attempt" },
+          ),
         ),
       ).pipe(Effect.map((record) => JSON.stringify(record)));
     case "freezeEvent":

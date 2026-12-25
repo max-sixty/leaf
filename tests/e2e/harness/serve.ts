@@ -303,7 +303,7 @@ export interface ServedPage {
     options?: HostReplyOptions,
   ): Promise<PostedReply>;
   /** Record a `turn_failed` receipt directly through `Thread.failAnswer`. */
-  failAnswer(responds: string, text?: string): Promise<PostedReply>;
+  failAnswer(responds: string): Promise<PostedReply>;
   /** Freeze one logged event into a delivery batch JSON string. */
   freezeEvent(eventId: string): Promise<string>;
   /** Hold a live Codex claim and wait lease for this server's lifetime, returning a
@@ -578,10 +578,7 @@ export function createServeFixture(
       },
       postReply: (address, text, replyOptions) =>
         host.postReply(pageDir, address, text, env, replyOptions),
-      failAnswer: (
-        responds,
-        text = "The agent's turn ended without an answer to this message. Send it again to retry.",
-      ) => host.failAnswer(pageDir, responds, text, env),
+      failAnswer: (responds) => host.failAnswer(pageDir, responds, env),
       freezeEvent: (eventId) => host.freezeEvent(pageDir, eventId, env),
       async claimForCodex() {
         await host.claimCodex(running.baseUrl, pageDir, env);

@@ -37,7 +37,6 @@ export type HostOperation =
       readonly op: "failAnswer";
       readonly pageDir: string;
       readonly responds: string;
-      readonly text: string;
       readonly env: HostSessionEnv;
     }
   | {

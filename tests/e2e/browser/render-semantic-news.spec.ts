@@ -89,7 +89,7 @@ test("a failed answer is heard and counted on the leaf", async ({ page, serve })
   await openPage(page, served.url);
   await expect(panelField(page)).not.toHaveAttribute("data-lf-says", "notice");
 
-  await served.failAnswer(root.id, "The agent turn ended before completion.");
+  await served.failAnswer(root.id);
   await told(page);
   await expect(page.locator(".lf-live")).toHaveText("Not answered");
   await expect(page.locator(".lf-fp-leaf .lf-fp-badge")).toHaveText("1");

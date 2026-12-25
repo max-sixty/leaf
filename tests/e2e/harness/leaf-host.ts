@@ -38,7 +38,6 @@ export interface LeafHost {
   failAnswer(
     pageDir: string,
     responds: string,
-    text: string,
     env: NodeJS.ProcessEnv,
   ): Promise<PostedReply>;
   /** Freeze one logged event into a delivery batch JSON string. */
@@ -123,12 +122,11 @@ export function startLeafHost(env: NodeJS.ProcessEnv): LeafHost {
       });
       return JSON.parse(raw) as PostedReply;
     },
-    async failAnswer(pageDir, responds, text, env) {
+    async failAnswer(pageDir, responds, env) {
       const raw = await ask(`recording failure receipt on ${pageDir}`, {
         op: "failAnswer",
         pageDir,
         responds,
-        text,
         env,
       });
       return JSON.parse(raw) as PostedReply;

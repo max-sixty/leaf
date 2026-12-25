@@ -558,7 +558,6 @@ test.describe("agent replies", () => {
     )
       .trim()
       .split("\n")
-      .filter(Boolean)
       .map((entry) => JSON.parse(entry) as Record<string, unknown>);
     const feedback = obs.filter((r) => r["type"] === "reply_visible");
     expect(

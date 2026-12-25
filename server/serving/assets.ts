@@ -2,8 +2,9 @@
  * Document composition, immutable/page file resolution, and HTTP 206 Range
  * asset delivery for `PageServer`.
  */
-import { Effect, FileSystem, Path, PlatformError } from "effect";
+import { Cause, Effect, Exit, FileSystem, Path, PlatformError } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
+import type { ServedState } from "../../browser/types/contract";
 import { MEDIA_DIR, MEDIA_TYPES, leafType, resourceType } from "../source/urls";
 import {
   canonicalPath,
@@ -166,6 +167,40 @@ export const besideFileResponse = Effect.fn("assets.besideFileResponse")(functio
   );
 });
 
+/**
+ * Read a document's embedded initial state answer, catching both typed
+ * failures and unexpected runtime defects into `[500, { error }]` while
+ * logging the fault so the authored document still opens (`http.py:first_answer`).
+ */
+export const firstAnswer = Effect.fn("assets.firstAnswer")(function* (
+  ctx: PageRequestContext,
+  request: HttpServerRequest.HttpServerRequest,
+  viewRevision: number | undefined,
+): Effect.fn.Return<{
+  readonly state: ServedState | null;
+  readonly answer: readonly [number, Readonly<Record<string, unknown>>];
+}> {
+  const exit = yield* Effect.gen(function* () {
+    const state = yield* ctx.source.stateFor(viewRevision);
+    const body = yield* ctx.source.formatStateDelivery(state, {
+      heldBasis: request.headers["leaf-held-basis"],
+      heldDataVersion: request.headers["leaf-data-version"],
+    });
+    return { state, answer: [200, body] as const };
+  }).pipe(Effect.exit);
+
+  if (Exit.isSuccess(exit)) return exit.value;
+  if (Cause.hasInterruptsOnly(exit.cause)) return yield* Effect.interrupt;
+  const error = Cause.squash(exit.cause);
+  if (ctx.onFault !== undefined) {
+    yield* ctx.onFault(error);
+  }
+  return {
+    state: null,
+    answer: [500, { error: browserFault(error, ctx.source.pageDir) }] as const,
+  };
+});
+
 export const serveDocument = Effect.fn("assets.serveDocument")(function* (
   revision: number,
   version: number | null,
@@ -229,20 +264,8 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
       if (precomputedAnswer !== undefined) {
         [status, body] = precomputedAnswer;
       } else {
-        const stateRes = yield* ctx.source.stateFor(revision).pipe(Effect.result);
-        if (stateRes._tag === "Success") {
-          status = 200;
-          body = yield* ctx.source.formatStateDelivery(stateRes.success, {
-            heldBasis: request.headers["leaf-held-basis"],
-            heldDataVersion: request.headers["leaf-data-version"],
-          });
-        } else {
-          if (ctx.onFault !== undefined) {
-            yield* ctx.onFault(stateRes.failure);
-          }
-          status = 500;
-          body = { error: browserFault(stateRes.failure, ctx.source.pageDir) };
-        }
+        const first = yield* firstAnswer(ctx, request, revision);
+        [status, body] = first.answer;
       }
       answerBlock = {
         status,

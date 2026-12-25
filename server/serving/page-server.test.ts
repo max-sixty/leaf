@@ -2004,4 +2004,75 @@ describe("what a live page's server answers", () => {
         }
       }),
     ));
+
+  it("serves authored documents with embedded 500 state answers when state fails to read, and recovers once readable", () =>
+    onLivePage(({ ask, pageDir }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const htmlOf = (res: Response) => Effect.promise(() => res.text());
+
+        const initState = (yield* json(yield* ask("/api/state"))) as {
+          readonly active: { readonly url: string };
+        };
+        const rev1Url = initState.active.url;
+
+        // 1. Malformed event line causing an unexpected defect in state folding
+        //    still serves GET / and GET /revisions/... as HTTP 200 HTML with an
+        //    embedded 500 answer, while GET /api/state returns HTTP 500.
+        const eventsPath = pathService.join(pageDir, "events.jsonl");
+        const validEvents = yield* fs.readFileString(eventsPath);
+        yield* fs.writeFileString(
+          eventsPath,
+          `${validEvents}{"kind":"action","author":"user"}\n`,
+        );
+
+        const rootRes = yield* ask("/");
+        expect(rootRes.status).toBe(200);
+        const rootHtml = yield* htmlOf(rootRes);
+        expect(rootHtml).toContain("Hello from Leaf Effect v4.");
+        expect(rootHtml).toContain('"status":500');
+
+        const revRes = yield* ask(rev1Url);
+        expect(revRes.status).toBe(200);
+        const revHtml = yield* htmlOf(revRes);
+        expect(revHtml).toContain("Hello from Leaf Effect v4.");
+        expect(revHtml).toContain('"status":500');
+
+        const badStateRes = yield* ask("/api/state");
+        expect(badStateRes.status).toBe(500);
+
+        // Restoring events.jsonl recovers cleanly.
+        yield* fs.writeFileString(eventsPath, validEvents);
+        expect((yield* ask("/api/state")).status).toBe(200);
+
+        // 2. Typed RefusedError during state reading or revision loading
+        //    (activation naming a missing revision artifact) returns HTTP 500
+        //    (not 400) on /api/state and /api/inspect, and HTTP 200 HTML with
+        //    an embedded 500 answer on /revisions/...; unknown revision on
+        //    /api/inspect still returns HTTP 400.
+        yield* fs.writeFileString(
+          eventsPath,
+          `${validEvents}{"id":"e_missing_rev","kind":"activation","author":"page","ts":"2026-12-24T00:00:00Z","revision":2,"activation":"r2-0000000000000000"}\n`,
+        );
+
+        const missingStateRes = yield* ask("/api/state");
+        expect(missingStateRes.status).toBe(500);
+
+        const missingInspectRes = yield* ask("/api/inspect?revision=2");
+        expect(missingInspectRes.status).toBe(500);
+
+        const unknownInspectRes = yield* ask("/api/inspect?revision=999");
+        expect(unknownInspectRes.status).toBe(400);
+
+        const rev1DuringFaultRes = yield* ask(rev1Url);
+        expect(rev1DuringFaultRes.status).toBe(200);
+        const rev1DuringFaultHtml = yield* htmlOf(rev1DuringFaultRes);
+        expect(rev1DuringFaultHtml).toContain("Hello from Leaf Effect v4.");
+        expect(rev1DuringFaultHtml).toContain('"status":500');
+
+        yield* fs.writeFileString(eventsPath, validEvents);
+        expect((yield* ask("/api/state")).status).toBe(200);
+      }),
+    ));
 });

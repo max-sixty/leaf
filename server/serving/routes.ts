@@ -26,6 +26,7 @@ import {
   REVISION_DOC_RE,
   VERSION_DOC_RE,
   besideFileResponse,
+  firstAnswer,
   resourceResponse,
   serveDocument,
   serveMediaOrDiskPath,
@@ -174,34 +175,18 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const ctx = yield* PageRequest;
         const request = yield* HttpServerRequest.HttpServerRequest;
 
-        const stateRes = yield* ctx.source.stateFor(undefined).pipe(Effect.result);
+        const { state, answer } = yield* firstAnswer(ctx, request, undefined);
         let revision: number | null = null;
         let version: number | null = null;
-        let precomputed:
-          | readonly [number, Readonly<Record<string, unknown>>]
-          | undefined;
 
-        if (stateRes._tag === "Success") {
-          const state = stateRes.success;
+        if (state !== null) {
           revision = state.active?.revision ?? null;
           version = state.active?.version ?? null;
-          const formatted = yield* ctx.source.formatStateDelivery(state, {
-            heldBasis: request.headers["leaf-held-basis"],
-            heldDataVersion: request.headers["leaf-data-version"],
-          });
-          precomputed = [200, formatted];
         } else {
-          if (ctx.onFault !== undefined) {
-            yield* ctx.onFault(stateRes.failure);
-          }
           revision = yield* ctx.source.activeRevision;
           if (revision !== null) {
             version = yield* ctx.source.stampedVersionFor(revision);
           }
-          precomputed = [
-            500,
-            { error: browserFault(stateRes.failure, ctx.source.pageDir) },
-          ];
         }
 
         if (revision === null) {
@@ -210,7 +195,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
             404,
           );
         }
-        return yield* serveDocument(revision, version, precomputed);
+        return yield* serveDocument(revision, version, answer);
       }),
     );
 
@@ -336,7 +321,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           heldDataVersion: request.headers["leaf-data-version"],
         });
         return jsonOk(delivered, 200, { "Leaf-Layer": state.layer.identity });
-      }).pipe(catchRefused(400)),
+      }),
     );
 
     yield* router.add(
@@ -407,7 +392,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           "Leaf-Layer",
           executing.layerIdentity,
         );
-      }).pipe(catchRefused(400)),
+      }),
     );
 
     yield* router.add(

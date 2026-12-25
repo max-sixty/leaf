@@ -123,35 +123,6 @@ def wait_for_pending_mark(page):
     )
 
 
-def mark_point(page, name, index=0):
-    """A point inside a painted range, for a real mouse press. A highlight is not an
-    element, so there is nothing for a locator to click.
-
-    On screen, and asserted here, because a press the user cannot make proves nothing
-    about what a press does. A range keeps its client rects while it is scrolled away —
-    they simply go negative — so the arithmetic above will hand back a point above the
-    window as readily as one in it, and `page.mouse` will press there. Nothing in the
-    page hears that press: `elementFromPoint` answers null outside the window, the
-    runtime's hit test declines a point that is over none of the page's words, and the
-    click arrives at `<html>`. A caller pressing 141px above the top edge therefore read
-    the silence that followed as the mark's thread refusing to open, 30 seconds later
-    and in another function."""
-    box = page.evaluate(
-        """([name, index]) => {
-        const r = [...CSS.highlights.get(name)][index].getClientRects()[0];
-        return {x: r.left + r.width / 2, y: r.top + r.height / 2,
-                w: innerWidth, h: innerHeight};
-    }""",
-        [name, index],
-    )
-    assert 0 <= box["x"] < box["w"] and 0 <= box["y"] < box["h"], (
-        f"the {name} mark at index {index} is painted at ({box['x']:.0f}, "
-        f"{box['y']:.0f}), off a {box['w']:.0f}×{box['h']:.0f} window — scroll the "
-        f"passage into view before pressing it"
-    )
-    return box["x"], box["y"]
-
-
 def anchored_comment_box_quote(page):
     """The passage the anchored comment box's description names."""
     return page.locator("#lf-anchored-comment-box-quote").text_content()
@@ -345,26 +316,6 @@ NESTED_SUGGESTION = (
     )
     .replace('<p id="insert">', '<div id="insert">')
     .replace("</lf-suggestion></p>\n<lf-board", "</lf-suggestion></div>\n<lf-board")
-)
-# A label a widget renders into a control it also built. The tab strip is the case with
-# nowhere else to say it: once the strip exists the panel heading stands down, so the
-# button is the panel's only name. Every word here is distinct, so a quote can only
-# anchor where it was picked, and the panels are long enough that a drag across one of
-# these labels is an ordinary drag.
-CONTROL_LABEL_PAGE = leaf_page(
-    "labels",
-    """
-<h1 id="h">Aviary projects</h1>
-<p id="lede">Two views, one page.</p>
-<lf-tabs id="projects">
-  <lf-tab id="tab-feeders" label="Winter feeders">
-    <p id="p-feeders">Two of the four feeders are mounted; the south pair waits on brackets.</p>
-  </lf-tab>
-  <lf-tab id="tab-bath" label="Heated bird bath">
-    <p id="p-bath">The thermostat arrived cracked and a replacement is on order.</p>
-  </lf-tab>
-</lf-tabs>
-""",
 )
 CODE_PAGE = leaf_page(
     "code",

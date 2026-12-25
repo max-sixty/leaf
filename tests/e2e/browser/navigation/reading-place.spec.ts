@@ -2559,7 +2559,9 @@ ${context}
     const served = await serve(source);
     const context = await browser.newContext({ hasTouch: true });
     const page = await openPage(await context.newPage(), served.baseUrl);
-    await page.locator("#remembered").scrollIntoViewIfNeeded();
+    await page
+      .locator("#remembered")
+      .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
     const point = await wordPoint(page.locator("#remembered"), "keeps");
     await page.mouse.click(point.x, point.y);
     const held = await page.evaluate(() => {
@@ -2567,6 +2569,7 @@ ${context}
       (window as Window & { held?: Node | null }).held = s.focusNode;
       return s.focusOffset;
     });
+    expect(held).toBeGreaterThan(0);
     const control = await panelControl(page, ALIGN_ROW, "navigate");
     const stamp = await served.publish(
       2,
@@ -2576,8 +2579,8 @@ ${context}
     await waitForRevision(page, stamp.revision);
     expect(
       await page.evaluate(() => {
-        const node = (window as Window & { held?: Text }).held!;
-        return node.isConnected ? node.length : Infinity;
+        const node = (window as Window & { held?: Node | null }).held;
+        return node instanceof Text && node.isConnected ? node.length : Infinity;
       }),
     ).toBeLessThan(held);
     await control.click();

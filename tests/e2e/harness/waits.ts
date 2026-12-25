@@ -753,20 +753,28 @@ export async function panelMenu(page: Page): Promise<Locator> {
   return menu;
 }
 
-/** Open the Leaf menu (and optional submenu `at`) and return its visible control row `key`. */
+/** Open the floating panel and return the visible control for `key`: Questions
+ *  (`work-list`) and Threads (`threads`) tabs, or a Leaf menu row (and optional submenu `at`). */
 export async function panelControl(
   page: Page,
   key: string,
   at?: "annotate" | "navigate",
 ): Promise<Locator> {
-  const menu = await panelMenu(page);
-  let scope = menu;
-  if (at !== undefined) {
-    await pressVisible(page, menu.locator(`.lf-fp-item[data-lf-row="group:${at}"]`));
-    await panelSettled(page, true, "group");
-    scope = page.locator(panelView("group"));
+  let control: Locator;
+  if (key === "work-list") {
+    control = await panelTab(page, "Questions");
+  } else if (key === "threads") {
+    control = await panelTab(page, "Threads");
+  } else {
+    const menu = await panelMenu(page);
+    let scope = menu;
+    if (at !== undefined) {
+      await pressVisible(page, menu.locator(`.lf-fp-item[data-lf-row="group:${at}"]`));
+      await panelSettled(page, true, "group");
+      scope = page.locator(panelView("group"));
+    }
+    control = scope.locator(`.lf-fp-item[data-lf-row="${key}"]`);
   }
-  const control = scope.locator(`.lf-fp-item[data-lf-row="${key}"]`);
   await expect(control).toBeVisible();
   return control;
 }

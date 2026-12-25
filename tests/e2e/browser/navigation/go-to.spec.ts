@@ -95,17 +95,6 @@ const THREE_LINE_PATCH =
   "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n" +
   "@@ -1,2 +1,2 @@\n-old\n+new\n same\n";
 
-const CHIPS_ON_TARGETS = `() => [...document.querySelectorAll(
-    '.lf-go-to-hints .lf-go-to-hint[data-lf-hint-code][data-lf-go-to-target]')]
-  .filter((chip) => chip.checkVisibility({ visibilityProperty: true }))
-  .map((chip) => {
-    const c = chip.getBoundingClientRect();
-    const t = document.getElementById(chip.dataset.lfGoToTarget).getBoundingClientRect();
-    const off = Math.max(t.top - c.bottom, c.top - t.bottom, t.left - c.right,
-      c.left - t.right, 0);
-    return off <= c.height;
-  })`;
-
 const chipFor = (page: Page, target: string) =>
   page.locator(`${CHIPS}[data-lf-go-to-target="${target}"]`);
 
@@ -114,8 +103,9 @@ async function armGoTo(page: Page): Promise<void> {
   await expect(page.locator(CHIPS).first()).toBeVisible();
 }
 
-/** Walk the armed map aloud, each hint once, returning `{ routeLabel: code }`. */
-async function heardRoutes(page: Page): Promise<Record<string, string>> {
+/** Walk the armed map aloud, each hint once, returning `[routeLabel, code]` pairs in order
+ *  without collapsing repeated announcements. */
+async function heardList(page: Page): Promise<readonly (readonly [string, string])[]> {
   await rendered(page);
   const live = page.locator(".lf-live");
   await expect(live).toHaveText(/^Go to — \d+ visible target/);
@@ -129,13 +119,16 @@ async function heardRoutes(page: Page): Promise<Record<string, string>> {
     }
     heard.push((await live.textContent()) ?? "");
   }
-  const routes: Record<string, string> = {};
-  for (const one of heard) {
+  return heard.map((one) => {
     const match = /^Hint (\S+): (.+?)\.? Enter.*$/.exec(one);
     expect(match, `unexpected live text: ${one}`).not.toBeNull();
-    routes[match![2]!] = match![1]!;
-  }
-  return routes;
+    return [match![2]!, match![1]!] as const;
+  });
+}
+
+/** Walk the armed map aloud, each hint once, returning `{ routeLabel: code }`. */
+async function heardRoutes(page: Page): Promise<Record<string, string>> {
+  return Object.fromEntries(await heardList(page));
 }
 
 test("external link marks survive text redraw, unrelated revisions, and detached shadow-stage arrival", async ({
@@ -789,15 +782,41 @@ test("go to chips stand only near the window and reseat on resize's first frame"
     await resized(page, 1280, 900);
     await armGoTo(page);
     await rendered(page);
-    expect(
-      ((await page.evaluate(`(${CHIPS_ON_TARGETS})()`)) as boolean[]).every(Boolean),
-    ).toBe(true);
-    await page.evaluate(`() => {
-      window.lfSeated = undefined;
-      addEventListener('resize', () => requestAnimationFrame(() => {
-        window.lfSeated = (${CHIPS_ON_TARGETS})();
-      }), { once: true });
-    }`);
+    const before = await page.evaluate(() => {
+      const chipsOnTargets = () =>
+        [
+          ...document.querySelectorAll<HTMLElement>(
+            ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code][data-lf-go-to-target]",
+          ),
+        ]
+          .filter((chip) => chip.checkVisibility({ visibilityProperty: true }))
+          .map((chip) => {
+            const c = chip.getBoundingClientRect();
+            const t = document
+              .getElementById(chip.dataset["lfGoToTarget"]!)!
+              .getBoundingClientRect();
+            const off = Math.max(
+              t.top - c.bottom,
+              c.top - t.bottom,
+              t.left - c.right,
+              c.left - t.right,
+              0,
+            );
+            return off <= c.height;
+          });
+      const win = window as Window & { lfSeated?: boolean[] };
+      delete win.lfSeated;
+      addEventListener(
+        "resize",
+        () =>
+          requestAnimationFrame(() => {
+            win.lfSeated = chipsOnTargets();
+          }),
+        { once: true },
+      );
+      return chipsOnTargets();
+    });
+    expect(before.every(Boolean)).toBe(true);
     await page.setViewportSize({ width: 420, height: 900 });
     await page.waitForFunction(
       () => (window as Window & { lfSeated?: boolean[] }).lfSeated !== undefined,
@@ -1540,7 +1559,7 @@ test("go to skips a diff's line numbers and reaches a seated thread reply field 
   await test.step("diff line numbers get no chip while the file's Fold and Control keep theirs", async () => {
     await expect(page.locator("lf-diff .lf-diff-line-comment")).toHaveCount(3);
     await armGoTo(page);
-    const routes = Object.keys(await heardRoutes(page));
+    const routes = (await heardList(page)).map(([label]) => label);
     expect(
       routes
         .filter((said) => said.includes("app.py"))

@@ -989,7 +989,7 @@ test("a page drawing its own annotations keeps Page Map and the at-work bar", as
   await openPage(page, served.url);
   await expect(page.locator(".lf-at-work-bar")).toHaveAttribute("data-lf-for", "b");
   const dialog = await openMapDialog(page);
-  await expect(mapButton(dialog, "Open thread: Say which way?")).toBeVisible();
+  await expect(mapButton(dialog, /^Open thread: Say which way\?/)).toBeVisible();
 });
 
 test("the small-screen map is a complete accessible sheet", async ({

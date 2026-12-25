@@ -172,12 +172,12 @@ test.describe("panel thread navigation, names, and rewrites", () => {
   }) => {
     const served = await serve(PANEL_PAGE);
     const opening = "I was wondering which space would be easier for everyone to find.";
-    const root = await postUserEvent(served.baseUrl, {
-      kind: "comment",
-      revision: 1,
-      text: opening,
-      anchor: { element: "h-how" },
-    });
+    const root = JSON.parse(
+      await runLeaf(
+        ["thread", "create", served.pageDir, "--element", "h-how", "--text", opening],
+        isolatedSession.env,
+      ),
+    ) as { id: string };
     const other = await postUserEvent(served.baseUrl, {
       kind: "comment",
       revision: 1,
@@ -187,7 +187,7 @@ test.describe("panel thread navigation, names, and rewrites", () => {
     await openPage(page, served.url);
     await openPanelThread(page, root.id);
     const title = page.locator(".lf-fp-head .lf-fp-title");
-    await expect(title).toHaveText(opening);
+    await expect(title).toHaveText(`${opening} · How it works`);
 
     const editor = panelField(page);
     await writeField(editor, "Keep this unfinished reply");
@@ -197,7 +197,7 @@ test.describe("panel thread navigation, names, and rewrites", () => {
         isolatedSession.env,
       );
       await told(page);
-      await expect(title).toHaveText(name);
+      await expect(title).toHaveText(`${name} · How it works`);
       await expect(editor).toHaveJSProperty("value", "Keep this unfinished reply");
     }
 
@@ -218,7 +218,7 @@ test.describe("panel thread navigation, names, and rewrites", () => {
     await waitUntilReady(page);
     await openPanelThread(page, root.id);
     await expect(page.locator(".lf-fp-head .lf-fp-title")).toHaveText(
-      "Terrace accessibility",
+      "Terrace accessibility · How it works",
     );
   });
 

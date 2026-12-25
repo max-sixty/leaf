@@ -92,12 +92,12 @@ test("thread rows name action owed and unread answers", async ({
     ).toContainText("Your turn");
   });
 
-  await test.step("an answer leaves the opening words", async () => {
+  await test.step("an answer follows the opening words", async () => {
     const label = (await threadRow(page, plain)).locator(".lf-fp-label");
     appendAgentReply(served, plain, "The terrace room.", { responds: plain });
     await told(page);
     await rendered(page);
-    await expect(label).toHaveText(opening);
+    await expect(label).toHaveText(`${opening} · The terrace room.`);
   });
 });
 
@@ -128,7 +128,7 @@ for (const width of [1440, 390] as const) {
         "--title",
         "Raise the cap",
         "--status",
-        "on-hold",
+        "on_hold",
         "--text",
         "the overnight job's owner to say how long a run may take",
       ],
@@ -156,8 +156,13 @@ for (const width of [1440, 390] as const) {
   });
 }
 
-test("a thread nobody picked up reads its opening words", async ({ page, serve }) => {
+test("a thread nobody picked up reads its opening words", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
   const served = await serve(PANEL_PAGE);
+  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
   const opening = "Does the elevator reach the terrace?";
   const stalled = appendComment(served, opening, {
     ts: "2026-01-01T09:00:00-08:00",

@@ -640,7 +640,7 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
   const rootId = String(
     (await served.readEvents()).find((e) => e.kind === "comment")!["id"],
   );
-  const named = "Can these share one visit?";
+  const opening = "Can these share one visit?";
 
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+q");
@@ -650,7 +650,7 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
     `${panelView("work-list")} .lf-fp-work-item[data-lf-list="agent"]`,
   );
   await expect(owed).toHaveCount(1);
-  await expect(owed.getByRole("button").locator(".lf-fp-label")).toHaveText(named);
+  await expect(owed.getByRole("button").locator(".lf-fp-label")).toHaveText(opening);
   await page.keyboard.press("Escape");
 
   served.appendEvent({
@@ -663,6 +663,8 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
     text: "I'll check the visit windows.",
     task: { title: "Check the visit windows" },
   });
+  // The step has no name of its own, so the answer says what the thread is about.
+  const named = `${opening} · I'll check the visit windows.`;
   await told(page);
 
   const marker = rowFor(page, "bracket").locator(":scope > .lf-margin-marker");
@@ -672,7 +674,7 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
 
   await page.locator("#feed .lf-activity-news").click();
   const feed = page.locator("#feed .lf-activity-row").filter({ hasText: "replied in" });
-  await expect(feed).toContainText(`replied in “${named}”`);
+  await expect(feed).toContainText(`replied in “${opening} · I'll check`);
 
   await openPageMap(page);
   const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });

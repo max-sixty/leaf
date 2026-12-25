@@ -1,9 +1,20 @@
 /** The worker's end of its Leaf host (`tests/e2e/leaf-host/main.ts`), one Bun process
- *  that serves each test's page and runs the page commands `serve` needs. */
+ *  that serves each test's page, runs the page and data commands `serve` needs, and
+ *  drives the server-only thread, delivery, and Codex-claim operations tests use. */
 import { execFileSync, fork } from "node:child_process";
 import path from "node:path";
-import type { HostAnswer, HostOperation } from "../leaf-host/messages.ts";
+import type {
+  HostAnswer,
+  HostOperation,
+  HostReplyAddress,
+  HostReplyOptions,
+} from "../leaf-host/messages.ts";
 import { LEAF, REPO_ROOT } from "./session.ts";
+
+export interface PostedReply {
+  readonly id: string;
+  readonly ts: string;
+}
 
 export interface LeafHost {
   /** Run a `leaf page` or `leaf data` command and return what it prints. */
@@ -15,6 +26,28 @@ export interface LeafHost {
     pageDir: string,
     env: NodeJS.ProcessEnv,
   ): Promise<{ readonly baseUrl: string; stop(): Promise<void> }>;
+  /** Post an agent reply directly through `Thread.postReply`. */
+  postReply(
+    pageDir: string,
+    address: HostReplyAddress,
+    text: string,
+    env: NodeJS.ProcessEnv,
+    options?: HostReplyOptions,
+  ): Promise<PostedReply>;
+  /** Record a `turn_failed` receipt directly through `Thread.failAnswer`. */
+  failAnswer(
+    pageDir: string,
+    responds: string,
+    env: NodeJS.ProcessEnv,
+  ): Promise<PostedReply>;
+  /** Freeze one logged event into a delivery batch JSON string. */
+  freezeEvent(
+    pageDir: string,
+    eventId: string,
+    env: NodeJS.ProcessEnv,
+  ): Promise<string>;
+  /** Hold a live Codex claim and wait lease on `pageDir` in the scope of `url`. */
+  claimCodex(url: string, pageDir: string, env: NodeJS.ProcessEnv): Promise<void>;
   dispose(): void;
 }
 
@@ -78,6 +111,40 @@ export function startLeafHost(env: NodeJS.ProcessEnv): LeafHost {
           await ask(`stopping ${url}`, { op: "stop", url });
         },
       };
+    },
+    async postReply(pageDir, address, text, env, options) {
+      const raw = await ask(`posting reply on ${pageDir}`, {
+        op: "postReply",
+        pageDir,
+        address,
+        options: { ...options, text },
+        env,
+      });
+      return JSON.parse(raw) as PostedReply;
+    },
+    async failAnswer(pageDir, responds, env) {
+      const raw = await ask(`recording failure receipt on ${pageDir}`, {
+        op: "failAnswer",
+        pageDir,
+        responds,
+        env,
+      });
+      return JSON.parse(raw) as PostedReply;
+    },
+    freezeEvent: (pageDir, eventId, env) =>
+      ask(`freezing event ${eventId} on ${pageDir}`, {
+        op: "freezeEvent",
+        pageDir,
+        eventId,
+        env,
+      }),
+    async claimCodex(url, pageDir, env) {
+      await ask(`claiming ${pageDir} for Codex`, {
+        op: "claimCodex",
+        url,
+        pageDir,
+        env,
+      });
     },
     dispose() {
       child.disconnect();

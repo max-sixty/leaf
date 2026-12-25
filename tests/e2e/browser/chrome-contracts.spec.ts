@@ -2287,6 +2287,48 @@ test(
 );
 
 test(
+  "a comment box stays in view as Safari scrolls past it for the keyboard",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const page = await openIphoneWithKeyboard(
+      browser,
+      (
+        await serve(
+          leafPage(
+            "Phone",
+            '<h1>Phone</h1><p id="words" style="position: absolute; top: 1650px; margin: 0">' +
+              'The kiln held its heat.</p><div style="height: 4000px"></div>',
+          ),
+        )
+      ).url,
+    );
+    await rendered(page);
+    await page.evaluate(() => scrollTo(0, 1000));
+    await rendered(page);
+    const words = page.locator("#words");
+    expect((await words.boundingBox())!.y).toBe(650);
+    await words.evaluate((node) => getSelection()!.selectAllChildren(node));
+    await selectionField(page).tap();
+    const field = page.locator(".lf-anchored-comment-box leaf-text");
+    await expect(field).toBeFocused();
+    // As the keyboard rises Safari takes the page to the box, then back past where it was.
+    await page.evaluate(() => {
+      scrollBy(0, 380);
+      (window as ChromeTestWindow).__cover!(330);
+    });
+    await rendered(page);
+    await page.evaluate(() => scrollBy(0, -760));
+    await expect
+      .poll(async () => {
+        const box = (await field.boundingBox())!;
+        return box.y >= 0 && box.y + box.height <= 384;
+      })
+      .toBe(true);
+    await expect(words).toBeInViewport();
+  },
+);
+
+test(
   "sending a comment leaves the page where it stood",
   { tag: "@webkit" },
   async ({ browser, serve }) => {
@@ -2308,7 +2350,10 @@ test(
             () => {
               (window as ChromeTestWindow).__cover!(330);
               const panel = document.querySelector(".lf-floating-panel")!;
-              heard(panel.getBoundingClientRect().top < 384);
+              // Once the next frame is drawn.
+              requestAnimationFrame(() =>
+                setTimeout(() => heard(panel.getBoundingClientRect().top < 384)),
+              );
             },
             { once: true },
           ),

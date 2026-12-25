@@ -2,7 +2,7 @@
    drawn before the server has read it, compared with the server's reading of the same
    gesture (root AGENTS.md, "Responsiveness").
 
-   `tests/served_gestures.py` folds each case's log, and the log with the gesture, through
+   `tests/served-records.ts` folds each case's log, and the log with the gesture, through
    admission. The test adopts the first reading in the semantic application, enqueues
    the gesture as the page sends it, and reads what the application then publishes:
    each thread's messages and whether it is resolved, each question and task, which
@@ -32,7 +32,7 @@ import { prepareAuthoredMessage } from "/runtime/records/thread/messages.js";
 import { createSemanticApplication } from "/runtime/state/semantic-application.js";
 
 const { registry, page, cases } = JSON.parse(
-  execFileSync("uv", ["run", "tests/served_gestures.py"], {
+  execFileSync("bun", ["tests/served-records.ts", "--gestures"], {
     cwd: fileURLToPath(new URL("../..", import.meta.url)),
     encoding: "utf8",
   }),
@@ -199,7 +199,7 @@ function differences(
 const shown = (/** @type {unknown} */ value) =>
   value === undefined ? "nothing" : JSON.stringify(value);
 
-for (const { id, gesture, before, after, differs, fails } of cases)
+for (const { id, gesture, before, after, differs = [], fails = [] } of cases)
   test(id, () => {
     const unmoved = served(before);
     // A case whose gesture moves nothing compared here would pass whatever the browser

@@ -44,8 +44,8 @@ disk or sent as an attachment. Text stands in it as text, which gzip packs far b
 than its base64. Its unpacking (`runtime/base/offline-delivery.js`) allocates one object
 URL per embedded body before handing the composed document to the native HTML parser;
 Leaf's normal runtime then boots from that document. The normal composer also supplies the
-scripts-off record: authored text, layout and alt text, with a note that pictures and
-controls may be missing or not work. Media is
+scripts-off record: authored text, layout and alt text, with an explanation that
+embedded graphics, fonts and recordings require JavaScript. Media is
 embedded in full, including recordings: no size cap silently removes content, and
 the reported output byte count includes the base64 expansion.
 
@@ -555,8 +555,8 @@ def export_document(
     # wrapper: authored noscript elements keep native semantics in both parser modes.
     body = SourceDocument(fallback).authoring.wrapper_tags["body"][1]
     note = (
-        '<noscript><p role="note">Shown without scripts, so pictures and controls may be '
-        "missing or not work.</p></noscript>"
+        '<noscript><p role="note">This file needs JavaScript to display embedded '
+        "images, fonts, and recordings. The captured text is shown below.</p></noscript>"
     )
     # The bootstrap opens the body, after the head's stylesheets, so the parser runs it
     # once they have loaded: Firefox lays out a document whose stylesheets are still

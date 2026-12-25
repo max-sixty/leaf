@@ -1289,7 +1289,7 @@ test("an export without scripts keeps text, layout, and alt text", async ({
   const readRequests = fileRequests(page, browserName);
   await page.goto(docUrl, { waitUntil: "load" });
   await expect(page.getByRole("heading", { name: "Readable record" })).toBeVisible();
-  await expect(page.getByRole("note")).toContainText("without scripts");
+  await expect(page.getByRole("note")).toContainText("JavaScript");
   await expect(page.locator("#words")).toHaveCSS("color", "rgb(12, 34, 56)");
   await expect(page.locator("#layout")).toHaveCSS("display", "grid");
   expect(await page.locator("#poster").getAttribute("alt")).toBe(

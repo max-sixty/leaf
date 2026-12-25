@@ -43,7 +43,10 @@ const DeadHttpLayer = Layer.succeed(
   ),
 );
 
-const makeWakeLayer = (env: Record<string, string | undefined>) => {
+const makeWakeLayer = (
+  env: Record<string, string | undefined>,
+  nudged?: Array<string>,
+) => {
   const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
   const infra = Layer.mergeAll(
     StateHome.layer.pipe(Layer.provide(envLayer)),
@@ -58,7 +61,23 @@ const makeWakeLayer = (env: Record<string, string | undefined>) => {
     Sessions.layer,
     PageServices.layer,
   ).pipe(Layer.provideMerge(infra));
-  const harnessesLayer = Harnesses.layer.pipe(Layer.provideMerge(mid));
+  const harnessesLayer = (
+    nudged === undefined
+      ? Harnesses.layer
+      : Layer.effect(
+          Harnesses,
+          Effect.map(Harnesses, (harnesses) =>
+            Harnesses.of({
+              ...harnesses,
+              nudge: (_harness, line) =>
+                Effect.sync(() => {
+                  nudged.push(line());
+                  return true;
+                }),
+            }),
+          ),
+        ).pipe(Layer.provide(Harnesses.layer))
+  ).pipe(Layer.provideMerge(mid));
   const claimsLayer = Claims.layer.pipe(Layer.provideMerge(harnessesLayer));
   const presenceLayer = Presence.layer.pipe(Layer.provideMerge(claimsLayer));
   const deliveryLayer = Delivery.layer.pipe(Layer.provideMerge(presenceLayer));
@@ -242,5 +261,78 @@ describe("agents/wake", () => {
           assert.strictEqual(yield* wake.wakeRetryAt(resolved), bo.retryAt);
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("leaves a resumed session's unfinished work to the user's next prompt", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wake-test-" });
+      const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+      yield* fs.makeDirectory(pageDir, { recursive: true });
+      yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "layer.json"),
+        JSON.stringify({
+          format: `leaf-layer/${KERNEL_PROTOCOL}`,
+          packages: ["default"],
+        }),
+      );
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "index.html"),
+        "<!doctype html><html><head><title>Shelves</title></head><body><p>Hello</p></body></html>",
+      );
+      const nudged: Array<string> = [];
+      const layer = makeWakeLayer(
+        {
+          XDG_STATE_HOME: pathService.join(dir, "state"),
+          CLAUDE_CODE_SESSION_ID: "sess-resumed",
+          CLAUDE_PID: String(process.pid),
+        },
+        nudged,
+      );
+
+      yield* Effect.gen(function* () {
+        const claims = yield* Claims;
+        const harnesses = yield* Harnesses;
+        const sessions = yield* Sessions;
+        const wake = yield* Wake;
+
+        const harness = (yield* harnesses.fromEnv)!;
+        yield* claims.publish(pageDir, yield* claims.prepare(harness, pageDir, dir));
+        yield* sessions.promptTurn(harness.session, "t-1");
+        yield* withActivatedPage(pageDir, () => Effect.void);
+        yield* withPageTransaction(pageDir, {}, (txn) =>
+          txn.appendAdmitted({
+            kind: "task",
+            author: "agent",
+            agent: "Claude",
+            session: harness.session,
+            subject: { kind: "page" },
+            title: "Order the brackets",
+          }),
+        );
+        yield* sessions.closeTurn(harness.session, { turnId: "t-1" });
+        yield* sessions.endSession(harness.session);
+        const ended = (yield* sessions.readLifecycle(harness.session))!;
+        yield* sessions.takeUp(ended, { kind: "pid", pid: process.pid });
+
+        yield* wake.wakePendingPage(pageDir, { onlyInterrupted: true });
+        yield* wake.wakePendingPage(pageDir);
+        assert.deepStrictEqual(nudged, []);
+
+        yield* withPageTransaction(pageDir, {}, (txn) =>
+          txn.appendAdmitted({
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            text: "Are they steel?",
+          }),
+        );
+        yield* wake.wakePendingPage(pageDir, { onlyInterrupted: true });
+        assert.strictEqual(nudged.length, 1);
+        assert.include(nudged[0], "Are they steel?");
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

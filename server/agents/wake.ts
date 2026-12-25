@@ -49,7 +49,13 @@ import {
 } from "./page-ops";
 import { Presence, turnEnding } from "./presence";
 import type { LiveTurn, NudgeBackoff, ResolvedClaim, SessionState } from "./schemas";
-import { Sessions, inputWakes, isTurnClosed, unansweredWake } from "./sessions";
+import {
+  Sessions,
+  inputWakes,
+  isTurnClosed,
+  turnIdOf,
+  unansweredWake,
+} from "./sessions";
 
 /** Total failed attempts for one turn ending before reaching terminal `failed`. */
 export const MAX_WAKE_ATTEMPTS = 6;
@@ -605,8 +611,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
               const nowSeconds = DateTime.toEpochMillis(yield* DateTime.now) / 1000;
 
               const harness = harnesses.fromClaim(holder.claim, holder.session);
-              const resumed =
-                holder.session === null || holder.session.turn.kind === "unstarted";
+              const resumed = turnIdOf(holder.session) === null;
               const live = harness !== null ? yield* harnesses.liveTurn(harness) : null;
               if (resumed && live !== null && live.state === "busy") {
                 yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);

@@ -3549,7 +3549,9 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     what a modified click would take, and its keyup half has no place in a table of
     presses. dom/user-inputs.js notes a password field a key goes to, and prepaint
     hears a key as the user staying on the page. The text field notes whether a Return
-    typed before its editor loads held Shift, and answers no key.
+    typed before its editor loads held Shift, and answers no key. dom/native-selection.js
+    asks at each key what is selected, since a busy page is given the key before
+    `selectionchange`, and answers none.
     base/field-keys.js hands the keyboard a key pressed in Leaf's chrome at the chrome's
     root, before a page's listener on `body` hears it, and stops a field's keys at the
     field and hands each keydown to the keyboard; it answers none. dom/focus.js reads keys as the end of a label press and as a
@@ -3588,6 +3590,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
         "keyboard.js": 1,
         "keys.js": 1,
         "user-inputs.js": 1,
+        "native-selection.js": 1,
         "prepaint.js": 1,
         "text-field.js": 1,
         "focus.js": 2,

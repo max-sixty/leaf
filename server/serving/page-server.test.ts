@@ -1408,6 +1408,11 @@ const bindNote = Effect.fnUntraced(function* (pageDir: string, tempRoot: string)
   );
 });
 
+const bytes = (response: Response): Effect.Effect<Uint8Array> =>
+  Effect.promise(() => response.bytes());
+
+const CLIP = Uint8Array.from({ length: 1000 }, (_, index) => index % 251);
+
 const json = <A>(response: Response): Effect.Effect<A> =>
   Effect.promise(() => response.json() as Promise<A>);
 
@@ -1506,5 +1511,46 @@ describe("what a live page's server answers", () => {
           expect((yield* post("/api/Event", {})).status).toBe(404);
         }),
       (pageDir) => writePageFile(pageDir, "Media/x.txt", "mine"),
+    ));
+
+  it("answers a byte range of a recording the page ships or a bound file sits beside", () =>
+    onLivePage(
+      ({ ask }) =>
+        Effect.gen(function* () {
+          const opened = yield* ask("/");
+          const html = yield* Effect.promise(() => opened.text());
+          const [pinned = ""] = /\/revisions\/[^"/]+\/page\/clip\.mp4/.exec(html) ?? [];
+          for (const path of [
+            "/page/clip.mp4",
+            "/clip.mp4",
+            pinned,
+            "/api/files/note/beside?path=clip.mp4",
+          ]) {
+            const whole = yield* ask(path);
+            expect(whole.headers.get("accept-ranges"), path).toBe("bytes");
+            expect((yield* bytes(whole)).byteLength, path).toBe(1000);
+            const part = yield* ask(path, { headers: { Range: "bytes=10-19" } });
+            expect(part.status, path).toBe(206);
+            expect(part.headers.get("content-range"), path).toBe("bytes 10-19/1000");
+            expect(part.headers.get("content-type"), path).toBe("video/mp4");
+            expect(yield* bytes(part), path).toEqual(CLIP.slice(10, 20));
+            const tail = yield* ask(path, { headers: { Range: "bytes=-5" } });
+            expect(yield* bytes(tail), path).toEqual(CLIP.slice(995));
+            const past = yield* ask(path, { headers: { Range: "bytes=1000-" } });
+            expect(past.status, path).toBe(416);
+          }
+        }),
+      (pageDir, tempRoot) =>
+        Effect.gen(function* () {
+          yield* bindNote(pageDir, tempRoot);
+          yield* writePageFile(pageDir, "clip.mp4", CLIP);
+          const page = SAMPLE_PAGE_HTML.replace(
+            "</main>",
+            '<video src="page/clip.mp4" controls></video></main>',
+          );
+          const fs = yield* FileSystem.FileSystem;
+          yield* fs.writeFileString(`${pageDir}/index.html`, page);
+          yield* fs.writeFile(`${tempRoot}/clip.mp4`, CLIP);
+        }),
     ));
 });

@@ -52,69 +52,81 @@ const formatContentType = (mime: string): string =>
     ? `${mime}; charset=utf-8`
     : mime;
 
+/** The bytes a `Range: bytes=start-end` names, or undefined where the whole answers. */
+const requestedRange = (
+  header: string | undefined,
+  total: number,
+): { readonly start: number; readonly end: number } | "unsatisfiable" | undefined => {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
+  if (match === null || total === 0) return undefined;
+  const [, first = "", last = ""] = match;
+  if (first === "" && last === "") return undefined;
+  const start = first === "" ? Math.max(0, total - Number(last)) : Number(first);
+  const end = first === "" || last === "" ? total : Math.min(total, Number(last) + 1);
+  return start < end ? { start, end } : "unsatisfiable";
+};
+
+/** Answer with `total` bytes, or the range of them asked for, from `read(start, end)`. */
+const bytesResponse = Effect.fnUntraced(function* <E, R>(
+  total: number,
+  read: (start: number, end: number) => Effect.Effect<Uint8Array, E, R>,
+  mime: string,
+  extraHeaders?: Readonly<Record<string, string>>,
+): Effect.fn.Return<
+  HttpServerResponse.HttpServerResponse,
+  E,
+  R | HttpServerRequest.HttpServerRequest
+> {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const range = requestedRange(request.headers["range"], total);
+  if (range === "unsatisfiable") {
+    return HttpServerResponse.empty({
+      status: 416,
+      headers: { "Content-Range": `bytes */${total}` },
+    });
+  }
+  const { start, end } = range ?? { start: 0, end: total };
+  return HttpServerResponse.uint8Array(yield* read(start, end), {
+    status: range === undefined ? 200 : 206,
+    contentType: formatContentType(mime),
+    headers: {
+      "Accept-Ranges": "bytes",
+      ...(range === undefined
+        ? {}
+        : { "Content-Range": `bytes ${start}-${end - 1}/${total}` }),
+      ...extraHeaders,
+    },
+  });
+});
+
 export const resourceResponse = (
   resource: ServingResource,
   extraHeaders?: Readonly<Record<string, string>>,
-): HttpServerResponse.HttpServerResponse =>
-  HttpServerResponse.uint8Array(resource.data, {
-    status: 200,
-    contentType: formatContentType(resource.mime),
-    headers: extraHeaders,
-  });
+) =>
+  bytesResponse(
+    resource.data.byteLength,
+    (start, end) => Effect.succeed(resource.data.subarray(start, end)),
+    resource.mime,
+    extraHeaders,
+  );
 
-/**
- * Serve one regular disk file with optional single-range HTTP 206 support
- * (`Range: bytes=start-end`) via async `Bun.file().slice()` without loading
- * the entire file.
- */
-const serveDiskFileWithRange = Effect.fn("assets.serveDiskFileWithRange")(function* (
+/** Serve one regular disk file, reading only the range asked for. */
+export const diskFileResponse = Effect.fn("assets.diskFileResponse")(function* (
   diskPath: string,
   mime: string,
-  rangeHeader: string | undefined,
   extraHeaders?: Readonly<Record<string, string>>,
 ): Effect.fn.Return<
   HttpServerResponse.HttpServerResponse,
   PlatformError.PlatformError,
-  FileSystem.FileSystem
+  FileSystem.FileSystem | HttpServerRequest.HttpServerRequest
 > {
-  const fs = yield* FileSystem.FileSystem;
   const info = yield* statIfExists(diskPath);
   if (info?.type !== "File") return yield* notFound;
-  const total = Number(info.size);
-
-  if (rangeHeader !== undefined && total > 0) {
-    const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
-    if (match !== null) {
-      const rawStart = match[1] ?? "";
-      const rawEnd = match[2] ?? "";
-      let start: number;
-      let end: number;
-      if (rawStart === "" && rawEnd !== "") {
-        const suffix = Number.parseInt(rawEnd, 10);
-        start = Math.max(0, total - suffix);
-        end = total - 1;
-      } else {
-        start = rawStart !== "" ? Number.parseInt(rawStart, 10) : 0;
-        end =
-          rawEnd !== "" ? Math.min(total - 1, Number.parseInt(rawEnd, 10)) : total - 1;
-      }
-      if (
-        !Number.isFinite(start) ||
-        !Number.isFinite(end) ||
-        start < 0 ||
-        start >= total ||
-        start > end
-      ) {
-        return HttpServerResponse.empty({
-          status: 416,
-          headers: { "Content-Range": `bytes */${total}` },
-        });
-      }
-      const slice = yield* Effect.tryPromise({
-        try: () =>
-          Bun.file(diskPath)
-            .slice(start, end + 1)
-            .bytes(),
+  return yield* bytesResponse(
+    Number(info.size),
+    (start, end) =>
+      Effect.tryPromise({
+        try: () => Bun.file(diskPath).slice(start, end).bytes(),
         catch: (cause) =>
           PlatformError.systemError({
             _tag: "Unknown",
@@ -123,28 +135,10 @@ const serveDiskFileWithRange = Effect.fn("assets.serveDiskFileWithRange")(functi
             pathOrDescriptor: diskPath,
             cause,
           }),
-      });
-      return HttpServerResponse.uint8Array(slice, {
-        status: 206,
-        contentType: formatContentType(mime),
-        headers: {
-          "Accept-Ranges": "bytes",
-          "Content-Range": `bytes ${start}-${end}/${total}`,
-          ...(extraHeaders ?? {}),
-        },
-      });
-    }
-  }
-
-  const bytes = yield* fs.readFile(diskPath);
-  return HttpServerResponse.uint8Array(bytes, {
-    status: 200,
-    contentType: formatContentType(mime),
-    headers: {
-      "Accept-Ranges": "bytes",
-      ...(extraHeaders ?? {}),
-    },
-  });
+      }),
+    mime,
+    extraHeaders,
+  );
 });
 
 export const serveDocument = Effect.fn("assets.serveDocument")(function* (
@@ -329,11 +323,7 @@ export const servePageFile = Effect.fn("assets.servePageFile")(function* (
       deliveryAddress(ctx.pageRoot, assetRoot),
     );
     if (resource === undefined) return yield* notFound;
-    return HttpServerResponse.setHeader(
-      resourceResponse(resource),
-      "Leaf-Layer",
-      artifact.layerIdentity,
-    );
+    return yield* resourceResponse(resource, { "Leaf-Layer": artifact.layerIdentity });
   }).pipe(catchRefused(404));
 });
 
@@ -345,11 +335,10 @@ export const serveMediaOrDiskPath = Effect.fn("assets.serveMediaOrDiskPath")(fun
   PageRequest | HttpServerRequest.HttpServerRequest | FileSystem.FileSystem | Path.Path
 > {
   const ctx = yield* PageRequest;
-  const request = yield* HttpServerRequest.HttpServerRequest;
 
   const dataResource = ctx.source.dataResources.get(pathName);
   if (dataResource !== undefined) {
-    return resourceResponse(
+    return yield* resourceResponse(
       dataResource,
       mediaPolicyHeaders(pathName, dataResource.mime),
     );
@@ -375,14 +364,9 @@ export const serveMediaOrDiskPath = Effect.fn("assets.serveMediaOrDiskPath")(fun
           pathName,
           deliveryAddress(ctx.pageRoot, ctx.pageRoot),
         );
-        return resourceResponse(delivered, policy);
+        return yield* resourceResponse(delivered, policy);
       }
-      return yield* serveDiskFileWithRange(
-        resolved,
-        mime,
-        request.headers["range"],
-        policy,
-      );
+      return yield* diskFileResponse(resolved, mime, policy);
     }
   }
   return yield* notFound;

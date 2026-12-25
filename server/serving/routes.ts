@@ -2,7 +2,7 @@
  * Shared Effect `HttpRouter` for live pages, read-only previews, hosted
  * publications, and recursive capability-authorized child samples.
  */
-import { Effect, FileSystem, type Layer, Path, Result, Schema } from "effect";
+import { Effect, type Layer, Path, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RefusedError } from "../platform/refusals";
 import {
@@ -21,16 +21,12 @@ import {
   quotePath,
   resourceType,
 } from "../source/urls";
-import {
-  canonicalPath,
-  isAbsentError,
-  isWithinDir,
-  statIfExists,
-} from "../storage/files";
+import { canonicalPath, isAbsentError, isWithinDir } from "../storage/files";
 import { stateHomeRoot } from "../storage/state-home";
 import {
   REVISION_DOC_RE,
   VERSION_DOC_RE,
+  diskFileResponse,
   resourceResponse,
   serveDocument,
   serveMediaOrDiskPath,
@@ -233,11 +229,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           deliveryAddress(ctx.pageRoot, assetRoot),
         );
         if (resource === undefined) return yield* notFound;
-        return HttpServerResponse.setHeader(
-          resourceResponse(resource, { "Cache-Control": IMMUTABLE_CACHE_CONTROL }),
-          "Leaf-Layer",
-          artifact.layerIdentity,
-        );
+        return yield* resourceResponse(resource, {
+          "Cache-Control": IMMUTABLE_CACHE_CONTROL,
+          "Leaf-Layer": artifact.layerIdentity,
+        });
       }),
     );
 
@@ -441,7 +436,6 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           boundPath = ctx.source.boundFilePaths.get(binding);
         }
         if (boundPath === undefined) return yield* notFound;
-        const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const canonicalBound = yield* canonicalPath(boundPath).pipe(
           Effect.catchIf(isAbsentError, () => Effect.undefined),
@@ -462,16 +456,13 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         ) {
           return yield* notFound;
         }
-        const info = yield* statIfExists(canonicalCandidate);
-        if (info?.type !== "File") return yield* notFound;
         const ext = pathService.extname(canonicalCandidate).toLowerCase();
         const rawMime =
           CONTENT_TYPES[ext] ?? resourceType(canonicalCandidate) ?? "text/plain";
         const mime = rawMime.startsWith("text/") ? "text/plain" : rawMime;
-        return resourceResponse(
-          { data: yield* fs.readFile(canonicalCandidate), mime },
-          { "Content-Security-Policy": "sandbox" },
-        );
+        return yield* diskFileResponse(canonicalCandidate, mime, {
+          "Content-Security-Policy": "sandbox",
+        });
       }),
     );
 

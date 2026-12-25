@@ -312,7 +312,7 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (optio
       deliveryAddress(pageRoot, `${pageEntry.assets}/revisions/${name}`),
     );
     if (resource === undefined) return null;
-    return resourceResponse(resource, {
+    return yield* resourceResponse(resource, {
       "Leaf-Layer": artifact.layerIdentity,
       "Cache-Control": "public, max-age=31536000, immutable",
       "Access-Control-Allow-Origin": "*",

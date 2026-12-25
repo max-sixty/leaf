@@ -763,77 +763,104 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  /** A page a session holds, with a user's comment waiting on it. */
+  const heldPage = Effect.fnUntraced(function* (session: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-held-" });
+    const page = yield* canonicalPath(pathService.join(dir, "page"));
+    const env = {
+      XDG_STATE_HOME: pathService.join(dir, "state"),
+      CLAUDE_CODE_SESSION_ID: session,
+      CLAUDE_PID: String(process.pid),
+    };
+    const run = (...args: ReadonlyArray<string>) =>
+      runMainCli(args, { env }).pipe(
+        Effect.tap((out) =>
+          Effect.sync(() => assert.strictEqual(out.exitCode, 0, out.stdout)),
+        ),
+      );
+    const hook = (event: string, payload: Record<string, unknown> = {}) =>
+      runMainCliWithStdin(
+        ["hook", "--harness", "claude-code", "--if-claimed"],
+        JSON.stringify({ hook_event_name: event, session_id: session, ...payload }),
+        { env },
+      ).pipe(
+        Effect.map(({ stdout }) =>
+          stdout === ""
+            ? ""
+            : String(JSON.parse(stdout).hookSpecificOutput.additionalContext),
+        ),
+      );
+    yield* run("page", "init", page, "--no-packages");
+    yield* fs.writeFileString(
+      pathService.join(page, "index.html"),
+      '<!doctype html><html lang="en"><head><title>T</title></head><body><main class="layout-column"><h1 id="top">T</h1></main></body></html>',
+    );
+    yield* run("page", "stamp", page, "--text", "First");
+    yield* run("page", "claim", page);
+    const { record } = yield* withPageTransaction(page, {}, (txn) =>
+      txn.appendAdmitted({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "Is the kettle on?",
+      }),
+    );
+    return { page, run, hook, comment: record.id };
+  });
+  const pageLayer = Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
+    Layer.provideMerge(BunServices.layer),
+  );
+
   it.live(
     "renews a page left at an earlier protocol before its session acts on it",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-renew-" });
-        const page = yield* canonicalPath(pathService.join(dir, "page"));
-        const layer = pathService.join(page, "layer.json");
-        const env = {
-          XDG_STATE_HOME: pathService.join(dir, "state"),
-          CLAUDE_CODE_SESSION_ID: "cli-renew",
-          CLAUDE_PID: String(process.pid),
-        };
-        const run = (...args: ReadonlyArray<string>) =>
-          runMainCli(args, { env }).pipe(
-            Effect.tap((out) =>
-              Effect.sync(() => assert.strictEqual(out.exitCode, 0, out.stdout)),
-            ),
-          );
-        const format = Effect.map(
-          fs.readFileString(layer),
-          (text) => JSON.parse(text).format,
-        );
-        const age = fs.writeFileString(
-          layer,
-          JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL - 1}`, packages: [] }),
-        );
+        const { hook, page, run } = yield* heldPage("cli-renew");
+        const layer = `${page}/layer.json`;
+        const renewed = <E, R>(act: Effect.Effect<string, E, R>) =>
+          Effect.gen(function* () {
+            yield* fs.writeFileString(
+              layer,
+              JSON.stringify({
+                format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+                packages: [],
+              }),
+            );
+            const out = yield* act;
+            assert.strictEqual(
+              JSON.parse(yield* fs.readFileString(layer)).format,
+              `leaf-layer/${KERNEL_PROTOCOL}`,
+            );
+            return out;
+          });
 
-        yield* run("page", "init", page, "--no-packages");
-        yield* fs.writeFileString(
-          pathService.join(page, "index.html"),
-          '<!doctype html><html lang="en"><head><title>T</title></head><body><main class="layout-column"><h1 id="top">T</h1></main></body></html>',
-        );
-        yield* run("page", "stamp", page, "--text", "First");
-        yield* age;
-        yield* run("page", "claim", page);
-        assert.strictEqual(yield* format, `leaf-layer/${KERNEL_PROTOCOL}`);
-        yield* withPageTransaction(page, {}, (txn) =>
-          txn.appendAdmitted({
-            kind: "comment",
-            author: "user",
-            revision: 1,
-            text: "Is the kettle on?",
-          }),
-        );
-
-        yield* age;
-        const prompt = yield* runMainCliWithStdin(
-          ["hook", "--harness", "claude-code", "--if-claimed"],
-          JSON.stringify({
-            hook_event_name: "UserPromptSubmit",
-            session_id: "cli-renew",
-            prompt: "go",
-          }),
-          { env },
-        );
-        assert.strictEqual(yield* format, `leaf-layer/${KERNEL_PROTOCOL}`);
-        assert.include(prompt.stdout, "Is the kettle on?");
-        assert.notInclude(prompt.stdout, "page protocol");
-
-        yield* age;
-        yield* run("thread", "create", page, "--title", "Tea", "--text", "Which tea?");
-        assert.strictEqual(yield* format, `leaf-layer/${KERNEL_PROTOCOL}`);
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(
-          Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
-            Layer.provideMerge(BunServices.layer),
+        const told = yield* renewed(hook("UserPromptSubmit", { prompt: "go" }));
+        assert.include(told, "Is the kettle on?");
+        assert.notInclude(told, "page protocol");
+        yield* renewed(Effect.as(run("page", "claim", page), ""));
+        yield* renewed(
+          Effect.as(
+            run("thread", "create", page, "--title", "Tea", "--text", "Which tea?"),
+            "",
           ),
-        ),
-      ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live("tells a prompt what the agent left marked running, and for how long", () =>
+    Effect.gen(function* () {
+      const { comment, hook, page, run } = yield* heldPage("cli-running");
+      yield* hook("UserPromptSubmit", { prompt: "go" });
+      yield* run("task", "status", page, comment, "running", "--text", "Boiling it");
+      const told = yield* hook("UserPromptSubmit", { prompt: "and?" });
+      assert.include(
+        told,
+        "1 item you marked running reads On it until you answer or settle it: " +
+          `${comment} (“Boiling it”, for 0 min)`,
+      );
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 });

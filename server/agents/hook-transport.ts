@@ -47,6 +47,7 @@ import {
   type HookPayload,
 } from "./harnesses/types";
 import {
+  type RunningItem,
   formatOwnTaskChoices,
   formatRunningList,
   formatUnanswered,
@@ -74,9 +75,7 @@ export interface PagePlan {
   readonly batch: DeliveryBatch | null;
   readonly owed: ReadonlyArray<ServedAnswer>;
   readonly dueOwnTasks: ReadonlyArray<OwnTaskRecord>;
-  readonly running: ReadonlyArray<
-    Readonly<{ readonly item: string; readonly label: string; readonly text: string }>
-  >;
+  readonly running: ReadonlyArray<RunningItem>;
   readonly watched: boolean;
   readonly preview: boolean;
   readonly unwritable: SourceFinding | null;
@@ -402,6 +401,7 @@ export class HookTransport extends Context.Service<
           }
         }
         const reasons: Array<readonly [string, string | null]> = [];
+        const nowMs = yield* Clock.currentTimeMillis;
 
         for (const plan of plans) {
           if (plan.unready !== null || plan.unwritable !== null) {
@@ -424,7 +424,7 @@ export class HookTransport extends Context.Service<
           }
           if (plan.running.length > 0) {
             reasons.push([
-              `${plan.page}: Running: ${formatRunningList(plan.running)}.`,
+              `${plan.page}: ${formatRunningList(plan.running, nowMs)}.`,
               null,
             ]);
           }

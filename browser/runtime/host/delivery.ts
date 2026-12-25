@@ -18,7 +18,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
 import { runtime } from "../state/context.js";
-import { readApplication } from "../state/semantic-state.js";
+import { applicationState, readApplication } from "../state/semantic-state.js";
 import { PENDING } from "../state/thread/identity.js";
 import { isReaction, turns } from "../state/thread/model.js";
 import {
@@ -219,11 +219,16 @@ function createDelivery({
           ),
         );
 
+  // A widget's refusal stands until a later gesture on the same coordinate is answered.
+  const refusals = new Map<string | undefined, { clear: () => void }>();
+
   const drainEffect: Effect.Effect<void> = Effect.gen(function* () {
     for (;;) {
       const entry = ledger.nextSending();
       if (!entry) break;
+      const thing = applicationState.entry(entry.event.attempt)?.projection?.coordinate;
       const { accepted, refusal, state } = yield* deliver(entry);
+      refusals.get(thing)?.clear();
       const application =
         accepted && state
           ? applyAnswerState(applyAcceptedState, state, serverClient.reportCarried)
@@ -258,11 +263,9 @@ function createDelivery({
                 entry.event.attempt,
                 ...covered,
               ]);
-              errors.raiseError(said ? `${refusal}. ${said}` : refusal, {
-                draft,
-                away,
-                press,
-              });
+              const words = said ? `${refusal}. ${said}` : refusal;
+              const raised = errors.raiseError(words, { draft, away, press });
+              if (thing) refusals.set(thing, raised);
             }),
           );
         }

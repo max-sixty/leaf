@@ -488,10 +488,14 @@ const asTheyStand = (
     return set;
   };
 
-  const { actions, unsent } = actionsInForce(events, work.durable.within);
+  const { actions, unsent } = actionsInForce(
+    events,
+    work.durable.within,
+    work.durable.registry,
+  );
   const standing = new Map<string, EventRecord>();
   for (const [coord, action] of actions) {
-    if (!unsent.has(action.widget) || ids.has(action.id)) {
+    if (!unsent.has(action.id) || ids.has(action.id)) {
       standing.set(`action:${coord}`, action);
     }
   }
@@ -1515,10 +1519,11 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         "Delivery.receivePassed",
       )(function* (txn, passed) {
         let through = txn.cursor;
+        const pending = new Set(unacknowledged(txn.events, through).map((e) => e.id));
         for (const event of txn.events) {
           if (passed.has(event.id)) {
             through = Math.max(through, event.seq);
-          } else if (event.seq > txn.cursor && requiresAgentAttention(event)) {
+          } else if (pending.has(event.id)) {
             break;
           }
         }

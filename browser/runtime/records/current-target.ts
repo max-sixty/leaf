@@ -129,9 +129,24 @@ export const questionAt = (get: AtomRead, node: Node | null | undefined) =>
 
 // The question, answered or not, the user at `node` is in: the question a thread's view
 // asks them (`questionAsked`), else the one holding the place the node stands for
-// (`questionAt`). The decision stamp and the digits read it.
-export const questionIn = (get: AtomRead, node: Node | null | undefined) =>
-  questionAsked(get, node) ?? questionAt(get, node);
+// (`questionAt`), which a thread's view stands for only while it is open
+// (`openQuestion`). The decision stamp and the digits read it.
+export function questionIn(get: AtomRead, node: Node | null | undefined) {
+  const asked = questionAsked(get, node);
+  if (asked) return asked;
+  const question = questionAt(get, node);
+  const discussed =
+    closestAcross(node ?? null, THREAD) &&
+    !questionHolding(readWork(get), node ?? null);
+  return discussed ? openQuestion(question) : question;
+}
+
+// The question a thread is about, as far as a view of the thread stands for it: while it
+// is open. `q` goes from a question the user just answered to a thread about it that
+// still waits on them, where a digit meant for what `q` reached would take the answer
+// back.
+export const openQuestion = (question: Question | Task | null) =>
+  question?.state === "ended" ? null : question;
 
 // The question a thread asks the user at `node`, where `node` is in a view of the thread
 // outside any question drawn there: the first still open of those drawn in the agent's
@@ -141,8 +156,8 @@ export const questionIn = (get: AtomRead, node: Node | null | undefined) =>
 // reading, while the question stands on the page, where they answer it. A message
 // asking several moves the user on to the next one still open as they answer, as a form
 // does. Once none is open the thread asks nothing, and the view stands for the
-// question it is about again, so a digit there never revises an answer given in the
-// thread; Tab and a click reach the question for that. The thread asks what its newest
+// question it is about again while that is open, so a digit there never revises an
+// answer; Tab and a click reach the question for that. The thread asks what its newest
 // agent message asks: a question an older message left open stays in Questions, where `q`
 // reaches it.
 export function questionAsked(get: AtomRead, node: Node | null | undefined) {

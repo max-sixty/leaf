@@ -1793,6 +1793,16 @@ test("commentBoundary bounds a bounded pane's header and footer to its host whil
   rectOf(clipped.host, [600, 18, 360, 600]);
   checkMove("top", clipped.footChild, block(600, 360, 530, 570), 500, true, 290);
   checkMove("bottom", narrow.footChild, block(16, 260, 780, 820), 200, true, 426);
+  // A card capped at the room beside its subject, its height rounded up a hair.
+  const rest = roomFor(narrow.footChild).height - 40 - g;
+  checkMove(
+    "bottom",
+    narrow.footChild,
+    block(16, 260, 60, 100),
+    rest + 1 / 64,
+    true,
+    478 + 1 / 64,
+  );
 
   grid.scrollTop = 0;
   const shortPane = makePane("short", [600, 48, 360, 200], { parent: grid });

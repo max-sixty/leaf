@@ -22,6 +22,7 @@ import {
 } from "../platform/file-lock";
 import {
   type NoFollowFileStat,
+  fileCtimeMs,
   readRegularFileNoFollow,
   systemErrorMessage,
 } from "../platform/fs-ops";
@@ -798,7 +799,9 @@ export const clearBindings = Effect.fn("fileBindings.clearBindings")(function* (
 });
 
 /**
- * Stat-plus-symlink observation of a bound file without reading its bytes.
+ * Stat-plus-symlink observation of a bound file without reading its bytes, including
+ * sub-millisecond `ctimeMs` so same-millisecond or mtime-restored rewrites move the
+ * page's reading.
  */
 export const observedFile = Effect.fnUntraced(function* (
   filePath: string,
@@ -809,5 +812,6 @@ export const observedFile = Effect.fnUntraced(function* (
     Effect.orElseSucceed(() => false),
   );
   const stamp = yield* fileStamp(filePath);
-  return `${stamp ?? "-"}:${direct ? "1" : "0"}`;
+  const ctime = yield* fileCtimeMs(filePath);
+  return `${stamp ?? "-"}:${ctime ?? "-"}:${direct ? "1" : "0"}`;
 });

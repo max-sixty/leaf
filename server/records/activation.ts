@@ -15,7 +15,7 @@ import {
 } from "../platform/file-lock";
 import { systemErrorMessage } from "../platform/fs-ops";
 import { type RefusedError, localNowIso } from "../platform/refusals";
-import { asciiJsonString } from "../source/data";
+import { asciiJsonString, suppliedSources } from "../source/data";
 import { packageStamp, readLayerRecord } from "../source/layer";
 import type { SourceReading } from "../source/reading";
 import {
@@ -366,9 +366,14 @@ export const activateCheckedEvent = Effect.fn("activation.activateCheckedEvent")
 
 /**
  * Metadata-only fingerprint of every authored input (`index.html`,
- * `layer.json`, every file under `page/`, `media/`, and `data/`, and every
- * selected package's own files, `packageStamp`). Sound invalidation key for both pre-lock checks
- * and held activations in long-lived servers.
+ * `layer.json`, every file under `page/` and `media/`, which sources the page has, and
+ * every selected package's own files, `packageStamp`). Sound invalidation key for both
+ * pre-lock checks and held activations in long-lived servers.
+ *
+ * `checkSource` asks of the page's data only which sources it has (`suppliedSources`),
+ * for a sample's events.
+ * What the value is has its own reader and stamp (`readData`, `page-inputs.ts`), so a feed
+ * that replaces a value every second leaves the checked source standing.
  */
 export const sourceStamp = Effect.fn("activation.sourceStamp")(function* (
   pageDir: string,
@@ -393,23 +398,20 @@ export const sourceStamp = Effect.fn("activation.sourceStamp")(function* (
         prefix: "media",
         path: pathService.join(pageDir, "media"),
       },
-      {
-        prefix: "data",
-        path: pathService.join(pageDir, "data"),
-      },
     ],
   });
+  const inputs = `${pageStamp}|data:${[...(yield* suppliedSources(pageDir))].join(",")}`;
 
   const layer = yield* readLayerRecord(pageDir).pipe(
     Effect.catchTag("RefusedError", (err) => Effect.succeed(err.reason)),
   );
   if (typeof layer === "string") {
-    return `${pageStamp}|layer-err:${layer}`;
+    return `${inputs}|layer-err:${layer}`;
   }
   if (layer !== null) {
-    return `${pageStamp}|pkgs:${yield* packageStamp(layer.packages, pageDir)}`;
+    return `${inputs}|pkgs:${yield* packageStamp(layer.packages, pageDir)}`;
   }
-  return `${pageStamp}|pkgs:-`;
+  return `${inputs}|pkgs:-`;
 });
 
 interface CheckedSourceContext {

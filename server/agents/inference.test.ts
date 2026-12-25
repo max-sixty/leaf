@@ -14,6 +14,7 @@ import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { withActivatedPage } from "../records/activation";
+import { readEvents } from "../records/events";
 import { buildThreads } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
@@ -436,6 +437,29 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
 
           const fb = fallbackTitle(buildThreads([c2], new Map()).get(c2.id)!);
           assert.strictEqual(fb, "Verify release checklist before shipping");
+
+          // A session whose hooks module isn't running answers no request, so the
+          // thread takes its title from the comment's first words.
+          yield* titles.namePageMessage(pageDir, c2.id);
+          let unanswered = yield* completions.listed(harness.session);
+          while (unanswered.length === 0) {
+            yield* Effect.sleep(Duration.millis(25));
+            unanswered = yield* completions.listed(harness.session);
+          }
+          yield* completions.replied(harness.session, {
+            basis: unanswered[0]!["basis"],
+            failed: true,
+            error: "no reply",
+          });
+          let named: string | undefined;
+          while (named === undefined) {
+            yield* Effect.sleep(Duration.millis(25));
+            const title = (yield* readEvents(pageDir)).find(
+              (event) => event.kind === "thread_title" && event["thread"] === c2.id,
+            );
+            if (title !== undefined) named = String(title["title"]);
+          }
+          assert.strictEqual(named, "Verify release checklist before shipping");
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

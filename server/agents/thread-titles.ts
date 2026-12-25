@@ -492,7 +492,9 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
             .pipe(Effect.orElseSucceed(() => null));
           if (holder === null) return;
           const harness = harnesses.fromClaim(holder.claim, holder.session);
-          if (harness === null || !(yield* canInferNow(harness))) return;
+          if (harness === null || harnesses.specFor(harness.name).inference === null) {
+            return;
+          }
           yield* nameAdmittedThread(
             generatorForHarness(harness),
             pageDir,

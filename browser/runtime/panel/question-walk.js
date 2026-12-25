@@ -8,30 +8,27 @@
 
    A walk can also keep to one region of the page, as a tally's Next question does
    (`nextWithin`). Pressed from outside the region, it goes on from the question the user
-   last arrived at or let go of there, else from what they see of the region.
+   last stood on there, else from what they see of the region.
 
    Experimental: change this freely. */
 import { Atom, Effect } from "/vendor/effect-ui.js";
-import {
-  createStateAtom,
-  readAtom,
-  weakFamily,
+import { readAtom, weakFamily,               } from "../base/state-atom.js";
 
-} from "../base/state-atom.js";
-
-import { onLetGo } from "../dom/focus-layers.js";
+import { MODIFIER_KEYS } from "../dom/control-selectors.js";
+import { focused, onCurrentLocation } from "../dom/focus.js";
 import { seenAtRest } from "../dom/geometry.js";
 import { pressing } from "../dom/press.js";
 import { retainUserIntent } from "../dom/user-intent.js";
+import { onUserInput } from "../dom/user-inputs.js";
 import { registered } from "../lib/effect-helpers.js";
 import { closestAcross, under } from "../lib/shadow-tree.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
 import { readingBlock } from "../readings/reading-place.js";
 import { readingRegionFor } from "../readings/reading-regions.js";
 import {
-  heldQuestion,
   placeOf,
   questionAsked,
+  questionAt,
   questionHolding,
   questionIn,
 } from "../records/current-target.js";
@@ -44,6 +41,7 @@ import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 
 import { retireWalk } from "../records/walk-position.js";
 import {
+  currentLocationOrigin,
   locationAt,
   walkOrigin,
 
@@ -252,24 +250,34 @@ export const createQuestionWalk = Effect.fnUntraced(function* ({
     return Boolean(await openPageThread(stop.message ?? stop.id, { part, intent }));
   }
 
-  // Where the user last was among the questions: the stop either walk landed on, or the
-  // question they let go of since. The press on a tally that steps from it takes them off
-  // it first.
-  const last = createStateAtom
-
-
-            (null);
+  // The last question the user stood on, which a tally's step goes on from, since the
+  // press takes them off it. They stand on one they went to by any way but Tab, which
+  // passes over what it crosses, or one they act in.
+  let last                                                         = null;
+  const follow = () => {
+    const at = currentLocationOrigin();
+    // Beside the questions a thread asks, as on a tally there, they are on none.
+    if (!at?.place || questionAsked(readAtom, at.node)) return;
+    const key = QUESTION_WALK.on(readAtom, at);
+    if (key || questionAt(readAtom, at.node))
+      last = { key, place: new WeakRef(at.place) };
+  };
   yield* registered(() =>
-    onLetGo((node) => {
-      const place = heldQuestion(readAtom, node);
-      if (place)
-        last.set({ key: QUESTION_WALK.on(readAtom, locationAt(place)), place });
+    onCurrentLocation((_node, cause) => {
+      if (cause !== "step") follow();
+    }),
+  );
+  yield* registered(() =>
+    onUserInput((event) => {
+      const key = event instanceof KeyboardEvent ? event.key : "";
+      // The first Tab off a caret, which no focus told of, leaves where it stands.
+      if (!MODIFIER_KEYS.includes(key) && (key !== "Tab" || !focused(readAtom)))
+        follow();
     }),
   );
   const arriving = (walk              )                   => ({
     ...walk,
     arrive: (stop) => Effect.promise(() => arriveAt(stop)),
-    landed: ({ key, place }) => void last.set({ key, place }),
   });
   const walk = arriving(QUESTION_WALK);
   const within = weakFamily((region         ) => arriving(walkWithin(region)));
@@ -300,13 +308,13 @@ export const createQuestionWalk = Effect.fnUntraced(function* ({
     const inRegion = within(region);
     const step = (from                               ) => walks.step(inRegion, 1, from);
     const here = walkOrigin();
-    const inside = under(here.place, region);
-    if (inside && here.kind !== "view") return step(here);
-    const was = last.peek();
+    const on = here.kind === "current-location" || here.kind === "enter";
+    if (on && under(here.place, region)) return step(here);
+    const place = last?.place.deref();
     // A pointer presses what the window shows. Tab to the control may have scrolled the
     // question away.
-    if (was?.place && (!pressing() || seenAtRest(was.place))) {
-      const { key, place } = was;
+    if (last && place && (!pressing() || seenAtRest(place))) {
+      const { key } = last;
       if (key && readAtom(inRegion.stops).some((stop) => stop.key === key))
         return step({ stop: key });
       if (place.isConnected && under(place, region)) return step(locationAt(place));

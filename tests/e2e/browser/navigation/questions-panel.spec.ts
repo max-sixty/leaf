@@ -800,27 +800,63 @@ const talliedPage = (apart: string) => {
 const nextButton = (page: Page) =>
   page.locator("#left").getByRole("button", { name: "Next question" });
 
-for (const [says, apart] of [
-  ["in view of the first", "0"],
-  ["scrolled past the first", "90vh"],
-] as const)
-  test(`a tally goes on from a question let go of, ${says}`, async ({
-    page,
-    serve,
-  }) => {
-    const served = await serve(talliedPage(apart));
-    await openPage(page, served.url);
-    await page.keyboard.press("q");
-    await expect(page.locator("#q1")).toBeFocused();
-    await page.locator("#q4").scrollIntoViewIfNeeded();
-    await scrollSettled(page);
-    await page.locator("#a4 .lf-pick").focus();
-    await page.keyboard.press("Escape");
-    // By the pointer alone, since a locator's click can scroll the page to its target.
-    const box = (await nextButton(page).boundingBox())!;
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(page.locator("#q5")).toBeFocused();
-  });
+// By the pointer alone, since a locator's click can scroll the page to its target.
+const clickMiddle = async (page: Page, at: Locator) => {
+  const box = (await at.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+};
+/** Shift+Tab over whatever stands between the user and the tally. */
+const tabToNext = async (page: Page) => {
+  const next = nextButton(page);
+  for (let i = 0; i < 40; i++) {
+    if (await next.evaluate((at) => at === document.activeElement)) break;
+    await page.keyboard.press("Shift+Tab");
+  }
+  await expect(next).toBeFocused();
+};
+
+for (const apart of ["0", "90vh"])
+  for (const way of ["words", "an answer", "an answer by key", "Escape"])
+    for (const press of ["mouse", "keyboard"])
+      test(`a tally goes on from the question last stood on (${way}, ${apart} apart, ${press})`, async ({
+        page,
+        serve,
+      }) => {
+        const served = await serve(talliedPage(apart));
+        await openPage(page, served.url);
+        await page.keyboard.press("q");
+        await expect(page.locator("#q1")).toBeFocused();
+        await page.locator("#q4").scrollIntoViewIfNeeded();
+        await scrollSettled(page);
+        if (way === "words") await page.locator("#q4-h").click();
+        else if (way === "an answer") await page.locator("#a4").click();
+        else {
+          await page.locator("#a4 .lf-pick").focus();
+          await page.keyboard.press(way === "Escape" ? "Escape" : "Space");
+        }
+        if (way.startsWith("an answer"))
+          await expect(page.locator("#a4")).toHaveAttribute("selected", "");
+        if (press === "mouse") await clickMiddle(page, nextButton(page));
+        else {
+          await tabToNext(page);
+          await page.keyboard.press("Enter");
+        }
+        await expect(page.locator("#q5")).toBeFocused();
+      });
+
+test("a tally goes on from a question clicked before a heading outside its region", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(talliedPage("0"));
+  await openPage(page, served.url);
+  await nextButton(page).click();
+  await expect(page.locator("#q1")).toBeFocused();
+  await page.locator("#a4").click();
+  await page.getByRole("heading", { name: "Queue", exact: true }).click();
+  await clickMiddle(page, nextButton(page));
+  await expect(page.locator("#q5")).toBeFocused();
+});
 
 test("a tally starts from what the window shows once its last question is out of sight", async ({
   page,
@@ -833,8 +869,7 @@ test("a tally starts from what the window shows once its last question is out of
   await page.keyboard.press("Escape");
   await page.locator("#q4").evaluate((node) => node.scrollIntoView({ block: "start" }));
   await scrollSettled(page);
-  const box = (await nextButton(page).boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await clickMiddle(page, nextButton(page));
   await expect(page.locator("#q4")).toBeFocused();
 });
 
@@ -845,7 +880,7 @@ test("a tally pressed from the keyboard moves on one question a press", async ({
   const served = await serve(talliedPage("90vh"));
   await openPage(page, served.url);
   for (const n of [1, 2, 3, 4, 5, 1]) {
-    await nextButton(page).focus();
+    await tabToNext(page);
     await page.keyboard.press("Enter");
     await expect(page.locator(`#q${n}`)).toBeFocused();
   }

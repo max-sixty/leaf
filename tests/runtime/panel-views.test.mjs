@@ -228,7 +228,7 @@ test("The menu's head keeps the lines its first status took while it stands, and
 
 const threadRow = (key, overrides = {}) => ({
   key,
-  heading: { pending: false, name: `Thread ${key}`, titled: true },
+  heading: `Thread ${key}`,
   unread: false,
   resolved: false,
   userTurn: false,
@@ -263,9 +263,7 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
         userTurn: true,
         status: { text: "Your turn", voice: "agent" },
       }),
-      threadRow("t-2", {
-        heading: { pending: true, name: "First words", titled: false },
-      }),
+      threadRow("t-2"),
     ],
     resolved: [],
     hasResolved: true,

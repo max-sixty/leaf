@@ -363,7 +363,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       query: "alpha",
       head: { backLabel: null, title: "Thread", quiet: false },
       thread: openThread("t-1", {
-        heading: { pending: false, name: "Thread title", titled: true },
+        heading: "Thread title",
         onPage: { inMessage: false },
       }),
       stage: {
@@ -485,7 +485,7 @@ test("expanded thread head and row expand controls both use the collapse icon", 
       expanded: true,
       head: { backLabel: "Back to Threads", title: "Discussion", quiet: false },
       thread: openThread("t1", {
-        heading: { pending: false, name: "Discussion", titled: true },
+        heading: "Discussion",
         onPage: null,
       }),
     }),
@@ -634,7 +634,7 @@ test("renders Menu and Threads views inline and emits their events directly", as
             open: [
               {
                 key: "t-1",
-                heading: { pending: false, name: "Thread one", titled: true },
+                heading: "Thread one",
                 unread: false,
                 resolved: false,
                 userTurn: false,
@@ -856,7 +856,7 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
         open: [
           {
             key: "t-open",
-            heading: { pending: false, name: "Open", titled: true },
+            heading: "Open",
             unread: false,
             resolved: false,
             userTurn: true,
@@ -867,7 +867,7 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
         resolved: [
           {
             key: "t-done",
-            heading: { pending: false, name: "Done", titled: true },
+            heading: "Done",
             unread: false,
             resolved: true,
             userTurn: false,
@@ -1127,7 +1127,7 @@ const threadsStage = (openingKey, names, searched = false) => ({
       drafts: [],
       open: names.map(([key, name]) => ({
         key,
-        heading: { pending: false, name, titled: true },
+        heading: name,
         unread: false,
         resolved: false,
         userTurn: false,
@@ -1414,7 +1414,7 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
           open: [
             {
               key: "t-open",
-              heading: { pending: false, name: "Open", titled: true },
+              heading: "Open",
               unread: false,
               resolved: false,
               userTurn: true,

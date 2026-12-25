@@ -3333,7 +3333,7 @@ def test_page_state_keeps_thread_history_out_of_its_current_reading(page_dir):
         {
             "id": opened["id"],
             "anchor": {"element": "s-1", "quote": "Ship dark"},
-            "title": None,
+            "title": "cameras are flaky · “Ship dark”",
             "resolved": None,
             "unread": [answered["id"]],
             # The reply names no `responds`, so the comment is still owed an answer.

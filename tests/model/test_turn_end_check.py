@@ -379,7 +379,7 @@ def test_a_choice_leaf_refuses_is_handed_to_the_agent(claimed, capsys):
     answer = reply(page, "The cache's size", choice=caches())
     assert take_answer("s1", answer, basis)["wrote"] == []
     context = hook(capsys, "PostToolBatch")
-    assert "Leaf's turn-end check would have asked the user On Me" in context
+    assert "Leaf's turn-end check would have asked the user in Questions" in context
     assert '<lf-options id="cache">' in context
     assert "cache" in context.split("It refused the message, so nothing was asked")[1]
 
@@ -468,7 +468,8 @@ def test_a_choice_the_user_answered_with_a_question_stays_asked(claimed, capsys)
     assert "Questions, what the page lists as waiting on the user:\n(none)" in prompt
     assert (
         "ask none of these again:\n- decision in the agent's message in \"LRU or "
-        f'TTL: which would you like? {CACHES}": LRU or TTL: which would' in prompt
+        f'TTL: which would you like? {CACHES} · How stale can a result get?": LRU or '
+        "TTL: which would" in prompt
     )
     answer = reply(
         page, "LRU or TTL", again=f"message:{first['id']}", choice=caches("again")
@@ -1163,7 +1164,7 @@ def test_a_message_naming_missing_media_is_handed_to_the_agent(claimed, capsys):
     [record] = take_answer("s1", json.dumps(answer), asked()["basis"])["wrote"]
     assert record["text"].startswith("The retry limit")
     context = hook(capsys, "PostToolBatch")
-    assert "Leaf's turn-end check would have asked the user On Me" in context
+    assert "Leaf's turn-end check would have asked the user in Questions" in context
     assert "0123456789abcdef.png" in context.split("It refused the message")[1]
 
 

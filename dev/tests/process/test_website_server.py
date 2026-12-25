@@ -1089,7 +1089,7 @@ def test_an_agent_turn_splits_into_delivery_model_and_tool_phases():
             "received_at": at(seconds),
         }
 
-    comment, _, reply = TURN_LOG
+    comment, reply = TURN_LOG
     stream = [
         {"type": "system", "subtype": "hook_response", "received_at": at(0.2)},
         result(0.3, "running"),
@@ -1260,7 +1260,7 @@ def test_the_page_a_turn_has_just_written_waits_for_its_revision_after_presentat
                     "browser": {
                         "thread": {
                             "threads": [
-                                {"id": "test-comment", "title": "Deployment heading"}
+                                {"id": "test-comment", "title": "Check the heading"}
                             ]
                         }
                     },
@@ -1275,14 +1275,13 @@ def test_the_page_a_turn_has_just_written_waits_for_its_revision_after_presentat
         ),
     )
     # One sample sets `agent_session`'s rollout deadline; in the journey, one bounds
-    # the wait for the title the log already holds, one the wait for the reply the
-    # page has already shown, and two surround the revision wait this case measures.
+    # the wait for the reply the page has already shown, and two surround the revision wait this case measures.
     with monkeypatch.context() as timing:
         timing.setattr(website, "time", SimpleNamespace(monotonic=lambda: 0.0))
         timing.setattr(
             journey,
             "time",
-            SimpleNamespace(monotonic=iter([39.0, 39.5, 40.0, 42.5]).__next__),
+            SimpleNamespace(monotonic=iter([39.0, 40.0, 42.5]).__next__),
         )
         benchmark = run_browser_journey(
             journey_run.website_session(
@@ -1440,7 +1439,7 @@ def test_a_reload_that_never_presented_is_told_apart_from_a_stale_answer(
                     "browser": {
                         "thread": {
                             "threads": [
-                                {"id": "test-comment", "title": "Deployment heading"}
+                                {"id": "test-comment", "title": "Check the heading"}
                             ]
                         }
                     },

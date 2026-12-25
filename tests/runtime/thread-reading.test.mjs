@@ -344,11 +344,16 @@ test("a message moves when it is edited", () => {
 });
 
 test("a thread the server hasn't named goes by the words its opening renders, everywhere it is named", async () => {
-  // Reached whenever a thread has no title yet, as after a failed title request. The
-  // floating panel's row, the margin, Page Map, Questions and the activity feed all name it by
+  // Reached until the server has read a thread the user just opened. The floating
+  // panel's row, the margin, Page Map, Questions and the activity feed all name it by
   // this one reading, so none shows the opening's Markdown source and another its words.
   const named = (root, changes = {}) =>
-    readThreadRecords([servedThread([root], changes)], NO_DOCUMENT, new Map(), [])[0];
+    readThreadRecords(
+      [servedThread([root], { title: null, ...changes })],
+      NO_DOCUMENT,
+      new Map(),
+      [],
+    )[0];
   const user = (extra) =>
     agent("opening", { kind: "comment", author: "user", ...extra });
   const prose = named(user({ text: "Is **this** the\n\n`retry` path?" }));
@@ -365,10 +370,12 @@ test("a thread the server hasn't named goes by the words its opening renders, ev
     threadName(named(user({ text: "", drawing: { strokes: [] } }))),
     "Drawing",
   );
-  // The agent's title, once it has one, is the name.
+  // The server's name for it, once it has one, is the name.
   assert.equal(
-    threadName(named(user({ text: "Is **this** it?" }), { title: "Retry path" })),
-    "Retry path",
+    threadName(
+      named(user({ text: "Is **this** it?" }), { title: "Is this it? · Retries" }),
+    ),
+    "Is this it? · Retries",
   );
 });
 

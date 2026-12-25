@@ -79,8 +79,11 @@ test("a thread card names its thread by the opening of its name, not its whole f
     "still replace an output while we read it. Make an empty sandbox a precondition.";
   pagePart("card-name");
   for (const [fields, said] of [
-    [{ title: "Sandbox export" }, "Thread, Sandbox export"],
-    [{}, "Thread, The CLI exiting does not mean its background children have…"],
+    [{ title: "Why empty? · Sandbox export" }, "Thread, Why empty? · Sandbox export"],
+    [
+      { title: null },
+      "Thread, The CLI exiting does not mean its background children have…",
+    ],
   ]) {
     const [thread] = serveThreads("card-name", [
       { messages: [opening("named", "card-name", words)], ...fields },

@@ -143,8 +143,6 @@ answer:
   responds: event-2
   attempt: <attempt>
   turn: <turn>
-  title: >-
-    Add the camera first.
   revision: 1
   id: event-7
   attention: false

@@ -4997,7 +4997,6 @@ test("an option's picture shows what a press on it would leave", async ({
   await page.getByLabel("Size").press("ArrowRight");
   await expect(said).toHaveText("loud at 31");
   await page.locator("#calm").hover();
-  await dwelt(page);
   await expect(page.locator(PICTURES)).toHaveCount(3);
   for (const [at, words] of ["calm at 10", "loud at 31", "plain at 40"].entries())
     await expect(

@@ -19,6 +19,7 @@ import {
   DIFF_PAGE,
   escapeHtml,
   expectOpenThreads,
+  focusInPage,
   pageWordsInPage,
   readSyntaxHighlights,
   renderAnchors,
@@ -41,95 +42,64 @@ const BLOCK_CONTROLS_PAGE = leafPage(
     "</section>",
 );
 
-async function isBlockControlPlaced(
+async function checkControlPlaced(
   page: Page,
   target: "copy" | "link",
+  resizeWidth?: number,
 ): Promise<boolean> {
-  return page.evaluate((kind: "copy" | "link") => {
-    if (kind === "copy") {
-      const button = document.querySelector(".lf-chrome .lf-code-copy");
-      const pre = document.getElementById("code");
-      if (!button || !pre) return false;
-      const c = button.getBoundingClientRect();
-      const p = pre.getBoundingClientRect();
-      return (
-        c.width > 0 &&
-        c.right <= p.right &&
-        c.right >= p.right - 2 * c.width &&
-        c.top >= p.top &&
-        c.top <= p.top + c.height
+  const immediate = await page.evaluate(
+    ([kind, waitForResize]: readonly ["copy" | "link", boolean]) => {
+      const placed = () => {
+        if (kind === "copy") {
+          const button = document.querySelector(".lf-chrome .lf-code-copy");
+          const pre = document.getElementById("code");
+          if (!button || !pre) return false;
+          const c = button.getBoundingClientRect();
+          const p = pre.getBoundingClientRect();
+          return (
+            c.width > 0 &&
+            c.right <= p.right &&
+            c.right >= p.right - 2 * c.width &&
+            c.top >= p.top &&
+            c.top <= p.top + c.height
+          );
+        }
+        const link = [...document.querySelectorAll(".lf-chrome .lf-heading-link")].find(
+          (node) => getComputedStyle(node).opacity === "1",
+        );
+        const heading = document.getElementById("intro-h");
+        if (!link || !heading) return false;
+        const l = link.getBoundingClientRect();
+        const h = heading.getBoundingClientRect();
+        return (
+          l.bottom > h.top - 1 &&
+          l.top < h.bottom + 1 &&
+          l.left < h.right &&
+          l.right > h.left - 2 * l.width
+        );
+      };
+      if (!waitForResize) return placed();
+      const win = window as Window & { lfPlaced?: boolean | undefined };
+      win.lfPlaced = undefined;
+      addEventListener(
+        "resize",
+        () =>
+          requestAnimationFrame(() => {
+            win.lfPlaced = placed();
+          }),
+        { once: true },
       );
-    }
-    const link = [
-      ...document.querySelectorAll(".lf-chrome .lf-heading-link"),
-    ].find((node) => getComputedStyle(node).opacity === "1");
-    const heading = document.getElementById("intro-h");
-    if (!link || !heading) return false;
-    const l = link.getBoundingClientRect();
-    const h = heading.getBoundingClientRect();
-    return (
-      l.bottom > h.top - 1 &&
-      l.top < h.bottom + 1 &&
-      l.left < h.right &&
-      l.right > h.left - 2 * l.width
-    );
-  }, target);
-}
-
-async function placedInFirstFrame(
-  page: Page,
-  target: "copy" | "link",
-  width: number,
-): Promise<boolean> {
-  await page.evaluate((kind: "copy" | "link") => {
-    const win = window as Window & { lfPlaced?: boolean | undefined };
-    win.lfPlaced = undefined;
-    addEventListener(
-      "resize",
-      () =>
-        requestAnimationFrame(() => {
-          if (kind === "copy") {
-            const button = document.querySelector(".lf-chrome .lf-code-copy");
-            const pre = document.getElementById("code");
-            if (!button || !pre) {
-              win.lfPlaced = false;
-              return;
-            }
-            const c = button.getBoundingClientRect();
-            const p = pre.getBoundingClientRect();
-            win.lfPlaced =
-              c.width > 0 &&
-              c.right <= p.right &&
-              c.right >= p.right - 2 * c.width &&
-              c.top >= p.top &&
-              c.top <= p.top + c.height;
-            return;
-          }
-          const link = [
-            ...document.querySelectorAll(".lf-chrome .lf-heading-link"),
-          ].find((node) => getComputedStyle(node).opacity === "1");
-          const heading = document.getElementById("intro-h");
-          if (!link || !heading) {
-            win.lfPlaced = false;
-            return;
-          }
-          const l = link.getBoundingClientRect();
-          const h = heading.getBoundingClientRect();
-          win.lfPlaced =
-            l.bottom > h.top - 1 &&
-            l.top < h.bottom + 1 &&
-            l.left < h.right &&
-            l.right > h.left - 2 * l.width;
-        }),
-      { once: true },
-    );
-  }, target);
-  await page.setViewportSize({ width, height: 800 });
+      return false;
+    },
+    [target, resizeWidth !== undefined] as const,
+  );
+  if (resizeWidth === undefined) return immediate;
+  await page.setViewportSize({ width: resizeWidth, height: 800 });
   await page.waitForFunction(
     () => (window as Window & { lfPlaced?: boolean }).lfPlaced !== undefined,
   );
-  return page.evaluate(
-    () => Boolean((window as Window & { lfPlaced?: boolean }).lfPlaced),
+  return page.evaluate(() =>
+    Boolean((window as Window & { lfPlaced?: boolean }).lfPlaced),
   );
 }
 
@@ -172,31 +142,9 @@ test("code copy visibility, Tab return, gloss beside code, and mark sizing", asy
     await expect(page.locator("#code-link")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/#destination$/);
-  });
-
-  await test.step("Tab from pressed code copy or heading link returns to its block", async () => {
-    await page.locator("#tab-source").hover();
-    await controls.click();
-    await expect(controls).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(page.locator("#tab-source")).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(page.locator("#after")).toBeFocused();
-
-    await page.locator("#part-h").hover({ position: { x: 30, y: 5 } });
-    const headingLink = page.locator(".lf-chrome .lf-heading-link");
-    await headingLink.click();
-    await expect(headingLink).toBeFocused();
-    await page.keyboard.press("Shift+Tab");
-    await expect(page.locator("#part-h")).toBeFocused();
-  });
-
-  await test.step("a code block holding a widget beside its code copies its code", async () => {
-    await page.locator("#glossed").hover();
-    await expect(controls).toBeVisible();
-    await controls.click();
-    await expect(controls).toHaveAccessibleName("Code copied");
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("run()");
+    await focusInPage.call("releaseFocus", page);
+    await page.mouse.move(2, 2);
+    await expect(controls).toHaveCount(0);
   });
 
   await test.step("code copy is a mark sized identically across compact and tall blocks", async () => {
@@ -217,6 +165,36 @@ test("code copy visibility, Tab return, gloss beside code, and mark sizing", asy
       );
       expect(reach).toBeGreaterThanOrEqual(floor);
     }
+    await page.mouse.move(2, 2);
+    await expect(controls).toHaveCount(0);
+  });
+
+  await test.step("Tab from pressed code copy or heading link returns to its block", async () => {
+    await page.locator("#tab-source").hover();
+    await controls.click();
+    await expect(controls).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#tab-source")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#after")).toBeFocused();
+
+    await page.locator("#part-h").hover({ position: { x: 30, y: 5 } });
+    const headingLink = page.locator(".lf-chrome .lf-heading-link");
+    await headingLink.click();
+    await expect(headingLink).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.locator("#part-h")).toBeFocused();
+    await focusInPage.call("releaseFocus", page);
+    await page.mouse.move(2, 2);
+    await expect(controls).toHaveCount(0);
+  });
+
+  await test.step("a code block holding a widget beside its code copies its code", async () => {
+    await page.locator("#glossed").hover();
+    await expect(controls).toBeVisible();
+    await controls.click();
+    await expect(controls).toHaveAccessibleName("Code copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("run()");
   });
 });
 
@@ -255,7 +233,12 @@ test("revisions removing or restoring code update copy and Tab stop while keepin
     await expect(copy).toBeVisible();
     await page.keyboard.press("Enter");
     await expect(copy).toHaveAccessibleName("Code copied");
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("restored()");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      "restored()",
+    );
+    await focusInPage.call("releaseFocus", page);
+    await page.mouse.move(2, 2);
+    await expect(copy).toHaveCount(0);
   });
 
   await test.step("copy stands by a block whose own style names it !important across revisions", async () => {
@@ -488,16 +471,14 @@ test("block controls place in the resize frame and follow smooth scroll each fra
     await page.mouse.move(code.x + 40, code.y + code.height / 2);
     await expect(page.locator(".lf-chrome .lf-code-copy")).toBeVisible();
     await rendered(page);
-    expect(await isBlockControlPlaced(page, "copy")).toBe(true);
-    expect(await placedInFirstFrame(page, "copy", 1000)).toBe(true);
+    expect(await checkControlPlaced(page, "copy")).toBe(true);
+    expect(await checkControlPlaced(page, "copy", 1000)).toBe(true);
 
     const heading = (await page.locator("#intro-h").boundingBox())!;
     await page.mouse.move(heading.x + 30, heading.y + heading.height / 2);
-    await expect
-      .poll(() => isBlockControlPlaced(page, "link"))
-      .toBe(true);
+    await expect.poll(() => checkControlPlaced(page, "link")).toBe(true);
     await rendered(page);
-    expect(await placedInFirstFrame(page, "link", 900)).toBe(true);
+    expect(await checkControlPlaced(page, "link", 900)).toBe(true);
   });
 
   await test.step("copy follows its block each frame of a smooth scroll", async () => {
@@ -539,9 +520,11 @@ test("block controls place in the resize frame and follow smooth scroll each fra
     });
     expect(offsets.moved).toBeGreaterThan(100);
     expect(offsets.seen.length).toBeGreaterThan(2);
-    expect(offsets.seen.every((g) => g[0] === offsets.before[0] && g[1] === offsets.before[1])).toBe(
-      true,
-    );
+    expect(
+      offsets.seen.every(
+        (g) => g[0] === offsets.before[0] && g[1] === offsets.before[1],
+      ),
+    ).toBe(true);
   });
 });
 
@@ -596,14 +579,15 @@ test("code colouring keeps each block's words and annotations", async ({
   await test.step("inline annotations", async () => {
     const marked = page.locator("#marked code");
     await expect(marked).toHaveAttribute("data-lf-syntax", "python");
-    await expect(page.locator("#lines code")).toHaveAttribute("data-lf-syntax", "python");
+    await expect(page.locator("#lines code")).toHaveAttribute(
+      "data-lf-syntax",
+      "python",
+    );
     await expect(page.locator("#target")).toBeEmpty();
     expect(await marked.textContent()).toBe('def load(path):\n    return "read"');
     const markedTokens = await readSyntaxHighlights(marked);
     expect(
-      markedTokens.some(
-        (t) => t.text === '"rea' && t.style === "var(--lf-syn-string)",
-      ),
+      markedTokens.some((t) => t.text === '"rea' && t.style === "var(--lf-syn-string)"),
     ).toBe(true);
     expect(
       markedTokens.some((t) => t.text === 'd"' && t.style === "var(--lf-syn-string)"),
@@ -618,15 +602,20 @@ test("code colouring keeps each block's words and annotations", async ({
       repainted: true,
       repeatKept: true,
     });
-    expect(await page.locator("#breaks code").getAttribute("data-lf-syntax")).toBeNull();
+    expect(
+      await page.locator("#breaks code").getAttribute("data-lf-syntax"),
+    ).toBeNull();
     expect(await readSyntaxHighlights(page.locator("#breaks code"))).toEqual([]);
   });
 
   await test.step("a block rewritten while it is colored", async () => {
-    await expect(page.locator("#later code")).toHaveAttribute("data-lf-syntax", "python");
-    expect((await readSyntaxHighlights(page.locator("#later code"))).length).toBeGreaterThan(
-      0,
+    await expect(page.locator("#later code")).toHaveAttribute(
+      "data-lf-syntax",
+      "python",
     );
+    expect(
+      (await readSyntaxHighlights(page.locator("#later code"))).length,
+    ).toBeGreaterThan(0);
     expect(
       await renderAnchors.call("dressWhileRewritten", page.locator("#later")),
     ).toBe("new = 2");
@@ -688,10 +677,7 @@ test.describe("shift-free code colouring", () => {
         rows
           .map((l) =>
             [...l.childNodes]
-              .filter(
-                (n) =>
-                  !(n.nodeType === 1 && (n as HTMLElement).dataset["lfGen"]),
-              )
+              .filter((n) => !(n.nodeType === 1 && (n as HTMLElement).dataset["lfGen"]))
               .map((n) => n.textContent)
               .join(""),
           )
@@ -843,15 +829,11 @@ test("shell commands share colors in plain code, widgets, and diffs", async ({
       ).toBe(true);
     }
     expect(
-      tokens.some(
-        (t) => t.style === "var(--lf-syn-string)" && t.text.includes("page"),
-      ),
+      tokens.some((t) => t.style === "var(--lf-syn-string)" && t.text.includes("page")),
     ).toBe(true);
     expect(
       tokens
-        .filter(
-          (t) => t.style === "var(--lf-syn-comment)" && t.fontStyle === "normal",
-        )
+        .filter((t) => t.style === "var(--lf-syn-comment)" && t.fontStyle === "normal")
         .map((t) => t.text)
         .join("")
         .trim(),
@@ -871,11 +853,10 @@ test("shell commands share colors in plain code, widgets, and diffs", async ({
       const spanTokens = [
         document.querySelector("#shell-widget")!,
         document.querySelector("#shell-diff")!,
-      ].map(
-        (root) =>
-          [...root.querySelectorAll("[data-lf-syn]")].find(
-            (token) => token.textContent === "leaf",
-          )!,
+      ].map((root) =>
+        [...root.querySelectorAll("[data-lf-syn]")].find(
+          (token) => token.textContent === "leaf",
+        )!,
       );
       const readAll = () => [
         getComputedStyle(plainHolder, "::highlight(lf-syntax-syn-name)").color,
@@ -918,7 +899,10 @@ diff --git a/notes.md b/notes.md
   const collapsedCopy = DIFF_PAGE.slice(
     DIFF_PAGE.indexOf('<lf-diff id="patch">'),
     DIFF_PAGE.indexOf("</lf-diff>") + "</lf-diff>".length,
-  ).replace('<lf-diff id="patch"><pre>', '<lf-diff id="collapsed-patch" collapsed><pre>');
+  ).replace(
+    '<lf-diff id="patch"><pre>',
+    '<lf-diff id="collapsed-patch" collapsed><pre>',
+  );
 
   const served = await serve(
     DIFF_PAGE.replace("</main>", `${mostlyRewritten}\n${collapsedCopy}\n</main>`),
@@ -1013,7 +997,10 @@ diff --git a/notes.md b/notes.md
       const leafFontSize = getComputedStyle(reference).fontSize;
       const leafLineHeight = getComputedStyle(reference).lineHeight;
       const leafBackground = getComputedStyle(reference).backgroundColor;
-      const bgChannels = leafBackground.match(/[0-9.]+/g)!.slice(0, 3).map(Number);
+      const bgChannels = leafBackground
+        .match(/[0-9.]+/g)!
+        .slice(0, 3)
+        .map(Number);
       const pageBackground = getComputedStyle(document.body).backgroundColor;
       reference.remove();
       return {
@@ -1053,8 +1040,7 @@ diff --git a/notes.md b/notes.md
     expect(
       py.some((l) =>
         l.colors.some(
-          ([c, t, s]) =>
-            c === "var(--lf-syn-keyword)" && t === "if" && s === "normal",
+          ([c, t, s]) => c === "var(--lf-syn-keyword)" && t === "if" && s === "normal",
         ),
       ),
     ).toBe(true);
@@ -1089,9 +1075,7 @@ diff --git a/notes.md b/notes.md
     }
     expect(
       new Set(yml.map((l) => `${l.kind}|${l.indicator}|${l.indicatorSelect}`)),
-    ).toEqual(
-      new Set(['change-addition|"+"|none', 'change-deletion|"-"|none']),
-    );
+    ).toEqual(new Set(['change-addition|"+"|none', 'change-deletion|"-"|none']));
     expect(py.some((l) => l.text.includes("No newline at end of file"))).toBe(false);
     expect(byPath["deploy/Dockerfile"]!.every((l) => l.colors.length === 0)).toBe(true);
     expect(byPath["gateway/config.yaml"]!.map((l) => l.text)).toEqual([
@@ -1102,7 +1086,9 @@ diff --git a/notes.md b/notes.md
 
     expect(
       await page.evaluate(() => {
-        const line = [...document.querySelectorAll<HTMLElement>("#patch [data-line]")].find(
+        const line = [
+          ...document.querySelectorAll<HTMLElement>("#patch [data-line]"),
+        ].find(
           (l) =>
             l.dataset["lineType"] === "change-addition" &&
             (l.textContent ?? "").includes("burst"),
@@ -1251,12 +1237,12 @@ diff --git a/notes.md b/notes.md
     await restyle(darkCode);
     const darkPaints = await readPaints();
     expect(darkPaints.canvas[0]).toBeLessThan(0.3);
-    expect(
-      Math.abs(darkPaints.added.row[0]! - darkPaints.canvas[0]!),
-    ).toBeLessThan(0.1);
-    expect(
-      Math.abs(darkPaints.removed.row[0]! - darkPaints.canvas[0]!),
-    ).toBeLessThan(0.1);
+    expect(Math.abs(darkPaints.added.row[0]! - darkPaints.canvas[0]!)).toBeLessThan(
+      0.1,
+    );
+    expect(Math.abs(darkPaints.removed.row[0]! - darkPaints.canvas[0]!)).toBeLessThan(
+      0.1,
+    );
     expect(await evaluateProbe<unknown[]>(page, "unreadSyntax")).toEqual([]);
     await restyle(Object.fromEntries(Object.keys(darkCode).map((k) => [k, ""])));
 
@@ -1271,7 +1257,9 @@ diff --git a/notes.md b/notes.md
       "--no-cache-dir",
     );
     expect(dockerBefore.marks.length > 0 || dockerAfter.marks.length > 0).toBe(true);
-    expect(bySpanPath["deploy/Dockerfile"]!.some((l) => l.inked.length > 0)).toBe(false);
+    expect(bySpanPath["deploy/Dockerfile"]!.some((l) => l.inked.length > 0)).toBe(
+      false,
+    );
     expect(
       Object.values(bySpanPath)
         .flat()
@@ -1313,6 +1301,8 @@ diff --git a/notes.md b/notes.md
     await details.first().locator("summary").click();
     await expect(details.first()).toHaveAttribute("open", "");
     await expect(details.first().locator("[data-line]").first()).toBeVisible();
-    expect(await lines.count()).toBe(await details.first().locator("[data-line]").count());
+    expect(await lines.count()).toBe(
+      await details.first().locator("[data-line]").count(),
+    );
   });
 });

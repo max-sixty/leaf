@@ -18,15 +18,18 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
 import { panelSettled, rendered } from "../../harness/waits.ts";
-import { painted } from "../projection/helpers.ts";
-import { pageWidgets, widgetFixture } from "../widgets/helpers.ts";
+import { widgetFixture } from "../projection/helpers.ts";
+import { pageWidgets } from "../widgets/helpers.ts";
 
-export { lineKey, solidPng } from "../drafts/helpers.ts";
-export { userComment } from "../navigation/helpers.ts";
-export { suggestionControl } from "../projection/helpers.ts";
-export { pageWidgets, widgetFixture } from "../widgets/helpers.ts";
-
-export const PANEL = ".lf-floating-panel";
+export {
+  anchoredCommentBoxQuote,
+  lineKey,
+  pendingText,
+  solidPng,
+} from "../drafts/helpers.ts";
+export { PANEL, userComment } from "../navigation/helpers.ts";
+export { suggestionControl, widgetFixture } from "../projection/helpers.ts";
+export { pageWidgets } from "../widgets/helpers.ts";
 
 export const renderAnchors = inPage<typeof RenderAnchors>(
   "tests/in_page/render_anchors.js",
@@ -69,11 +72,14 @@ export function readExample(name: string): {
     html,
     packages,
     ...(fs.existsSync(dataPath)
-      ? { data: JSON.parse(fs.readFileSync(dataPath, "utf8")) as Record<string, unknown> }
+      ? {
+          data: JSON.parse(fs.readFileSync(dataPath, "utf8")) as Record<
+            string,
+            unknown
+          >,
+        }
       : {}),
-    ...(fs.existsSync(patchPath)
-      ? { patch: fs.readFileSync(patchPath, "utf8") }
-      : {}),
+    ...(fs.existsSync(patchPath) ? { patch: fs.readFileSync(patchPath, "utf8") } : {}),
   };
 }
 
@@ -283,7 +289,10 @@ export async function strandedQuotes(page: Page): Promise<string[]> {
   const stranded: string[] = [];
   for (const threadId of await threadReadingInPage.call("threadIds", page)) {
     const quote = await threadHead(page, threadId);
-    if ((await quote.count()) && (await quote.getAttribute("data-lf-detached")) !== null) {
+    if (
+      (await quote.count()) &&
+      (await quote.getAttribute("data-lf-detached")) !== null
+    ) {
       stranded.push(await quote.innerText());
     }
   }
@@ -313,18 +322,12 @@ export async function selectedCommentMarksChosenStart(
   });
 }
 
-export const pendingText = (page: Page): Promise<string> => painted(page, "lf-pending");
-
 export async function waitForPendingMark(page: Page): Promise<void> {
   await page.waitForFunction(
     () =>
       (CSS.highlights.get("lf-pending")?.size ?? 0) > 0 ||
       document.querySelector("[data-lf-mark~=pending]") !== null,
   );
-}
-
-export async function anchoredCommentBoxQuote(page: Page): Promise<string> {
-  return (await page.locator("#lf-anchored-comment-box-quote").textContent()) ?? "";
 }
 
 export async function markPoint(
@@ -356,76 +359,24 @@ export async function markPoint(
   return [box.x, box.y];
 }
 
-export async function holdSelection(
-  page: Page,
-  start: readonly [number, number],
-  end: readonly [number, number],
-  steps = 8,
-): Promise<void> {
-  await page.mouse.move(Math.floor(start[0]), Math.floor(start[1]));
-  await page.mouse.down();
-  await page.mouse.move(end[0], end[1], { steps });
-}
-
-export async function threadAPressOpened(page: Page): Promise<string | null> {
-  try {
-    await page.waitForFunction(
-      () => document.activeElement?.closest(".lf-page-thread") != null,
-    );
-  } catch {
-    return null;
-  }
-  return page.evaluate(
-    () =>
-      (document.activeElement?.closest(".lf-page-thread") as HTMLElement | null)
-        ?.innerText ?? null,
-  );
-}
-
 export const markedRanges = (page: Page, name = "lf-mark"): Promise<string> =>
-  page.evaluate((highlightName: string) =>
-    [...(CSS.highlights.get(highlightName) ?? [])].map(String).join("|"),
-  name);
+  page.evaluate(
+    (highlightName: string) =>
+      [...(CSS.highlights.get(highlightName) ?? [])].map(String).join("|"),
+    name,
+  );
 
+// Read once after the hover frame; a later presentation would re-find marks and hide a fault.
 export async function restOn(
   page: Page,
-  box: { readonly left: number; readonly top: number; readonly height: number },
+  box: { readonly x: number; readonly y: number; readonly height: number },
 ): Promise<boolean> {
   await page.mouse.move(2, 2);
   await rendered(page);
-  await page.mouse.move(box.left - 20, box.top - 20);
-  await page.mouse.move(box.left + 4, box.top + box.height / 2, { steps: 2 });
+  await page.mouse.move(box.x - 20, box.y - 20);
+  await page.mouse.move(box.x + 4, box.y + box.height / 2, { steps: 2 });
   await rendered(page);
   return page.evaluate(() => document.querySelector("[data-lf-over-mark]") !== null);
-}
-
-export async function wordAt(
-  page: Page,
-  id: string,
-  word: string,
-): Promise<{ readonly x: number; readonly right: number; readonly y: number }> {
-  return page.evaluate(
-    ([holderId, target]: readonly [string, string]) => {
-      const holder = document.getElementById(holderId);
-      if (!holder) throw new Error(`missing #${holderId}`);
-      const walker = document.createTreeWalker(
-        holder.shadowRoot ?? holder,
-        NodeFilter.SHOW_TEXT,
-      );
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const text = node as Text;
-        const at = text.data.indexOf(target);
-        if (at < 0 || text.parentElement?.localName === "style") continue;
-        const range = document.createRange();
-        range.setStart(text, at);
-        range.setEnd(text, at + target.length);
-        const box = range.getBoundingClientRect();
-        return { x: box.x, right: box.right, y: box.y + box.height / 2 };
-      }
-      throw new Error(`missing word ${target} inside #${holderId}`);
-    },
-    [id, word] as const,
-  );
 }
 
 export interface SyntaxTokenReading {

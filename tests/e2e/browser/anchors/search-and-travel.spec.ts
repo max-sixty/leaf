@@ -4,12 +4,7 @@
 import type { Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
-import {
-  openPage,
-  rendered,
-  resized,
-  scrollSettled,
-} from "../../harness/waits.ts";
+import { openPage, rendered, resized, scrollSettled } from "../../harness/waits.ts";
 import {
   anchoredBoxInPage,
   landingInPage,
@@ -21,11 +16,7 @@ import {
 
 test.use({ watchShifts: false });
 
-async function openClearancePage(
-  page: Page,
-  serve: ServeFixture,
-  rail = true,
-) {
+async function openClearancePage(page: Page, serve: ServeFixture, rail = true) {
   let source = leafPage(
     "Bottom clearance",
     `<h1>Anchor travel</h1>
@@ -138,18 +129,20 @@ test("a pinned row opens its card clear of the passage", async ({ page, serve })
   await placeBottom(-560);
   const [mx, my] = await markPoint(page, "lf-mark");
   await page.mouse.click(mx, my);
-  await expect(page.locator(".lf-margin-preview .lf-page-thread leaf-text")).toBeFocused();
+  await expect(
+    page.locator(".lf-margin-preview .lf-page-thread leaf-text"),
+  ).toBeFocused();
   const boxes = await page.evaluate(() => {
     const card = document.querySelector(".lf-margin-preview")!.getBoundingClientRect();
-    const words = ([...CSS.highlights.get("lf-mark")!][0] as Range).getBoundingClientRect();
+    const words = (
+      [...CSS.highlights.get("lf-mark")!][0] as Range
+    ).getBoundingClientRect();
     return {
       card: [card.top, card.bottom] as const,
       words: [words.top, words.bottom] as const,
     };
   });
-  expect(
-    boxes.card[1] <= boxes.words[0] || boxes.card[0] >= boxes.words[1],
-  ).toBe(true);
+  expect(boxes.card[1] <= boxes.words[0] || boxes.card[0] >= boxes.words[1]).toBe(true);
 
   await page.evaluate(() => document.scrollingElement!.scrollBy(0, 900));
   await rendered(page);
@@ -303,10 +296,7 @@ test(
     await expect(page.locator(".lf-anchored-comment-box-draft")).toBeVisible();
     await page.evaluate(() => scrollTo(0, 0));
     await rendered(page);
-    await anchoredBoxInPage.call(
-      "bringBack",
-      page.locator(".lf-anchored-comment-box"),
-    );
+    await anchoredBoxInPage.call("bringBack", page.locator(".lf-anchored-comment-box"));
     await rendered(page);
     const start = await page.evaluate(() => {
       const text = document.getElementById("first")!.firstChild as Text;
@@ -380,7 +370,7 @@ for (const staged of [false, true] as const) {
 }
 
 test("page search across closed tabs walks matches, selects during re-search, and guards Shift+Tab while searching", async ({
-  page,
+  browser,
   serve,
 }) => {
   const tabs = Array.from(
@@ -394,14 +384,14 @@ test("page search across closed tabs walks matches, selects during re-search, an
     leafPage("Closed tabs", `<lf-tabs id="docs" list="side">${tabs}</lf-tabs>`),
   );
 
-  const installFastClock = () =>
+  const installFastClock = (page: Page) =>
     page.evaluate(() => {
       const now = performance.now.bind(performance);
       let ahead = 0;
       performance.now = () => now() + (ahead += 20);
     });
 
-  const holdZeroTimers = () =>
+  const holdZeroTimers = (page: Page) =>
     page.evaluate(() => {
       const win = window as Window & {
         __run?: typeof window.setTimeout;
@@ -419,7 +409,7 @@ test("page search across closed tabs walks matches, selects during re-search, an
           : (win.__held!.push(() => f(...rest)), 0)) as typeof window.setTimeout;
     });
 
-  const stepUntilStatus = (pattern: string) =>
+  const stepUntilStatus = (page: Page, pattern: string) =>
     page.waitForFunction((source: string) => {
       const text = document.querySelector(".lf-page-search-status")?.textContent ?? "";
       if (new RegExp(source).test(text)) return true;
@@ -427,7 +417,7 @@ test("page search across closed tabs walks matches, selects during re-search, an
       return false;
     }, pattern);
 
-  const waitSelectedIn = (docId: string) =>
+  const waitSelectedIn = (page: Page, docId: string) =>
     page.waitForFunction(
       (id: string) =>
         getSelection()!.anchorNode?.parentElement?.closest("lf-text-document")?.id ===
@@ -435,82 +425,91 @@ test("page search across closed tabs walks matches, selects during re-search, an
       docId,
     );
 
-  await test.step("Tab walks matches in closed tabs in order and Enter/n continues", async () => {
-    await openPage(page, served.url);
-    await page.keyboard.press("/");
-    await page.getByRole("searchbox", { name: "Search page text" }).fill("needle");
-    const status = page.locator(".lf-page-search-status");
-    await expect(status).toHaveText("1 of 4");
-    await installFastClock();
-    for (const [key, position] of [
-      ["Tab", 2],
-      ["Tab", 3],
-      ["Tab", 4],
-      ["Shift+Tab", 3],
-    ] as const) {
-      await page.keyboard.press(key);
-      await expect(status).toHaveText(new RegExp(`^${position} of `));
-      await expect(page.getByRole("tab", { name: `Doc ${position - 1}` })).toHaveAttribute(
+  const inFreshPage = async (fn: (page: Page) => Promise<void>) => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    try {
+      await openPage(page, served.url);
+      await fn(page);
+    } finally {
+      await page.close();
+    }
+  };
+
+  await test.step("Tab walks matches in closed tabs in order and Enter/n continues", () =>
+    inFreshPage(async (page) => {
+      await page.keyboard.press("/");
+      await page.getByRole("searchbox", { name: "Search page text" }).fill("needle");
+      const status = page.locator(".lf-page-search-status");
+      await expect(status).toHaveText("1 of 4");
+      await installFastClock(page);
+      for (const [key, position] of [
+        ["Tab", 2],
+        ["Tab", 3],
+        ["Tab", 4],
+        ["Shift+Tab", 3],
+      ] as const) {
+        await page.keyboard.press(key);
+        await expect(status).toHaveText(new RegExp(`^${position} of `));
+        await expect(
+          page.getByRole("tab", { name: `Doc ${position - 1}` }),
+        ).toHaveAttribute("aria-selected", "true");
+      }
+      await page.keyboard.press("Enter");
+      await waitSelectedIn(page, "d2");
+      await page.keyboard.press("n");
+      await waitSelectedIn(page, "d3");
+    }));
+
+  await test.step("Enter selects the match while a page change searches again", () =>
+    inFreshPage(async (page) => {
+      await page.keyboard.press("/");
+      await installFastClock(page);
+      await holdZeroTimers(page);
+      await page.getByRole("searchbox", { name: "Search page text" }).fill("needle");
+      const status = page.locator(".lf-page-search-status");
+      await stepUntilStatus(page, " of ");
+      await expect(status).toHaveText("1 of 1");
+      await page.evaluate(() => {
+        const words = document.createElement("p");
+        words.innerHTML =
+          'Four documents. <span style="visibility: hidden">A needle unseen.</span>';
+        document.getElementById("docs")!.before(words);
+      });
+      await stepUntilStatus(page, "^…$");
+      await page.keyboard.press("Enter");
+      await waitSelectedIn(page, "d0");
+    }));
+
+  await test.step("Shift+Tab past first match stays and announces Searching while running", () =>
+    inFreshPage(async (page) => {
+      await page.keyboard.press("/");
+      await installFastClock(page);
+      await holdZeroTimers(page);
+      await page.getByRole("searchbox", { name: "Search page text" }).fill("needle");
+      const status = page.locator(".lf-page-search-status");
+      await stepUntilStatus(page, " of ");
+      await expect(status).toHaveText("1 of 1");
+      await expect(status).toHaveAttribute("aria-busy", "true");
+      await page.keyboard.press("Shift+Tab");
+      await expect(status).toHaveText("1 of 1");
+      await expect(page.locator(".lf-live")).toHaveText("Searching");
+      await expect(page.getByRole("tab", { name: "Doc 0" })).toHaveAttribute(
         "aria-selected",
         "true",
       );
-    }
-    await page.keyboard.press("Enter");
-    await waitSelectedIn("d2");
-    await page.keyboard.press("n");
-    await waitSelectedIn("d3");
-  });
-
-  await test.step("Enter selects the match while a page change searches again", async () => {
-    await openPage(page, served.url);
-    await page.keyboard.press("/");
-    await installFastClock();
-    await holdZeroTimers();
-    await page.getByRole("searchbox", { name: "Search page text" }).fill("needle");
-    const status = page.locator(".lf-page-search-status");
-    await stepUntilStatus(" of ");
-    await expect(status).toHaveText("1 of 1");
-    await page.evaluate(() => {
-      const words = document.createElement("p");
-      words.innerHTML =
-        'Four documents. <span style="visibility: hidden">A needle unseen.</span>';
-      document.getElementById("docs")!.before(words);
-    });
-    await stepUntilStatus("^…$");
-    await page.keyboard.press("Enter");
-    await waitSelectedIn("d0");
-  });
-
-  await test.step("Shift+Tab past first match stays and announces Searching while running", async () => {
-    await openPage(page, served.url);
-    await page.keyboard.press("/");
-    await installFastClock();
-    await holdZeroTimers();
-    await page.getByRole("searchbox", { name: "Search page text" }).fill("needle");
-    const status = page.locator(".lf-page-search-status");
-    await stepUntilStatus(" of ");
-    await expect(status).toHaveText("1 of 1");
-    await expect(status).toHaveAttribute("aria-busy", "true");
-    await page.keyboard.press("Shift+Tab");
-    await expect(status).toHaveText("1 of 1");
-    await expect(page.locator(".lf-live")).toHaveText("Searching");
-    await expect(page.getByRole("tab", { name: "Doc 0" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    await page.keyboard.press("Tab");
-    await expect(status).toHaveText("2 of 2");
-    await page.evaluate(() => {
-      const win = window as Window & {
-        __run?: typeof window.setTimeout;
-        __held?: Array<() => void>;
-      };
-      if (win.__run) window.setTimeout = win.__run;
-      for (const run of win.__held?.splice(0) ?? []) run();
-    });
-    await expect(status).toHaveText("2 of 4");
-    await expect(status).not.toHaveAttribute("aria-busy", /.*/);
-  });
+      await page.keyboard.press("Tab");
+      await expect(status).toHaveText("2 of 2");
+      await page.evaluate(() => {
+        const win = window as Window & {
+          __run?: typeof window.setTimeout;
+          __held?: Array<() => void>;
+        };
+        if (win.__run) window.setTimeout = win.__run;
+        for (const run of win.__held?.splice(0) ?? []) run();
+      });
+      await expect(status).toHaveText("2 of 4");
+      await expect(status).not.toHaveAttribute("aria-busy", /.*/);
+    }));
 });
 
 test("a step back after the page changed keeps the match it stood on", async ({
@@ -562,6 +561,8 @@ test("a step back after the page changed keeps the match it stood on", async ({
     const note = document.createElement("p");
     note.textContent = "A paragraph the agent added.";
     document.querySelector("main")!.append(note);
+    // After 12 readings the clock jumps so each search slice ends on its next step
+    // regardless of how many readings earlier code took before the search began.
     win.__steps = 12;
   });
   await page.keyboard.press("Shift+n");

@@ -11,6 +11,7 @@ import {
   rendered,
   select,
   told,
+  wordBox,
 } from "../../harness/waits.ts";
 import {
   anchorsInPage,
@@ -23,7 +24,6 @@ import {
   restOn,
   solidPng,
   userComment,
-  wordAt,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -98,7 +98,10 @@ test("staged widget controls name the presses their owners make", async ({
   });
   await openPage(page, served.url);
 
-  await page.locator("lf-shot").getByRole("radio", { name: "Slider", exact: true }).click();
+  await page
+    .locator("lf-shot")
+    .getByRole("radio", { name: "Slider", exact: true })
+    .click();
   const comparison = page.locator("lf-shot .lf-shotcomparison");
   const handle = comparison.getByRole("slider");
   await handle.scrollIntoViewIfNeeded();
@@ -168,12 +171,15 @@ test("shadow-tree Tab reaches current location and first entry can forward focus
 });
 
 test("internal focus moves publish before old markup is collected", async ({
+  browserName,
   page,
   serve,
 }) => {
   const served = await serve(leafPage("Focus lifetime", "<h1>Focus lifetime</h1>"));
   await openPage(page, served.url);
-  const cdp = await openDevtools(page);
+  const cdp: { current: Awaited<ReturnType<typeof openDevtools>> | null } = {
+    current: null,
+  };
 
   try {
     for (const removed of [
@@ -255,21 +261,25 @@ test("internal focus moves publish before old markup is collected", async ({
 
         const heard = await currentLocationInPage.call("heard", page);
         expect(heard.at(-1)).toEqual(["two", "move"]);
-        await cdp.send("HeapProfiler.collectGarbage");
-        expect(
-          await page.evaluate(
-            () =>
-              (window as Window & { oldFocus?: WeakRef<Element> }).oldFocus!.deref() ===
-              undefined,
-          ),
-        ).toBe(true);
+        if (browserName === "chromium") {
+          cdp.current ??= await openDevtools(page);
+          await cdp.current.send("HeapProfiler.collectGarbage");
+          expect(
+            await page.evaluate(
+              () =>
+                (
+                  window as Window & { oldFocus?: WeakRef<Element> }
+                ).oldFocus!.deref() === undefined,
+            ),
+          ).toBe(true);
+        }
         await page.keyboard.press("Shift");
         await currentLocationInPage.waitFor("lastHeardOn", page, ["two"]);
         expect(await currentLocationInPage.call("heard", page)).toEqual(heard);
       });
     }
   } finally {
-    await cdp.detach();
+    await cdp.current?.detach();
   }
 });
 
@@ -330,7 +340,10 @@ test(
       {
         files: lateStageFiles(),
         events: [
-          userComment("Which passage?", { element: "inside", quote: "a marked passage" }),
+          userComment("Which passage?", {
+            element: "inside",
+            quote: "a marked passage",
+          }),
         ],
       },
     );
@@ -346,22 +359,9 @@ test(
       (document.getElementById("late") as HTMLElement & { stage(): void }).stage(),
     );
     await waitMarked();
-    const box = await page.evaluate(() => {
-      const text = document
-        .getElementById("late")!
-        .shadowRoot!.getElementById("inside")!.firstChild as Text;
-      const at = text.data.indexOf("a marked passage");
-      const range = document.createRange();
-      range.setStart(text, at);
-      range.setEnd(text, at + 3);
-      return range.getBoundingClientRect().toJSON() as {
-        left: number;
-        top: number;
-        height: number;
-      };
-    });
-    await page.mouse.move(box.left - 20, box.top - 20);
-    await page.mouse.move(box.left + 4, box.top + box.height / 2, { steps: 3 });
+    const box = await wordBox(page.locator("#late"), "a marked passage");
+    await page.mouse.move(box.x - 20, box.y - 20);
+    await page.mouse.move(box.x + 4, box.y + box.height / 2, { steps: 3 });
     await expect(page.locator("[data-lf-over-mark]")).toHaveCount(1);
   },
 );
@@ -487,29 +487,12 @@ test("script DOM mutations move, split, break, restore, and disambiguate a passa
   await openPage(page, served.url);
   await page.waitForFunction(() => (CSS.highlights.get("lf-mark")?.size ?? 0) === 1);
 
-  const phraseAt = (words: string) =>
-    page.evaluate((target: string) => {
-      const p = document.getElementById("changed")!;
-      const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
-      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-        const at = (text as Text).data.indexOf(target);
-        if (at < 0) continue;
-        const range = document.createRange();
-        range.setStart(text, at);
-        range.setEnd(text, at + 3);
-        return range.getBoundingClientRect().toJSON() as {
-          left: number;
-          top: number;
-          height: number;
-        };
-      }
-      return null;
-    }, words);
+  const phraseAt = (words: string) => wordBox(page.locator("#changed"), words);
 
   const reset = async () => {
     const card = page.locator(".lf-margin-preview:not([hidden])");
     if ((await card.count()) > 0) {
-      await page.keyboard.press("Escape");
+      await card.locator(".lf-margin-preview-close").click();
       await expect(card).toHaveCount(0);
     }
     await page.mouse.move(2, 2);
@@ -526,7 +509,9 @@ test("script DOM mutations move, split, break, restore, and disambiguate a passa
 
   await test.step("words a script writes ahead of a mark move where it is found", async () => {
     const stood = await page.evaluate(() =>
-      (document.getElementById("changed")!.childNodes[1] as Text).data.indexOf("marked"),
+      (document.getElementById("changed")!.childNodes[1] as Text).data.indexOf(
+        "marked",
+      ),
     );
     const offsetBox = (offset: number) =>
       page.evaluate((at: number) => {
@@ -534,11 +519,8 @@ test("script DOM mutations move, split, break, restore, and disambiguate a passa
         const range = document.createRange();
         range.setStart(text, at);
         range.setEnd(text, at + 3);
-        return range.getBoundingClientRect().toJSON() as {
-          left: number;
-          top: number;
-          height: number;
-        };
+        const r = range.getBoundingClientRect();
+        return { x: r.left, y: r.top, height: r.height };
       }, offset);
 
     expect(await restOn(page, await offsetBox(stood))).toBe(true);
@@ -550,13 +532,15 @@ test("script DOM mutations move, split, break, restore, and disambiguate a passa
       );
     });
     const stands = await page.evaluate(() =>
-      (document.getElementById("changed")!.childNodes[1] as Text).data.indexOf("marked"),
+      (document.getElementById("changed")!.childNodes[1] as Text).data.indexOf(
+        "marked",
+      ),
     );
     expect(stands).toBeGreaterThan(stood);
 
     const old = await offsetBox(stood);
     expect(await restOn(page, old)).toBe(false);
-    await page.mouse.click(old.left + 4, old.top + old.height / 2);
+    await page.mouse.click(old.x + 4, old.y + old.height / 2);
     await rendered(page);
     await expect(page.locator(".lf-margin-preview:not([hidden])")).toHaveCount(0);
 
@@ -565,7 +549,7 @@ test("script DOM mutations move, split, break, restore, and disambiguate a passa
     await expect(page.locator(".lf-preview .lf-preview-word")).toHaveText(
       "About the phrase?",
     );
-    await page.mouse.click(now.left + 4, now.top + now.height / 2);
+    await page.mouse.click(now.x + 4, now.y + now.height / 2);
     const card = page.locator(".lf-margin-preview:not([hidden])");
     await expect(card).toBeVisible();
     await rendered(page);
@@ -586,7 +570,12 @@ test("script DOM mutations move, split, break, restore, and disambiguate a passa
       text.splitText(text.data.indexOf("phrase"));
     });
     for (const word of ["marked", "phrase"]) {
-      const box = (await phraseAt(word))!;
+      await page.mouse.move(2, 2);
+      await rendered(page);
+      expect(
+        await page.evaluate(() => document.querySelector("[data-lf-over-mark]")),
+      ).toBeNull();
+      const box = await phraseAt(word);
       expect(await restOn(page, box)).toBe(true);
       await expect(page.locator(".lf-preview .lf-preview-word")).toHaveText(
         "About the phrase?",
@@ -601,12 +590,12 @@ test("script DOM mutations move, split, break, restore, and disambiguate a passa
       text.splitText(text.data.indexOf("marked"));
       text.remove();
     });
-    const box = (await phraseAt("marked"))!;
+    const box = await phraseAt("marked");
     expect(await restOn(page, box)).toBe(true);
     await expect(page.locator(".lf-preview .lf-preview-word")).toHaveText(
       "About the phrase?",
     );
-    await page.mouse.click(box.left + 4, box.top + box.height / 2);
+    await page.mouse.click(box.x + 4, box.y + box.height / 2);
     await expect(page.locator(".lf-margin-preview:not([hidden])")).toBeVisible();
     await reset();
   });
@@ -619,14 +608,15 @@ test("script DOM mutations move, split, break, restore, and disambiguate a passa
     });
     await page.waitForFunction(
       () =>
-        [...(CSS.highlights.get("lf-mark") ?? [])].map(String).join() === "marked phrase",
+        [...(CSS.highlights.get("lf-mark") ?? [])].map(String).join() ===
+        "marked phrase",
     );
-    const box = (await phraseAt("marked"))!;
+    const box = await phraseAt("marked");
     expect(await restOn(page, box)).toBe(true);
     await expect(page.locator(".lf-preview .lf-preview-word")).toHaveText(
       "About the phrase?",
     );
-    await page.mouse.click(box.left + 4, box.top + box.height / 2);
+    await page.mouse.click(box.x + 4, box.y + box.height / 2);
     await expect(page.locator(".lf-margin-preview:not([hidden])")).toBeVisible();
     await reset();
   });
@@ -637,9 +627,9 @@ test("script DOM mutations move, split, break, restore, and disambiguate a passa
       text.insertData(text.data.indexOf("phrase"), "unrelated ");
     });
     await page.waitForFunction(() => (CSS.highlights.get("lf-mark")?.size ?? 0) === 0);
-    const box = (await phraseAt("marked"))!;
+    const box = await phraseAt("marked");
     expect(await restOn(page, box)).toBe(false);
-    await page.mouse.click(box.left + 4, box.top + box.height / 2);
+    await page.mouse.click(box.x + 4, box.y + box.height / 2);
     await rendered(page);
     await expect(page.locator(".lf-margin-preview:not([hidden])")).toHaveCount(0);
 
@@ -673,14 +663,17 @@ test("script DOM mutations move, split, break, restore, and disambiguate a passa
         const r = range.getBoundingClientRect();
         const x = r.left + 4;
         const y = r.top + r.height / 2;
-        document
-          .elementFromPoint(x, y)!
-          .dispatchEvent(
-            new MouseEvent("click", { bubbles: true, clientX: x, clientY: y, detail: 1 }),
-          );
+        document.elementFromPoint(x, y)!.dispatchEvent(
+          new MouseEvent("click", {
+            bubbles: true,
+            clientX: x,
+            clientY: y,
+            detail: 1,
+          }),
+        );
       });
     const card = page.locator(".lf-margin-preview:not([hidden])");
-    const box = (await phraseAt("marked"))!;
+    const box = await phraseAt("marked");
     expect(await restOn(page, box)).toBe(true);
     await page.evaluate(() => {
       document.getElementById("changed")!.append(
@@ -724,7 +717,10 @@ test("contenteditable fences, swapped section ids, and split inline spans update
     ),
     {
       events: [
-        userComment("Through it?", { element: "edit", quote: "passage runs through this" }),
+        userComment("Through it?", {
+          element: "edit",
+          quote: "passage runs through this",
+        }),
         userComment("Which phrase?", { element: "a", quote: "shared phrase" }),
         userComment("About these?", { element: "pair", quote: "one two" }),
       ],
@@ -737,18 +733,9 @@ test("contenteditable fences, swapped section ids, and split inline spans update
     await page.evaluate(() => {
       (document.getElementById("inner") as HTMLElement).contentEditable = "true";
     });
-    const word = await page.evaluate(() => {
-      const range = document.createRange();
-      const first = document.getElementById("edit")!.firstChild as Text;
-      range.setStart(first, 4);
-      range.setEnd(first, 7);
-      return range.getBoundingClientRect().toJSON() as {
-        left: number;
-        top: number;
-        height: number;
-      };
-    });
-    expect(await restOn(page, word)).toBe(false);
+    expect(await restOn(page, await wordBox(page.locator("#edit"), "passage"))).toBe(
+      false,
+    );
     await page.waitForFunction(
       () =>
         ![...(CSS.highlights.get("lf-mark") ?? [])].some((r) =>
@@ -764,20 +751,8 @@ test("contenteditable fences, swapped section ids, and split inline spans update
       first.id = "b";
       second.id = "a";
     });
-    const phrase = (id: string) =>
-      page.evaluate((elId: string) => {
-        const text = document.getElementById(elId)!.firstChild as Text;
-        const range = document.createRange();
-        range.setStart(text, text.data.indexOf("shared"));
-        range.setEnd(text, text.data.indexOf("shared") + 3);
-        return range.getBoundingClientRect().toJSON() as {
-          left: number;
-          top: number;
-          height: number;
-        };
-      }, id);
-    expect(await restOn(page, await phrase("a"))).toBe(true);
-    expect(await restOn(page, await phrase("b"))).toBe(false);
+    expect(await restOn(page, await wordBox(page.locator("#a"), "shared"))).toBe(true);
+    expect(await restOn(page, await wordBox(page.locator("#b"), "shared"))).toBe(false);
     await page.waitForFunction(
       () =>
         [...(CSS.highlights.get("lf-mark") ?? [])]
@@ -793,9 +768,7 @@ test("contenteditable fences, swapped section ids, and split inline spans update
         "Before <span>one</span><span>two</span> after.";
     });
     const box = (await page.locator("#pair span").first().boundingBox())!;
-    expect(await restOn(page, { left: box.x, top: box.y, height: box.height })).toBe(
-      true,
-    );
+    expect(await restOn(page, box)).toBe(true);
     await page.waitForFunction(
       () =>
         [...(CSS.highlights.get("lf-mark") ?? [])]
@@ -902,39 +875,25 @@ test("words a script puts inside a passage's shadow stage unmark it", async ({
       .shadowRoot!.querySelector("p")!
       .prepend("Inserted ");
   });
-  const line = await page.evaluate(() => {
-    const text = document.querySelector("#both > p")!.firstChild as Text;
-    const at = text.data.indexOf("passage ends");
-    const range = document.createRange();
-    range.setStart(text, at);
-    range.setEnd(text, at + 3);
-    return range.getBoundingClientRect().toJSON() as {
-      left: number;
-      top: number;
-      height: number;
-    };
-  });
-  expect(await restOn(page, line)).toBe(false);
+  expect(
+    await restOn(page, await wordBox(page.locator("#both > p"), "passage ends")),
+  ).toBe(false);
   await page.waitForFunction(() => (CSS.highlights.get("lf-mark")?.size ?? 0) === 0);
 });
 
-test("a widget staged again moves its thread mark, section mark, and draft mark", async ({
+test("a section staged again in a new opaque widget keeps its thread", async ({
   page,
   serve,
 }) => {
-  const stagedMarkup = '<p id="inside">Words inside the stage hold the passage.</p>';
   const innerMarkup = '<p id="inner">The staged section.</p>';
   const served = await serve(
     leafPage(
-      "Staged again",
-      `<div id="around"><p>Before the widget.</p><lf-late-stage id="late-around">${stagedMarkup}</lf-late-stage></div>` +
-        `<lf-late-stage id="late-inner">${innerMarkup}</lf-late-stage>` +
-        "<p>After.</p>".repeat(4),
+      "Staged section again",
+      `<lf-late-stage id="late-inner">${innerMarkup}</lf-late-stage>${"<p>After.</p>".repeat(4)}`,
     ),
     {
-      files: lateStageFiles({ verbatim: true }),
+      files: lateStageFiles(),
       events: [
-        userComment("Inside?", { element: "around", quote: "inside the stage hold" }),
         userComment("About the section?", {
           element: "inner",
           quote: "The staged section.",
@@ -945,17 +904,57 @@ test("a widget staged again moves its thread mark, section mark, and draft mark"
   await openPage(page, served.url);
   await page.mouse.move(1, 1);
   await page.evaluate(() => {
-    (document.getElementById("late-around") as HTMLElement & { stage(): void }).stage();
     (document.getElementById("late-inner") as HTMLElement & { stage(): void }).stage();
+  });
+  await page.waitForFunction(() =>
+    [...(CSS.highlights.get("lf-mark") ?? [])].some(
+      (r) =>
+        r.startContainer.parentElement ===
+        document.getElementById("late-inner")!.shadowRoot!.getElementById("inner"),
+    ),
+  );
+  await renderAnchors.call("stageAgain", page.locator("#late-inner"), innerMarkup);
+  expect(
+    await restOn(
+      page,
+      await wordBox(page.locator("#late-inner"), "The staged section."),
+    ),
+  ).toBe(true);
+});
+
+test("a widget staged again moves its thread mark and draft mark", async ({
+  page,
+  serve,
+}) => {
+  const stagedMarkup = '<p id="inside">Words inside the stage hold the passage.</p>';
+  const served = await serve(
+    leafPage(
+      "Staged again",
+      `<div id="around"><p>Before the widget.</p><lf-late-stage id="late-around">${stagedMarkup}</lf-late-stage></div>` +
+        "<p>After.</p>".repeat(4),
+    ),
+    {
+      files: lateStageFiles({ verbatim: true }),
+      events: [
+        userComment("Inside?", { element: "around", quote: "inside the stage hold" }),
+      ],
+    },
+  );
+  await openPage(page, served.url);
+  await page.mouse.move(1, 1);
+  await page.evaluate(() => {
+    (document.getElementById("late-around") as HTMLElement & { stage(): void }).stage();
   });
 
   const paintedPairs = (name: string) =>
-    page.evaluate((highlightName: string) =>
-      [...(CSS.highlights.get(highlightName) ?? [])].map((r) => [
-        String(r),
-        r.startContainer.isConnected,
-      ]),
-    name);
+    page.evaluate(
+      (highlightName: string) =>
+        [...(CSS.highlights.get(highlightName) ?? [])].map((r) => [
+          String(r),
+          r.startContainer.isConnected,
+        ]),
+      name,
+    );
 
   await test.step("thread mark scoped to outer element moves immediately to new stage", async () => {
     await page.waitForFunction(() =>
@@ -965,27 +964,11 @@ test("a widget staged again moves its thread mark, section mark, and draft mark"
     );
     await renderAnchors.call("stageAgain", page.locator("#late-around"), stagedMarkup);
     await rendered(page);
-    expect(await paintedPairs("lf-mark")).toContainEqual(["inside the stage hold", true]);
-  });
-
-  await test.step("thread mark scoped to staged section moves and pointer finds it", async () => {
-    await page.waitForFunction(() =>
-      [...(CSS.highlights.get("lf-mark") ?? [])].some(
-        (r) =>
-          r.startContainer.parentElement ===
-          document.getElementById("late-inner")!.shadowRoot!.getElementById("inner"),
+    expect(
+      (await paintedPairs("lf-mark")).filter(
+        ([text]) => text === "inside the stage hold",
       ),
-    );
-    await renderAnchors.call("stageAgain", page.locator("#late-inner"), innerMarkup);
-    const box = await page.evaluate(
-      () =>
-        document
-          .getElementById("late-inner")!
-          .shadowRoot!.getElementById("inner")!
-          .getBoundingClientRect()
-          .toJSON() as { left: number; top: number; height: number },
-    );
-    expect(await restOn(page, box)).toBe(true);
+    ).toEqual([["inside the stage hold", true]]);
   });
 
   await test.step("draft mark in a widget staged again moves to the new stage", async () => {
@@ -994,7 +977,12 @@ test("a widget staged again moves its thread mark, section mark, and draft mark"
         .getElementById("late-around")!
         .shadowRoot!.getElementById("inside")!.firstChild as Text;
       const at = text.data.indexOf("inside the stage hold");
-      getSelection()!.setBaseAndExtent(text, at, text, at + "inside the stage hold".length);
+      getSelection()!.setBaseAndExtent(
+        text,
+        at,
+        text,
+        at + "inside the stage hold".length,
+      );
     });
     await page.keyboard.press("c");
     await page.waitForFunction(() => (CSS.highlights.get("lf-pending")?.size ?? 0) > 0);
@@ -1029,32 +1017,20 @@ test(
     );
     await openPage(page, served.url);
     await page.waitForFunction(() => (CSS.highlights.get("lf-mark")?.size ?? 0) === 2);
-    const line = await page.evaluate(() => {
-      const text = document.querySelector("#both > p")!.firstChild as Text;
-      const at = text.data.indexOf("passage ends");
-      const range = document.createRange();
-      range.setStart(text, at);
-      range.setEnd(text, at + "passage ends".length);
-      return range.getBoundingClientRect().toJSON() as {
-        left: number;
-        top: number;
-        bottom: number;
-        width: number;
-        height: number;
-      };
-    });
-    await page.mouse.move(line.left - 30, line.top - 30);
-    await page.mouse.move(line.left + 6, line.top + line.height / 2, { steps: 3 });
+    const line = await wordBox(page.locator("#both > p"), "passage ends");
+    const lineBottom = line.y + line.height;
+    await page.mouse.move(line.x - 30, line.y - 30);
+    await page.mouse.move(line.x + 6, line.y + line.height / 2, { steps: 3 });
     const tip = page.locator(".lf-preview");
     await expect(tip.locator(".lf-preview-word")).toHaveText("Across the root?");
     const box = (await tip.boundingBox())!;
     const snap = 0.5 / (await page.evaluate(() => devicePixelRatio));
-    const below = box.y - line.bottom >= -snap && box.y - line.bottom <= 12;
+    const below = box.y - lineBottom >= -snap && box.y - lineBottom <= 12;
     const above =
-      line.top - (box.y + box.height) >= -snap && line.top - (box.y + box.height) <= 12;
+      line.y - (box.y + box.height) >= -snap && line.y - (box.y + box.height) <= 12;
     expect(below || above).toBe(true);
-    expect(box.x).toBeLessThanOrEqual(line.left + line.width);
-    expect(box.x + box.width).toBeGreaterThanOrEqual(line.left);
+    expect(box.x).toBeLessThanOrEqual(line.x + line.width);
+    expect(box.x + box.width).toBeGreaterThanOrEqual(line.x);
   },
 );
 
@@ -1079,26 +1055,32 @@ test(
     await served.setData("project", { files: [{ path: "README.md" }] });
     await openPage(page, served.url);
     await expect(page.getByRole("treeitem", { name: "README.md" })).toBeVisible();
-    await page.waitForFunction(() => Boolean(document.getElementById("late")?.shadowRoot));
+    await page.waitForFunction(() =>
+      Boolean(document.getElementById("late")?.shadowRoot),
+    );
     const whole = "passage ends here. Its second line stands inside the widget.";
 
-    const listed = await wordAt(page, "files", "listed");
+    const listed = await wordBox(page.locator("#files"), "listed");
     const tree = (await page.locator("#tree").boundingBox())!;
     await select(
       page,
       [tree.x + tree.width / 2, tree.y + tree.height - 40],
-      [listed.x + 1, listed.y],
+      [listed.x + 1, listed.y + listed.height / 2],
     );
     const up = await anchorsInPage.call("selectedPassage", page);
     expect(up?.quote).toBe("listed here.");
 
-    const passage = await wordAt(page, "both", "passage");
+    const passage = await wordBox(page.locator("#both"), "passage");
     for (const [end, quote] of [
-      [await wordAt(page, "after", "third"), `${whole} The third`],
-      [await wordAt(page, "late", "second"), whole],
+      [await wordBox(page.locator("#after"), "third"), `${whole} The third`],
+      [await wordBox(page.locator("#late"), "second"), whole],
     ] as const) {
       await page.evaluate(() => getSelection()!.removeAllRanges());
-      await select(page, [passage.x + 1, passage.y], [end.right - 1, end.y]);
+      await select(
+        page,
+        [passage.x + 1, passage.y + passage.height / 2],
+        [end.right - 1, end.y + end.height / 2],
+      );
       const anchor = await anchorsInPage.call("selectedPassage", page);
       expect(anchor?.quote).toBe(quote);
       expect(anchor?.detached).toBe(true);
@@ -1128,17 +1110,19 @@ test("Chrome before 137 quotes selected words", async ({
     delete (Selection.prototype as { direction?: unknown }).direction;
   });
   await openPage(page, served.url);
-  await page.waitForFunction(() => Boolean(document.getElementById("late")?.shadowRoot));
+  await page.waitForFunction(() =>
+    Boolean(document.getElementById("late")?.shadowRoot),
+  );
 
   for (const [where, first, last] of [
     ["first", "line", "stands"],
     ["late", "second", "stands"],
   ] as const) {
-    const start = await wordAt(page, where, first);
-    const end = await wordAt(page, where, last);
+    const start = await wordBox(page.locator(`#${where}`), first);
+    const end = await wordBox(page.locator(`#${where}`), last);
     const forward = [
-      [start.x + 1, start.y] as const,
-      [end.right - 1, end.y] as const,
+      [start.x + 1, start.y + start.height / 2] as const,
+      [end.right - 1, end.y + end.height / 2] as const,
     ] as const;
     for (const drag of [forward, [forward[1], forward[0]] as const]) {
       await page.evaluate(() => getSelection()!.removeAllRanges());
@@ -1150,13 +1134,21 @@ test("Chrome before 137 quotes selected words", async ({
     }
   }
 
-  const start = await wordAt(page, "first", "line");
-  const end = await wordAt(page, "first", "stands");
+  const start = await wordBox(page.locator("#first"), "line");
+  const end = await wordBox(page.locator("#first"), "stands");
   await page.evaluate(() => getSelection()!.removeAllRanges());
-  await select(page, [end.right - 10, end.y], [start.x + 10, start.y]);
+  await select(
+    page,
+    [end.right - 10, end.y + end.height / 2],
+    [start.x + 10, start.y + start.height / 2],
+  );
   await rendered(page);
-  expect((await anchorsInPage.call("selectedPassage", page))?.quote).toBe("line stands");
+  expect((await anchorsInPage.call("selectedPassage", page))?.quote).toBe(
+    "line stands",
+  );
   expect(
-    await page.evaluate(() => getSelection()!.focusOffset < getSelection()!.anchorOffset),
+    await page.evaluate(
+      () => getSelection()!.focusOffset < getSelection()!.anchorOffset,
+    ),
   ).toBe(true);
 });

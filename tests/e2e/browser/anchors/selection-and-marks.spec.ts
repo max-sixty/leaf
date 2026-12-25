@@ -28,6 +28,7 @@ import {
   told,
   waitForRevision,
   waitUntilReady,
+  wordPoint,
 } from "../../harness/waits.ts";
 import {
   anchoredCommentBoxQuote,
@@ -35,7 +36,6 @@ import {
   commentIds,
   EDGE_PAGE,
   expectOpenThreads,
-  holdSelection,
   INLINE_PAGE,
   lateStageFiles,
   markPoint,
@@ -47,7 +47,6 @@ import {
   showOnPage,
   strandedQuotes,
   suggestionControl,
-  threadAPressOpened,
   threadHead,
   userComment,
   waitForPendingMark,
@@ -155,11 +154,9 @@ const DRIFT_V1 = leafPage(
 const DRIFT_V2 = DRIFT_V1.replace(
   "Cache warmup runs first.",
   "Cache warmup is gone now.",
-).replace(
-  "lands. Retries are capped at three.",
-  "lands. Backoff is capped at three.",
-);
+).replace("lands. Retries are capped at three.", "lands. Backoff is capped at three.");
 
+// Fractional top (300.3px) with integer 16px line-height puts the seam between whole pixels on every machine.
 const MARK_SEAM_PAGE = leafPage(
   "mark seam",
   `<h1 id="t">Mark seam</h1>
@@ -266,7 +263,9 @@ test("a comment box follows its passage and resume returns the writer", async ({
   await page.keyboard.press("i");
   await expect(field).toBeFocused();
   await page.waitForFunction(() => {
-    const r = document.querySelector(".lf-anchored-comment-box")!.getBoundingClientRect();
+    const r = document
+      .querySelector(".lf-anchored-comment-box")!
+      .getBoundingClientRect();
     return r.top >= 0 && r.bottom <= innerHeight;
   });
   await expect(bar).toBeVisible();
@@ -468,9 +467,7 @@ ${cut}
   await expect(head.locator(".lf-thread-quote")).toHaveText(cut);
   await expect(head.locator(".lf-anchor-status")).toHaveText("Changed");
   await expect(head).not.toHaveAttribute("data-lf-detached", "");
-  await expect(
-    head.getByRole("button", { name: /Show full quote/ }),
-  ).toBeVisible();
+  await expect(head.getByRole("button", { name: /Show full quote/ })).toBeVisible();
   await marks("once the sun goes down");
 });
 
@@ -571,9 +568,9 @@ test("a revision preserves every open quoted thread", async ({
   }
   await openPage(page, served.baseUrl);
   for (const root of roots) {
-    await expect((await threadHead(page, root.id)).locator(".lf-thread-quote")).toHaveText(
-      root.anchor.quote,
-    );
+    await expect(
+      (await threadHead(page, root.id)).locator(".lf-thread-quote"),
+    ).toHaveText(root.anchor.quote);
   }
   const updated = initial.replace(
     "The first draft uses an early estimate",
@@ -598,9 +595,9 @@ test("a revision preserves every open quoted thread", async ({
     ),
   );
   expect(new Set(moves.map((m) => m.thread))).toEqual(new Set(roots.map((r) => r.id)));
-  expect(moves.every((m) => JSON.stringify(m.anchor) === '{"element":"revised-quotes"}')).toBe(
-    true,
-  );
+  expect(
+    moves.every((m) => JSON.stringify(m.anchor) === '{"element":"revised-quotes"}'),
+  ).toBe(true);
 });
 
 test("quotes cross preserving containers and remain attached", async ({
@@ -676,10 +673,7 @@ test("monitoring regions share one collaboration layer and keep focused comments
     await openPage(page, served.baseUrl);
     const before = await served.readEvents();
     const sent = (await readTraffic(page)).sends;
-    await expectOpenThreads(
-      page,
-      before.filter((e) => e.kind === "comment").length,
-    );
+    await expectOpenThreads(page, before.filter((e) => e.kind === "comment").length);
     const [threadId] = before
       .filter(
         (e) =>
@@ -731,10 +725,7 @@ test("monitoring regions share one collaboration layer and keep focused comments
     await expect(field).toBeFocused();
     await expect(field).toHaveAttribute("aria-label", label!);
     await page.keyboard.type(" What must Finance decide?");
-    await expect(field).toHaveJSProperty(
-      "value",
-      `${draft} What must Finance decide?`,
-    );
+    await expect(field).toHaveJSProperty("value", `${draft} What must Finance decide?`);
   });
 });
 
@@ -951,8 +942,13 @@ test("floating comment box keeps one compact face, retains passage on focus, and
     expect(await page.evaluate(() => getSelection()!.isCollapsed)).toBe(false);
 
     await page.keyboard.press("g");
-    await page.keyboard.type(await addressCode(page, "Margin entry", "sug-refill", "accept"));
-    await expect(page.locator("#sug-refill")).toHaveAttribute("data-lf-state", "accept");
+    await page.keyboard.type(
+      await addressCode(page, "Margin entry", "sug-refill", "accept"),
+    );
+    await expect(page.locator("#sug-refill")).toHaveAttribute(
+      "data-lf-state",
+      "accept",
+    );
     await expect(page.locator(".lf-anchored-comment-box-draft")).toBeHidden();
     expect(await page.evaluate(() => getSelection()!.isCollapsed)).toBe(true);
   });
@@ -1057,7 +1053,6 @@ test("a thread on words a decision retired stands on them again once undone", as
       }
       await expect(retired).not.toHaveAttribute("data-lf-retired", /.*/);
       await rendered(page);
-      await expect(head.locator(".lf-anchor-status")).toHaveCount(0);
       await page.waitForFunction(
         (q: string) =>
           [...(CSS.highlights.get("lf-mark") ?? [])]
@@ -1065,6 +1060,8 @@ test("a thread on words a decision retired stands on them again once undone", as
             .includes(q),
         quote,
       );
+      const restoredHead = await threadHead(page, thread!);
+      await expect(restoredHead.locator(".lf-anchor-status")).toHaveCount(0);
       await page.locator(".lf-fp-close").click();
       await panelSettled(page, false);
     });
@@ -1079,8 +1076,10 @@ test("one key keeps one keyboard face across the page and Escape then s opens se
   const served = await serve(ADDRESSED_PAGE, { events: THREAD_QUESTIONS });
   await openPage(page, served.url);
 
-  const readFace = (locator: ReturnType<Page["locator"]>) =>
-    locator.evaluate((el) => {
+  const readFace = (selector: string) =>
+    page.evaluate((sel: string) => {
+      const el = document.querySelector(sel);
+      if (!el) throw new Error(`missing key face ${sel}`);
       const s = getComputedStyle(el);
       return {
         key: Object.fromEntries(
@@ -1104,7 +1103,7 @@ test("one key keeps one keyboard face across the page and Escape then s opens se
           ink: s.color,
         },
       };
-    });
+    }, selector);
 
   await test.step("option badge, go-to chip, and select-mode hint share one key face", async () => {
     await openPanelThread(page, "c-which");
@@ -1112,9 +1111,9 @@ test("one key keeps one keyboard face across the page and Escape then s opens se
     await page.locator(`${item} .lf-pick`).first().focus();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowUp");
-    const picked = page.locator(`${item} .lf-key-badge`).first();
-    await expect(picked).toBeVisible();
-    const option = await readFace(picked);
+    const pickedSelector = `${item} .lf-key-badge`;
+    await expect(page.locator(pickedSelector).first()).toBeVisible();
+    const option = await readFace(pickedSelector);
 
     await page.keyboard.press("g");
     const sequenceStep = page.locator(CHIPS).first().locator("kbd").last();
@@ -1122,7 +1121,7 @@ test("one key keeps one keyboard face across the page and Escape then s opens se
     expect(await sequenceStep.getAttribute("data-lf-sequence-step-state")).toBe(
       "neutral",
     );
-    const sequence = await readFace(page.locator(`${CHIPS} kbd:last-child`).first());
+    const sequence = await readFace(`${CHIPS} kbd:last-child`);
     expect(option.key).toEqual(sequence.key);
     expect(option.key["font-family"]).toContain("mono");
     expect(option.emphasis).toEqual(sequence.emphasis);
@@ -1133,7 +1132,7 @@ test("one key keeps one keyboard face across the page and Escape then s opens se
     const selectionKey =
       '.lf-select-mode-hints .lf-select-mode-hint kbd[data-lf-sequence-step-state="neutral"]';
     await expect(page.locator(selectionKey).first()).toBeVisible();
-    const hintFace = await readFace(page.locator(selectionKey).first());
+    const hintFace = await readFace(selectionKey);
     expect(hintFace.key).toEqual(option.key);
     expect(hintFace.emphasis).toEqual(option.emphasis);
     await page.keyboard.press("Escape");
@@ -1202,7 +1201,9 @@ test("a drag that overshoots the layer is not a passage", async ({ page, serve }
     return { left: p.box.left, top: p.box.top, height: p.box.height };
   }, into.y);
   const line = para.top + para.height / 2;
-  await holdSelection(page, [para.left + 4, line], [para.left + 190, line], 12);
+  await page.mouse.move(Math.floor(para.left + 4), Math.floor(line));
+  await page.mouse.down();
+  await page.mouse.move(para.left + 190, line, { steps: 12 });
   await page.waitForFunction(() => getSelection()!.toString().length > 0);
   await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
   const covered = await page.evaluate(() => getSelection()!.toString());
@@ -1213,15 +1214,16 @@ test("a drag that overshoots the layer is not a passage", async ({ page, serve }
 
   expect(covered.length).toBeGreaterThan(0);
   const quote = (await anchoredCommentBoxQuote(page)).replaceAll(/[“”]/g, "");
+  expect(quote.length).toBeGreaterThan(0);
   expect(quote.length).toBeLessThan(2 * covered.length);
   const docWords = await page.evaluate(
     () => document.querySelector("main")!.textContent ?? "",
   );
   expect(docWords.trim().split(/\s+/).join(" ")).toContain(quote);
   expect((await pendingText(page)).replaceAll(" ", "")).toBe(quote.replaceAll(" ", ""));
-  expect(await page.locator(".lf-response-control").getAttribute("aria-label")).toContain(
-    quote,
-  );
+  expect(
+    await page.locator(".lf-response-control").getAttribute("aria-label"),
+  ).toContain(quote);
 });
 
 test("the captured quote is prose a file can hold", async ({ page, serve }) => {
@@ -1240,15 +1242,19 @@ test("the captured quote is prose a file can hold", async ({ page, serve }) => {
   await composeOn("#cap");
   expect(
     await page.evaluate(() =>
-      [...(document.getElementById("lf-anchored-comment-box-quote")!.textContent ?? "")]
-        .some(
-          (c) =>
-            c.length === 1 && c.charCodeAt(0) >= 0xd800 && c.charCodeAt(0) <= 0xdfff,
-        ),
+      [
+        ...(document.getElementById("lf-anchored-comment-box-quote")!.textContent ??
+          ""),
+      ].some(
+        (c) => c.length === 1 && c.charCodeAt(0) >= 0xd800 && c.charCodeAt(0) <= 0xdfff,
+      ),
     ),
   ).toBe(false);
 
-  const captured = (await anchoredCommentBoxQuote(page)).replaceAll(/[\u201c\u201d]/g, "");
+  const captured = (await anchoredCommentBoxQuote(page)).replaceAll(
+    /[\u201c\u201d]/g,
+    "",
+  );
   await writeField(
     page.locator(".lf-anchored-comment-box-draft leaf-text"),
     "a comment on the capped passage",
@@ -1256,9 +1262,9 @@ test("the captured quote is prose a file can hold", async ({ page, serve }) => {
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect.poll(async () => (await commentIds(served)).length).toBe(1);
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
-  expect(
-    comments.map((c) => (c["anchor"] as { quote: string }).quote),
-  ).toEqual([captured]);
+  expect(comments.map((c) => (c["anchor"] as { quote: string }).quote)).toEqual([
+    captured,
+  ]);
 });
 
 test("an open anchored comment box does not eat the next click and a mark click decides once", async ({
@@ -1393,8 +1399,9 @@ test("a press on a mark opens the thread under the point", async ({ page, serve 
   const promised = (await handle.jsonValue()) as string;
   await handle.dispose();
   await page.mouse.click(seam!.x, seam!.y);
-  const opened = await threadAPressOpened(page);
-  expect(opened).toContain(`About the line ${promised}.`);
+  await expect(page.locator(".lf-page-thread:focus-within")).toContainText(
+    `About the line ${promised}.`,
+  );
 });
 
 test("a tap on a quote opens its thread", async ({ browser, browserName, serve }) => {
@@ -1412,10 +1419,10 @@ test("a tap on a quote opens its thread", async ({ browser, browserName, serve }
   expect(new Set([seam!.at, seam!.rounded])).toEqual(new Set(["above", "below"]));
 
   await page.touchscreen.tap(seam!.x, seam!.y);
-  const opened = await threadAPressOpened(page);
-  expect(opened).toBeTruthy();
+  const opened = page.locator(".lf-page-thread:focus-within");
+  await expect(opened).toBeVisible();
   if (browserName === "chromium") {
-    expect(opened).toContain(`About the line ${seam!.at}.`);
+    await expect(opened).toContainText(`About the line ${seam!.at}.`);
   }
 });
 
@@ -1424,7 +1431,9 @@ test("taking words inside a mark keeps them and design mode comments on their bl
   serve,
 }) => {
   const served = await serve(EDGE_PAGE, {
-    events: [userComment("About the retry.", { element: "edge", quote: MARKED_SENTENCE })],
+    events: [
+      userComment("About the retry.", { element: "edge", quote: MARKED_SENTENCE }),
+    ],
   });
   await openPage(page, served.url);
   await page.waitForFunction(() => (CSS.highlights.get("lf-mark")?.size ?? 0) > 0);
@@ -1435,19 +1444,6 @@ test("taking words inside a mark keeps them and design mode comments on their bl
       const r = ([...CSS.highlights.get("lf-mark")!][0] as Range).getClientRects()[0]!;
       return { left: r.left, right: r.right, y: r.top + r.height / 2 };
     });
-  const wordCenter = (selector: string, word: string) =>
-    page.evaluate(
-      ([sel, target]: readonly [string, string]) => {
-        const words = document.querySelector(sel)!.firstChild as Text;
-        const at = words.data.indexOf(target);
-        const want = document.createRange();
-        want.setStart(words, at);
-        want.setEnd(words, at + target.length);
-        const r = want.getClientRects()[0]!;
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-      },
-      [selector, word] as const,
-    );
 
   const gestures: readonly (readonly [string, () => Promise<void>])[] = [
     [
@@ -1465,14 +1461,14 @@ test("taking words inside a mark keeps them and design mode comments on their bl
     [
       "double-click",
       async () => {
-        const at = await wordCenter("#edge p", "deploy");
+        const at = await wordPoint(page.locator("#edge p").first(), "deploy");
         await page.mouse.dblclick(at.x, at.y);
       },
     ],
     [
       "shift-click",
       async () => {
-        const tail = await wordCenter("#edge p", "Nothing");
+        const tail = await wordPoint(page.locator("#edge p").first(), "Nothing");
         await page.mouse.click(tail.x, tail.y);
         const run = await markedRun();
         await page.keyboard.down("Shift");
@@ -1504,9 +1500,10 @@ test("taking words inside a mark keeps them and design mode comments on their bl
 
       const [mx, my] = await markPoint(page, "lf-mark");
       await page.mouse.click(mx, my);
-      const opened = await threadAPressOpened(page);
-      expect(opened).toContain("About the retry.");
-      await page.keyboard.press("Escape");
+      await expect(page.locator(".lf-page-thread:focus-within")).toContainText(
+        "About the retry.",
+      );
+      await page.locator(".lf-margin-preview-close").click();
       await expect(page.locator(".lf-margin-preview")).toBeHidden();
       await page.evaluate(() => getSelection()!.removeAllRanges());
       await rendered(page);
@@ -1519,7 +1516,9 @@ test("taking words inside a mark keeps them and design mode comments on their bl
     const [mx, my] = await markPoint(page, "lf-mark");
     await page.mouse.click(mx, my);
     await expect(page.locator(".lf-anchored-comment-box-draft")).toBeVisible();
-    await expect(page.locator("#lf-anchored-comment-box-quote")).toContainText("design");
+    await expect(page.locator("#lf-anchored-comment-box-quote")).toContainText(
+      "design",
+    );
     await expect(page.locator(".lf-margin-preview")).toBeHidden();
     await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
 
@@ -1528,8 +1527,9 @@ test("taking words inside a mark keeps them and design mode comments on their bl
     await expect(page.locator(".lf-legend-box")).toHaveCount(0);
     const [mx2, my2] = await markPoint(page, "lf-mark");
     await page.mouse.click(mx2, my2);
-    const opened = await threadAPressOpened(page);
-    expect(opened).toContain("About the retry.");
+    await expect(page.locator(".lf-page-thread:focus-within")).toContainText(
+      "About the retry.",
+    );
   });
 });
 
@@ -1556,7 +1556,7 @@ test("pressing the current mark keeps it marked", async ({ page, serve }) => {
   const [mx, my] = await markPoint(page, "lf-mark");
   await page.mouse.move(mx, my);
   await page.mouse.click(mx, my);
-  expect(await threadAPressOpened(page)).not.toBeNull();
+  await expect(page.locator(".lf-page-thread:focus-within")).toBeVisible();
   await page.waitForFunction(() => (CSS.highlights.get("lf-mark-lit")?.size ?? 0) > 0);
   await expect(page.locator("[data-lf-target-selected]")).toHaveCount(1);
 
@@ -1615,7 +1615,8 @@ test("the pointer stops claiming a mark it scrolled past", async ({ page, serve 
   });
   await page.mouse.move(spot.x, spot.y);
   await page.waitForFunction(
-    ({ x, y }) => getComputedStyle(document.elementFromPoint(x, y)!).cursor === "pointer",
+    ({ x, y }) =>
+      getComputedStyle(document.elementFromPoint(x, y)!).cursor === "pointer",
     spot,
   );
   await page.evaluate(() =>
@@ -1769,9 +1770,9 @@ test("a removed subject keeps its thread open and detached", async ({
   await waitForRevision(page, 2);
   await told(page);
 
-  await expect(
-    page.locator('.lf-margin-marker[data-lf-kinds~="comment"]'),
-  ).toHaveCount(0);
+  await expect(page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')).toHaveCount(
+    0,
+  );
   expect(await page.evaluate(() => CSS.highlights.get("lf-mark")?.size ?? 0)).toBe(0);
   const quote = await threadHead(page, String(root!["id"]));
   await expect(quote).toContainText("The version stamp never lands");
@@ -1824,9 +1825,9 @@ test("a thread on a removed element names it as it stood", async ({ page, serve 
   await expect(quote.locator(".lf-quote-label")).toHaveText(
     "Not on the page now · § option · Flag first",
   );
-  await expect((await threadHead(page, reopened.id)).locator(".lf-quote-label")).toHaveText(
-    "Not on the page now · § option · Flag first",
-  );
+  await expect(
+    (await threadHead(page, reopened.id)).locator(".lf-quote-label"),
+  ).toHaveText("Not on the page now · § option · Flag first");
   await expect((await threadHead(page, note.id)).locator(".lf-quote-label")).toHaveText(
     "Not on the page now · § paragraph · Both plans ship by Friday.",
   );
@@ -1866,10 +1867,7 @@ test(
   },
 );
 
-test("a passage longer than the pattern is anchored whole", async ({
-  page,
-  serve,
-}) => {
+test("a passage longer than the pattern is anchored whole", async ({ page, serve }) => {
   const longPassage =
     "Note: the migration replays on every deploy because the version stamp never lands, " +
     "and the guard reads a column the writer never fills, and the whole batch runs again " +
@@ -1963,10 +1961,10 @@ test("a selection of the whole page still finds its passage", async ({
   await expect(page.locator(".lf-response-control")).toBeVisible();
   await expect(page.locator(".lf-response-control")).not.toBeFocused();
   await expect(page.locator(".lf-anchored-comment-box-draft")).toBeVisible();
-  const painted = await page.evaluate(() =>
-    [...(CSS.highlights.get("lf-pending") ?? [])]
-      .map((r) => r.toString())
-      .join("").length,
+  const painted = await page.evaluate(
+    () =>
+      [...(CSS.highlights.get("lf-pending") ?? [])].map((r) => r.toString()).join("")
+        .length,
   );
   expect(painted).toBeGreaterThan(12_000);
 

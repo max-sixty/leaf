@@ -1,6 +1,6 @@
 /** Version comparison cards and menu retries, diff anchoring and lazy hydration,
  *  closed-box and deck annotation withholding, and native Git diff metadata. */
-import type { Locator, Route } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import {
   openPanelThread,
   PANEL_THREAD,
@@ -198,7 +198,9 @@ test("a change card reads across elements and past astral text", async ({
   const card = page.locator("#lf-change-card");
 
   await test.step("across element boundaries", async () => {
-    const change = page.locator('[data-lf-margin-for="note"] [data-lf-kinds~="change"]');
+    const change = page.locator(
+      '[data-lf-margin-for="note"] [data-lf-kinds~="change"]',
+    );
     await change.click();
     await expect(change).toHaveAttribute("aria-expanded", "true");
     await expect(card.locator("del")).toHaveCount(2);
@@ -302,9 +304,9 @@ test("version comparison distinguishes authored graphics from button icons", asy
   await compareWith(page, 1);
   await expect(page.locator("#route")).toHaveAttribute("data-lf-ins-block", "");
   expect(
-    await page.locator("[data-lf-ins-block]").evaluateAll((els) =>
-      els.map((e) => e.id).sort(),
-    ),
+    await page
+      .locator("[data-lf-ins-block]")
+      .evaluateAll((els) => els.map((e) => e.id).sort()),
   ).toEqual(["new-map", "route"]);
 });
 
@@ -320,7 +322,8 @@ test("a version published under an open menu reaches it", async ({ page, serve }
   const focusedRow = rows.first().locator(".lf-fp-item");
   await focusedRow.focus();
   await focusedRow.evaluate((row) => {
-    (window as Window & { __lfFocusedVersionRow?: Element }).__lfFocusedVersionRow = row;
+    (window as Window & { __lfFocusedVersionRow?: Element }).__lfFocusedVersionRow =
+      row;
   });
   await served.publish(3, INLINE_PAGE, "three");
   await told(page);
@@ -361,15 +364,10 @@ test("pending comparison moves with a live revision", async ({ page, serve }) =>
     },
     "**/api/view*",
   );
-  let first: Route | undefined;
-  let released = false;
   try {
     await compareWith(page, 1);
-    first = await held.next();
-    const failed = page.waitForEvent(
-      "requestfailed",
-      (req) => req === first!.request(),
-    );
+    const first = await held.next();
+    const failed = page.waitForEvent("requestfailed", (req) => req === first.request());
     await served.publish(3, v3, "reworded the compound");
     await waitForRevision(page, 3);
     await failed;
@@ -378,12 +376,10 @@ test("pending comparison moves with a live revision", async ({ page, serve }) =>
     await expect(page.locator("[data-lf-ins-block]")).toHaveCount(2);
     expect(requests.length).toBeGreaterThanOrEqual(2);
 
-    released = true;
     await first.continue().catch(() => {});
     await rendered(page);
     await expect(page.locator("[data-lf-ins-block]")).toHaveCount(2);
   } finally {
-    if (!released) await first?.continue().catch(() => {});
     await held.release();
   }
 });
@@ -439,13 +435,10 @@ test("the menu compares with any older version and retries after a failed compar
       (req) => req.url().includes("/api/view?"),
       "**/api/view*",
     );
-    let route: Route | undefined;
-    let handled = false;
     try {
       await compareWith(page, 2);
-      route = await held.next();
+      const route = await held.next();
       await expect(page.locator("[data-lf-ins-block]")).toHaveCount(0);
-      handled = true;
       await route.fulfill({
         status: 500,
         contentType: "application/json",
@@ -454,7 +447,6 @@ test("the menu compares with any older version and retries after a failed compar
       await expectPanelSays(page, "v2 not loaded");
       await consumeBrowserErrors(page, httpErrorConsole(500));
     } finally {
-      if (!handled) await route?.continue().catch(() => {});
       await held.release();
     }
 
@@ -493,11 +485,7 @@ test("a diff anchors to the side it was read on", async ({ page, serve }) => {
     }
     const phrase = "return request.path";
     const hits: number[] = [];
-    for (
-      let i = flat.indexOf(phrase);
-      i !== -1;
-      i = flat.indexOf(phrase, i + 1)
-    ) {
+    for (let i = flat.indexOf(phrase); i !== -1; i = flat.indexOf(phrase, i + 1)) {
       hits.push(i);
     }
     if (hits.length < 2) throw new Error(`only ${hits.length} occurrence(s)`);
@@ -565,7 +553,10 @@ test("a manifest diff can comment on one unloaded file", async ({ page, serve })
   await expect(page.locator("#lf-anchored-comment-box-quote")).toContainText(
     "§ app.py · file",
   );
-  await writeField(page.locator(".lf-response-control"), "Review this file as a whole.");
+  await writeField(
+    page.locator(".lf-response-control"),
+    "Review this file as a whole.",
+  );
   await sending(page, "comment on unloaded file", () =>
     page.keyboard.press("ControlOrMeta+Enter"),
   );
@@ -584,7 +575,9 @@ test("a manifest diff can comment on one unloaded file", async ({ page, serve })
   await expect(await threadHead(page, String(comments[0]!["id"]))).toHaveText(
     "§ app.py · file",
   );
-  await expect(page.locator(PANEL_THREAD)).toContainText("Review this file as a whole.");
+  await expect(page.locator(PANEL_THREAD)).toContainText(
+    "Review this file as a whole.",
+  );
 
   await served.postEvent({
     kind: "comment",
@@ -601,7 +594,9 @@ test("a manifest diff can comment on one unloaded file", async ({ page, serve })
   await expect(page.locator("lf-diff [data-line-type]")).toHaveCount(0);
   const quotes: string[] = [];
   for (const id of await commentIds(served)) {
-    quotes.push((await (await threadHead(page, id)).innerText()).replaceAll(/\s+/g, " ").trim());
+    quotes.push(
+      (await (await threadHead(page, id)).innerText()).replaceAll(/\s+/g, " ").trim(),
+    );
   }
   expect(quotes.sort()).toEqual(["§ app.py · file", "§ app.py · new line 1"]);
 });
@@ -675,9 +670,10 @@ test("a drag across a written diff line is the passage c comments on", async ({
 });
 
 test("back returns from a thread a widget surface holds", async ({ page, serve }) => {
-  const filler = Array.from({ length: 120 }, (_, n) => `<p>Filler paragraph ${n}.</p>`).join(
-    "",
-  );
+  const filler = Array.from(
+    { length: 120 },
+    (_, n) => `<p>Filler paragraph ${n}.</p>`,
+  ).join("");
   const served = await serve(
     leafPage(
       "Back from a diff thread",
@@ -883,7 +879,9 @@ test("a comment stays on its line while the diff holds the line", async ({
   await told(page);
   await expect(page.locator(`#patch [data-lf-thread="${unique}"]`)).toHaveCount(0);
   await expect(status).toHaveText("Earlier data");
-  await expect(await threadHead(page, unique)).toContainText("rows.py · “return row.id”");
+  await expect(await threadHead(page, unique)).toContainText(
+    "rows.py · “return row.id”",
+  );
   expect(await under(repeated)).toBe("rows.py · new line 8");
 
   await page.locator("#patch summary.lf-diff-head").click();
@@ -896,7 +894,7 @@ test("a comment stays on its line while the diff holds the line", async ({
 });
 
 test("a collapsed diff renders only opened files and hydrates comment travel", async ({
-  page,
+  browser,
   serve,
 }) => {
   const served = await serve(
@@ -916,7 +914,7 @@ test("a collapsed diff renders only opened files and hydrates comment travel", a
   await served.setData("review-patch", TWO_FILE_MANIFEST);
   const [thread] = await commentIds(served);
 
-  const landed = () =>
+  const landed = (page: Page) =>
     page.waitForFunction(() => {
       const chain: Element[] = [];
       for (
@@ -937,28 +935,28 @@ test("a collapsed diff renders only opened files and hydrates comment travel", a
     ["mouse", true],
   ] as const) {
     await test.step(`${activation} (superseded=${superseded})`, async () => {
-      await resized(page, 1200, 900);
-      await openPage(page, served.url);
-      await expect(page.locator("lf-diff details")).toHaveCount(2);
-      await expect(page.locator("lf-diff [data-line]")).toHaveCount(0);
-      await expect(page.locator("lf-diff .lf-diff-thread-outlet")).toHaveCount(0);
-      await expect(
-        page.locator('.lf-margin-marker[data-lf-kinds~="comment"]'),
-      ).toHaveCount(1);
-
-      await page.locator("lf-diff summary").first().click();
-      await expect(
-        page.locator("lf-diff [data-lf-datum-label='first.py · new line 1']"),
-      ).toHaveCount(1);
-      await expect(
-        page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']"),
-      ).toHaveCount(0);
-
-      if (activation === "keyboard") await resized(page, 400, 900);
-      const quote = await threadHead(page, thread!);
-      await expect(quote).not.toHaveAttribute("data-lf-detached", "");
-      await diffHoldsInPage.call("holdDiffs", page);
+      const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
       try {
+        await openPage(page, served.url);
+        await expect(page.locator("lf-diff details")).toHaveCount(2);
+        await expect(page.locator("lf-diff [data-line]")).toHaveCount(0);
+        await expect(page.locator("lf-diff .lf-diff-thread-outlet")).toHaveCount(0);
+        await expect(
+          page.locator('.lf-margin-marker[data-lf-kinds~="comment"]'),
+        ).toHaveCount(1);
+
+        await page.locator("lf-diff summary").first().click();
+        await expect(
+          page.locator("lf-diff [data-lf-datum-label='first.py · new line 1']"),
+        ).toHaveCount(1);
+        await expect(
+          page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']"),
+        ).toHaveCount(0);
+
+        if (activation === "keyboard") await resized(page, 400, 900);
+        const quote = await threadHead(page, thread!);
+        await expect(quote).not.toHaveAttribute("data-lf-detached", "");
+        await diffHoldsInPage.call("holdDiffs", page);
         await showOnPage(page, activation === "keyboard");
         await diffHoldsInPage.waitFor("holds", page, [1], { polling: PROBE_POLL_MS });
         const search = page.locator("lf-diff .lf-diff-search input");
@@ -977,7 +975,7 @@ test("a collapsed diff renders only opened files and hydrates comment travel", a
           await expect(search).toBeFocused();
           await (await threadRow(page, thread!)).click();
         }
-        await landed();
+        await landed(page);
         await expect(second).toHaveAttribute("data-lf-mark", /\bhere\b/);
         await expect(
           page.locator('.lf-margin-marker[data-lf-kinds~="comment"]'),
@@ -990,9 +988,9 @@ test("a collapsed diff renders only opened files and hydrates comment travel", a
         await expect(reply).toHaveCount(0);
         await threadHead(page, thread!);
         await showOnPage(page, true);
-        await landed();
+        await landed(page);
       } finally {
-        await diffHoldsInPage.call("releaseDiffs", page);
+        await page.close();
       }
     });
   }
@@ -1259,7 +1257,9 @@ test("hidden deck card annotations stay withheld", async ({ page, serve }) => {
   await page.waitForFunction(
     () =>
       ![
-        ...document.querySelectorAll("lf-deck > [data-lf-view], lf-deck > .lf-deck-end"),
+        ...document.querySelectorAll(
+          "lf-deck > [data-lf-view], lf-deck > .lf-deck-end",
+        ),
       ].some((el) =>
         el
           .getAnimations()
@@ -1268,7 +1268,9 @@ test("hidden deck card annotations stay withheld", async ({ page, serve }) => {
   );
   await marginsLaidOut(page);
   const activeCard = (await page.locator("#card-two").boundingBox())!;
-  expect((await activeMarker.boundingBox())!.y).toBeGreaterThanOrEqual(activeCard.y - 2);
+  expect((await activeMarker.boundingBox())!.y).toBeGreaterThanOrEqual(
+    activeCard.y - 2,
+  );
   expect(
     await activeMarker.evaluate((marker) => {
       const r = marker.getBoundingClientRect();
@@ -1334,32 +1336,26 @@ test("back while a thread's file loads leaves the user where back took them", as
   await focusInPage.call("releaseFocus", page);
   const entries = await page.evaluate(() => history.length);
   await diffHoldsInPage.call("holdDiffs", page);
-  try {
-    await page
-      .locator('[data-lf-margin-for^="datum:patch/"] .lf-margin-marker')
-      .click();
-    await diffHoldsInPage.waitFor("holds", page, [1], { polling: PROBE_POLL_MS });
-    await page.goBack();
-    await page.waitForFunction(() => location.hash === "");
-    await diffHoldsInPage.call("releaseDiffs", page);
-    const line = page.locator("lf-diff [data-lf-datum-label='second.py · new line 280']");
-    await expect(line).toHaveCount(1);
-    await page.evaluate(
-      () =>
-        new Promise<void>((r) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => r())),
-        ),
-    );
-    await expect(line).not.toBeInViewport();
-    expect(await page.evaluate(() => [history.length, location.hash])).toEqual([
-      entries,
-      "",
-    ]);
-    await page.goForward();
-    await page.waitForFunction(() => location.hash === "#title");
-  } finally {
-    await diffHoldsInPage.call("releaseDiffs", page);
-  }
+  await page.locator('[data-lf-margin-for^="datum:patch/"] .lf-margin-marker').click();
+  await diffHoldsInPage.waitFor("holds", page, [1], { polling: PROBE_POLL_MS });
+  await page.goBack();
+  await page.waitForFunction(() => location.hash === "");
+  await diffHoldsInPage.call("releaseDiffs", page);
+  const line = page.locator("lf-diff [data-lf-datum-label='second.py · new line 280']");
+  await expect(line).toHaveCount(1);
+  await page.evaluate(
+    () =>
+      new Promise<void>((r) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => r())),
+      ),
+  );
+  await expect(line).not.toBeInViewport();
+  expect(await page.evaluate(() => [history.length, location.hash])).toEqual([
+    entries,
+    "",
+  ]);
+  await page.goForward();
+  await page.waitForFunction(() => location.hash === "#title");
 });
 
 test("a hunk step waiting on a file leaves a user who moved on", async ({
@@ -1386,26 +1382,22 @@ test("a hunk step waiting on a file leaves a user who moved on", async ({
   await expect(page.locator(".lf-live")).toContainText("Hunk 1 of 1");
 
   await diffHoldsInPage.call("holdDiffs", page);
-  try {
-    await page.keyboard.press("]");
-    await diffHoldsInPage.waitFor("holds", page, [1], { polling: PROBE_POLL_MS });
-    await page.locator("#title").click();
-    await diffHoldsInPage.call("releaseDiffs", page);
-    await expect(
-      page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']"),
-    ).toHaveCount(1);
-    await page.evaluate(
-      () =>
-        new Promise<void>((r) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => r())),
-        ),
-    );
-    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
-      true,
-    );
-  } finally {
-    await diffHoldsInPage.call("releaseDiffs", page);
-  }
+  await page.keyboard.press("]");
+  await diffHoldsInPage.waitFor("holds", page, [1], { polling: PROBE_POLL_MS });
+  await page.locator("#title").click();
+  await diffHoldsInPage.call("releaseDiffs", page);
+  await expect(
+    page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']"),
+  ).toHaveCount(1);
+  await page.evaluate(
+    () =>
+      new Promise<void>((r) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => r())),
+      ),
+  );
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+    true,
+  );
 });
 
 test("a diff tracks each write of its source", async ({ page, serve }) => {
@@ -1509,7 +1501,8 @@ for (const [manifest, mobile] of [
         generated: first?.dataset["lfGen"] === "1",
         saidOverride: first?.hasAttribute("data-lf-said") ?? null,
         quotedFrom: quoted?.querySelector(".lf-diff-source-path")?.textContent ?? null,
-        quotedTo: quoted?.querySelector(".lf-diff-destination-path")?.textContent ?? null,
+        quotedTo:
+          quoted?.querySelector(".lf-diff-destination-path")?.textContent ?? null,
         bomFrom: bom?.querySelector(".lf-diff-source-path")?.textContent ?? null,
         bomTo: bom?.querySelector(".lf-diff-destination-path")?.textContent ?? null,
         lines: [...drawing.querySelectorAll("[data-line]")].map((l) => l.textContent),

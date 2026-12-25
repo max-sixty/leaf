@@ -47,7 +47,7 @@ import {
   requestedViewRevision,
 } from "./context";
 import { CACHE_CONTROL } from "./delivery";
-import { pageScope as computePageScope } from "./lifetime";
+import { noteServerFault, pageScope as computePageScope } from "./lifetime";
 import {
   PageServices,
   type PreviewRecord,
@@ -178,6 +178,31 @@ const isAfNoSupport = (error: HttpServerError.ServeError): boolean => {
   );
 };
 
+const handleServerCause = (
+  cause: Cause.Cause<unknown>,
+  info: {
+    readonly pageDir: string;
+    readonly writable: boolean;
+    readonly method: string;
+    readonly path: string;
+    readonly routeContext: Context.Context<PageRouteServices>;
+  },
+): Effect.Effect<HttpServerResponse.HttpServerResponse> => {
+  if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;
+  const error = Cause.squash(cause);
+  const detail = errorMessage(error);
+  const recordFault = info.writable
+    ? noteServerFault(info.pageDir, "server_fault", error, null, {
+        method: info.method,
+        path: info.path,
+      }).pipe(Effect.provideContext(info.routeContext), Effect.asVoid)
+    : Effect.void;
+  return Effect.logError(cause).pipe(
+    Effect.andThen(recordFault),
+    Effect.andThen(jsonError(detail, 500)),
+  );
+};
+
 /**
  * Shared `PageRoutesLayer` route dispatcher stamping `Leaf-Layer` when absent
  * and mapping `RouteNotFound` / faults cleanly.
@@ -190,9 +215,9 @@ export const makePageRouteDispatcher =
       cause: Cause.Cause<unknown>,
     ) => Effect.Effect<HttpServerResponse.HttpServerResponse>,
   ): PageRequestContext["dispatch"] =>
-  (routeCtx, routeReq) =>
-    Effect.gen(function* () {
-      const routePath = safeUnquote(routeReq.url.split("?", 1)[0] ?? "/");
+  (routeCtx, routeReq) => {
+    const routePath = safeUnquote(routeReq.url.split("?", 1)[0] ?? "/");
+    return Effect.gen(function* () {
       const response = yield* app.pipe(
         Effect.scoped,
         Effect.provideService(PageRequest, routeCtx),
@@ -224,8 +249,17 @@ export const makePageRouteDispatcher =
       }),
       onCause !== undefined
         ? Effect.catchCause(onCause)
-        : Effect.catch((error) => jsonError(errorMessage(error), 500)),
+        : Effect.catchCause((cause) =>
+            handleServerCause(cause, {
+              pageDir: routeCtx.source.pageDir,
+              writable: routeCtx.source.writable,
+              method: routeReq.method,
+              path: routePath,
+              routeContext,
+            }),
+          ),
     );
+  };
 
 export const bindBunServer = (hostname: string, port: number) =>
   BunHttpServer.make({ hostname, port }).pipe(
@@ -268,12 +302,7 @@ const pageMiddleware =
           ? `${effective.forwardedPrefix}${options.basePageRoot}`
           : options.basePageRoot;
 
-      const strippedPrefix =
-        effective.forwardedPrefix.length > 0 &&
-        rawUrl.pathname.startsWith(effective.forwardedPrefix)
-          ? rawUrl.pathname.slice(effective.forwardedPrefix.length) || "/"
-          : rawUrl.pathname;
-      const encodedPagePath = strippedPrefix.replace(PAGE_ROOT_PREFIX_RE, "") || "/";
+      const encodedPagePath = rawUrl.pathname.replace(PAGE_ROOT_PREFIX_RE, "") || "/";
       const decodedPagePath = safeUnquote(encodedPagePath);
       const method = request.method;
       const opensTab =
@@ -289,14 +318,14 @@ const pageMiddleware =
       let redirectTo: string | undefined;
 
       if (requiresKey) {
-        const addressed = `${rawUrl.pathname}/`.startsWith(`${effectivePageRoot}/`);
+        const addressed = `${rawUrl.pathname}/`.startsWith(`${options.basePageRoot}/`);
         const sentByPage = (request.headers["referer"] ?? "").includes(
-          `${effectivePageRoot}/`,
+          `${options.basePageRoot}/`,
         );
         const baseCookie = keyCookieName(options.token);
         let countedCookie: string | null = baseCookie;
         if (opensTab && !addressed && !sentByPage) {
-          const namesNoPage = encodedPagePath === strippedPrefix;
+          const namesNoPage = encodedPagePath === rawUrl.pathname;
           const byUser = (request.headers["sec-fetch-site"] ?? "none") === "none";
           countedCookie =
             namesNoPage && byUser ? `${baseCookie}${STRICT_COOKIE_SUFFIX}` : null;
@@ -494,7 +523,17 @@ const pageMiddleware =
         };
 
         return yield* dispatch(ctx, routedRequest);
-      });
+      }).pipe(
+        Effect.catchCause((cause) =>
+          handleServerCause(cause, {
+            pageDir: options.source.pageDir,
+            writable: options.source.writable,
+            method,
+            path: decodedPagePath,
+            routeContext: options.routeContext,
+          }),
+        ),
+      );
 
       if (!effective.peerIsLoopback) {
         return yield* compressNonLoopback(produceResponse);

@@ -1521,8 +1521,12 @@ lf-flat-hunt .off svg {
     position: relative;
     touch-action: none;
   }
-  :is(.ruler input, .side .handle, .row .open, .folded summary) {
+  :is(.ruler input, .side .handle) {
     --lf-ring-at: var(--lf-focus-ring-inset);
+  }
+  /* What Tab brings up stops below the headings that stay at the top. */
+  :is(.row .open, .folded summary) {
+    scroll-margin-top: calc(34px + var(--lf-focus-ring-landing));
   }
   .side .handle::before {
     content: "";

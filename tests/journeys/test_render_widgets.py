@@ -1758,9 +1758,11 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     expect(note).to_be_focused()
 
     # From outside the preview, a click takes the user to the control, and the next
-    # key acts there.
+    # key acts there. The press is on the label, since the radio itself is an invisible
+    # 2px box at its corner.
     thin = page.get_by_role("radio", name="Thin", exact=True)
-    thin.click()
+    thin_label = page.locator("#ring-thin")
+    thin_label.click()
     expect(thin).to_be_focused()
     page.keyboard.press("ArrowRight")
     assert values()["ring"] == "thick"
@@ -1774,12 +1776,12 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
         "The page the candidate"
     )
     sample_text.click()
-    thin.click()
+    thin_label.click()
     expect(thin).to_be_focused()
     child_button.click()
     assert child_button.evaluate(focused)
     sample_text.click()
-    thin.click()
+    thin_label.click()
     expect(thin).to_be_focused()
 
 

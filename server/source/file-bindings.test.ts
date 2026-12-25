@@ -1,7 +1,8 @@
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { describe, expect, it } from "vitest";
-import { FILE_BINDINGS_FILE } from "../storage/files";
+import { fileCtimeMs } from "../platform/fs-ops";
+import { FILE_BINDINGS_FILE, fileStamp } from "../storage/files";
 import {
   FILE_BINDINGS_RECORD,
   FileBindingError,
@@ -12,6 +13,7 @@ import {
   hostBindingsPath,
   labels,
   namedBindings,
+  observedFile,
   readBound,
 } from "./file-bindings";
 
@@ -178,6 +180,113 @@ describe("source/file-bindings", () => {
 
         const bigErr = yield* readBound(pageDir, bigPath, "big.txt").pipe(Effect.flip);
         expect(bigErr.message).toContain("exceeds");
+      }),
+    );
+  });
+
+  it("changes observedFile when a bound file is rewritten at the same length with its mtime restored", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const root = yield* fs.realPath(
+          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-file-observed-ctime-" }),
+        );
+        const target = pathService.join(root, "note.txt");
+        const probe = pathService.join(root, "tick.txt");
+        const fixedMtime = 1_700_000_000;
+
+        yield* fs.writeFileString(target, "alpha\n");
+        yield* fs.utimes(target, fixedMtime, fixedMtime);
+        const before = yield* observedFile(target);
+        const beforeStamp = yield* fileStamp(target);
+        const beforeCtime = yield* fileCtimeMs(target);
+        expect(beforeCtime).toBeDefined();
+
+        // Wait for one filesystem timestamp tick so restoring mtime still moves ctimeMs
+        // on coarse-tick Linux filesystems.
+        let tickCtime = beforeCtime!;
+        while (tickCtime <= beforeCtime!) {
+          yield* fs.writeFileString(probe, "x");
+          tickCtime = (yield* fileCtimeMs(probe)) ?? tickCtime;
+          if (tickCtime <= beforeCtime!) {
+            yield* Effect.sleep("2 millis");
+          }
+        }
+
+        yield* fs.writeFileString(target, "omega\n");
+        yield* fs.utimes(target, fixedMtime, fixedMtime);
+        const after = yield* observedFile(target);
+        const afterStamp = yield* fileStamp(target);
+
+        expect(afterStamp).toBe(beforeStamp);
+        expect(after).not.toBe(before);
+      }),
+    );
+  });
+
+  it("changes observedFile across rapid same-millisecond rewrites", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const root = yield* fs.realPath(
+          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-file-observed-subms-" }),
+        );
+        const target = pathService.join(root, "note.txt");
+
+        yield* fs.writeFileString(target, "v0000\n");
+        let prevStamp = yield* fileStamp(target);
+        let prevCtime = yield* fileCtimeMs(target);
+        let prevObserved = yield* observedFile(target);
+        let caughtSameMs = false;
+
+        for (let i = 1; i <= 100 && !caughtSameMs; i++) {
+          yield* fs.writeFileString(target, `v${String(i).padStart(4, "0")}\n`);
+          const stamp = yield* fileStamp(target);
+          const ctime = yield* fileCtimeMs(target);
+          const observed = yield* observedFile(target);
+          if (ctime !== prevCtime) {
+            expect(observed).not.toBe(prevObserved);
+            if (stamp === prevStamp) {
+              caughtSameMs = true;
+            }
+          }
+          prevStamp = stamp;
+          prevCtime = ctime;
+          prevObserved = observed;
+        }
+
+        expect(prevObserved).toBe(`${prevStamp}:${prevCtime}:1`);
+      }),
+    );
+  });
+
+  it("returns fallback stamps in observedFile for missing, symlink, directory, and empty paths", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const root = yield* fs.realPath(
+          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-file-observed-fallback-" }),
+        );
+        const target = pathService.join(root, "real.txt");
+        const empty = pathService.join(root, "empty.txt");
+        const link = pathService.join(root, "link.txt");
+        const dir = pathService.join(root, "subdir");
+        const missing = pathService.join(root, "absent.txt");
+
+        yield* fs.writeFileString(target, "hello\n");
+        yield* fs.writeFileString(empty, "");
+        yield* fs.symlink(target, link);
+        yield* fs.makeDirectory(dir);
+
+        expect(yield* observedFile(missing)).toBe("-:-:0");
+        expect(yield* observedFile(link)).toBe(
+          `${yield* fileStamp(link)}:${yield* fileCtimeMs(link)}:0`,
+        );
+        expect(yield* observedFile(dir)).toBe(`${yield* fileStamp(dir)}:-:1`);
+        expect(yield* observedFile(empty)).toMatch(/^F:0:\d+:\d+:\d+:\d+(?:\.\d+)?:1$/);
       }),
     );
   });

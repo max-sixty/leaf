@@ -1466,8 +1466,16 @@ test(
     await expect(zoom).toHaveText("Fit");
     await zoom.tap();
     await expect(zoom).toHaveText("100%");
-    const { x, y, height } = (await image.boundingBox())!;
-    await page.touchscreen.tap(x + 20, y + height + 60);
+    const beside = async () => {
+      const { x, y, height } = (await image.boundingBox())!;
+      await page.touchscreen.tap(x + 20, y + height + 60);
+    };
+    await beside();
+    await expect(viewer).toBeHidden();
+    await page.locator("#shot").tap();
+    await expect(image).toBeVisible();
+    await beside();
+    await beside();
     await expect(viewer).toBeHidden();
 
     await page.locator("#shot").tap();

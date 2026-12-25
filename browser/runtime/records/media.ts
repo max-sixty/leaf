@@ -362,7 +362,8 @@ const imageOf = (from: Element) => {
     from,
     ...opening,
     ...caption,
-    commentable: !offlineInteractive && !closestAcross(from, "dialog:modal"),
+    commentable:
+      !offlineInteractive && !closestAcross(from, `dialog:modal, ${DRAFT_MEDIA}`),
   };
 };
 
@@ -768,12 +769,11 @@ const Inspect = Mount.makeStream(
                   : motionTime("--lf-motion-fold"),
                 clickToCloseNonZoomable: false,
                 bgClickAction: "close",
-                // A finger's tap does what a mouse's click does there.
-                tapAction: (point, { target }) => {
-                  if (target instanceof HTMLImageElement)
-                    pswp.currSlide?.toggleZoom(point);
-                  else pswp.close();
-                },
+                // A finger's tap, single or double, does what a mouse's click does there.
+                tapAction: (point, event) =>
+                  pswp.gestures.tapHandler.click(point, event),
+                doubleTapAction: (point, event) =>
+                  pswp.gestures.tapHandler.click(point, event),
               }),
           ),
           // A close PhotoSwipe began itself is its own to finish.

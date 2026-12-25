@@ -101,12 +101,8 @@ import { documentHoldsKeys } from "../../dom/focus.js";
 
 export const HINT_KEYS = [..."asdfghjklqwertyuiopzxcvbnm"];
 
-/** The codes a map already shows as it is read again: the one each member has, and those
- *  of members that have left the page or been hidden since it was armed (`spent`), which
- *  stand for no other member, since the user may be about to press one. */
-
-
-
+/** The code each member has shown since the map was armed, whether or not it is still in
+ *  view. A code stands for no other member, since the user may be about to press it. */
 
 
 /** Associate every member with its prefix-free address. One that has a `held` address
@@ -119,11 +115,15 @@ export function codedHints                  (
   alphabet         = HINT_KEYS.join(""),
 ) {
   const keys = [...alphabet];
+  // An address that has grown begins others, and is no member's.
+  const taken = [...held.values()].filter(
+    (code, _, all) => !all.some((one) => one !== code && one.startsWith(code)),
+  );
+  const mapped = taken.filter((code) => [...code].every((key) => keys.includes(key)));
   const codes = members.map((member) => {
-    const code = held.code(element(member));
-    return code && [...code].every((key) => keys.includes(key)) ? code : null;
+    const code = held.get(element(member));
+    return code && mapped.includes(code) ? code : null;
   });
-  const taken = [...codes.flatMap((code) => code ?? []), ...held.spent];
   const freeUnder = (prefix        )           =>
     keys.flatMap((key) => {
       const code = prefix + key;
@@ -137,9 +137,11 @@ export function codedHints                  (
     ) ;
   const unnamed = () => codes.filter((code) => code === null).length;
   const grown = (code        ) => keys.map((key) => code + key);
-  // With no address free, one that is taken grows, so its own keys now take nothing.
+  // With no address free, one that is taken grows, so its own keys now take nothing: one
+  // of a member out of the map where there is one, so a letter on show stays.
   if (unnamed() && !free.length) {
-    const grows = lastShortest(taken);
+    const away = mapped.filter((code) => !codes.includes(code));
+    const grows = lastShortest(away.length ? away : mapped);
     if (codes.includes(grows)) codes[codes.indexOf(grows)] = null;
     free.push(...grown(grows));
   }
@@ -952,9 +954,8 @@ export const hintWalkRows =
    with it, however many the map holds. The map is read and seated again once a scroll
    settles, on a resize, when the chrome comes to cover other boxes, as a panel view the user
    opens does, when a member leaves the document, and when the caller invalidates it. A
-   member it still holds keeps its code, and the code of one that left the page or was
-   hidden goes to no other (`HeldCodes`), so a new version never changes what a key the
-   user has read takes.
+   member's code stays its own until the map is disarmed, in view or not (`HeldCodes`), so
+   neither a new version nor a scroll changes what a key the user has read takes.
    Between readings a chip rides its target by its anchor (chip-seats.js), so a
    page that moves under the map, as a revision or an opening disclosure does, moves
    the chips with what they name and changes no letter the user has read. Rejected:
@@ -986,8 +987,7 @@ export function createHintSession                            (
   const { id } = state.walk;
   let armed = false;
   let candidates      = [];
-  // The codes of members that have gone since the map was armed (`HeldCodes`).
-  let spent           = [];
+  const held = new Map                 ();
   // Whether the caller has narrowed the map since it was armed (`narrow`).
   let narrowed = false;
   // The walk's commands (`hintWalkRows`).
@@ -1034,9 +1034,9 @@ export function createHintSession                            (
   const hinted = () =>
     mapped.peek().filter(({ code }) => code.startsWith(typed.peek()));
   const readScene = () => {
-    const codes = new Map(candidates.map((one) => [identity(one), one.code]));
-    for (const [member, code] of codes) if (!member.checkVisibility()) spent.push(code);
-    return read({ code: (member) => codes.get(member), spent });
+    const found = read(held);
+    for (const one of found) held.set(identity(one), one.code);
+    return found;
   };
   // Reads a map armed but not yet read, for a key that needs it before the scene arming
   // paints has been drawn (`arm`).
@@ -1097,7 +1097,7 @@ export function createHintSession                            (
     scene.set(NO_SCENE);
     armed = true;
     hold([]);
-    spent = [];
+    held.clear();
     unread.set(true);
     narrowed = false;
     const drawn                   = (reading = armingDrawn(
@@ -1125,6 +1125,7 @@ export function createHintSession                            (
     unread.set(false);
     clearMiss();
     hold([]);
+    held.clear();
     scene.set(NO_SCENE);
   }
 

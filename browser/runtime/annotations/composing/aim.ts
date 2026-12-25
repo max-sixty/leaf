@@ -34,10 +34,11 @@ import { spell } from "../../dom/keyboard/bindings.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { pageModeStands } from "../../dom/page-modes.js";
 import { pressHeld } from "../../dom/press.js";
+import { declaredRoot } from "../../dom/shadow.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { keepsOnOne } from "../../lib/keeps.js";
 import { watchModifier } from "../../lib/keys.js";
-import { closestAcross, innermostAt } from "../../lib/shadow-tree.js";
+import { closestAcross, innermostAt, under } from "../../lib/shadow-tree.js";
 import { aimTargetAt, captured } from "../../readings/anchor-resolution.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
 import { pointInto } from "../../readings/pointed-place.js";
@@ -86,6 +87,20 @@ type Pointed = Readonly<{
 }>;
 const NOTHING: Pointed = { target: null, placed: null, hand: null, crosshair: null };
 
+// The page's element at a point, whatever of Leaf's stands over it, inside the shadow
+// trees `elementFromPointAcross` enters.
+function pageElementAt(
+  x: number,
+  y: number,
+  root: Document | ShadowRoot,
+): Element | null {
+  const hit = root
+    .elementsFromPoint(x, y)
+    .find((at) => at.getRootNode() === root && !inChrome(at));
+  const inside = hit && declaredRoot(hit);
+  return (inside && pageElementAt(x, y, inside)) || hit || null;
+}
+
 type AimService = Readonly<{
   pointed: Atom.Atom<Pointed>;
   /** What a press beginning with `event` does as it ends, or null where the press is the
@@ -100,10 +115,15 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
       const margin = yield* Margin;
       const { choose } = yield* SelectMode;
 
-      // The element of the page at `node`, a margin row's included.
+      // The element of the page at `node`. A margin row stands for its target, or for what
+      // it covers there, as a pin on a picture does.
       const onPage = (node: Element | null) => {
-        const at = node && inChrome(node) ? margin.marginTargetAt(node) : node;
-        return at && !inChrome(at) ? at : null;
+        if (!node || !inChrome(node)) return node;
+        const target = margin.marginTargetAt(node);
+        if (!target || inChrome(target)) return null;
+        const { x, y } = pointerAt();
+        const covered = pageElementAt(x, y, document);
+        return covered && under(covered, target) ? covered : target;
       };
       // What an armed press at the pointer comments on, with the element hit. It asks the
       // page rather than the press, since the two can answer differently on an edge two

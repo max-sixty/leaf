@@ -59,13 +59,12 @@ const KEYS = ["a", "s", "d"];
 // The frame's pass, once the work queued for it has run.
 const frame = () => new Promise((resolve) => nextRender(resolve));
 
-// The addresses of `members`, each held to the code `held` says, with those of members
-// that have left the page `spent`.
-const codes = (members, keys, held = {}, spent = []) =>
+// The addresses of `members`, where `held` says the code each member has shown.
+const codes = (members, keys, held = {}) =>
   codedHints(
     members.map((id) => ({ id })),
     ({ id }) => id,
-    { code: (id) => held[id], spent },
+    new Map(Object.entries(held)),
     keys,
   ).map(({ id, code }) => `${id} ${code}`);
 
@@ -108,9 +107,13 @@ test("a member that has an address keeps it, and the rest take what is free", ()
   assert.deepEqual(codes(["a", "b"], "asd", { a: "x", b: "a" }), ["a s", "b a"]);
 });
 
-test("the address of a member that left the page goes to no other", () => {
-  assert.deepEqual(codes(["n", "b"], "asd", { b: "s" }, ["a"]), ["n d", "b s"]);
-  assert.deepEqual(codes(["n", "b"], "asd", {}, ["a", "s", "d"]), ["n da", "b ds"]);
+test("the address of a member out of the map goes to no other", () => {
+  assert.deepEqual(codes(["n", "b"], "asd", { a: "a", b: "s" }), ["n d", "b s"]);
+  const all = { a: "a", b: "s", c: "d" };
+  assert.deepEqual(codes(["n", "o"], "asd", all), ["n da", "o ds"]);
+  assert.deepEqual(codes(["n", "b", "c"], "asd", all), ["n aa", "b s", "c d"]);
+  // The one that grew has none to come back to, and a child already shown is taken.
+  assert.deepEqual(codes(["c", "p"], "asd", { ...all, n: "da" }), ["c ds", "p dd"]);
 });
 
 // The keyboard the document's root hosts, which says the key that takes a heard member.
@@ -580,7 +583,7 @@ test("a scroll holds the map as read, and its end reads the scene again", async 
   // At rest, the map is the scene now in view, and the heard link has left it.
   scrollEnds();
   await map.paint();
-  assert.deepEqual(map.shown(), ["a"]);
+  assert.deepEqual(map.shown(), ["da"]);
   assert.equal(map.current(), null);
   assert.equal(map.canChoose(), false);
 
@@ -591,6 +594,7 @@ test("a scroll holds the map as read, and its end reads the scene again", async 
     "No s shortcut here. The current hints are unchanged.",
   );
   assert.deepEqual(map.taken, []);
+  map.session.type("d");
   map.session.type("a");
   assert.deepEqual(map.taken, ["bottom"]);
 });
@@ -633,7 +637,7 @@ test("a map armed while the page is in flight shows nothing until the scroll set
   map.show(["two", "three"]);
   scrollEnds();
   await map.paint();
-  assert.deepEqual(map.shown(), ["s", "a"]);
+  assert.deepEqual(map.shown(), ["s", "d"]);
   assert.deepEqual(
     map.reading().map(([name]) => name),
     ["two", "three"],

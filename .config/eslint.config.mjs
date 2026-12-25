@@ -1313,6 +1313,7 @@ export default [
       "browser/vendor/**",
       "packages/*/vendor/**",
       "server/vendor/**",
+      "examples/*.page/vendor/**",
       "**/*.d.ts",
       // Declarations, and TypeScript outside the browser, which `tsc` checks in `pnpm run
       // check` rather than the browser/packages Babel ESLint config below.

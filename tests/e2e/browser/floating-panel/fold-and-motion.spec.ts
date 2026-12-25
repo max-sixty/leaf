@@ -48,11 +48,6 @@ import {
   waitTwoFrames,
 } from "./helpers.ts";
 
-// Disable trace DOM snapshots in this motion spec so Playwright does not pause
-// between a key press and a held-animation seek (`Animation.setPlaybackRate(0)`),
-// which otherwise paints a frozen `t = 0` frame before the seek jumps `currentTime`.
-test.use({ trace: { mode: "retain-on-failure", snapshots: false } });
-
 type Rgb = readonly [number, number, number];
 type Box4 = readonly [number, number, number, number];
 

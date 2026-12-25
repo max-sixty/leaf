@@ -1,9 +1,8 @@
 /** Shared fixtures, panel/motion probes, and CLI/session helpers for
  *  `tests/e2e/browser/floating-panel/` specs. */
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import readline from "node:readline";
 import { promisify } from "node:util";
 import type {
   Browser,
@@ -15,6 +14,7 @@ import type {
 import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_errors.ts";
 import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
 import type * as CommandsRan from "../../../in_page/commands_ran.ts";
+import type * as Focus from "../../../in_page/focus.ts";
 import type * as RenderFloatingPanel from "../../../in_page/render_floating_panel.ts";
 import type * as ShownWindow from "../../../in_page/shown_window.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
@@ -63,12 +63,11 @@ export const raisedErrors = inPage<typeof RaisedErrors>(
 export const threadsInPanel = inPage<typeof ThreadsInPanel>(
   "dev/leaf_dev/in_page/threads_in_panel.js",
 );
+const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
+export const releaseFocus = (page: Page) => focusInPage.call("releaseFocus", page);
 
 export const EDITOR_ROOTS =
   "window.editorRoots=new Map();const _a=Element.prototype.attachShadow;Element.prototype.attachShadow=function(o){const r=_a.call(this,o);if(this.localName==='leaf-text')window.editorRoots.set(this,r);return r;};";
-
-export const FAKE_RECOGNITION =
-  "window.lfRecognizers=[];window.SpeechRecognition=class{constructor(){this.aborted=false;window.lfRecognizers.push(this);}start(){setTimeout(()=>this.onstart?.());}stop(){setTimeout(()=>this.onend?.());}abort(){this.aborted=true;}};";
 
 const FRAMES_SCRIPT = fs.readFileSync(
   path.join(REPO_ROOT, "dev", "leaf_dev", "frames.js"),
@@ -472,49 +471,6 @@ export const postReply = (
     [JSON.stringify({ d: pageDir, a: address, t: text, o: opts ?? {} })],
   );
 
-const CLAIM_CODEX_PY = `import os,secrets,sys; from pathlib import Path
-from leaf.base import harness,leases,service,sessions,state; from leaf.records import transaction; from leaf.records.event_contracts import hand_over
-d=Path(sys.argv[1]); s=sessions.write_session({**sessions.ensure_session("codex-thread",{"pid":os.getpid()}),"turn":"turn-1","turn_opened":state.now_iso(),"turn_closed":None})
-service.publish_claim(d,{"page":str(d.resolve()),"id":"codex-thread","harness":harness.HARNESSES["codex"].name,"agent":"Codex","cwd":str(Path.cwd()),"ts":state.now_iso(),"generation":s["generation"],"acquisition":secrets.token_hex(16)})
-lease=leases.take_wait_lease(leases.waiter_lease_path(d,service.page_claim(d)["id"])); assert lease
-with transaction.PageTransaction(d) as tx: hand_over(tx)
-print("ready",flush=True); sys.stdin.read()`;
-
-export async function withCodexClaim(
-  pageDir: string,
-  env: NodeJS.ProcessEnv,
-  body: () => Promise<void>,
-): Promise<void> {
-  const child = spawn(VENV_PYTHON, ["-P", "-c", CLAIM_CODEX_PY, pageDir], {
-    cwd: REPO_ROOT,
-    env,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-  let err = "";
-  child.stderr.setEncoding("utf8");
-  child.stderr.on("data", (c: string) => {
-    err += c;
-  });
-  const exited = new Promise<number | null>((r) => child.once("exit", r));
-  const lines = readline.createInterface({ input: child.stdout });
-  await new Promise<void>((resolve, reject) => {
-    lines.once("line", (l) =>
-      l.trim() === "ready" ? resolve() : reject(new Error(l)),
-    );
-    child.once("error", reject);
-    void exited.then((c) =>
-      reject(new Error(`withCodexClaim (${String(c)}):\n${err}`)),
-    );
-  });
-  lines.close();
-  try {
-    await body();
-  } finally {
-    child.stdin.end();
-    await exited;
-  }
-}
-
 export const decodePngRgba = (page: Page, png: Uint8Array) =>
   page.evaluate(async (encoded: string) => {
     const raw = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
@@ -612,12 +568,4 @@ export const pressAndHead = (page: Page, toggleSelector: string) =>
 export async function writeHandoverAndTell(served: ServedPage, page: Page) {
   served.appendEvent({ kind: "handover", author: "agent" });
   await told(page);
-}
-
-export async function latestRevision(pageDir: string, env: NodeJS.ProcessEnv) {
-  const { active, source } = await leafJson<{
-    active: { revision: number };
-    source: { digest: string };
-  }>(["page", "state", pageDir], env);
-  return { revision: active.revision, digest: source.digest };
 }

@@ -116,7 +116,7 @@ test("Copy link works from Menu, over plain HTTP, and falls back to About when r
     );
   });
 
-  await test.step("refused clipboard opens About on the selectable link and records Errors", async () => {
+  await test.step("refused clipboard opens About on the selectable link and leaves no error", async () => {
     const refused = await openWithScript(
       browser,
       served.url,
@@ -134,10 +134,9 @@ test("Copy link works from Menu, over plain HTTP, and falls back to About when r
       about.getByRole("button", { name: "Copy Link", exact: true }),
     ).toBeVisible();
     await press(refused, "Escape");
-    await (await panelMenu(refused)).locator('[data-lf-row="errors"]').click();
-    await expect(viewOf(refused, "errors").locator(".lf-fp-error")).toContainText(
-      "Link not copied · select it to copy",
-    );
+    await expect(
+      (await panelMenu(refused)).locator('[data-lf-row="errors"]'),
+    ).toHaveCount(0);
   });
 });
 
@@ -775,6 +774,11 @@ test("Questions shows message questions, holds thread news, returns on Back, and
     await expect(card.locator(".lf-msg")).toHaveCount(1);
     await expect(card.locator("li")).toHaveCount(2);
     await expect(card).toContainText("#4812 manual");
+    const [least, height] = await card.evaluate((c) => [
+      parseFloat((c as HTMLElement).style.minHeight),
+      c.getBoundingClientRect().height,
+    ]);
+    expectClose(least, height, 1);
 
     await card.locator(".lf-fp-work-head .lf-fp-reply").click();
     await expect(viewOf(page, "thread")).toBeVisible();

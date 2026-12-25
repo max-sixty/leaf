@@ -17,7 +17,7 @@ import { Errors, errorsAtom } from "../transport/errors.js";
 import { fitView } from "./box-motion.js";
 import { fieldWalk, pressReading } from "./field.js";
 import { drawnPanelLeaf } from "./leaf-icon.js";
-import { chooseGrouping, layOutAgentList } from "./question-walk.js";
+import { chooseGrouping, layOutAgentList } from "./question-groups.js";
 import { openCommandReference } from "./page-keys/command-reference.js";
 import { placeBefore } from "./page-place.js";
 import { TabId } from "./panel-events.js";
@@ -245,6 +245,11 @@ export class ShowNews extends Command.Service          ()("FloatingPanel.news", 
 /** The open thread's Show on page, or Show in message (thread.ts, `showOpenOnPage`). */
 export class ShowThreadOnPage extends Command.Service                  ()(
   "FloatingPanel.showOnPage",
+) {}
+/** Previous or Next on the open thread's head line (thread.ts, `stepThread`). */
+export class StepThread extends Command.Service            ()(
+  "FloatingPanel.stepThread",
+  { args: { delta: Schema.Literals([-1, 1]) } },
 ) {}
 /** The open thread's reply sent, whose turn the view lands at (thread.js,
  *  `replySent`). */

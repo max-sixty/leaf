@@ -1,0 +1,123 @@
+@layer lf-reading-face {
+@scope (lf-playground[controls] > form) to (lf-playground) {
+/* Generated from browser/styles/components/controls.css by build/styles.mjs. */
+
+/* Region "Face: Field" */
+:where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"])), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"])), :where(textarea:not([data-lf-offer], .lf-chrome *)) {
+  height: var(--lf-line);
+  padding: 0 var(--lf-control-pad);
+  border: 1px solid var(--lf-border);
+  border-radius: var(--lf-r);
+  color: var(--lf-ink);
+  background-color: var(--lf-card);
+  cursor: text;
+}
+
+:where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"]):disabled), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"]):disabled), :where(textarea:not([data-lf-offer], .lf-chrome *):disabled) {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+:where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"])) {
+  appearance: none;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  background-repeat: no-repeat;
+  min-width: 0;
+  overflow: hidden;
+}
+
+:where(select:not([data-lf-offer], .lf-chrome *)[multiple]) {
+  height: auto;
+}
+
+:where(textarea:not([data-lf-offer], .lf-chrome *)) {
+  height: auto;
+  padding-block: var(--lf-sp-2);
+}
+
+:where(select:not([data-lf-offer], .lf-chrome *)), :where(textarea:not([data-lf-offer], .lf-chrome *)), :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]):not([data-lf-offer], .lf-chrome *)) {
+  box-sizing: border-box;
+  --lf-ring-at: 0px;
+  width: auto;
+}
+
+:where(select:not([data-lf-offer], .lf-chrome *):focus-visible), :where(textarea:not([data-lf-offer], .lf-chrome *):focus-visible), :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]):not([data-lf-offer], .lf-chrome *):focus-visible) {
+  border-color: #0000;
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6.25 4 4 4-4' fill='none' stroke='%237a7a7a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 8px center;
+  background-size: 14px 14px;
+  align-items: center;
+  padding-inline-end: 30px;
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *))::picker-icon {
+  display: none;
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *))::picker(select) {
+  --lf-ground: var(--lf-card);
+  border: 1px solid var(--lf-border);
+  border-radius: var(--lf-r);
+  background: var(--lf-ground);
+  color: var(--lf-ink);
+  box-shadow: var(--lf-raise-2);
+  padding: var(--lf-sp-1) 0;
+  margin-block-start: var(--lf-sp-1);
+  margin-block-end: var(--lf-sp-1);
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) :where(option) {
+  padding: var(--lf-sp-1) var(--lf-sp-3) var(--lf-sp-1) var(--lf-sp-2);
+  gap: var(--lf-sp-2);
+  color: var(--lf-ink);
+  font: var(--lf-font-ui);
+  cursor: pointer;
+  background: none;
+  border-inline-start: 2px solid #0000;
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) :where(option:checked) {
+  background: var(--lf-accent-tint);
+  border-inline-start-color: var(--lf-accent);
+  color: var(--lf-ink);
+  font-weight: 500;
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) :where(option:focus-visible) {
+  background: var(--lf-offer-hover);
+  outline: none;
+}
+
+@media (hover: hover) {
+  :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) :where(option:hover) {
+    background: var(--lf-offer-hover);
+  }
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *):dir(rtl)) {
+  background-position: 8px;
+}
+
+@media (forced-colors: active) {
+  :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) {
+    appearance: auto;
+    background-image: none;
+    padding-inline-end: var(--lf-control-pad);
+  }
+
+  :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *))::picker-icon {
+    display: revert;
+  }
+}
+
+:where(input:not([data-lf-offer], .lf-chrome *))::placeholder, :where(textarea:not([data-lf-offer], .lf-chrome *))::placeholder {
+  color: var(--lf-quiet);
+  opacity: 1;
+}
+
+}
+}

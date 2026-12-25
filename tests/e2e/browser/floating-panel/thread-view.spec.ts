@@ -11,6 +11,7 @@ import {
   roundTrip,
   sending,
   told,
+  waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { fieldPress } from "../drafts/helpers.ts";
@@ -30,7 +31,6 @@ import {
   fromBody,
   headOf,
   inField,
-  latestRevision,
   lead,
   leafBtn,
   LOCAL_WIDGET_FILES,
@@ -585,16 +585,12 @@ test("clicking into the field moves no open thread controls and views fit their 
   });
 });
 
-test("news in an open thread moves none of its controls", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
+test("news in an open thread moves none of its controls", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE, { comments: 3 });
   const root = appendComment(served, "About this bit.", {
     anchor: { element: "p3", quote: "Paragraph 3." },
   });
-  await floating(page, served.url);
+  await floating(page, served.baseUrl);
   await threadsInPanel.call("choose", page);
   await openThreadRow(page, "About this bit.");
 
@@ -622,18 +618,12 @@ test("news in an open thread moves none of its controls", async ({
     expect(now).toEqual(seats);
   }
 
-  const { revision, digest } = await latestRevision(
-    served.pageDir,
-    isolatedSession.env,
+  await served.publish(
+    2,
+    LONG_PAGE.replace("<p id='p3'>Paragraph 3.", "<p id='other'>Another."),
+    "2",
   );
-  served.appendEvent({
-    kind: "activation",
-    author: "page",
-    revision: revision + 1,
-    activation: `r${revision + 1}-${digest}`,
-    moved: { [root]: null },
-  });
-  await told(page);
+  await waitForRevision(page, 2);
   await expect(headOf(page, ".lf-fp-work-page")).toHaveCount(0);
   await settled(page);
   const after = await readSeats(page);

@@ -5,8 +5,9 @@
  * `build.mjs` moves it forward after each build `protocolBreaks` finds nothing in. At
  * the same protocol, every event record and `$events.ownership` stays as it was, apart
  * from its annotations, and the kinds stay the same, since a Leaf skips a kind it
- * doesn't know. A `state.Record` changes its schema, apart from its annotations, only
- * by moving its `since` up, whatever the protocol.
+ * doesn't know. A `defineRecord` record (`server/storage/records.ts`) changes its
+ * schema, apart from its annotations, only by moving its `since` up, whatever the
+ * protocol.
  *
  * Equality, rather than a field-by-field comparison of what each side accepts, costs
  * a bump or a `since` move for an added optional field; Leaf spends no code on

@@ -21,7 +21,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
-import { appendComment, expectClose } from "../threads/support.ts";
+import { appendComment, expectClose, withCodexClaim } from "../threads/support.ts";
 import { boxOf } from "../widgets/helpers.ts";
 import {
   EDITOR_ROOTS,
@@ -46,7 +46,6 @@ import {
   shownWindow,
   viewOf,
   walkWords,
-  withCodexClaim,
   working,
   writeHandoverAndTell,
 } from "./helpers.ts";

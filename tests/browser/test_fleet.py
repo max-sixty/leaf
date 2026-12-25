@@ -8,8 +8,9 @@ session asks Fleet's agent to end the session, and each page's Close page to clo
 page alone, while a session holding one page ends from its page's row; Sessions without
 a page lists the running sessions holding no page Fleet lists, each of which Ask for a
 page asks Fleet's agent to get one; a session shows what it has changed; each request
-leaves the list where the user pressed for it; and a row draws `>_` beside its
-Questions count when a terminal waits and softens that count while its session runs.
+leaves the list where the user pressed for it; a row draws `>_` beside its
+Questions count when a terminal waits; and a ring turns on the row of a session that is
+working.
 
 The test answers each news stream that asks for the machine's pages with fixture pages,
 each framed as a document holding one text box, as one `pages` event
@@ -164,7 +165,7 @@ def test_the_address_names_the_shown_page_and_a_sweep_steps_through_what_waits(
     page.keyboard.press("s")
     sweep = page.locator("lf-fleet .lf-fleet-sweep")
     expect(sweep.locator(".lf-fleet-sweep-count")).to_have_text("1 of 3")
-    expect(sweep).to_contain_text("Fit the baffles · Question waiting in the terminal")
+    expect(sweep).to_contain_text("Fit the baffles · Question waiting in Claude")
     expect(shown).to_contain_text("Fit the baffles")
     expect(frame).to_be_focused()
 
@@ -730,11 +731,12 @@ def test_a_request_about_a_row_leaves_the_list_where_the_user_pressed(browser, s
     expect(requests).to_have_count(2)
 
 
-def test_row_counts_show_terminal_beside_questions_and_soften_while_running(
+def test_a_ring_turns_on_a_working_session_whose_counts_look_like_any_other(
     browser, serve
 ):
-    """A terminal wait with open questions draws `>_` beside the solid Questions count,
-    and an idle page beneath a running session softens its Questions pill."""
+    """A terminal wait with open questions draws `>_` beside the Questions count. A
+    running session's row draws a turning ring, and the count of a page beneath it looks
+    the same as the count of a session that isn't running."""
     fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
     prose = {"session": "prose", "name": "Campaign: prose"}
@@ -761,7 +763,14 @@ def test_row_counts_show_terminal_beside_questions_and_soften_while_running(
     )
     expect(baffles_counts).to_have_text([">_", "2"])
 
-    minutes_pill = page.locator(".lf-fleet-row", has_text="Draft the minutes").locator(
+    ring = page.locator(".lf-fleet-row", has_text="Campaign: prose").locator(
+        ".lf-fleet-mark"
+    )
+    assert ring.evaluate(
+        "mark => mark.getAnimations().map(({ playState }) => playState)"
+    ) == ["running"]
+    minutes_count = page.locator(".lf-fleet-row", has_text="Draft the minutes").locator(
         ".lf-fleet-count"
     )
-    expect(minutes_pill).to_have_attribute("data-lf-count-kind", "questions-running")
+    ground = baffles_counts.last.evaluate("count => getComputedStyle(count).background")
+    expect(minutes_count).to_have_css("background", ground)

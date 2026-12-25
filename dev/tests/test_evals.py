@@ -2009,7 +2009,7 @@ def test_a_finished_page_reads_its_data_with_its_own_runtime_and_state(tmp_path)
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n"
         "@@ -1 +1 @@\n-old\n+new\n"
     )
-    manifest = leaf("package", "run", "diff", "patch_manifest.py", said=patch)
+    manifest = leaf("package", "run", "diff", "patch_manifest.ts", said=patch)
     leaf("data", "set", str(page), "patch", said=manifest)
 
     assert "+new" in json.dumps(bound_sources(arm, page, state)["patch"]["value"])
@@ -3202,35 +3202,23 @@ def test_website_eval_scrubs_all_ambient_api_keys(tmp_path, monkeypatch):
     payload = tmp_path / "payload"
     (payload / "worker").mkdir(parents=True)
     (payload / "worker" / "codex-config.toml").write_text("")
+    (payload / "server" / "agents" / "inference").mkdir(parents=True)
+    (payload / "server" / "agents" / "inference" / "types.ts").write_text(
+        'export const CODEX_MODEL = "gpt-6-luna";\n'
+    )
     work = tmp_path / "work"
     work.mkdir()
 
+    def fake_build_source(_payload, _state, _source, page, *_args, **_kwargs):
+        page.mkdir(parents=True, exist_ok=True)
+        (page / "index.html").write_text("<html></html>")
+
     @contextmanager
-    def fake_serving(*args, **kwargs):
-        yield "http://127.0.0.1:1234/?t=test"
+    def fake_serving(_command, _output, _ready, _patience, *, env, **_kwargs):
+        captured_envs.append(env)
+        yield "http://127.0.0.1:1234"
 
-    class FakePopen:
-        returncode = 0
-
-        def __init__(self, args, *, env, **kwargs):
-            captured_envs.append(env)
-            (work / "result.json").write_text(
-                json.dumps({"output": "{}", "metadata": {"checks": {}}})
-            )
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return None
-
-        def communicate(self, *args, **kwargs):
-            return ("", "")
-
-        def poll(self):
-            return 0
-
-    monkeypatch.setattr(website_eval, "build_source", lambda *args, **kwargs: None)
+    monkeypatch.setattr(website_eval, "build_source", fake_build_source)
     monkeypatch.setattr(website_eval, "codex_home", lambda dest, *args, **kwargs: dest)
     monkeypatch.setattr(website_eval, "codex_program", lambda: Path("/usr/bin/true"))
     monkeypatch.setattr(
@@ -3239,7 +3227,28 @@ def test_website_eval_scrubs_all_ambient_api_keys(tmp_path, monkeypatch):
         lambda *args, env, **kwargs: captured_envs.append(env),
     )
     monkeypatch.setattr(website_eval, "serving", fake_serving)
-    monkeypatch.setattr(website_eval.subprocess, "Popen", FakePopen)
+    monkeypatch.setattr(website_eval, "post", lambda *args, **kwargs: "event-1")
+    monkeypatch.setattr(website_eval, "_start_turn", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        website_eval,
+        "read_observations",
+        lambda _page: [
+            {
+                "type": "turn_following_ended",
+                "eventId": "event-1",
+                "turnId": "t1",
+                "completed": True,
+            },
+            {
+                "type": "turn_stream_completed",
+                "eventId": "event-1",
+                "turnId": "t1",
+                "status": "completed",
+            },
+        ],
+    )
+    monkeypatch.setattr(website_eval, "read_events", lambda _page: [])
+    monkeypatch.setattr(website_eval, "copy_page_logs", lambda *args, **kwargs: None)
 
     website_eval.execute_scenario("question", payload, work)
     assert len(captured_envs) == 2

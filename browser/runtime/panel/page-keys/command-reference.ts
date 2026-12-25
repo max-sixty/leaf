@@ -1245,7 +1245,7 @@ export const commandReferenceDoors = Layer.effectDiscard(
   Effect.gen(function* () {
     const goTo = yield* GoToSequence;
     const beforeOpening = () => {
-      goTo.setGoToSequence(false);
+      goTo.rest();
       putAwayReactions(true);
     };
     // `?` answers through a modal and a scope that claims every key (`everywhere`), and

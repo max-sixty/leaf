@@ -10,6 +10,7 @@ from interact_support import (
     ROOT,
     STATED_TIMEOUT,
     record_claim,
+    session_state,
     spawn_probe,
 )
 
@@ -107,7 +108,7 @@ def test_antigravity_if_claimed_hook_says_nothing_and_writes_no_state(page_dir):
 
     stop = run("Stop", "unclaimed-agy")
     assert (stop.returncode, stop.stdout, stop.stderr) == (0, "", "")
-    assert not sessions_model.hooks_ran("unclaimed-agy")
+    assert session_state("unclaimed-agy") == {}
     assert sessions_model.session_record("unclaimed-agy") is None
 
     claimed_session = "claimed-agy"
@@ -120,4 +121,4 @@ def test_antigravity_if_claimed_hook_says_nothing_and_writes_no_state(page_dir):
         "",
         "",
     )
-    assert sessions_model.hooks_ran(claimed_session)
+    assert session_state(claimed_session)["hooksRan"]

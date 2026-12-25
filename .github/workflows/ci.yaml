@@ -108,7 +108,7 @@ jobs:
       - name: Run Playwright E2E tests
         if: *goes-on
         run: >-
-          pnpm run test:e2e --project=browser --project=firefox-main --project=webkit-main
+          pnpm run test:e2e --workers=3 --project=browser --project=firefox-main --project=webkit-main
           ${{ github.event_name != 'push' && '--project=journeys' || '' }}
           ${{ github.event_name == 'pull_request' && '--only-changed=HEAD^1' || '' }}
 

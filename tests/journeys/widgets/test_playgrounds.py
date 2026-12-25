@@ -44,16 +44,14 @@ FILTERS_PAGE = leaf_page(
 <lf-group id="query-ask" label="Choose the alert query"><h1 id="query-ask-h">Choose the alert query</h1>
 <lf-playground id="query-config" controls="top">
   <form>
-  <lf-playground-preset id="preset-checkout-stream" label="Checkout stream">
-    <lf-playground-setting for="stream" value="checkout"></lf-playground-setting>
-  </lf-playground-preset>
+  <button id="preset-checkout-stream" commandfor="query-config" command="--set" value="stream=checkout">Checkout stream</button>
 
   <fieldset id="stream"><legend>Event stream</legend><label id="stream-checkout"><input type="radio" name="stream" value="checkout" checked /> Checkout</label><label id="stream-billing"><input type="radio" name="stream" value="billing" /> Billing</label></fieldset>
   <input type="hidden" name="filters" value='{"region":"eu-west-1"}' />
   <div id="query-editor"><label for="region-filter">Region filter</label><input id="region-filter" type="text" form=""></div>
   <button type="reset">Reset</button><button>Use these settings</button></form>
   <p>Preview</p>
-  <lf-playground-output><span id="task"></span></lf-playground-output>
+  <output name="summary"><span id="task"></span></output>
 </lf-playground></lf-group>
 <script type="module">
   const form = document.querySelector("#query-config form");
@@ -177,7 +175,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
     submit = playground.locator("[data-lf-playground-submit]")
     field = page.get_by_role("textbox", name="Region filter")
     field.fill("us-east-1")
-    expect(playground.locator("lf-playground-output")).to_have_text(
+    expect(playground.locator("output[name=summary]")).to_have_text(
         "Implement checkout alerts for region us-east-1."
     )
     field.press("ArrowLeft")
@@ -198,7 +196,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
         "filters": {"region": "eu-north-1"},
     }
 
-    playground.get_by_role("button", name="Undo preset").click()
+    playground.get_by_role("button", name="Undo", exact=True).click()
     expect(billing).to_be_checked()
     expect(field).to_have_value("eu-north-1")
     playground.get_by_role("button", name="Reset", exact=True).click()
@@ -400,7 +398,7 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
       </select>
     <button>Use these settings</button></form>
     <p>Active: <output for="persist"></output></p>
-    <lf-playground-output>Use <output for="persist"></output>.</lf-playground-output>
+    <output name="summary">Use <output for="persist"></output>.</output>
   </lf-playground>
 </lf-group>""",
     )
@@ -500,7 +498,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
         <details><summary>Open preview</summary><p>Preview details</p></details>
       </div>
     </fieldset>
-  <lf-playground-output>Build the <output for="format"></output>.</lf-playground-output>
+  <output name="summary">Build the <output for="format"></output>.</output>
 </lf-playground></lf-group>""",
     )
     page = open_page(browser, serve(source))
@@ -539,7 +537,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     assert choice["detail"] == {
         "values": {"radius": 10, "format": "strip"},
         "changed": ["format"],
-        "instruction": "Build the strip.",
+        "says": {"summary": "Build the strip."},
     }
     quoted = source.replace(
         '<lf-playground id="candidates" controls="top">',

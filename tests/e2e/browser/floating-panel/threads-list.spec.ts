@@ -15,6 +15,7 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
+import { withDeckKeys } from "../navigation/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import { appendComment, expectClose, summarizeThread } from "../threads/support.ts";
 import { boxOf } from "../widgets/helpers.ts";
@@ -39,12 +40,6 @@ import {
   showResolved,
   viewOf,
 } from "./helpers.ts";
-
-const withDeckKeys = (source: string) =>
-  source.replace(
-    "</body>",
-    `<script>window.deckHeard=[];document.addEventListener("keydown",e=>{if(["ArrowDown","ArrowUp","ArrowLeft","ArrowRight"," "].includes(e.key)){window.deckHeard.push(e.key);e.preventDefault();}});</script></body>`,
-  );
 
 const threadsRows = async (page: Page) => {
   await openThreads(page);

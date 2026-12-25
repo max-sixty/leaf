@@ -111,7 +111,7 @@ describe("pages/packages (resolveUvBinary)", () => {
       yield* fs.makeDirectory(emptyHome, { recursive: true });
 
       // 1. Explicit $UV path wins over $PATH and $HOME/.local/bin/uv.
-      const fromExplicit = yield* resolveUvBinary().pipe(
+      const fromExplicit = yield* resolveUvBinary("count.py").pipe(
         Effect.provide(
           ConfigProvider.layer(
             ConfigProvider.fromEnv({
@@ -124,7 +124,7 @@ describe("pages/packages (resolveUvBinary)", () => {
 
       // 2. Explicit non-executable $UV path fails clearly (no silent fallback).
       const nonExec = yield* makeExe(pathService.join(tmp, "bad"), "uv", false);
-      const badExplicit = yield* resolveUvBinary().pipe(
+      const badExplicit = yield* resolveUvBinary("count.py").pipe(
         Effect.provide(
           ConfigProvider.layer(
             ConfigProvider.fromEnv({ env: { UV: nonExec, PATH: pathBin, HOME: home } }),
@@ -138,7 +138,7 @@ describe("pages/packages (resolveUvBinary)", () => {
       }
 
       // 3. Unset $UV resolves from $PATH.
-      const fromPath = yield* resolveUvBinary().pipe(
+      const fromPath = yield* resolveUvBinary("count.py").pipe(
         Effect.provide(
           ConfigProvider.layer(
             ConfigProvider.fromEnv({ env: { PATH: pathBin, HOME: home } }),
@@ -148,7 +148,7 @@ describe("pages/packages (resolveUvBinary)", () => {
       assert.strictEqual(fromPath, pathUv);
 
       // 4. Missing everywhere fails with a clear RefusedError.
-      const missing = yield* resolveUvBinary().pipe(
+      const missing = yield* resolveUvBinary("count.py").pipe(
         Effect.provide(
           ConfigProvider.layer(
             ConfigProvider.fromEnv({ env: { PATH: "/nonexistent", HOME: emptyHome } }),
@@ -160,6 +160,11 @@ describe("pages/packages (resolveUvBinary)", () => {
       if (missing._tag === "RefusedError") {
         assert.include(missing.reason, "$PATH");
         assert.include(missing.reason, "~/.local/bin");
+        assert.include(missing.reason, "'count.py' needs uv");
+        assert.include(
+          missing.reason,
+          "curl -LsSf https://astral.sh/uv/install.sh | sh",
+        );
       }
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -333,19 +338,22 @@ describe("pages/packages (init, install, list, and run)", () => {
         assert.deepStrictEqual(Object.keys(JSON.parse(both)).sort(), ["lf-a", "lf-b"]);
 
         // Unreadable lock parent turns FileLockError into a clean RefusedError.
-        const lockedParent = pathService.join(tmp, "exec-only-parent");
-        const lockedPkg = pathService.join(lockedParent, "locked");
-        yield* cmdPackageInit(lockedPkg);
-        yield* fs.chmod(lockedParent, 0o111);
-        yield* Effect.gen(function* () {
-          const initLocked = yield* cmdPackageInit(lockedPkg).pipe(Effect.flip);
-          assert.strictEqual(initLocked._tag, "RefusedError");
-          const installLocked = yield* cmdPackageInstall(lockedPkg).pipe(
-            Effect.provide(withStateHome(pathService.join(tmp, "locked-state"))),
-            Effect.flip,
-          );
-          assert.strictEqual(installLocked._tag, "RefusedError");
-        }).pipe(Effect.ensuring(fs.chmod(lockedParent, 0o755).pipe(Effect.ignore)));
+        // Root bypasses POSIX mode bits on Linux containers (CAP_DAC_OVERRIDE).
+        if (typeof process.getuid !== "function" || process.getuid() !== 0) {
+          const lockedParent = pathService.join(tmp, "exec-only-parent");
+          const lockedPkg = pathService.join(lockedParent, "locked");
+          yield* cmdPackageInit(lockedPkg);
+          yield* fs.chmod(lockedParent, 0o111);
+          yield* Effect.gen(function* () {
+            const initLocked = yield* cmdPackageInit(lockedPkg).pipe(Effect.flip);
+            assert.strictEqual(initLocked._tag, "RefusedError");
+            const installLocked = yield* cmdPackageInstall(lockedPkg).pipe(
+              Effect.provide(withStateHome(pathService.join(tmp, "locked-state"))),
+              Effect.flip,
+            );
+            assert.strictEqual(installLocked._tag, "RefusedError");
+          }).pipe(Effect.ensuring(fs.chmod(lockedParent, 0o755).pipe(Effect.ignore)));
+        }
       }).pipe(
         Effect.scoped,
         Effect.provide(Layer.merge(BunServices.layer, FileLock.layer)),
@@ -641,84 +649,86 @@ describe("pages/packages (init, install, list, and run)", () => {
 
         // 6. Staging fsyncs every newly created intermediate directory (e.g. `vendor/`
         //    for `vendor/lib/x.js`, not only `vendor/lib/` and the staged root) before
-        //    the rename publishes the snapshot.
-        const nestedSrc = pathService.join(tmp, "src", "nested-vendor");
-        yield* cmdPackageInit(nestedSrc).pipe(Effect.provide(envLayer));
-        yield* fs.makeDirectory(pathService.join(nestedSrc, "vendor", "lib"), {
-          recursive: true,
-        });
-        yield* fs.writeFileString(
-          pathService.join(nestedSrc, "vendor", "lib", "x.js"),
-          "export const nested = true;\n",
-        );
-        const nestedState = pathService.join(tmp, "nested-fsync-state");
-        const nestedStore = pathService.join(nestedState, "leaf", "packages");
-        let lockedVendorDir: string | undefined;
-        let wroteNestedFile = false;
-        const restoreVendorDir = Effect.suspend(() =>
-          lockedVendorDir !== undefined
-            ? fs.chmod(lockedVendorDir, 0o755).pipe(Effect.ignore)
-            : Effect.void,
-        );
-        const lockVendorFs = Layer.succeed(FileSystem.FileSystem, {
-          ...fs,
-          makeTempDirectoryScoped: (options) =>
-            fs
-              .makeTempDirectoryScoped(options)
-              .pipe(Effect.tap(() => Effect.addFinalizer(() => restoreVendorDir))),
-          makeDirectory: (dirPath, options) =>
-            Effect.gen(function* () {
-              yield* fs.makeDirectory(dirPath, options);
+        //    the rename publishes the snapshot. Root bypasses chmod 0o300 on Linux.
+        if (typeof process.getuid !== "function" || process.getuid() !== 0) {
+          const nestedSrc = pathService.join(tmp, "src", "nested-vendor");
+          yield* cmdPackageInit(nestedSrc).pipe(Effect.provide(envLayer));
+          yield* fs.makeDirectory(pathService.join(nestedSrc, "vendor", "lib"), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(
+            pathService.join(nestedSrc, "vendor", "lib", "x.js"),
+            "export const nested = true;\n",
+          );
+          const nestedState = pathService.join(tmp, "nested-fsync-state");
+          const nestedStore = pathService.join(nestedState, "leaf", "packages");
+          let lockedVendorDir: string | undefined;
+          let wroteNestedFile = false;
+          const restoreVendorDir = Effect.suspend(() =>
+            lockedVendorDir !== undefined
+              ? fs.chmod(lockedVendorDir, 0o755).pipe(Effect.ignore)
+              : Effect.void,
+          );
+          const lockVendorFs = Layer.succeed(FileSystem.FileSystem, {
+            ...fs,
+            makeTempDirectoryScoped: (options) =>
+              fs
+                .makeTempDirectoryScoped(options)
+                .pipe(Effect.tap(() => Effect.addFinalizer(() => restoreVendorDir))),
+            makeDirectory: (dirPath, options) =>
+              Effect.gen(function* () {
+                yield* fs.makeDirectory(dirPath, options);
+                if (
+                  dirPath.includes(
+                    `${pathService.sep}tmp${pathService.sep}leaf-install-`,
+                  ) &&
+                  dirPath.endsWith(`${pathService.sep}vendor${pathService.sep}lib`)
+                ) {
+                  const vendorDir = pathService.dirname(dirPath);
+                  lockedVendorDir = vendorDir;
+                  // Keep +wx so writing `vendor/lib/x.js` and fsyncing `vendor/lib`
+                  // still succeed, while fsyncing `vendor/` itself fails EACCES.
+                  yield* fs.chmod(vendorDir, 0o300);
+                }
+              }),
+            open: (targetPath, options) => {
               if (
-                dirPath.includes(
-                  `${pathService.sep}tmp${pathService.sep}leaf-install-`,
-                ) &&
-                dirPath.endsWith(`${pathService.sep}vendor${pathService.sep}lib`)
+                targetPath.endsWith(
+                  `${pathService.sep}vendor${pathService.sep}lib${pathService.sep}x.js`,
+                )
               ) {
-                const vendorDir = pathService.dirname(dirPath);
-                lockedVendorDir = vendorDir;
-                // Keep +wx so writing `vendor/lib/x.js` and fsyncing `vendor/lib`
-                // still succeed, while fsyncing `vendor/` itself fails EACCES.
-                yield* fs.chmod(vendorDir, 0o300);
+                wroteNestedFile = true;
               }
-            }),
-          open: (targetPath, options) => {
-            if (
-              targetPath.endsWith(
-                `${pathService.sep}vendor${pathService.sep}lib${pathService.sep}x.js`,
-              )
-            ) {
-              wroteNestedFile = true;
+              return fs.open(targetPath, options);
+            },
+          });
+          const nestedEnv = withStateHome(nestedState).pipe(
+            Layer.provideMerge(lockVendorFs),
+          );
+          const fsyncErr = yield* cmdPackageInstall(nestedSrc).pipe(
+            Effect.provide(nestedEnv),
+            Effect.ensuring(restoreVendorDir),
+            Effect.flip,
+          );
+          assert.isTrue(wroteNestedFile);
+          assert.isDefined(lockedVendorDir);
+          assert.strictEqual(fsyncErr._tag, "PlatformError");
+          if (fsyncErr._tag === "PlatformError") {
+            assert.strictEqual(fsyncErr.reason._tag, "Unknown");
+            assert.strictEqual(fsyncErr.reason.method, "fsyncDirectory");
+            if (fsyncErr.reason._tag === "Unknown") {
+              assert.strictEqual(fsyncErr.reason.pathOrDescriptor, lockedVendorDir);
             }
-            return fs.open(targetPath, options);
-          },
-        });
-        const nestedEnv = withStateHome(nestedState).pipe(
-          Layer.provideMerge(lockVendorFs),
-        );
-        const fsyncErr = yield* cmdPackageInstall(nestedSrc).pipe(
-          Effect.provide(nestedEnv),
-          Effect.ensuring(restoreVendorDir),
-          Effect.flip,
-        );
-        assert.isTrue(wroteNestedFile);
-        assert.isDefined(lockedVendorDir);
-        assert.strictEqual(fsyncErr._tag, "PlatformError");
-        if (fsyncErr._tag === "PlatformError") {
-          assert.strictEqual(fsyncErr.reason._tag, "Unknown");
-          assert.strictEqual(fsyncErr.reason.method, "fsyncDirectory");
-          if (fsyncErr.reason._tag === "Unknown") {
-            assert.strictEqual(fsyncErr.reason.pathOrDescriptor, lockedVendorDir);
           }
+          assert.deepStrictEqual(
+            yield* fs.readDirectory(pathService.join(nestedStore, "snapshots")),
+            [],
+          );
+          assert.deepStrictEqual(
+            yield* fs.readDirectory(pathService.join(nestedStore, "tmp")),
+            [],
+          );
         }
-        assert.deepStrictEqual(
-          yield* fs.readDirectory(pathService.join(nestedStore, "snapshots")),
-          [],
-        );
-        assert.deepStrictEqual(
-          yield* fs.readDirectory(pathService.join(nestedStore, "tmp")),
-          [],
-        );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

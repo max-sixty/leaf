@@ -25,6 +25,7 @@ import {
 } from "../../harness/waits.ts";
 import {
   dispatchPaste,
+  FAKE_RECOGNITION,
   fieldPress,
   pasteImage,
   solidPng,
@@ -42,7 +43,6 @@ import {
   expectRest,
   expectSays,
   expectValue,
-  FAKE_RECOGNITION,
   field,
   floating,
   fromBody,
@@ -57,6 +57,7 @@ import {
   press,
   QUESTION_PAGE,
   raisedErrors,
+  releaseFocus,
   renderFloatingPanel,
   selectionText,
   settled,
@@ -1150,7 +1151,8 @@ test("picture upload into page field settles cleanly when a thread opens over it
     await field(page).click();
     await dispatchPaste(field(page), ORANGE);
     const route = await hold.next();
-    await fromBody(page, "t");
+    await releaseFocus(page);
+    await press(page, "t");
     await expect(viewOf(page, "thread")).toBeVisible();
     await Promise.all([
       page.waitForResponse((r) => r.url().endsWith("/api/media")),
@@ -1176,7 +1178,8 @@ async function dictatingUnderThread(
   );
   await hearDictation(page, "Keep the");
   await expectValue(page, "Keep the");
-  await fromBody(page, "t");
+  await releaseFocus(page);
+  await press(page, "t");
   await expect(viewOf(page, "thread")).toBeVisible();
   return page;
 }

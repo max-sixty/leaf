@@ -485,7 +485,7 @@ function replacementFile(files: readonly [ParsedFile, ...ParsedFile[]]): ParsedF
 }
 
 // What the widget can present, which it alone judges: the diff package's
-// `patch_manifest.py` preserves the evidence, and an entry refused here reports when
+// `patch_manifest.ts` preserves the evidence, and an entry refused here reports when
 // its listing appears, even when its textual file stays closed.
 // `tests/diff_patch_cases.json` is the table of cases.
 function parsedFiles(source: string): { file: ParsedFile; text: string }[] {
@@ -2050,9 +2050,14 @@ const answering = ({ type, target }: Event) => {
   if (stuck !== outlet || (type === "pointerdown" && !stuck?.matches(":focus-within")))
     stuck?.classList.remove("lf-diff-answering");
   const writing = target.closest("[data-lf-anchored-comment-box-row]");
-  if (type === "focusin" && outlet && writing)
-    if (outlet.getBoundingClientRect().top > innerHeight)
-      outlet.classList.add("lf-diff-answering");
+  if (type !== "focusin" || !outlet || !writing) return;
+  const { top } = outlet.getBoundingClientRect();
+  const name = outlet.parentElement?.querySelector(".lf-diff-head");
+  const lines = top - (name?.getBoundingClientRect().bottom ?? top);
+  // A finger's keyboard covers the window's lower half. The box lies over the file's
+  // lines, so a file with few of them in view keeps it after the last.
+  const foot = matchMedia("(pointer: coarse)").matches ? innerHeight / 2 : innerHeight;
+  if (top > foot && lines > innerHeight / 4) outlet.classList.add("lf-diff-answering");
 };
 
 // What the files' box hears for as long as it stands: find-in-page reveals, presses on a
@@ -2593,6 +2598,7 @@ function fileRows(
   // the ring stands over the rows the source scrolls, outside its scrollport.
   return h.pre
     .key("rows")
+    .class("lf-diff-code")
     .attr("data-lf-focus-face", "over")
     .children(
       h.code
@@ -2625,6 +2631,15 @@ function fileStat(h: H, summary: FileSummary) {
       h.span.class("lf-diff-deletions").children(`−${summary.deletions ?? 0}`),
       h.span.class("lf-diff-metadata-words").children(word ? ` · ${word}` : ""),
     );
+}
+
+// How many notes the author left in the file. A closed file hides them, so without this
+// a reader opens every file to find the ones the author remarked on.
+function fileNoted(h: H, count: number) {
+  return h.span
+    .class("lf-diff-noted")
+    .attr("data-lf-gen", "1")
+    .children(`${count} ${count === 1 ? "note" : "notes"}`);
 }
 
 // A file's entry: its row, a disclosure or a metadata line, beside its comment
@@ -2666,6 +2681,7 @@ function fileEntry(h: H, props: FileProps) {
   const lineSeats = joined(listed(seats).filter((key) => key !== fileSeat));
   const counted = verified;
   const words = counted ? evidenceWords(summary) : "";
+  const noted = listed(lineNotes).length + listed(footNotes).length;
   const textual = !verified || "error" in source || summary.hunkCount !== 0;
   const fold = h.details.key("fold").class("lf-diff-fold");
   const body = textual
@@ -2679,6 +2695,7 @@ function fileEntry(h: H, props: FileProps) {
             .attrs(head)
             .children(
               filePath(h, counted ? summary : { path }),
+              noted > 0 ? fileNoted(h, noted) : null,
               counted ? fileStat(h, summary) : null,
             ),
           // Header counts and the short operation keep their columns. Longer mode and

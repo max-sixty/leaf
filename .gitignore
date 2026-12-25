@@ -4,6 +4,7 @@ __pycache__/
 .tmp/
 .venv/
 node_modules/
+/server/platform/start.js.*
 .wrangler/
 docs/example-*.jpg
 .claude/settings.local.json

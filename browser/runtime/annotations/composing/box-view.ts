@@ -98,7 +98,7 @@ import {
   toggleOptions,
   toggleSuggest,
 } from "./box-acts.js";
-import { removeDrawing, undoStroke } from "./drawing.js";
+import { Draw } from "./drawing.js";
 import { drawingPicture } from "./drawing-context.js";
 
 /** The ids of the box's Other responses, of the quote its field is described by and of
@@ -219,11 +219,14 @@ const BoxEvents = UiSchema.TaggedEnum({
   PressedReaction: { emoji: Schema.String },
 });
 type BoxEvents = (typeof BoxEvents)["Type"];
-type Threads = Context.Service.Shape<typeof ThreadActions>["threadActions"];
+type Services = {
+  readonly threads: Context.Service.Shape<typeof ThreadActions>["threadActions"];
+  readonly draw: Context.Service.Shape<typeof Draw>;
+};
 const acts: {
   readonly [K in BoxEvents["_tag"]]: (
     event: Extract<BoxEvents, { readonly _tag: K }>,
-    threads: Threads,
+    services: Services,
   ) => unknown;
 } = {
   // A press on the box at rest, which leaves focus on its target until the press opens
@@ -233,20 +236,20 @@ const acts: {
     if (target) commentOnTarget(target);
   },
   Edited: ({ draft, value }) => saveWords(draft, value),
-  Sending: ({ raw, alternate, lands }, threads) =>
+  Sending: ({ raw, alternate, lands }, { threads }) =>
     void send(raw, { alternate, lands }, threads),
   // Taking the last stroke off returns the user to the words.
-  UndidStroke: () => {
-    undoStroke(draftNow()?.anchor);
+  UndidStroke: (_event, { draw }) => {
+    draw.undo(draftNow()?.anchor ?? null);
     const input = stood.peek()?.input;
     if (input && !draftNow()?.drawing) focusDestination(input, "return");
   },
-  RemovedDrawing: () => removeDrawing(draftNow()?.anchor ?? null),
+  RemovedDrawing: (_event, { draw }) => draw.remove(draftNow()?.anchor ?? null),
   PressedTrigger: ({ method }) => toggleOptions(method),
   ClosedOptions: () => closeOptions(),
   LeftOptions: () => leaveOptions(readAtom),
   PressedSuggest: toggleSuggest,
-  PressedReaction: ({ emoji }, threads) => reactOnBox(emoji, threads),
+  PressedReaction: ({ emoji }, { threads }) => reactOnBox(emoji, threads),
 };
 class Hear extends Command.Service<Hear>()("leaf/AnchoredCommentBox.hear", {
   args: { event: BoxEvents },
@@ -255,12 +258,13 @@ class Hear extends Command.Service<Hear>()("leaf/AnchoredCommentBox.hear", {
  *  a send and a reaction post by, for as long as the document's root stands. */
 export const boxActsLayer = Hear.toLayer(
   Effect.gen(function* () {
-    const { threadActions } = yield* ThreadActions;
+    const { threadActions: threads } = yield* ThreadActions;
+    const services = { threads, draw: yield* Draw };
     return ({ event }) =>
       Effect.sync(() =>
-        (acts[event._tag] as (event: BoxEvents, threads: Threads) => unknown)(
+        (acts[event._tag] as (event: BoxEvents, services: Services) => unknown)(
           event,
-          threadActions,
+          services,
         ),
       );
   }),
@@ -380,8 +384,9 @@ const reactionScope = (emoji: string, does: Does) => ({
 });
 
 const OptionsRef = Html.ref("AnchoredCommentBox.options", "div");
-const FirstReactionRef = Html.ref("AnchoredCommentBox.firstReaction", "button");
-// Moves focus one choice on through Other responses (bindings.ts, `stepFocus`).
+const ReactionsRef = Html.ref("AnchoredCommentBox.reactions", "span");
+// Moves focus one choice on through Other responses (bindings.ts, `stepFocus`), or, from
+// the reactions as `e` leaves the user there, onto one of them.
 const StepOption = Command.make(
   "AnchoredCommentBox.stepOption",
   { args: { binding: Schema.String } },
@@ -389,9 +394,11 @@ const StepOption = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const options = Option.getOrNull(yield* refs.lookup(OptionsRef));
-      if (options)
+      const reactions = Option.getOrNull(yield* refs.lookup(ReactionsRef));
+      const list = reactions?.matches(":focus") ? reactions : options;
+      if (list)
         stepFocus(
-          [...options.querySelectorAll(".lf-response-action:not([hidden])")],
+          [...list.querySelectorAll(".lf-response-action:not([hidden])")],
           binding,
         );
       return Component.noop;
@@ -401,8 +408,10 @@ const StepOption = Command.make(
 // The keys of Other responses while they stand open. Escape closes them from anywhere
 // in the box, over whatever the user is in. A choice's keys work while focus is on one,
 // in the scope the list names, so they stand ahead of neither the field's send nor its
-// typing: digits react, `e` moves to the first reaction, as it opens the options on it,
-// arrows step, and Enter and Space press the choice, as the browser presses a button.
+// typing: digits react, `e` moves to the reactions, none of them chosen, as it opens the
+// options on them, arrows step, and Enter and Space press the choice, as the browser
+// presses a button. With none chosen Enter and Space close the options, as they put away a
+// reply's reactions (records/thread/reaction-strips.ts).
 // Tab is the browser's: it walks the field and the choices in their order and on out of
 // the box, which closes them.
 const OPTIONS_TITLE = "With other responses open";
@@ -443,7 +452,13 @@ const optionKeys = (h: H, reactions: OpenBox["reactions"]) => {
       repeat: true,
       does: "runs",
     },
-    { command: "response.activate", keys: PRESS, title: "choose", does: "browser" },
+    {
+      command: "response.close",
+      listed: "never",
+      keys: PRESS,
+      title: "close",
+      does: "runs",
+    },
   ];
   const pressed = ({ command, binding }: { command: string; binding: string | null }) =>
     BoxMessage.PressedKey({ command, binding });
@@ -580,7 +595,7 @@ export const AnchoredCommentBox = Html.component({
       if (command === "response.move" && binding)
         return $.run(StepOption.make({ binding }));
       if (command === "reaction.open")
-        return $.run(HtmlCommand.focus(FirstReactionRef, noop));
+        return $.run(HtmlCommand.focus(ReactionsRef, noop));
       const chip =
         command === "response.reaction.choose" &&
         $.reads.box.open?.reactions?.chips[Number(binding) - 1];
@@ -594,6 +609,14 @@ export const AnchoredCommentBox = Html.component({
     const { open, rest, offer, subject, plane, under } = h.reads.box;
     const floating = surface === "floating";
     const reactions = open?.reactions ?? null;
+    // `e` opens the options on this list, and moves the user there while they stand open.
+    const reactionList = h.span
+      .key("reactions")
+      .ref(ReactionsRef)
+      .class("lf-react-palette")
+      .attr("role", "group")
+      .attr("tabindex", "-1")
+      .attr("aria-label", "Reactions for this selection or element");
     const shell = h.div
       .class("lf-ui lf-anchored-comment-box lf-target-paint")
       // Leaf's own where it stands in a widget (readings/passages.js, `leafSurface`).
@@ -709,45 +732,35 @@ export const AnchoredCommentBox = Html.component({
                     .attr("hidden", offer.suggest ? undefined : "")
                     .on("click", did(BoxEvents.PressedSuggest())),
                   reactions
-                    ? h.span
-                        .key("reactions")
-                        .class("lf-react-palette")
-                        .attr("role", "group")
-                        .attr("aria-label", "Reactions for this selection or element")
-                        .children(
-                          reactions.chips.map(({ emoji, pressed }, at) => {
-                            const chip = responsePress(h, "lf-react", {
-                              glyph: emoji,
-                              label: emoji,
-                            })
-                              .key(`react:${emoji}`)
-                              .attr("aria-pressed", pressed ? "true" : "false")
-                              .attr("data-lf-emoji", emoji)
-                              .attr(
-                                "aria-disabled",
-                                reactions.does === "runs" ? undefined : "true",
-                              )
-                              .attr(KEY_SCOPE, `reaction-chip:${emoji}`)
-                              .on("click", did(BoxEvents.PressedReaction({ emoji })));
-                            if (at > 0) return chip;
-                            // `e` opens the options on their first reaction, and moves
-                            // the user there while they stand open.
-                            const first = chip.ref(FirstReactionRef);
-                            return offer.open?.focus === "reaction"
-                              ? popover.initialFocus(first)
-                              : first;
+                    ? (offer.open?.focus === "reaction"
+                        ? popover.initialFocus(reactionList)
+                        : reactionList
+                      ).children(
+                        reactions.chips.map(({ emoji, pressed }) =>
+                          responsePress(h, "lf-react", {
+                            glyph: emoji,
+                            label: emoji,
+                          })
+                            .key(`react:${emoji}`)
+                            .attr("aria-pressed", pressed ? "true" : "false")
+                            .attr("data-lf-emoji", emoji)
+                            .attr(
+                              "aria-disabled",
+                              reactions.does === "runs" ? undefined : "true",
+                            )
+                            .attr(KEY_SCOPE, `reaction-chip:${emoji}`)
+                            .on("click", did(BoxEvents.PressedReaction({ emoji }))),
+                        ),
+                        reactions.chips.map(({ emoji }) =>
+                          KeyScopeHere(h, {
+                            key: `keys:${emoji}`,
+                            props: { scope: reactionScope(emoji, reactions.does) },
+                            onEmit: {
+                              Pressed: () => did(BoxEvents.PressedReaction({ emoji })),
+                            },
                           }),
-                          reactions.chips.map(({ emoji }) =>
-                            KeyScopeHere(h, {
-                              key: `keys:${emoji}`,
-                              props: { scope: reactionScope(emoji, reactions.does) },
-                              onEmit: {
-                                Pressed: () =>
-                                  did(BoxEvents.PressedReaction({ emoji })),
-                              },
-                            }),
-                          ),
-                        )
+                        ),
+                      )
                     : null,
                 ),
             ),

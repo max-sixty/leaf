@@ -800,4 +800,39 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live(
+    "leaves a turn open when its session's resume hook comes after its prompt",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const stateHome = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-resume-" });
+
+        yield* Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          const reconnect = yield* Reconnect;
+          const harness = {
+            name: "claude-code",
+            session: "sess-resumed",
+            agent: "Claude",
+          } as const;
+          const prompted = yield* sessions.promptTurn(harness.session, "p-1");
+          yield* reconnect.serveResumed(harness);
+          assert.strictEqual(prompted?.turn.kind, "open");
+          assert.deepStrictEqual(
+            yield* sessions.readLifecycle(harness.session),
+            prompted,
+          );
+        }).pipe(
+          Effect.provide(
+            makeHooksLayer({
+              XDG_STATE_HOME: stateHome,
+              CLAUDE_CODE_SESSION_ID: "sess-resumed",
+              CLAUDE_PID: String(process.pid),
+              LEAF_DELIVERS: String(process.pid),
+            }),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

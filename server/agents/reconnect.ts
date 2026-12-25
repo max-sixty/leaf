@@ -409,7 +409,9 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             record,
             harness.session,
           );
-          if (!alive || !isSessionLive(record)) {
+          // A prompt that came first may have begun a generation nothing owns yet.
+          const unowned = record.owner.kind === "unowned" && isSessionLive(record);
+          if (!alive && !unowned) {
             const owner = yield* harnesses
               .owner(harness)
               .pipe(Effect.orElseSucceed(() => undefined));

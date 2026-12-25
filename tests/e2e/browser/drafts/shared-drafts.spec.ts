@@ -1292,6 +1292,37 @@ test("words typed while a write is out survive the page going away", async ({
   }
 });
 
+test("a save given up on stays out once the comment it was for is sent", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await openPage(page, served.url);
+  await pageComment(page);
+  const saves: Request[] = [];
+  const draftRoute = await page.route("**/api/draft", async (route) => {
+    saves.push(route.request());
+    if (saves.length === 1) await refuse(route);
+    else await route.continue();
+  });
+  await page.keyboard.insertText("Fit the s");
+  await expect.poll(() => saves.length).toBe(1);
+  await page.keyboard.insertText("outh bracket.");
+  expect(await storedDraftText(page, "general")).toBe("Fit the south bracket.");
+  await page.keyboard.press("Enter");
+  await roundTrip(page);
+
+  // The server takes the first save only now, as when its computer wakes.
+  const late = await page.request.post(saves[0]!.url(), {
+    headers: await saves[0]!.allHeaders(),
+    data: saves[0]!.postData()!,
+  });
+  expect(await late.json()).toMatchObject({ written: false, record: null });
+  expect(await draftsOnServer(page)).toEqual({});
+  await expect(await pageComment(page)).toHaveJSProperty("value", "");
+  await draftRoute.dispose();
+});
+
 test("words typed on a reload stand over the resend of the page it left", async ({
   browserName,
   page,

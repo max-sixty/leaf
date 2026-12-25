@@ -1,8 +1,8 @@
 name: publish-site
 
 # Every product and example route uses one build through a Cloudflare Worker origin:
-# immutable documents and browser assets at the edge, and the canonical Python Leaf
-# server for per-user API state.
+# immutable documents and browser assets at the edge, and the canonical Leaf server for
+# per-user API state.
 
 on:
   push:

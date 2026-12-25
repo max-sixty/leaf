@@ -25,7 +25,7 @@
      it, and Leaf's page search finds the written time and not the age. A served
      page draws the words until the runtime has defined the element. A file that runs no script can't keep an age, so a static
      export draws the words too, or the clock time where the author wrote none
-     (src/leaf/pages/static-export.js).
+     (server/pages/static-export.js).
    - It is an Effect UI component published as a custom element
      (`BrowserHost.defineElement`), each age a small root of its own in its shadow root,
      the one exception to one root per document. A mounted widget would make each age a

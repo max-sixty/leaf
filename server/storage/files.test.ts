@@ -11,6 +11,7 @@ import {
   recordName,
   resolvePageDir,
   strayLink,
+  writeFileDurable,
 } from "./files";
 
 describe("storage/files", () => {
@@ -117,10 +118,21 @@ describe("storage/files", () => {
         ]);
 
         assert.strictEqual(yield* fs.readFileString(fresh), "created\n");
+        assert.strictEqual((yield* fs.stat(fresh)).mode & 0o777, 0o600);
         assert.strictEqual(yield* fs.readFileString(existing), "new\n");
         assert.strictEqual((yield* fs.stat(existing)).mode & 0o7777, 0o755);
         assert.strictEqual((yield* fs.lstat(linkPath)).type, "SymbolicLink");
         assert.strictEqual(yield* fs.readFileString(realTarget), "after\n");
+
+        const durableNew = pathService.join(dir, "durable-new.txt");
+        yield* writeFileDurable(durableNew, encoder.encode("one\n"));
+        assert.strictEqual((yield* fs.stat(durableNew)).mode & 0o777, 0o600);
+
+        const durableExisting = pathService.join(dir, "durable-existing.txt");
+        yield* fs.writeFileString(durableExisting, "before\n");
+        yield* fs.chmod(durableExisting, 0o644);
+        yield* writeFileDurable(durableExisting, encoder.encode("after\n"));
+        assert.strictEqual((yield* fs.stat(durableExisting)).mode & 0o777, 0o644);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

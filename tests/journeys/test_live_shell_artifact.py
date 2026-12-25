@@ -15,7 +15,7 @@ from leaf.base.files import revision_name
 from leaf.pages.hosting import TemporaryPageServer
 from leaf.records.revisioning import activate_source
 from leaf.source.revision_artifact import resource_type
-from leaf_website.live_shell import write_live_shell
+from leaf_dev.website import write_live_shell
 
 
 @pytest.mark.parametrize("bundled", [False, True])

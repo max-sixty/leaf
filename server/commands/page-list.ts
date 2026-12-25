@@ -2,42 +2,21 @@
  * `leaf page list` CLI command, page-listing reader, and latest-revision title
  * extraction.
  */
-import { BunHttpClient } from "@effect/platform-bun";
-import {
-  Effect,
-  FileSystem,
-  Layer,
-  Option,
-  Path,
-  type PlatformError,
-  Schema,
-} from "effect";
+import { Effect, FileSystem, Option, Path, type PlatformError, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as parse5 from "parse5";
-import {
-  claimIsActive,
-  pageUrl,
-  readHostKey,
-  type ResolvedClaim,
-  resolvedClaims,
-  restartingService,
-  runningServer,
-  SERVER_LOCK,
-  SERVING_LOCK,
-} from "../agents/claims";
-import { HarnessReaders } from "../agents/harnesses";
+import { Claims } from "../agents/claims";
+import { Harnesses } from "../agents/harnesses/index";
+import { LiveAgentsLayer } from "../agents/live-layer";
+import { type LivePageListing, Presence, readPageListing } from "../agents/presence";
+import type { ResolvedClaim } from "../agents/schemas";
 import { resultCommand } from "../platform/command-result";
-import {
-  FileLock,
-  type FileLockError,
-  type LockTimeoutError,
-} from "../platform/file-lock";
-import { ProcessInfo } from "../platform/process-info";
+import { type FileLockError, type LockTimeoutError } from "../platform/file-lock";
 import { parseEvents } from "../records/events";
+import { PageServices, pageUrl } from "../serving/service-record";
 import {
   canonicalPath,
   EVENTS_FILE,
-  isAbsentError,
   REVISION_NAME_RE,
   REVISIONS_DIR,
 } from "../storage/files";
@@ -53,95 +32,11 @@ const ThreadsCountSchema = Schema.Struct({
   unread: NonNegativeInt,
 });
 
-const ActivityPresenceSchema = Schema.Struct({
-  presence: Schema.Literals(["here", "away", "gone"]),
-});
-
-const RawListingEnvelopeSchema = Schema.fromJsonString(
-  Schema.StructWithRest(
-    Schema.Struct({
-      page: Schema.NonEmptyString,
-      server_id: Schema.String,
-      url: Schema.String.pipe(Schema.check(Schema.makeFilter((u) => URL.canParse(u)))),
-    }),
-    [Schema.Record(Schema.String, Schema.Unknown)],
-  ),
-);
-
 const RevisionManifestSchema = Schema.fromJsonString(
   Schema.Struct({ html: Schema.String }),
 );
 
-const decodeRawListing = Schema.decodeUnknownOption(RawListingEnvelopeSchema);
 const decodeManifest = Schema.decodeUnknownOption(RevisionManifestSchema);
-const decodeTitle = Schema.decodeUnknownOption(Schema.String);
-const decodeActivityPresence = Schema.decodeUnknownOption(ActivityPresenceSchema);
-const decodeQuestions = Schema.decodeUnknownOption(Schema.Array(Schema.Unknown));
-const decodeThreads = Schema.decodeUnknownOption(ThreadsCountSchema);
-
-export interface LivePageListing {
-  readonly url: string;
-  readonly title: string;
-  readonly presence: "here" | "away" | "gone";
-  readonly questions: number;
-  readonly threads: { readonly open: number; readonly unread: number };
-}
-
-export interface PageListingCandidate {
-  readonly page: string;
-  readonly serverId: string;
-  readonly listing: LivePageListing;
-}
-
-/**
- * Read one serving page's disposable listing.
- *
- * Returns `undefined` when `page`, `server_id`, or `url` cannot be read; every
- * other missing or invalid field `page list` consumes falls back to its
- * `PageListing` schema default.
- */
-export const readPageListing = Effect.fn("pageList.readPageListing")(function* (
-  filePath: string,
-): Effect.fn.Return<
-  PageListingCandidate | undefined,
-  never,
-  FileSystem.FileSystem | Path.Path
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const text = yield* fs
-    .readFileString(filePath)
-    .pipe(Effect.orElseSucceed(() => undefined));
-  if (text === undefined) return undefined;
-
-  const parsed = decodeRawListing(text);
-  if (Option.isNone(parsed)) return undefined;
-  const stored = parsed.value;
-
-  const page = yield* canonicalPath(stored.page).pipe(
-    Effect.orElseSucceed(() => undefined),
-  );
-  if (page === undefined) return undefined;
-
-  const threads = Option.getOrElse(decodeThreads(stored["threads"]), () => ({
-    open: 0,
-    unread: 0,
-  }));
-  const listing: LivePageListing = {
-    url: stored.url,
-    title: Option.getOrElse(decodeTitle(stored["title"]), () => "Untitled page"),
-    presence: Option.match(decodeActivityPresence(stored["activity"]), {
-      onNone: () => "away" as const,
-      onSome: (activity) => activity.presence,
-    }),
-    questions: Option.match(decodeQuestions(stored["questions"]), {
-      onNone: () => 0,
-      onSome: (items) => items.length,
-    }),
-    threads: { open: threads.open, unread: threads.unread },
-  };
-
-  return { page, serverId: stored.server_id, listing };
-});
 
 const findDocumentTitle = (
   node: parse5.DefaultTreeAdapterTypes.Node,
@@ -232,65 +127,11 @@ export const latestTitle = Effect.fn("pageList.latestTitle")(function* (
   return html === undefined ? "" : extractDocumentTitle(html);
 });
 
-const neighborCandidates = Effect.fn("pageList.neighborCandidates")(
-  function* (): Effect.fn.Return<
-    ReadonlyArray<PageListingCandidate>,
-    PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path | StateHome
-  > {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const home = yield* StateHome;
-    const names = yield* fs
-      .readDirectory(home.pageListingsDir)
-      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)));
-    const candidates: Array<PageListingCandidate> = [];
-    for (const name of names) {
-      if (!name.endsWith(".json")) continue;
-      const reading = yield* readPageListing(
-        pathService.join(home.pageListingsDir, name),
-      );
-      if (reading !== undefined) {
-        candidates.push(reading);
-      }
-    }
-    return candidates;
-  },
-);
-
 const compareLower = (a: string, b: string): number => {
   const la = a.toLowerCase();
   const lb = b.toLowerCase();
   return la < lb ? -1 : la > lb ? 1 : 0;
 };
-
-const verifyLiveCandidate = Effect.fnUntraced(function* (
-  candidate: PageListingCandidate,
-  pruneStale: boolean,
-): Effect.fn.Return<
-  LivePageListing | undefined,
-  never,
-  FileSystem.FileSystem | Path.Path | FileLock | StateHome
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const fileLock = yield* FileLock;
-  const home = yield* StateHome;
-  return yield* Effect.gen(function* () {
-    const serverLock = pathService.join(candidate.page, SERVER_LOCK);
-    if (yield* fileLock.probeHeld(serverLock)) {
-      const held = yield* fs.readFileString(serverLock);
-      return held === candidate.serverId ? candidate.listing : undefined;
-    }
-    if (
-      pruneStale &&
-      !(yield* fileLock.probeHeld(pathService.join(candidate.page, SERVING_LOCK)))
-    ) {
-      yield* fs.remove(home.pageListingPath(candidate.page), { force: true });
-    }
-    return undefined;
-  }).pipe(Effect.orElseSucceed(() => undefined));
-});
 
 interface UnlistedPageStatus {
   readonly listing: LivePageListing | undefined;
@@ -303,22 +144,28 @@ const unlistedPageStatus = Effect.fn("pageList.unlistedPageStatus")(function* (
 ): Effect.fn.Return<
   UnlistedPageStatus,
   RecordCorruptError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | FileLock | StateHome
+  FileSystem.FileSystem | Path.Path | StateHome | Presence | PageServices
 > {
   const home = yield* StateHome;
+  const presence = yield* Presence;
+  const pageServices = yield* PageServices;
   // O(1) direct check for a listing published after the initial scan.
   const candidate = yield* readPageListing(home.pageListingPath(canonicalPageDir));
   if (candidate !== undefined && candidate.page === canonicalPageDir) {
-    const verified = yield* verifyLiveCandidate(candidate, false);
+    const verified = yield* presence.verifyLiveCandidate(candidate, false);
     if (verified !== undefined) {
-      return { listing: verified, restarting: false, url: verified.url };
+      return {
+        listing: verified.listing,
+        restarting: false,
+        url: verified.listing.url,
+      };
     }
   }
   const service =
-    (yield* runningServer(canonicalPageDir)) ??
-    (yield* restartingService(canonicalPageDir));
+    (yield* pageServices.runningServer(canonicalPageDir)) ??
+    (yield* pageServices.restartingService(canonicalPageDir));
   if (service !== undefined) {
-    const token = yield* readHostKey();
+    const token = yield* pageServices.readHostKey;
     const url =
       token !== undefined
         ? pageUrl(canonicalPageDir, service.host, service.port, token)
@@ -363,24 +210,32 @@ export type PageListEntry = typeof PageListEntry.Type;
 export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.Return<
   ReadonlyArray<PageListEntry>,
   RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
-  FileSystem.FileSystem | Path.Path | FileLock | StateHome | HarnessReaders
+  | FileSystem.FileSystem
+  | Path.Path
+  | StateHome
+  | Claims
+  | Harnesses
+  | Presence
+  | PageServices
 > {
   const pathService = yield* Path.Path;
-  const readers = yield* HarnessReaders;
+  const claimsService = yield* Claims;
+  const harnesses = yield* Harnesses;
+  const presence = yield* Presence;
 
   const listings = new Map<string, LivePageListing>();
   const remainingCandidates = new Set<string>();
-  for (const candidate of yield* neighborCandidates()) {
-    const verified = yield* verifyLiveCandidate(candidate, true);
+  for (const candidate of yield* presence.neighborCandidates) {
+    const verified = yield* presence.verifyLiveCandidate(candidate, true);
     if (verified !== undefined) {
-      listings.set(candidate.page, verified);
+      listings.set(candidate.page, verified.listing);
     } else {
       remainingCandidates.add(candidate.page);
     }
   }
 
   const claims = new Map<string, ResolvedClaim>();
-  for (const resolved of yield* resolvedClaims()) {
+  for (const resolved of yield* claimsService.list()) {
     claims.set(yield* canonicalPath(resolved.claim.page), resolved);
   }
 
@@ -407,7 +262,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     const listing = listings.get(page);
     const resolved = claims.get(page);
     const claim = resolved?.claim;
-    const session = resolved?.session;
+    const session = resolved?.session ?? null;
     const unlistedState = unlisted.get(page);
     const restarting = unlistedState?.restarting ?? false;
     let url: string | null = unlistedState?.url ?? null;
@@ -428,14 +283,14 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     }
 
     let alive: boolean | null =
-      resolved !== undefined ? yield* claimIsActive(resolved) : null;
+      resolved !== undefined ? yield* claimsService.isActive(resolved) : null;
     // Another Leaf holds the session's record, and the page's own server reads it.
-    if (claim !== undefined && listing !== undefined && session === undefined) {
+    if (claim !== undefined && listing !== undefined && session === null) {
       alive = listing.presence !== "gone";
     }
 
     const sessionName =
-      claim !== undefined ? yield* readers.sessionName(claim, session) : null;
+      claim !== undefined ? yield* harnesses.sessionName(claim, session) : null;
 
     listed.push({
       page,
@@ -461,19 +316,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   return listed;
 });
 
-const LivePageListDeps = HarnessReaders.layer.pipe(
-  Layer.provideMerge(StateHome.layer),
-  Layer.provideMerge(FileLock.layer),
-  Layer.provideMerge(ProcessInfo.layer),
-  Layer.provideMerge(BunHttpClient.layer),
-);
-
-/**
- * `leaf page list` subcommand.
- *
- * Self-provides `StateHome`, `HarnessReaders`, `FileLock`, `ProcessInfo`, and
- * `BunHttpClient` over the ambient `FileSystem` and `Path` from `Command.Environment`.
- */
+/** `leaf page list` subcommand. */
 export const pageListCommand = resultCommand(
   "list",
   {},
@@ -481,6 +324,11 @@ export const pageListCommand = resultCommand(
   () =>
     pageList().pipe(
       Effect.map((pages) => ({ pages })),
-      Effect.provide(LivePageListDeps),
+      Effect.provide(LiveAgentsLayer),
     ),
-).pipe(Command.withDescription("List this machine's pages and who holds each."));
+).pipe(
+  Command.withShortDescription("List this machine's pages and who holds each."),
+  Command.withDescription(
+    "Print this machine's pages in `pages`: each one a server is serving or a session has claimed. A session on an older Leaf can read as not alive while it works.",
+  ),
+);

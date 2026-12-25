@@ -4,9 +4,10 @@
  */
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
-import { pageOrigin, SERVER_LOCK } from "../agents/claims";
-import { readPageListing } from "../commands/page-list";
+import { readPageListing } from "../agents/presence";
 import { FileLock } from "../platform/file-lock";
+import { SERVER_LOCK } from "../platform/leases";
+import { pageOrigin } from "../serving/service-record";
 import { isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { makeFinding, type RenderFinding } from "./findings";
@@ -148,9 +149,24 @@ export const standInOtherPages = (
         });
       });
 
+interface JsonRequestPage {
+  readonly request: {
+    get(
+      url: string,
+      options?: { readonly timeout?: number },
+    ): Promise<{
+      ok(): boolean;
+      status(): number;
+      text(): Promise<string>;
+      json(): Promise<unknown>;
+      dispose(): Promise<void>;
+    }>;
+  };
+}
+
 /** Read a JSON document from the served page's server through `page.request`. */
 export const servedJson = <A = Record<string, unknown>>(
-  page: Playwright.Page,
+  page: JsonRequestPage,
   url: string,
   path: string,
   timeoutMs = SERVED_TIMEOUT_MS,

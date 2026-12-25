@@ -88,7 +88,7 @@ export async function patchManifest(
   env: NodeJS.ProcessEnv,
 ): Promise<unknown> {
   return JSON.parse(
-    await runLeaf(["package", "run", "diff", "patch_manifest.py"], env, {
+    await runLeaf(["package", "run", "diff", "patch_manifest.ts"], env, {
       input: patch,
     }),
   ) as unknown;

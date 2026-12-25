@@ -5,7 +5,6 @@ data."""
 from __future__ import annotations
 
 import json
-import subprocess
 from http.server import ThreadingHTTPServer
 
 import pytest
@@ -85,12 +84,12 @@ def test_an_answer_the_row_could_not_show_is_refused(fleet):
     assert "thread t1 holds this request's answer" in refused("a1", "Closed", *message)
 
 
-def test_answers_given_at_once_each_stand(fleet):
+def test_answers_given_at_once_each_stand(fleet, spawn):
     """Each takes its turn to read the answers, open its thread and write them back. The
     `leaf` here holds the first thread open while the other answer has time to read."""
     (fleet.beside / "together").touch()
     running = [
-        subprocess.Popen(
+        spawn(
             fleet.command(
                 "answer.ts",
                 *(str(fleet.directory), action, line),

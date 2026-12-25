@@ -1010,14 +1010,14 @@ def stored(bin_dir: Path) -> list[dict]:
 class Watch:
     """`sessions.ts watch PAGE`, held after each pass until `step`."""
 
-    def __init__(self, bin_dir: Path, page: Path):
+    def __init__(self, listed: Listed, page: Path):
         # It prints a line after each pass, and goes on at a line of its input.
         pause = "async () => { console.log('pass'); await input.next(); }"
-        self.process = subprocess.Popen(
+        self.process = listed.spawn(
             [
                 *with_codex(
                     "sessions.ts",
-                    bin_dir / "codex",
+                    listed.bin / "codex",
                     f"watch(process.argv[1], {pause})",
                 ),
                 str(page),
@@ -1044,25 +1044,19 @@ class Watch:
         assert self.process.returncode == 0
         return said
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_exception):
-        self.process.kill()
-        self.process.communicate()
-
 
 @pytest.fixture
-def listed(tmp_path: Path, bin_dir) -> Listed:
-    return Listed(tmp_path, bin_dir)
+def listed(tmp_path: Path, bin_dir, spawn) -> Listed:
+    return Listed(tmp_path, bin_dir, spawn)
 
 
 class Listed:
     """The sessions the fake `claude agents` lists, from `sessions`, and the lists the
     fake `leaf session list` gives, from `named`."""
 
-    def __init__(self, tmp_path: Path, bin_dir: Path):
+    def __init__(self, tmp_path: Path, bin_dir: Path, spawn):
         self.bin = bin_dir
+        self.spawn = spawn
         self.registry = tmp_path / "claude" / "sessions"
         self.sessions: list[dict] = []
         self.named: list[dict] = []
@@ -1096,19 +1090,19 @@ def test_watch_writes_the_list_as_it_changes_until_a_later_watch_takes_over(
     page = tmp_path / "fleet"
     listed.sessions = [listed.session("s1", None, 1)]
     listed.write()
-    with Watch(listed.bin, page) as first:
+    first = Watch(listed, page)
+    first.passed()
+    for now in ([listed.session("s1", None, 2)], []):
+        listed.sessions = now
+        listed.write()
+        first.step()
         first.passed()
-        for now in ([listed.session("s1", None, 2)], []):
-            listed.sessions = now
-            listed.write()
-            first.step()
-            first.passed()
-        written = [(run["argv"], run["value"]) for run in stored(listed.bin)]
-        with Watch(listed.bin, page) as later:
-            later.passed()
-            assert "A later `sessions.ts watch` keeps" in first.last_words()
-            later.step()
-            later.passed()
+    written = [(run["argv"], run["value"]) for run in stored(listed.bin)]
+    later = Watch(listed, page)
+    later.passed()
+    assert "A later `sessions.ts watch` keeps" in first.last_words()
+    later.step()
+    later.passed()
 
     # The page's own `<lf-fleet sessions="fleet-sessions">` binds the source, so a
     # page without it refuses the write and the watcher says so.
@@ -1194,19 +1188,19 @@ class Work:
         session and the Git subcommands it ran."""
         passes = []
         self.listed.write()
-        with Watch(self.bin, self.root / "fleet") as watching:
-            for step in (*steps, None):
-                watching.passed()
-                value = stored(self.bin)[-1]["value"]
-                calls = [r["argv"][5] for r in runs(self.bin, "git")]
-                passes.append(
-                    ({s["session"]: s["changes"] for s in value["sessions"]}, calls)
-                )
-                (self.bin / "git.jsonl").unlink(missing_ok=True)
-                if step:
-                    step()
-                    self.listed.write()
-                    watching.step()
+        watching = Watch(self.listed, self.root / "fleet")
+        for step in (*steps, None):
+            watching.passed()
+            value = stored(self.bin)[-1]["value"]
+            calls = [r["argv"][5] for r in runs(self.bin, "git")]
+            passes.append(
+                ({s["session"]: s["changes"] for s in value["sessions"]}, calls)
+            )
+            (self.bin / "git.jsonl").unlink(missing_ok=True)
+            if step:
+                step()
+                self.listed.write()
+                watching.step()
         return passes
 
 

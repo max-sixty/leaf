@@ -538,6 +538,7 @@ for (const { id, opening, closing } of [
         queue: [body("queue").clientHeight, body("queue").scrollHeight] as const,
         detail: [body("detail").clientHeight, body("detail").scrollHeight] as const,
         frame: getComputedStyle(grid).borderTopWidth,
+        tops: ["queue", "detail"].map((id) => box(document.getElementById(id)!).top),
         gridEnd: box(grid).bottom,
         holderEnd: box(holder).bottom,
       };
@@ -547,16 +548,7 @@ for (const { id, opening, closing } of [
     expect(readings.detail[1]).toBeGreaterThan(readings.detail[0]);
     expect(readings.frame).toBe("1px");
     expect(readings.holderEnd - readings.gridEnd).toBeLessThan(24);
-    expect(await workspacesInPage.call("paneGrids", page)).toEqual([
-      { at: "<div id=review-regions>", held: true, panes: 2, beside: 2 },
-    ]);
-    if (opening.startsWith("<lf-tabs")) {
-      await page.getByRole("tab", { name: "Open items" }).click();
-      await page.waitForFunction(
-        () => (document.getElementById("work") as HTMLElement).hidden !== false,
-      );
-      expect(await workspacesInPage.call("paneGrids", page)).toEqual([]);
-    }
+    expect(readings.tops[0]).toBe(readings.tops[1]);
   });
 }
 

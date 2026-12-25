@@ -3026,16 +3026,14 @@ test("clicking a diff line keeps diff keys and Tab order", async ({ page, serve 
       ),
   ).toBe(true);
 
-  await alphaFile.locator("[data-line]").first().click();
-  await expect(alphaFile).toBeFocused();
-  expect(await alphaFile.evaluate((node) => node.matches(":focus-visible"))).toBe(
-    false,
-  );
+  const line = alphaFile.locator("[data-line]").first();
+  await line.click();
+  await expect(line).toBeFocused();
+  expect(await line.evaluate((node) => node.matches(":focus-visible"))).toBe(false);
 
   await page.keyboard.press("}");
   await expect(betaFile.locator("summary")).toBeFocused();
   await betaFile.locator("[data-line]").first().click();
-  await expect(betaFile).toBeFocused();
   await page.keyboard.press("]");
   await expect(betaFile.locator("[data-lf-hunk-head]").first()).toBeFocused();
   await betaFile.locator("[data-line]").first().click();
@@ -3067,6 +3065,22 @@ test("clicking a diff line keeps diff keys and Tab order", async ({ page, serve 
   await page.locator("#before").focus();
   await page.keyboard.press("Tab");
   await expect(page.locator("#patch .lf-search-input")).toBeFocused();
+});
+
+test("a comment by key goes on the diff line pressed", async ({ page, serve }) => {
+  const served = await serve(FIRST_PAINT_PAGE);
+  await openPage(page, served.url);
+  await waitDiffsRendered(page);
+  const line = page.locator("lf-diff [data-line]").nth(1);
+  await line.click();
+  await page.keyboard.press("c");
+  const box = page.locator(".lf-response-control");
+  await writeField(box, "Why this?");
+  await sending(page, "the comment", () => box.press("ControlOrMeta+Enter"));
+  const comment = (await served.readEvents()).find((event) => event.kind === "comment");
+  expect((comment!["anchor"] as Anchor).datum).toBe(
+    await line.getAttribute("data-lf-datum"),
+  );
 });
 
 test("a diff in a thread message is not commentable and reclaims gutter width", async ({

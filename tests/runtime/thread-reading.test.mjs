@@ -1468,7 +1468,7 @@ test("held news keeps a reaction taken back elsewhere as it was drawn", async ()
   );
 });
 
-test("news answers only a user turn that still stands", async () => {
+test("news answers only what the agent owes the thread, while it stands", async () => {
   const { threadChange } = await import("/runtime/records/thread/held-news.js");
   const root = {
     id: "question",
@@ -1482,17 +1482,34 @@ test("news answers only a user turn that still stands", async () => {
     author: "user",
     body: "And this?",
   };
-  const reading = (messages, words, kind = "update") => ({
+  const reading = (messages, words, task = {}) => ({
     messages,
-    source: { msgs: messages, tasks: [{ source: { kind }, next_actor: "agent" }] },
+    source: {
+      msgs: messages,
+      tasks: [
+        { id: "followup", source: { kind: "update" }, next_actor: "agent", ...task },
+      ],
+    },
     summaries: [],
     working: { words },
   });
   const before = reading([root, turn], "Working");
   assert.equal(threadChange(before, reading([root, turn], "More work")).answers, true);
   // Work the agent put on its own list is no answer the user waits for.
-  const own = reading([root, turn], "Working", "task");
-  assert.equal(threadChange(own, reading([root, turn], "More work")).answers, false);
+  const own = { id: "own", source: { kind: "task" } };
+  const answers = (before, after, ended = {}) =>
+    threadChange(
+      reading(before, "Working", own),
+      reading(after, "More work", { ...own, ...ended }),
+    ).answers;
+  const reply = { id: "reply", key: "reply", author: "agent", body: "It's built." };
+  assert.equal(answers([root, turn], [root, turn, reply]), false);
+  // Work a reply in the thread promised is, once a reply or the task's end answers it.
+  const promise = { id: "own", key: "own", author: "agent", body: "I'll build it." };
+  const said = [root, turn, promise];
+  assert.equal(answers(said, said), false);
+  assert.equal(answers(said, [...said, reply]), true);
+  assert.equal(answers(said, said, { next_actor: null }), true);
   // Undo removes the interjection while work on the original question continues.
   assert.equal(threadChange(before, reading([root], "More work")).answers, false);
 });

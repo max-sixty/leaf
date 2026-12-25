@@ -144,6 +144,7 @@ export const threadsListView =      (
   h                           ,
   {
     drafts,
+    held,
     open,
     resolved,
     hasResolved,
@@ -182,7 +183,7 @@ export const threadsListView =      (
   const threadRow = (row           , asOption = combobox) =>
     h.lazy(ThreadRowView, row, asOption, asOption && row.key === selectedKey);
   const emptyEl =
-    open.length || (searched && drafts.length) || !inventoried
+    open.length || held || (searched && drafts.length) || !inventoried
       ? null
       : h.p
           .key("empty")

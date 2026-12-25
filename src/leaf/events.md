@@ -130,7 +130,8 @@ that a named part or held widget exists, and that the element binds `source`. An
 The opening comment keeps its anchor for good, as the record of what the thread is
 about. The thread's current place is the anchor of the latest reply that carries one, or
 where the latest revision to move it left it ("Revisions"), whichever came last
-(`events.build_threads`). A thread can still name an element that a later revision
+(`events.build_threads`). A page showing an earlier revision, as while the user types,
+shows each thread where it stood on that one (`events.anchor_at`). A thread can still name an element that a later revision
 removed, since each message records what its anchor's element was ("Admission").
 
 A comment with nothing selected is about the whole page and has no anchor. It carries

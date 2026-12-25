@@ -84,6 +84,13 @@ const TRIP_PAGE = leafPage(
   `<h1>Trip</h1>${choice("when", "June", "July")}${choice("where", "North", "South")}${choice("how", "Train", "Car")}`,
 );
 
+const BADGES_PAGE = leafPage(
+  "Badges",
+  `<h1>Badges</h1><lf-group id="badges-q" label="Which badges?"><lf-playground id="badges"><form>
+<label><input type="checkbox" name="tests"> Tests</label>
+<button>Send my picks</button></form><p>Preview</p></lf-playground></lf-group>`,
+);
+
 async function withOutage(
   browser: Browser,
   serve: ServeFixture,
@@ -725,6 +732,31 @@ test.describe(
           await restarting(reopened, () => reopened.reload());
           await roundTrip(reopened);
           await expect(reopened.locator(".lf-live")).not.toContainText("Not sent");
+        },
+      ));
+
+    test("playground sent while server gone is named by its button", ({
+      browser,
+      isolatedSession,
+      serve,
+    }) =>
+      withOutage(
+        browser,
+        serve,
+        isolatedSession.env,
+        BADGES_PAGE,
+        async ({ served, user, port, outage, reopen }) => {
+          const page = await openPage(await user.newPage(), served.url);
+          await outage([page], () =>
+            page.getByRole("button", { name: "Send my picks" }).click(),
+          );
+          await leftBehind(user, port, "Send my picks");
+          const reopened = await reopen();
+          await expectPanelSays(
+            reopened,
+            "Not sent: Pressed “Send my picks” in “Which badges?”",
+          );
+          expect(await actsOf(served)).toEqual([]);
         },
       ));
 

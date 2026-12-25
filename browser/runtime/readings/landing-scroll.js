@@ -362,8 +362,7 @@ function seesWhole(
     length        ,
     size        ,
   ) =>
-    !fits(length, size) ||
-    (seen[start] < want[start] + 1 && seen[end] > want[end] - 1);
+    !fits(length, size) || (seen[start] < want[start] + 1 && seen[end] > want[end] - 1);
   return (
     along("top", "bottom", box.height, room.height) &&
     along("left", "right", box.width, room.width)

@@ -47,7 +47,7 @@ import { ServerControl } from "./server-control";
 import { Sessions, inputWakes, isTurnClosed, turnIdOf } from "./sessions";
 import { type LeftOwed, Wake, leftLine } from "./wake";
 
-const REVIVAL_CHECK_INTERVAL: Duration.Duration = Duration.seconds(5);
+export const REVIVAL_CHECK_INTERVAL: Duration.Duration = Duration.seconds(5);
 const REVIVAL_CHECK_AT_MOST: Duration.Duration = Duration.seconds(30);
 export const SUCCESSOR_SECONDS = 5;
 const MAX_INPUT_WAKES = 2;
@@ -194,7 +194,7 @@ export const checkServerState = (
       servers.delete(pageDir);
       return { lost: service === undefined, revive: false };
     }
-    const nowMs = yield* Clock.currentTimeMillis;
+    const nowMs = Number(yield* Clock.monotonicTimeNanos) / 1e6;
     const existing = servers.get(pageDir) ?? { upMs: nowMs, dueMs: 0 };
     if (nowMs <= existing.dueMs) return { lost: false, revive: false };
     const running = yield* pageServices
@@ -279,6 +279,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   const servers = new Map<string, ServerStatus>();
   let handedOver = false;
   let passes = 0;
+  let changed = true;
 
   return yield* Effect.scoped(
     Effect.gen(function* () {
@@ -318,7 +319,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
 
         for (const candidate of pages) {
           let refused = false;
-          const readPage = presence.readAhead(candidate).pipe(
+          const readPage = (changed ? presence.readAhead(candidate) : Effect.void).pipe(
             Effect.andThen(
               withPageTransaction(candidate, {}, (txn: PageTransactionHandle) =>
                 Effect.gen(function* () {
@@ -496,7 +497,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
         if (options?.maxPasses !== undefined && passes >= options.maxPasses) {
           return { exitCode: 2, findings };
         }
-        yield* feed.awaitChange(REVIVAL_CHECK_INTERVAL);
+        changed = yield* feed.awaitChange(REVIVAL_CHECK_INTERVAL);
       }
       return { exitCode: 2, findings };
     }),
@@ -566,15 +567,18 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
   let startedOn: ReadonlyArray<string> | undefined;
   let ended = "stopped";
   let passes = 0;
+  let changed = true;
 
   const woke = yield* Effect.scoped(
     Effect.gen(function* () {
       const maybeHeld = yield* acquireWatchLeases(leasePaths, true);
       if (Option.isNone(maybeHeld)) return null;
       const heldLeases = maybeHeld.value;
-      const feed = yield* openWatchFeed({
-        extraDirs: [home.claimsHome, home.sessionsDir],
-      });
+      const heard = {
+        extraDirs: [home.claimsHome],
+        files: [home.sessionFiles(harness.session)],
+      };
+      const feed = yield* openWatchFeed(heard);
 
       while (
         (options?.maxPasses === undefined || passes < options.maxPasses) &&
@@ -587,14 +591,11 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
           .pipe(Effect.orElseSucceed(() => []));
         watchedPages = held.map((r) => r.claim.page);
         startedOn ??= watchedPages;
-        yield* feed.sync({
-          pageDirs: watchedPages,
-          extraDirs: [home.claimsHome, home.sessionsDir],
-        });
+        yield* feed.sync({ ...heard, pageDirs: watchedPages });
 
         const livePages: Array<string> = [];
         for (const pageDir of watchedPages) {
-          yield* presence.readAhead(pageDir);
+          if (changed) yield* presence.readAhead(pageDir);
           const outcome = yield* withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
               const holder = yield* claims.holder(txn.pageDir);
@@ -728,7 +729,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
         if (options?.maxPasses !== undefined && passes >= options.maxPasses) {
           return null;
         }
-        yield* feed.awaitChange(REVIVAL_CHECK_INTERVAL);
+        changed = yield* feed.awaitChange(REVIVAL_CHECK_INTERVAL);
       }
       ended = "harness-exited";
       return null;

@@ -1141,7 +1141,7 @@ def press_on(page, press, by):
 
 def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     """A thread's controls each stand where they stood while the thread changes. Reworded
-    long or short, its head still says the passage it is on, and Back, Show on page,
+    long or short, its head still names the heading it is under, and Back, Show on page,
     Resolve and Close stay put; detached by a revision, Show on page leaves
     the head; resolved by the agent, the thread holds the news, its Resolve and the
     field's words agreeing with it, and shown, Reopen takes Resolve's seat."""
@@ -1152,7 +1152,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     open_threads(page)
     page.locator(".lf-fp-thread", has_text="About this bit.").click()
     title = page.locator(".lf-fp-head .lf-fp-title")
-    expect(title).to_have_text("Paragraph 3.")
+    expect(title).to_have_text("Long")
     settled(page)
 
     def agent(event):
@@ -1171,7 +1171,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
             {"kind": "edit", "author": "user", "message": root, "text": name},
         )
         told(page)
-        expect(title).to_have_text("Paragraph 3.")
+        expect(title).to_have_text("Long")
         settled(page)
         now = page.evaluate(SEATS)
         seats = seats or now

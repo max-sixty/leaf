@@ -440,23 +440,36 @@ test("thread heads name rewrites and the heading hierarchy over their words", as
     (await openFromThreads(page, onSwap)).locator(".lf-quote-label"),
   ).toHaveText("§ rewrite · red → blue");
   await threadsInPanel.call("choose", page);
-  for (const [thread, label] of [
-    [onWords, "Release plan › Rollout › Canary hosts"],
-    [onLede, "Release notes"],
+  const title = page.locator(".lf-fp-title");
+  for (const [thread, place, words] of [
+    [onWords, "Release plan › Rollout › Canary hosts", "Two hosts"],
+    [onLede, "Read this", "Read this"],
   ] as const) {
-    const head = (await openFromThreads(page, thread)).locator(".lf-thread-quote-head");
-    await expect(head.locator(".lf-quote-label")).toHaveText(label);
-    await expect(head).not.toHaveAttribute("title", /.*/);
+    const quote = (await openFromThreads(page, thread)).locator(
+      ".lf-thread-quote-head",
+    );
+    await expect(title).toHaveText(place);
+    await expect(quote).toHaveText(words);
+    await expect(quote).not.toHaveAttribute("title", /.*/);
   }
   const head = (await openFromThreads(page, onHeading)).locator(
     ".lf-thread-quote-head",
   );
+  await expect(title).toHaveText("Release plan");
   await expect(head.locator(".lf-quote-label")).toHaveText("§ heading · Rollout");
   await expect(head).not.toHaveAttribute("title", /.*/);
   await expect(head.locator(".lf-quote-label")).toHaveAttribute(
     "title",
     "Release plan",
   );
+
+  // In a phone's room the headings over the last give way first.
+  await resized(page, 390, 844);
+  await openFromThreads(page, onWords);
+  const cut = (part: Locator) =>
+    part.evaluate((node) => node.scrollWidth > node.clientWidth);
+  expect(await cut(title.locator(".lf-fp-title-over"))).toBe(true);
+  expect(await cut(title.locator(".lf-fp-title-at"))).toBe(false);
 });
 
 test("whole-item anchoring survives rewording and short retained references offer no disclosure", async ({

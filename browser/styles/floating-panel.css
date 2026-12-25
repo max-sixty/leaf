@@ -1333,6 +1333,21 @@
   .lf-fp-name > .lf-fp-title {
     flex: 1 1 0;
   }
+  /* The headings over a thread's place give way before the last of them, which alone
+     tells the page's threads apart. */
+  .lf-fp-title:has(> .lf-fp-title-over) {
+    display: flex;
+  }
+  .lf-fp-title-over,
+  .lf-fp-title-at {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+  }
+  .lf-fp-title-at {
+    flex: none;
+    max-width: calc(100% - 2em);
+  }
   .lf-fp-facts {
     flex: 0 1 auto;
     min-width: 0;

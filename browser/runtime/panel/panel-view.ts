@@ -1031,7 +1031,20 @@ const headView = (
         h.h2
           .key("title")
           .class(head.quiet ? "lf-fp-title lf-quiet" : "lf-fp-title")
-          .children(thread ? [drawInline(h, thread.heading)] : [head.title]),
+          .children(
+            thread?.over
+              ? [
+                  h.span
+                    .key("over")
+                    .class("lf-fp-title-over")
+                    .children(drawInline(h, thread.over)),
+                  h.span
+                    .key("at")
+                    .class("lf-fp-title-at")
+                    .children(" › ", drawInline(h, thread.heading)),
+                ]
+              : [thread ? drawInline(h, thread.heading) : head.title],
+          ),
         thread
           ? h.span
               .key("facts")

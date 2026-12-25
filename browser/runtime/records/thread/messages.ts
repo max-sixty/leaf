@@ -1064,8 +1064,9 @@ export const anchorLabel = (
   about?: string | null | undefined,
 ): Inline => anchorLabelWith(readAtom, anchor, about);
 
-// What an open thread is about, as its head line reads it: the words it quotes, else
-// where it stands, without the section sign, or the whole page. The head stands over
+// What an open thread is about, as a margin card's head line reads it, and the floating
+// panel's where no heading stands over it: the words it quotes, else where it stands,
+// without the section sign, or the whole page. The head stands over
 // the opening message, so it doesn't read the thread's name, which repeats that
 // message's words.
 export const threadSubject = (get: AtomRead, thread: ThreadRecord): string => {

@@ -682,8 +682,8 @@
     inset-block-start: calc(50% - 3px);
   }
   /* The card's head line, a message head's line tall, so Reopen taking Resolve's place
-     is as tall as Resolve was: what the thread is about, in the face the floating
-     panel's view says it in (chrome.css), then the card's presses (margin-card.js).
+     is as tall as Resolve was: what the thread is about, in the face of the floating
+     panel's titles (chrome.css), then the card's presses (margin-card.js).
      Its words start where the messages' names start and give way first, cut with an
      ellipsis. A notice of held news stands first among the presses; the card keeps its
      width while it holds news, so the notice takes its room from those words, and the

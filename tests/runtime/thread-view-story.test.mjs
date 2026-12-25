@@ -13,7 +13,6 @@ const props = {
   scrolls: true,
   quote: null,
   quoteShown: false,
-  quoteTrail: false,
   quoteId: "q1",
   transcript: {
     messages: [],

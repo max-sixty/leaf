@@ -1089,7 +1089,6 @@ const ThreadCardNoDeps = Html.component({
                 // The panel's view stands away from the words the thread is about, so it
                 // quotes them over the messages.
                 quoteShown: Boolean(quote && (apart || quote.unmarked)),
-                quoteTrail: apart,
                 quoteId: h.id("quote"),
                 news: apart ? null : drawn.news,
                 resolution,

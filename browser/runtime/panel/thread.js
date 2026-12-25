@@ -25,7 +25,7 @@ import {
 } from "./panel-nav.js";
 import { threadQuestion } from "../records/thread/thread-keys.js";
 import { threadSubject } from "../records/thread/messages.js";
-import { resolutionProps } from "../records/thread/thread-card.js";
+import { headingTrail, resolutionProps } from "../records/thread/thread-card.js";
 import { panelDrawnAtom } from "../records/thread/card.js";
 import { landSent } from "../records/thread/landing.js";
 import { dismissReply } from "../records/thread/replies.js";
@@ -48,6 +48,7 @@ import { scrollToEnd } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 
 
+import { joinInline } from "../lib/inline.js";
 import { closestAcross, renderedUnder, under } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { declareSide } from "../records/current-target.js";
@@ -484,18 +485,21 @@ export function createPanelThread({
   }
 
   // What the view's head line says of the open thread (panel-view.js, `headView`): the
-  // thread's controls as the view's card draws it, held news included (card.ts), and Show
+  // headings over what it is about, since the view quotes the words under it, or with
+  // none over it, what a margin card's head says (`threadSubject`); the thread's controls as the view's card draws it, held news included (card.ts), and Show
   // on page where the page draws it.
   function head(get          ) {
     const thread = panelThread(get);
     if (!thread) return null;
     const shown = get(panelDrawnAtom(thread.key));
     const inMessage = Boolean(placedThread(get, thread.id)?.messageTarget);
+    const trail = headingTrail(get, thread);
     return {
       key: thread.key,
       id: thread.id,
       question: threadQuestion(get, thread),
-      heading: threadSubject(get, thread),
+      over: joinInline(trail.slice(0, -1), " › "),
+      heading: trail.at(-1) || threadSubject(get, thread),
       controls: shown && {
         resolved: shown.resolved,
         news: shown.news,

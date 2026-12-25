@@ -747,7 +747,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     ):
         page.locator(f'#bg-panel-presets [data-view="{view}"]').click()
         expect(shown).to_have_attribute("data-lf-thread", thread)
-        expect(frame.locator(".lf-fp-title")).to_contain_text(about)
+        expect(shown.locator(".lf-thread-quote-head")).to_contain_text(about)
 
     page.locator('#bg-panel-presets [data-view="resolved"]').click()
     expect(shown).to_have_attribute(
@@ -780,7 +780,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
         }"""
     )
     summary.click()
-    expect(frame.locator(".lf-fp-title")).to_contain_text(
+    expect(shown.locator(".lf-thread-quote-head")).to_contain_text(
         "paragraph · A summarized discussion."
     )
 

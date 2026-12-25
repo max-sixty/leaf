@@ -212,14 +212,12 @@ test("echoed formulas typeset canonically and follow live revisions", async ({
   await page.keyboard.press("Escape");
   await expect(viewer).toBeHidden();
 
-  // 3. Threads list row echoes the message's inline formula as MathML.
+  // 3. A Threads row says the message's formula as its source, since a name is plain
+  // text; the quote's label over the thread typesets the figure's.
   await openThreads(page);
-  const row = page.locator(`.lf-fp-thread[data-lf-key="${threadId}"]`);
-  const rowSel = `.lf-fp-thread[data-lf-key="${threadId}"] .lf-phrasing code.language-math`;
-  await expect(row.locator('code.language-math[data-lf-formula="inline"]')).toHaveCount(
-    1,
-  );
-  expect((await mathInfo(rowSel))[0]?.hasMath).toBe(true);
+  await expect(
+    page.locator(`.lf-fp-thread[data-lf-key="${threadId}"] .lf-fp-label`),
+  ).toContainText("E = mc^2");
   await openPanelThread(page, threadId);
   await expect(
     page.locator(

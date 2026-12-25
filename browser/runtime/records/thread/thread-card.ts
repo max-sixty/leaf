@@ -19,8 +19,9 @@
    and Next unread on its own head line outside the scroller, using the same controls
    as a margin card (thread-head.js). Its reply box stands in the row's field and its
    messages quote the words the thread is about, since nothing beside it shows them.
-   A margin card's head line stands above its messages. Each container's head
-   says what the thread is about (`threadSubject`, messages.js), and in both each
+   A margin card's head line stands above its messages. A card's head
+   says what the thread is about (`threadSubject`, messages.js) and the panel's the
+   headings over it (panel/thread.js, `head`), and in both each
    message's head scrolls with its words. The user chose the card's title line over
    the name of the message in view pinned on the line of the card's presses, so the
    card and the panel draw a thread one way and the card keeps no code to pin names.
@@ -108,7 +109,7 @@ import { partTrail, placedThread } from "./placement.js";
 import { addressableLabelWith } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
 import { inlineOfSegments } from "../../readings/passages.js";
-import { joinInline } from "../../lib/inline.js";
+import { joinInline, type Inline } from "../../lib/inline.js";
 import type { Immutable } from "../../base/snapshot.js";
 import type { Said } from "../../base/voice.js";
 import type { Workflow } from "../../../types/domain.js";
@@ -160,9 +161,8 @@ export type ThreadReading = {
 // view does (card.ts), and wherever the page leaves it unmarked (`unmarked`), since then
 // no surface's place beside the words shows them. The status is a word over the
 // quote because a finger never reads a title.
-// Where the words still stand, `trail` names the headings over them (`partTrail`), else
-// the page's title, where no heading stands over them: a label of quoted words with no
-// place of their own, and the head's title for any other.
+// Where what it is about still stands, `trail` is the title of the label that names its
+// place: the headings over it (`headingTrail`), else the page's title.
 // A view reading it through `get` follows the page as it is presented and where
 // placement puts the thread, through the readers it reads them by.
 export function quoteReading(get: AtomRead, thread: ThreadRecord) {
@@ -220,14 +220,18 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
     localReading: Boolean(words) && (placement?.kind !== "passage" || moved),
     trail:
       !detached && placement?.place
-        ? joinInline(
-            partTrail(get, placement.place).map((part) =>
-              addressableLabelWith(get, part),
-            ),
-            " › ",
-          ) || get(authoredTitleAtom)
+        ? joinInline(headingTrail(get, thread), " › ") || get(authoredTitleAtom)
         : "",
   });
+}
+
+// The headings over what a thread is about, outermost first, or none where the page no
+// longer holds it.
+export function headingTrail(get: AtomRead, thread: ThreadRecord): Inline[] {
+  const place = thread.anchor && placedThread(get, thread.id)?.place;
+  return place
+    ? partTrail(get, place).map((part) => addressableLabelWith(get, part))
+    : [];
 }
 
 // The thread's working message: what the agent is doing about the work it has in hand

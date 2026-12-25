@@ -82,10 +82,7 @@ const ThreadCardProps = Schema.Struct({
   quote: Schema.NullOr(
     Schema.declare((value): value is QuoteReading => isObject(value)),
   ),
-  // Whether the quote shows, and whether its label names the headings over words with
-  // no place of their own (card.ts, the floating panel's view).
   quoteShown: Schema.Boolean,
-  quoteTrail: Schema.Boolean,
   quoteId: Schema.String,
   transcript: Schema.declare((value): value is TranscriptProps => isObject(value)),
   ...headControls,
@@ -196,17 +193,15 @@ const MeasureQuote = Mount.makeStream(
 // to a listener, and its tooltip names what a press does now, as an own task's word
 // naming where it opens does (records/thread/messages.js). Rejected: a Full quote press
 // on a line of its own under the label, which the user read as a second label, set in
-// from the quote's edge. Quoted words with no place of their own stand under the headings
-// over them, so a status arriving, as a revision that rewrites them while the thread is
-// open sends, takes a line the label already holds rather than growing the head under
-// the user's controls. A container standing beside the words, as a margin card's bracket
-// does, already shows where they stand, so there they go unnamed.
+// from the quote's edge. The headings over quoted words go unnamed here: the floating
+// panel's head line says them (panel/thread.ts, `head`), and a margin card stands
+// beside the words.
 function quoteView(
   h: H,
   props: ThreadCardProps,
   model: { quoteOpen: boolean; quoteCut: boolean },
 ) {
-  const { quote, quoteShown, quoteTrail, quoteId } = props;
+  const { quote, quoteShown, quoteId } = props;
   const head = h.header
     .key("quote")
     .class("lf-thread-quote-head")
@@ -215,7 +210,7 @@ function quoteView(
   if (!quote) return head;
   const expanded = quote.localReading && model.quoteOpen;
   const opens = model.quoteOpen || model.quoteCut;
-  const where = quote.place || (quoteTrail ? quote.trail : "");
+  const where = quote.place;
   const said =
     where || quote.status
       ? [

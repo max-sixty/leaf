@@ -321,7 +321,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
 
   /* A view's name on its head line, in one face: the floating panel's views'
      (`.lf-fp-title`, floating-panel.css), and a margin card's thread title
-     (annotation-chrome.css), which says what the panel's view of that thread says. */
+     (annotation-chrome.css). */
   .lf-fp-title,
   .lf-margin-thread-title {
     min-width: 0;

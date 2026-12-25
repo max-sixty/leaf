@@ -518,6 +518,12 @@ interface ReservedMarkersRecord {
   readonly markers: ReadonlyArray<string>;
 }
 
+interface WrapperTags {
+  readonly html?: readonly [number, number] | undefined;
+  readonly head?: readonly [number, number] | undefined;
+  readonly body?: readonly [number, number] | undefined;
+}
+
 interface DocumentAuthoring {
   readonly content: ReadonlyArray<AuthoringNode>;
   readonly nodeOf: (record: LfElementRecord) => AuthoringElement | undefined;
@@ -531,6 +537,7 @@ interface DocumentAuthoring {
   readonly headLines: ReadonlyArray<number>;
   readonly headElements: ReadonlyArray<HeadElementRecord>;
   readonly bodyLines: ReadonlyArray<number>;
+  readonly wrapperTags: WrapperTags;
   readonly invokers: ReadonlyArray<InvokerRecord>;
   readonly authoredAllocations: ReadonlyArray<AuthoredAllocationRecord>;
   readonly reservedMarkers: ReadonlyArray<ReservedMarkersRecord>;
@@ -695,19 +702,44 @@ const RAWTEXT_TAGS: ReadonlySet<string> = new Set([
 ]);
 const RCDATA_TAGS: ReadonlySet<string> = new Set(["textarea", "title"]);
 
-const scanWrapperStartLines = (
+const scanWrapperStarts = (
   source: string,
-): { readonly headLines: Array<number>; readonly bodyLines: Array<number> } => {
+): {
+  readonly headLines: Array<number>;
+  readonly bodyLines: Array<number>;
+  readonly wrapperTags: WrapperTags;
+} => {
   const headLines: Array<number> = [];
   const bodyLines: Array<number> = [];
+  let html: readonly [number, number] | undefined;
+  let head: readonly [number, number] | undefined;
+  let body: readonly [number, number] | undefined;
+  let templateDepth = 0;
   const tok = new parse5.Tokenizer(
     { sourceCodeLocationInfo: true },
     {
       onStartTag(tag) {
+        if (tag.tagName === "template") {
+          templateDepth += 1;
+        }
+        const loc = tag.location;
         if (tag.tagName === "head") {
-          headLines.push(tag.location?.startLine ?? 1);
+          headLines.push(loc?.startLine ?? 1);
+          if (templateDepth === 0 && head === undefined && loc != null) {
+            head = [loc.startOffset, loc.endOffset];
+          }
         } else if (tag.tagName === "body") {
-          bodyLines.push(tag.location?.startLine ?? 1);
+          bodyLines.push(loc?.startLine ?? 1);
+          if (templateDepth === 0 && body === undefined && loc != null) {
+            body = [loc.startOffset, loc.endOffset];
+          }
+        } else if (
+          tag.tagName === "html" &&
+          templateDepth === 0 &&
+          html === undefined &&
+          loc != null
+        ) {
+          html = [loc.startOffset, loc.endOffset];
         } else if (tag.tagName === "script") {
           tok.state = parse5.TokenizerMode.SCRIPT_DATA;
         } else if (RAWTEXT_TAGS.has(tag.tagName)) {
@@ -716,7 +748,11 @@ const scanWrapperStartLines = (
           tok.state = parse5.TokenizerMode.RCDATA;
         }
       },
-      onEndTag() {},
+      onEndTag(tag) {
+        if (tag.tagName === "template" && templateDepth > 0) {
+          templateDepth -= 1;
+        }
+      },
       onCharacter() {},
       onNullCharacter() {},
       onWhitespaceCharacter() {},
@@ -726,7 +762,7 @@ const scanWrapperStartLines = (
     },
   );
   tok.write(source, true);
-  return { headLines, bodyLines };
+  return { headLines, bodyLines, wrapperTags: { html, head, body } };
 };
 
 /**
@@ -1074,7 +1110,7 @@ export const parseSourceDocument = (
     const reservedMarkers: Array<ReservedMarkersRecord> = [];
     const mediaRefs = new Set<string>();
 
-    const { headLines, bodyLines } = scanWrapperStartLines(source);
+    const { headLines, bodyLines, wrapperTags } = scanWrapperStarts(source);
 
     const seenUnclosedStarts = new Set<number>();
     const walkUnclosed = (node: HtmlNode): void => {
@@ -1257,6 +1293,7 @@ export const parseSourceDocument = (
       headLines,
       headElements,
       bodyLines,
+      wrapperTags,
       invokers,
       authoredAllocations,
       reservedMarkers,

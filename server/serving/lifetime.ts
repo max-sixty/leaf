@@ -22,7 +22,7 @@ const faultDetail = (error: unknown): string => {
     error instanceof Error
       ? (error.stack ?? `${error.name}: ${error.message}`)
       : String(error);
-  return raw.slice(-1000).trim();
+  return raw.slice(0, 1000).trim();
 };
 
 /**

@@ -653,10 +653,10 @@ export const landingBand = (
   scroller: Element,
   across: { left: number; right: number } | null = null,
 ) => {
-  const insets = landingInsets(scroller);
+  const { insets, covered } = coveredInsets(scroller);
   const uncovered = insetBand(scroller, insets);
   if (!uncovered) return null;
-  const band = { ...uncovered, covered: insets.covered };
+  const band = { ...uncovered, covered };
   const root = document.documentElement;
   if (!across || scroller === root) return band;
   const reach = footCover(
@@ -776,20 +776,21 @@ function insetBand(scroller: Element, inset: ReturnType<typeof scrollPadding>) {
 // a band across the whole window would have the browser's own reveals scroll the page
 // under a box stuck beside the panel. Callers that measure from the scroller's own box
 // take the clearance here rather than reading the style themselves.
-export function landingInsets(scroller: Element) {
+export const landingInsets = (scroller: Element) => coveredInsets(scroller).insets;
+function coveredInsets(scroller: Element) {
   const style = getComputedStyle(scroller);
   const padding = scrollPadding(style);
   const top = Number.parseFloat(style.getPropertyValue("--lf-landing-top"));
   const root = scroller === document.documentElement;
   const cover = root ? footCover(style, coverBoxes(null, { rest: true })) : null;
-  return {
+  const insets = {
     ...padding,
     top:
       (Number.isNaN(top) ? padding.top : Math.max(padding.top, top)) +
       (root ? unpaintedHeaders() : 0),
     bottom: cover ?? padding.bottom,
-    covered: cover ?? 0,
   };
+  return { insets, covered: cover ?? 0 };
 }
 function scrollPadding(style: CSSStyleDeclaration) {
   const inset = (side: "Top" | "Right" | "Bottom" | "Left") =>

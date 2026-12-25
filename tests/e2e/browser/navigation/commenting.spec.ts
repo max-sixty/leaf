@@ -23,8 +23,8 @@ import {
   draftControl,
   expectPanelSays,
   openPage,
-  panelControl,
   panelSettled,
+  panelTab,
   panelView,
   rendered,
   resized,
@@ -1103,7 +1103,7 @@ test("the ring holds on a seat the agent has still to answer", async ({
 
   await openPage(page, served.url);
   await expectQuestionsAnswered(page, "1/3");
-  await (await panelControl(page, "work-list")).click();
+  await (await panelTab(page, "Questions")).click();
   await panelSettled(page, true, "work-list");
 
   const card = (source: string) =>

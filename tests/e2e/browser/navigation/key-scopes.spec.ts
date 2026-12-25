@@ -34,8 +34,8 @@ import {
   expectPanelSays,
   holdRoutes,
   openPage,
-  panelControl,
   panelSettled,
+  panelTab,
   panelView,
   rendered,
   resized,
@@ -266,7 +266,7 @@ test("the thread walk goes on from the place the panel holds", async ({
   );
   await page.keyboard.press("t");
   await expect(threads[0]!).toBeFocused();
-  await (await panelControl(page, "work-list")).click();
+  await (await panelTab(page, "Questions")).click();
   await panelSettled(page, true, "work-list");
   const cdp = await openDevtools(page);
   await cdp.send("HeapProfiler.collectGarbage");
@@ -293,7 +293,7 @@ test("the thread walk goes on from a seated thread the panel holds", async ({
   await expect(
     page.locator(`#jobs .lf-page-thread[data-lf-thread="${seated}"]`),
   ).toBeFocused();
-  await (await panelControl(page, "work-list")).click();
+  await (await panelTab(page, "Questions")).click();
   await panelSettled(page, true, "work-list");
   await page.keyboard.press("t");
   await expect(

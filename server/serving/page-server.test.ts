@@ -8,8 +8,10 @@
  */
 import { BunHttpPlatform, BunServices } from "@effect/platform-bun";
 import {
+  Deferred,
   Duration,
   Effect,
+  Fiber,
   FileSystem,
   Layer,
   Option,
@@ -1222,6 +1224,87 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           NoopWakeLayer.pipe(
             Layer.provideMerge(LiveAgentsLayer),
             Layer.provideMerge(counting),
+            Layer.provideMerge(BunServices.layer),
+          ),
+        ),
+      ),
+    );
+  });
+
+  it("times an answer by when its data was read, so an older one never looks newer", async () => {
+    const read = Deferred.makeUnsafe<void>();
+    const goOn = Deferred.makeUnsafe<void>();
+    let next: "notes" | "bindings" | null = null;
+    // Holds the first answer once it has read the notes, at its next reading.
+    const slow = Layer.effect(
+      FileSystem.FileSystem,
+      Effect.map(FileSystem.FileSystem, (fs) =>
+        FileSystem.make({
+          ...fs,
+          realPath: (target) =>
+            Effect.suspend(() => {
+              if (next === "notes" && target.endsWith("notes.md")) next = "bindings";
+              return fs.realPath(target);
+            }),
+          readFile: (target) =>
+            Effect.suspend(() => {
+              if (next !== "bindings" || !target.includes("bindings"))
+                return fs.readFile(target);
+              next = null;
+              return Deferred.succeed(read, undefined).pipe(
+                Effect.andThen(Deferred.await(goOn)),
+                Effect.andThen(fs.readFile(target)),
+              );
+            }),
+        }),
+      ),
+    );
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { tempRoot, pageDir } = yield* setupLivePage;
+          const notes = pathService.join(yield* canonicalPath(tempRoot), "notes.md");
+          const bindingsPath = yield* hostBindingsPath(pageDir);
+          yield* fs.makeDirectory(pathService.dirname(bindingsPath), {
+            recursive: true,
+          });
+          for (const at of [
+            pathService.join(pageDir, FILE_BINDINGS_FILE),
+            bindingsPath,
+          ])
+            yield* FILE_BINDINGS_RECORD.write(at, { bindings: { notes } });
+          yield* fs.writeFileString(notes, "Before\n");
+          const server = yield* startPageServer({ mode: "live", pageDir });
+          const state = Effect.promise(async () => {
+            const answer = await fetch(`${server.origin}${server.pageRoot}/api/state`, {
+              headers: { Cookie: `${server.cookieName}=${server.token}` },
+            });
+            return (await answer.json()) as {
+              readonly taken: number;
+              readonly data: { readonly sources: Record<string, unknown> };
+            };
+          });
+
+          next = "notes";
+          const first = yield* Effect.forkChild(state);
+          yield* Deferred.await(read);
+          yield* fs.writeFileString(notes, "After, and longer\n");
+          const second = yield* Effect.forkChild(state);
+          yield* Effect.sleep("300 millis");
+          yield* Deferred.succeed(goOn, undefined);
+          const older = yield* Fiber.join(first);
+          const newer = yield* Fiber.join(second);
+          expect(JSON.stringify(older.data.sources)).toContain("Before");
+          expect(JSON.stringify(newer.data.sources)).toContain("After");
+          expect(older.taken).toBeLessThanOrEqual(newer.taken);
+        }),
+      ).pipe(
+        Effect.provide(
+          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+            Layer.provideMerge(LiveAgentsLayer),
+            Layer.provideMerge(slow),
             Layer.provideMerge(BunServices.layer),
           ),
         ),

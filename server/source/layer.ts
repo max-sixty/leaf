@@ -730,7 +730,7 @@ export const readPackage = Effect.fn("layer.readPackage")(function* (
 export const namedPackage = Effect.fn("layer.namedPackage")(function* (
   name: string,
   bundledPackagesDir?: string,
-  installedNamesDir?: string,
+  installedPackagesDir?: string,
 ): Effect.fn.Return<
   string | undefined,
   RefusedError | PlatformError.PlatformError,
@@ -740,8 +740,7 @@ export const namedPackage = Effect.fn("layer.namedPackage")(function* (
   const pathService = yield* Path.Path;
   const bundledDir =
     bundledPackagesDir ?? pathService.join(yield* pluginRoot(), "packages");
-  const installedDir =
-    installedNamesDir ?? pathService.join(yield* stateHomeRoot(), "packages", "names");
+  const installedDir = installedPackagesDir ?? (yield* installedNamesDir());
   const installedLink = pathService.join(installedDir, name);
   const linkInfo = yield* lstatIfExists(installedLink);
   if (linkInfo?.type === "SymbolicLink") {
@@ -767,6 +766,18 @@ export const namedPackage = Effect.fn("layer.namedPackage")(function* (
   return bundledInfo?.type === "Directory" ? bundled : undefined;
 });
 
+const installedNamesDir = Effect.fnUntraced(function* () {
+  const pathService = yield* Path.Path;
+  return pathService.join(yield* stateHomeRoot(), "packages", "names");
+});
+
+const installedNames = Effect.fnUntraced(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  return yield* fs
+    .readDirectory(yield* installedNamesDir())
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([])));
+});
+
 /** Every bundled and installed package this machine can select, sorted by name. */
 export const selectablePackages = Effect.fn("layer.selectablePackages")(
   function* (): Effect.fn.Return<
@@ -777,12 +788,10 @@ export const selectablePackages = Effect.fn("layer.selectablePackages")(
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
     const bundledDir = pathService.join(yield* pluginRoot(), "packages");
-    const installedDir = pathService.join(yield* stateHomeRoot(), "packages", "names");
+    const installedDir = yield* installedNamesDir();
     const names = [
       ...(yield* fs.readDirectory(bundledDir)),
-      ...(yield* fs
-        .readDirectory(installedDir)
-        .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([])))),
+      ...(yield* installedNames()),
     ];
     const result: Array<SelectablePackage> = [];
     for (const name of [...new Set(names)].sort()) {
@@ -813,11 +822,7 @@ export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
   const root = yield* pluginRoot();
   const bundledPackagesDir = pathService.join(root, "packages");
   const defaultPackageDir = pathService.join(bundledPackagesDir, "default");
-  const installedNamesDir = pathService.join(
-    yield* stateHomeRoot(),
-    "packages",
-    "names",
-  );
+  const installedDir = yield* installedNamesDir();
   const resolved: Array<string> = [];
 
   const outcomes = yield* Effect.forEach(
@@ -826,11 +831,7 @@ export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
       Effect.result(
         Effect.gen(function* () {
           if (HTML_NAME_RE.test(value)) {
-            const named = yield* namedPackage(
-              value,
-              bundledPackagesDir,
-              installedNamesDir,
-            );
+            const named = yield* namedPackage(value, bundledPackagesDir, installedDir);
             if (named === undefined) {
               return yield* new RefusedError({
                 reason:
@@ -921,7 +922,7 @@ export const isShippedPackage = Effect.fnUntraced(function* (root: string) {
 /**
  * Metadata-only fingerprint of every file in the selected packages Leaf doesn't
  * ship. A process keeps the shipped `browser/` and bundled `packages/` it started
- * with, so it never checks those again.
+ * with, so it never checks those again. A name nothing is installed under is Leaf's own.
  */
 export const packageStamp = Effect.fn("layer.packageStamp")(function* (
   selected: ReadonlyArray<string>,
@@ -931,8 +932,12 @@ export const packageStamp = Effect.fn("layer.packageStamp")(function* (
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  if (selected.length === 0) return "sel:";
-  const extraResult = yield* Effect.result(resolvePackages(selected, pageDir));
+  const installed = new Set(yield* installedNames());
+  const unshipped = selected.filter(
+    (value) => !HTML_NAME_RE.test(value) || installed.has(value),
+  );
+  if (unshipped.length === 0) return `sel:${selected.join(",")}`;
+  const extraResult = yield* Effect.result(resolvePackages(unshipped, pageDir));
   if (Result.isFailure(extraResult)) {
     if (extraResult.failure._tag === "RefusedError") {
       return `err:${selected.join(",")}:${extraResult.failure.reason}`;

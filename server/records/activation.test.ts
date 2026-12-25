@@ -201,6 +201,52 @@ describe("records/activation", () => {
     );
   });
 
+  // An open page takes a picture in place, but a script reads a data file only once, so
+  // new bytes in one need a new document.
+  it.each([
+    {
+      holds: "an inline module",
+      head: '<script type="module">start();</script>',
+      reloads: true,
+    },
+    {
+      holds: "a script file",
+      head: '<script src="page/app.js"></script>',
+      reloads: true,
+    },
+    {
+      holds: "only a data block",
+      head: '<script type="application/json">{}</script>',
+      reloads: false,
+    },
+  ])("reloads ($reloads) a page that holds $holds for new data", ({ head, reloads }) =>
+    runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const pageDir = yield* makeTempPage(
+          `<!doctype html><html><head><title>Rows</title>${head}</head><body><p>Rows.</p></body></html>`,
+        );
+        const authored = pathService.join(pageDir, "page");
+        yield* fs.makeDirectory(authored);
+        yield* fs.writeFileString(pathService.join(authored, "app.js"), "start();");
+        const saved = Effect.fnUntraced(function* (file: string, text: string) {
+          yield* fs.writeFileString(pathService.join(authored, file), text);
+          return yield* withActivatedPage(pageDir, ({ activeReading }) =>
+            Effect.succeed(activeReading!.executable),
+          );
+        });
+
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+        const filled = yield* saved("rows.json", "[1]");
+        expect(yield* saved("plan.svg", svg)).toBe(filled);
+        expect((yield* saved("rows.json", "[1, 2]")) !== filled).toBe(reloads);
+        const quoted = yield* saved("shown.ts", "let a = 1;");
+        expect((yield* saved("shown.ts", "let a = 2;")) !== quoted).toBe(reloads);
+      }),
+    ),
+  );
+
   it("activates a new revision atomically with a version event via activateCheckedEvent and computes authoredDigest", async () => {
     await runScoped(
       Effect.gen(function* () {
@@ -453,6 +499,58 @@ describe("records/activation", () => {
         expect(roRetry.activation.revision).toBe(1);
         expect(roRetry.held).not.toBeNull();
       }).pipe(Effect.provide(RevisionCache.layer)),
+    );
+  });
+
+  it("composes one vocabulary for the pages that name the same packages, and one for each that names its own folder", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const registryOf = Effect.fnUntraced(function* (
+          packages: ReadonlyArray<string>,
+          tag?: string,
+        ) {
+          const pageDir = yield* makeTempPage(
+            '<!doctype html><html><head><title>Page</title></head><body><section id="s1"><p>Words.</p></section></body></html>',
+          );
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "layer.json"),
+            JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages }),
+          );
+          if (tag !== undefined) {
+            const widgets = pathService.join(pageDir, "local-pkg", "widgets");
+            yield* fs.makeDirectory(widgets, { recursive: true });
+            yield* fs.writeFileString(
+              pathService.join(widgets, `${tag}.js`),
+              "export default {};\n",
+            );
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "local-pkg", "registry.json"),
+              JSON.stringify({
+                [tag]: {
+                  description: "A mark",
+                  content: "empty",
+                  attributes: { type: "object", properties: { id: {} } },
+                },
+              }),
+            );
+          }
+          const events = yield* withActivatedPage(pageDir, ({ tx }) =>
+            Effect.succeed(tx.events),
+          );
+          return (yield* loadRevision(pageDir, 1, events)).reading.registry;
+        });
+
+        const named = yield* registryOf(["diff"]);
+        expect(yield* registryOf(["diff"])).toBe(named);
+        expect(yield* registryOf(["table"])).not.toBe(named);
+
+        const one = yield* registryOf(["./local-pkg"], "lf-one");
+        const two = yield* registryOf(["./local-pkg"], "lf-two");
+        expect(elementDeclaration(one, "lf-two")).toBeUndefined();
+        expect(elementDeclaration(two, "lf-two")?.description).toBe("A mark");
+      }),
     );
   });
 });

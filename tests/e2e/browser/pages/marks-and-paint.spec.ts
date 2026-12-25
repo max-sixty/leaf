@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import { openPanelThread } from "../../harness/actions.ts";
+import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { readMark, type Rgb, ringsDrawn } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
@@ -16,7 +17,7 @@ import {
   resized,
 } from "../../harness/waits.ts";
 import { showOnPage } from "../anchors/helpers.ts";
-import { crop, FAN_OUT, pagesInPage, serveExample } from "./helpers.ts";
+import { crop, FAN_OUT, pagesInPage } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -90,12 +91,8 @@ graph LR
 
 /** The shot release-notes ships, compared by slider, clear of the floating panel at the
  *  window's foot. */
-async function openConsoleShot(
-  page: Page,
-  serve: ServeFixture,
-  env: NodeJS.ProcessEnv,
-): Promise<Locator> {
-  await openPage(page, (await serveExample(serve, env, "release-notes")).url);
+async function openConsoleShot(page: Page, serve: ServeFixture): Promise<Locator> {
+  await openPage(page, (await serveExample(serve, "release-notes")).url);
   const shot = page.locator("#rn-console-shot");
   await shot.getByRole("radio", { name: "Slider", exact: true }).click();
   await expect(shot.locator(".lf-shotcomparison")).toBeVisible();
@@ -165,12 +162,11 @@ async function bracketInk(shot: Locator, mark: () => Promise<void>) {
 }
 
 test("a screenshot's comment contour paints above its edge-to-edge frame", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   // The shot's positioned frame reaches every side of a host with no border of its own.
-  const shot = await openConsoleShot(page, serve, isolatedSession.env);
+  const shot = await openConsoleShot(page, serve);
   const shares = await bracketInk(shot, async () => {
     const comparison = shot.locator(".lf-shotcomparison");
     const { width } = (await shot.boundingBox())!;
@@ -186,11 +182,10 @@ test("a screenshot's comment contour paints above its edge-to-edge frame", async
 });
 
 test("a screenshot's margin trace paints both quiet brackets", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const shot = await openConsoleShot(page, serve, isolatedSession.env);
+  const shot = await openConsoleShot(page, serve);
   const shares = await bracketInk(shot, async () => {
     // Trace a package's contribution; the shot's own actions live in its control rail.
     await pagesInPage.call("offerReview", shot, "Review capture");
@@ -212,7 +207,8 @@ test("a focused card's comment never paints over the card's contents", async ({
 }) => {
   // The metric fills its host edge to edge, so a mark projected above the widget would
   // sit above every word it draws. The interior is compared with the mark taken off.
-  const served = await serveExample(serve, isolatedSession.env, "live-progress", {
+  const served = await serveExample(serve, "live-progress", {
+    env: isolatedSession.env,
     events: [
       {
         kind: "comment",
@@ -245,7 +241,10 @@ test("a focused card's comment never paints over the card's contents", async ({
   const bare = await page.screenshot({ clip });
   await card.evaluate((node) => node.style.removeProperty("outline"));
   // One encoder writes both files, so equal pictures are equal bytes.
-  expect(marked.equals(bare)).toBe(true);
+  expect(
+    marked.equals(bare),
+    "the selected comment painted inside the metric card",
+  ).toBe(true);
 });
 
 test("a marked scrolling visual keeps its keyboard focus ring", async ({

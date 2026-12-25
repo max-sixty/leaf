@@ -1,9 +1,10 @@
 /** How a page draws its diagrams: from its own fonts and definitions, at the size they
  *  were laid out, in the room the column and margins hold, and marked where cut. */
-import type { Page, Route } from "playwright/test";
+import type { Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  holdRoutes,
   rendered,
   resized,
   rootOverflow,
@@ -270,27 +271,29 @@ test("a diagram taken out while its renderer loads draws when put back", async (
   // As a message body cached while its thread is shut is put back.
   const served = await serve(WIDE_DIAGRAM_PAGE);
   const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
-  const asked = Promise.withResolvers<Route>();
-  await page.route("**/vendor/pele.esm.js", (route) => asked.resolve(route));
-  await page.goto(served.url);
-  const renderer = await asked.promise;
-  // One rendering update delivers the box's first measurement.
-  await page.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => setTimeout(done))),
-  );
-  const parked = await page.evaluateHandle(() => {
-    const flow = document.getElementById("flow")!;
-    const place = { flow, parent: flow.parentNode!, next: flow.nextSibling };
-    flow.remove();
-    return place;
+  const park = () =>
+    page.evaluateHandle(() => {
+      const flow = document.getElementById("flow")!;
+      const place = { flow, parent: flow.parentNode!, next: flow.nextSibling };
+      flow.remove();
+      return place;
+    });
+  let parked!: Awaited<ReturnType<typeof park>>;
+  await holdRoutes(page, "**/vendor/pele.esm.js", async (held) => {
+    await Promise.all([held, page.goto(served.url)]);
+    // One rendering update delivers the box's first measurement.
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => setTimeout(done))),
+    );
+    parked = await park();
   });
-  await renderer.continue();
   await page.evaluate(async () => {
     const module = "/vendor/pele.esm.js";
     await import(module);
     await new Promise((done) => setTimeout(done));
   });
   await parked.evaluate(({ flow, parent, next }) => parent.insertBefore(flow, next));
+  await parked.dispose();
   await expect(page.locator("#flow svg")).toHaveCount(1);
   await waitUntilReady(page);
   await rendered(page);

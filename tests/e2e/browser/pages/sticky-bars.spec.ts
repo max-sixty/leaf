@@ -4,7 +4,7 @@
 import type { Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { openPage, resized } from "../../harness/waits.ts";
+import { openPage } from "../../harness/waits.ts";
 
 test.use({ watchShifts: false });
 
@@ -136,7 +136,6 @@ test(
     );
     await page.setViewportSize({ width: 600, height: 700 });
     await openPage(page, served.url);
-    await resized(page, 600, 700);
 
     await test.step("the dial covers a timeline's label", async () => {
       const label = "#timeline .lf-timeline-event:last-child .lf-timeline-label";

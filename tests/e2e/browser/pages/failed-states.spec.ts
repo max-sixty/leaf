@@ -267,6 +267,8 @@ test("a reply notice survives a failed state and keeps its agent", async ({
   await closePanel();
 
   const agent = await pagesInPage.call("agentName", page);
+  expect(agent).toBeTruthy();
+  expect(agent).not.toBe("Rejected agent");
   const deliver = await rejectState(
     page,
     served,

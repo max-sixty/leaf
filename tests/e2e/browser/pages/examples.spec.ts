@@ -1,8 +1,7 @@
 /** What each worked example promises its reader, on the page as it ships. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Page } from "playwright/test";
-import { openThreads } from "../../harness/actions.ts";
+import { openThreads, saveSource } from "../../harness/actions.ts";
+import { readExample, serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import type { ServeFixture } from "../../harness/serve.ts";
 import {
@@ -10,15 +9,14 @@ import {
   rendered,
   rootOverflow,
   scrollSettled,
-  told,
 } from "../../harness/waits.ts";
-import { PHONE, serveExample } from "./helpers.ts";
+import { DESKTOP, PHONE } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
 const FILM = {
   reducedMotion: "reduce",
-  viewport: { width: 1440, height: 900 },
+  viewport: DESKTOP,
 } as const;
 
 interface Step {
@@ -78,14 +76,10 @@ const pageScroll = (page: Page) =>
   page.evaluate(() => document.scrollingElement!.scrollTop);
 
 test("the sort film's step numbers hold their space and its narration renders markup", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  await openPage(
-    page,
-    (await serveExample(serve, isolatedSession.env, "rust-sort")).url,
-  );
+  await openPage(page, (await serveExample(serve, "rust-sort")).url);
   await expect(page.locator("#sort-film svg[role='img']")).toContainText(
     "collapse(): merge if one is true",
   );
@@ -127,11 +121,10 @@ test("the sort film's step numbers hold their space and its narration renders ma
 
 test("the sort source lights the line each step runs and holds under the reader", async ({
   browser,
-  isolatedSession,
   serve,
 }) => {
   const context = await browser.newContext(FILM);
-  const served = await serveExample(serve, isolatedSession.env, "rust-sort");
+  const served = await serveExample(serve, "rust-sort");
   const page = await openPage(await context.newPage(), served.url);
   const steps = await filmSteps(page);
   const times = {
@@ -216,13 +209,13 @@ test("the sort source lights the line each step runs and holds under the reader"
       "data-lf-line",
       "1550",
     );
-    const index = path.join(served.pageDir, "index.html");
-    const html = fs.readFileSync(index, "utf8");
+    const { html } = readExample("rust-sort");
     const end = "            </section>\n          </div>\n        </lf-pane>";
     expect(html.split(end)).toHaveLength(2);
     const lines = Array.from({ length: 12 }, (_, n) => `line ${1548 + n}\n`).join("");
-    fs.writeFileSync(
-      index,
+    await saveSource(
+      served,
+      fresh,
       html.replace(
         end,
         "            </section>\n" +
@@ -230,7 +223,6 @@ test("the sort source lights the line each step runs and holds under the reader"
           "          </div>\n        </lf-pane>",
       ),
     );
-    await told(fresh);
     const arrival = source.lineIn("code-arrival");
     await expect(fresh.locator("#code-arrival .lf-code-line")).toHaveCount(12);
     await expect(arrival).toHaveAttribute("data-lf-line", "1550");
@@ -258,10 +250,9 @@ test("the sort source lights the line each step runs and holds under the reader"
 
 test("the sort source stays under a thread the reader goes to", async ({
   browser,
-  isolatedSession,
   serve,
 }) => {
-  const served = await serveExample(serve, isolatedSession.env, "rust-sort", {
+  const served = await serveExample(serve, "rust-sort", {
     events: [
       {
         kind: "comment",
@@ -304,7 +295,6 @@ test("the sort source stays under a thread the reader goes to", async ({
 
 test("the sort film fits its pane where the panes stand side by side", async ({
   browser,
-  isolatedSession,
   serve,
 }) => {
   // 720px is the narrowest width at which the page sets its panes side by side.
@@ -312,10 +302,7 @@ test("the sort film fits its pane where the panes stand side by side", async ({
     ...FILM,
     viewport: { width: 720, height: 900 },
   });
-  await openPage(
-    page,
-    (await serveExample(serve, isolatedSession.env, "rust-sort")).url,
-  );
+  await openPage(page, (await serveExample(serve, "rust-sort")).url);
   const overruns = await page.locator("#sort-stage-pane").evaluate((pane) => {
     const overrun = () =>
       pane.querySelector("#sort-film .sort-stats")!.getBoundingClientRect().bottom -
@@ -331,14 +318,10 @@ test("the sort film fits its pane where the panes stand side by side", async ({
 });
 
 test("ship-review's summary is addressable and aligned on its baseline", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  await openPage(
-    page,
-    (await serveExample(serve, isolatedSession.env, "ship-review", { log: false })).url,
-  );
+  await openPage(page, (await serveExample(serve, "ship-review", { log: false })).url);
   const summary = page.locator("#off-facts");
   await expect(summary).toBeVisible();
   await expect(summary).toHaveCSS("align-items", "baseline");
@@ -390,7 +373,8 @@ for (const { example, names, held } of [
     isolatedSession,
     serve,
   }) => {
-    const served = await serveExample(serve, isolatedSession.env, example, {
+    const served = await serveExample(serve, example, {
+      env: isolatedSession.env,
       edit: (html) =>
         names.reduce((text, name) => {
           expect(text).toContain(name);
@@ -409,12 +393,8 @@ for (const { example, names, held } of [
   });
 }
 
-test("the queue page works from the number in its box", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  await openPage(page, (await serveExample(serve, isolatedSession.env, "queue")).url);
+test("the queue page works from the number in its box", async ({ page, serve }) => {
+  await openPage(page, (await serveExample(serve, "queue")).url);
   const work = page.getByRole("spinbutton", { name: "Average work per request" });
   for (const [typed, shown] of [
     ["20000", "20.0 s"],
@@ -426,15 +406,14 @@ test("the queue page works from the number in its box", async ({
   }
 });
 
-const openOrders = async (page: Page, serve: ServeFixture, env: NodeJS.ProcessEnv) =>
-  openPage(page, (await serveExample(serve, env, "orders-store")).url);
+const openOrders = async (page: Page, serve: ServeFixture) =>
+  openPage(page, (await serveExample(serve, "orders-store")).url);
 
 test("the next question opens the folded note it stands in", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  await openOrders(page, serve, isolatedSession.env);
+  await openOrders(page, serve);
   const note = page.locator("#note-s5");
   const question = page.locator("#reports-route-q");
   const fold = page.getByRole("button", {
@@ -451,12 +430,11 @@ test("the next question opens the folded note it stands in", async ({
 });
 
 test("'Show each run' lists only the runs of its statement", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   // One client sends two kinds of query, and a row of "By statement" counts one.
-  await openOrders(page, serve, isolatedSession.env);
+  await openOrders(page, serve);
   const log = page.locator("#log-table");
   const press = (name: string) => log.getByRole("button", { name }).click();
   await press("By statement");
@@ -468,12 +446,8 @@ test("'Show each run' lists only the runs of its statement", async ({
   await expect(names).toHaveCount(100);
 });
 
-test("a log's long line scrolls inside it on a phone", async ({
-  browser,
-  isolatedSession,
-  serve,
-}) => {
-  const served = await serveExample(serve, isolatedSession.env, "payment-retry");
+test("a log's long line scrolls inside it on a phone", async ({ browser, serve }) => {
+  const served = await serveExample(serve, "payment-retry");
   const page = await openPage(await browser.newPage({ viewport: PHONE }), served.url);
   await page.locator("details:has(> #retry-test-new-code) > summary").click();
   const log = page.locator("#retry-test-new-output");

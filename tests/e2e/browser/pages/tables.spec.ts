@@ -18,7 +18,7 @@ import {
   type Box,
   boxes,
   CELLS,
-  directedPage,
+  DESKTOP,
   DIRECTIONS,
   PHONE,
   ringFocus,
@@ -28,7 +28,13 @@ import {
 
 test.use({ watchShifts: false });
 
-const DESKTOP = { width: 1440, height: 900 } as const;
+/** `leafPage` with the document set in `direction`. */
+const directedPage = (
+  direction: (typeof DIRECTIONS)[number],
+  ...page: Parameters<typeof leafPage>
+): string =>
+  leafPage(...page).replace('<html lang="en">', `<html lang="en" dir="${direction}">`);
+
 const MEASURED = Array.from({ length: 8 }, (_, i) => `<td>measured value ${i}</td>`);
 const CAPTURE_PNG = solidPng(600, 300, [210, 220, 235]);
 const CAPTURE = `/media/${crypto.createHash("sha256").update(CAPTURE_PNG).digest("hex").slice(0, 16)}.png`;

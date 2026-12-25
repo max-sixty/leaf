@@ -18,6 +18,7 @@ import {
   undo,
   writeField,
 } from "../../harness/actions.ts";
+import { readExample, serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { markEdges, parseRgb, tokenColour } from "../../harness/rings.ts";
@@ -168,9 +169,10 @@ const openLiveDoc = (
   body: string,
   options?: OpenDocOptions,
 ) => openLive(serve, page, leafPage(title, body, options), options);
-const openExample = (serve: ServeFixture, page: Page, name: string) => {
-  const { html, options } = readExample(name);
-  return openServed(serve, page, html, options);
+const openExample = async (serve: ServeFixture, page: Page, name: string) => {
+  const served = await serveExample(serve, name);
+  await openPage(page, served.url);
+  return served;
 };
 const reloadReady = async (page: Page) => {
   await page.reload();
@@ -248,23 +250,6 @@ async function pastADoublePress(page: Page): Promise<void> {
   const at = await page.evaluate(() => performance.now());
   const h = await page.waitForFunction((t: number) => performance.now() - t > 700, at);
   await h.dispose();
-}
-
-function readExample(name: string) {
-  const dir = path.join(REPO_ROOT, "examples");
-  const html = fs.readFileSync(path.join(dir, `${name}.html`), "utf8");
-  const layerPath = path.join(dir, `${name}.layer.json`);
-  const pageDir = path.join(dir, `${name}.page`);
-  const packages = fs.existsSync(layerPath)
-    ? (JSON.parse(fs.readFileSync(layerPath, "utf8")) as readonly string[])
-    : undefined;
-  return {
-    html,
-    options: {
-      ...(packages ? { packages, reading: packages.includes("reading") } : {}),
-      ...(fs.existsSync(pageDir) ? { pageFilesDir: pageDir } : {}),
-    },
-  };
 }
 
 const FREEZE_EVENT_PY = `

@@ -16,6 +16,7 @@ import {
   type Box,
   boxes,
   CELLS,
+  DESKTOP,
   DIRECTIONS,
   PHONE,
   ringFocus,
@@ -24,8 +25,6 @@ import {
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
-
-const DESKTOP = { width: 1440, height: 900 } as const;
 
 function expectWithin(inner: Box, outer: Box, slack = 1): void {
   expect(inner.left).toBeGreaterThanOrEqual(outer.left - slack);

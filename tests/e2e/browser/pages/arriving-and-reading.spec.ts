@@ -2,7 +2,7 @@
  *  reader keeps, the views they move between and the controls the page draws. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Page } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
@@ -17,7 +17,7 @@ import {
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { askedAgain } from "../startup/helpers.ts";
 import { expectClose, widgetFiles } from "../threads/support.ts";
-import { face, pagesInPage, show } from "./helpers.ts";
+import { pagesInPage, show } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -376,6 +376,12 @@ for (const [id, write] of [
     expect((found[0]!.values["node"] as string[])[0]).toMatch(/^body/);
   });
 }
+
+const face = (control: Locator): Promise<[string, string]> =>
+  control.evaluate((node) => {
+    const { fontFamily, fontSize } = getComputedStyle(node);
+    return [fontFamily, fontSize];
+  });
 
 test("a control the page writes takes Leaf's type and yields to page CSS", async ({
   page,

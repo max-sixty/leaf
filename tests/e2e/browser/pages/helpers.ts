@@ -1,20 +1,16 @@
 /** Fixtures and readings shared by `tests/e2e/browser/pages/`. */
-import fs from "node:fs";
-import path from "node:path";
-import type { Locator, Page } from "playwright/test";
+import type { Page } from "playwright/test";
 import type * as RenderPages from "../../../in_page/render_pages.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { samplePng } from "../../harness/rings.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
 import { openPage, resized } from "../../harness/waits.ts";
-import { patchManifest } from "../anchors/helpers.ts";
 
 export const pagesInPage = inPage<typeof RenderPages>("tests/in_page/render_pages.js");
 
+export const DESKTOP = { width: 1440, height: 900 } as const;
 export const PHONE = { width: 390, height: 844 } as const;
 export const DIRECTIONS = ["ltr", "rtl"] as const;
-export type Direction = (typeof DIRECTIONS)[number];
 
 /** A row of equal cells, as a page's own CSS writes one. */
 export const CELLS = `<style>
@@ -22,13 +18,6 @@ export const CELLS = `<style>
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
 .cells > * { margin: 0; }
 </style>`;
-
-/** `leafPage` with the document set in `direction`. */
-export const directedPage = (
-  direction: Direction,
-  ...page: Parameters<typeof leafPage>
-): string =>
-  leafPage(...page).replace('<html lang="en">', `<html lang="en" dir="${direction}">`);
 
 /** A drawing that can't narrow to a desktop column: a row of six calls side by side,
  *  named by identifiers no wrapping shortens, in a layout the renderer doesn't turn. */
@@ -53,64 +42,6 @@ export const TWIN_V2 = TWIN_V1.replace(
   '<p id="p-original">',
   '<p id="p-added">Queue drain runs first. The version stamp never lands. Retries are capped at four.</p>\n$&',
 );
-
-type SeedEvents = NonNullable<Parameters<ServeFixture>[1]>["events"];
-
-/** Serve a worked example with the files, media, data and seeded log it ships. `edit`
- *  changes its markup first, and `events` follow its own. A log holding actions can't be
- *  seeded as written, since admission gives an action its meaning: pass `log: false`. */
-export async function serveExample(
-  serve: ServeFixture,
-  env: NodeJS.ProcessEnv,
-  name: string,
-  options?: {
-    readonly edit?: (html: string) => string;
-    readonly events?: NonNullable<SeedEvents>;
-    readonly log?: false;
-  },
-): Promise<ServedPage> {
-  const companion = (suffix: string): string =>
-    path.join(REPO_ROOT, "examples", `${name}${suffix}`);
-  const read = (suffix: string): string =>
-    fs.existsSync(companion(suffix)) ? fs.readFileSync(companion(suffix), "utf8") : "";
-  const html = read(".html");
-  const log = options?.log === false ? "" : read(".jsonl");
-  const packages = JSON.parse(
-    read(".layer.json") ||
-      fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
-  ) as string[];
-  const media = new Set((html + log).match(/\/media\/[\w.-]+/g) ?? []);
-  const served = await serve(options?.edit?.(html) ?? html, {
-    packages,
-    reading: packages.includes("reading"),
-    ...(fs.existsSync(companion(".page")) ? { pageFilesDir: companion(".page") } : {}),
-    files: Object.fromEntries(
-      [...media].map((file) => [
-        file.slice(1),
-        fs.readFileSync(path.join(exampleMediaDir(), path.basename(file))),
-      ]),
-    ),
-    events: [
-      ...log
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => JSON.parse(line) as NonNullable<SeedEvents>[number]),
-      ...(options?.events ?? []),
-    ],
-  });
-  const { $captures = {}, ...data } = JSON.parse(read(".data.json") || "{}") as {
-    $captures?: Record<string, { file: string }>;
-    [source: string]: unknown;
-  };
-  for (const [source, { file }] of Object.entries($captures)) {
-    const patch = fs.readFileSync(path.join(REPO_ROOT, "examples", file), "utf8");
-    await served.setData(source, await patchManifest(patch, env));
-  }
-  for (const [source, value] of Object.entries(data)) {
-    await served.setData(source, value);
-  }
-  return served;
-}
 
 /** Serve `html` and open it in `page`, in a window of `size` where one is given. */
 export async function show(
@@ -158,12 +89,6 @@ export const wideWidth = (page: Page): Promise<number> =>
       getComputedStyle(document.documentElement).getPropertyValue("--lf-wide"),
     ),
   );
-
-export const face = (control: Locator): Promise<[string, string]> =>
-  control.evaluate((node) => {
-    const { fontFamily, fontSize } = getComputedStyle(node);
-    return [fontFamily, fontSize];
-  });
 
 /** Focus the element with this id as a keyboard would, drawing its ring. */
 export const ringFocus = (page: Page, id: string): Promise<void> =>

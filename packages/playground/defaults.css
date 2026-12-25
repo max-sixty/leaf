@@ -484,6 +484,12 @@ lf-playground[controls="rail"] {
     &:has(> form ~ form) > form:first-of-type {
       grid-row: 2 / span 100;
     }
+    /* With no heading, and none above it to line up with. */
+    &:not(:has(> form button:not([type="button"], [type="reset"], [commandfor])))
+      > form
+      ~ form {
+      --lf-playground-gutter: 0rem;
+    }
     & > :not(form) {
       grid-column: 1;
       --lf-top: var(--lf-playground-top);
@@ -581,6 +587,7 @@ lf-playground[controls="rail"] {
       inline-size: 100%;
     }
     :where(footer) {
+      flex: none;
       position: sticky;
       inset-block-end: calc(-1 * var(--lf-sp-3));
       z-index: 1;

@@ -12,6 +12,8 @@ the tree (`pinned_copy`):
   its data or a manifest as an `asset` capture (`leaf_dev.example_data`);
 - `demo/` holds the README's recording and the site's card
   (`leaf_dev.commands.site._demo`, published by `site demo` and `site previews`);
+- `film/` holds the film the site serves (`leaf_dev.commands.site._build`), recorded and
+  published by hand;
 - `evals/<case>/` holds what an instruction case hands its child
   (`leaf_dev.commands.eval.run`).
 

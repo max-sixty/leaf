@@ -46,7 +46,7 @@ import { ServerControl } from "./server-control";
 import { Sessions, inputWakes, isTurnClosed, turnIdOf } from "./sessions";
 import { type LeftOwed, Wake, leftLine } from "./wake";
 
-const REVIVAL_CHECK_INTERVAL: Duration.Duration = Duration.seconds(5);
+export const REVIVAL_CHECK_INTERVAL: Duration.Duration = Duration.seconds(5);
 const REVIVAL_CHECK_AT_MOST: Duration.Duration = Duration.seconds(30);
 export const SUCCESSOR_SECONDS = 5;
 const MAX_INPUT_WAKES = 2;
@@ -193,7 +193,7 @@ export const checkServerState = (
       servers.delete(pageDir);
       return { lost: service === undefined, revive: false };
     }
-    const nowMs = yield* Clock.currentTimeMillis;
+    const nowMs = Number(yield* Clock.monotonicTimeNanos) / 1e6;
     const existing = servers.get(pageDir) ?? { upMs: nowMs, dueMs: 0 };
     if (nowMs <= existing.dueMs) return { lost: false, revive: false };
     const running = yield* pageServices

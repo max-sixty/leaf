@@ -1,31 +1,32 @@
 /**
  * Run Leaf's canonical CSS and JS linter across repository files.
  *
- * Bundled packages (`packages/*`) run through the exact same option builders
- * that `leaf package check` runs on external author packages
- * (`server/source/package-lint.ts`). Repository-only runtime allowlists,
- * authored HTML `<style>` block checks, and the git file walk live here so
- * installed `leaf` carries no dev-only machinery.
+ * Bundled packages (`packages/*`) run through the exact same option builders that
+ * `leaf package check` runs on external author packages (`server/source/package-lint.ts`).
+ * Repository-only runtime allowlists, authored HTML `<style>` block checks, and the git
+ * file walk live here so installed `leaf` carries no dev-only machinery.
  */
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { BunServices } from "@effect/platform-bun";
-import { Effect } from "effect";
+import { Console, Effect } from "effect";
+import { Argument, CliError, Command } from "effect/cli";
+import { ensureTypescriptOutputs } from "../../../build/typescript.mjs";
 import { readShippedBrowserFacts } from "../../../server/pages/packages.ts";
 import { analyzeCss } from "../../../server/source/css.ts";
 import { lintCss } from "../../../server/source/css-lint.ts";
 import { lintJs } from "../../../server/source/js-lint.ts";
+import { readPackageBytes } from "../../../server/source/layer-sheets.ts";
 import {
+  type PackageLintContext,
   packageCssOptions,
   packageImportedSheets,
   packageJsOptions,
   packageLintContext,
 } from "../../../server/source/package-lint.ts";
-import { readPackageBytes } from "../../../server/source/layer-sheets.ts";
-
-const ROOT = path.resolve(fileURLToPath(new URL("../../..", import.meta.url)));
+import type { SourceFinding } from "../../../server/source/urls.ts";
+import { REPO_ROOT } from "../lib/repo.ts";
 
 const STYLE_TAG_RE = /<style[^>]*>([\s\S]*?)<\/style>/gi;
 
@@ -66,9 +67,9 @@ const BROWSER_PAGE_SIDE_ENTRIES = [
   "state.css",
 ];
 
-const toPosix = (p) => p.split(path.sep).join("/");
+const toPosix = (p: string): string => p.split(path.sep).join("/");
 
-const isFile = (p) => {
+const isFile = (p: string): boolean => {
   try {
     return statSync(p).isFile();
   } catch {
@@ -77,13 +78,13 @@ const isFile = (p) => {
 };
 
 /** Every tracked or unignored file in the repo (skips generated gitignored outputs). */
-const authoredFiles = (root) => {
+const authoredFiles = (root: string): Array<string> => {
   const out = execFileSync(
     "git",
     ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
     { cwd: root, maxBuffer: 64 * 1024 * 1024 },
   );
-  const files = [];
+  const files: Array<string> = [];
   for (const raw of out.toString("utf8").split("\0")) {
     if (!raw) continue;
     const full = path.join(root, raw);
@@ -92,13 +93,17 @@ const authoredFiles = (root) => {
   return files.sort();
 };
 
-const run = (effect) =>
-  Effect.runPromise(effect.pipe(Effect.provide(BunServices.layer)));
+const runEffect = <A, E>(
+  effect: Effect.Effect<A, E, BunServices.BunServices>,
+): Promise<A> => Effect.runPromise(effect.pipe(Effect.provide(BunServices.layer)));
 
 /** Leaf's own sheets that style the page, by repository path. */
-const readBrowserPageSide = (root) => {
+const readBrowserPageSide = (root: string): ReadonlySet<string> => {
   const browserRoot = path.join(root, "browser");
-  const sheets = new Map(
+  if (!statSync(browserRoot, { throwIfNoEntry: false })?.isDirectory()) {
+    return new Set();
+  }
+  const sheets = new Map<string, Uint8Array>(
     readdirSync(browserRoot, { recursive: true, encoding: "utf8" })
       .filter((rel) => rel.endsWith(".css"))
       .map((rel) => [toPosix(rel), readFileSync(path.join(browserRoot, rel))]),
@@ -107,23 +112,28 @@ const readBrowserPageSide = (root) => {
   return new Set([...found].map((rel) => `browser/${rel}`));
 };
 
-const lintRepoFiles = async (root, rawPaths) => {
+export const lintRepoFiles = async (
+  root: string,
+  rawPaths: ReadonlyArray<string>,
+): Promise<Array<SourceFinding>> => {
   const browserPageSide = readBrowserPageSide(root);
-  const defaults = await run(readShippedBrowserFacts());
-  const pkgContexts = new Map();
-  const pkgCtx = async (name) => {
-    if (!pkgContexts.has(name)) {
-      const pkg = await run(readPackageBytes(path.join(root, "packages", name)));
-      pkgContexts.set(name, packageLintContext(pkg, defaults));
+  const defaults = await runEffect(readShippedBrowserFacts());
+  const pkgContexts = new Map<string, PackageLintContext>();
+  const pkgCtx = async (name: string): Promise<PackageLintContext> => {
+    let ctx = pkgContexts.get(name);
+    if (ctx === undefined) {
+      const pkg = await runEffect(readPackageBytes(path.join(root, "packages", name)));
+      ctx = packageLintContext(pkg, defaults);
+      pkgContexts.set(name, ctx);
     }
-    return pkgContexts.get(name);
+    return ctx;
   };
 
-  let targets;
+  let targets: Array<string>;
   if (rawPaths.length === 0) {
     targets = authoredFiles(root).filter((p) => /\.(css|js|mjs|html)$/.test(p));
   } else {
-    const seen = new Set();
+    const seen = new Set<string>();
     targets = [];
     for (const raw of rawPaths) {
       let full = path.resolve(root, raw);
@@ -144,7 +154,7 @@ const lintRepoFiles = async (root, rawPaths) => {
     }
   }
 
-  const findings = [];
+  const findings: Array<SourceFinding> = [];
   for (const full of targets) {
     const rel = toPosix(path.relative(root, full));
     const parts = rel.split("/");
@@ -180,7 +190,7 @@ const lintRepoFiles = async (root, rawPaths) => {
           }),
         );
       } else if (rel.startsWith("packages/") && parts.length >= 3) {
-        const pkgName = parts[1];
+        const pkgName = parts[1]!;
         const pkgRel = parts.slice(2).join("/");
         findings.push(
           ...lintCss(css, rel, packageCssOptions(pkgRel, await pkgCtx(pkgName))),
@@ -241,7 +251,7 @@ const lintRepoFiles = async (root, rawPaths) => {
           }),
         );
       } else if (rel.startsWith("packages/") && parts.length >= 3) {
-        const pkgName = parts[1];
+        const pkgName = parts[1]!;
         const pkgRel = parts.slice(2).join("/");
         findings.push(
           ...lintJs(js, rel, packageJsOptions(pkgRel, await pkgCtx(pkgName))),
@@ -266,10 +276,25 @@ const lintRepoFiles = async (root, rawPaths) => {
   return findings;
 };
 
-const findings = await lintRepoFiles(ROOT, process.argv.slice(2));
-if (findings.length > 0) {
-  for (const finding of findings) {
-    console.error(`[${finding.code}] ${finding.text}`);
-  }
-  process.exit(1);
-}
+export default Command.make(
+  "lint",
+  { paths: Argument.Path("paths").pipe(Argument.variadic()) },
+  Effect.fn(function* ({ paths }) {
+    yield* Effect.tryPromise({
+      try: () => ensureTypescriptOutputs(REPO_ROOT),
+      catch: (cause) => new CliError.UserError({ cause, userMessage: String(cause) }),
+    });
+    const findings = yield* Effect.promise(() =>
+      lintRepoFiles(
+        REPO_ROOT,
+        paths.map((raw) => path.resolve(raw)),
+      ),
+    );
+    for (const { code, text } of findings) yield* Console.error(`[${code}] ${text}`);
+    if (findings.length > 0) process.exitCode = 1;
+  }),
+).pipe(
+  Command.withDescription(
+    "Check repository CSS, JS, TS (via compiled JS), and authored HTML style blocks.",
+  ),
+);

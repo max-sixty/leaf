@@ -516,8 +516,8 @@
                   Page server
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/serving/server_lifetime.py"
-                    >server_lifetime.py</a
+                    href="https://github.com/max-sixty/leaf/blob/main/server/serving/lifetime.ts"
+                    >lifetime.ts</a
                   >
                 </th>
                 <td>The agent serves a page</td>
@@ -528,13 +528,13 @@
                   Comment watcher
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/commands/hooks.py"
-                    >hooks.py</a
+                    href="https://github.com/max-sixty/leaf/blob/main/server/agents/hooks.ts"
+                    >hooks.ts</a
                   >
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/commands/codex_run.py"
-                    >codex_run.py</a
+                    href="https://github.com/max-sixty/leaf/blob/main/server/agents/codex-adapter.ts"
+                    >codex-adapter.ts</a
                   >
                 </th>
                 <td>The agent serves a page</td>
@@ -545,8 +545,8 @@
                   Headless Chrome or Firefox
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/serving/handover_pass.py"
-                    >handover_pass.py</a
+                    href="https://github.com/max-sixty/leaf/blob/main/server/serving/handover.ts"
+                    >handover.ts</a
                   >
                 </th>
                 <td>The agent checks a page, or finishes changing one</td>
@@ -557,8 +557,8 @@
                   Sandbox bridge, in Claude Code
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/base/bridge.py"
-                    >bridge.py</a
+                    href="https://github.com/max-sixty/leaf/blob/main/server/agents/bridge.ts"
+                    >bridge.ts</a
                   >
                 </th>
                 <td>The agent runs a <code>leaf</code> command</td>
@@ -642,8 +642,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           file, it listens on every network the machine is on. It serves plain HTTP.
           <a
             class="source"
-            href="https://github.com/max-sixty/leaf/blob/main/src/leaf/base/server.py"
-            >server.py</a
+            href="https://github.com/max-sixty/leaf/blob/main/server/serving/service-record.ts"
+            >service-record.ts</a
           >
         </p>
         <p id="access-key">
@@ -747,8 +747,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           about 0.2 seconds on a busy Mac.
           <a
             class="source"
-            href="https://github.com/max-sixty/leaf/blob/main/src/leaf/commands/hooks.py"
-            >hooks.py</a
+            href="https://github.com/max-sixty/leaf/blob/main/server/agents/hooks.ts"
+            >hooks.ts</a
           >
         </p>
         <details id="hooks-more">
@@ -891,8 +891,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             files, with the key and Leaf’s records of your sessions.
             <a
               class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/src/leaf/base/state.py"
-              >state.py</a
+              href="https://github.com/max-sixty/leaf/blob/main/server/storage/state-home.ts"
+              >state-home.ts</a
             >
           </li>
           <li id="machine-project">
@@ -907,8 +907,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             older than 14 days.
             <a
               class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/src/leaf/log/observation_log.py"
-              >observation_log.py</a
+              href="https://github.com/max-sixty/leaf/blob/main/server/records/observations.ts"
+              >observations.ts</a
             >
           </li>
           <li id="machine-config">
@@ -942,14 +942,14 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             Code, the rows about its model calls can quote your chat
             <a
               class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/turn_end_check.py"
-              >turn_end_check.py</a
+              href="https://github.com/max-sixty/leaf/blob/main/server/agents/turn-end-check.ts"
+              >turn-end-check.ts</a
             >
             and the commands the agent was running then
             <a
               class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/forks.py"
-              >forks.py</a
+              href="https://github.com/max-sixty/leaf/blob/main/server/agents/forks.ts"
+              >forks.ts</a
             >. Each day’s rows move to <code>observations/</code> the next day. Leaf
             doesn’t hand the record to the agent, though the agent can read it like any
             other file.
@@ -965,8 +965,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             <code>instructions</code>, which Leaf gives the agent with each page.
             <a
               class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/src/leaf/base/machine.py"
-              >machine.py</a
+              href="https://github.com/max-sixty/leaf/blob/main/server/serving/service-record.ts"
+              >service-record.ts</a
             >
           </p>
           <p id="machine-reads-why">
@@ -998,7 +998,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
               </tr>
               <tr id="off-calls">
                 <th scope="row">Leaf’s own model calls</th>
-                <td>The same. No setting turns them off</td>
+                <td>Ask the agent to close the page. No setting turns them off</td>
               </tr>
               <tr id="off-check">
                 <th scope="row">Automatic browser check</th>

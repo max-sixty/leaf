@@ -195,7 +195,8 @@ test("server vendor bundles are deterministic, carry notices, and import only bu
     serverVendorOutputs(),
   ]);
   assert.deepEqual([...first.keys()].sort(), [...second.keys()].sort());
-  const hostNeedles = ["/Users/", root, root.replace(/\/$/, ""), homedir()];
+  // With the slash, a home of `/root` isn't found in `notifications/roots/list_changed`.
+  const hostNeedles = ["/Users/", `${root.replace(/\/$/, "")}/`, `${homedir()}/`];
   for (const [file, bytes] of first) {
     assert.ok(bytes.equals(second.get(file)), `${file} should be deterministic`);
     if (file.endsWith(".js")) {
@@ -208,13 +209,11 @@ test("server vendor bundles are deterministic, carry notices, and import only bu
           /^(?:bun|(?:node|bun):)/,
           `unexpected non-builtin import ${imp.moduleRequest.value} in ${file}`,
         );
-      for (const needle of hostNeedles) {
-        if (needle.length > 0)
-          assert.ok(
-            !text.includes(needle),
-            `host path leak ${JSON.stringify(needle)} in ${file}`,
-          );
-      }
+      for (const needle of hostNeedles)
+        assert.ok(
+          !text.includes(needle),
+          `host path leak ${JSON.stringify(needle)} in ${file}`,
+        );
       if (file === "server/vendor/playwright-core.js") {
         // Playwright's prebuilt utilsBundle uses `"node_modules/..."` CJS keys and
         // stack-trace filters, never runtime imports/requires of node_modules.

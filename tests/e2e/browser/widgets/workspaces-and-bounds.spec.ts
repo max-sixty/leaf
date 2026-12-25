@@ -289,7 +289,7 @@ async function serveLiveProgress(serve: ServeFixture, env: NodeJS.ProcessEnv) {
     packages,
     reading: packages.includes("reading"),
   });
-  const manifest = await runLeaf(["package", "run", "diff", "patch_manifest.py"], env, {
+  const manifest = await runLeaf(["package", "run", "diff", "patch_manifest.ts"], env, {
     input: read("live-progress.patch"),
   });
   await served.setData("release-patch", JSON.parse(manifest));

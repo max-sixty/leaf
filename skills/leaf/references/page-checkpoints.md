@@ -24,10 +24,10 @@ what they need for their next move? For what waits on the user, look at the firs
 its evidence. After a fix, reopen only the captures it could change.
 
 Try controls on a copy of the page (`SKILL.md`, "Check and review"), adding `--port` with
-a free port once the page itself has been served. Leaf's Python environment includes
-Playwright (`"$(leaf --root)/.venv/bin/python" -I`). A visible served page holds a request
-open for its updates, so a `networkidle` wait times out; wait for the element you are
-checking instead.
+a free port once the page itself has been served. Leaf includes Playwright's library for
+a Bun script to import (`"$(leaf --root)/server/vendor/playwright-core.js"`). A visible
+served page holds a request open for its updates, so a `networkidle` wait times out; wait
+for the element you are checking instead.
 
 A fresh reader given just the request, the captures and the working page can spot what
 your own knowledge fills in. Use one for a durable record, a shared page, or an argument

@@ -21,7 +21,7 @@
     "fuzz:editor": "LEAF_FUZZ_DRAFTS=${LEAF_FUZZ_DRAFTS:-100000} node --import ./tests/runtime/dom.mjs --test --test-name-pattern='keep their promises' tests/runtime/field-editor.test.mjs",
     "check:framework": "pnpm run check:browser && pnpm run test:browser",
     "check:worker": "effect-tsgo tsc --noEmit --project worker/tsconfig.json && effect-tsgo tsc --noEmit --project worker/tsconfig.node.json && pnpm run test:worker",
-    "check:server": "effect-tsgo tsc --noEmit --project server/tsconfig.json && effect-tsgo tsc --noEmit --project worker/server/tsconfig.json",
+    "check:server": "effect-tsgo tsc --noEmit --project server/tsconfig.json && tsc --project packages/tsconfig.json && effect-tsgo tsc --noEmit --project worker/server/tsconfig.json",
     "check:hooks": "tsc --project hooks/tsconfig.json && claude plugin validate .",
     "check:tools": "tsc --project build/tsconfig.json",
     "check:e2e": "tsc --noEmit --project tests/e2e/tsconfig.json",

@@ -24,7 +24,7 @@ rather than the whole patch, and it includes modified files' preimages for expan
 hidden lines:
 
 ```bash
-leaf package run diff patch_manifest.py <base>...<head> | leaf data set <page> review-patch
+leaf package run diff patch_manifest.ts <base>...<head> | leaf data set <page> review-patch
 ```
 
 Given no arguments, the script reads a patch from elsewhere, such as `gh pr diff`, on

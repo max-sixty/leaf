@@ -219,6 +219,79 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("runs a TypeScript script without `uv`, and a Python one only with it", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-run-" });
+      const env = {
+        XDG_STATE_HOME: pathService.join(tmp, "state"),
+        HOME: tmp,
+        PATH: pathService.join(tmp, "bin"),
+        UV: undefined,
+      };
+      const kit = pathService.join(tmp, "tally");
+      const scripts = pathService.join(kit, "scripts");
+      yield* fs.makeDirectory(env.PATH);
+      yield* fs.symlink(process.execPath, pathService.join(env.PATH, "bun"));
+      const init = yield* runMainCli(["package", "init", kit], { env });
+      assert.strictEqual(init.exitCode, 0, init.stderr);
+      yield* fs.makeDirectory(pathService.join(scripts, "lib"), { recursive: true });
+      yield* fs.writeFileString(
+        pathService.join(scripts, "lib", "status.ts"),
+        "export const status: number = 7;\n",
+      );
+      yield* fs.writeFileString(
+        pathService.join(scripts, "echo.ts"),
+        [
+          'import { status } from "./lib/status.ts";',
+          "const argv: readonly string[] = process.argv.slice(2);",
+          "const { LEAF_BIN: leaf_bin, SECRET: secret = null } = process.env;",
+          "console.log(JSON.stringify({ argv, stdin: await Bun.stdin.text(), leaf_bin, secret }));",
+          "process.exitCode = status;",
+        ].join("\n") + "\n",
+      );
+      yield* fs.writeFileString(
+        pathService.join(scripts, "count.py"),
+        "# /// script\n# dependencies = []\n# ///\nprint('counted')\n",
+      );
+      const installed = yield* runMainCli(["package", "install", kit], { env });
+      assert.strictEqual(installed.exitCode, 0, installed.stdout + installed.stderr);
+
+      // A project's own `.env` and `bunfig.toml` say nothing to the script.
+      const project = pathService.join(tmp, "project");
+      yield* fs.makeDirectory(project);
+      yield* fs.writeFileString(pathService.join(project, ".env"), "SECRET=leaked\n");
+      yield* fs.writeFileString(
+        pathService.join(project, "bunfig.toml"),
+        'preload = ["./absent.ts"]\n',
+      );
+      const args = ["--help", "-n", "5", "--", "--flag"];
+      const ran = yield* runProcess(
+        yield* launcher(),
+        ["package", "run", "tally", "echo.ts", ...args],
+        { cwd: project, env, stdin: "piped-body" },
+      );
+      assert.strictEqual(ran.exitCode, 7, ran.stderr);
+      assert.deepStrictEqual(JSON.parse(ran.stdout), {
+        argv: args,
+        stdin: "piped-body",
+        leaf_bin: yield* launcher(),
+        secret: null,
+      });
+
+      const python = yield* runMainCli(["package", "run", "tally", "count.py"], {
+        env,
+      });
+      assert.strictEqual(python.exitCode, 1);
+      assert.strictEqual(python.stdout, "");
+      assert.include(
+        JSON.parse(python.stderr).error,
+        "a package's Python script needs uv, and `uv` is no executable",
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("declares RESULT schemas on `--help` for all `package` JSON commands", () =>
     Effect.gen(function* () {
       for (const sub of ["list", "init", "install", "check"] as const) {

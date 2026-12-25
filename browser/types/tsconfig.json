@@ -58,5 +58,6 @@
     "../../tests/fixtures/widgets/*.ts",
     "../../tests/fixtures/packages/*/widgets/*.ts",
     "../../dev/leaf_dev/in_page/*.ts"
-  ]
+  ],
+  "exclude": ["../../packages/*/scripts"]
 }

@@ -60,7 +60,7 @@ part is optional:
 | `chrome.css`                 | how Leaf's own panel, cards and comment box look              |
 | `widget-shadow.css`          | rules for widgets that draw in a shadow root too              |
 | `instructions/<audience>.md` | what each audience needs to know, with no top heading         |
-| `vendor/`, `scripts/`        | libraries it ships, and what `leaf package run` runs          |
+| `vendor/`, `scripts/`        | libraries; `leaf package run` runs `.ts`, or `.py` with `uv`  |
 
 `leaf package list` shows the first paragraph of `instructions/author.md`, so say there
 when to use the package. Whatever their selectors, `theme.css` ranks below every

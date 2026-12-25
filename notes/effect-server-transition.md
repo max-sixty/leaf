@@ -477,9 +477,8 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
   feature edits in `src/leaf/records/`, `src/leaf/log/`, or `src/leaf/serving/`;
   reconcile intervening `src/leaf/` commits into `server/` before each cutover and
   Wave 3.
-- Keep `leaf package run` supporting PEP 723 Python scripts (via optional host `uv`)
-  and leave generalizing it to arbitrary executables or TypeScript scripts for Stage
-  3–4. Keep one server process per page.
+- `leaf package run` runs a package's `.ts` scripts on Leaf's own Bun and its PEP 723
+  Python scripts through an optional host `uv`. Keep one server process per page.
 - **Distribution (Option A2) and `bin/leaf` refusals:** Ship committed `server/*.ts` run
   by host `bun >= 1.4.5` with generated, tree-shaken `server/vendor/` bundles +
   `server/vendor/tsconfig.json` via `--tsconfig-override` (no committed first-party

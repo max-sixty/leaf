@@ -228,7 +228,7 @@ def patch_manifest(
     A failed run raises with the script's stderr.
     """
     produced = subprocess.run(
-        [str(runtime / "bin/leaf"), "package", "run", "diff", "patch_manifest.py"],
+        [str(runtime / "bin/leaf"), "package", "run", "diff", "patch_manifest.ts"],
         env=env,
         input=patch.encode("utf-8"),
         capture_output=True,

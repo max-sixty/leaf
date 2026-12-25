@@ -11,7 +11,6 @@ import json
 import os
 import shutil
 import socket
-import sys
 from functools import partial
 from pathlib import Path
 
@@ -756,18 +755,16 @@ def test_fixture_captures_use_the_selected_runtime_producer(
     """A producer belongs to the consuming arm, wherever the authored source lives."""
     runtime = tmp_path / "runtime"
     arms.extract_payload(runtime)
-    producer = runtime / "packages/diff/scripts/patch_manifest.py"
+    producer = runtime / "packages/diff/scripts/patch_manifest.ts"
     producer.write_text(
-        "# /// script\n# dependencies = []\n# ///\n"
-        "import json, sys\n"
-        f"assert sys.prefix != {sys.prefix!r}, 'producer used authoring environment'\n"
-        "json.dump({'producer': 'selected arm', 'patch': sys.stdin.read()}, sys.stdout)\n"
+        "const patch = await Bun.stdin.text();\n"
+        "console.log(JSON.stringify({ producer: 'selected arm', patch }));\n"
     )
     host_state = tmp_path / "host-state"
     foreign = tmp_path / "host-diff"
     shutil.copytree(runtime / "packages/diff", foreign)
-    (foreign / "scripts/patch_manifest.py").write_text(
-        "raise RuntimeError('host producer')"
+    (foreign / "scripts/patch_manifest.ts").write_text(
+        "throw new Error('host producer');"
     )
     override = host_state / "leaf/packages/names/diff"
     override.parent.mkdir(parents=True)

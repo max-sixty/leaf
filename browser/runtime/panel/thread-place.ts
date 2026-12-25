@@ -52,14 +52,13 @@ function placeFor(
   const top = box.top + corner;
   const bottom = box.bottom + corner;
   const middle = start + height / 2;
-  // One too tall to leave the thread half the window counts by its start, where its pin
-  // stands.
-  const tall = box.height > height / 2;
-  // The route brings a subject whose start is out of view in above a thread at the foot,
-  // so the thread leaves it half the window to land in.
-  const comes = landing && (top < start || top >= start + height);
-  const atTop = !comes && (tall ? top : (top + bottom) / 2) > middle;
-  const edge = comes || (tall && !atTop) ? middle : atTop ? top : bottom;
+  // A subject that leaves neither end nearly half the window, as something tall does, or
+  // whose start the route has yet to bring into view, stands above a thread at the foot.
+  const above =
+    Math.max(top - start, start + height - bottom) < height * 0.44 ||
+    (landing && (top < start || top >= start + height));
+  const atTop = !above && (top + bottom) / 2 > middle;
+  const edge = above ? middle : atTop ? top : bottom;
   return { atTop, reach: layoutPx(edge) };
 }
 

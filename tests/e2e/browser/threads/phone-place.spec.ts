@@ -269,7 +269,7 @@ ${"<p>After the readings.</p>".repeat(20)}`,
 );
 
 test(
-  "a phone's thread brought to something the window's foot cuts covers none of its start",
+  "a phone's thread covers none of the start of something long, wherever it stood",
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(CUT_PAGE);
@@ -279,15 +279,14 @@ test(
       appendAgentReply(served, roots[id]!, "The reports read it. ".repeat(80));
     }
     const page = await openPhone(browser, served.url);
-    const cut = async (id: string) => {
+    const stand = async (id: string, top: number) => {
       await page
         .locator(`#${id}`)
-        .evaluate((node) =>
-          scrollBy(0, node.getBoundingClientRect().top - innerHeight + 150),
-        );
+        .evaluate((node, y) => scrollBy(0, node.getBoundingClientRect().top - y), top);
       await rendered(page);
     };
-    const startsClear = async (id: string) => {
+    /** The thread open on `id` covers none of its start, and shows some of the answer. */
+    const clears = async (id: string) => {
       await threadOpens(page, roots[id]!);
       const card = (await page.locator(".lf-fp-card").boundingBox())!;
       const { y: start } = (await page.locator(`#${id}`).boundingBox())!;
@@ -297,30 +296,35 @@ test(
       expect
         .soft(start + 24 <= card.y || start >= card.y + card.height, said)
         .toBe(true);
+      expect.soft(card.height, said).toBeGreaterThan(300);
+      await page.locator(CLOSE).tap();
+      await panelSettled(page, false);
     };
-    for (const [before, id] of [
-      ["lead", "short"],
-      ["next", "tall"],
-    ] as const) {
-      await test.step(`${id} from the list`, async () => {
-        await cut(id);
+    // Midway down, the short one leaves neither end room for more than a line or two of
+    // the answer. The window's foot cuts the others.
+    for (const [id, top] of [
+      ["short", 280],
+      ["short", HEIGHT - 150],
+      ["tall", HEIGHT - 150],
+    ] as const)
+      await test.step(`${id} at ${top}, from the list`, async () => {
+        await stand(id, top);
         await page.locator(".lf-fp-leaf").tap();
         await panelSettled(page, true, "threads");
         await page.locator(`.lf-fp-thread[data-lf-key="${roots[id]!}"]`).tap();
-        await startsClear(id);
-        await page.locator(CLOSE).tap();
-        await panelSettled(page, false);
+        await clears(id);
       });
+    for (const [before, id] of [
+      ["lead", "short"],
+      ["next", "tall"],
+    ] as const)
       await test.step(`${id} by Resolve on the thread before it`, async () => {
-        await cut(id);
+        await stand(id, HEIGHT - 150);
         await page.locator(`[data-lf-margin-for="${before}"] .lf-margin-marker`).tap();
         await threadOpens(page, roots[before]!);
         await page.locator(PANEL).getByRole("button", { name: "Resolve" }).tap();
-        await startsClear(id);
-        await page.locator(CLOSE).tap();
-        await panelSettled(page, false);
+        await clears(id);
       });
-    }
   },
 );
 

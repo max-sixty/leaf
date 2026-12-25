@@ -392,7 +392,7 @@ import type { PageModesService } from "../dom/page-modes.js";
 import type { createReadTracking } from "../records/thread/read.js";
 import type { createWritingResume } from "../records/draft-resume.js";
 import { questionsCountAtom, workListsAtom } from "../state/work-list-api.js";
-import { noticeWords } from "../transport/notifications.js";
+import { noticeReadingAtom, noticeWords } from "../transport/notifications.js";
 import {
   focusDestination,
   lastPlace,
@@ -406,6 +406,7 @@ import { holds } from "../lib/rect.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
+import { typingAtom } from "../dom/on-screen-keyboard.js";
 
 // A thread's row in Threads, which names the thread by its key.
 
@@ -561,6 +562,7 @@ function panelCore({
       // the row up (keys.js, the fold's row).
       corner: !anchored && !held && get(boxPointerAtom) === "corner",
       unfocused: !get(documentHoldsKeysAtom),
+      yields: get(typingElsewhereAtom),
       // The view's head line: the way back to the list it opened over, a ‹ alone that names
       // that list as its tooltip, and the view's name (`VIEWS`), with what the open thread
       // says and presses there (thread.js, `head`). Its Close stands there where the view
@@ -596,6 +598,7 @@ function panelCore({
     } as const;
   }
   const panelFocusedAtom = Atom.make((get) => inPanel(get));
+  const typingElsewhereAtom = Atom.make((get) => get(typingAtom) && !inPanel(get));
 
   const openCount = (get: AtomRead = readAtom) =>
     listArrived("threads", get)
@@ -703,7 +706,11 @@ function panelCore({
     const notice = passing(get) ?? field.pageWaits(get);
     if (!notice) return null;
     const words = noticeWords(notice);
-    return { kind: "notice" as const, words: Array.isArray(words) ? words : [words] };
+    return {
+      kind: "notice" as const,
+      words: Array.isArray(words) ? words : [words],
+      opens: get(noticeReadingAtom).opens !== null,
+    };
   }
   // Where the user goes, while the box stands (`bind`), and where they stood on the Leaf
   // icon (`focusedLeaf`).

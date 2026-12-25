@@ -4,12 +4,12 @@ import json
 from urllib.parse import urlparse
 
 import pytest
-from click.testing import CliRunner
 from in_page import render_startup
 from interact_support import (
     WIDGET_FIXTURES,
     wait_for,
 )
+from leaf_support import kernel_protocol, read_events, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import (
     live_url,
@@ -32,17 +32,14 @@ from render_harness import (
     select_words,
     sending,
     told,
+    wait_until_ready,
     write,
 )
 
-from leaf.base.state import kernel_protocol
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
 from leaf.serving import reader as reader_model
 from leaf.serving.served_state import service as served_state_service
 from leaf.source.layer import running_leaf
 from leaf.source.page_inputs import page_reading, source_readings
-from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -131,7 +128,7 @@ def test_more_than_six_live_documents_share_an_origin_without_stalling(browser, 
             last.locator(".lf-fp-field .lf-compose-submit").click()
         assert any(
             event.get("text") == "All eight views are live."
-            for event in events_model.read_events(serve.page_dir)
+            for event in read_events(serve.page_dir)
         )
         (serve.page_dir / "index.html").write_text(
             LONG_PAGE.replace(">Long<", ">Updated across tabs<")
@@ -195,11 +192,7 @@ def test_failed_clock_paints_do_not_starve_other_widgets_or_restart_polling(
     assert render_startup.healthy_drew(page) == 2
     assert _traffic(page).asked == asked
     consume_browser_errors(page, "read broke", "paint broke", "async broke")
-    errors = [
-        e["text"]
-        for e in events_model.read_events(serve.page_dir)
-        if e["kind"] == "error"
-    ]
+    errors = [e["text"] for e in read_events(serve.page_dir) if e["kind"] == "error"]
     # Each failure is reported, through whichever route met it: the clock's tick, the
     # element's render boundary, or the page's error handler.
     assert {error.splitlines()[0].rsplit(": ", 1)[-1] for error in errors} == {
@@ -252,9 +245,8 @@ def test_reader_snapshot_follows_human_tabs_without_changing_the_page(browser, s
     assert source_readings(directory) == source_reading
     assert _traffic(first).asked == asked
 
-    state = CliRunner().invoke(cli_model.cli, ["page", "state", str(directory)])
-    assert state.exit_code == 0, state.output
-    assert json.loads(state.output)["viewed"] == changed["viewed"]
+    state = run_leaf("page", "state", directory)
+    assert json.loads(state.stdout)["viewed"] == changed["viewed"]
 
 
 def test_bad_shadow_words_after_upgrade_keep_the_page_usable(browser, serve):

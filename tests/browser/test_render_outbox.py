@@ -14,6 +14,7 @@ from interact_support import (
     append_command,
     refused_on,
 )
+from leaf_support import DEFAULT_PACKAGE, read_events, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import (
     HOLD_MOTION,
@@ -65,6 +66,7 @@ from render_harness import (
     panel_settled,
     press_draft_control,
     refuse,
+    rendered,
     reported_browser_errors,
     resized,
     root_overflow,
@@ -78,18 +80,15 @@ from render_harness import (
     undo,
     undo_offered,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
 from browser.margin import _comment_on
 from browser.test_render_application_boundary import long_thread
 from browser.threads import open_panel_thread
-from leaf.base import schema as schema_model
-from leaf.log import event_log as events_model
 from leaf.pages.render_check.scheme import console_finding
-from leaf.records import page_data as page_data_model
 from leaf.source.registry.contract import RANK
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, panel_view, threads_tab
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -154,11 +153,7 @@ def test_undo_takes_back_the_thread_the_user_just_resolved(browser, serve):
     closed with `leaf thread resolve` is not the user's to reopen by pressing undo, so
     it stays closed."""
     page = open_page(browser, serve(LONG_PAGE, comments=3))
-    comments = [
-        e["id"]
-        for e in events_model.read_events(serve.page_dir)
-        if e["kind"] == "comment"
-    ]
+    comments = [e["id"] for e in read_events(serve.page_dir) if e["kind"] == "comment"]
     comment = comments[0]
     append_carried_log_record(
         serve.page_dir,
@@ -174,7 +169,7 @@ def test_undo_takes_back_the_thread_the_user_just_resolved(browser, serve):
     # Back among the open threads: the user's own and the third, the second still
     # the agent's closed.
     expect(threads_tab(page).locator(".lf-fp-count")).to_have_text("2")
-    log = events_model.read_events(serve.page_dir)
+    log = read_events(serve.page_dir)
     assert log[-1] == {
         **log[-1],
         "kind": "undo",
@@ -213,7 +208,7 @@ def test_undo_waits_for_an_unanswered_thread_resolution(browser, serve):
     page = open_page(browser, serve(LONG_PAGE, comments=3))
     comment_ids = [
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
     open_panel_thread(page, comment_ids[0])
@@ -240,7 +235,7 @@ def test_undo_waits_for_an_unanswered_thread_resolution(browser, serve):
     undo(page)
     assert [
         event["kind"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] in {"resolve", "undo"} and event["author"] == "user"
     ] == ["resolve", "resolve", "undo"]
 
@@ -252,7 +247,7 @@ def test_undo_takes_back_a_reply_the_user_sent(browser, serve):
     url = serve(LONG_PAGE, comments=3)
     second = [
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     ][1]
     reply = append_carried_log_record(
@@ -262,7 +257,7 @@ def test_undo_takes_back_a_reply_the_user_sent(browser, serve):
     page = open_page(browser, url)
     undo(page)
     expect(page.locator(".lf-live")).to_contain_text("Undone: replied “And this?”")
-    taken = events_model.read_events(serve.page_dir)[-1]
+    taken = read_events(serve.page_dir)[-1]
     assert (taken["kind"], taken["undoes"]) == ("undo", reply["id"])
     thread = page.locator(f'.lf-page-thread[data-lf-thread="{second}"]')
     expect(thread).to_be_in_viewport()
@@ -299,7 +294,7 @@ def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve
     url = serve(UNDO_PAGE, comments=1)
     [comment] = [
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
     append_carried_log_record(
@@ -376,20 +371,14 @@ def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve
 
 
 def _undos(page_dir):
-    return [
-        e["undoes"] for e in events_model.read_events(page_dir) if e["kind"] == "undo"
-    ]
+    return [e["undoes"] for e in read_events(page_dir) if e["kind"] == "undo"]
 
 
 def _old_resolve_below_the_fold(serve):
     """A page whose user resolved a thread on its 56th paragraph three weeks ago, in
     another tab. Returns the page's URL, the thread's id and the resolve's."""
     url = serve(LONG_PAGE, anchored=(("p55", "Paragraph 55."),))
-    [comment] = [
-        e["id"]
-        for e in events_model.read_events(serve.page_dir)
-        if e["kind"] == "comment"
-    ]
+    [comment] = [e["id"] for e in read_events(serve.page_dir) if e["kind"] == "comment"]
     append_carried_log_record(
         serve.page_dir,
         {
@@ -710,11 +699,7 @@ def test_undo_takes_a_comment_back_without_opening_its_thread(browser, serve):
     leaves the user at the passage it was on and never opens the thread it is
     removing."""
     url = serve(LONG_PAGE, anchored=(("p3", "Paragraph 3."),))
-    [comment] = [
-        e["id"]
-        for e in events_model.read_events(serve.page_dir)
-        if e["kind"] == "comment"
-    ]
+    [comment] = [e["id"] for e in read_events(serve.page_dir) if e["kind"] == "comment"]
     page = open_page(browser, url)
     page.evaluate(
         """(id) => {
@@ -748,7 +733,7 @@ def test_the_undo_rows_age_follows_the_clock_while_the_page_stays_open(
     resolved_at = datetime.now(UTC)
     [comment] = [
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
     append_carried_log_record(
@@ -809,7 +794,7 @@ def test_undo_puts_a_card_back_where_the_version_had_it(browser, serve):
         "card-baffle",
     ]
     expect(grip).to_be_focused()
-    log = events_model.read_events(serve.page_dir)
+    log = read_events(serve.page_dir)
     (moved,) = actions(serve.page_dir)
     rank = moved["detail"].pop("rank")
     assert moved["detail"] == {"unit": "card-baffle", "value": "col-done"}
@@ -849,9 +834,7 @@ def test_undo_takes_back_a_move_a_version_wrote_in(browser, serve):
     told(page)
     # An undo posts no action, so the log holding the withdrawal is what says the
     # press was taken, and the card staying in Done is what that means on the page.
-    assert [e["kind"] for e in events_model.read_events(d) if e["kind"] == "undo"] == [
-        "undo"
-    ]
+    assert [e["kind"] for e in read_events(d) if e["kind"] == "undo"] == ["undo"]
     expect(page.locator("#col-done #card-baffle")).to_have_count(1)
 
 
@@ -1150,7 +1133,7 @@ def test_a_failed_background_presentation_keeps_the_new_undo_authority(browser, 
         page.keyboard.press("ControlOrMeta+z")
     logged_undo = next(
         event
-        for event in reversed(events_model.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event["kind"] == "undo"
     )
     assert logged_undo["undoes"] == second["id"]
@@ -1481,7 +1464,7 @@ def test_an_outer_refusal_preserves_a_different_nested_widgets_state(
             },
         }
     }
-    standard = json.loads((schema_model.DEFAULT_PACKAGE / "registry.json").read_text())
+    standard = json.loads((DEFAULT_PACKAGE / "registry.json").read_text())
     declarations["lf-column"] = standard["lf-column"]
     declarations["lf-column"]["owners"].append("lf-outer-board")
     registry_path.write_text(json.dumps(declarations))
@@ -2187,7 +2170,7 @@ def test_undo_walks_back_through_gestures_rather_than_toggling_one(browser, serv
     # Two gestures and two words taking them back, newest first: nothing in the log
     # claims the user chose opt-b or typed the authored draft, because they did
     # neither — the page derived both from what still stands.
-    log = events_model.read_events(serve.page_dir)
+    log = read_events(serve.page_dir)
     edit, choose = actions(serve.page_dir)
     assert [(e["verb"], e["detail"]) for e in (edit, choose)] == [
         ("edit", {"value": "Rewritten."}),
@@ -2303,9 +2286,7 @@ def test_undo_returns_a_recordless_decision_to_undecided(browser, serve):
     (accepted,) = actions(serve.page_dir)
     assert accepted["detail"] == {"outcome": "accept"}
     assert [
-        e["undoes"]
-        for e in events_model.read_events(serve.page_dir)
-        if e["kind"] == "undo"
+        e["undoes"] for e in read_events(serve.page_dir) if e["kind"] == "undo"
     ] == [accepted["id"]]
 
 
@@ -2799,9 +2780,7 @@ def _serve_holding_data(serve):
         },
         layer_widgets={"lf-feed.js": HOLDING_FEED_MODULE},
     )
-    page_data_model.cmd_data_set(
-        serve.page_dir, "deployments", [{"key": "api", "value": "Ready"}]
-    )
+    set_data(serve.page_dir, "deployments", [{"key": "api", "value": "Ready"}])
     return url
 
 
@@ -2828,9 +2807,7 @@ def test_undo_waits_while_the_candidate_is_applying_then_reads_accepted_truth(
         route.continue_()
 
     page.route("**/api/event", record_post)
-    page_data_model.cmd_data_set(
-        serve.page_dir, "deployments", [{"key": "api", "value": "Draining"}]
-    )
+    set_data(serve.page_dir, "deployments", [{"key": "api", "value": "Draining"}])
     append_command(
         serve.page_dir,
         {
@@ -2940,7 +2917,7 @@ def test_undo_takes_back_the_applied_head_while_a_thread_widget_still_prepares(
     )
     assert [
         event["undoes"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "undo"
     ] == [head["event"]["id"]]
     preparations[0].fulfill(status=204)

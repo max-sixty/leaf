@@ -1175,7 +1175,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     gap: 0.5em;
     max-block-size: calc(100dvh - var(--lf-foot-room) - 2rem);
     overflow-y: auto;
-    overscroll-behavior: contain;
     padding: 9px 12px 12px;
     border: 1px solid var(--lf-border);
     border-radius: var(--lf-r);

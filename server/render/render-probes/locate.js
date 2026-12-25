@@ -31,6 +31,17 @@ export const at = (el) => {
   return tag(el);
 };
 
+// The same, saying between the two which item of a widget drew the element, by the key a
+// comment on that item carries, for words that a widget draws many alike of from data.
+/** @param {Element} el */
+export const atItem = (el) => {
+  const named = el.closest(ADDRESSABLE);
+  const item = el.closest("[data-lf-datum], [data-lf-part]");
+  if (!named || !item || item.contains(named)) return at(el);
+  const key = item.getAttribute("data-lf-datum") ?? item.getAttribute("data-lf-part");
+  return `${tag(el)} in ${JSON.stringify(key)} in ${tag(named)}`;
+};
+
 // A structured path under the nearest authored id, or the document when none exists.
 // Child indices and explicit shadow steps keep two id-less boxes distinct. Consumers
 // serialize it only when they need a map key.

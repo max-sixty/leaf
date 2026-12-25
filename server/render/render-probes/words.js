@@ -4,7 +4,7 @@ import { clippingAxes } from "/runtime/lib/rect.js";
 import { closedOver, holdingElement, upFrom } from "/runtime/lib/shadow-tree.js";
 import { contentsRects } from "/runtime/lib/shown-box.js";
 import { labelWords } from "/runtime/lib/words.js";
-import { at, place, unique } from "./locate.js";
+import { at, atItem, place, unique } from "./locate.js";
 import { drawnPage, memo, openRoots } from "./open-roots.js";
 
 // Words the page draws in the same place as other words, such as a settled group's
@@ -127,12 +127,12 @@ export function coveredWords({
       continue;
     found.push({
       code: "covered-words",
-      at: at(a.el),
+      at: atItem(a.el),
       // Both elements' places (locate.js), so the gate's sweep meets the same pair
       // again at another width and tells it from another pair sharing a name.
       place: [place(a.el), place(b.el)],
       words: a.text,
-      under: at(b.el),
+      under: atItem(b.el),
       covered: b.text,
     });
   }

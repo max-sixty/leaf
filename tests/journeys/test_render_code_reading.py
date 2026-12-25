@@ -12,11 +12,10 @@ from render_harness import (
     leaf_page,
     open_page,
     panel_menu,
+    rendered,
     scroll_settled,
     told,
 )
-
-from leaf.source.render_probes import rendered
 
 
 def open_keyboard_shortcuts(page):

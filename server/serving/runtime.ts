@@ -28,6 +28,7 @@ import {
   type SourceDocument,
 } from "../source/html";
 import {
+  INSTRUCTIONS_DIR,
   isShippedPackage,
   type PackageSnapshot,
   packageStamp,
@@ -35,6 +36,7 @@ import {
   readPackageFiles,
 } from "../source/layer";
 import {
+  collectImportedSheets,
   composeLayerFiles,
   expandCssSheet,
   KERNEL_ASSET_FILES,
@@ -361,6 +363,14 @@ const collectLocalPackageCopies = Effect.fn("servingRuntime.collectLocalPackageC
   },
 );
 
+/** What a page's browser receives of the package at `root`: every file but its instructions. */
+const readBrowserFiles = (root: string) =>
+  Effect.map(
+    readPackageBytes(root),
+    ({ bytes }) =>
+      new Map([...bytes].filter(([rel]) => !rel.startsWith(`${INSTRUCTIONS_DIR}/`))),
+  );
+
 const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
   function* (
     packages: ReadonlyArray<PackageSnapshot>,
@@ -374,7 +384,7 @@ const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
       if (yield* isShippedPackage(pkg.root)) {
         entries.set(`${index}:${pkg.name}`, new Uint8Array(0));
       } else {
-        const { bytes } = yield* readPackageBytes(pkg.root);
+        const bytes = yield* readBrowserFiles(pkg.root);
         entries.set(`${index}:${pkg.name}`, textEncoder.encode(filesIdentity(bytes)));
       }
     }
@@ -447,6 +457,7 @@ export class ServingRuntime extends Context.Service<
         kernelBrowserFiles.set(rel, data);
         if (rel.startsWith("widgets/")) kernelWidgets.set(rel, data);
       }
+      yield* collectImportedSheets(assetsDir, kernelBrowserFiles);
       const { kernel, replaces } = yield* readKernelIfCurrent(
         rootDir,
         source,
@@ -473,7 +484,7 @@ export class ServingRuntime extends Context.Service<
         .filter((entry) => entry.type === "Directory")
         .map((entry) => entry.name)
         .sort()) {
-        const { bytes } = yield* readPackageBytes(
+        const bytes = yield* readBrowserFiles(
           pathService.join(bundledPackagesDir, pkgName),
         );
         for (const [rel, data] of bytes) {

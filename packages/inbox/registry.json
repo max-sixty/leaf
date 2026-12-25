@@ -26,6 +26,6 @@
       }
     },
     "example": "<lf-inbox id=\"inbox\" layout=\"queue\"></lf-inbox>",
-    "instructions": "Place `<lf-inbox id=\"inbox\"></lf-inbox>` inside `<main class=\"layout-workspace\">` with `--package ui --package inbox`. Set `layout=\"split\"` to open with a persistent queue list beside the focused decision when wide. Include an optional `<lf-leaf-icon>` child to seat the Leaf icon in the header. To start or reuse a persistent Decision Inbox page on this machine, run `leaf package run inbox start.py`."
+    "instructions": "Place `<lf-inbox id=\"inbox\"></lf-inbox>` inside `<main class=\"layout-workspace\">` with `--package ui --package inbox`. Set `layout=\"split\"` to open with a persistent queue list beside the focused decision when wide. Include an optional `<lf-leaf-icon>` child to seat the Leaf icon in the header. To start or reuse a persistent Decision Inbox page on this machine, run `leaf package run inbox start.ts`."
   }
 }

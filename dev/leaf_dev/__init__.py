@@ -75,8 +75,7 @@ def state_home() -> Path:
 
 def declared_records() -> dict:
     """Every `state.Record` by its kind, read once each module of `leaf` that could
-    declare one is imported. The Data structures page (`docs.py`) and the browser
-    build's protocol check (`contract-types.mjs`) both read them here."""
+    declare one is imported. The Data structures page (`docs.py`) reads them here."""
     import importlib
     import pkgutil
 

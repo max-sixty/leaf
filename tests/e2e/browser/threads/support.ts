@@ -424,17 +424,18 @@ export async function longDiffThread(
   return { served, root };
 }
 
-/** First non-empty text box's `[left, top]` inside `locator` (walking an open shadow root). */
+/** First drawn text box's `[left, top]` in `locator`, its open shadow root's before its own. */
 export function readFirstLine(locator: Locator): Promise<readonly [number, number]> {
   return locator.evaluate((n) => {
-    const root = n.shadowRoot ?? n;
-    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    for (let t = walk.nextNode(); t; t = walk.nextNode()) {
-      if (!(t as Text).data.trim()) continue;
-      const range = document.createRange();
-      range.selectNodeContents(t);
-      const box = range.getClientRects()[0]!;
-      return [box.left, box.top] as const;
+    for (const root of n.shadowRoot ? [n.shadowRoot, n] : [n]) {
+      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+        if (!(t as Text).data.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(t);
+        const [box] = range.getClientRects();
+        if (box) return [box.left, box.top] as const;
+      }
     }
     throw new Error("no drawn text in locator");
   });

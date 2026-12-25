@@ -49,7 +49,7 @@ test(
     }
     const fleet = await serve(
       leafPage("Fleet", '<lf-fleet id="fleet"></lf-fleet>', { layout: "workspace" }),
-      { packages: ["ui", "fleet"], reading: false },
+      { packages: ["ui", "fleet"], reading: false, lifetime: "persistent" },
     );
     await openPage(page, fleet.url);
     const show = async (title: string) => {

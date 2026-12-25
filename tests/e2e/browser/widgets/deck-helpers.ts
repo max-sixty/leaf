@@ -7,15 +7,14 @@ import { rep } from "./helpers.ts";
 
 export interface DeckWindow extends Window {
   firstDeck?: Element;
-  __lfHeldTransitions?: CSSTransition[];
   __wheeled?: Promise<Event>;
   __scrollMoved?: number[];
   __lfDeckAnimStarts?: number;
   __deckFocused?: number[];
 }
 
-export function card(name: string, question: string): string {
-  return `<lf-group id="${name}-ask" label="${question}"><h3 id="${name}-ask-h">${question}</h3>
+export function card(name: string, question: string, body = ""): string {
+  return `<lf-group id="${name}-ask" label="${question}"><h3 id="${name}-ask-h">${question}</h3>${body}
       <lf-options id="${name}-choice">
         <lf-option id="${name}-yes" label="Yes"><strong>Yes</strong></lf-option>
         <lf-option id="${name}-no" label="No"><strong>No</strong></lf-option>
@@ -34,14 +33,11 @@ export const DECK_PAGE = leafPage(
 export const SENTENCE =
   "Each platform adds a day of smoke testing before the beta ships. ";
 
-export const TALL_CARD =
-  '<lf-group id="tall-ask" label="Ship the beta on every platform?">' +
-  "<h3>Ship the beta on every platform?</h3>" +
-  rep(4, () => `<p>${SENTENCE.repeat(3)}</p>`) +
-  '<lf-options id="tall-choice">' +
-  '<lf-option id="tall-yes" label="Yes"><strong>Yes</strong></lf-option>' +
-  '<lf-option id="tall-no" label="No"><strong>No</strong></lf-option>' +
-  "</lf-options></lf-group>";
+export const TALL_CARD = card(
+  "tall",
+  "Ship the beta on every platform?",
+  rep(4, () => `<p>${SENTENCE.repeat(3)}</p>`),
+);
 
 export const TALL_DECK_PAGE = leafPage(
   "Deck below an opening",
@@ -56,25 +52,13 @@ export const TALL_DECK_PAGE = leafPage(
 /** The card the deck shows: a card stands directly inside `<lf-deck>`. */
 export const SHOWN = "lf-deck > [data-lf-view]:not([hidden])";
 
-export function readOpenCard(page: Page): Promise<string | null> {
-  return page.evaluate(
-    (sel) => document.querySelector(sel)?.id ?? null,
-    SHOWN,
-  );
-}
-
 export async function openCard(page: Page, name: string): Promise<void> {
-  const handle = await page.waitForFunction(
-    ([sel, expected]: readonly [string, string]) =>
-      (document.querySelector(sel)?.id ?? null) === expected,
-    [SHOWN, name] as const,
-  );
-  await handle.dispose();
+  await expect(page.locator(SHOWN)).toHaveId(name);
 }
 
-async function waitForDeckMotion(page: Page, flying: boolean): Promise<void> {
-  const handle = await page.waitForFunction(
-    (wantFlying: boolean) =>
+const waitForDeckMotion = (flying: boolean) => async (page: Page) => {
+  await page.waitForFunction(
+    (wantFlying) =>
       [
         ...document.querySelectorAll(
           "lf-deck > [data-lf-view], lf-deck > .lf-deck-end",
@@ -86,50 +70,33 @@ async function waitForDeckMotion(page: Page, flying: boolean): Promise<void> {
       ) === wantFlying,
     flying,
   );
-  await handle.dispose();
-}
+};
 
-export function waitForFlying(page: Page): Promise<void> {
-  return waitForDeckMotion(page, true);
-}
-
-export function waitForLanded(page: Page): Promise<void> {
-  return waitForDeckMotion(page, false);
-}
+export const waitForFlying = waitForDeckMotion(true);
+export const waitForLanded = waitForDeckMotion(false);
 
 export async function holdDeckTransitions(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const win = window as DeckWindow;
-    const deck = document.querySelector("lf-deck");
-    if (!deck) throw new Error("missing lf-deck");
-    const held: CSSTransition[] = [];
-    win.__lfHeldTransitions = held;
-    deck.addEventListener("transitionrun", (event) => {
-      if (!(event.target instanceof Element) || event.target.parentElement !== deck) {
-        return;
-      }
-      for (const anim of event.target.getAnimations()) {
-        if (anim instanceof CSSTransition && !held.includes(anim)) {
-          anim.pause();
-          anim.currentTime = 0;
-          held.push(anim);
-        }
+  await page.locator("lf-deck").evaluate((deck) => {
+    const held = new Set<Animation>();
+    deck.addEventListener("transitionrun", ({ target }) => {
+      if (!(target instanceof Element) || target.parentElement !== deck) return;
+      for (const anim of target.getAnimations()) {
+        if (held.has(anim)) continue;
+        held.add(anim);
+        anim.pause();
+        anim.currentTime = 0;
       }
     });
   });
 }
 
 export async function finishDeckTransitions(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const win = window as DeckWindow;
-    const deck = document.querySelector("lf-deck");
-    if (!deck) throw new Error("missing lf-deck");
+  await page.locator("lf-deck").evaluate((deck) => {
     for (const el of deck.querySelectorAll(
       ":scope > [data-lf-view], :scope > .lf-deck-end",
     )) {
       for (const anim of el.getAnimations()) anim.finish();
     }
-    win.__lfHeldTransitions = [];
   });
 }
 
@@ -145,7 +112,10 @@ export async function forward(page: Page, title: string): Promise<void> {
 }
 
 export async function again(page: Page, words: string): Promise<void> {
-  await page.locator("lf-deck .lf-deck-end").getByRole("button", { name: words }).click();
+  await page
+    .locator("lf-deck .lf-deck-end")
+    .getByRole("button", { name: words })
+    .click();
 }
 
 export async function pip(page: Page, index: number): Promise<void> {

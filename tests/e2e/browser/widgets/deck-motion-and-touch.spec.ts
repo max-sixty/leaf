@@ -2,16 +2,21 @@
  *  pinch-zoom, and phone pass walkthroughs. */
 import fs from "node:fs";
 import path from "node:path";
-import type { CDPSession, Locator } from "playwright/test";
+import type { CDPSession, Locator, Page } from "playwright/test";
 import type * as Gestures from "../../../in_page/gestures.ts";
 import type * as Revealing from "../../../in_page/revealing.ts";
-import { openDevtools, textField, writeField } from "../../harness/actions.ts";
+import {
+  dispatchTouch,
+  openDevtools,
+  textField,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
-  holdMatching,
+  holdRoutes,
   openPage,
   rendered,
   roundTrip,
@@ -26,7 +31,6 @@ import {
   finishDeckTransitions,
   holdDeckTransitions,
   openCard,
-  readOpenCard,
   SENTENCE,
   SHOWN,
   TALL_DECK_PAGE,
@@ -45,36 +49,33 @@ const CATCH_UP_PAGE = fs.readFileSync(
   "utf8",
 );
 
-interface TouchPoint {
-  readonly x: number;
-  readonly y: number;
-  readonly id?: number;
-}
+const PHONE = {
+  viewport: { width: 390, height: 844 },
+  hasTouch: true,
+  isMobile: true,
+};
+const TOUCH = { viewport: { width: 900, height: 800 }, hasTouch: true };
 
-async function sendTouch(
+/** Drag 30px left over `seconds` once the finger has rested for `rest`, and lift. Each
+ *  touch carries its own time, so the machine's speed decides no flick. */
+async function drag(
+  page: Page,
   cdp: CDPSession,
-  type: "touchStart" | "touchMove" | "touchEnd",
-  touchPoints: readonly TouchPoint[],
-  timestamp?: number,
+  title: Locator,
+  rest: number,
+  seconds: number,
 ): Promise<void> {
-  await cdp.send("Input.dispatchTouchEvent", {
-    type,
-    touchPoints: touchPoints.map((point) => ({ ...point })),
-    ...(timestamp !== undefined ? { timestamp } : {}),
-  });
-}
-
-function expectFramesApprox(
-  actual: readonly number[],
-  expected: readonly number[],
-): void {
-  expect(actual).toHaveLength(expected.length);
-  for (let i = 0; i < expected.length; i += 1) {
-    const a = actual[i]!;
-    const b = expected[i]!;
-    const tol = Math.max(1e-6 * Math.max(Math.abs(a), Math.abs(b)), 1e-6);
-    expect(Math.abs(a - b), `index ${i}: ${a} vs ${b}`).toBeLessThanOrEqual(tol);
-  }
+  const box = await boxOf(title);
+  const x = box.x + 200;
+  const y = box.y + box.height / 2;
+  const start = Date.now() / 1_000;
+  const end = start + rest + seconds;
+  await dispatchTouch(cdp, "touchStart", [[x, y]], start);
+  await dispatchTouch(cdp, "touchMove", [[x - 15, y]], end - seconds / 2);
+  await dispatchTouch(cdp, "touchMove", [[x - 30, y]], end);
+  await gesturesInPage.waitFor("dragIsHeld", page);
+  await dispatchTouch(cdp, "touchEnd", [], end);
+  await gesturesInPage.waitFor("dragIsReleased", page);
 }
 
 test("an answer read back late moves the card and not the page", async ({
@@ -85,19 +86,16 @@ test("an answer read back late moves the card and not the page", async ({
   await openPage(page, served.url);
   await openCard(page, "store-ask");
 
-  const held = await holdMatching(page, () => true, "**/api/event");
-  try {
+  await holdRoutes(page, "**/api/event", async (held) => {
     await page.locator("#store-yes").click();
-    const route = await held.next();
+    await held;
     await page.mouse.wheel(0, -2000);
     await page.waitForFunction(() => scrollY === 0);
+    // The user has turned to another window, so the answer is no longer their latest gesture.
     await page.evaluate(() => {
       Document.prototype.hasFocus = () => false;
     });
-    await route.continue();
-  } finally {
-    await held.release();
-  }
+  });
   await roundTrip(page);
   await openCard(page, "tall-ask");
   await waitForLanded(page);
@@ -109,17 +107,8 @@ test("an answer from another window leaves a page a finger scrolled", async ({
   serve,
 }) => {
   const below = rep(20, (i) => `<p id="below-${i}">${SENTENCE.repeat(3)}</p>`);
-  const served = await serve(
-    TALL_DECK_PAGE.replace("<p>After the deck.</p>", below),
-  );
-  const page = await openPage(
-    await browser.newPage({
-      viewport: { width: 390, height: 844 },
-      hasTouch: true,
-      isMobile: true,
-    }),
-    served.baseUrl,
-  );
+  const served = await serve(TALL_DECK_PAGE.replace("<p>After the deck.</p>", below));
+  const page = await openPage(await browser.newPage(PHONE), served.baseUrl);
   const deck = page.locator("lf-deck");
   await deck.evaluate((node) => {
     scrollBy(0, node.getBoundingClientRect().bottom - 300);
@@ -127,11 +116,11 @@ test("an answer from another window leaves a page a finger scrolled", async ({
   await scrollSettled(page);
   const cdp = await openDevtools(page);
 
-  await sendTouch(cdp, "touchStart", [{ x: 195, y: 280 }]);
+  await dispatchTouch(cdp, "touchStart", [[195, 280]]);
   for (let y = 260; y > -220; y -= 20) {
-    await sendTouch(cdp, "touchMove", [{ x: 195, y }]);
+    await dispatchTouch(cdp, "touchMove", [[195, y]]);
   }
-  await sendTouch(cdp, "touchEnd", []);
+  await dispatchTouch(cdp, "touchEnd", []);
   await scrollSettled(page);
   // Any of the deck left in the window would hold the page's place, and the next card's
   // height would move the words under it.
@@ -139,13 +128,12 @@ test("an answer from another window leaves a page a finger scrolled", async ({
     await deck.evaluate((node) => node.getBoundingClientRect().bottom),
   ).toBeLessThan(0);
 
-  const reading = await page.evaluate(() => {
-    const found = [...document.querySelectorAll("[id^=below-]")].find(
-      (node) => node.getBoundingClientRect().top > 0,
-    );
-    if (!found) throw new Error("no visible paragraph below deck");
-    return found.id;
-  });
+  const reading = await page.evaluate(
+    () =>
+      [...document.querySelectorAll("[id^=below-]")].find(
+        (node) => node.getBoundingClientRect().top > 0,
+      )!.id,
+  );
   const read = page.locator(`#${reading}`);
   const before = (await boxOf(read)).y;
 
@@ -202,8 +190,7 @@ test("answering to a taller card keeps the page still when the deck is in view",
 
   const readBarPosition = () =>
     page.evaluate(() => {
-      const bar = document.querySelector("lf-deck .lf-deck-bar");
-      if (!bar) throw new Error("missing deck bar");
+      const bar = document.querySelector("lf-deck .lf-deck-bar")!;
       return {
         y: Math.round(scrollY),
         top: Math.round(bar.getBoundingClientRect().top),
@@ -231,17 +218,15 @@ test("answering to a taller card keeps the page still when the deck is in view",
   // answering brings the deck back to view.
   await page.setViewportSize({ width: 1280, height: 420 });
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await page.waitForFunction(() => {
-    const deck = document.querySelector("lf-deck");
-    return Boolean(deck && deck.getBoundingClientRect().top < 0);
-  });
+  await page.waitForFunction(
+    () => document.querySelector("lf-deck")!.getBoundingClientRect().top < 0,
+  );
   await page.keyboard.press("1");
   await expect(page.locator(".lf-deck-again")).toBeFocused();
   await waitForLanded(page);
-  await page.waitForFunction(() => {
-    const deck = document.querySelector("lf-deck");
-    return Boolean(deck && deck.getBoundingClientRect().top >= -1);
-  });
+  await page.waitForFunction(
+    () => document.querySelector("lf-deck")!.getBoundingClientRect().top >= -1,
+  );
 });
 
 test("each tap through a pass on a phone brings up the next question", async ({
@@ -309,60 +294,32 @@ test("deck steps mirror Back and leave the outgoing card out of tab order", asyn
   await expect(page.locator("#store-ask")).toBeFocused();
   await holdDeckTransitions(page);
 
-  async function frame(
-    incoming: Locator,
-    direction: 1 | -1,
-  ): Promise<readonly [number, number, number, number, number, number]> {
+  /** How far along `direction` the arriving card and the leaving one stand, how much each
+   *  tilts and how opaque it is, 45 ms into the move. */
+  async function frame(incoming: Locator, direction: 1 | -1): Promise<number[]> {
     await waitForFlying(page);
-    const [x, tilt, arriving, exitX, exitTilt, departing] = await incoming.evaluate(
-      (cardEl): readonly [number, number, number, number, number, number] => {
-        const deckEl = cardEl.closest("lf-deck");
-        if (!deckEl) throw new Error("missing lf-deck");
-        const leaving = [
-          ...deckEl.querySelectorAll(
-            ":scope > [data-lf-view][hidden], :scope > .lf-deck-end[hidden]",
-          ),
-        ].find((el) =>
-          el
-            .getAnimations()
-            .some((a) => a.playState === "running" || a.playState === "paused"),
-        );
-        if (!leaving) throw new Error("no leaving card animation found");
-        for (const animation of [
-          ...cardEl.getAnimations(),
-          ...leaving.getAnimations(),
-        ]) {
-          animation.pause();
-          animation.currentTime = 45;
-        }
-        const style = getComputedStyle(cardEl);
-        const exit = getComputedStyle(leaving);
-        return [
-          Number.parseFloat(style.translate),
-          Number.parseFloat(style.rotate),
-          Number(style.opacity),
-          Number.parseFloat(exit.translate),
-          Number.parseFloat(exit.rotate),
-          Number(exit.opacity),
-        ];
-      },
-    );
-    expect(direction * x).toBeGreaterThan(0);
-    expect(direction * tilt).toBeGreaterThan(0);
-    expect(direction * exitX).toBeLessThan(0);
-    expect(direction * exitTilt).toBeLessThan(0);
-    expect(arriving).toBeGreaterThan(0);
-    expect(arriving).toBeLessThan(1);
-    expect(departing).toBeGreaterThan(0);
-    expect(departing).toBeLessThan(1);
-    return [
-      direction * x,
-      direction * tilt,
-      arriving,
-      -direction * exitX,
-      -direction * exitTilt,
-      departing,
-    ];
+    return incoming.evaluate((arriving, direction) => {
+      const leaving = [...arriving.parentElement!.children].find(
+        (el) => el.hasAttribute("hidden") && el.getAnimations().length > 0,
+      )!;
+      for (const animation of [
+        ...arriving.getAnimations(),
+        ...leaving.getAnimations(),
+      ]) {
+        animation.pause();
+        animation.currentTime = 45;
+      }
+      const style = getComputedStyle(arriving);
+      const exit = getComputedStyle(leaving);
+      return [
+        direction * Number.parseFloat(style.translate),
+        direction * Number.parseFloat(style.rotate),
+        Number(style.opacity),
+        -direction * Number.parseFloat(exit.translate),
+        -direction * Number.parseFloat(exit.rotate),
+        Number(exit.opacity),
+      ];
+    }, direction);
   }
 
   async function settle(): Promise<void> {
@@ -385,7 +342,11 @@ test("deck steps mirror Back and leave the outgoing card out of tab order", asyn
   await page.addStyleTag({ content: "#beta-ask { display: grid; }" });
   expect(await deck.evaluate((el) => getComputedStyle(el).overflow)).toBe("visible");
   await page.keyboard.press("ArrowRight");
-  const forwardFrame = await frame(beta, 1);
+  const forward = await frame(beta, 1);
+  for (const value of forward) expect(value).toBeGreaterThan(0);
+  expect(forward[2]).toBeLessThan(1);
+  expect(forward[5]).toBeLessThan(1);
+  const mirrored = forward.map((value) => expect.closeTo(value, 5));
   expect(
     await deck.evaluate((el) => {
       const s = getComputedStyle(el);
@@ -397,7 +358,7 @@ test("deck steps mirror Back and leave the outgoing card out of tab order", asyn
   expect(await deck.evaluate((el) => getComputedStyle(el).overflow)).toBe("visible");
   await page.keyboard.press("ArrowLeft");
   expect(await beta.evaluate((el) => getComputedStyle(el).display)).toBe("grid");
-  expectFramesApprox(await frame(store, -1), forwardFrame);
+  expect(await frame(store, -1)).toEqual(mirrored);
   await settle();
 
   await page.keyboard.press("1");
@@ -407,14 +368,11 @@ test("deck steps mirror Back and leave the outgoing card out of tab order", asyn
   // picked option highlighted and its siblings dimmed while the next card waits
   // transparent underneath.
   const beat = await page.evaluate(() => {
-    const storeEl = document.querySelector("#store-ask");
-    const betaEl = document.querySelector("#beta-ask");
-    const yesEl = document.querySelector("#store-yes");
-    const noEl = document.querySelector("#store-no");
-    const writeEl = document.querySelector('#store-choice > [part~="write"]');
-    if (!storeEl || !betaEl || !yesEl || !noEl || !writeEl) {
-      throw new Error("missing deck card or option elements");
-    }
+    const storeEl = document.querySelector("#store-ask")!;
+    const betaEl = document.querySelector("#beta-ask")!;
+    const yesEl = document.querySelector("#store-yes")!;
+    const noEl = document.querySelector("#store-no")!;
+    const writeEl = document.querySelector('#store-choice > [part~="write"]')!;
     for (const el of [storeEl, betaEl, noEl, writeEl]) {
       for (const a of el.getAnimations()) {
         a.pause();
@@ -434,21 +392,22 @@ test("deck steps mirror Back and leave the outgoing card out of tab order", asyn
       writeOp: Number(getComputedStyle(writeEl).opacity),
     };
   });
-  expect(beat.storeZ).toBe("2");
-  expect(beat.betaZ).toBe("1");
-  expect(beat.storeOp).toBe(1);
-  expect(beat.betaOp).toBe(0);
-  expect(beat.yesSel).toBe(true);
-  expect(beat.yesOp).toBe(1);
+  expect(beat).toMatchObject({
+    storeZ: "2",
+    betaZ: "1",
+    storeOp: 1,
+    betaOp: 0,
+    yesSel: true,
+    yesOp: 1,
+  });
   expect(beat.noOp).toBeLessThan(0.8);
   expect(beat.writeOp).toBeLessThan(0.8);
 
   // Past the hold beat, the answered card deals off left on top while dissolving
   // cleanly as the next card rises into place underneath.
   const glide = await page.evaluate(() => {
-    const storeEl = document.querySelector("#store-ask");
-    const betaEl = document.querySelector("#beta-ask");
-    if (!storeEl || !betaEl) throw new Error("missing deck cards");
+    const storeEl = document.querySelector("#store-ask")!;
+    const betaEl = document.querySelector("#beta-ask")!;
     for (const el of [storeEl, betaEl]) {
       for (const a of el.getAnimations()) {
         a.pause();
@@ -495,15 +454,15 @@ test("deck steps mirror Back and leave the outgoing card out of tab order", asyn
 
   // The recap occupies the same place as a card at the end of a pass.
   await page.keyboard.press("ArrowRight");
-  expectFramesApprox(await frame(page.locator("#notes-ask"), 1), forwardFrame);
+  expect(await frame(page.locator("#notes-ask"), 1)).toEqual(mirrored);
   await settle();
   await page.keyboard.press("ArrowRight");
   const recap = page.locator(".lf-deck-end");
   await expect(recap).toBeVisible();
-  expectFramesApprox(await frame(recap, 1), forwardFrame);
+  expect(await frame(recap, 1)).toEqual(mirrored);
   await settle();
   await page.keyboard.press("ArrowLeft");
-  expectFramesApprox(await frame(page.locator("#notes-ask"), -1), forwardFrame);
+  expect(await frame(page.locator("#notes-ask"), -1)).toEqual(mirrored);
   await settle();
 });
 
@@ -549,17 +508,12 @@ test(
     await openPage(page, served.baseUrl);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.locator("#store-ask-h").click();
-    await page.evaluate(() => {
-      const deck = document.querySelector("lf-deck");
-      if (!deck) throw new Error("missing lf-deck");
+    await page.locator("lf-deck").evaluate((deck) => {
       deck.addEventListener("transitionrun", ({ target }) => {
         if (!(target instanceof Element) || target.parentElement !== deck) return;
         for (const slide of target.getAnimations()) {
           slide.pause();
-          const duration = slide.effect?.getTiming().duration;
-          if (typeof duration === "number") {
-            slide.currentTime = duration * 0.5;
-          }
+          slide.currentTime = Number(slide.effect!.getTiming().duration) * 0.5;
         }
       });
     });
@@ -583,9 +537,9 @@ test(
     const stands = await boxOf(link);
     expect(stands.x + stands.width).toBeLessThanOrEqual(landedBox.x + 1);
     const middle = stands.y + stands.height / 2;
-    expect(
-      Math.abs(middle - (landedBox.y + landedBox.height / 2)),
-    ).toBeLessThanOrEqual(3);
+    expect(Math.abs(middle - (landedBox.y + landedBox.height / 2))).toBeLessThanOrEqual(
+      3,
+    );
   },
 );
 
@@ -594,93 +548,69 @@ test("a swipe stays held until the fingers lift, including on read-only text", a
   serve,
 }) => {
   const served = await serve(DECK_PAGE);
-  const page = await openPage(
-    await browser.newPage({
-      hasTouch: true,
-      viewport: { width: 900, height: 800 },
-    }),
-    served.url,
-  );
+  const page = await openPage(await browser.newPage(TOUCH), served.url);
   await openCard(page, "store-ask");
   const cdp = await openDevtools(page);
+  const store = page.locator("#store-ask");
   const box = await boxOf(page.locator("#store-ask-h"));
   const x = box.x + 20;
   const y = box.y + box.height / 2;
 
   async function swipe(): Promise<void> {
-    await sendTouch(cdp, "touchStart", [{ x, y, id: 0 }]);
-    await sendTouch(cdp, "touchMove", [{ x: x + 15, y, id: 0 }]);
-    await sendTouch(cdp, "touchMove", [{ x: x + 30, y, id: 0 }]);
+    await dispatchTouch(cdp, "touchStart", [[x, y]]);
+    await dispatchTouch(cdp, "touchMove", [[x + 15, y]]);
+    await dispatchTouch(cdp, "touchMove", [[x + 30, y]]);
     await gesturesInPage.waitFor("dragIsHeld", page);
   }
 
   await test.step("single-finger hold and release", async () => {
     await swipe();
-    await sendTouch(cdp, "touchEnd", []);
+    await dispatchTouch(cdp, "touchEnd", []);
     await gesturesInPage.waitFor("dragIsReleased", page);
   });
 
   await test.step("second finger landing mid-swipe leaves swipe to first", async () => {
     await swipe();
-    await sendTouch(cdp, "touchStart", [
-      { x: x + 30, y, id: 0 },
-      { x: x + 80, y: y + 2, id: 1 },
+    await dispatchTouch(cdp, "touchStart", [
+      [x + 30, y],
+      [x + 80, y + 2],
     ]);
-    await sendTouch(cdp, "touchEnd", []);
+    await dispatchTouch(cdp, "touchEnd", []);
     await gesturesInPage.waitFor("dragIsReleased", page);
-    expect(await readOpenCard(page)).toBe("store-ask");
-    expect(
-      await page.evaluate(
-        () =>
-          (document.querySelector("#store-ask") as HTMLElement | null)?.style
-            .translate ?? null,
-      ),
-    ).toBe("");
+    expect(await page.locator(SHOWN).getAttribute("id")).toBe("store-ask");
+    expect(await store.evaluate((el) => el.style.translate)).toBe("");
   });
 
   await test.step("swipe begun on contenteditable='false' text holds the card", async () => {
-    await page.evaluate(() => {
-      document
-        .querySelector("#store-ask-h")
-        ?.setAttribute("contenteditable", "false");
+    await page.locator("#store-ask-h").evaluate((title) => {
+      title.setAttribute("contenteditable", "false");
     });
     await swipe();
-    await sendTouch(cdp, "touchEnd", []);
+    await dispatchTouch(cdp, "touchEnd", []);
     await gesturesInPage.waitFor("dragIsReleased", page);
   });
 });
 
 test("two fingers zoom the open card", async ({ browser, serve }) => {
   const served = await serve(DECK_PAGE);
-  const page = await openPage(
-    await browser.newPage({
-      hasTouch: true,
-      isMobile: true,
-      viewport: { width: 390, height: 844 },
-    }),
-    served.url,
-  );
+  const page = await openPage(await browser.newPage(PHONE), served.url);
   await openCard(page, "store-ask");
   const cdp = await openDevtools(page);
   const box = await boxOf(page.locator("#store-ask-h"));
   const x = 195;
   const y = box.y + box.height / 2;
   for (const half of [30, 40, 60, 80, 100, 120] as const) {
-    await sendTouch(cdp, half === 30 ? "touchStart" : "touchMove", [
-      { x: x - half, y, id: 0 },
-      { x: x + half, y, id: 1 },
+    await dispatchTouch(cdp, half === 30 ? "touchStart" : "touchMove", [
+      [x - half, y],
+      [x + half, y],
     ]);
   }
-  await sendTouch(cdp, "touchEnd", []);
+  await dispatchTouch(cdp, "touchEnd", []);
   await page.waitForFunction(() => (visualViewport?.scale ?? 1) > 1.5);
-  expect(await readOpenCard(page)).toBe("store-ask");
-  expect(
-    await page.evaluate(
-      () =>
-        (document.querySelector("#store-ask") as HTMLElement | null)?.style.translate ??
-        null,
-    ),
-  ).toBe("");
+  expect(await page.locator(SHOWN).getAttribute("id")).toBe("store-ask");
+  expect(await page.locator("#store-ask").evaluate((el) => el.style.translate)).toBe(
+    "",
+  );
 });
 
 test("a flick sends the card where a slow drag as short settles back", async ({
@@ -688,63 +618,31 @@ test("a flick sends the card where a slow drag as short settles back", async ({
   serve,
 }) => {
   const served = await serve(DECK_PAGE);
-  const page = await openPage(
-    await browser.newPage({
-      hasTouch: true,
-      viewport: { width: 900, height: 800 },
-    }),
-    served.url,
-  );
+  const page = await openPage(await browser.newPage(TOUCH), served.url);
   await openCard(page, "store-ask");
   const cdp = await openDevtools(page);
-  const box = await boxOf(page.locator("#store-ask-h"));
-  const x = box.x + 200;
-  const y = box.y + box.height / 2;
+  const title = page.locator("#store-ask-h");
 
-  async function drag(rest: number, seconds: number): Promise<void> {
-    const start = Date.now() / 1_000;
-    const steps: readonly (readonly ["touchStart" | "touchMove", number, number])[] = [
-      ["touchStart", 0, 0],
-      ["touchMove", -15, rest + seconds / 2],
-      ["touchMove", -30, rest + seconds],
-    ];
-    for (const [kind, dx, at] of steps) {
-      await sendTouch(cdp, kind, [{ x: x + dx, y, id: 0 }], start + at);
-    }
-    await gesturesInPage.waitFor("dragIsHeld", page);
-    await sendTouch(cdp, "touchEnd", [], start + rest + seconds);
-    await gesturesInPage.waitFor("dragIsReleased", page);
-  }
-
-  await drag(0, 1);
-  expect(await readOpenCard(page)).toBe("store-ask");
+  await drag(page, cdp, title, 0, 1);
+  expect(await page.locator(SHOWN).getAttribute("id")).toBe("store-ask");
 
   // On a committed flick, the leaving card's exit transitions start from its dragged
   // coordinates (-30px, -1deg) rather than snapping back to 0 first.
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await holdDeckTransitions(page);
-  await drag(1, 0.05);
-  await page.waitForFunction(
-    (sel) => (document.querySelector(sel)?.id ?? null) !== "store-ask",
-    SHOWN,
-  );
+  await drag(page, cdp, title, 1, 0.05);
+  await openCard(page, "beta-ask");
   await waitForFlying(page);
-  const exitStart = await page.evaluate(() => {
-    const store = document.querySelector("#store-ask");
-    if (!store) throw new Error("missing #store-ask");
-    const byProp = Object.fromEntries(
-      store
+  const exitStart = await page.locator("#store-ask").evaluate((store) => {
+    const from = (property: string) => {
+      const slide = store
         .getAnimations()
-        .filter((a): a is CSSTransition => a instanceof CSSTransition)
-        .map((a) => {
-          const first = (a.effect as KeyframeEffect | null)?.getKeyframes()[0];
-          return [a.transitionProperty, String(first?.[a.transitionProperty] ?? "")];
-        }),
-    );
-    return {
-      x: Number.parseFloat(byProp["translate"] ?? ""),
-      tilt: Number.parseFloat(byProp["rotate"] ?? ""),
+        .find((a) => a instanceof CSSTransition && a.transitionProperty === property);
+      return Number.parseFloat(
+        String((slide!.effect as KeyframeEffect).getKeyframes()[0]![property]),
+      );
     };
+    return { x: from("translate"), tilt: from("rotate") };
   });
   expect(exitStart.x).toBeLessThanOrEqual(-20);
   expect(exitStart.tilt).toBeLessThan(0);
@@ -765,50 +663,16 @@ test("a swipe on a nested deck moves that deck alone", async ({ browser, serve }
       "</lf-deck>",
   );
   const served = await serve(nested);
-  const page = await openPage(
-    await browser.newPage({
-      hasTouch: true,
-      viewport: { width: 900, height: 800 },
-    }),
-    served.url,
-  );
-  const shownIn = (deckId: string) =>
-    page.evaluate(
-      (id) =>
-        document.querySelector(`#${id} > [data-lf-view]:not([hidden])`)?.id ?? null,
-      deckId,
-    );
+  const page = await openPage(await browser.newPage(TOUCH), served.url);
+  const inner = page.locator("#inner > [data-lf-view]:not([hidden])");
+  const outer = page.locator("#outer > [data-lf-view]:not([hidden])");
+  await expect(inner).toHaveId("in-store-ask");
+  expect(await outer.getAttribute("id")).toBe("outer-one");
 
-  await page.waitForFunction(
-    () =>
-      (document.querySelector("#inner > [data-lf-view]:not([hidden])")?.id ?? null) ===
-      "in-store-ask",
-  );
-  expect(await shownIn("outer")).toBe("outer-one");
-
-  const cdp = await openDevtools(page);
-  const box = await boxOf(page.locator("#in-store-ask-h"));
-  const x = box.x + 200;
-  const y = box.y + box.height / 2;
-  // A flick after the finger rests a second sends a card on (as the flick test above).
-  const start = Date.now() / 1_000;
-  for (const [kind, dx, at] of [
-    ["touchStart", 0, 0],
-    ["touchMove", -15, 1.025],
-    ["touchMove", -30, 1.05],
-  ] as const) {
-    await sendTouch(cdp, kind, [{ x: x + dx, y, id: 0 }], start + at);
-  }
-  await gesturesInPage.waitFor("dragIsHeld", page);
-  await sendTouch(cdp, "touchEnd", [], start + 1.05);
-  await gesturesInPage.waitFor("dragIsReleased", page);
-  await page.waitForFunction(
-    () =>
-      (document.querySelector("#inner > [data-lf-view]:not([hidden])")?.id ?? null) !==
-      "in-store-ask",
-  );
+  await drag(page, await openDevtools(page), page.locator("#in-store-ask-h"), 1, 0.05);
+  await expect(inner).toHaveId("in-beta-ask");
   await waitForLanded(page);
-  expect(await shownIn("outer")).toBe("outer-one");
+  expect(await outer.getAttribute("id")).toBe("outer-one");
 });
 
 for (const boxKind of ["pre", "table"] as const) {
@@ -826,19 +690,12 @@ for (const boxKind of ["pre", "table"] as const) {
         leafPage(
           "A box in a card",
           '<h1>A box in a card</h1><lf-deck id="deck">' +
-            card("store", "Keep Redis?").replace("</h3>", `</h3>${markup}`) +
+            card("store", "Keep Redis?", markup) +
             card("beta", "Ship the beta?") +
             "</lf-deck>",
         ),
       );
-      const page = await openPage(
-        await browser.newPage({
-          viewport: { width: 390, height: 844 },
-          hasTouch: true,
-          isMobile: true,
-        }),
-        served.url,
-      );
+      const page = await openPage(await browser.newPage(PHONE), served.url);
       await openCard(page, "store-ask");
       await waitForLanded(page);
       const steps = await page.evaluate(() => history.length);
@@ -847,23 +704,20 @@ for (const boxKind of ["pre", "table"] as const) {
       const y = at.y + at.height / 2;
       const cdp = await openDevtools(page);
       for (let dx = 0; dx > -201; dx -= 20) {
-        await sendTouch(cdp, dx === 0 ? "touchStart" : "touchMove", [
-          { x: x + dx, y, id: 0 },
-        ]);
+        await dispatchTouch(cdp, dx ? "touchMove" : "touchStart", [[x + dx, y]]);
       }
-      await sendTouch(cdp, "touchEnd", []);
+      await dispatchTouch(cdp, "touchEnd", []);
       if (fits) {
         await openCard(page, "beta-ask");
         await expect(page.locator("#beta-ask")).toBeVisible();
         await waitForLanded(page);
         expect(await page.evaluate(() => history.length)).toBe(steps);
       } else {
-        await page.waitForFunction(() => {
-          const el = document.querySelector("#box");
-          return Boolean(el && el.scrollLeft > 0);
-        });
+        await page.waitForFunction(
+          () => document.querySelector("#box")!.scrollLeft > 0,
+        );
         await rendered(page);
-        expect(await readOpenCard(page)).toBe("store-ask");
+        expect(await page.locator(SHOWN).getAttribute("id")).toBe("store-ask");
       }
     });
   }
@@ -886,49 +740,37 @@ test("rapid repeated steps land without trailing motion", async ({ page, serve }
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await openCard(page, "one-ask");
   await waitForLanded(page);
-  await page.evaluate(() => {
+  await page.locator("lf-deck").evaluate((deck) => {
     const win = window as DeckWindow;
     win.__lfDeckAnimStarts = 0;
-    const deck = document.querySelector("lf-deck");
-    if (!deck) throw new Error("missing lf-deck");
-    deck.addEventListener("transitionrun", (event) => {
-      if (event.target instanceof Element && event.target.parentElement === deck) {
-        win.__lfDeckAnimStarts = (win.__lfDeckAnimStarts ?? 0) + 1;
+    deck.addEventListener("transitionrun", ({ target }) => {
+      if (target instanceof Element && target.parentElement === deck) {
+        win.__lfDeckAnimStarts! += 1;
       }
     });
   });
+  const starts = () => page.evaluate(() => (window as DeckWindow).__lfDeckAnimStarts!);
 
   await page.clock.pauseAt(Date.now() + 1_000);
   await page.locator(".lf-deck-forward").click();
   await openCard(page, "two-ask");
-  await page.waitForFunction(() => ((window as DeckWindow).__lfDeckAnimStarts ?? 0) > 0);
+  await expect.poll(starts).toBeGreaterThan(0);
   await waitForLanded(page);
-  const afterFirst = await page.evaluate(
-    () => (window as DeckWindow).__lfDeckAnimStarts ?? 0,
-  );
-  expect(afterFirst).toBeGreaterThan(0);
+  const afterFirst = await starts();
 
   // Step within RAPID_MS (220 ms) on the controlled clock: lands without motion.
   await page.clock.runFor(100);
   await page.keyboard.press("Enter");
   await openCard(page, "three-ask");
   await waitForLanded(page);
-  expect(
-    await page.evaluate(() => (window as DeckWindow).__lfDeckAnimStarts ?? 0),
-  ).toBe(afterFirst);
+  expect(await starts()).toBe(afterFirst);
 
   // Past RAPID_MS, a deliberate step animates again.
   await page.clock.runFor(450);
   await page.keyboard.press("Enter");
   await openCard(page, "four-ask");
-  await page.waitForFunction(
-    (before) => ((window as DeckWindow).__lfDeckAnimStarts ?? 0) > before,
-    afterFirst,
-  );
+  await expect.poll(starts).toBeGreaterThan(afterFirst);
   await waitForLanded(page);
-  expect(
-    await page.evaluate(() => (window as DeckWindow).__lfDeckAnimStarts ?? 0),
-  ).toBeGreaterThan(afterFirst);
   await page.clock.resume();
 });
 
@@ -939,12 +781,8 @@ test("chrome reseats cleanly after a deck card slides", async ({ page, serve }) 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.keyboard.press("q");
   await expect(page.locator("#store-ask")).toBeFocused();
-  await page.waitForSelector(".lf-anchored-comment-box[data-lf-placement]");
-  const boxX = await page.evaluate(() => {
-    const box = document.querySelector(".lf-anchored-comment-box");
-    if (!box) throw new Error("missing anchored comment box");
-    return Math.round(box.getBoundingClientRect().left);
-  });
+  const seated = page.locator(".lf-anchored-comment-box[data-lf-placement]");
+  const boxX = Math.round((await boxOf(seated)).x);
 
   await holdDeckTransitions(page);
   await page.keyboard.press("ArrowRight");
@@ -957,10 +795,10 @@ test("chrome reseats cleanly after a deck card slides", async ({ page, serve }) 
   // anchor. So the read waits for the resting seat rather than for the anchor, which
   // the first seat already names.
   await page.waitForFunction((expectedX) => {
-    const box = document.querySelector(".lf-anchored-comment-box");
-    const beta = document.querySelector("#beta-ask");
-    if (!box || !beta) return false;
-    const betaAnchor = getComputedStyle(beta).anchorName;
+    const box = document.querySelector(".lf-anchored-comment-box")!;
+    const betaAnchor = getComputedStyle(
+      document.querySelector("#beta-ask")!,
+    ).anchorName;
     return (
       Boolean(betaAnchor && betaAnchor !== "none") &&
       getComputedStyle(box).positionAnchor === betaAnchor &&

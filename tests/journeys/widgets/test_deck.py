@@ -15,12 +15,6 @@ def card(name, question):
       </lf-options></lf-group>"""
 
 
-def open_card(page, name):
-    page.wait_for_function(
-        f"() => (document.querySelector('lf-deck > [data-lf-view]:not([hidden])')?.id ?? null) === {name!r}"
-    )
-
-
 def test_autofocus_deck_lands_on_first_card_with_live_shortcuts_and_badges(
     browser, serve
 ):
@@ -51,7 +45,6 @@ def test_autofocus_deck_lands_on_first_card_with_live_shortcuts_and_badges(
 
     # Shortcuts work on the first keystroke without clicking first.
     page.keyboard.press("ArrowRight")
-    open_card(page, "notes-ask")
     expect(page.locator("#notes-ask")).to_be_focused()
 
     # Escape lets go to body and clears the live binding badges.

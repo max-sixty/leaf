@@ -65,12 +65,11 @@ const SUGGESTION_DECK_PAGE = leafPage(
 const DRAFT_DECK_PAGE = leafPage(
   "Deck with a draft",
   '<h1>Before the release</h1><lf-deck id="deck">' +
-    '<lf-group id="reply-ask" label="Send this reply?"><h3 id="reply-ask-h">Send this reply?</h3>' +
-    '<lf-draft id="reply-draft"><pre>\nThanks for the report.</pre></lf-draft>' +
-    '<lf-options id="reply-choice">' +
-    '<lf-option id="reply-send" label="Send it"><strong>Send it</strong></lf-option>' +
-    '<lf-option id="reply-hold" label="Hold it"><strong>Hold it</strong></lf-option>' +
-    "</lf-options></lf-group>" +
+    card(
+      "reply",
+      "Send this reply?",
+      '<lf-draft id="reply-draft"><pre>\nThanks for the report.</pre></lf-draft>',
+    ) +
     card("notes", "Post the notes?") +
     "</lf-deck>",
 );
@@ -133,8 +132,7 @@ test("undo brings back the card an answer moved on from where it stood", async (
 
   const readPlace = (id: string) =>
     page.evaluate((name): readonly [number, number] => {
-      const node = document.getElementById(name);
-      if (!node) throw new Error(`missing #${name}`);
+      const node = document.getElementById(name)!;
       return [Math.round(scrollY), Math.round(node.getBoundingClientRect().top)];
     }, id);
 
@@ -295,22 +293,17 @@ test("a revision that draws the deck anew keeps the card the user moved to", asy
   );
   await waitForRevision(page, 2);
   await expect(page.locator("#notes-ask-h")).toHaveText("Post the release notes?");
-  expect(
-    await page.evaluate(() => Boolean((window as DeckWindow).firstDeck?.isConnected)),
-  ).toBe(false);
+  expect(await page.evaluate(() => (window as DeckWindow).firstDeck!.isConnected)).toBe(
+    false,
+  );
   await openCard(page, "notes-ask");
 });
 
-for (const { label, on, revised, lands } of [
-  { label: "reordered", on: "notes", revised: ["store", "notes", "beta"], lands: "notes" },
-  { label: "removed", on: "beta", revised: ["store", "docs", "notes"], lands: "notes" },
-  {
-    label: "removed-in-its-place",
-    on: "beta",
-    revised: ["store", "notes", "docs"],
-    lands: "notes",
-  },
-  { label: "removed-last", on: "docs", revised: ["store", "beta", "notes"], lands: "notes" },
+for (const [label, on, revised] of [
+  ["reordered", "notes", ["store", "notes", "beta"]],
+  ["removed", "beta", ["store", "docs", "notes"]],
+  ["removed-in-its-place", "beta", ["store", "notes", "docs"]],
+  ["removed-last", "docs", ["store", "beta", "notes"]],
 ] as const) {
   test(`a revision that keeps the deck drawn keeps the reader on their card (${label})`, async ({
     page,
@@ -329,14 +322,14 @@ for (const { label, on, revised, lands } of [
     await served.publish(2, deckOf(...revised), "reorder the deck");
     await waitForRevision(page, 2);
     expect(
-      await page.evaluate(() => Boolean((window as DeckWindow).firstDeck?.isConnected)),
+      await page.evaluate(() => (window as DeckWindow).firstDeck!.isConnected),
     ).toBe(true);
-    await openCard(page, `${lands}-ask`);
+    await openCard(page, "notes-ask");
     await expect(page.locator(SHOWN)).toHaveCount(1);
     // The tab keeps the card the deck moved the reader to, so a reload opens it too.
     await page.reload({ waitUntil: "load" });
     await waitUntilReady(page);
-    await openCard(page, `${lands}-ask`);
+    await openCard(page, "notes-ask");
   });
 }
 
@@ -435,7 +428,7 @@ test("an answer saves the open draft before the card moves on", async ({
   await expect(editor).toBeFocused();
   await page.keyboard.press("End");
   await page.keyboard.type(" Sorry for the wait.");
-  await answer(page, "reply-send");
+  await answer(page, "reply-yes");
   await openCard(page, "notes-ask");
 
   const edits = (await served.readEvents())
@@ -628,9 +621,8 @@ test("pips jump between cards, count shows position, and completed recap is soli
   );
   expect(await end.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe("solid");
   const grounds = await page.evaluate(() => {
-    const endEl = document.querySelector("lf-deck .lf-deck-end");
-    const barEl = document.querySelector("lf-deck .lf-deck-bar");
-    if (!endEl || !barEl) throw new Error("missing deck bar or end frame");
+    const endEl = document.querySelector("lf-deck .lf-deck-end")!;
+    const barEl = document.querySelector("lf-deck .lf-deck-bar")!;
     const root = getComputedStyle(document.documentElement);
     return {
       cardToken: root.getPropertyValue("--lf-card").trim(),
@@ -672,9 +664,7 @@ test("the deck grows to the end frame it lands on", async ({ page, serve }) => {
   }
   await expect(page.locator("lf-deck .lf-deck-recap > li")).toHaveCount(3);
   await waitForLanded(page);
-  const { landed, floor } = await page.evaluate(() => {
-    const deckEl = document.querySelector("lf-deck");
-    if (!deckEl) throw new Error("missing lf-deck");
+  const { landed, floor } = await page.locator("lf-deck").evaluate((deckEl) => {
     const style = getComputedStyle(deckEl);
     return {
       landed: Number.parseFloat(style.height),
@@ -702,12 +692,12 @@ test("Questions keeps the height of a tall revealed card", async ({ page, serve 
   const short = await boxOf(shortCard);
   await page.keyboard.press("q");
   await openCard(page, "beta-ask");
-  await page.waitForFunction(() => {
-    const deckEl = document.querySelector("lf-deck");
-    return Boolean(
-      deckEl && Number.parseFloat(getComputedStyle(deckEl).minBlockSize) >= 950,
-    );
-  });
+  await page.waitForFunction(
+    () =>
+      Number.parseFloat(
+        getComputedStyle(document.querySelector("lf-deck")!).minBlockSize,
+      ) >= 950,
+  );
   const tall = await boxOf(deck);
   await page.keyboard.press("Shift+q");
   await openCard(page, "store-ask");
@@ -745,10 +735,8 @@ test("as a workspace body, a tall card scrolls under the bar", async ({
   await page.mouse.move(box.x + 40, box.y + 80);
   await page.mouse.wheel(0, 2000);
   await page.waitForFunction(() => {
-    const d = document.querySelector("lf-deck");
-    return Boolean(
-      d && d.scrollTop > 0 && d.scrollTop >= d.scrollHeight - d.clientHeight - 1,
-    );
+    const d = document.querySelector("lf-deck")!;
+    return d.scrollTop > 0 && d.scrollTop >= d.scrollHeight - d.clientHeight - 1;
   });
   await expect(page.locator("#tall-no")).toBeInViewport();
   expect((await boxOf(bar)).y).toBe(before);
@@ -757,9 +745,7 @@ test("as a workspace body, a tall card scrolls under the bar", async ({
   await waitForLanded(page);
   const deckBox = await boxOf(page.locator("#deck"));
   const storeBox = await boxOf(page.locator("#store-ask"));
-  expect(storeBox.y + storeBox.height).toBeLessThan(
-    deckBox.y + deckBox.height - 100,
-  );
+  expect(storeBox.y + storeBox.height).toBeLessThan(deckBox.y + deckBox.height - 100);
 });
 
 test("below workspace breakpoint, stepping keeps the deck bar below sticky header", async ({

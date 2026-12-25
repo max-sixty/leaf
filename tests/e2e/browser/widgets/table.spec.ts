@@ -3,7 +3,7 @@
  *  preserve answers on their rows while `restated` rows ask again; filtered rows count
  *  as they stand; and every answer stays in the window at any width. */
 import type { Page } from "playwright/test";
-import { undo } from "../../harness/actions.ts";
+import { takeIn, ticksOn, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
@@ -14,6 +14,7 @@ import {
   waitForRevision,
   wordPoint,
 } from "../../harness/waits.ts";
+import { claimPage, rowFor } from "../margin/helpers.ts";
 import { boxOf, nextControl } from "./helpers.ts";
 
 type RowSpec = readonly [name: string, proposal: string | null];
@@ -534,5 +535,30 @@ test(
     expect(box.y).toBeGreaterThanOrEqual(done.y + done.height);
     await page.touchscreen.tap(box.x + 2, box.y + box.height - 2);
     await expect(page).toHaveURL(/#nav$/);
+  },
+);
+
+test(
+  "Done with rows left shows that the agent has the answers",
+  { tag: ["@firefox"] },
+  async ({ page, serve, isolatedSession }) => {
+    const served = await serve(branches(...FOUR), { packages: ["table"] });
+    await claimPage(served.pageDir, isolatedSession.env);
+    await openPage(page, served.baseUrl);
+    await resized(page, 1440, 900);
+    const done = page.getByRole("button", { name: "Done" });
+    const marker = rowFor(page, "ask").locator(".lf-margin-marker");
+
+    await sending(page, "an answer", () => answer(page, "csv", "Delete").click());
+    await sending(page, "a Done partway", () => done.click());
+    await expect(page.getByRole("link", { name: "3 left" })).toBeVisible();
+    expect(await ticksOn(done)).toBe(false);
+    await takeIn(page, served);
+    expect(await ticksOn(done)).toBe(true);
+    await expect(marker).toBeHidden();
+
+    await sending(page, "a later answer", () => answer(page, "tax", "Keep").click());
+    await expect(done).toHaveAttribute("aria-pressed", "false");
+    expect(await ticksOn(done)).toBe(false);
   },
 );

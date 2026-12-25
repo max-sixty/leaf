@@ -87,16 +87,16 @@ lf-playground {
   background: var(--lf-ok-wash) !important;
   color: var(--lf-ink) !important;
 }
-/* Leaf's own buttons show the ticks by their role; the page's own takes them here. An
- * `<input>` draws no pseudo-element, so the playground draws them on its corner. */
+/* The page's own button has no role of Leaf's to show the ticks by, so it takes them here.
+ * An `<input>` draws no pseudo-element, so the playground draws them on its corner. */
 @container style(--lf-receipt: 1) {
-  [data-lf-playground-submit="chosen"]:not(.lf-commit) {
+  [data-lf-playground-submit="chosen"] {
     position: relative;
   }
   input[data-lf-playground-submit="chosen"] {
     anchor-name: --lf-playground-sent;
   }
-  button[data-lf-playground-submit="chosen"]:not(.lf-commit)::before,
+  button[data-lf-playground-submit="chosen"]::before,
   lf-playground:has(input[data-lf-playground-submit="chosen"])::after {
     content: "" / "Delivered";
     position: absolute;

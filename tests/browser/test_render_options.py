@@ -2315,12 +2315,15 @@ def test_a_picks_second_tick_says_the_agent_has_the_answer(browser, serve):
     take_in(page, d)
     assert ticks(page, own) == [two, True]
 
-    # Done with nothing picked leaves no mark to say it, so the margin does.
+    # Done with nothing picked leaves no mark to say it, so Done does.
     done = page.locator("#mail .lf-done")
     marker = page.locator('[data-lf-margin-for="who"] .lf-margin-marker')
     with sending(page, "none of them"):
         done.click()
-    expect(marker).to_have_attribute("aria-label", re.compile("^Queued for Claude"))
+    expect(done).to_have_accessible_name("Done")
+    take_in(page, d)
+    expect(done).to_have_accessible_name("Delivered Done")
+    expect(marker).to_be_hidden()
     with sending(page, "Done taken back"):
         done.click()
     with sending(page, "one of several"):

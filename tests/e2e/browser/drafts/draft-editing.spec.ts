@@ -13,7 +13,13 @@ import type * as CopyOutcomes from "../../../in_page/copy_outcomes.ts";
 import type * as DraftDrawing from "../../../in_page/draft_drawing.ts";
 import type * as Gestures from "../../../in_page/gestures.ts";
 import type * as VersionPicker from "../../../in_page/version_picker.ts";
-import { pageComment, undo, writeField } from "../../harness/actions.ts";
+import {
+  pageComment,
+  takeIn,
+  ticksOn,
+  undo,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { DRAFT_TEXT, JOURNEY_V1 } from "../../harness/pages.ts";
@@ -45,7 +51,7 @@ import {
   httpErrorConsole,
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
-import { expectNear } from "../margin/helpers.ts";
+import { claimPage, expectNear, rowFor } from "../margin/helpers.ts";
 import { appendComment } from "../threads/support.ts";
 import { boxOf, HOLD_MOTION } from "../widgets/helpers.ts";
 import {
@@ -3659,3 +3665,57 @@ test("typing a formula in a plain draft loads Temml and typesets it", async ({
   expectDrawnNear(await draftAsDrawn(draft, words), shown, 0.01);
   await page.keyboard.press("Escape");
 });
+
+test(
+  "a saved draft shows that the agent has it, clear of its words",
+  { tag: ["@firefox"] },
+  async ({ page, serve, isolatedSession }) => {
+    const served = await serve(
+      leafPage(
+        "Draft receipt",
+        '<lf-group id="ask"><h1>Does this read well?</h1><lf-draft id="email" required><pre>' +
+          "The feeder season starts on Monday, and every perch will be warm by the time " +
+          "the first visitors reach the garden gates in the grey of the morning." +
+          "</pre></lf-draft></lf-group>",
+      ),
+    );
+    await claimPage(served.pageDir, isolatedSession.env);
+    await openPage(page, served.baseUrl);
+    await resized(page, 1440, 900);
+    const draft = page.locator("#email");
+    const chip = draft.locator("> .lf-draft-saved");
+    const tools = draft.locator(".lf-draft-tools");
+    const save = async (words: string) => {
+      await openEdit(page, "email");
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.type(words);
+      await sending(page, "the draft", () => page.keyboard.press("ControlOrMeta+s"));
+      await page.mouse.move(5, 5);
+    };
+
+    await save(" Come early.");
+    expect(await ticksOn(chip)).toBe(false);
+    await takeIn(page, served);
+    // The confirmation that the words were saved goes first.
+    await expect.poll(() => ticksOn(chip)).toBe(true);
+    await expect(chip).toHaveCSS("opacity", "1");
+    await expect(rowFor(page, "ask").locator(".lf-margin-marker")).toBeHidden();
+    const [box, seat] = [await boxOf(draft), await boxOf(chip)];
+    const wordsEnd = await draft.locator(".lf-draft-body").evaluate((body) => {
+      const range = document.createRange();
+      range.selectNodeContents(body);
+      return Math.max(...Array.from(range.getClientRects(), (rect) => rect.right));
+    });
+    expect(seat.x).toBeGreaterThanOrEqual(wordsEnd);
+    expect(seat.x + seat.width).toBeLessThanOrEqual(box.x + box.width);
+    expect(seat.y).toBeGreaterThanOrEqual(box.y);
+
+    await draft.hover();
+    await expect(tools).toHaveCSS("opacity", "1");
+    expect(await ticksOn(tools)).toBe(true);
+
+    await save(" Bring gloves.");
+    expect(await ticksOn(chip)).toBe(false);
+    expect(await ticksOn(tools)).toBe(false);
+  },
+);

@@ -14,7 +14,9 @@ import {
   openQuestions,
   panelField,
   saveSource,
+  takeIn,
   textField,
+  ticksOn,
   undo,
   writeField,
 } from "../../harness/actions.ts";
@@ -52,7 +54,7 @@ import {
   httpErrorConsole,
   takeBrowserErrors,
 } from "../../harness/watches.ts";
-import { commentOn, expectNear } from "../margin/helpers.ts";
+import { claimPage, commentOn, expectNear } from "../margin/helpers.ts";
 import { boxOf, cardPlaygroundPage, displayed, rep } from "./helpers.ts";
 
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
@@ -4520,4 +4522,54 @@ for (const [source, control] of [
     const box = await boxOf(page.locator(control));
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(24);
   });
+}
+
+const SENDS = {
+  "a page's button": ["#own", "button"],
+  "an input": ["#own", "input"],
+  "an input in Leaf's layout": ["#laid", "input"],
+  "a button in Leaf's layout": ["#laid", "button"],
+} as const;
+for (const [name, [playground, press]] of Object.entries(SENDS)) {
+  test(
+    `${name} that sent the form shows that the agent has it`,
+    { tag: ["@firefox"] },
+    async ({ page, serve, isolatedSession }) => {
+      const field = '<label>Seats <input name="seats" value="3"></label>';
+      const sends =
+        '<button>Use these</button> <input type="submit" name="how" value="Send">';
+      const served = await openLiveDoc(
+        serve,
+        page,
+        "Sends",
+        `<h1>Sends</h1><lf-playground id="own" label="Own"><form>${field}${sends}</form></lf-playground>` +
+          `<lf-playground id="laid" label="Laid out" controls="top"><form>${field}<footer>${sends}</footer></form>` +
+          `<div><p>Preview</p></div></lf-playground>`,
+      );
+      await claimPage(served.pageDir, isolatedSession.env);
+      const root = page.locator(playground);
+      const sent = root.locator(press === "input" ? "input[type=submit]" : press);
+      // An `<input>` has no pseudo-element, so its playground draws the ticks on its corner.
+      const shown = () =>
+        press === "input" ? ticksOn(root, "::after") : ticksOn(sent);
+
+      await sending(page, "the form", () => sent.click());
+      expect(await shown()).toBe(false);
+      await takeIn(page, served);
+      expect(await shown()).toBe(true);
+      if (press === "input")
+        expect(
+          await sent.evaluate((el) => {
+            const { right, top } = el.getBoundingClientRect();
+            return document.elementFromPoint(right + 3, top - 3)?.localName;
+          }),
+        ).toBe("lf-playground");
+
+      await sending(page, "a setting", async () => {
+        await root.getByLabel("Seats").fill("4");
+        await root.getByLabel("Seats").press("Tab");
+      });
+      expect(await shown()).toBe(false);
+    },
+  );
 }

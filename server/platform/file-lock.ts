@@ -185,7 +185,7 @@ export class FileLock extends Context.Service<
         filePath: string,
         flags: number,
         unlockOnRelease: boolean,
-        mode = 0o666,
+        mode = 0o600,
       ) =>
         Effect.acquireRelease(
           Effect.try({

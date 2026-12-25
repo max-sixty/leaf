@@ -196,6 +196,14 @@ const pageWatchRoots = Effect.fnUntraced(function* (
 });
 
 /**
+ * Whether this process has heard any event since one of its feeds last added a
+ * directory. Bun reports no failure when macOS refuses it a watch, as macOS does
+ * once the user's programs hold 1,024 between them, and it registers every directory
+ * of the process again whenever one is added, so a refusal can deafen them all.
+ */
+let heard = false;
+
+/**
  * Open a scoped filesystem change feed backed by non-recursive `FileSystem.watch`
  * and a bounded coalescing `Queue.sliding<void>(1)`.
  *
@@ -206,11 +214,8 @@ const pageWatchRoots = Effect.fnUntraced(function* (
  * that entry falls back to `WATCH_FALLBACK_INTERVAL` (1s) and retries native
  * watching rather than spinning or polling unconditionally.
  *
- * Bun reports no failure when macOS refuses it a watch, as macOS does once the
- * user's programs hold 1,024 between them, and it registers every directory of a
- * process again whenever one is added. So a feed looks every second until it has
- * heard an event since it last added a directory, and writes a staged file for a
- * working watch to hear.
+ * Until the process has `heard` something, a feed looks every second, and writes a
+ * staged file for a working watch to hear.
  */
 export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   options: WatchFeedOptions = {},
@@ -224,7 +229,6 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   const queue = yield* Queue.sliding<void>(1);
   const entries = new Map<string, Scope.Closeable>();
   const reconcileLock = yield* Semaphore.make(1);
-  let heard = false;
   let trackedSpec: {
     readonly pageDirs: ReadonlyArray<string>;
     readonly extraDirs: ReadonlyArray<string>;

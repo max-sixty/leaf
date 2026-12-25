@@ -331,6 +331,8 @@ const KERNEL_EVENT_KINDS: Readonly<Record<string, KernelEventContract>> = (
   ) as { readonly $events: { readonly kinds: Record<string, KernelEventContract> } }
 ).$events.kinds;
 
+// Mirrors `settled_attention` in `src/leaf/records/event_contracts.py`; replace with
+// the TypeScript `event-contracts` import once the Effect server lands it.
 function settledAttention(
   event: SeedEvent,
   contract: KernelEventContract | undefined,
@@ -350,7 +352,10 @@ function settledAttention(
   return null;
 }
 
-/** One carried log record matching `tests/interact_support.py:append_carried_log_record`. */
+/** One carried log record with default `id`, `ts`, `attention`, required `revision`,
+ *  and empty `facts` (`{ says: {}, names: {} }`) for `verb_writer` kinds. Unlike
+ *  `tests/interact_support.py:append_carried_log_record`, does not populate `base`
+ *  via `over_current_words` for unbased user `edit` records. */
 function carriedRecord(
   event: SeedEvent,
 ): Record<string, unknown> & { readonly id: string } {

@@ -12,7 +12,9 @@
  * already holds, in that drawing's frame, so neither putting the box away nor leaving
  * Draw mode loses ink; once the draft is sent or its drawing removed, the next stroke
  * starts another. Within one Draw mode session, each stroke after the first goes to the
- * first stroke's draft wherever it starts, while that draft holds a drawing.
+ * first stroke's draft wherever it starts, while that draft holds a drawing. After a
+ * finger's stroke the box waits for a tap to take the user, since the on-screen keyboard
+ * would come up over the page and take the next stroke as typing.
  *
  * Ink the user has drawn and not sent stands on the page until they send it or take it
  * back, whether or not its anchored comment box is up and whether or not Draw mode is: a drawing that
@@ -62,7 +64,7 @@ import {
   resolveAnchor,
   elementOf,
 } from "../../readings/anchor-resolution.js";
-import { pointerAt } from "../../base/pointer.js";
+import { coarsePointer, pointerAt } from "../../base/pointer.js";
 import { under } from "../../lib/shadow-tree.js";
 import { shownScheme } from "../../base/color-scheme.js";
 import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
@@ -496,7 +498,7 @@ function finish(event              ) {
   );
   session = { anchor: completed.anchor };
   lastDrawn.set({ anchor: completed.anchor });
-  openBox(completed.anchor, { drawing });
+  openBox(completed.anchor, { drawing, focus: !coarsePointer.matches });
   getService(Notifications).announce(
     held ? "Stroke added to the drawing." : "Drawing captured.",
   );

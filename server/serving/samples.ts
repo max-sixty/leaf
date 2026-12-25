@@ -24,7 +24,7 @@ import { refusingWrites } from "../records/transaction";
 import type { EventRecord } from "../records/events";
 import { initialSampleEvents } from "../records/source-checks";
 import { threadStructure } from "../records/threads";
-import { type StoredData, suppliedSources, writeData } from "../source/data";
+import { type StoredData, writeData } from "../source/data";
 import type { SourceDocument } from "../source/html";
 import { writeLayerRecord } from "../source/layer";
 import type { RevisionCache } from "../source/revisions";
@@ -172,7 +172,7 @@ export const makeSampleRegistry = Effect.fn("samples.makeSampleRegistry")(functi
           holder,
           template: matched,
           registry: executing.registry,
-          supplied: yield* suppliedSources(parentDir),
+          supplied: new Set(Object.keys(data.sources)),
         }).pipe(
           Effect.catchTag("CheckRejectedError", (err) =>
             Effect.fail(

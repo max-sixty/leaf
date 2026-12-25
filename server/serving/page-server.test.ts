@@ -1360,6 +1360,55 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
     );
   });
 
+  it("opens a preview's sample on the data the preview took, once the page's is gone", async () => {
+    const seed = {
+      kind: "comment",
+      text: "This row",
+      anchor: { element: "log", datum: "1", source: "feed" },
+    };
+    const html = `<!doctype html><html><head><title>Feed</title></head><body>
+<script type="application/json" id="feed-events">${JSON.stringify([seed])}</script>
+<template data-sample id="live" data-sample-events="feed-events"><lf-text-document id="log" source="feed"></lf-text-document></template>
+</body></html>`;
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { pageDir } = yield* setupLivePage;
+          yield* writeData(pageDir, {
+            feed: { contract: "text-document", run: "a", updated: "", value: "one" },
+          });
+          yield* fs.writeFileString(pathService.join(pageDir, "index.html"), html);
+          const { revision } = yield* activateSource(pageDir);
+          const captured = yield* capturePageSnapshot(
+            pageDir,
+            parseSourceDocument(html),
+            revision!,
+            { url: "/", process: false },
+          );
+          yield* fs.remove(pathService.join(pageDir, "data"), { recursive: true });
+
+          const preview = yield* startPageServer({
+            mode: "preview",
+            snapshot: captured.sourceInput,
+          });
+          const opened = yield* Effect.promise(() =>
+            fetch(`${preview.origin}${preview.pageRoot}/api/samples`, {
+              method: "POST",
+              headers: {
+                Cookie: `${preview.cookieName}=${preview.token}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({ template: "live" }),
+            }),
+          );
+          expect(opened.status).toBe(200);
+        }),
+      ).pipe(Effect.provide(makeTestLayer())),
+    );
+  });
+
   it("runs mode: 'preview' (including r2 samples!) on the SAME PageServer", async () => {
     const layer = makeTestLayer();
 

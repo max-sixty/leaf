@@ -22,7 +22,6 @@ import {
   dataBindings,
   judgeDataReading,
   readDataPublication,
-  suppliedSources,
   sourceReading,
 } from "../source/data";
 import { boundPaths } from "../source/file-bindings";
@@ -404,7 +403,10 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
           : revisions,
       registry: fallbackRegistry,
       isCandidate: options?.candidate !== undefined,
-      supplied: yield* suppliedSources(resolvedPageDir),
+      supplied: new Set([
+        ...publicationPaths.map((path) => pathService.parse(path).name),
+        ...bound.keys(),
+      ]),
       sources,
       ...(options?.candidate !== undefined
         ? { within: options.candidate.reading.within }

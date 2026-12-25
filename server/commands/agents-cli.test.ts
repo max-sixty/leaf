@@ -1993,6 +1993,22 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("an edit from outside a session is told the field it lacks", () =>
+    Effect.gen(function* () {
+      const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
+      const { exitCode, stdout } = yield* runMainCli(
+        ["thread", "edit", pageDir, id, "--text=y"],
+        { env: sessionEnv(env["XDG_STATE_HOME"]!, undefined) },
+      );
+      assert.strictEqual(exitCode, 1);
+      assert.include(
+        JSON.parse(stdout).error,
+        'Instance does not have required property "agent"; or /author "agent" does not match "user"',
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("a write that admission refuses answers with its finding", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage('<p id="intro">Hello</p>');

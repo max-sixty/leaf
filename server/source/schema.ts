@@ -263,13 +263,19 @@ function isFalseSentinel(unit: OutputUnit): boolean {
   return unit.keyword === "false" && unit.keywordLocation === unit.instanceLocation;
 }
 
+/** Where a form of a `oneOf`/`anyOf` says which values name it, as `kind` does. */
+const NAMING_KEYWORD = /^\d+(?:\/\$ref)?\/properties\/[^/]+\/(?:const|enum)$/;
+
+/** A chosen unit; a failed `oneOf`/`anyOf` carries what each of its forms refused. */
+type ChosenUnit = OutputUnit & { readonly forms?: ReadonlyArray<ChosenUnit> };
+
 /**
  * Pick the first substantive validation unit from `@cfworker/json-schema`'s
  * trace: unwrap container keywords, collapse closing `false` sentinels, keep
  * `minContains` ahead of its non-matching `contains` items, and descend into a
- * `oneOf`/`anyOf` only when a single branch matches the instance's type.
+ * `oneOf`/`anyOf`, taking the forms that match the instance's type before the rest.
  */
-function selectErrorUnit(units: ReadonlyArray<OutputUnit>): OutputUnit | null {
+function selectErrorUnit(units: ReadonlyArray<OutputUnit>): ChosenUnit | null {
   for (let i = 0; i < units.length; i++) {
     const unit = units[i]!;
     const next = units[i + 1];
@@ -391,13 +397,17 @@ function selectErrorUnit(units: ReadonlyArray<OutputUnit>): OutputUnit | null {
               entry.instanceLocation === unit.instanceLocation,
           ),
       );
-      if (typeMatched.length === 1) {
-        const inner = selectErrorUnit(typeMatched[0]!);
-        if (inner !== null) {
-          return inner;
-        }
-      }
-      return unit;
+      const forms = (
+        typeMatched.length > 0 ? typeMatched : [...branches.values()]
+      ).flatMap(
+        (branch) =>
+          branch.find((entry) =>
+            NAMING_KEYWORD.test(entry.keywordLocation.slice(prefix.length)),
+          ) ??
+          selectErrorUnit(branch) ??
+          [],
+      );
+      return forms.length === 1 ? forms[0]! : { ...unit, forms };
     }
 
     return unit;
@@ -481,7 +491,7 @@ function valueAtPath(
 }
 
 function formatUnitMessage(
-  unit: OutputUnit,
+  unit: ChosenUnit,
   path: ReadonlyArray<SchemaPathSegment>,
   instance: unknown,
   schema: unknown,
@@ -505,6 +515,25 @@ function formatUnitMessage(
     }
     return `${rendered} is not one of ${allowed}`;
   }
+  if (unit.forms !== undefined && unit.forms.length > 0) {
+    const refusals = unit.forms.map((form) => {
+      const { field, error } = formatComplaint(
+        toValidationError(form, instance, schema),
+      );
+      return `${field} ${error.replace(/\.$/, "")}`.trim();
+    });
+    return `None of the allowed forms fits: ${[...new Set(refusals)].join("; or ")}.`;
+  }
+  if (unit.keyword === "not" || unit.keyword === "oneOf") {
+    const refused = valueAtPath(
+      schema,
+      decodeInstancePath(unit.keywordLocation, schema),
+    );
+    return refused === undefined
+      ? unit.error
+      : `${unit.error.slice(0, -1)}: ${JSON.stringify(refused)}`;
+  }
+  if (unit.keyword === "false") return "This field is not allowed here.";
   if (Predicate.isObject(value) || Array.isArray(value)) return unit.error;
   if (unit.keyword === "type") {
     const types = unit.error.slice(unit.error.indexOf("Expected ") + 9, -1);
@@ -521,7 +550,7 @@ function formatUnitMessage(
 }
 
 function toValidationError(
-  unit: OutputUnit,
+  unit: ChosenUnit,
   instance: unknown,
   schema: unknown,
 ): SchemaValidationError {

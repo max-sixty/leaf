@@ -57,6 +57,50 @@ export async function displayed(page: Page): Promise<void> {
 export const rep = (n: number, fn: (i: number) => string, sep = ""): string =>
   Array.from({ length: n }, (_, i) => fn(i)).join(sep);
 
+export function cardPlaygroundPage(
+  controls: "top" | "rail" = "top",
+  options?: {
+    readonly layout?: "column" | "workspace" | null;
+    readonly lead?: string;
+    readonly before?: string;
+    readonly after?: string;
+  },
+): string {
+  return leafPage(
+    "card playground",
+    `${options?.lead ?? ""}<style>
+  #playground-card { --lf-block-frame: 1; border: 2px solid var(--lf-playground-field-accent);
+    border-radius: calc(var(--lf-playground-field-radius) * 1px); padding: 24px; }
+  #playground-card::before { content: var(--lf-playground-field-title); }
+  #card-playground[data-lf-playground-field-compact="true"] #playground-card { padding: 8px; }
+  #card-playground[data-lf-playground-field-tone="bold"] #playground-card { font-weight: 700; }
+</style><lf-group id="card-playground-ask" label="How should the card look?">
+<h2 id="card-playground-ask-h">How should the card look?</h2>${options?.before ?? ""}
+<lf-playground id="card-playground" controls="${controls}"><form>
+  <lf-playground-preset id="preset-dense" label="Dense">
+    <lf-playground-setting for="radius" value="4"></lf-playground-setting>
+    <lf-playground-setting for="compact" value="true"></lf-playground-setting>
+    <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
+  </lf-playground-preset>
+  <label id="radius">Corner radius <input type="range" name="radius" min="0" max="28" value="12"></label>
+  <label id="compact"><input type="checkbox" name="compact" role="switch"> Compact spacing</label>
+  <fieldset id="tone"><legend>Tone</legend>
+    <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
+    <label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>
+  </fieldset>
+  <label id="accent">Accent <input type="color" name="accent" value="#4f766f"></label>
+  <label id="title">Title <input name="title" value="Field note" placeholder="Card title"></label>
+  <button type="reset">Reset</button><button>Use these settings</button></form>
+  <article id="playground-card"><strong>Card preview</strong><p>Open until dusk.</p></article>
+  <lf-playground-output id="card-instruction">Use a <output for="radius"></output>px radius,
+    compact spacing set to <output for="compact"></output>, a <output for="tone"></output> tone,
+    <output for="accent"></output> accents, and the title <output for="title"></output>.
+  </lf-playground-output>
+</lf-playground>${options?.after ?? ""}</lf-group>`,
+    options?.layout !== undefined ? { layout: options.layout } : undefined,
+  );
+}
+
 export const nextControl = (browserName: string): string =>
   browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
 

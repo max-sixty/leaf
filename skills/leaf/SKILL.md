@@ -110,7 +110,7 @@ work that continues after the user answers), record it with tasks
 A review of code gives the user the change to read while you work out what you think of
 it, since the project's own checks take minutes. First put the change itself on the
 page: what it sets out to do, its diff with the parts that matter first, and which checks
-are running now. Say that you have no verdict yet. Open a task for the checks, run
+your verdict waits for. Say that you have no verdict yet. Open a task for the checks, run
 `leaf page check`, serve the page and send its URL. Then, in the same turn, read and
 test as you would have anyway. Add each finding once you've confirmed it; a check that
 you stopped early confirms nothing. Give your verdict, and ask for the user's decision,

@@ -319,7 +319,13 @@ export const unpointableBlocks = (document: SourceDocument): Array<CheckFinding>
         break;
       }
       const holder = bare.get(ancestor);
-      if ((whole || named) && holder !== undefined) holder.holds = true;
+      if (
+        (whole || named) &&
+        holder !== undefined &&
+        WHOLE_BLOCK_TAGS.has(holder.tag)
+      ) {
+        holder.holds = true;
+      }
     }
     if (named || (under !== undefined && lone)) return;
     bare.set(element, {

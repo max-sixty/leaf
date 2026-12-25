@@ -193,7 +193,7 @@ describe("agents/advice", () => {
             document(
               '<main data-width="wide"><h1 id="top">Use `test` on <code>`main`</code></h1>\n' +
                 "<p>See [it](https://example.com) or https://example.com, *.py.</p>\n" +
-                "<section><h2>Loose</h2></section><pre>make</pre>\n" +
+                '<section><h2>Loose</h2><p id="within">Words.</p></section><pre>make</pre>\n' +
                 '<figure><img src="data:," alt="Drawn"></figure><img src="data:," alt="">\n' +
                 '<section id="two"><svg></svg><p>and</p><svg><g id="in"/></svg></section>\n' +
                 '<section id="one"><header><h3>One</h3></header><pre>x</pre></section>' +

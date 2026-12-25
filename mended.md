@@ -1,4 +1,4 @@
-hold 0: taken
+hold 0: mended in 73c3f80f9
 codex 2 (claude 3): taken
 codex 3 (claude 2): taken
 codex 4 (claude 1): taken

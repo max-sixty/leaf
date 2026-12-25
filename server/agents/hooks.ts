@@ -556,7 +556,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                 if (claude) {
                   const newlyNoted = [...heldSet].filter((p) => !noted.has(p)).sort();
                   if (newlyNoted.length > 0) {
-                    yield* provide(recordFollower(newlyNoted, sid, "pages"));
+                    yield* provide(recordFollower(newlyNoted, sid));
                     for (const p of newlyNoted) noted.add(p);
                   }
                 }

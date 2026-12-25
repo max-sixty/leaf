@@ -1243,7 +1243,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         text: "Is the kettle on?",
       }),
     );
-    return { page, run, hook, comment: record.id };
+    return { env, page, run, hook, comment: record.id };
   });
   const pageLayer = Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
     Layer.provideMerge(BunServices.layer),
@@ -1311,6 +1311,28 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.isTrue(skill.startsWith("/"), told);
         assert.isTrue(yield* fs.exists(skill), told);
       }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
+  it.live("notes on the page when a watch started and that it woke the session", () =>
+    Effect.gen(function* () {
+      const { env, hook, page } = yield* heldPage("cli-watch");
+      yield* hook("Stop");
+      const woke = yield* runMainCliWithStdin(
+        ["hook", "--harness", "claude-code", "--if-claimed", "--watch"],
+        JSON.stringify({ hook_event_name: "Stop", session_id: "cli-watch" }),
+        { env },
+      );
+      assert.include(woke.stdout + woke.stderr, "Is the kettle on?");
+      const noted = yield* readObservations(page, { types: ["watch"] });
+      assert.deepStrictEqual(
+        noted.map(({ ended, session }) => [ended, session]),
+        [["woke", "cli-watch"]],
+      );
+      const { started, ts } = noted[0]!;
+      const lasted = Date.parse(String(ts)) - Date.parse(String(started));
+      assert.isAtLeast(lasted, 0);
+      assert.isBelow(lasted, 600_000);
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
   it.live("names no update as owed before the agent has been shown it", () =>

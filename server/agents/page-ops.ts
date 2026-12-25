@@ -71,6 +71,7 @@ import {
 import { type JsonSchema, jsonValidator } from "../source/schema";
 import {
   EVENTS_FILE,
+  KERNEL_PROTOCOL,
   canonicalPath,
   isAbsentError,
   statIfExists,
@@ -668,35 +669,29 @@ export const recordCommandObservation = Effect.fn("pageOps.recordCommandObservat
   },
 );
 
-/** Record a `watch_ended` observation across `pageDirs`. */
+/** Note in each page a watch started on when it started and how it ended. */
 export const recordWatch = Effect.fn("pageOps.recordWatch")(function* (
   pageDirs: ReadonlyArray<string>,
-  sessionId: string | null,
+  sessionId: string,
   beganMs: number,
   ended: string,
 ): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
-  const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
   yield* notePages(pageDirs, {
-    source: "watch",
-    type: "watch_ended",
+    source: "cli",
+    type: "watch",
     session: sessionId,
+    started: DateTime.formatIso(DateTime.makeUnsafe(beganMs)),
+    protocol: KERNEL_PROTOCOL,
     ended,
-    ms: Math.max(0, Math.round(nowMs - beganMs)),
   });
 });
 
-/** Record a `follower_started` observation across `pageDirs`. */
+/** Note in each page a session's pages follower starts listing that it runs. */
 export const recordFollower = Effect.fn("pageOps.recordFollower")(function* (
   pageDirs: ReadonlyArray<string>,
   sessionId: string,
-  reason: string,
 ): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
-  yield* notePages(pageDirs, {
-    source: "hook",
-    type: "follower_started",
-    session: sessionId,
-    reason,
-  });
+  yield* notePages(pageDirs, { source: "cli", type: "follower", session: sessionId });
 });
 
 // ============================================================================

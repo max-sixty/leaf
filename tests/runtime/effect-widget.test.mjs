@@ -4451,7 +4451,14 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
     assert.equal(plan.read(), null);
     assert.equal(await admitted, "admitted");
     assert.deepEqual(actions, [
-      { verb: "write", detail: { value: "New words" }, says: "Wrote plan", attempt },
+      {
+        verb: "write",
+        detail: { value: "New words" },
+        says: "Wrote plan",
+        attempt,
+        // What its undo gives back.
+        wrote: { ctx: "widget:write:plan", text: "New words" },
+      },
     ]);
     assert.equal(plan.read(), null);
 

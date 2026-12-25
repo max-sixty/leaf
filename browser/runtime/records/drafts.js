@@ -72,17 +72,17 @@
    settled that generation.
 
    Each write names the generations it replaces: the one this document last knew the
-   server held, or none (`expect`), and its own earlier writes still unanswered
-   (`unanswered`), which the server then refuses if they reach it later, as after its
-   computer slept. The server takes it only over one it names or over none, and answers
-   with what it holds (`drafts.py`), so words
-   another tab or device wrote in the meantime come back in its place. Nothing says
-   the user no longer wants this document's words since then (SOUL.md, "Leaf drops
-   words the user typed only when it knows they no longer want them"), so the draft
-   becomes both, in one generation written over the other's (`adopt`). Words written
-   apart are rare, and the maintainer asked for the simplest rule that loses none: a
-   three-way text merge would need every copy to keep the text it started from, and
-   still leave conflicting edits for the user to sort.
+   server held, or none (`expect`), and its own writes still unanswered, since the server
+   may have taken one whose answer was lost. Those whose words are done with
+   (`unanswered`) the server then refuses if they reach it later, as after its computer
+   slept. The server takes the write only over one it names or over none, and answers with
+   what it holds (`drafts.py`), so words another tab or device wrote in the meantime come
+   back in its place. Nothing says the user no longer wants this document's words since
+   then (SOUL.md, "Leaf drops words the user typed only when it knows they no longer want
+   them"), so the draft becomes both, in one generation written over the other's
+   (`adopt`). Words written apart are rare, and the maintainer asked for the simplest rule
+   that loses none: a three-way text merge would need every copy to keep the text it
+   started from, and still leave conflicting edits for the user to sort.
 
    A comment's drawing can change without a word changing. A pending edit remembers
    the drawing it started from so typing beside it neither restores an erased drawing
@@ -794,7 +794,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
               const over = copy.pending.attempt;
               const answer = yield* postDraft(
                 ctx,
-                [over],
+                [over, ...copy.ours],
                 writtenOver(ctx, copy),
                 sent,
                 false,

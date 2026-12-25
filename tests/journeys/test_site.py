@@ -872,13 +872,14 @@ def test_a_document_on_a_dead_release_asks_for_one_replacement(served_example, b
     go and get another document. Where what answers is a copy of the same one — an edge
     or intermediary cache, a user offline — asking again lands on that same copy, and
     the page asked for it as fast as the network could carry it. The count is the
-    assertion: one replacement, then the probe's own cadence.
+    assertion: one replacement, then no further probe rounds.
     """
     _, url = served_example("triage-board")
     page = browser.new_page()
+    page.clock.install()
     documents = []
-    # The probe rounds the replacement document makes. Each one that answers 404 is a
-    # round that would ask for another document if recovery looped.
+    # The probe rounds the replacement document makes. Recovery stops asking once the
+    # marked replacement also fails.
     rounds = []
 
     def answer(route):
@@ -898,16 +899,16 @@ def test_a_document_on_a_dead_release_asks_for_one_replacement(served_example, b
     page.route(url, answer)
     page.route(url + "?*", answer)
     page.goto(url, wait_until="load")
-    banner = page.get_by_text("Leaf couldn't start. This page reloads when it can.")
+    banner = page.get_by_text("Leaf couldn't start. Reload to try again.")
     expect(banner).to_be_visible()
-    holding(page, rounds, 3, "three probe rounds from the replacement document")
+    for _ in range(3):
+        page.clock.run_for(1000)
+    assert rounds == [], rounds
     assert len(documents) == 2, documents
     assert "_leaf-recovered" in documents[1], documents
     # The mark is the runtime's own and does not stay in front of the user.
     assert "_leaf-recovered" not in page.evaluate("location.href")
     expect(banner).to_be_visible()
-    # The failed-release probe keeps requesting while the page is open. End that
-    # source of deliberate 404s before accounting for its browser reports.
     page.close()
     consume_browser_errors(
         page,

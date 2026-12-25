@@ -26,7 +26,6 @@ import {
   questionAsked,
   questionAt,
   questionHolding,
-  questionIn,
 } from "../records/current-target.js";
 import { prepareNavigationStep } from "../records/history.js";
 import { questionEnding } from "../records/questions/answer.js";
@@ -167,8 +166,10 @@ const walkOver = (
         (stopFor("question", at.question) ?? stopFor("thread", at.thread))?.key ?? null
       );
     },
+    // At a question, answered or not, or in a thread about one, so an answer given there
+    // leaves the walk standing.
     stands: (get, at) =>
-      Boolean(at && questionIn(get, at.node)) &&
+      Boolean(at && (questionAsked(get, at.node) ?? questionAt(get, at.node))) &&
       (!region || Boolean(at?.place && under(at.place, region))),
   };
 };

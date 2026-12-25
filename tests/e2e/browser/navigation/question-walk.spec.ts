@@ -1691,6 +1691,61 @@ test("a question and its thread are one current target", async ({ page, serve })
   await expect(item).toBeFocused();
 });
 
+for (const digit of ["1", "2"])
+  test(`a digit in a thread leaves an answered question's pick alone (${digit})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(QUESTION_THREAD_PAGE);
+    const root = panelComment(served, "The disk cache costs more.", {
+      element: "cache-ask",
+    });
+    served.appendEvent({
+      kind: "reply",
+      author: "agent",
+      agent: "Claude",
+      parent: root,
+      responds: root,
+      revision: 1,
+      text: "It does. Is the cost still acceptable?",
+      question: true,
+    });
+    await openPage(page, served.url);
+    const disk = page.locator("#cache-disk");
+    await page.keyboard.press("q");
+    await expect(page.locator("#cache-ask")).toBeFocused();
+    await sending(page, "the answer", () => page.keyboard.press("1"));
+    await expect(disk).toHaveAttribute("selected", "");
+
+    // The thread waits on the user too, so `q` stops at it before the next question.
+    await page.keyboard.press("q");
+    await expect.poll(() => focusedThreadId(page)).toBe(root);
+    await page.keyboard.press(digit);
+    await rendered(page);
+    await expect(disk).toHaveAttribute("selected", "");
+  });
+
+test("an answer given from a thread leaves the Questions walk standing", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_THREAD_PAGE);
+  answeredComment(served, "The disk cache costs more.", { element: "cache-ask" });
+  await openPage(page, served.url);
+  const ask = page.locator("#cache-ask");
+  const thread = page.locator(".lf-margin-preview .lf-page-thread");
+  await page.keyboard.press("q");
+  await expect(ask).toBeFocused();
+  await page.keyboard.press("c");
+  await expect(thread.locator("leaf-text")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(thread).toBeFocused();
+  await sending(page, "the answer", () => page.keyboard.press("1"));
+  await expect(ask).not.toHaveAttribute("data-lf-question", "1");
+  await rendered(page);
+  await expectWalkPosition(page, "2 questions");
+});
+
 test("c continues the card beside a question in a commented block", async ({
   page,
   serve,
@@ -1836,7 +1891,7 @@ test("a question in a reply is where the user stands once answered", async ({
   await expect(page.locator("#cache-disk")).toHaveAttribute("selected", "");
   await expect(page.locator("#follow-yes")).toHaveAttribute("selected", "");
   await expect(contributed).toBeFocused();
-  await expect(page.locator("#cache-ask")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#cache-ask")).not.toHaveAttribute("data-lf-question", "1");
 });
 
 test("a thread takes the digits of the questions it asks in turn", async ({

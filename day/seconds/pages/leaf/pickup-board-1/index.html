@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Saturday till screen</title>
+<meta name="description" content="Three ways the bakery's Saturday orders screen could look, with this Saturday's orders in, to try and pick from.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main>
+<lf-group id="screen-question" label="Which screen should sit by the till?">
+  <header class="top">
+    <div>
+      <h1 id="title">Which screen should sit by the till?</h1>
+      <p>Three ways it could look, with this Saturday’s 12 orders in. Pick one to see it big, then tap it as you would at the counter.</p>
+    </div>
+    <lf-leaf-icon class="seat"></lf-leaf-icon>
+  </header>
+
+  <lf-playground id="till">
+    <div class="desk">
+      <form class="rail" id="pick">
+        <fieldset id="look" class="looks" aria-label="The three screens">
+          <label class="look" id="look-list"><input type="radio" name="look" value="list" id="r-list" required>
+            <span><b>The whole list</b>
+            <span class="say">Your paper list, but it can’t get lost. Nothing moves about.</span>
+            <span class="say catch">Smallest buttons of the three.</span></span></label>
+          <label class="look" id="look-next"><input type="radio" name="look" value="next" id="r-next" required>
+            <span><b>One at a time</b>
+            <span class="say">Whoever’s next fills the screen. Everyone else waits at the side.</span>
+            <span class="say catch">Someone out of turn takes one more tap.</span></span></label>
+          <label class="look" id="look-shelf"><input type="radio" name="look" value="shelf" id="r-shelf" required>
+            <span><b>Box, then hand over</b>
+            <span class="say">Tap an order and it moves along: to box, boxed, collected.</span>
+            <span class="say catch">Orders move about, and you mark money only as they collect.</span></span></label>
+        </fieldset>
+        <p class="advice" id="advice">I’d go for <b>One at a time</b>: you can read it from a step back, and its buttons are hard to miss with floury fingers.</p>
+        <label class="note" id="note"><span>Anything you’d change? (optional)</span>
+          <textarea name="note" id="note-text" rows="1"></textarea></label>
+        <button class="go"><span class="un">Go with this one</span><span class="did">✓ Picked. Tap to undo</span></button>
+        <p class="after">Then I’ll finish that one for your cousin to build from, including how you type a new order in.</p>
+      </form>
+
+      <div class="view">
+        <form class="scene" id="scene">
+          <fieldset class="lf-radio-group" id="when">
+            <legend>Pretend it’s</legend>
+            <label><input type="radio" name="when" value="0745" id="w-0745"> 07.45, opening up</label>
+            <label><input type="radio" name="when" value="0820" id="w-0820" checked> 08.20, the rush</label>
+            <label><input type="radio" name="when" value="1005" id="w-1005"> 10.05, tailing off</label>
+          </fieldset>
+          <input type="hidden" name="morning" id="morning">
+          <button type="button" class="plain" id="again" form="">Start this time again</button>
+          <button type="button" class="plain" id="all" form="">Show all three</button>
+        </form>
+        <div class="stage">
+          <figure id="fig-list" data-look="list"><figcaption>The whole list</figcaption>
+            <div class="ipad"><div class="glass"><div class="screen" id="screen-list"></div></div><label class="cover" for="r-list" aria-hidden="true"></label></div></figure>
+          <figure id="fig-next" data-look="next"><figcaption>One at a time</figcaption>
+            <div class="ipad"><div class="glass"><div class="screen" id="screen-next"></div></div><label class="cover" for="r-next" aria-hidden="true"></label></div></figure>
+          <figure id="fig-shelf" data-look="shelf"><figcaption>Box, then hand over</figcaption>
+            <div class="ipad"><div class="glass"><div class="screen" id="screen-shelf"></div></div><label class="cover" for="r-shelf" aria-hidden="true"></label></div></figure>
+          <section class="key" id="same">
+            <h2>The same on all three</h2>
+            <ul>
+              <li id="same-next"><i class="sw next"></i><span><b>Yellow</b> is who’s next.</span></li>
+              <li id="same-box"><i class="sw boxed"></i><span><b>Green tick</b> means it’s boxed.</span></li>
+              <li id="same-owe"><i class="sw owes"></i><span><b>Pink</b> means they still owe, and how much. You can’t hand it over without being asked about the money.</span></li>
+              <li id="same-note"><i class="sw warn"></i><span><b>Black</b> is a note you mustn’t miss, like SLICED.</span></li>
+              <li id="same-names"><span><b>Same name twice?</b> You have two Okafors and two Lindqvists, so each one shows the other’s time.</span></li>
+              <li id="same-undo"><span><b>Wrong tap?</b> Undo is always top right.</span></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
+  </lf-playground>
+  <p class="foot" id="made-up">Names, times, orders and prices are yours. Your list doesn’t say what’s been boxed or collected, so I made that up for each time of day.</p>
+</lf-group>
+</main>
+</body>
+</html>

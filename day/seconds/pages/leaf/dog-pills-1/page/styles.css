@@ -1,0 +1,38 @@
+:root{color-scheme:light dark;
+--lf-paper:light-dark(#eef3ee,#131a17);--lf-ink:light-dark(#17251f,#e8efe9);--lf-accent:light-dark(#1c6247,#8fd3b1);
+--card:light-dark(#fff,#1d2722);--soft:light-dark(#4a5a52,#b3c1b8);--line:light-dark(#d3ddd5,#36443c);
+--warn:light-dark(#fff0c9,#43350f);--btn:light-dark(#1c6247,#1f6b4e)}
+body{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:1.1875rem/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+.defs{position:absolute}
+main{max-width:36rem;margin:0 auto;padding:1.5rem 1rem 6rem}
+h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}
+main ul{list-style:none}
+h1{font-size:2rem;line-height:1.15;letter-spacing:-.02em;margin-bottom:.5rem}
+.cheese{margin-top:.75rem}
+section{margin-top:2.25rem}
+h2{font-size:1.5rem;line-height:1.2;margin-bottom:.75rem}
+.days{background:var(--card);border-radius:1rem;padding:1rem;margin-top:1.25rem}
+.days h2{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.5rem}
+.day{background:var(--btn);color:#fff;border-radius:.5rem;padding:.25rem .6rem;font-size:1.25rem;font-weight:500;white-space:nowrap}
+.intro{margin:.75rem 0 .25rem}
+.slot{display:grid;grid-template-columns:6rem 1fr;gap:.75rem;padding:.85rem 0;border-top:1px solid var(--line)}
+.days h2+.slot{border-top:0}
+.slot h3{font-size:1.1875rem;line-height:1.3;padding-top:.15rem}
+.slot small{display:block;font-size:1rem;font-weight:400;color:var(--soft)}
+.slot ul,.packets{display:grid;gap:.85rem}
+.slot li,.packets li{display:grid;grid-template-columns:2.25rem 1fr;gap:.65rem;align-items:start}
+.pic{width:2.25rem;height:2.25rem;fill:none;stroke:var(--lf-accent);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+li b{display:block;line-height:1.3}
+.amt{display:block}
+.note{display:block;font-size:1.0625rem;color:var(--soft)}
+.maybe .pic{opacity:.75}
+.flag{background:var(--warn);border-radius:.6rem;padding:.75rem .85rem;margin-top:.25rem}
+.flag a{color:inherit;font-weight:700;white-space:nowrap}
+dl>div{display:grid;grid-template-columns:6rem 1fr;gap:.75rem;padding:.7rem 0;border-top:1px solid var(--line)}
+dt{font-weight:700}
+.ring li{padding:.7rem 0;border-top:1px solid var(--line)}
+.calls{display:grid;gap:.75rem;margin-top:.75rem}
+.call{display:block;background:var(--btn);color:#fff;text-decoration:none;border-radius:.8rem;padding:.75rem 1rem}
+.call span{display:block;font-size:1.0625rem}
+.call b{font-size:1.625rem;line-height:1.25;white-space:nowrap}
+.call:focus-visible,.flag a:focus-visible{outline:3px solid var(--lf-ink);outline-offset:3px}

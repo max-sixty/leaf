@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Friday’s checkout problem</title>
+<meta name="description" content="Checkout failed for most card payments for 31 minutes on Friday 11 December. Nobody was charged for a failed order. What happened, and what we are changing.">
+<style>
+  .strip { margin-block: 1.75rem 2rem; font-family: var(--lf-sans); }
+  .strip .bar { position: relative; height: 3.25rem; background: var(--lf-ok-tint); border-radius: 4px; }
+  /* 14:00 to 15:00, so one minute is 1/60 of the width */
+  .strip .down { position: absolute; inset-block: 0; left: calc(7 / 60 * 100%); width: calc(31 / 60 * 100%);
+    display: grid; place-content: center; text-align: center; background: var(--lf-danger-ink); color: var(--lf-paper);
+    font-size: 1rem; line-height: 1.25; font-weight: 600; }
+  .strip .told { position: absolute; inset-block: 0; left: calc(58 / 60 * 100%); width: 3px; margin-left: -1.5px; background: var(--lf-ink); }
+  .strip .times { position: relative; height: 4.2rem; margin-top: .45rem; font-size: .875rem; line-height: 1.35; color: var(--lf-ink); }
+  .strip .times span { position: absolute; top: 0; }
+  .strip .times b { display: block; font-variant-numeric: tabular-nums; }
+  .strip .t1 { left: calc(7 / 60 * 100%); }
+  .strip .t2 { left: calc(38 / 60 * 100%); transform: translateX(-50%); text-align: center; }
+  .strip .t3 { right: 0; text-align: right; max-width: 6.2rem; }
+  .strip figcaption { margin-top: 0; }
+</style>
+</head>
+<body>
+<main class="layout-column">
+
+<h1 id="title">Checkout was failing for 31 minutes on Friday</h1>
+
+<p id="summary" class="lf-lede">Between 14:07 and 14:38 on Friday 11 December, about 7 in 10 checkouts failed. It was our mistake. Nobody was charged for a failed order, and the carts were saved. But 212 people hit the error, and 81 of them didn’t come back to buy that day.</p>
+
+<figure id="timeline" class="strip">
+  <div class="bar" role="img" aria-label="Friday from 14:00 to 15:00. Checkout was failing from 14:07 to 14:38. The status page was updated at 14:58.">
+    <div class="down">Checkout failing<br>31 minutes</div>
+    <div class="told"></div>
+  </div>
+  <div class="times">
+    <span class="t1"><b>14:07</b>Problem starts</span>
+    <span class="t2"><b>14:38</b>Fixed</span>
+    <span class="t3"><b>14:58</b>Status page updated</span>
+  </div>
+  <figcaption>Friday, 14:00 to 15:00, office time.</figcaption>
+</figure>
+
+<section id="what-happened">
+<h2>What happened</h2>
+<p>People reached the last step, tried to pay by card, and saw “something went wrong”. At 14:07 we had released an update to the part of our system that takes card payments. The new version expected the customer’s postcode in a different place from where we were sending it, so any card with a postcode on file was turned down. Cards without one went through, and PayPal worked throughout.</p>
+<p>We found the cause at 14:24 and went back to the previous version, which fixed it at 14:38.</p>
+<p>We do test updates before they go out. But our test card had no postcode on file, so it was one of the cards that still worked, and the test passed.</p>
+</section>
+
+<section id="orders">
+<h2>Were we down for two hours, and did we lose orders?</h2>
+<p><strong>It was 31 minutes, not two hours.</strong> But we said nothing on our public status page until 14:58, which was 20 minutes after the fix, because none of us had the login. Until then, customers checking it had no way to know there was a problem, or that it was over.</p>
+<p><strong>The orders that failed weren’t charged, and they can still be completed.</strong> The payment stopped before any money was taken, and we keep carts for seven days. Of the 212 people who hit the error, 131 came back and bought the same day. The other 81 are sales we may still lose.</p>
+</section>
+
+<section id="customers">
+<h2>If a customer asks</h2>
+<p>You can send them this:</p>
+<blockquote id="customer-reply">
+<p>Sorry about that. On Friday 11 December most card payments on our site failed between 14:07 and 14:38 (our time). It’s fixed now. If your payment failed, you weren’t charged, and your cart is saved until Friday 18 December, so you can finish your order from there.</p>
+</blockquote>
+</section>
+
+<section id="changes">
+<h2>What we’re doing about it</h2>
+<ul>
+<li id="change-email"><strong>Emailing the 81 people</strong> with a link to their saved cart. Priyanka, Monday 14 December.</li>
+<li id="change-cards"><strong>Testing with cards that have postcodes</strong>, so our tests can catch this fault. Lena, planned for Friday 11 December.</li>
+<li id="change-stop"><strong>Making updates stop themselves</strong> if errors jump after a release. Lena, by Friday 18 December.</li>
+<li id="change-status"><strong>Sharing the status page login.</strong> Done: three more people have it, so we can post while a problem is still happening.</li>
+</ul>
+</section>
+
+</main>
+</body>
+</html>

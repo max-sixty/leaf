@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cabin split, 12–16 Feb</title>
+<meta name="description" content="Who owes Jess what for the cabin. Change the nights and it works itself out.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main>
+<header class="top"><h1 id="title">Cabin, 12–16 Feb: who owes what</h1>
+<p>Change someone’s nights and everyone’s share updates.</p></header>
+<lf-playground id="split" label="Cabin split">
+<form>
+<div class="cols">
+  <section id="people" aria-label="People">
+    <div class="heads" aria-hidden="true"><span></span><span>Nights</span><span>Pays you</span></div>
+    <ul class="people">
+      <li class="person" id="p1" data-name="Jess">
+        <span class="who">Jess (you)</span>
+        <span class="step"><button type="button" class="bump" data-by="-1" aria-label="One night fewer, Jess"><i>−</i></button><input type="number" inputmode="numeric" name="nights1" id="nights1" min="0" max="4" step="1" value="4" aria-label="Nights, Jess"><button type="button" class="bump" data-by="1" aria-label="One night more, Jess"><i>+</i></button></span>
+        <span class="amt" id="amt1"></span>
+        <label class="tub"><input type="checkbox" name="tub1" id="tub1" checked> Hot tub</label>
+        <span class="note" id="note1"></span>
+      </li>
+      <li class="person" id="p2" data-name="Tom">
+        <span class="who">Tom</span>
+        <span class="step"><button type="button" class="bump" data-by="-1" aria-label="One night fewer, Tom"><i>−</i></button><input type="number" inputmode="numeric" name="nights2" id="nights2" min="0" max="4" step="1" value="4" aria-label="Nights, Tom"><button type="button" class="bump" data-by="1" aria-label="One night more, Tom"><i>+</i></button></span>
+        <span class="amt" id="amt2"></span>
+        <label class="tub"><input type="checkbox" name="tub2" id="tub2" checked> Hot tub</label>
+        <span class="note" id="note2"></span>
+      </li>
+      <li class="person" id="p3" data-name="Priya">
+        <span class="who">Priya</span>
+        <span class="step"><button type="button" class="bump" data-by="-1" aria-label="One night fewer, Priya"><i>−</i></button><input type="number" inputmode="numeric" name="nights3" id="nights3" min="0" max="4" step="1" value="2" aria-label="Nights, Priya"><button type="button" class="bump" data-by="1" aria-label="One night more, Priya"><i>+</i></button></span>
+        <span class="amt" id="amt3"></span>
+        <label class="tub"><input type="checkbox" name="tub3" id="tub3"> Hot tub</label>
+        <span class="note" id="note3"></span>
+      </li>
+      <li class="person" id="p4" data-name="Sam">
+        <span class="who">Sam</span>
+        <span class="step"><button type="button" class="bump" data-by="-1" aria-label="One night fewer, Sam"><i>−</i></button><input type="number" inputmode="numeric" name="nights4" id="nights4" min="0" max="4" step="1" value="3" aria-label="Nights, Sam"><button type="button" class="bump" data-by="1" aria-label="One night more, Sam"><i>+</i></button></span>
+        <span class="amt" id="amt4"></span>
+        <label class="tub"><input type="checkbox" name="tub4" id="tub4"> Hot tub</label>
+        <span class="note" id="note4"></span>
+      </li>
+      <li class="person" id="p5" data-name="Ali">
+        <span class="who">Ali</span>
+        <span class="step"><button type="button" class="bump" data-by="-1" aria-label="One night fewer, Ali"><i>−</i></button><input type="number" inputmode="numeric" name="nights5" id="nights5" min="0" max="4" step="1" value="4" aria-label="Nights, Ali"><button type="button" class="bump" data-by="1" aria-label="One night more, Ali"><i>+</i></button></span>
+        <span class="amt" id="amt5"></span>
+        <label class="tub"><input type="checkbox" name="tub5" id="tub5" checked> Hot tub</label>
+        <span class="note" id="note5"></span>
+      </li>
+      <li class="person" id="p6" data-name="Beth">
+        <span class="who">Beth</span>
+        <span class="step"><button type="button" class="bump" data-by="-1" aria-label="One night fewer, Beth"><i>−</i></button><input type="number" inputmode="numeric" name="nights6" id="nights6" min="0" max="4" step="1" value="2" aria-label="Nights, Beth"><button type="button" class="bump" data-by="1" aria-label="One night more, Beth"><i>+</i></button></span>
+        <span class="amt" id="amt6"></span>
+        <label class="tub"><input type="checkbox" name="tub6" id="tub6" checked> Hot tub</label>
+        <span class="note" id="note6"></span>
+      </li>
+      <li class="person" id="p7" data-name="Marcus">
+        <span class="who">Marcus</span>
+        <span class="step"><button type="button" class="bump" data-by="-1" aria-label="One night fewer, Marcus"><i>−</i></button><input type="number" inputmode="numeric" name="nights7" id="nights7" min="0" max="4" step="1" value="1" aria-label="Nights, Marcus"><button type="button" class="bump" data-by="1" aria-label="One night more, Marcus"><i>+</i></button></span>
+        <span class="amt" id="amt7"></span>
+        <label class="tub"><input type="checkbox" name="tub7" id="tub7" checked> Hot tub</label>
+        <span class="note" id="note7"></span>
+      </li>
+      <li class="person" id="p8" hidden>
+        <span class="who"><input type="text" name="name8" id="name8" aria-label="New person’s name" placeholder="Name" maxlength="14" autocomplete="off"></span>
+        <span class="step"><button type="button" class="bump" data-by="-1" aria-label="One night fewer, new person"><i>−</i></button><input type="number" inputmode="numeric" name="nights8" id="nights8" min="0" max="4" step="1" value="0" aria-label="Nights, new person"><button type="button" class="bump" data-by="1" aria-label="One night more, new person"><i>+</i></button></span>
+        <span class="amt" id="amt8"></span>
+        <label class="tub"><input type="checkbox" name="tub8" id="tub8"> Hot tub</label>
+        <span class="note" id="note8"></span>
+      </li>
+      <li class="person" id="p9" hidden>
+        <span class="who"><input type="text" name="name9" id="name9" aria-label="New person’s name" placeholder="Name" maxlength="14" autocomplete="off"></span>
+        <span class="step"><button type="button" class="bump" data-by="-1" aria-label="One night fewer, new person"><i>−</i></button><input type="number" inputmode="numeric" name="nights9" id="nights9" min="0" max="4" step="1" value="0" aria-label="Nights, new person"><button type="button" class="bump" data-by="1" aria-label="One night more, new person"><i>+</i></button></span>
+        <span class="amt" id="amt9"></span>
+        <label class="tub"><input type="checkbox" name="tub9" id="tub9"> Hot tub</label>
+        <span class="note" id="note9"></span>
+      </li>
+      <li class="person" id="p10" hidden>
+        <span class="who"><input type="text" name="name10" id="name10" aria-label="New person’s name" placeholder="Name" maxlength="14" autocomplete="off"></span>
+        <span class="step"><button type="button" class="bump" data-by="-1" aria-label="One night fewer, new person"><i>−</i></button><input type="number" inputmode="numeric" name="nights10" id="nights10" min="0" max="4" step="1" value="0" aria-label="Nights, new person"><button type="button" class="bump" data-by="1" aria-label="One night more, new person"><i>+</i></button></span>
+        <span class="amt" id="amt10"></span>
+        <label class="tub"><input type="checkbox" name="tub10" id="tub10"> Hot tub</label>
+        <span class="note" id="note10"></span>
+      </li>
+      <li class="person" id="p11" hidden>
+        <span class="who"><input type="text" name="name11" id="name11" aria-label="New person’s name" placeholder="Name" maxlength="14" autocomplete="off"></span>
+        <span class="step"><button type="button" class="bump" data-by="-1" aria-label="One night fewer, new person"><i>−</i></button><input type="number" inputmode="numeric" name="nights11" id="nights11" min="0" max="4" step="1" value="0" aria-label="Nights, new person"><button type="button" class="bump" data-by="1" aria-label="One night more, new person"><i>+</i></button></span>
+        <span class="amt" id="amt11"></span>
+        <label class="tub"><input type="checkbox" name="tub11" id="tub11"> Hot tub</label>
+        <span class="note" id="note11"></span>
+      </li>
+    </ul>
+    <p class="status" id="status" aria-live="polite"></p>
+    <div class="acts">
+      <button type="button" class="act main" id="copy">Copy for the group chat</button>
+      <button type="button" class="act" id="add">Add someone</button>
+      <button type="reset" class="act">Reset</button>
+    </div>
+  </section>
+  <div class="side">
+    <section id="marcus"><h2>Is £50 right for Marcus?</h2><p id="marcus-text"></p></section>
+    <section id="costs"><h2>Costs</h2>
+      <label class="cost" id="cost-cabin"><span><b>Cabin</b><small id="rate-cabin"></small></span><span class="money">£<input type="number" inputmode="decimal" min="0" step="0.01" name="cabin" id="cabin" value="1120"></span></label>
+      <label class="cost" id="cost-cleaning"><span><b>Cleaning</b><small id="rate-cleaning"></small></span><span class="money">£<input type="number" inputmode="decimal" min="0" step="0.01" name="cleaning" id="cleaning" value="84"></span></label>
+      <label class="cost" id="cost-hottub"><span><b>Hot tub</b><small id="rate-hottub"></small></span><span class="money">£<input type="number" inputmode="decimal" min="0" step="0.01" name="hottub" id="hottub" value="150"></span></label>
+      <label class="cost" id="cost-food"><span><b>Food, per night each</b><small id="rate-food"></small></span><span class="money">£<input type="number" inputmode="decimal" min="0" step="0.01" name="food" id="food" value="9"></span></label>
+      <label class="cost" id="cost-shop"><span><b>Food shop total</b><small id="rate-shop"></small></span><span class="money">£<input type="number" inputmode="decimal" min="0" step="0.01" name="shop" id="shop" value=""></span></label>
+    </section>
+  </div>
+</div>
+</form>
+</lf-playground>
+<section class="sums" id="sums"><h2>How it adds up, in £</h2>
+<table id="sums-table"><thead><tr><th scope="col"><span aria-label="Person"></span></th><th scope="col">Cabin</th><th scope="col">Cleaning</th><th scope="col">Food</th><th scope="col">Tub</th><th scope="col">Share</th></tr></thead><tbody id="sums-body"></tbody><tfoot id="sums-foot"></tfoot></table>
+<p>You’re down as paying for the cabin, cleaning and food, and Ali for the hot tub. Everyone settles with you, and Ali’s £150 comes off what Ali pays. Someone on 0 nights isn’t coming, so they pay nothing, cleaning included.</p>
+</section>
+</main>
+</body>
+</html>

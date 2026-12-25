@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Inside a tenacity retry</title>
+<meta name="description" content="What tenacity 9.2.1 does between calling a decorated function and getting its value, traced through iter().">
+<link rel="stylesheet" href="/page/styles.css"></head>
+<body><main class="layout-column">
+<h1>Inside one retried call</h1>
+<div id="example"><pre><code class="language-python">@retry(stop=stop_after_attempt(3), wait=wait_fixed(2))
+def fetch(): ...   # fails, fails, then returns "ok"</code></pre></div>
+<p id="answer">You call <code>fetch()</code>, and about 4 seconds later you get <code>"ok"</code>. The two exceptions never reach you. In between, a <code>while</code> loop calls <code>iter()</code> six times, once before and once after each attempt, to ask what to do next.</p>
+<p id="answer-list">The list you saw starts with 2 items every time. It grows because <strong>some of the items are functions that append more items to the list while it is being looped over</strong>. After a failure it reaches 8.</p>
+
+<section id="whole-call"><h2>The whole call, attempt by attempt</h2>
+<p class="key">Each square is one function in <code>iter()</code>’s list: <span><i class="p a"></i> there at the start</span> <span><i class="p b"></i> <i class="p c"></i> appended during the loop</span></p>
+<table id="timeline" data-width="wide"><thead><tr><td></td><th scope="col">Before the attempt</th><th scope="col">After the attempt</th></tr></thead><tbody>
+<tr><th scope="row">Attempt 1<span>0.0 s</span></th><td id="iter-1"><p class="who"><b>iter() #1</b> <span>sees no outcome yet</span></p>
+<p class="list"><span class="pips" role="img" aria-label="2 at the start, 2 by the end"><i class="p a"></i><i class="p a"></i></span> <span class="cnt">2, stays 2</span></p>
+<p class="ret">returns <code>DoAttempt()</code></p><p class="do"><code>fetch()</code> raises <code>ConnectionError</code>. <code>__call__</code> catches it and stores it as the outcome.</p></td><td id="iter-2"><p class="who"><b>iter() #2</b> <span>sees a failure</span></p>
+<p class="list"><span class="pips" role="img" aria-label="2 at the start, 8 by the end"><i class="p a"></i><i class="p a"></i><i class="p b"></i><i class="p b"></i><i class="p b"></i><i class="p b"></i><i class="p c"></i><i class="p c"></i></span> <span class="cnt">2 grow to 8</span></p>
+<p class="ret">returns <code>DoSleep(2.0)</code></p><p class="do"><code>__call__</code> clears the outcome and sleeps 2 s.</p></td></tr>
+<tr><th scope="row">Attempt 2<span>2.0 s</span></th><td id="iter-3"><p class="who"><b>iter() #3</b> <span>sees no outcome yet</span></p>
+<p class="list"><span class="pips" role="img" aria-label="2 at the start, 2 by the end"><i class="p a"></i><i class="p a"></i></span> <span class="cnt">2, stays 2</span></p>
+<p class="ret">returns <code>DoAttempt()</code></p><p class="do"><code>fetch()</code> raises again, and it is caught and stored again.</p></td><td id="iter-4"><p class="who"><b>iter() #4</b> <span>sees a failure</span></p>
+<p class="list"><span class="pips" role="img" aria-label="2 at the start, 8 by the end"><i class="p a"></i><i class="p a"></i><i class="p b"></i><i class="p b"></i><i class="p b"></i><i class="p b"></i><i class="p c"></i><i class="p c"></i></span> <span class="cnt">2 grow to 8</span></p>
+<p class="ret">returns <code>DoSleep(2.0)</code></p><p class="do"><code>__call__</code> clears the outcome and sleeps 2 s.</p></td></tr>
+<tr><th scope="row">Attempt 3<span>4.0 s</span></th><td id="iter-5"><p class="who"><b>iter() #5</b> <span>sees no outcome yet</span></p>
+<p class="list"><span class="pips" role="img" aria-label="2 at the start, 2 by the end"><i class="p a"></i><i class="p a"></i></span> <span class="cnt">2, stays 2</span></p>
+<p class="ret">returns <code>DoAttempt()</code></p><p class="do"><code>fetch()</code> returns <code>"ok"</code>, which is stored as the outcome.</p></td><td id="iter-6"><p class="who"><b>iter() #6</b> <span>sees a success</span></p>
+<p class="list"><span class="pips" role="img" aria-label="2 at the start, 3 by the end"><i class="p a"></i><i class="p a"></i><i class="p b"></i></span> <span class="cnt">2 grow to 3</span></p>
+<p class="ret">returns <code>"ok"</code></p><p class="do">It is neither a <code>DoAttempt</code> nor a <code>DoSleep</code>, so <code>__call__</code> returns it to you.</p></td></tr>
+</tbody></table>
+<p>The code that acts on each answer is this loop in <code>Retrying.__call__</code>. <code>iter()</code> only decides. Running your function and sleeping both happen here.</p>
+<lf-code id="call-loop" lines="549-562" hi="550,553,560,562"><pre><code class="language-python">while True:
+    do = self.iter(retry_state=retry_state)
+    if isinstance(do, DoAttempt):
+        try:
+            result = fn(*args, **kwargs)
+        except BaseException:
+            retry_state.set_exception(sys.exc_info())  # type: ignore[arg-type]
+        else:
+            retry_state.set_result(result)
+    elif isinstance(do, DoSleep):
+        retry_state.prepare_for_next_attempt()
+        self.sleep(do)
+    else:
+        return do  # type: ignore[no-any-return]
+</code></pre></lf-code>
+<p>You reach this loop because <code>@retry</code> replaced <code>fetch</code> with a wrapper, <code>wrapped_f</code> (<a class="ln" href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L390-L404">lines&nbsp;390–404</a>). On each call it makes a fresh copy of the retry object and calls that.</p>
+</section>
+
+<section id="growing-list"><h2>How 2 items become 8</h2>
+<p>This is <code>iter()</code> #2, just after the first failure. #4 runs the same eight, with the stop check asking “is 2 ≥ 3?”.</p>
+<lf-code id="iter-code" lines="436-441" hi="439-440"><pre><code class="language-python">def iter(self, retry_state: "RetryCallState") -&gt; DoAttempt | DoSleep | t.Any:
+    self._begin_iter(retry_state)
+    result = None
+    for action in self.iter_state.actions:
+        result = action(retry_state)
+    return result
+</code></pre></lf-code>
+<p>A Python <code>for</code> loop over a list doesn’t fix the length up front. It asks for the next index each time round, so anything appended during the loop gets its turn. Each return value overwrites <code>result</code>, so only the last one leaves <code>iter()</code>.</p>
+<table id="eight-actions" data-width="wide"><thead><tr><th scope="col">Item</th><th scope="col">Function</th><th scope="col">What it does here</th><th scope="col" class="len">List length</th></tr></thead>
+<tbody><tr class="gh a"><th colspan="4" scope="rowgroup"><i class="p a"></i> In the list when the loop starts, put there by <code>_begin_iter</code></th></tr>
+<tr id="action-1" class="a"><td class="n">1</td><th scope="row"><code>_run_retry</code><a class="ln" href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L426">line&nbsp;426</a></th><td>Asks “is this outcome worth retrying?” The default says yes to any <code>Exception</code>. Saves <code>True</code>.</td><td class="len">2</td></tr>
+<tr id="action-2" class="a"><td class="n">2</td><th scope="row"><code>_post_retry_check_actions</code><a class="ln" href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L460">line&nbsp;460</a></th><td>Reads that <code>True</code> and <strong>appends four more</strong>.</td><td class="len">2 → 6</td></tr>
+</tbody>
+<tbody><tr class="gh b"><th colspan="4" scope="rowgroup"><i class="p b"></i> Appended while item 2 was running</th></tr>
+<tr id="action-3" class="b"><td class="n">3</td><th scope="row"><code>after_nothing</code><a class="ln" href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/after.py#L25">after.py, line&nbsp;25</a></th><td>Your <code>after=</code> hook. You set none, so the default does nothing.</td><td class="len">6</td></tr>
+<tr id="action-4" class="b"><td class="n">4</td><th scope="row"><code>_run_wait</code><a class="ln" href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L429">line&nbsp;429</a></th><td>Calls your <code>wait_fixed(2)</code>. Saves 2.0 as the upcoming sleep, without sleeping.</td><td class="len">6</td></tr>
+<tr id="action-5" class="b"><td class="n">5</td><th scope="row"><code>_run_stop</code><a class="ln" href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L432">line&nbsp;432</a></th><td>Calls your <code>stop_after_attempt(3)</code>: is 1 ≥ 3? Saves <code>False</code>.</td><td class="len">6</td></tr>
+<tr id="action-6" class="b"><td class="n">6</td><th scope="row"><code>_post_stop_check_actions</code><a class="ln" href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L472">line&nbsp;472</a></th><td>Reads that <code>False</code> and <strong>appends two more</strong>.</td><td class="len">6 → 8</td></tr>
+</tbody>
+<tbody><tr class="gh c"><th colspan="4" scope="rowgroup"><i class="p c"></i> Appended while item 6 was running</th></tr>
+<tr id="action-7" class="c"><td class="n">7</td><th scope="row"><code>next_action</code><a class="ln" href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L488">line&nbsp;488</a></th><td>Bookkeeping: adds 2.0 to the idle time and 1 to <code>statistics["attempt_number"]</code>.</td><td class="len">8</td></tr>
+<tr id="action-8" class="c"><td class="n">8</td><th scope="row"><code>&lt;lambda&gt;</code><a class="ln" href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L500">line&nbsp;500</a></th><td>Returns <code>DoSleep(2.0)</code>. It is last, so this is what <code>iter()</code> returns.</td><td class="len">8</td></tr>
+</tbody></table>
+<p>So items 2 and 6 are the branches. Each reads the answer saved by an earlier item, then queues whatever should follow from it.</p>
+<details id="builders"><summary>The three methods that build the list</summary>
+<lf-code id="builders-code" lines="443-500" hi="449-450,457-458,462,466,468-470,485,495,500"><pre><code class="language-python">def _begin_iter(self, retry_state: "RetryCallState") -&gt; None:
+    self.iter_state.reset()
+
+    fut = retry_state.outcome
+    if fut is None:
+        if self.before is not None:
+            self._add_action_func(self.before)
+        self._add_action_func(lambda rs: DoAttempt())
+        return
+
+    self.iter_state.is_explicit_retry = fut.failed and isinstance(
+        fut.exception(), TryAgain
+    )
+    if not self.iter_state.is_explicit_retry:
+        self._add_action_func(self._run_retry)
+    self._add_action_func(self._post_retry_check_actions)
+
+def _post_retry_check_actions(self, retry_state: "RetryCallState") -&gt; None:
+    if not (self.iter_state.is_explicit_retry or self.iter_state.retry_run_result):
+        self._add_action_func(lambda rs: rs.outcome.result())
+        return
+
+    if self.after is not None:
+        self._add_action_func(self.after)
+
+    self._add_action_func(self._run_wait)
+    self._add_action_func(self._run_stop)
+    self._add_action_func(self._post_stop_check_actions)
+
+def _post_stop_check_actions(self, retry_state: "RetryCallState") -&gt; None:
+    if self.iter_state.stop_run_result:
+        if self.retry_error_callback:
+            self._add_action_func(self.retry_error_callback)
+            return
+
+        def exc_check(rs: "RetryCallState") -&gt; None:
+            fut = t.cast("Future", rs.outcome)
+            retry_exc = self.retry_error_cls(fut)
+            if self.reraise:
+                retry_exc.reraise()
+            raise retry_exc from fut.exception()
+
+        self._add_action_func(exc_check)
+        return
+
+    def next_action(rs: "RetryCallState") -&gt; None:
+        sleep = rs.upcoming_sleep
+        rs.next_action = RetryAction(sleep)
+        rs.idle_for += sleep
+        self.statistics["idle_for"] += sleep
+        self.statistics["attempt_number"] += 1
+
+    self._add_action_func(next_action)
+
+    if self.before_sleep is not None:
+        self._add_action_func(self.before_sleep)
+
+    self._add_action_func(lambda rs: DoSleep(rs.upcoming_sleep))
+</code></pre></lf-code>
+</details>
+</section>
+
+<section id="other-endings"><h2>How the third attempt ends it</h2>
+<div class="ends">
+<div id="ending-success"><h3>It works (your case)</h3><p class="list"><span class="pips" role="img" aria-label="2 at the start, 3 by the end"><i class="p a"></i><i class="p a"></i><i class="p b"></i></span> <span class="cnt">2 grow to 3</span></p>
+<p><code>_run_retry</code> saves <code>False</code>, because there is no exception. Item 2 then appends only one function, which returns the stored outcome’s value (<a class="ln" href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L462">line&nbsp;462</a>).</p><p>Your wait and stop settings aren’t consulted at all.</p></div>
+<div id="ending-failure"><h3>If it had failed too</h3><p class="list"><span class="pips" role="img" aria-label="2 at the start, 7 by the end"><i class="p a"></i><i class="p a"></i><i class="p b"></i><i class="p b"></i><i class="p b"></i><i class="p b"></i><i class="p c"></i></span> <span class="cnt">2 grow to 7</span></p>
+<p>The stop check asks “is 3 ≥ 3?” and saves <code>True</code>. Item 6 then appends <code>exc_check</code> (<a class="ln" href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L478">line&nbsp;478</a>), which raises.</p><p>You would get a <code>RetryError</code>, with your <code>ConnectionError</code> as its <code>__cause__</code>. With <code>reraise=True</code> you get the <code>ConnectionError</code> itself.</p></div>
+</div></section>
+
+<section id="stepping"><h2>When you step through it again</h2>
+<ul>
+<li id="tip-break">Break on <a class="ln" href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L440">line&nbsp;440</a> and watch <code>action</code> and <code>len(self.iter_state.actions)</code>. You should see the length jump just after items 2 and 6.</li>
+<li id="tip-lambda">Three different functions all show up as <code>&lt;lambda&gt;</code>. Tell them apart by line: 450 says “attempt”, 462 hands back the outcome, 500 says “sleep”.</li>
+<li id="tip-counter">There are two attempt counters. <code>statistics["attempt_number"]</code> goes up inside <code>iter()</code> (<a class="ln" href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L493">line&nbsp;493</a>), and <code>retry_state.attempt_number</code> goes up just after it returns (<a class="ln" href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L644">line&nbsp;644</a>). They briefly disagree, and the stop check uses the second.</li>
+</ul>
+<details id="trace"><summary>The recorded run behind this page</summary>
+<p>I ran your copy of 9.2.1 with logging around the list and <code>iter()</code>, using the decorator above and real sleeps. The source files are unchanged. Here <code>run</code> counts from 0, <code>stats</code> and <code>rs</code> are the two attempt counters, and the first number is seconds. I also ran the case where all three attempts fail.</p>
+<pre class="raw"> 0.003 iter #1 attempt=1 stats=1 outcome=None
+ 0.003       append -&gt; 1 before_nothing L25
+ 0.003       append -&gt; 2 &lt;lambda&gt; L450
+ 0.003    loop starts, len 2
+ 0.003    run 0 len 2 before_nothing
+ 0.003    run 1 len 2 &lt;lambda&gt;
+ 0.003    loop ends, len 2
+ 0.003   iter returns DoAttempt  stats 1 rs 1
+ 0.003 ** fetch call 1
+ 0.004 iter #2 attempt=1 stats=1 outcome=&lt;Future state=finished raised ConnectionError&gt;
+ 0.004       append -&gt; 1 _run_retry L426
+ 0.004       append -&gt; 2 _post_retry_check_actions L460
+ 0.004    loop starts, len 2
+ 0.004    run 0 len 2 _run_retry
+ 0.004    run 1 len 2 _post_retry_check_actions
+ 0.004       append -&gt; 3 after_nothing L25
+ 0.004       append -&gt; 4 _run_wait L429
+ 0.004       append -&gt; 5 _run_stop L432
+ 0.004       append -&gt; 6 _post_stop_check_actions L472
+ 0.004    run 2 len 6 after_nothing
+ 0.004    run 3 len 6 _run_wait
+ 0.004    run 4 len 6 _run_stop
+ 0.004    run 5 len 6 _post_stop_check_actions
+ 0.004       append -&gt; 7 next_action L488
+ 0.004       append -&gt; 8 &lt;lambda&gt; L500
+ 0.004    run 6 len 8 next_action
+ 0.004    run 7 len 8 &lt;lambda&gt;
+ 0.004    loop ends, len 8
+ 0.004   iter returns DoSleep 2.0 stats 2 rs 1
+ 2.004 iter #3 attempt=2 stats=2 outcome=None
+ 2.004       append -&gt; 1 before_nothing L25
+ 2.004       append -&gt; 2 &lt;lambda&gt; L450
+ 2.004    loop starts, len 2
+ 2.004    run 0 len 2 before_nothing
+ 2.004    run 1 len 2 &lt;lambda&gt;
+ 2.004    loop ends, len 2
+ 2.004   iter returns DoAttempt  stats 2 rs 2
+ 2.004 ** fetch call 2
+ 2.004 iter #4 attempt=2 stats=2 outcome=&lt;Future state=finished raised ConnectionError&gt;
+ 2.004       append -&gt; 1 _run_retry L426
+ 2.004       append -&gt; 2 _post_retry_check_actions L460
+ 2.004    loop starts, len 2
+ 2.004    run 0 len 2 _run_retry
+ 2.004    run 1 len 2 _post_retry_check_actions
+ 2.004       append -&gt; 3 after_nothing L25
+ 2.004       append -&gt; 4 _run_wait L429
+ 2.004       append -&gt; 5 _run_stop L432
+ 2.004       append -&gt; 6 _post_stop_check_actions L472
+ 2.004    run 2 len 6 after_nothing
+ 2.004    run 3 len 6 _run_wait
+ 2.004    run 4 len 6 _run_stop
+ 2.004    run 5 len 6 _post_stop_check_actions
+ 2.004       append -&gt; 7 next_action L488
+ 2.004       append -&gt; 8 &lt;lambda&gt; L500
+ 2.004    run 6 len 8 next_action
+ 2.004    run 7 len 8 &lt;lambda&gt;
+ 2.004    loop ends, len 8
+ 2.004   iter returns DoSleep 2.0 stats 3 rs 2
+ 4.004 iter #5 attempt=3 stats=3 outcome=None
+ 4.005       append -&gt; 1 before_nothing L25
+ 4.005       append -&gt; 2 &lt;lambda&gt; L450
+ 4.005    loop starts, len 2
+ 4.005    run 0 len 2 before_nothing
+ 4.005    run 1 len 2 &lt;lambda&gt;
+ 4.005    loop ends, len 2
+ 4.005   iter returns DoAttempt  stats 3 rs 3
+ 4.005 ** fetch call 3
+ 4.005 iter #6 attempt=3 stats=3 outcome=&lt;Future state=finished returned str&gt;
+ 4.005       append -&gt; 1 _run_retry L426
+ 4.005       append -&gt; 2 _post_retry_check_actions L460
+ 4.005    loop starts, len 2
+ 4.005    run 0 len 2 _run_retry
+ 4.005    run 1 len 2 _post_retry_check_actions
+ 4.005       append -&gt; 3 &lt;lambda&gt; L462
+ 4.005    run 2 len 3 &lt;lambda&gt;
+ 4.005    loop ends, len 3
+ 4.005   iter returns str ok stats 3 rs 3
+ 4.005 caller got 'ok'
+ 4.005 {'start_time': 1508.75539129, 'attempt_number': 3, 'idle_for': 4.0, 'delay_since_first_attempt': 2.0005771500000264}
+</pre></details>
+</section>
+</main></body></html>

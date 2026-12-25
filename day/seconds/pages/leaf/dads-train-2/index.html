@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Dad’s trains to York</title>
+<meta name="description" content="Saturday 20 February: Exeter to York, changing at Birmingham New Street, step by step.">
+<style>
+:root{color-scheme:light;--lf-paper:#fff;--lf-ink:#14213a;--lf-accent:#14509e;
+ --ink:#14213a;--soft:#46526a;--blue:#14509e;--tint:#e9f0f9;--rule:#c3cede;--yellow:#ffd84a;
+ font-family:"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font-size:1.25rem;line-height:1.42}
+main{max-width:41rem;margin:0 auto;padding:1.1rem 1.1rem 6rem}
+h1,h2,h3,p,ul,ol,dl,dd{margin:0}
+h1{font-size:2.1rem;line-height:1.08;letter-spacing:-.02em}
+h2{font-size:1.6rem;line-height:1.15;letter-spacing:-.01em;margin-bottom:.6rem}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.fix{margin-top:.55rem}
+/* the day at a glance */
+.glance{width:100%;border-collapse:collapse;margin:1rem 0 1.1rem;border-top:3px solid var(--ink);border-bottom:3px solid var(--ink)}
+.glance th,.glance td{text-align:left;vertical-align:top;padding:.5rem 0;line-height:1.25}
+.glance tr+tr>*{border-top:1px solid var(--rule)}
+.glance th{font-size:1.5rem;line-height:1.05;padding-right:.8rem;width:1%}
+.glance span{display:block;color:var(--soft);font-size:1.1rem}
+/* phone numbers */
+.ring{display:grid;gap:.6rem}
+.ring a{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;background:var(--blue);color:#fff;text-decoration:none;border-radius:.6rem;padding:.6rem .8rem;line-height:1.25}
+.ring b{font-size:1.3rem}
+.ring a:focus-visible,.inline:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.inline{color:var(--blue);font-weight:700;white-space:nowrap}
+section{margin-top:2.4rem}
+.pack{list-style:none;padding:0}
+.pack li{padding:.4rem 0;border-top:1px solid var(--rule)}
+/* the line: solid while he is on a train, dotted while he is changing */
+.line{list-style:none;padding:0}
+.stop{position:relative;padding:0 0 1.9rem 2rem}
+.stop::before{content:"";position:absolute;left:.4rem;top:.6rem;bottom:-.6rem;border-left:.4rem solid var(--blue)}
+.stop.change::before{border-left-style:dotted}
+.stop.end::before{display:none}
+.stop::after{content:"";position:absolute;left:0;top:.35rem;width:1.2rem;height:1.2rem;border:.25rem solid var(--blue);border-radius:50%;background:#fff}
+.stop h3{font-size:1.45rem;line-height:1.2;margin-bottom:.5rem}
+.stop ul,.late ol{padding-left:1.2rem}
+.stop li,.late li{margin-bottom:.5rem}
+.stop li::marker{color:var(--blue)}
+.seat{background:var(--tint);padding:.6rem .8rem;border-radius:.5rem;margin:.2rem 0 .7rem;font-size:1.4rem;font-weight:700;line-height:1.25}
+.show{border:2px solid var(--ink);border-radius:.5rem;padding:.8rem .9rem;margin-top:.8rem}
+.show p+p{margin-top:.4rem}
+.show .ref{font-size:1.75rem;font-weight:700;line-height:1.2}
+.late li:last-child{margin-bottom:0}
+@media (min-width:46rem){main{padding-top:2.5rem}h1{font-size:2.7rem}.ring{grid-template-columns:1fr 1fr}}
+@media print{
+ @page{size:A4;margin:11mm 13mm}
+ html{font-size:11.5pt}
+ body{font-size:14pt;line-height:1.28;color:#000}
+ main{max-width:none;padding:0}
+ h1{font-size:25pt}h2{font-size:18pt;margin-bottom:3pt}
+ .glance th,.glance td{padding:7pt 0}.glance th{font-size:20pt;padding-right:14pt}
+ .glance span{font-size:15pt;color:#000}
+ .ring{grid-template-columns:1fr 1fr}.ring a{background:none;color:#000;border:1.5pt solid #000;padding:3pt 8pt}
+ .ring b{font-size:15pt}
+ section{margin-top:10pt}
+ .stop{padding-bottom:9pt;break-inside:avoid}.stop h3{font-size:16pt;margin-bottom:2pt}
+ .stop li,.late li{margin-bottom:2pt}
+ .seat{background:none;padding:0;margin:0 0 2pt;font-size:15pt}
+ .show{padding:5pt 8pt;margin-top:4pt;border-width:1.5pt}.show p+p{margin-top:1pt}.show .ref{font-size:16pt}
+ .pack li{padding:2pt 0}
+ .inline{color:#000}
+ .late,.show,.bring{break-inside:avoid}
+ #journey{break-before:page;margin-top:0}
+ .scr{display:none}
+ header,.bring{font-size:16pt}.bring{margin-top:22pt}.bring .pack li{padding:6pt 0}
+ .glance{margin:14pt 0}
+ .again{display:none}
+}
+</style>
+</head>
+<body>
+<main>
+<header id="top">
+<h1>Dad, your trains on Saturday 20 February</h1>
+<p class="fix"><strong>It’s Saturday, not Friday the 19th.</strong> The tickets only work on Saturday.</p>
+<table class="glance" id="glance">
+<tr><th scope="row" class="num">10:23</th><td><strong>Leave Exeter St Davids</strong><span>Coach C, seat 41</span></td></tr>
+<tr><th scope="row" class="num">12:52</th><td><strong>Change at Birmingham New Street</strong><span>Someone meets you at the train door</span></td></tr>
+<tr><th scope="row" class="num">13:03</th><td><strong>Leave on the Newcastle train</strong><span>Coach F, seat 12</span></td></tr>
+<tr><th scope="row" class="num">15:14</th><td><strong>Get off at York</strong><span>I’ll be there</span></td></tr>
+</table>
+<div class="ring" id="ring">
+<a href="tel:+447700900417">Ring me <b class="num">07700 900417</b></a>
+<a href="tel:+447700900862">Or Rob <b class="num">07700 900862</b></a>
+</div>
+</header>
+
+<section id="bring" class="bring">
+<h2>Before you leave home</h2>
+<ul class="pack">
+<li><strong>Your senior railcard.</strong> The ticket isn’t valid without it.</li>
+<li><strong>Your tickets</strong> for both trains.</li>
+<li><strong>Your lunch</strong>, or buy it at Exeter. There’s no time to eat at Birmingham after all, so have it on the train.</li>
+<li>Your phone, charged, and your suitcase.</li>
+</ul>
+</section>
+
+<section id="journey">
+<h2>On the day</h2>
+<ol class="line">
+<li class="stop" id="exeter">
+<h3><span class="num">10:23</span> from Exeter St Davids</h3>
+<p class="seat">Coach C, seat 41, window</p>
+<ul>
+<li>Find the 10:23 on the departure board. It will show your platform.</li>
+<li>If you need to cross over, ask the staff for the lift.</li>
+<li>Only get on the 10:23. Your ticket isn’t good for any other train.</li>
+<li>At about 12:40, get your coat and case ready.</li>
+</ul>
+</li>
+<li class="stop change" id="birmingham">
+<h3><span class="num">12:52</span> at Birmingham New Street</h3>
+<ul>
+<li>Get off by the <strong>coach C door</strong> and wait there, next to the train.</li>
+<li>Someone from the station will meet you and take you to your next train. You don’t have to find it yourself.</li>
+<li>If nobody comes, show the box below to anyone who works there, then ring me on <a class="inline" href="tel:+447700900417">07700 900417</a>.</li>
+</ul>
+<div class="show" id="show-staff">
+<p>For station staff</p>
+<p class="ref">Assistance booked<br class="scr"> ref <span class="num">4471902</span></p>
+<p>Please take me to the <strong><span class="num">13:03</span> to Newcastle, coach F, seat 12</strong>. I’m going to York.</p>
+<p>I have a bad knee and a suitcase, so I need <strong>lifts, not stairs</strong>.</p>
+</div>
+</li>
+<li class="stop" id="newcastle-train">
+<h3><span class="num">13:03</span> from Birmingham New Street</h3>
+<p class="seat">Coach F, seat 12, aisle</p>
+<ul>
+<li>The train says <strong>Newcastle</strong>. That’s the right one. It stops at York on the way.</li>
+<li>At about 15:00, get your coat and case ready.</li>
+</ul>
+</li>
+<li class="stop end" id="york">
+<h3><span class="num">15:14</span> at York</h3>
+<ul>
+<li><strong>Get off here.</strong> The train carries on to Newcastle.</li>
+<li>Ask the staff for the lift if there are stairs.</li>
+<li>I’ll be by the ticket gates. If you can’t see me, stay where you are and ring me.</li>
+</ul>
+</li>
+</ol>
+</section>
+
+<section id="late" class="late">
+<h2>If the first train is late</h2>
+<p>If you miss the 13:03, you can go on the next train to York with the same ticket.</p>
+<ol style="margin-top:.6rem">
+<li>Still wait by the coach C door for your helper. Ask them, or any of the staff: <strong>“My train was late and I missed the 13:03. Which train can I get to York?”</strong></li>
+<li>Ask them to find you a seat too. Seat 12 was only for the 13:03.</li>
+<li>Ring me and tell me which train you’re on. I’ll wait for you.</li>
+</ol>
+<div class="ring again" style="margin-top:1.2rem">
+<a href="tel:+447700900417">Ring me <b class="num">07700 900417</b></a>
+<a href="tel:+447700900862">Or Rob <b class="num">07700 900862</b></a>
+</div>
+</section>
+</main>
+</body>
+</html>

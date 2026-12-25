@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Cabin split</title>
+<meta name="description" content="What everyone owes for the cabin, 12–16 February. Change the nights and it works itself out again.">
+<style>
+:root{color-scheme:light dark;
+ --lf-paper:light-dark(#f2f6f5,#101917);--lf-ink:light-dark(#15282a,#e4eeeb);--lf-accent:light-dark(#17665a,#7accb9);
+ --card:light-dark(#fff,#182421);--soft:light-dark(#4d6163,#a0b3ae);--line:light-dark(#d3dfdc,#2d3d39);--on:light-dark(#fff,#0d1916);--up:light-dark(#96420d,#f0a873);
+ --lf-sans:ui-rounded,"SF Pro Rounded","Avenir Next","Segoe UI",system-ui,sans-serif}
+body{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:400 1rem/1.45 var(--lf-sans);font-variant-numeric:tabular-nums}
+main{box-sizing:border-box;max-width:66rem;margin:0 auto;padding:1.25rem 1rem 6rem}
+main *{box-sizing:border-box}
+h1{font-size:1.4rem;line-height:1.15;margin:0;letter-spacing:-.01em}
+h2{font-size:1.1rem;line-height:1.25;margin:0}
+main p{margin:.3rem 0 0;max-width:40rem}
+main small{font-size:.8125rem;color:var(--soft)}
+.dates{color:var(--soft)}
+#marcus{margin:1rem 0 1.5rem}
+#marcus-answer{min-height:5.8em}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;padding:0}
+.people{list-style:none;margin:.75rem 0 0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.person{display:flex;flex-wrap:wrap;gap:.35rem .4rem;padding:.7rem .85rem;align-items:center}
+.person+.person{border-top:1px solid var(--line)}
+.person[hidden]{display:none}
+.who{grid-area:who;flex:1 1 calc(100% - 12rem);display:flex;align-items:baseline;gap:.5rem;min-width:0;flex-wrap:wrap}
+.who strong{font-size:1.0625rem;font-weight:600}
+.due{grid-area:due;margin-left:auto;text-align:right;white-space:nowrap}
+.due b{font-size:1.25rem;font-weight:650;margin-left:.35rem}
+.person .due small{color:var(--up)}
+.person.out strong,.person.out .due b{color:var(--soft);font-weight:400}
+.nights{grid-area:nights;order:1;border:1px solid var(--line);border-radius:10px;padding:0;margin:0;display:flex;width:max-content;min-width:0;position:relative}
+.nights label{position:relative;display:grid;place-items:center;width:2.75rem;height:2.75rem;cursor:pointer}
+.nights label+label{border-left:1px solid var(--line)}
+.nights input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.nights span{display:grid;place-items:center;width:100%;height:100%;border-radius:9px}
+.nights input:checked+span{background:var(--lf-accent);color:var(--on);font-weight:650}
+.nights input:focus-visible+span{outline:3px solid var(--lf-ink);outline-offset:2px}
+.tub{grid-area:tub;margin-left:auto;display:flex;align-items:center;gap:.4rem;height:2.75rem;font-size:.9375rem;white-space:nowrap;cursor:pointer}
+.tub input{width:1.25rem;height:1.25rem;margin:0;accent-color:var(--lf-accent)}
+.tub{order:2}
+.person.out .tub{visibility:hidden}
+.sum{display:flex;justify-content:space-between;align-items:baseline;padding:.8rem .85rem;font-weight:600}
+.sum b{font-size:1.6rem;line-height:1.1}
+.actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:.9rem 0 0}
+.actions .plain{font:inherit;font-size:.9375rem;color:var(--lf-accent);background:none;border:1px solid var(--line);border-radius:10px;min-height:2.75rem;padding:0 .9rem;cursor:pointer}
+.actions .plain:disabled{color:var(--soft);cursor:default}
+.who .remove{font:inherit;font-size:.8125rem;color:var(--soft);background:none;border:0;text-decoration:underline;padding:.6rem .2rem;cursor:pointer}
+.who .newname{font:inherit;font-weight:600;width:7.5rem;padding:.3rem .5rem;border:1px solid var(--line);border-radius:8px;background:var(--lf-paper);color:inherit}
+#warn{color:var(--up);font-weight:600}
+#warn:empty{display:none}
+.costs{margin-top:.75rem}
+.cost{display:grid;grid-template-columns:1fr auto;gap:0 1rem;align-items:center;padding:.55rem 0;border-top:1px solid var(--line)}
+.cost small{grid-column:1/-1;min-height:1.45em}
+.cost label{font-weight:600}
+.money{display:flex;align-items:center;gap:.3rem}
+.money input{font:inherit;width:6.5rem;height:2.75rem;text-align:right;padding:0 .6rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;appearance:textfield;-moz-appearance:textfield}
+.money input::-webkit-inner-spin-button{appearance:none;margin:0}
+#costs,#split{margin-top:2.25rem}
+#split table{border-collapse:collapse;width:100%;margin-top:.6rem;font-size:.875rem}
+#split th,#split td{text-align:right;padding:.45rem 0 .45rem .3rem;border-top:1px solid var(--line);font-weight:400;white-space:nowrap}
+#split thead th{border:0;color:var(--soft)}
+#split th:first-child{text-align:left;padding-left:0;white-space:normal;overflow-wrap:anywhere}
+#split td:last-child,#split tfoot *{font-weight:650}
+@media(max-width:24rem){.nights label{width:2.4rem}#split table{font-size:.75rem}}
+@media(min-width:66rem){
+ main{padding-top:2rem}
+ .board{display:grid;grid-template-columns:minmax(0,1fr) 19rem;gap:0 3rem;align-items:start}
+ #costs{margin-top:0}
+ #split{max-width:44rem}
+}
+@media(min-width:42rem){
+ h1{font-size:1.7rem}#marcus-answer{min-height:4.4em}
+ .person{display:grid;grid-template:"who nights tub due" auto / minmax(0,1fr) auto auto 8.75rem;gap:0 1.1rem;padding:.4rem .85rem}
+ .due{display:grid;justify-items:end;line-height:1.2} .who{row-gap:0}.note{flex-basis:100%}
+}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Who owes what for the cabin</h1><div class="dates">12–16 February, 4 nights</div></header>
+
+<section id="marcus">
+  <h2>Is £50 from Marcus about right?</h2>
+  <p id="marcus-answer"></p>
+</section>
+
+<lf-playground id="trip" label="Who's coming, and what it costs">
+<form id="trip-form" autocomplete="off">
+<div class="board">
+  <section id="people">
+    <h2>What each person pays you</h2>
+    <p>Tap someone's new number of nights. The cabin costs the same however many come, so a dropped night puts everyone else's share up.</p>
+    <ul class="people">
+<li class="person" id="row-tom">
+  <div class="who"><strong>Tom</strong><small class="note" id="note-tom"></small></div>
+  <fieldset class="nights"><legend class="sr">Tom, nights</legend><label><input type="radio" name="nights-tom" id="nights-tom-0" value="0"><span>0</span></label><label><input type="radio" name="nights-tom" id="nights-tom-1" value="1"><span>1</span></label><label><input type="radio" name="nights-tom" id="nights-tom-2" value="2"><span>2</span></label><label><input type="radio" name="nights-tom" id="nights-tom-3" value="3"><span>3</span></label><label><input type="radio" name="nights-tom" id="nights-tom-4" value="4" checked><span>4</span></label></fieldset>
+  <label class="tub"><input type="checkbox" id="tub-tom" name="tub-tom" checked> Hot tub</label>
+  <div class="due"><small id="was-tom"></small><b id="due-tom"></b></div>
+</li>
+<li class="person" id="row-priya">
+  <div class="who"><strong>Priya</strong><small class="note" id="note-priya"></small></div>
+  <fieldset class="nights"><legend class="sr">Priya, nights</legend><label><input type="radio" name="nights-priya" id="nights-priya-0" value="0"><span>0</span></label><label><input type="radio" name="nights-priya" id="nights-priya-1" value="1"><span>1</span></label><label><input type="radio" name="nights-priya" id="nights-priya-2" value="2" checked><span>2</span></label><label><input type="radio" name="nights-priya" id="nights-priya-3" value="3"><span>3</span></label><label><input type="radio" name="nights-priya" id="nights-priya-4" value="4"><span>4</span></label></fieldset>
+  <label class="tub"><input type="checkbox" id="tub-priya" name="tub-priya"> Hot tub</label>
+  <div class="due"><small id="was-priya"></small><b id="due-priya"></b></div>
+</li>
+<li class="person" id="row-sam">
+  <div class="who"><strong>Sam</strong><small class="note" id="note-sam"></small></div>
+  <fieldset class="nights"><legend class="sr">Sam, nights</legend><label><input type="radio" name="nights-sam" id="nights-sam-0" value="0"><span>0</span></label><label><input type="radio" name="nights-sam" id="nights-sam-1" value="1"><span>1</span></label><label><input type="radio" name="nights-sam" id="nights-sam-2" value="2"><span>2</span></label><label><input type="radio" name="nights-sam" id="nights-sam-3" value="3" checked><span>3</span></label><label><input type="radio" name="nights-sam" id="nights-sam-4" value="4"><span>4</span></label></fieldset>
+  <label class="tub"><input type="checkbox" id="tub-sam" name="tub-sam"> Hot tub</label>
+  <div class="due"><small id="was-sam"></small><b id="due-sam"></b></div>
+</li>
+<li class="person" id="row-ali">
+  <div class="who"><strong>Ali</strong><small class="note" id="note-ali"></small></div>
+  <fieldset class="nights"><legend class="sr">Ali, nights</legend><label><input type="radio" name="nights-ali" id="nights-ali-0" value="0"><span>0</span></label><label><input type="radio" name="nights-ali" id="nights-ali-1" value="1"><span>1</span></label><label><input type="radio" name="nights-ali" id="nights-ali-2" value="2"><span>2</span></label><label><input type="radio" name="nights-ali" id="nights-ali-3" value="3"><span>3</span></label><label><input type="radio" name="nights-ali" id="nights-ali-4" value="4" checked><span>4</span></label></fieldset>
+  <label class="tub"><input type="checkbox" id="tub-ali" name="tub-ali" checked> Hot tub</label>
+  <div class="due"><small id="was-ali"></small><b id="due-ali"></b></div>
+</li>
+<li class="person" id="row-beth">
+  <div class="who"><strong>Beth</strong><small class="note" id="note-beth"></small></div>
+  <fieldset class="nights"><legend class="sr">Beth, nights</legend><label><input type="radio" name="nights-beth" id="nights-beth-0" value="0"><span>0</span></label><label><input type="radio" name="nights-beth" id="nights-beth-1" value="1"><span>1</span></label><label><input type="radio" name="nights-beth" id="nights-beth-2" value="2" checked><span>2</span></label><label><input type="radio" name="nights-beth" id="nights-beth-3" value="3"><span>3</span></label><label><input type="radio" name="nights-beth" id="nights-beth-4" value="4"><span>4</span></label></fieldset>
+  <label class="tub"><input type="checkbox" id="tub-beth" name="tub-beth" checked> Hot tub</label>
+  <div class="due"><small id="was-beth"></small><b id="due-beth"></b></div>
+</li>
+<li class="person" id="row-marcus">
+  <div class="who"><strong>Marcus</strong><small class="note" id="note-marcus"></small></div>
+  <fieldset class="nights"><legend class="sr">Marcus, nights</legend><label><input type="radio" name="nights-marcus" id="nights-marcus-0" value="0"><span>0</span></label><label><input type="radio" name="nights-marcus" id="nights-marcus-1" value="1" checked><span>1</span></label><label><input type="radio" name="nights-marcus" id="nights-marcus-2" value="2"><span>2</span></label><label><input type="radio" name="nights-marcus" id="nights-marcus-3" value="3"><span>3</span></label><label><input type="radio" name="nights-marcus" id="nights-marcus-4" value="4"><span>4</span></label></fieldset>
+  <label class="tub"><input type="checkbox" id="tub-marcus" name="tub-marcus" checked> Hot tub</label>
+  <div class="due"><small id="was-marcus"></small><b id="due-marcus"></b></div>
+</li>
+<li class="person" id="row-extra1" hidden>
+  <div class="who"><input class="newname" id="name-extra1" name="name-extra1" value="" placeholder="Name" aria-label="Name" autocomplete="off" maxlength="16"><button type="button" class="remove" data-remove="extra1">Remove</button><input type="hidden" id="shown-extra1" name="shown-extra1" value="0"></div>
+  <fieldset class="nights"><legend class="sr">Extra person, nights</legend><label><input type="radio" name="nights-extra1" id="nights-extra1-0" value="0" checked><span>0</span></label><label><input type="radio" name="nights-extra1" id="nights-extra1-1" value="1"><span>1</span></label><label><input type="radio" name="nights-extra1" id="nights-extra1-2" value="2"><span>2</span></label><label><input type="radio" name="nights-extra1" id="nights-extra1-3" value="3"><span>3</span></label><label><input type="radio" name="nights-extra1" id="nights-extra1-4" value="4"><span>4</span></label></fieldset>
+  <label class="tub"><input type="checkbox" id="tub-extra1" name="tub-extra1"> Hot tub</label>
+  <div class="due"><small id="was-extra1"></small><b id="due-extra1"></b></div>
+</li>
+<li class="person" id="row-extra2" hidden>
+  <div class="who"><input class="newname" id="name-extra2" name="name-extra2" value="" placeholder="Name" aria-label="Name" autocomplete="off" maxlength="16"><button type="button" class="remove" data-remove="extra2">Remove</button><input type="hidden" id="shown-extra2" name="shown-extra2" value="0"></div>
+  <fieldset class="nights"><legend class="sr">Extra person, nights</legend><label><input type="radio" name="nights-extra2" id="nights-extra2-0" value="0" checked><span>0</span></label><label><input type="radio" name="nights-extra2" id="nights-extra2-1" value="1"><span>1</span></label><label><input type="radio" name="nights-extra2" id="nights-extra2-2" value="2"><span>2</span></label><label><input type="radio" name="nights-extra2" id="nights-extra2-3" value="3"><span>3</span></label><label><input type="radio" name="nights-extra2" id="nights-extra2-4" value="4"><span>4</span></label></fieldset>
+  <label class="tub"><input type="checkbox" id="tub-extra2" name="tub-extra2"> Hot tub</label>
+  <div class="due"><small id="was-extra2"></small><b id="due-extra2"></b></div>
+</li>
+<li class="person" id="row-extra3" hidden>
+  <div class="who"><input class="newname" id="name-extra3" name="name-extra3" value="" placeholder="Name" aria-label="Name" autocomplete="off" maxlength="16"><button type="button" class="remove" data-remove="extra3">Remove</button><input type="hidden" id="shown-extra3" name="shown-extra3" value="0"></div>
+  <fieldset class="nights"><legend class="sr">Extra person, nights</legend><label><input type="radio" name="nights-extra3" id="nights-extra3-0" value="0" checked><span>0</span></label><label><input type="radio" name="nights-extra3" id="nights-extra3-1" value="1"><span>1</span></label><label><input type="radio" name="nights-extra3" id="nights-extra3-2" value="2"><span>2</span></label><label><input type="radio" name="nights-extra3" id="nights-extra3-3" value="3"><span>3</span></label><label><input type="radio" name="nights-extra3" id="nights-extra3-4" value="4"><span>4</span></label></fieldset>
+  <label class="tub"><input type="checkbox" id="tub-extra3" name="tub-extra3"> Hot tub</label>
+  <div class="due"><small id="was-extra3"></small><b id="due-extra3"></b></div>
+</li>
+    <li class="sum" id="total"><span>Comes to you</span><b id="total-due"></b></li>
+    </ul>
+    <ul class="people">
+<li class="person" id="row-jess">
+  <div class="who"><strong>You (Jess)</strong><small class="note" id="note-jess"></small></div>
+  <fieldset class="nights"><legend class="sr">You (Jess), nights</legend><label><input type="radio" name="nights-jess" id="nights-jess-0" value="0"><span>0</span></label><label><input type="radio" name="nights-jess" id="nights-jess-1" value="1"><span>1</span></label><label><input type="radio" name="nights-jess" id="nights-jess-2" value="2"><span>2</span></label><label><input type="radio" name="nights-jess" id="nights-jess-3" value="3"><span>3</span></label><label><input type="radio" name="nights-jess" id="nights-jess-4" value="4" checked><span>4</span></label></fieldset>
+  <label class="tub"><input type="checkbox" id="tub-jess" name="tub-jess" checked> Hot tub</label>
+  <div class="due"><small id="was-jess"></small><b id="due-jess"></b></div>
+</li>
+    </ul>
+    <p><small id="jess-sum"></small></p>
+    <p id="warn" role="status"></p>
+    <div class="actions">
+      <button type="button" class="plain" id="add">Add someone</button>
+      <button type="reset" class="plain">Back to the first plan</button>
+    </div>
+  </section>
+  <section id="costs">
+    <h2>What it costs</h2>
+    <div class="costs">
+<div class="cost" id="cost-row-cabin"><label for="cost-cabin">Cabin</label><span class="money">£<input type="number" inputmode="decimal" min="0" step="any" id="cost-cabin" name="cost-cabin" value="1120" placeholder=""></span><small id="sub-cabin"></small></div>
+<div class="cost" id="cost-row-cleaning"><label for="cost-cleaning">Cleaning</label><span class="money">£<input type="number" inputmode="decimal" min="0" step="any" id="cost-cleaning" name="cost-cleaning" value="84" placeholder=""></span><small id="sub-cleaning"></small></div>
+<div class="cost" id="cost-row-food"><label for="cost-food">Food, a night each</label><span class="money">£<input type="number" inputmode="decimal" min="0" step="any" id="cost-food" name="cost-food" value="9" placeholder=""></span><small id="sub-food"></small></div>
+<div class="cost" id="cost-row-bill"><label for="cost-bill">Real food bill</label><span class="money">£<input type="number" inputmode="decimal" min="0" step="any" id="cost-bill" name="cost-bill" value="" placeholder="none yet"></span><small id="sub-bill">Fill this in after the shop and it replaces the nightly guess.</small></div>
+<div class="cost" id="cost-row-tub"><label for="cost-tub">Hot tub</label><span class="money">£<input type="number" inputmode="decimal" min="0" step="any" id="cost-tub" name="cost-tub" value="150" placeholder=""></span><small id="sub-tub"></small></div>
+    </div>
+  </section>
+</div>
+</form>
+</lf-playground>
+
+<section id="split">
+  <h2>How each share is made up</h2>
+  <table>
+    <thead><tr><th scope="col"><span class="sr">Person</span></th><th scope="col">Cabin</th><th scope="col">Clean</th><th scope="col">Food</th><th scope="col">Tub</th><th scope="col">Share</th></tr></thead>
+    <tbody id="split-body"></tbody>
+    <tfoot id="split-foot"></tfoot>
+  </table>
+  <p><small>Someone on 0 nights isn't coming and pays nothing, cleaning included. Odd pennies go on your share.</small></p>
+</section>
+</main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const FIRST = { jess:["Jess",4,1], tom:["Tom",4,1], priya:["Priya",2,0], sam:["Sam",3,0], ali:["Ali",4,1], beth:["Beth",2,1], marcus:["Marcus",1,1] };
+const EXTRAS = ["extra1","extra2","extra3"];
+const PLAN = {
+  people: Object.entries(FIRST).map(([id,[name,nights,tub]]) => ({ id, name, nights, tub: !!tub })),
+  cabin: 112000, cleaning: 8400, food: 900, bill: null, tub: 15000,
+};
+const gbp = p => (p < 0 ? "−" : "") + "£" + (Math.abs(p) / 100).toLocaleString("en-GB", { minimumFractionDigits: p % 100 ? 2 : 0, maximumFractionDigits: 2 });
+const nightsWord = n => n === 1 ? "One night" : `${n} nights`;
+
+// Everything is in whole pence. Equal people pay equal amounts, and Jess (first in the
+// list) takes the odd pennies, so each cost still adds up exactly.
+function share(total, people, weight) {
+  const all = people.reduce((s, p) => s + weight(p), 0);
+  const out = new Map(people.map(p => [p.id, all ? Math.round(total * weight(p) / all) : 0]));
+  if (all) {
+    const taker = people.find(p => weight(p)).id;
+    out.set(taker, out.get(taker) + total - [...out.values()].reduce((a, b) => a + b, 0));
+  }
+  return { out, all, total: all ? total : 0 };
+}
+function work(s) {
+  const nights = s.people.reduce((n, p) => n + p.nights, 0);
+  const foodTotal = s.bill ?? s.food * nights;
+  const cabin = share(s.cabin, s.people, p => p.nights);
+  const cleaning = share(s.cleaning, s.people, p => p.nights ? 1 : 0);
+  const food = share(foodTotal, s.people, p => p.nights);
+  const tub = share(s.tub, s.people, p => p.nights && p.tub ? 1 : 0);
+  const rows = s.people.map(p => {
+    const parts = [cabin, cleaning, food, tub].map(c => c.out.get(p.id));
+    const cost = parts.reduce((a, b) => a + b, 0);
+    return { ...p, parts, cost, due: cost - (p.id === "ali" ? tub.total : 0) };
+  });
+  return { rows, nights, cabin, cleaning, food, tub, by: Object.fromEntries(rows.map(r => [r.id, r])) };
+}
+function read() {
+  const f = new FormData($("trip-form"));
+  const pence = k => Math.max(0, Math.round((parseFloat(f.get("cost-" + k)) || 0) * 100));
+  const person = (id, name) => ({ id, name, nights: Number(f.get("nights-" + id) || 0), tub: $("tub-" + id).checked });
+  return {
+    people: [...Object.entries(FIRST).map(([id, [name]]) => person(id, name)),
+      ...EXTRAS.filter(id => $("shown-" + id).value === "1").map(id => person(id, $("name-" + id).value.trim() || "New person"))],
+    cabin: pence("cabin"), cleaning: pence("cleaning"), food: pence("food"), tub: pence("tub"),
+    bill: f.get("cost-bill") ? pence("bill") : null,
+  };
+}
+const first = work(PLAN);
+
+function marcus(s, r) {
+  const m = r.by.marcus, OFFER = 5000;
+  if (!m.nights) return "Marcus is down for 0 nights here, so there's nothing to pay.";
+  const [cabin, clean, food, tub] = m.parts;
+  const bits = [`${gbp(cabin)} cabin`, `${gbp(clean)} cleaning`, `${gbp(food)} food`, ...(tub ? [`${gbp(tub)} hot tub`] : [])];
+  const sum = `${nightsWord(m.nights)} ${m.nights === 1 ? "comes" : "come"} to ${gbp(m.due)}: ${bits.slice(0, -1).join(", ")} and ${bits.at(-1)}.`;
+  if (m.due <= OFFER) return `Yes, £50 covers it. ${sum}`;
+  let text = `No, it's ${gbp(m.due - OFFER)} short, and you'd be covering that. ${sum}`;
+  if (m.tub) {
+    const dry = work({ ...s, people: s.people.map(p => p.id === "marcus" ? { ...p, tub: false } : p) });
+    text += ` Without the hot tub it would be ${gbp(dry.by.marcus.due)}.`;
+  }
+  return text;
+}
+
+function draw() {
+  if (!$("trip-form")) return;
+  const s = read(), r = work(s);
+  for (const id of EXTRAS) $("row-" + id).hidden = !r.by[id];
+  $("add").disabled = EXTRAS.every(id => r.by[id]);
+  for (const p of r.rows) {
+    $("row-" + p.id).classList.toggle("out", !p.nights);
+    const was = first.by[p.id];
+    $("due-" + p.id).textContent = p.due < 0 ? `you pay ${gbp(-p.due)}` : gbp(p.due);
+    $("was-" + p.id).textContent = was && was.due !== p.due ? `was ${gbp(was.due)}` : "";
+    const note = $("note-" + p.id);
+    if (note) note.textContent = [p.nights ? "" : "not coming", p.id === "ali" && r.tub.total ? `${gbp(r.tub.total)} tub taken off` : "", p.id === "jess" && p.nights ? "your own share" : ""].filter(Boolean).join(", ");
+  }
+  const back = r.rows.reduce((t, p) => t + (p.id === "jess" ? 0 : p.due), 0);
+  const paid = r.cabin.total + r.cleaning.total + r.food.total;
+  $("total-due").textContent = gbp(back);
+  $("jess-sum").textContent = !r.nights ? "" : `You pay out ${gbp(paid)} for the cabin, cleaning and food. Getting ${gbp(back)} back leaves you ${gbp(paid - back)} down, which is your share.`;
+  $("warn").textContent = !r.nights ? "Nobody is down for any nights, so there's nothing to split."
+    : s.tub && !r.tub.all ? `Nobody is in for the hot tub, so Ali's ${gbp(s.tub)} isn't being shared out.` : "";
+  const per = (c, n) => n ? gbp(Math.round(c / n)) : "£0";
+  $("sub-cabin").textContent = `You paid. ${per(s.cabin, r.nights)} a night each, over ${r.nights} nights in all.`;
+  $("sub-cleaning").textContent = `You paid. ${per(s.cleaning, r.cleaning.all)} each between ${r.cleaning.all}.`;
+  $("sub-food").textContent = s.bill === null ? `You're paying. ${gbp(r.food.total)} in all.` : "Not used now you've put in the real bill.";
+  $("sub-bill").textContent = s.bill === null ? "After the shop, put the total here to replace the guess." : `Works out at ${per(s.bill, r.nights)} a night each.`;
+  $("sub-tub").textContent = `Ali paid. ${per(s.tub, r.tub.all)} each between ${r.tub.all}.`;
+  const cells = v => v.map(x => Object.assign(document.createElement("td"), { textContent: gbp(x) }));
+  const tr = (id, name, v) => {
+    const el = document.createElement("tr"), th = document.createElement("th");
+    el.id = id; th.scope = "row"; th.textContent = name; el.append(th, ...cells(v)); return el;
+  };
+  $("split-body").replaceChildren(...r.rows.map(p => tr("split-" + p.id, p.name, [...p.parts, p.cost])));
+  const totals = [r.cabin, r.cleaning, r.food, r.tub].map(c => c.total);
+  $("split-foot").replaceChildren(tr("split-total", "Total", [...totals, totals.reduce((a, b) => a + b, 0)]));
+  $("marcus-answer").textContent = marcus(s, r);
+}
+const changed = el => el.dispatchEvent(new Event("input", { bubbles: true }));
+document.body.addEventListener("input", e => { if (e.target.closest("#trip-form")) draw(); });
+document.body.addEventListener("click", e => {
+  if (e.target.closest("#add")) {
+    const id = EXTRAS.find(x => $("shown-" + x).value !== "1");
+    if (!id) return;
+    $("shown-" + id).value = "1"; $(`nights-${id}-4`).checked = true;
+    changed($("shown-" + id)); changed($(`nights-${id}-4`));
+    $("name-" + id).focus();
+  }
+  const id = e.target.closest("[data-remove]")?.dataset.remove;
+  if (id) {
+    $("shown-" + id).value = "0"; $("name-" + id).value = ""; $(`nights-${id}-0`).checked = true; $("tub-" + id).checked = false;
+    for (const f of ["shown-" + id, "name-" + id, `nights-${id}-0`, "tub-" + id]) changed($(f));
+    $("add").focus();
+  }
+});
+document.addEventListener("lf-page-interface", draw);
+draw();
+</script>
+</body>
+</html>

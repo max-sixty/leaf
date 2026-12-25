@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>v1 shutdown notices</title>
+<meta name="description" content="Who to tell that API v1 is going off, in what order, and whether 31 March still holds.">
+<style>
+:root{color-scheme:light dark;
+--lf-paper:light-dark(#fbfcfd,#14181d);--lf-ink:light-dark(#18212b,#e4e9ee);--lf-accent:light-dark(#1c5d8c,#7db8e3);
+--soft:light-dark(#55626f,#a0adb9);--rule:light-dark(#d9e0e6,#313a44);--bar:light-dark(#5b8fb5,#4f86ae);--bad:light-dark(#b3261e,#ff8f84);--lane:light-dark(#eef2f5,#1d232a);
+--lf-sans:"Avenir Next","Segoe UI",system-ui,-apple-system,"Helvetica Neue",sans-serif}
+body{background:var(--lf-paper);color:var(--lf-ink);font:1rem/1.55 var(--lf-sans)}
+h1{font-size:clamp(1.6rem,4vw,2.1rem);line-height:1.2;letter-spacing:-.015em;margin:0 0 .6rem;text-wrap:balance}
+h2{font-size:1.3rem;line-height:1.3;margin:2.8rem 0 .5rem;text-wrap:balance}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}
+p{margin:.6rem 0}a{color:var(--lf-accent)}
+main li{margin:.45rem 0}
+.bad{color:var(--bad)}
+#calendar{margin:1.4rem 0 0}
+.lanes{list-style:none;margin:0;padding:0;max-width:none}
+.lanes li,.axis{display:grid;grid-template-columns:12.5rem minmax(0,1fr) 6.5rem;gap:1rem;align-items:center;margin:0}
+.lanes li{padding:.4rem 0;border-top:1px solid var(--rule)}
+.who b{display:block;line-height:1.3}.who span,.last,.axis,.lbl,figcaption{font-size:.86rem;color:var(--soft)}
+.last b{color:var(--lf-ink)}.last b.bad{color:var(--bad)}.last .k{display:none}
+.plot{position:relative;height:2.9rem}
+.plot i{position:absolute}
+.bar{top:.35rem;height:.85rem;background:var(--bar)}
+.bar.late{background:var(--bad)}
+.dot{top:.35rem;width:.85rem;height:.85rem;border-radius:50%;background:var(--bar)}
+.mfl .bar{background:none;box-shadow:inset 0 0 0 2px var(--bar)}
+.off{left:49.74%;top:-.4rem;bottom:1.5rem;border-left:2px solid var(--lf-ink)}
+.lbl{position:absolute;left:0;top:1.4rem;white-space:nowrap}
+.axis .m{position:relative;height:2.7rem}
+.axis .m span{position:absolute;bottom:.2rem}
+.axis .m b{position:absolute;left:49.74%;top:0;transform:translateX(-50%);color:var(--lf-ink);white-space:nowrap}
+.axis>:last-child{align-self:end;padding-bottom:.2rem}
+figcaption{margin-top:.6rem}
+table{border-collapse:collapse;width:100%;display:table;margin:1rem 0;font-size:.95rem}
+caption{text-align:left;color:var(--soft);font-size:.88rem;padding-bottom:.4rem}
+th,td{text-align:left;vertical-align:top;padding:.4rem .9rem .4rem 0;border-top:1px solid var(--rule)}
+thead th{font-size:.82rem;font-weight:500;color:var(--soft);border:0;vertical-align:bottom}
+tbody th{font-weight:600}
+tbody th small{display:block;font-weight:400;font-size:.88rem;line-height:1.4;color:var(--soft);max-width:30rem}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th:last-child,td:last-child{padding-right:0}
+@media(max-width:44rem){
+.lanes li,.axis{grid-template-columns:minmax(0,1fr);gap:.2rem}
+.lanes li{padding:.7rem 0}
+.who b{display:inline}.who span{margin-left:.5rem}
+.axis>:first-child,.axis>:last-child{display:none}
+.last .k{display:inline}.mfl .last{display:none}
+.off{top:0}
+tr{display:grid;grid-template-columns:minmax(0,1fr) 6.5rem 4rem;border-top:1px solid var(--rule);padding:.5rem 0}
+thead tr{border:0;padding:0}
+th,td{border:0;padding:0}
+thead th:first-child{display:none}
+tbody th{grid-column:1/-1}
+}
+</style>
+</head>
+<body>
+<main class="layout-column">
+<h1>31 March still works for everyone except Osterlund &amp; Vik</h1>
+<p>It holds only if the other five enterprise customers have written notice <strong>by Thursday 31 December</strong>. Today is Friday the 25th, so send on Monday. Osterlund &amp; Vik’s contract says 180 days, and that puts their earliest end date in late June. So you do need to <a href="#joost">talk to Joost</a>, but to ask for one exception, not to cancel the date.</p>
+
+<figure id="calendar">
+<div class="cal">
+<div class="axis"><span></span><div class="m"><b>v1 off, 31 Mar</b><span style="left:3.63%">Jan</span><span style="left:19.69%">Feb</span><span style="left:34.2%">Mar</span><span style="left:50.26%">Apr</span><span style="left:65.8%">May</span><span style="left:81.87%">Jun</span></div><span>Last day to send</span></div>
+<ol class="lanes">
+<li id="lane-osterlund" class=""><div class="who"><b><a href="#step-1">1. Osterlund &amp; Vik</a></b><span>180 days</span></div><div class="plot"><i class="bar" style="left:1.55%;width:48.190000000000005%"></i><i class="bar late" style="left:49.74%;width:45.07999999999999%"></i><i class="off"></i><span class="lbl">Send 28 Dec, notice ends 26 Jun</span></div><div class="last"><span class="k">Last day to send </span><b class="bad">Was 2 Oct</b></div></li>
+<li id="lane-enterprise" class=""><div class="who"><b><a href="#step-2">2. Other enterprise</a></b><span>5 customers, 90 days</span></div><div class="plot"><i class="bar" style="left:1.55%;width:46.64%"></i><i class="off"></i><span class="lbl">Send 28 Dec, notice ends 28 Mar</span></div><div class="last"><span class="k">Last day to send </span><b>Thu 31 Dec</b></div></li>
+<li id="lane-business" class=""><div class="who"><b><a href="#step-3">3. Business</a></b><span>19 customers, 30 days</span></div><div class="plot"><i class="bar" style="left:8.81%;width:15.540000000000001%"></i><i class="off"></i><span class="lbl">Send 11 Jan, notice ends 10 Feb</span></div><div class="last"><span class="k">Last day to send </span>Mon 1 Mar</div></li>
+<li id="lane-free" class=""><div class="who"><b><a href="#step-4">4. Free</a></b><span>20 customers, no notice owed</span></div><div class="plot"><i class="dot" style="left:12.44%"></i><i class="off"></i><span class="lbl">Send 18 Jan</span></div><div class="last"><span class="k">Last day to send </span>No deadline</div></li><li id="lane-manifests" class="mfl"><div class="who"><b>Manifests in v2</b><span>5 of these customers need it</span></div><div class="plot"><i class="bar" style="left:33.68%;width:16.060000000000002%"></i><i class="off"></i><span class="lbl">Ready 28 Feb, 31 days to move</span></div><div class="last"></div></li>
+</ol>
+</div>
+<figcaption>Bars run from the day I’d send to the day the contract notice ends. Red is past 31 March.</figcaption>
+</figure>
+
+<p>Your list of 46 is 45 customers: 6 enterprise, 19 business and 20 free. The other row, <code>smoke-tests</code>, is yours, and it is the biggest v1 caller of all at 412,880 calls.</p>
+
+<section id="joost">
+<h2>What to tell Joost</h2>
+<ol>
+<li id="joost-exception"><strong>Osterlund &amp; Vik need v1 after 31 March.</strong> Can v1 stay up for one customer and be refused to everyone else? I can’t tell from the list, and the plan depends on it.</li>
+<li id="joost-manifests"><strong>End of February for manifests has no slack left.</strong> Five customers use it: Osterlund &amp; Vik, Maison Delorge, HALVARD OUTDOOR AS, Petrossa Wines and Kaneko Knives. On 28 February the last four get 31 days to build and test. If it slips, I’d keep v1 manifests on for them until v2 has had it for 30 days, and still switch off the rest on 31 March.</li>
+<li id="joost-missing"><strong>Who has v1 access but didn’t call in those 30 days?</strong> Someone who ships only in spring won’t be on this list. Any enterprise customer among them also needs notice by 31 December, so ask for this first.</li>
+<li id="joost-smoke"><strong>Point the smoke tests at v2</strong>, keeping only what checks v1 for as long as it runs.</li>
+</ol>
+</section>
+
+<section id="step-1">
+<h2>1. Osterlund &amp; Vik: call and write on Monday 28 December</h2>
+<p>They are your second-biggest customer on v1, with 96,311 calls in 30 days across labels, track and manifests. For 31 March they needed notice by 2 October. Sent on Monday, 180 days ends on 26 June, and every day you wait moves that a day later.</p>
+<lf-group id="osterlund-q">
+<h3>What happens to v1 for Osterlund &amp; Vik after 31 March?</h3>
+<p>They get their 180-day notice on Monday whichever you choose. I’d keep v1 running for them: asking them to hurry leaves them 31 days to rebuild manifests, and moving everyone gives up a date that 44 customers can still meet. Once you pick, I’ll draft the enterprise notices with the dates filled in, for you to check and send.</p>
+<lf-options id="osterlund">
+<lf-option id="osterlund-keep" label="Keep v1 on for them until 30 June" recommended><strong>Keep v1 on for them until 30 June</strong><p>Everyone else goes off on 31 March. You run v1 three more months for one customer, if Joost can limit it to them.</p></lf-option>
+<lf-option id="osterlund-waive" label="Ask them to agree to 31 March"><strong>Ask them to agree to 31 March</strong><p>v1 goes off for everyone at once if they sign. They can refuse, and then you are back to 30 June.</p></lf-option>
+<lf-option id="osterlund-move" label="Move everyone to 30 June"><strong>Move everyone to 30 June</strong><p>One date for all, and four months with v2 manifests instead of one. All of v1 runs three months longer, and the other enterprise notices could wait until 1 April.</p></lf-option>
+</lf-options>
+</lf-group>
+</section>
+
+<section id="step-2">
+<h2>2. The other enterprise customers: write on Monday 28 December</h2>
+<p>Sending on Monday leaves three days to spare. Before you send, check what each contract counts as “in writing” (email, post, a named person) and whether the 90 days start when you send or when they receive it. If it’s by post and on receipt, Thursday is too late to start.</p>
+<table id="t-enterprise"><caption>In the order I’d call them. All six notices go out the same day.</caption><thead><tr><th scope="col">Customer</th><th scope="col">Uses</th><th scope="col" class="n">Calls, 30 days</th><th scope="col" class="n">Last call</th></tr></thead><tbody>
+<tr id="c-brennholt-versand"><th scope="row">Brennholt Versand<small>Your biggest caller. Call them as well as writing.</small></th><td>labels, rates</td><td class="n">188,204</td><td class="n">21 Dec</td></tr>
+<tr id="c-maison-delorge"><th scope="row">Maison Delorge<small>Can’t finish until v2 has manifests. Say so in the notice.</small></th><td>labels, rates, <b class="mf">manifests</b></td><td class="n">39,777</td><td class="n">20 Dec</td></tr>
+<tr id="c-halvard-outdoor-as"><th scope="row">HALVARD OUTDOOR AS<small>Can’t finish until v2 has manifests. Say so in the notice.</small></th><td>labels, <b class="mf">manifests</b></td><td class="n">6,530</td><td class="n">21 Dec</td></tr>
+<tr id="c-halvard-outdoor"><th scope="row">Halvard Outdoor<small>Business plan, but looks like the same company as the row above. Send both together with 90 days.</small></th><td>labels, rates</td><td class="n">9,860</td><td class="n">21 Dec</td></tr>
+<tr id="c-sablier-watches"><th scope="row">Sablier Watches<small>No calls since 30 Nov. They may have moved already; they are still owed notice.</small></th><td>rates</td><td class="n">3,642</td><td class="n">30 Nov</td></tr>
+<tr id="c-copperline-tools"><th scope="row">Copperline Tools<small>Moved labels to v2 in November, so only track is left. Probably the easiest call here.</small></th><td>track</td><td class="n">12,604</td><td class="n">21 Dec</td></tr>
+</tbody></table>
+</section>
+
+<section id="step-3">
+<h2>3. Business customers: write on Monday 11 January</h2>
+<p>The contract lets you wait until 1 March, but 30 days is short for changing a live shipping integration. 11 January gives them 11 weeks. Call Parcelwright and Kestrel Yard, the two biggest; the rest can have an email. Write to Petrossa and Kaneko again the day manifests arrives.</p>
+<table id="t-business"><caption>The two waiting on manifests first, then by number of calls.</caption><thead><tr><th scope="col">Customer</th><th scope="col">Uses</th><th scope="col" class="n">Calls, 30 days</th><th scope="col" class="n">Last call</th></tr></thead><tbody>
+<tr id="c-petrossa-wines"><th scope="row">Petrossa Wines<small>Can’t finish until v2 has manifests.</small></th><td>labels, <b class="mf">manifests</b></td><td class="n">11,417</td><td class="n">18 Dec</td></tr>
+<tr id="c-kaneko-knives"><th scope="row">Kaneko Knives<small>Can’t finish until v2 has manifests.</small></th><td>labels, <b class="mf">manifests</b></td><td class="n">455</td><td class="n">9 Dec</td></tr>
+<tr id="c-parcelwright"><th scope="row">Parcelwright</th><td>labels, rates, track</td><td class="n">71,950</td><td class="n">21 Dec</td></tr>
+<tr id="c-kestrel-yard"><th scope="row">Kestrel Yard</th><td>labels</td><td class="n">40,118</td><td class="n">21 Dec</td></tr>
+<tr id="c-fjellpost-sport"><th scope="row">Fjellpost Sport</th><td>labels, track</td><td class="n">31,006</td><td class="n">21 Dec</td></tr>
+<tr id="c-quillon-books"><th scope="row">Quillon Books</th><td>labels, rates</td><td class="n">28,412</td><td class="n">21 Dec</td></tr>
+<tr id="c-ludo-fils"><th scope="row">Ludo &amp; Fils</th><td>labels</td><td class="n">22,390</td><td class="n">19 Dec</td></tr>
+<tr id="c-aldermoor-tea"><th scope="row">Aldermoor Tea</th><td>labels, track</td><td class="n">19,874</td><td class="n">21 Dec</td></tr>
+<tr id="c-wiesenthaler-fahrradteile"><th scope="row">Wiesenthaler Fahrradteile</th><td>labels, rates, track</td><td class="n">18,222</td><td class="n">21 Dec</td></tr>
+<tr id="c-norrgard-yarns"><th scope="row">Norrgard Yarns</th><td>labels</td><td class="n">15,038</td><td class="n">21 Dec</td></tr>
+<tr id="c-bramblecombe-toys"><th scope="row">Bramblecombe Toys</th><td>labels</td><td class="n">9,122</td><td class="n">21 Dec</td></tr>
+<tr id="c-verhagen-pet-supply"><th scope="row">Verhagen Pet Supply</th><td>labels, track</td><td class="n">6,904</td><td class="n">21 Dec</td></tr>
+<tr id="c-teodora-shoes"><th scope="row">Teodora Shoes</th><td>labels</td><td class="n">5,511</td><td class="n">20 Dec</td></tr>
+<tr id="c-pikkarainen-coffee"><th scope="row">Pikkarainen Coffee</th><td>labels, rates</td><td class="n">4,876</td><td class="n">21 Dec</td></tr>
+<tr id="c-loom-ladder"><th scope="row">Loom &amp; Ladder</th><td>labels</td><td class="n">4,208</td><td class="n">17 Dec</td></tr>
+<tr id="c-grauwacke-mineralien"><th scope="row">Grauwacke Mineralien</th><td>labels</td><td class="n">3,990</td><td class="n">21 Dec</td></tr>
+<tr id="c-corvo-skate"><th scope="row">Corvo Skate</th><td>labels</td><td class="n">1,987</td><td class="n">14 Dec</td></tr>
+<tr id="c-zandstra-lighting"><th scope="row">Zandstra Lighting</th><td>labels</td><td class="n">1,212</td><td class="n">21 Dec</td></tr>
+</tbody></table>
+</section>
+
+<section id="step-4">
+<h2>4. Free customers: write on Monday 18 January</h2>
+<p>You owe them no notice, so this is the decent version: ten weeks, a link to v2, and a reminder on 1 March to anyone still calling v1. Everything they use is already in v2.</p>
+<table id="t-free"><caption>Studio Okkerse first, then by number of calls.</caption><thead><tr><th scope="col">Customer</th><th scope="col">Uses</th><th scope="col" class="n">Calls, 30 days</th><th scope="col" class="n">Last call</th></tr></thead><tbody>
+<tr id="c-studio-okkerse"><th scope="row">Studio Okkerse<small>Over the free limit, and busier than eight of your business customers. Write personally, and talk about a paid plan.</small></th><td>labels, rates</td><td class="n">7,015</td><td class="n">21 Dec</td></tr>
+<tr id="c-dunmarrow-seeds"><th scope="row">Dunmarrow Seeds</th><td>labels</td><td class="n">2,871</td><td class="n">21 Dec</td></tr>
+<tr id="c-ostrava-vinyl"><th scope="row">Ostrava Vinyl</th><td>labels, track</td><td class="n">2,204</td><td class="n">21 Dec</td></tr>
+<tr id="c-hexham-model-rail"><th scope="row">Hexham Model Rail</th><td>labels</td><td class="n">1,730</td><td class="n">21 Dec</td></tr>
+<tr id="c-papeterie-voisin"><th scope="row">Papeterie Voisin</th><td>labels, rates</td><td class="n">1,406</td><td class="n">20 Dec</td></tr>
+<tr id="c-moth-marrow"><th scope="row">Moth &amp; Marrow</th><td>labels</td><td class="n">988</td><td class="n">19 Dec</td></tr>
+<tr id="c-tiber-leather"><th scope="row">Tiber Leather</th><td>labels</td><td class="n">871</td><td class="n">21 Dec</td></tr>
+<tr id="c-oskar-lind-frames"><th scope="row">Oskar Lind Frames</th><td>labels</td><td class="n">640</td><td class="n">16 Dec</td></tr>
+<tr id="c-bellwether-candles"><th scope="row">Bellwether Candles</th><td>labels, track</td><td class="n">602</td><td class="n">21 Dec</td></tr>
+<tr id="c-rook-lane-games"><th scope="row">Rook Lane Games</th><td>labels</td><td class="n">391</td><td class="n">21 Dec</td></tr>
+<tr id="c-sundby-kayaks"><th scope="row">Sundby Kayaks</th><td>rates</td><td class="n">377</td><td class="n">12 Dec</td></tr>
+<tr id="c-gwendraeth-honey"><th scope="row">Gwendraeth Honey</th><td>labels</td><td class="n">214</td><td class="n">20 Dec</td></tr>
+<tr id="c-albrecht-orgelbau"><th scope="row">Albrecht Orgelbau</th><td>labels</td><td class="n">163</td><td class="n">10 Dec</td></tr>
+<tr id="c-three-rivers-fly"><th scope="row">Three Rivers Fly</th><td>labels</td><td class="n">120</td><td class="n">21 Dec</td></tr>
+<tr id="c-marchetti-violins"><th scope="row">Marchetti Violins</th><td>labels</td><td class="n">77</td><td class="n">8 Dec</td></tr>
+<tr id="c-pluimen-hats"><th scope="row">Pluimen Hats</th><td>labels</td><td class="n">51</td><td class="n">15 Dec</td></tr>
+<tr id="c-inkwell-daughters"><th scope="row">Inkwell &amp; Daughters</th><td>rates</td><td class="n">38</td><td class="n">19 Dec</td></tr>
+<tr id="c-foxhole-records"><th scope="row">Foxhole Records</th><td>labels</td><td class="n">22</td><td class="n">11 Dec</td></tr>
+<tr id="c-tamsin-rowe-ceramics"><th scope="row">Tamsin Rowe Ceramics</th><td>labels</td><td class="n">14</td><td class="n">2 Dec</td></tr>
+<tr id="c-yarrow-apothecary"><th scope="row">Yarrow Apothecary<small>No calls since 25 Nov. May have stopped.</small></th><td>labels</td><td class="n">9</td><td class="n">25 Nov</td></tr>
+</tbody></table>
+</section>
+</main>
+</body>
+</html>

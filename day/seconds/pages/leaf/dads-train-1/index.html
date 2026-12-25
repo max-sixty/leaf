@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Your trains to York</title>
+<meta name="description" content="Saturday 20 February: Exeter to York, changing once at Birmingham New Street.">
+<style>
+:root{color-scheme:light;--ink:#14213d;--soft:#47536b;--line:#c3cad6;--sign:#14305e;--yellow:#ffd84a;--pale:#fff6d1;
+--lf-paper:#fff;--lf-ink:#14213d;--lf-accent:#14305e;--lf-sans:"Helvetica Neue",Arial,"Liberation Sans",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:1.25rem/1.45 "Helvetica Neue",Arial,"Liberation Sans",sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:40rem;margin:0 auto;padding:1.25rem 1.1rem 5rem}
+h1,h2,h3,p,ul,dl,dd{margin:0}
+h1{font-size:2.3rem;line-height:1.1;letter-spacing:-.02em}
+h2{font-size:1.55rem;line-height:1.2}
+.not{margin-top:.5rem}
+.gist{margin-top:.9rem}
+.ring{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:1.1rem 0 0}
+.ring a{display:block;min-width:0;border:2px solid var(--sign);border-radius:.5rem;padding:.55rem .7rem;color:var(--sign);text-decoration:none;font-weight:700;line-height:1.3}
+.ring span{display:block;white-space:nowrap}
+section{margin-top:2.2rem}
+section>p,section>ul{margin-top:.7rem}
+ul{padding-left:1.3rem}
+li+li{margin-top:.35rem}
+.train{background:var(--sign);color:#fff;border-radius:.5rem;padding:.9rem 1rem 1rem}
+.train h2{display:flex;gap:.8rem;align-items:baseline}
+.time{font-size:2.3rem;line-height:1;color:var(--yellow);font-variant-numeric:tabular-nums}
+.seat{margin-top:.7rem;font-size:1.55rem;font-weight:700;line-height:1.25}
+.seat small{font-size:1.15rem;font-weight:400}
+.off{margin-top:.55rem}
+.off b{color:var(--yellow)}
+.place{border-top:4px solid var(--ink);padding-top:.7rem}
+.if{background:var(--pale);border-radius:.5rem;padding:.75rem 1rem .85rem;margin-top:.9rem}
+.if h3{font-size:1.25rem;line-height:1.3}
+.if p{margin-top:.3rem}
+.say{font-weight:700}
+a.tel{color:var(--sign);white-space:nowrap;font-weight:700}
+@media (max-width:23.5rem){.ring{grid-template-columns:1fr}}
+@page{size:A4;margin:11mm 13mm}
+@media print{
+ body{font-size:15.5pt;line-height:1.38}
+ #change{break-before:page;margin-top:0}
+ main{max-width:none;padding:0}
+ h1{font-size:30pt}h2{font-size:20pt}
+ .time{font-size:28pt}.seat{font-size:20pt}.seat small,.if h3{font-size:15.5pt}
+ .not{margin-top:3pt}.gist{margin-top:3pt}.ring{margin-top:6pt}.ring a{padding:4pt 8pt}.ring span{display:inline}
+ section{margin-top:11pt;break-inside:avoid}section>p,section>ul{margin-top:4pt}li+li{margin-top:1pt}
+ .train{padding:7pt 10pt 8pt;background:#fff;color:var(--ink);border:2pt solid var(--ink)}
+ .time,.off b{color:var(--ink)}.seat,.off{margin-top:3pt}
+ .place{border-top-width:2pt;padding-top:5pt}
+ .if{margin-top:6pt;padding:5pt 10pt 6pt;background:#fff;border:1pt solid var(--soft)}.if p{margin-top:1pt}
+}
+</style>
+</head>
+<body>
+<main>
+<header id="top">
+<h1>Saturday 20 February</h1>
+<p class="not"><b>Not Friday the 19th</b>, which is what I told you before. Your tickets are for Saturday.</p>
+<p class="gist">Exeter to York on two trains. You change once, at Birmingham, and someone meets you there and takes you to the second train.</p>
+<div class="ring" id="phones">
+<a href="tel:+447700900417">Ring me <span>07700 900417</span></a>
+<a href="tel:+447700900862">Ring Rob <span>07700 900862</span></a>
+</div>
+</header>
+
+<section id="bring">
+<h2>Before you leave home</h2>
+<ul>
+<li>Tickets</li>
+<li><b>Senior Railcard.</b> The tickets are no good without it.</li>
+<li>Phone, charged</li>
+<li><b>Lunch, to eat on the train.</b> Bring it or buy it at Exeter. There isn’t time at Birmingham after all: it’s 11 minutes between trains.</li>
+</ul>
+</section>
+
+<section id="train-1">
+<div class="train">
+<h2><span class="time">10:23</span> <span>Exeter St Davids</span></h2>
+<p class="seat">Coach C, seat 41 <small>(window)</small></p>
+<p class="off">Get off at <b>Birmingham New Street, 12:52</b></p>
+</div>
+<p>The platform will be on the departure board. If you can’t find it, ask the staff for the 10:23 to Birmingham New Street, and for the lift if there are stairs.</p>
+<div class="if" id="miss-first">
+<h3>If you miss it, or it’s cancelled</h3>
+<p>Ring me before you get on another train. Your tickets are only for these two.</p>
+</div>
+</section>
+
+<section id="change">
+<div class="place">
+<h2>Changing at Birmingham New Street</h2>
+</div>
+<p>Get off by the <b>coach C door and stay there</b>. Your helper meets you at that door and takes you to the 13:03. Tell them you need the lift, not the stairs.</p>
+<p>Your booking for help is <b>4471902</b>.</p>
+<div class="if" id="no-helper">
+<h3>If nobody is at the door</h3>
+<p>Stop any member of staff and say, or show them this:</p>
+<p class="say">“I’ve booked help to get to the 13:03 to York, the Newcastle train. The number is 4471902. I can’t manage stairs.”</p>
+</div>
+<div class="if" id="late">
+<h3>If your first train is late and you miss the 13:03</h3>
+<p>That’s all right. You can go on the next one, but ask the staff first:</p>
+<p class="say">“My train from Exeter was late and I missed the 13:03. Which is the next train I can take to York?”</p>
+<p>Seat 12 won’t be yours on that train, so ask them to find you one. Then ring me.</p>
+</div>
+</section>
+
+<section id="train-2">
+<div class="train">
+<h2><span class="time">13:03</span> <span>Birmingham New Street</span></h2>
+<p class="seat">Coach F, seat 12 <small>(aisle)</small></p>
+<p class="off">Get off at <b>York, 15:14</b></p>
+</div>
+<p><b>The train says Newcastle on it.</b> That’s the right one. It stops at York on the way, so listen out for York from about 3 o’clock.</p>
+</section>
+
+<section id="york">
+<div class="place">
+<h2>York</h2>
+</div>
+<p>I’ll be at the station, waiting by the way out. If there are stairs, ask the staff for the lift. If you can’t see me, stay where you are and ring me on <a class="tel" href="tel:+447700900417">07700 900417</a>.</p>
+</section>
+</main>
+</body>
+</html>

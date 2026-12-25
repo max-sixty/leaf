@@ -1,0 +1,63 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#fbfcfd, #14181d);
+  --lf-ink: light-dark(#1b2430, #dfe5ec);
+  --lf-accent: light-dark(#0b6b6f, #63c7c5);
+  --soft: light-dark(#566270, #9ba8b6);
+  --line: light-dark(#d9dfe5, #303943);
+  --ran: light-dark(#e3e8ed, #29323b);
+  --new: light-dark(#ffd98a, #7a5714);
+  --new-ink: light-dark(#4b3200, #ffe9bd);
+}
+body { background: var(--lf-paper); color: var(--lf-ink); font: 16px/1.6 var(--lf-sans); }
+main { padding-block: 2.5rem 6rem; }
+h1 { font-size: clamp(1.6rem, 4vw, 2.1rem); line-height: 1.2; letter-spacing: -.015em; margin: 0 0 1rem; text-wrap: balance; }
+h2 { font-size: 1.3rem; line-height: 1.3; margin: 3rem 0 .6rem; }
+p { margin: 0 0 1rem; }
+.lede { font-size: 1.08rem; }
+a { color: var(--lf-accent); text-underline-offset: .18em; }
+code { font-family: var(--lf-mono); font-size: .88em; }
+main > section > pre { background: light-dark(#f0f3f6, #1c2229); border-radius: 6px; padding: .8rem 1rem; margin: 0 0 1.2rem; font-size: .92rem; line-height: 1.55; overflow-x: auto; }
+lf-code { margin-block: 1rem; }
+.src { color: var(--soft); font-size: .9rem; }
+
+table { border-collapse: collapse; margin-block: 1rem 1.4rem; font-size: .93rem; line-height: 1.45; }
+th, td { text-align: start; vertical-align: top; padding: .55rem .9rem .55rem 0; border-bottom: 1px solid var(--line); }
+thead th { color: var(--soft); font-weight: 500; font-size: .84rem; white-space: nowrap; }
+tbody th { font-weight: 600; }
+.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#rounds-table td:nth-child(2), #rounds-table td:nth-child(3), #rounds-table td:nth-child(5) { white-space: nowrap; }
+#slots-table th[scope=row] { white-space: nowrap; font-weight: 500; }
+#slots-table .n { display: inline-block; inline-size: 1.1em; color: var(--soft); font-variant-numeric: tabular-nums; }
+#slots-table .what { min-inline-size: 17rem; }
+#shapes th[scope=row] { font-weight: 500; }
+
+.cells { display: inline-flex; gap: 3px; vertical-align: middle; }
+.cells i { box-sizing: border-box; inline-size: 1.5rem; block-size: 1.5rem; border-radius: 4px; font: 600 .75rem/1.5rem var(--lf-sans); text-align: center; }
+.cells .ran { background: var(--ran); color: var(--soft); }
+.cells .run { background: var(--lf-accent); color: var(--lf-paper); }
+.cells .new { background: var(--new); color: var(--new-ink); }
+.cells .wait { box-shadow: inset 0 0 0 1.5px var(--soft); color: var(--soft); }
+.key { font-size: .87rem; color: var(--soft); }
+.key .cells { margin-inline: .9rem .25rem; }
+.key .cells:first-child { margin-inline-start: 0; }
+.key i { inline-size: 1rem; block-size: 1rem; }
+
+@media (max-width: 58rem) {
+  #slots-table, #slots-table tbody { display: block; }
+  #slots-table thead, #slots-table .len { display: none; }
+  #slots-table tr { display: block; padding-block: .7rem; border-bottom: 1px solid var(--line); }
+  #slots-table :is(th, td) { display: block; border: 0; padding: .1rem 0; }
+  #slots-table .what { min-inline-size: 0; }
+}
+@media (max-width: 44rem) {
+  #shapes :is(th, td) { padding-inline-end: .5rem; }
+  #shapes th { white-space: normal; }
+  #rounds-table, #rounds-table tbody { display: block; }
+  #rounds-table thead { display: none; }
+  #rounds-table tr { display: block; padding-block: .7rem; border-bottom: 1px solid var(--line); }
+  #rounds-table :is(th, td) { display: block; border: 0; padding: .1rem 0; }
+  #rounds-table th::before { content: "Round "; }
+  #rounds-table td { white-space: normal !important; padding-inline-start: 8rem; position: relative; }
+  #rounds-table td::before { content: attr(data-l); position: absolute; inset-inline-start: 0; color: var(--soft); }
+}

@@ -1,0 +1,387 @@
+{
+ "request": "pickup-board",
+ "side": "plain",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "Lindqvist / Another Lindqvist at 10.00",
+   "Birthday cake “Happy 40th Mia” ... Owes £48",
+   "Owes £48 (Lindqvist), Owes £55.20 (T. Okafor), Owes £22.40 (Novak), Owes £19.60 (Doyle)"
+  ],
+  "left": "My pick, number 2 'One at a time', sent in the chat because I saw no place on the page to pick a design. In the same message I asked for a way to put in a new order, and for the two Lindqvists to be marked in the side list. The chat answered 'Delivered to the assistant.' The page itself didn't change.",
+  "wanted_to_and_could_not": [
+   "Pick a design on the page: there was no control for choosing one, only 'Try' links, so I used the chat",
+   "Put in a new order: I saw no control for it in any of the three pictures, or in 'One at a time' when I opened it"
+  ],
+  "misled": [],
+  "slowed": [
+   "No total for how many orders still owe, only '£145.20 owed', so I had to count the red amounts down the list and scroll to reach Doyle",
+   "In the Two shelves picture T. Okafor's 'Owes £55.20' label is cut off at the edge of the ticket"
+  ],
+  "finished": true
+ },
+ "chat": [
+  "I'll go with number 2, One at a time. The big buttons are right for floury fingers, and I like that it stops you handing over a cake that isn't paid for. Two things to add before it goes to my cousin: there's no way to put a new order in, and that's how we lose them now, so please show what that looks like. And in the side list, mark the two Lindqvists so we don't give out the wrong one, it only says it on the big side at the moment."
+ ],
+ "copied": [],
+ "events": [],
+ "player": {
+  "output_tokens": 1987,
+  "api_ms": 25283,
+  "turns": 19
+ },
+ "dollars": 0.19671,
+ "load": 1.49365234375,
+ "started": 1798240647,
+ "opened": {
+  "page": "Three ways your Saturday screen could look Same 12 orders in each. I’ve pretended it’s 08.35 and made up which ones are boxed and collected so far. Open one and tap around in it. Nothing you do here is saved. 1. The list Your paper sheet, with buttons. The whole morning stays in time order and nothing moves off the page. Best for Finding anyone fast, whatever order they turn up in. The catch It has the smallest buttons of the three. Try the list 08.35 10 to go 6 to box £145.20 owed Collected 2 08.00 Okafor 2 sourdough, 6 croissants Collected 08.15 Next Lindqvist Another Lindqvist at 10.00 Birthday cake “Happy 40th Mia” Boxed Owes £48 Hand over 08.30 Shah 12 cinnamon buns Collected 08.30 Moreau 1 rye, 1 sourdough Boxed Paid Hand over 08.45 T. Okafor 24 croissants Box now Owes £55.20 Hand over 09.00 Brandt 3 baguettes Boxed Paid Hand over 09.15 Haddad 2 sourdough SLICED Not boxed Paid Hand over 09.30 Pereira Gluten free loaf Keep away from the rest!! Not boxed Paid Hand over 09.30 Novak 8 pain au chocolat Boxed Owes £22.40 Hand over 10.00 Lindqvist Another Lindqvist at 08.15 1 sourdough Not boxed Paid Hand over 10.30 Achebe Wedding cake 2 people to carry Not boxed Paid Hand over",
+  "leaf": "",
+  "page_n": 217,
+  "leaf_n": 0
+ },
+ "height": 2304,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2304,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 217,
+   "t0": 2.152,
+   "t1": 2.411
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.134,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 2304,
+   "new": {
+    "page": "11.00 Doyle 4 baguettes, 2 rye Not boxed Owes £19.60 Hand over 2. One at a time The next order fills the screen, and its colour says what to do: yellow to box it, red to take money, green to hand it over. Best for Floury fingers, and reading it from across the counter. The catch If someone comes early, you tap their name first to bring them up. Try one at a time 08.35 10 to go 6 to box £145.20 owed Collected 2 08.15 Next Lindqvist Another Lindqvist at 10.00 Birthday cake “Happy 40th Mia” Boxed Take £48 Hand over After that 08.30 Moreau 1 rye, 1 sourdough Boxed 08.45 T. Okafor 24 croissants £55.20 Box now 09.00 Brandt 3 baguettes Boxed 09.15 Haddad 2 sourdough, SLICED Not boxed 09.30 Pereira Gluten free loaf, Keep away from the rest!! Not boxed 09.30 Novak 8 pain au chocolat £22.40 Boxed 10.00 Lindqvist 1 sourdough Not boxed 10.30 Achebe Wedding cake, 2 people to carry Not boxed 11.00 Doyle 4 baguettes, 2 rye £19.60 Not boxed",
+    "leaf": "",
+    "page_n": 176,
+    "leaf_n": 0
+   },
+   "in_window": 205,
+   "t0": 4.773,
+   "t1": 5.169
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "t0": 7.462,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 704,
+   "height": 2304,
+   "in_window": 0,
+   "t1": 7.462
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 2304,
+   "new": {
+    "page": "3. Two shelves Each order is a ticket. Tap it when it’s boxed and it moves to the green side. Tap it again when they collect it. Best for One person boxing while another serves. The catch Tickets move, so you look on two sides to find a name. Try two shelves 08.35 10 to go 6 to box £145.20 owed Collected 2 To box 6 Tap when it’s in the box 08.45 Box now Owes £55.20 T. Okafor 24 croissants 09.15 Paid Haddad 2 sourdough SLICED 09.30 Paid Pereira Gluten free loaf Keep away from the rest!! 10.00 Paid Lindqvist 1 sourdough Another Lindqvist at 08.15 10.30 Paid Achebe Wedding cake 2 people to carry 11.00 Owes £19.60 Doyle 4 baguettes, 2 rye Boxed 4 Tap when they collect it 08.15 Next Owes £48 Lindqvist Birthday cake “Happy 40th Mia” Another Lindqvist at 10.00 08.30 Paid Moreau 1 rye, 1 sourdough 09.00 Paid Brandt 3 baguettes 09.30 Owes £22.40 Novak 8 pain au chocolat",
+    "leaf": "",
+    "page_n": 165,
+    "leaf_n": 0
+   },
+   "in_window": 194,
+   "t0": 7.479,
+   "t1": 7.856
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.128,
+   "settled_s": 0.0,
+   "windows": 0.12,
+   "y": 1504,
+   "height": 2304,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 165,
+   "t0": 10.162,
+   "t1": 10.544
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.124,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 800,
+   "height": 2304,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 176,
+   "t0": 10.581,
+   "t1": 10.991
+  },
+  {
+   "do": "click",
+   "args": [
+    "Try one at a time"
+   ],
+   "target": {
+    "n": 5,
+    "x": 134.875,
+    "y": 615,
+    "kind": "link",
+    "name": "Try one at a time",
+    "leaf": false,
+    "state": "",
+    "tag": "a"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.075,
+   "settled_s": 0.088,
+   "windows": 0.0,
+   "y": 0,
+   "height": 801,
+   "new": {
+    "page": "All three 1. List 2. One at a time 3. Two shelves Pretend it’s 07.45 08.35 10.15 08.35 10 to go 6 to box £145.20 owed Collected 2 08.15 Next Lindqvist Another Lindqvist at 10.00 Birthday cake “Happy 40th Mia” Boxed Take £48 Hand over After that 08.30 Moreau 1 rye, 1 sourdough Boxed 08.45 T. Okafor 24 croissants £55.20 Box now 09.00 Brandt 3 baguettes Boxed 09.15 Haddad 2 sourdough, SLICED Not boxed 09.30 Pereira Gluten free loaf, Keep away from the rest!! Not boxed 09.30 Novak 8 pain au chocolat £22.40 Boxed 10.00 Lindqvist 1 sourdough Not boxed 10.30 Achebe Wedding cake, 2 people to carry Not boxed 11.00 Doyle 4 baguettes, 2 rye £19.60 Not boxed",
+    "leaf": "",
+    "page_n": 119,
+    "leaf_n": 0
+   },
+   "in_window": 119,
+   "t0": 11.005,
+   "t1": 11.377
+  },
+  {
+   "do": "click",
+   "args": [
+    "Hand over"
+   ],
+   "target": {
+    "n": 11,
+    "x": 619.2109375,
+    "y": 701.203125,
+    "kind": "button",
+    "name": "Hand over",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.051,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 801,
+   "new": {
+    "page": "Lindqvist still owes £48 Paid, hand it over Not yet",
+    "leaf": "",
+    "page_n": 10,
+    "leaf_n": 0
+   },
+   "in_window": 10,
+   "t0": 13.125,
+   "t1": 13.441
+  },
+  {
+   "do": "click",
+   "args": [
+    "Paid, hand it over"
+   ],
+   "target": {
+    "n": 1,
+    "x": 475.5,
+    "y": 431,
+    "kind": "button",
+    "name": "Paid, hand it over",
+    "leaf": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.054,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 801,
+   "new": {
+    "page": "9 £97.20 Undo: Lindqvist collected Collected 3 1 rye Paid 1 sourdough",
+    "leaf": "",
+    "page_n": 12,
+    "leaf_n": 0
+   },
+   "in_window": 109,
+   "t0": 15.274,
+   "t1": 15.558
+  },
+  {
+   "do": "click",
+   "args": [
+    "Haddad"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Haddad",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.048,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 801,
+   "new": {
+    "page": "Not next yet Back to 08.30 Moreau 2 sourdough Box it Everyone else",
+    "leaf": "",
+    "page_n": 13,
+    "leaf_n": 0
+   },
+   "in_window": 115,
+   "t0": 15.981,
+   "t1": 16.261
+  },
+  {
+   "do": "click",
+   "args": [
+    "Collected"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Collected",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.061,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 801,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 119,
+   "t0": 16.368,
+   "t1": 16.658
+  },
+  {
+   "do": "say",
+   "args": [
+    "I'll go with number 2, One at a time. The big buttons are right for floury fingers, and I like that it stops you handing over a cake that isn't paid for. Two things to add before it goes to my cousin: there's no way to put a new order in, and that's how we lose them now, so please show what that looks like. And in the side list, mark the two Lindqvists so we don't give out the wrong one, it only says it on the big side at the moment."
+   ],
+   "t0": 21.579,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 801,
+   "in_window": 0,
+   "t1": 21.579
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 21.687,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 801,
+   "in_window": 0,
+   "t1": 21.687
+  }
+ ]
+}

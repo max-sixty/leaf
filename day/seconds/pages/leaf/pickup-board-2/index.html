@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Till screen: pick one</title>
+<meta name="description" content="Three ways the bakery's Saturday order screen could look, with the real orders in.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main>
+  <lf-playground id="till-screen" label="Which screen should sit by the till?">
+    <header class="top">
+      <h1>Which screen should sit by the till?</h1>
+      <p>Here are your twelve Saturday orders on three different screens, at 08.40 in the rush. You didn’t say what gets boxed when, so I made up what’s boxed and collected by then. I’d go with the order book: people don’t turn up in time order, and there every name stays put.</p>
+    </header>
+    <form id="pick"></form>
+    <div class="cards" id="three">
+      <article class="card" id="card-list">
+        <a class="thumb" href="#design-list" aria-label="See the order book full size"><span class="fit"><span class="screen list" id="mini-list" inert></span></span></a>
+        <h2>The order book</h2>
+        <p>Your paper list, on a screen. Every order keeps its place all morning, and you tick it off where it stands.</p>
+        <p class="catch"><b>The catch:</b> The writing is the smallest of the three.</p>
+        <button class="pick" id="pick-list" form="pick" name="design" value="list">Go with the order book</button>
+      </article>
+      <article class="card" id="card-ticket">
+        <a class="thumb" href="#design-ticket" aria-label="See the big ticket full size"><span class="fit"><span class="screen ticket" id="mini-ticket" inert></span></span></a>
+        <h2>The big ticket</h2>
+        <p>The next order fills the screen, big enough to read from the oven. The rest queue down the side.</p>
+        <p class="catch"><b>The catch:</b> If someone comes early or late, you find their name in the queue first.</p>
+        <button class="pick" id="pick-ticket" form="pick" name="design" value="ticket">Go with the big ticket</button>
+      </article>
+      <article class="card" id="card-shelves">
+        <a class="thumb" href="#design-shelves" aria-label="See two shelves full size"><span class="fit"><span class="screen shelves" id="mini-shelves" inert></span></span></a>
+        <h2>Two shelves</h2>
+        <p>Left is still to box, right is boxed and ready. Tap an order to move it across, tap again to hand it over.</p>
+        <p class="catch"><b>The catch:</b> Orders move about, so you look on two shelves for a name.</p>
+        <button class="pick" id="pick-shelves" form="pick" name="design" value="shelves">Go with two shelves</button>
+      </article>
+    </div>
+    <p class="after">Once you pick, I’ll draw the missing part, adding a new order, in that style and write it up for your cousin. If you like bits of two, pick the closer one and leave a comment on the bit you want from the other.</p>
+    <div class="try" id="try">
+      <h2>Try them</h2>
+      <form id="scene">
+        <fieldset><legend>Show the shop at</legend>
+          <label><input type="radio" name="time" value="0745"> 07.45, nothing boxed</label>
+          <label><input type="radio" name="time" value="0840" checked> 08.40, the rush</label>
+          <label><input type="radio" name="time" value="1005"> 10.05, nearly done</label>
+        </fieldset>
+      </form>
+      <button type="button" class="again" data-act="restart">Clear my taps</button>
+    </div>
+    <section class="design" id="design-list">
+      <div class="dhead"><div><h2>The order book</h2><p>Tap the box when an order is packed, tap the red when they pay, then hand it over.</p></div>
+      <button class="pick" id="pick-list-full" form="pick" name="design" value="list">Go with the order book</button></div>
+      <div class="lf-scroll"><div class="ipad"><div class="fit"><div class="screen list" id="screen-list"></div></div></div></div>
+    </section>
+    <section class="design" id="design-ticket">
+      <div class="dhead"><div><h2>The big ticket</h2><p>Tap any name in the queue to bring that order up big.</p></div>
+      <button class="pick" id="pick-ticket-full" form="pick" name="design" value="ticket">Go with the big ticket</button></div>
+      <div class="lf-scroll"><div class="ipad"><div class="fit"><div class="screen ticket" id="screen-ticket"></div></div></div></div>
+    </section>
+    <section class="design" id="design-shelves">
+      <div class="dhead"><div><h2>Two shelves</h2><p>Tap anything on the left shelf to box it. Tap it on the right to hand it over; if they owe, it stops and asks.</p></div>
+      <button class="pick" id="pick-shelves-full" form="pick" name="design" value="shelves">Go with two shelves</button></div>
+      <div class="lf-scroll"><div class="ipad"><div class="fit"><div class="screen shelves" id="screen-shelves"></div></div></div></div>
+    </section>
+  </lf-playground>
+  <section class="cousin" id="cousin">
+    <h2>For your cousin, whichever one wins</h2>
+    <ul>
+      <li id="c-size"><b>Size.</b> Drawn for a 10.9-inch iPad on its side, 1180 × 820, full screen from the Home Screen. Check which iPad it is, as an older one has less room.</li>
+      <li id="c-touch"><b>Floury fingers.</b> Everything is one tap on a big target. Nothing needs a swipe, a drag or a long press.</li>
+      <li id="c-undo"><b>Wrong taps.</b> Undo is always top right and says what it will undo. A handed-over order can also be brought back.</li>
+      <li id="c-names"><b>Same name twice.</b> There are two Okafors and two Lindqvists this Saturday, so the order book and the big ticket show the other order’s time under the name. On the shelves you see it when you hand over.</li>
+      <li id="c-owe"><b>Owing.</b> An order that isn’t paid can’t be handed over until someone taps that they’ve paid.</li>
+      <li id="c-awake"><b>Always on.</b> The screen must not go to sleep, and the orders must still be there if the iPad restarts or the wifi drops.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

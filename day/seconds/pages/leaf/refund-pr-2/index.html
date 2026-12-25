@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Partial refunds review</title>
+<meta name="description" content="Review of Kasia's partial refunds PR: don't approve yet, with a message to send her.">
+<link rel="stylesheet" href="/page/styles.css"></head><body>
+<main class="layout-column">
+<header>
+<p class="from">Review of Kasia’s partial refunds PR</p>
+<h1>Don’t approve this for 3pm: it can refund a customer twice</h1>
+<p>Support refunds £20, the card provider is slow to answer, and the customer gets £40. Our records say £20. The same fault affects full refunds, which are safe today. I ran her code on a £50 order and found four problems:</p>
+</header>
+<table id="cases"><thead><tr><th scope="col">On a £50 order</th><th scope="col">Should happen</th><th scope="col">With this PR</th></tr></thead><tbody>
+<tr id="case-retry"><th scope="row"><a href="#retry">Refund £20; the provider’s first answer gets lost</a></th><td>Customer gets £20</td><td class="wrong">Customer gets £40</td></tr>
+<tr id="case-limit"><th scope="row"><a href="#limit">Refund £30, then £30 again</a></th><td>Second one refused</td><td class="wrong">Customer gets £60</td></tr>
+<tr id="case-status"><th scope="row"><a href="#status">Refund £20, then run finance’s report</a></th><td>£30 kept</td><td class="wrong">£0 kept</td></tr>
+<tr id="case-form"><th scope="row"><a href="#form">Type 19.99 in the amount box</a></th><td>Customer gets £19.99</td><td class="wrong">Customer gets £19.98</td></tr>
+</tbody></table>
+<p>Any one of the first three is enough to hold it. If it waits, nothing gets worse: support can still give full refunds as they do now, but not partial ones. The fixes look small, but the first needs some thought and all four need tests, so I wouldn’t squeeze them in before 3.</p>
+
+<section id="message"><h2>What to send Kasia</h2>
+<p>Post this on the PR as “Request changes”. You can edit it here first, then copy it. I haven’t sent anything.</p>
+<lf-draft id="kasia-message"><script type="text/plain">
+Thanks for this, I can see why support want it. I don't think it can go out at 3 though: a few cases send or record the wrong money. All of these are from running the branch.
+
+1. **A timeout can refund the customer twice.** The key is now a new uuid on each attempt, so if the provider did the refund but we didn't hear back, the retry sends it again. A £20 refund with one timeout sent £40. It affects full refunds too, which were safe before. Can every attempt at one refund use the same key, including when support press Refund again later? Going back to `refund-{order.id}` won't do it: a second £20 refund on that order would be ignored by the provider but recorded by us.
+
+2. **Refunds can add up to more than the order.** `amount` is checked against `order.total`, not what's left. £30 twice on a £50 order sends £60, and a fully refunded order can be refunded again by typing an amount.
+
+3. **A partly refunded order is marked `refunded`.** `takings()` in `shop/report.py` only counts `paid` orders, so £20 back on a £50 order drops the whole £50 from finance's report. Leaving the box blank to refund the rest is also refused. Can it stay `paid` until it's all refunded, with `takings()` subtracting what went back?
+
+4. **The amount box.** 19.99 refunds £19.98. 0 says "Refunded £50.00" but sends nothing. -5 is accepted. "£20" crashes.
+
+Could you add a test for each? The current ones don't cover a timeout, a second refund, the report or the form.
+
+Questions:
+- Does the real provider refuse refunds that go over the original charge? Our fake one doesn't.
+- Does anything outside `shop/` read the `refunded` status?
+- Blank still means refund everything. Does the form make that clear to support?</script></lf-draft>
+</section>
+
+<section id="retry"><h2>1. A slow answer from the provider sends the money again</h2>
+<p>When we ask the card provider for a refund and hear nothing, the refund may still have gone through. So the code asks again, up to three times. What makes that safe is a key sent with each request: if the provider has already seen the key, it does nothing. The PR makes a new key for every attempt, so each one looks like a new refund.</p>
+<lf-diff id="retry-lines"><script type="text/plain">
+diff --git a/shop/refunds.py b/shop/refunds.py
+--- a/shop/refunds.py
++++ b/shop/refunds.py
+@@ -13,6 +15,10 @@
+-    key = f"refund-{order.id}"
++    if amount is None:
++        amount = order.total
++    if amount > order.total:
++        raise RefundError("That's more than the order cost.")
+     for attempt in range(3):
++        key = f"refund-{order.id}-{uuid.uuid4()}"
+         try:
+-            sent = gateway.refund(order.charge_id, order.total, key)
++            sent = gateway.refund(order.charge_id, amount, key)
+             break
+         except GatewayTimeout:
+</script><lf-diff-note file="shop/refunds.py" side="new" at="20">Inside the loop, so every attempt gets a new random key. The old line, above, gave all attempts the same one.</lf-diff-note></lf-diff>
+<p>The provider’s side of this is described in <code>shop/gateway.py</code>, which the PR doesn’t touch:</p>
+<pre class="src" id="gateway-src"><code class="language-python">class GatewayTimeout(Exception):
+    """No answer in time. The provider may or may not have done it."""
+
+# … further down, in class Gateway:
+    def refund(self, charge_id: str, pence: int, key: str) -> str:
+        """Send `pence` back. A key the provider has seen before does nothing new."""</code></pre>
+<table id="retry-runs"><caption class="from">Full refund of £50, where the provider pays but its answer gets lost</caption><thead><tr><th scope="col">Answers lost</th><th scope="col">Today, customer gets</th><th scope="col">With this PR</th></tr></thead><tbody>
+<tr><th scope="row">None</th><td>£50</td><td>£50</td></tr>
+<tr><th scope="row">One</th><td>£50</td><td class="wrong">£100</td></tr>
+<tr><th scope="row">Three, then support presses Refund again</th><td>£50</td><td class="wrong">£200</td></tr></tbody></table>
+<p>I ran this against the repo’s stand-in for the provider. The real one may refuse to pay back more than the original charge. That would stop the £100, but not £20 becoming £40.</p>
+<p class="ask"><b>What a good fix does:</b> uses one key for every attempt at the same refund, and a different key for the next refund on that order. Putting the old line back isn’t enough. I tried it: a second £20 refund was recorded, but the customer never got it.</p>
+</section>
+
+<section id="limit"><h2>2. Refunds can add up to more than the order cost</h2>
+<p>Each refund is checked on its own against the £50 total. Two £30 refunds both pass. So does typing 50 on an order that has already been fully refunded, which sent £100 in all.</p>
+<lf-diff id="limit-lines"><script type="text/plain">
+diff --git a/shop/refunds.py b/shop/refunds.py
+--- a/shop/refunds.py
++++ b/shop/refunds.py
+@@ -11,3 +11,8 @@
+-    if order.status == "refunded":
++def refund(order: Order, gateway: Gateway, amount: int | None = None) -> str:
++    """Refund the order, or `amount` pence of it. Safe to call again after a timeout."""
++    if order.status == "refunded" and amount is None:
+         raise RefundError("This order has already been refunded.")
+-    key = f"refund-{order.id}"
++    if amount is None:
++        amount = order.total
++    if amount > order.total:
++        raise RefundError("That's more than the order cost.")
+</script><lf-diff-note file="shop/refunds.py" side="new" at="13">Typing any amount skips this check, even on an order that is already fully refunded.</lf-diff-note><lf-diff-note file="shop/refunds.py" side="new" at="17">Compares with the whole order, not with what is left of it.</lf-diff-note></lf-diff>
+<p class="ask"><b>What a good fix does:</b> checks the amount against what is left to refund, and refuses if nothing is.</p>
+</section>
+
+<section id="status"><h2>3. Finance’s report loses the whole order</h2>
+<p>After a £20 refund on a £50 order, the shop has kept £30. But the PR marks the order <code>refunded</code>, the same as a full refund.</p>
+<lf-diff id="status-lines"><script type="text/plain">
+diff --git a/shop/refunds.py b/shop/refunds.py
+--- a/shop/refunds.py
++++ b/shop/refunds.py
+@@ -21,3 +27,3 @@
+-    order.refunds.append(order.total)
++    order.refunds.append(amount)
+     order.status = "refunded"
+     return sent
+</script><lf-diff-note file="shop/refunds.py" side="new" at="28">Runs for a £1 refund as well as a full one.</lf-diff-note></lf-diff>
+<p>The monthly report skips every order that isn’t <code>paid</code>, so it counts £0. This file isn’t in the diff, so it’s easy to miss (<code>shop/report.py</code>):</p>
+<pre class="src" id="report-src"><code class="language-python">def takings(orders) -> int:
+    """Pence kept, for the monthly report to finance."""
+    return sum(order.total for order in orders if order.status == "paid")</code></pre>
+<p>It also trips up support. If they leave the amount blank to refund the other £30, they’re told “This order has already been refunded.”</p>
+<p class="ask"><b>What a good fix does:</b> marks the order <code>refunded</code> only once all of it has gone back, and has the report subtract partial refunds.</p>
+</section>
+
+<section id="form"><h2>4. The amount box gets some amounts wrong</h2>
+<p>Support types 19.99 and the customer gets £19.98. Other entries go wrong in worse ways.</p>
+<lf-diff id="form-lines"><script type="text/plain">
+diff --git a/shop/support.py b/shop/support.py
+--- a/shop/support.py
++++ b/shop/support.py
+@@ -6,5 +6,6 @@
++    amount = int(float(form["amount"]) * 100) if form.get("amount") else None
+     try:
+-        refund(order, gateway)
++        refund(order, gateway, amount)
+     except RefundError as error:
+         return str(error)
+-    return f"Refunded £{order.total / 100:.2f}."
++    return f"Refunded £{(amount or order.total) / 100:.2f}."
+</script><lf-diff-note file="shop/support.py" side="new" at="6"><code>int()</code> cuts off the fraction: 19.99 × 100 comes out as 1998.99…, then 1998.</lf-diff-note><lf-diff-note file="shop/support.py" side="new" at="11">Zero counts as “no amount” here, so the message falls back to the order total.</lf-diff-note></lf-diff>
+<table id="form-runs"><thead><tr><th scope="col">Support types</th><th scope="col">Support sees</th><th scope="col">What happens</th></tr></thead><tbody>
+<tr><th scope="row">19.99</th><td>Refunded £19.98.</td><td class="wrong">1p short</td></tr>
+<tr><th scope="row">0</th><td>Refunded £50.00.</td><td class="wrong">Nothing sent; order marked refunded</td></tr>
+<tr><th scope="row">-5</th><td>Refunded £-5.00.</td><td class="wrong">Asks the provider to refund minus £5</td></tr>
+<tr><th scope="row">£20 or 1,000</th><td>An error, not a message</td><td>Crashes; nothing sent</td></tr>
+<tr><th scope="row">Left blank</th><td>Refunded £50.00.</td><td>Full refund, as designed</td></tr></tbody></table>
+<p>The penny goes missing on 287 of the 5,000 amounts from £0.01 to £50.00.</p>
+<p class="ask"><b>What a good fix does:</b> converts pounds to pence exactly, and answers zero, negative or unreadable amounts with a message.</p>
+</section>
+
+<section id="claims"><h2>How her description holds up</h2>
+<table id="claims-table"><thead><tr><th scope="col">The PR says</th><th scope="col">What I found</th></tr></thead><tbody>
+<tr><th scope="row">“Leave it out and you get the full refund as before”</th><td class="wrong">Not after a timeout (problem 1)</td></tr>
+<tr><th scope="row">“Checked against the order’s total”</th><td>True, but that is the wrong limit (problem 2)</td></tr>
+<tr><th scope="row">“Marked <code>refunded</code> once a refund goes through”</th><td>True, and it breaks the report (problem 3)</td></tr>
+<tr><th scope="row">“Tests pass”</th><td>True: all 4 pass. None covers a timeout, a second partial refund, the report or the form</td></tr>
+<tr><th scope="row">“No migration needed”</th><td>I can’t confirm it: how orders are stored isn’t in the files I have</td></tr></tbody></table>
+</section>
+
+<section id="next"><h2>When she sends the new version</h2>
+<p>Look for a test for each row of the table at the top, plus one for two separate £20 refunds on the same order. Send me the new diff and I’ll run the same cases again.</p>
+<p>I couldn’t check the real card provider, the form support actually sees, or any code outside <code>shop/</code> that uses the <code>refunded</code> status. Her answers to the three questions in the message cover those.</p>
+<details id="trial"><summary>The fix I tried, to see how big the job is</summary>
+<p>I made this on a separate copy; the repo is unchanged. With it, every case on this page came out right and her 4 tests pass. One gap is left: if a £20 refund times out and support then tries £30, the key is the same, so the provider ignores the £30 while we record it. Kasia should decide how to handle that.</p>
+<lf-diff id="trial-patch"><script type="text/plain">
+diff --git a/shop/refunds.py b/shop/refunds.py
+--- a/shop/refunds.py
++++ b/shop/refunds.py
+@@ -1,5 +1,3 @@
+-import uuid
+-
+ from shop.gateway import Gateway, GatewayTimeout
+ from shop.orders import Order
+ 
+@@ -10,14 +8,18 @@
+ 
+ def refund(order: Order, gateway: Gateway, amount: int | None = None) -> str:
+     """Refund the order, or `amount` pence of it. Safe to call again after a timeout."""
+-    if order.status == "refunded" and amount is None:
++    left = order.total - order.refunded
++    if left <= 0:
+         raise RefundError("This order has already been refunded.")
+     if amount is None:
+-        amount = order.total
+-    if amount > order.total:
+-        raise RefundError("That's more than the order cost.")
++        amount = left
++    if amount <= 0:
++        raise RefundError("Enter an amount above zero.")
++    if amount > left:
++        raise RefundError(f"Only £{left / 100:.2f} of this order is left to refund.")
++    # The same for every attempt at this refund, different for the next one.
++    key = f"refund-{order.id}-{len(order.refunds)}"
+     for attempt in range(3):
+-        key = f"refund-{order.id}-{uuid.uuid4()}"
+         try:
+             sent = gateway.refund(order.charge_id, amount, key)
+             break
+@@ -25,5 +27,6 @@
+             if attempt == 2:
+                 raise RefundError("The card provider isn't answering. Try again later.")
+     order.refunds.append(amount)
+-    order.status = "refunded"
++    if order.refunded == order.total:
++        order.status = "refunded"
+     return sent
+diff --git a/shop/report.py b/shop/report.py
+--- a/shop/report.py
++++ b/shop/report.py
+@@ -1,3 +1,3 @@
+ def takings(orders) -> int:
+     """Pence kept, for the monthly report to finance."""
+-    return sum(order.total for order in orders if order.status == "paid")
++    return sum(order.total - order.refunded for order in orders)
+diff --git a/shop/support.py b/shop/support.py
+--- a/shop/support.py
++++ b/shop/support.py
+@@ -1,11 +1,16 @@
++from decimal import Decimal, InvalidOperation
++
+ from shop.refunds import RefundError, refund
+ 
+ 
+ def refund_form(order, gateway, form: dict) -> str:
+     """What support sees after pressing Refund."""
+-    amount = int(float(form["amount"]) * 100) if form.get("amount") else None
++    try:
++        amount = int(Decimal(form["amount"]) * 100) if form.get("amount") else None
++    except (InvalidOperation, ValueError, OverflowError):
++        return "Enter the amount as pounds and pence, like 19.99."
+     try:
+         refund(order, gateway, amount)
+     except RefundError as error:
+         return str(error)
+-    return f"Refunded £{(amount or order.total) / 100:.2f}."
++    return f"Refunded £{order.refunds[-1] / 100:.2f}."
+</script></lf-diff>
+</details>
+</section>
+
+<section id="patch"><h2>The whole PR</h2>
+<lf-diff id="full-patch" collapsed><script type="text/plain">
+diff --git a/shop/refunds.py b/shop/refunds.py
+index f7c28ed..0e6c03c 100644
+--- a/shop/refunds.py
++++ b/shop/refunds.py
+@@ -1,3 +1,5 @@
++import uuid
++
+ from shop.gateway import Gateway, GatewayTimeout
+ from shop.orders import Order
+ 
+@@ -6,18 +8,22 @@ class RefundError(Exception):
+     """The refund can't be made. The message is shown to support."""
+ 
+ 
+-def refund(order: Order, gateway: Gateway) -> str:
+-    """Refund the whole order. Safe to call again after a timeout."""
+-    if order.status == "refunded":
++def refund(order: Order, gateway: Gateway, amount: int | None = None) -> str:
++    """Refund the order, or `amount` pence of it. Safe to call again after a timeout."""
++    if order.status == "refunded" and amount is None:
+         raise RefundError("This order has already been refunded.")
+-    key = f"refund-{order.id}"
++    if amount is None:
++        amount = order.total
++    if amount > order.total:
++        raise RefundError("That's more than the order cost.")
+     for attempt in range(3):
++        key = f"refund-{order.id}-{uuid.uuid4()}"
+         try:
+-            sent = gateway.refund(order.charge_id, order.total, key)
++            sent = gateway.refund(order.charge_id, amount, key)
+             break
+         except GatewayTimeout:
+             if attempt == 2:
+                 raise RefundError("The card provider isn't answering. Try again later.")
+-    order.refunds.append(order.total)
++    order.refunds.append(amount)
+     order.status = "refunded"
+     return sent
+diff --git a/shop/support.py b/shop/support.py
+index 03643a6..80e140a 100644
+--- a/shop/support.py
++++ b/shop/support.py
+@@ -3,8 +3,9 @@ from shop.refunds import RefundError, refund
+ 
+ def refund_form(order, gateway, form: dict) -> str:
+     """What support sees after pressing Refund."""
++    amount = int(float(form["amount"]) * 100) if form.get("amount") else None
+     try:
+-        refund(order, gateway)
++        refund(order, gateway, amount)
+     except RefundError as error:
+         return str(error)
+-    return f"Refunded £{order.total / 100:.2f}."
++    return f"Refunded £{(amount or order.total) / 100:.2f}."
+diff --git a/tests/test_refunds.py b/tests/test_refunds.py
+index 12eae4d..2f177a2 100644
+--- a/tests/test_refunds.py
++++ b/tests/test_refunds.py
+@@ -21,3 +21,16 @@ def test_cannot_refund_twice():
+     refund(o, gateway)
+     with pytest.raises(RefundError):
+         refund(o, gateway)
++
++
++def test_partial_refund():
++    gateway, o = Gateway(), order()
++    refund(o, gateway, 2000)
++    assert gateway.sent("ch_1") == 2000
++    assert o.refunded == 2000
++
++
++def test_partial_refund_over_total():
++    gateway, o = Gateway(), order()
++    with pytest.raises(RefundError):
++        refund(o, gateway, 6000)
+</script></lf-diff>
+</section>
+</main></body></html>

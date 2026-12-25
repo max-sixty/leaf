@@ -1,0 +1,63 @@
+:root{color-scheme:light dark;
+--lf-paper:light-dark(#fbfcfd,#14181d);--lf-ink:light-dark(#17202b,#e6eaef);--lf-accent:light-dark(#1d5a86,#7dbbe6);
+--soft:light-dark(#55616e,#a3aebb);--line:light-dark(#d9dfe6,#323a44);
+--req:light-dark(#1d5a86,#2f6f9f);--slack:light-dark(#d3e3ef,#26394a);--over:light-dark(#b8430f,#b9501f);
+--lf-wide:62rem}
+body{background:var(--lf-paper);color:var(--lf-ink);font:1rem/1.55 "Avenir Next",Avenir,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+h1,h2,h3{line-height:1.2;text-wrap:balance;letter-spacing:-.012em}
+h1{font-size:clamp(1.6rem,1.2rem + 1.7vw,2.15rem);margin:0 0 .6rem}
+h2{font-size:1.4rem;margin:3rem 0 .6rem}
+h3{font-size:1.08rem;margin:0}
+main p{margin:0 0 .8rem}
+#joost-q h2{margin-top:2rem}
+a{color:var(--lf-accent)}
+#dates{margin-block:1.3rem 0}
+.lane{display:grid;grid-template-columns:11.5rem 1fr;align-items:center;min-height:2.15rem}
+.lane em{font-style:normal;color:var(--soft);font-size:.85rem;display:block;line-height:1.2}
+.lane strong{font-size:.95rem;line-height:1.2;display:block}
+.lane>span{padding-block:.2rem}
+.track{position:relative;align-self:stretch;min-height:1.6rem}
+.track i{position:absolute;top:50%;height:1.45rem;margin-top:-.725rem;font:600 .8rem/1.45rem inherit;font-style:normal;font-size:.8rem;line-height:1.45rem;padding-inline:.45rem;box-sizing:border-box;white-space:nowrap;overflow:hidden;color:#fff}
+.track i.slack{padding-inline:.45rem;background:var(--slack);color:var(--lf-ink)}
+.track i.build{color:var(--soft);border:1px dashed var(--soft);line-height:1.3rem}
+.req{background:var(--req)}.over{background:var(--over)}.slack{background:var(--slack)}
+.track u{position:absolute;inset-block:0;border-left:2px solid var(--lf-ink)}
+.track b{position:absolute;font-weight:400;font-size:.8rem;color:var(--soft)}
+.axis,.foot{min-height:1.4rem}.axis .track,.foot .track{min-height:1.3rem}
+.track b.m{color:var(--lf-ink);font-weight:700;transform:translateX(-50%);white-space:nowrap}
+#dates .key{margin:.3rem 0 0;font-size:.85rem;color:var(--soft)}
+.k{display:inline-block;width:.9rem;height:.7rem;margin:0 .35rem 0 .9rem}.k:first-child{margin-left:0}
+.steps{list-style:none;counter-reset:s;padding:0;margin:1.2rem 0}
+.steps li{counter-increment:s;position:relative;padding:.9rem 0 .2rem 2.6rem;border-top:1px solid var(--line)}
+.steps li::before{content:counter(s);position:absolute;left:0;top:.72rem;font-size:1.35rem;font-weight:700;color:var(--lf-accent);font-variant-numeric:tabular-nums}
+.facts{font-size:.9rem;color:var(--soft);margin:.25rem 0 .35rem!important}
+.ep{display:inline-block;font-size:.82rem;line-height:1.35;padding:0 .4rem;border:1px solid var(--line);border-radius:3px;color:var(--lf-ink)}
+.ep.none{border-color:var(--over);color:light-dark(#9c380c,#f0a27c);font-weight:600}
+.who{border-collapse:collapse;margin:1.2rem 0;font-size:.95rem;width:100%}
+.who caption{text-align:left;color:var(--soft);font-size:.88rem;padding-bottom:.4rem}
+.who th,.who td{text-align:left;padding:.42rem .8rem .42rem 0;border-bottom:1px solid var(--line);vertical-align:baseline}
+.who thead th{font-size:.85rem;color:var(--soft);font-weight:500}
+.who tbody th{font-weight:600}
+.who small{display:block;font-weight:400;color:var(--soft);font-size:.85rem}
+.who .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.who .num:last-child{padding-right:0}
+.drafts{margin:1.2rem 0}
+main details{border-top:1px solid var(--line);padding:.6rem 0}
+.drafts details:last-child{border-bottom:1px solid var(--line)}
+#msg-joost-box{margin-top:1.3rem;border-bottom:1px solid var(--line)}
+main details>summary{cursor:pointer}
+main details>summary span{color:var(--soft);font-size:.9rem;margin-left:.3rem}
+main details lf-draft{margin-top:.7rem}
+.cal{display:grid;grid-template-columns:6.5rem 1fr;gap:.6rem 1rem;margin:0}
+.cal dt{font-weight:600}.cal dd{margin:0}
+#unknown ul{padding-left:1.1rem}#unknown li{margin-bottom:.7rem}
+@media (max-width:44rem){
+.lane{grid-template-columns:1fr}.lane em{display:inline}.lane strong{display:inline}
+.axis>span,.foot>span{display:none}
+.lane .track{min-height:1.6rem}
+.track i{padding-inline:.25rem;font-size:.75rem}
+.who th,.who td{padding-right:.5rem}
+.who tr>:last-child{display:none}
+.who tr>:nth-child(3){padding-right:0}
+.cal{grid-template-columns:1fr;gap:.1rem}.cal dd{margin-bottom:.7rem}
+}

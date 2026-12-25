@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The January week</title>
+<meta name="description" content="What to build for the bike shop's bookings in one week, and what customers said.">
+<link rel="stylesheet" href="/page/styles.css">
+</head>
+<body>
+<main>
+<header id="top">
+  <div>
+    <h1>Spend the week on texting people when their bike’s ready, not on an app</h1>
+    <p class="lede">Dev the courier came for his bike on his lunch break. It wasn’t done, and he lost half a day’s work. Six days later he came for another bike and it happened again. “Just text me mate,” he said.</p>
+    <p>The shop wrote down what 12 customers said between 2 and 19 December. Half of them had trouble finding out when to collect. Booking itself mostly went fine.</p>
+  </div>
+  <figure id="texts">
+    <div class="phone">
+      <p class="when">When the bike comes in</p>
+      <p class="sms">Hi Dev, we’ve got your bike. It should be ready <b>Friday</b>. We’ll text when it’s done, so wait for that before you set off.</p>
+      <p class="when">When it’s finished</p>
+      <p class="sms">Hi Dev, your bike’s <b>ready to collect</b>. We’re open till [closing time].</p>
+    </div>
+    <figcaption>The two texts to build. The wording is a suggestion.</figcaption>
+  </figure>
+</header>
+
+<h2 id="plan">What to build, in this order</h2>
+<p class="intro">If the week runs out, the most useful part is already done. The notes beside each job are word for word, with the part that matters highlighted.</p>
+
+<section class="job" id="job-ready">
+  <div class="do">
+    <p class="rank">Do first</p>
+    <h3>Tell people when to come</h3>
+    <p class="count"><b>6 of 12 people</b> had this trouble. Between them they made 5 phone calls and 3 trips too early.</p>
+    <p>The shop needs one screen listing the bikes that are in, with two things to press on each:</p>
+    <ul>
+      <li><b>Ready by…</b> picks a day and sends the first text. Changing the day sends a new one.</li>
+      <li><b>Ready</b> sends the second text.</li>
+    </ul>
+    <p>The booking email should say the texts are coming. People who book by phone need adding to the same list.</p>
+    <p class="shop"><b>The shop’s part:</b> press the button for every bike, every time. Once people are told to wait for a text, a forgotten one leaves them waiting.</p>
+  </div>
+  <ul class="notes"><li id="note-1"><time>2 Dec</time><p>Woman, blue Dawes. booking fine, took a minute. <mark>Rang twice after to ask was it ready. "I just want to know when to come"</mark></p></li><li id="note-4"><time>5 Dec</time><p>Courier (Dev?). Came down on his lunch, <mark>bike wasn't done, lost half a day's work. Wants a text when it's done</mark></p></li><li id="note-6"><time>8 Dec</time><p>Fran, tandem. <mark>Rang to see if ready, I was out the back, didn't hear. Came anyway.</mark> It was ready luckily</p></li><li id="note-8"><time>11 Dec</time><p>Dev the courier again, different bike. Same again, <mark>turned up, not ready. "just text me mate"</mark></p></li><li id="note-9"><time>12 Dec</time><p>Older chap, Brompton. Booked fine. <mark>Wife rang to check when. Then he rang.</mark></p></li><li id="note-10"><time>15 Dec</time><p>Nurse, nights. Books at 3 in the morning, likes that she can. Would like an app maybe, for the reminders. <mark>Slept through my call to say it was done</mark></p></li><li id="note-13"><time>19 Dec</time><p>Mr Osei. Came at 4, <mark>I'd said Friday, he thought Thursday. Nothing in the email about when it'd be ready</mark></p></li></ul>
+</section>
+
+<section class="job" id="job-names">
+  <div class="do">
+    <p class="rank">Do second</p>
+    <h3>Say what each service is</h3>
+    <p class="count"><b>3 of 12 people</b> didn’t understand the service names. One booked the wrong service and had to come back.</p>
+    <p>Replace names like “level 2” and “silver” with what gets done to the bike and what it costs. Add a choice for people who can’t tell: <b>“Not sure, have a look and tell me”</b>.</p>
+    <p class="shop"><b>The shop’s part:</b> write the list of services before January, so the week isn’t spent waiting for it.</p>
+  </div>
+  <ul class="notes"><li id="note-2"><time>2 Dec</time><p>Lad with the fixie. Did it on his phone on the bus, liked it. <mark>Didn't know what a "level 2 service" was so picked the cheapest, needed the big one, came back</mark></p></li><li id="note-7"><time>9 Dec</time><p>Student, Trek. Wanted to pay when booking. <mark>Service names confusing, "is silver better than level 2?"</mark></p></li><li id="note-12"><time>17 Dec</time><p>Lad, BMX. <mark>No idea what service he booked.</mark> I just did the brakes</p></li></ul>
+</section>
+
+<section class="job" id="job-two">
+  <div class="do">
+    <p class="rank">If there’s time left</p>
+    <h3>Let people book two bikes at once</h3>
+    <p class="count"><b>2 of 12 people</b> had to go through the whole booking twice.</p>
+    <p>An “Add another bike” button would do it, keeping the name and address already typed. If that’s too big, a “Book another bike” link that fills in those details saves most of the typing.</p>
+  </div>
+  <ul class="notes"><li id="note-5"><time>5 Dec</time><p>Mum + 2 kids bikes. <mark>Could only book one bike at a time so did it all twice, typed the address twice</mark></p></li><li id="note-11"><time>16 Dec</time><p>Triathlon woman. <mark>Two bikes, had to go through it twice.</mark> Otherwise good</p></li></ul>
+</section>
+
+<h2 id="not-now">What to leave for now</h2>
+<section class="job" id="app">
+  <div class="do">
+    <h3>The app</h3>
+    <p class="count"><b>1 of 12 people</b> said they’d like one: “maybe, for the reminders”.</p>
+    <p>A text is that reminder, and it reaches people without them installing anything. Most people have a bike serviced too rarely to keep an app for it. Booking on a phone already works, as the lad on the bus found.</p>
+    <p>An app would probably also use up the whole week, and the shop would still need the “Ready” button behind it. So the texts aren’t wasted work if an app comes later.</p>
+  </div>
+  <ul class="notes"><li id="note-10-app"><time>15 Dec</time><p>Nurse, nights. Books at 3 in the morning, likes that she can. <mark>Would like an app maybe, for the reminders.</mark> Slept through my call to say it was done</p></li><li id="note-3"><time>3 Dec</time><p>Mr Hollis. Doesn't do online. Rang. <mark>Wouldn't use an app either he says</mark></p></li><li id="note-2-app"><time>2 Dec</time><p>Lad with the fixie. <mark>Did it on his phone on the bus, liked it.</mark> Didn't know what a "level 2 service" was so picked the cheapest, needed the big one, came back</p></li></ul>
+</section>
+<p class="intro" id="pay"><b>Paying when you book</b> can wait too. Only the student with the Trek asked for it (9 Dec), and the price can change once the bike’s been looked at.</p>
+
+<div class="pair">
+<section id="check">
+  <h2>Check on the first morning</h2>
+  <p>This plan comes from the customer notes alone, without a look at how the booking site is built. These could change how much fits in the week:</p>
+  <ul>
+    <li>Does the booking form already ask for a mobile number?</li>
+    <li>Is there already a screen where the shop sees its bookings?</li>
+    <li>Which service will send the texts, what does each one cost, and how long does it take to get an account approved? It’s worth sorting this before the week starts.</li>
+  </ul>
+</section>
+<section id="after">
+  <h2>See if it worked</h2>
+  <p>For three weeks afterwards, keep the same kind of notes. Count the “is it ready?” calls and the people who turn up too early. Both should drop.</p>
+  <p>Ask about an app then as well. If people still want one once the texts are running, there’s a real reason to build it. Twelve people is a small group, and anyone who gave up on booking online may not be in it.</p>
+</section>
+</div>
+
+<details id="all-notes">
+  <summary>All the notes, as written</summary>
+  <p>There are 13 notes from 12 people, because Dev is in twice.</p>
+  <ol class="raw"><li>2 dec  Woman, blue Dawes. booking fine, took a minute. Rang twice after to ask was it ready. "I just want to know when to come"</li><li>2 dec  Lad with the fixie. Did it on his phone on the bus, liked it. Didn't know what a "level 2 service" was so picked the cheapest, needed the big one, came back</li><li>3 dec  Mr Hollis. Doesn't do online. Rang. Wouldn't use an app either he says</li><li>5 dec  Courier (Dev?). Came down on his lunch, bike wasn't done, lost half a day's work. Wants a text when it's done</li><li>5 dec  Mum + 2 kids bikes. Could only book one bike at a time so did it all twice, typed the address twice</li><li>8 dec  Fran, tandem. Rang to see if ready, I was out the back, didn't hear. Came anyway. It was ready luckily</li><li>9 dec  Student, Trek. Wanted to pay when booking. Service names confusing, "is silver better than level 2?"</li><li>11 dec Dev the courier again, different bike. Same again, turned up, not ready. "just text me mate"</li><li>12 dec Older chap, Brompton. Booked fine. Wife rang to check when. Then he rang.</li><li>15 dec Nurse, nights. Books at 3 in the morning, likes that she can. Would like an app maybe, for the reminders. Slept through my call to say it was done</li><li>16 dec Triathlon woman. Two bikes, had to go through it twice. Otherwise good</li><li>17 dec Lad, BMX. No idea what service he booked. I just did the brakes</li><li>19 dec Mr Osei. Came at 4, I'd said Friday, he thought Thursday. Nothing in the email about when it'd be ready</li></ol>
+</details>
+</main>
+</body>
+</html>

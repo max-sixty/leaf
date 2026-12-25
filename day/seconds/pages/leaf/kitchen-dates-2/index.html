@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Kitchen dates</title>
+<meta name="description" content="Who is in on which day, when the water is off, and when the sink and hob work.">
+<style>
+:root{
+  color-scheme:light dark;
+  --paper:light-dark(#f6f8f7,#141a1c); --ink:light-dark(#1b292d,#e5ecec);
+  --soft:light-dark(#546468,#9fb0b3); --line:light-dark(#d5dddc,#2e3a3d);
+  --water:light-dark(#1f7299,#62b6dc); --guests:light-dark(#b04a14,#f09a63);
+  --lf-paper:var(--paper); --lf-ink:var(--ink); --lf-accent:var(--water);
+}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font:1rem/1.5 "Avenir Next",Avenir,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+main{max-width:70rem;margin:0 auto;padding:1.75rem 1.5rem 6rem;
+  display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:0 4rem;align-items:start}
+h1{font-size:2.1rem;line-height:1.15;letter-spacing:-.015em;margin:0 0 1rem;font-weight:650;text-wrap:balance}
+h2{font-size:1.15rem;line-height:1.3;margin:0 0 .35rem;font-weight:650}
+p{margin:0 0 .75rem}
+#answer section{margin-top:1.6rem}
+.big{font-size:1.15rem;font-weight:600;margin-bottom:.35rem}
+.wet{color:var(--water)} .guest{color:var(--guests)}
+.dates{list-style:none;margin:0;padding:0}
+.dates li{position:relative;display:grid;grid-template-columns:12.5rem minmax(0,1fr);gap:0 1rem;
+  padding:.32rem 0 .32rem 2rem;border-bottom:1px solid var(--line)}
+.dates li:last-child{border-bottom:0}
+.dates time,.dates .when{font-variant-numeric:tabular-nums;font-weight:600}
+.dates small{display:block;font-size:.9rem;color:var(--soft)}
+.dates b{font-weight:600}
+.quiet{color:var(--soft)} .dates .quiet .when{font-weight:400}
+/* two lanes down the left edge: no water, and the visit */
+.off::before,.here::after{content:"";position:absolute;top:0;bottom:-1px;width:6px;
+  print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.off::before{left:0;background:var(--water)}
+.here::after{left:11px;background:var(--guests)}
+.from::before,.arrive::after{top:.55rem}
+.to::before,.leave::after{bottom:.55rem}
+.key{display:flex;gap:1.5rem;font-size:.9rem;margin:0 0 .4rem}
+.key span::before{content:"";display:inline-block;width:6px;height:.9em;margin-right:.45rem;vertical-align:-.1em;
+  background:currentColor;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.below{grid-column:1/-1;display:grid;grid-template-columns:inherit;gap:0 4rem;margin-top:2.75rem;padding-top:1.75rem;border-top:1px solid var(--line)}
+.below h3{font-size:1rem;margin:0 0 .15rem;font-weight:650}
+.below ul{margin:0;padding-left:1.1rem}
+.below li{margin-bottom:.6rem}
+@media (max-width:52rem){
+  main{display:block;padding:1.5rem 1.1rem 5rem}
+  h1{font-size:1.7rem}
+  #schedule{margin-top:2rem}
+  .below{display:block}
+  #assumed{margin-top:2rem}
+}
+@media (max-width:30rem){
+  .dates li{grid-template-columns:minmax(0,1fr)}
+}
+@media print{main{padding:0;font-size:.85rem}.dates li,.below section{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<div id="answer">
+  <h1>No sink or hob by 10 April. They go in on Friday 16 April.</h1>
+  <p>That’s the day before Dan’s parents go home, if they stay until Saturday 17 April. The worktop is what holds it up: it can’t be measured until the units are in, and then takes 10 working days.</p>
+
+  <section id="water">
+    <h2>Without water</h2>
+    <p class="big wet">Monday 8 March to Friday 16 April</p>
+    <p>Nearly six weeks. Check with Marek that this means the kitchen only. If it’s the whole house, ask him to get the bathroom back on in between.</p>
+  </section>
+
+  <section id="out-of-the-way">
+    <h2>Out of the way</h2>
+    <p>There’s no usable kitchen for the same six weeks. People are working in it on:</p>
+    <p class="big">8–12, 15–16, 24–25 and 30–31 March<br>1, 15–16 and 19–20 April</p>
+    <p>Someone also needs to take the delivery on 23 March. Nobody has said you have to move out.</p>
+  </section>
+</div>
+
+<section id="schedule">
+  <h2>What happens when</h2>
+  <p class="key"><span class="wet">No water</span><span class="guest">Dan’s parents here</span></p>
+  <ol class="dates">
+    <li id="d-out" class="off from"><span class="when">Mon 8 – Tue 9 March</span><div><b>Old kitchen comes out</b><small>Skip arrives Monday morning. Water goes off.</small></div></li>
+    <li id="d-pipes" class="off"><span class="when">Wed 10 – Fri 12 March</span><div><b>Marek:</b> electrics and pipes</div></li>
+    <li id="d-plaster" class="off"><span class="when">Mon 15 – Tue 16 March</span><div><b>Plasterer</b></div></li>
+    <li id="d-dry" class="off quiet"><span class="when">Wed 17 – Tue 23 March</span><div>Plaster dries, 7 days</div></li>
+    <li id="d-units" class="off"><span class="when">Tue 23 March</span><div><b>Units delivered</b></div></li>
+    <li id="d-neil-1" class="off"><span class="when">Wed 24 – Thu 25 March</span><div><b>Neil:</b> fits units, days 1 and 2</div></li>
+    <li id="d-easter" class="off quiet"><span class="when">Fri 26 – Mon 29 March</span><div>Easter, nobody working</div></li>
+    <li id="d-neil-2" class="off"><span class="when">Tue 30 – Wed 31 March</span><div><b>Neil:</b> fits units, days 3 and 4</div></li>
+    <li id="d-measure" class="off"><span class="when">Thu 1 April</span><div><b>Worktop people</b> measure</div></li>
+    <li id="d-make" class="off quiet"><span class="when">Fri 2 – Wed 14 April</span><div>Worktop being made, nobody in</div></li>
+    <li id="d-arrive" class="off here arrive"><span class="when guest">Sat 10 April</span><div class="guest"><b>Dan’s parents arrive</b></div></li>
+    <li id="d-top" class="off here"><span class="when">Thu 15 April</span><div><b>Worktop people</b> fit it</div></li>
+    <li id="d-sink" class="off to here"><span class="when">Fri 16 April</span><div><b>Marek:</b> sink and hob go in<small>Water back on.</small></div></li>
+    <li id="d-leave" class="here leave"><span class="when guest">Sat 17 April</span><div class="guest"><b>Dan’s parents leave</b></div></li>
+    <li id="d-tiles"><span class="when">Mon 19 – Tue 20 April</span><div><b>Tiler</b></div></li>
+    <li id="d-floor" class="quiet"><span class="when">No date yet</span><div>Floor</div></li>
+  </ol>
+</section>
+
+<div class="below">
+  <section id="assumed">
+    <h2>What could shift these dates</h2>
+    <ul>
+      <li><b>There’s no slack.</b> The plaster is dry the day before Neil starts. If anyone runs a day over before the worktop is in, the sink moves to Monday 19 April or later.</li>
+      <li><b>How the 10 days are counted.</b> I’ve started from the day after measuring. If the measuring day counts, the sink goes in on Thursday 15 April, still too late.</li>
+      <li><b>The tiler.</b> I’ve assumed two weekdays, straight after the sink.</li>
+    </ul>
+  </section>
+  <section id="options">
+    <h2>What you can do about the visit</h2>
+    <p>I’d ask Marek about a temporary sink first, and move the visit if he can’t do it.</p>
+    <h3>Ask for a temporary sink and hob</h3>
+    <p>The units are in by 31 March, so there’s time from 2 to 9 April to set a sink and hob into a cheap board on top of them. They’d come out again when the worktop is fitted on the 15th. Nobody has offered or priced this yet, so ask Marek and Neil.</p>
+    <h3>Move the visit</h3>
+    <p>Saturday 17 April works only if nothing slips. Saturday 24 April is safer: the tiles are done too, and there’s a week to spare on the sink.</p>
+    <h3>Ask for a faster worktop</h3>
+    <p>It would have to be fitted by Thursday 8 April, so made in 5 working days instead of 10.</p>
+    <p>Getting Neil to work through Easter isn’t enough. The sink would still only go in on Wednesday 14 April.</p>
+  </section>
+</div>
+</main>
+</body>
+</html>

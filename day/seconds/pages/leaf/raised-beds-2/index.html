@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Raised bed soil order</title>
+<meta name="description" content="Bags and cost to fill the raised beds, with depth, mix and beds to change at the yard.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/soil.js"></script>
+</head>
+<body>
+<main>
+<h1>Soil for the raised beds</h1>
+<p class="when">Saturday 9 January. The yard shuts at 12.</p>
+
+<section id="stuck">
+<p><b>If the buttons don't do anything,</b> your phone is only previewing this file. Open it in Chrome or another browser. Until then, this is what each depth costs at the prices you gave me.</p>
+<table id="stuck-table">
+<thead><tr><th>Depth</th><th>6:3:1, all beds</th><th>5:4:1, all beds</th><th>6:3:1, long bed later</th></tr></thead>
+<tbody>
+<tr><th scope="row">25cm</th><td>£306.40</td><td>£254.40</td><td>£244.80</td></tr>
+<tr><th scope="row">24cm</th><td>£306.40</td><td>£254.40</td><td>£241.60</td></tr>
+<tr><th scope="row">23cm</th><td>£303.20</td><td>£251.20</td><td>£241.60</td></tr>
+<tr><th scope="row">22cm</th><td>£300.00</td><td>£248.00</td><td>£238.40</td></tr>
+<tr><th scope="row">21cm</th><td>£248.00</td><td>£248.00</td><td>£238.40</td></tr>
+<tr><th scope="row">20cm</th><td>£244.80</td><td>£244.80</td><td>£235.20</td></tr>
+</tbody>
+</table>
+</section>
+
+<lf-playground id="soil">
+<div class="desk">
+<div class="side">
+<section id="ticket" data-state="over" aria-label="What it comes to">
+<div class="sum"><output class="total" id="total">£306.40</output><output class="verdict" id="verdict">£6.40 over £300</output></div>
+<p class="lines" id="bags">3 topsoil, 1 compost, 17 sand, 1 delivery</p>
+<p class="then" id="then">4 beds, 25cm deep, mix 6:3:1</p>
+</section>
+<section id="order">
+<h2>What to order</h2>
+<table id="order-table">
+<thead><tr><th>Item</th><th>Buy</th><th>Cost</th></tr></thead>
+<tbody>
+<tr id="row-topsoil"><th scope="row">Topsoil<small id="o-tn">need 1620 litres, 480 left over</small></th><td id="o-t">3 bulk bags</td><td id="o-tc">£156.00</td></tr>
+<tr id="row-compost"><th scope="row">Compost<small id="o-cn">need 810 litres, 510 of it yours, 400 left over</small></th><td id="o-c">1 bulk bag</td><td id="o-cc">£61.00</td></tr>
+<tr id="row-sand"><th scope="row">Sharp sand<small id="o-sn">need 270 litres, 2 left over</small></th><td id="o-s">17 × 25kg</td><td id="o-sc">£54.40</td></tr>
+<tr id="row-delivery"><th scope="row">Delivery<small id="o-dn">4 bulk bags, 4 to a load</small></th><td id="o-d">1 load</td><td id="o-dc">£35.00</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">All in</th><td></td><td id="o-sum">£306.40</td></tr></tfoot>
+</table>
+<ul>
+<li id="sand-note">The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.</li>
+<li id="trailer-note">A topsoil bag is about 900kg and your trailer takes 500kg, so topsoil has to come on the lorry.</li>
+<li id="settle-note">New soil sinks as it settles, so expect the beds to need a top-up later. This doesn't allow for it.</li>
+</ul>
+</section>
+</div>
+
+<form id="soil-form">
+<section id="height">
+<p class="lead"><b>Two 15cm boards make 30cm, not 40cm.</b> That may be why your number keeps changing. I've used 30cm, so stopping 5cm short means 25cm of soil. Measure a bed before Saturday.</p>
+<button type="button" class="link" id="way-forty">They really are 40cm: fill to 35cm</button>
+</section>
+
+<section id="ways">
+<h2>Getting it under £300</h2>
+<ul class="ways">
+<li><button type="button" class="way" id="way-plan" commandfor="soil" command="--set" value="bed1=true&amp;bed2=true&amp;bed3=true&amp;long=true&amp;depth=25&amp;topsoil=6&amp;sand=1"><b>Your plan</b><small>4 beds, 25cm deep, 6:3:1</small><output id="w-plan">£306.40</output></button></li>
+<li><button type="button" class="way" id="way-less" commandfor="soil" command="--set" value="bed1=true&amp;bed2=true&amp;bed3=true&amp;long=true&amp;depth=25&amp;topsoil=5&amp;sand=1"><b>Swap one part topsoil for compost</b><small>every bed still full, mix 5:4:1</small><output id="w-less">£254.40</output></button></li>
+<li><button type="button" class="way" id="way-shallow" commandfor="soil" command="--set" value="bed1=true&amp;bed2=true&amp;bed3=true&amp;long=true&amp;depth=21&amp;topsoil=6&amp;sand=1"><b>Fill 4cm less deep</b><small>21cm of soil in every bed</small><output id="w-shallow">£248.00</output></button></li>
+<li><button type="button" class="way" id="way-long" commandfor="soil" command="--set" value="bed1=true&amp;bed2=true&amp;bed3=true&amp;long=false&amp;depth=25&amp;topsoil=6&amp;sand=1"><b>Leave the long bed till spring</b><small id="w-long-note">then £96.60 in spring, £341.40 in all</small><output id="w-long">£244.80</output></button></li>
+</ul>
+<p class="hint">Tap one to load it, then change anything below.</p>
+</section>
+
+<fieldset id="beds">
+<legend>Which beds now</legend>
+<div class="plan">
+<label class="bed" id="bed-bed1"><input type="checkbox" name="bed1" checked><span><b>Bed 1</b><small></small></span></label>
+<label class="bed" id="bed-bed2"><input type="checkbox" name="bed2" checked><span><b>Bed 2</b><small></small></span></label>
+<label class="bed" id="bed-bed3"><input type="checkbox" name="bed3" checked><span><b>Bed 3</b><small></small></span></label>
+<label class="bed long" id="bed-long"><input type="checkbox" name="long" checked><span><b>Long bed</b><small></small></span></label>
+</div>
+<p class="hint" id="beds-note">Tap a bed to leave it till spring.</p>
+</fieldset>
+
+<fieldset id="depth-set">
+<legend id="depth-out">25cm deep</legend>
+<div class="deep">
+<button type="button" class="step" id="shallower" data-by="-1" aria-label="1cm shallower">−</button>
+<div><div class="bars" id="bars" aria-hidden="true"></div>
+<input type="range" name="depth" id="depth" min="15" max="40" step="1" value="25" aria-label="Soil depth in centimetres"></div>
+<button type="button" class="step" id="deeper" data-by="1" aria-label="1cm deeper">+</button>
+</div>
+<p class="hint" id="depth-note">5cm below the top of the boards. The line on the bars is £300.</p>
+</fieldset>
+
+<section id="mix">
+<h2>The mix, in 10 parts</h2>
+<fieldset id="topsoil"><legend class="sub">Parts topsoil</legend>
+<div class="pick"><label id="topsoil-7"><input type="radio" name="topsoil" value="7"><b>7</b><output id="t7">£306.40</output></label>
+<label id="topsoil-6"><input type="radio" name="topsoil" value="6" checked><b>6</b><output id="t6">£306.40</output></label>
+<label id="topsoil-5"><input type="radio" name="topsoil" value="5"><b>5</b><output id="t5">£254.40</output></label>
+<label id="topsoil-4"><input type="radio" name="topsoil" value="4"><b>4</b><output id="t4">£315.40</output></label>
+<label id="topsoil-3"><input type="radio" name="topsoil" value="3"><b>3</b><output id="t3">£315.40</output></label></div></fieldset>
+<fieldset id="sand"><legend class="sub">Parts sharp sand</legend>
+<div class="pick"><label id="sand-0"><input type="radio" name="sand" value="0"><b>0</b><output id="s0">£252.00</output></label>
+<label id="sand-1"><input type="radio" name="sand" value="1" checked><b>1</b><output id="s1">£306.40</output></label>
+<label id="sand-2"><input type="radio" name="sand" value="2"><b>2</b><output id="s2">£360.80</output></label></div></fieldset>
+<div class="mix"><span class="t" id="mix-t" style="flex:6">6 topsoil</span><span class="c" id="mix-c" style="flex:3">3 compost</span><span class="s" id="mix-s" style="flex:1">1</span></div>
+<p class="hint">Compost makes up the rest, so the beds stay as full. Your own goes in first.</p>
+</section>
+
+<details id="figures">
+<summary>Prices and sizes, if the yard says different</summary>
+<div class="figs">
+<label id="fig-ptop">Topsoil, £ a bulk bag<input type="number" inputmode="decimal" name="ptop" min="0" step="any" value="52"></label>
+<label id="fig-pcomp">Compost, £ a bulk bag<input type="number" inputmode="decimal" name="pcomp" min="0" step="any" value="61"></label>
+<label id="fig-psand">Sharp sand, £ a 25kg bag<input type="number" inputmode="decimal" name="psand" min="0" step="any" value="3.20"></label>
+<label id="fig-pdel">Delivery, £ a load<input type="number" inputmode="decimal" name="pdel" min="0" step="any" value="35"></label>
+<label id="fig-lorry">Bulk bags to a load<input type="number" inputmode="decimal" name="lorry" min="0" step="1" value="4"></label>
+<label id="fig-bag">Bulk bag, cubic metres<input type="number" inputmode="decimal" name="bag" min="0" step="any" value="0.7"></label>
+<label id="fig-sandl">Sand bag, litres<input type="number" inputmode="decimal" name="sandl" min="0" step="any" value="16"></label>
+<label id="fig-barrows">Barrows of your compost<input type="number" inputmode="decimal" name="barrows" min="0" step="any" value="6"></label>
+<label id="fig-barrowl">Your barrow, litres<input type="number" inputmode="decimal" name="barrowl" min="0" step="any" value="85"></label>
+<label id="fig-height">Bed height, cm<input type="number" inputmode="decimal" name="height" min="0" step="1" value="30"></label>
+<label id="fig-budget">Most you want to spend, £<input type="number" inputmode="decimal" name="budget" min="0" step="any" value="300"></label>
+</div>
+</details>
+<button type="reset" class="reset" id="reset">Start again</button>
+</form>
+</div>
+</lf-playground>
+</main>
+</body>
+</html>

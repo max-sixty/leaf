@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Caves trip price</title>
+<meta name="description" content="What to charge each cub for the caves trip on Saturday 13 March 2027, and how it adds up.">
+<style>
+:root{
+  color-scheme:light dark;
+  --lf-paper:light-dark(#fbfbf8,#171b1c);
+  --lf-ink:light-dark(#1d2626,#e7ebe8);
+  --lf-accent:light-dark(#0f6259,#6cc7ba);
+  --soft:light-dark(#566160,#a3afac);
+  --rule:light-dark(#d5dad4,#39413f);
+}
+body{background:var(--lf-paper);color:var(--lf-ink);font:1.0625rem/1.55 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif}
+h1,h2{line-height:1.2;text-wrap:balance;margin:0}
+h1{font-size:clamp(1.65rem,5vw,2.2rem);letter-spacing:-.015em}
+h2{font-size:1.35rem}
+p{margin:.7rem 0}
+section,lf-group{display:block;margin-top:2.6rem}
+#coach-question{margin-top:1.8rem}
+a{color:var(--lf-accent)}
+main table{width:100%;display:table;border-collapse:collapse;margin:1rem 0;font-variant-numeric:tabular-nums}
+main caption{text-align:left;color:var(--soft);font-size:.95rem;padding-bottom:.4rem}
+main th,main td{padding:.45rem .8rem .45rem 0;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top;font-weight:400}
+main thead th{color:var(--soft);font-size:.9rem}
+main td:last-child,main th:last-child{text-align:right;padding-right:0;white-space:nowrap}
+main tr.sum>*{font-weight:650;border-bottom-color:var(--lf-ink)}
+main tr.answer>*{font-weight:700;font-size:1.2rem;border-bottom:0;padding-top:.7rem}
+h3{font-size:1.0625rem;margin:1.5rem 0 .5rem}
+</style>
+</head>
+<body>
+<main class="layout-column">
+
+<h1 id="top">The caves trip works out at £33 a cub, but the coach is two seats short</h1>
+<p id="answer">26 cubs and 5 grown-ups is 31 people, and the coach has 29 seats. Sort that out before you give parents a price, because a dearer coach puts it up.</p>
+<p id="twenty">I'm afraid £20 won't cover it. It would leave you £337.40 short, even with the £120 from the bag packing.</p>
+
+<lf-group id="coach-question">
+  <h2>How will the other two people get there?</h2>
+  <p>I'd ask the coach firm for a bigger coach first, so all five grown-ups travel with the cubs. The £465 is only held until 10 January, which is a Sunday, so aim to have it settled by Friday 8th. Once you answer here, I'll update the price, the sums and the message to parents.</p>
+  <lf-options id="coach">
+    <lf-option id="coach-bigger" label="Ask for a coach with at least 31 seats" recommended>
+      <strong>Ask for a coach with at least 31 seats</strong>
+      <p>The price depends on their quote. Every extra £26 adds £1 a cub. When you have the figure, type it in “Something else…” below.</p>
+    </lf-option>
+    <lf-option id="coach-car" label="Keep the 29-seater and send two grown-ups by car">
+      <strong>Keep the 29-seater and send two grown-ups by car</strong>
+      <p>The price stays at £33 if the driver covers their own petrol and parking. It leaves three grown-ups on the coach with 26 cubs.</p>
+    </lf-option>
+  </lf-options>
+  <table id="coach-prices">
+    <caption>What to charge if the bigger coach costs more, with all 26 cubs going</caption>
+    <thead><tr><th>Coach price</th><th>Exact cost a cub</th><th>Charge</th></tr></thead>
+    <tbody>
+      <tr><td>£465 (now)</td><td>£32.98</td><td>£33</td></tr>
+      <tr><td>£500</td><td>£34.32</td><td>£35</td></tr>
+      <tr><td>£550</td><td>£36.25</td><td>£37</td></tr>
+      <tr><td>£600</td><td>£38.17</td><td>£39</td></tr>
+      <tr><td>£650</td><td>£40.09</td><td>£41</td></tr>
+    </tbody>
+  </table>
+  <p id="ratio">Leaving two grown-ups at home isn't a good way round it. Scouts recommend <a href="https://scouts.org.uk/por/4-local-organisation-of-sections-groups-districts-counties/444-cubs">one adult to eight cubs, plus the leader in charge</a>, on trips away. For 26 cubs that is five, exactly what you have.</p>
+</lf-group>
+
+<section id="sums">
+  <h2>The sums for Graham</h2>
+  <table id="sum-table">
+    <caption>26 cubs, 5 grown-ups and the coach at £465</caption>
+    <thead><tr><th>What</th><th>Working</th><th>Cost</th></tr></thead>
+    <tbody>
+      <tr><td>Coach, there and back</td><td>fixed price</td><td>£465.00</td></tr>
+      <tr><td>Caves, cubs</td><td>26 × £11.50</td><td>£299.00</td></tr>
+      <tr><td>Caves, grown-ups</td><td>5, less 2 free = 3 × £15</td><td>£45.00</td></tr>
+      <tr><td>Hard hats</td><td>31 × £1.50</td><td>£46.50</td></tr>
+      <tr><td>Packed lunches</td><td>31 × £2.80</td><td>£86.80</td></tr>
+      <tr><td>Badges</td><td>26 × £1.35</td><td>£35.10</td></tr>
+      <tr class="sum"><td>Total cost</td><td></td><td>£977.40</td></tr>
+      <tr><td>Bag packing money</td><td></td><td>−£120.00</td></tr>
+      <tr class="sum"><td>Left for parents to cover</td><td></td><td>£857.40</td></tr>
+      <tr><td>Shared between the cubs</td><td>£857.40 ÷ 26</td><td>£32.98</td></tr>
+      <tr class="answer"><td>Charge each cub</td><td></td><td>£33</td></tr>
+    </tbody>
+  </table>
+  <p id="check-back">Checking it back: 26 × £33 is £858, which with the £120 makes £978. That covers £977.40 with 60p over.</p>
+  <p id="free-places">I counted two free grown-ups at the caves, one for each full ten cubs. The grown-ups' entry, hats and lunches come to £66.50, and that is included in what the cubs pay.</p>
+</section>
+
+<section id="dropouts">
+  <h2>£33 only works if all 26 cubs pay</h2>
+  <p>Each cub who drops out without paying leaves you £15.85 short, because the coach costs the same however many go. If you aren't sure of all 26, charge £35. That covers two dropping out, and leaves £52.60 over if nobody does.</p>
+  <table id="dropout-table">
+    <caption>What you'd need to charge with fewer cubs, coach at £465</caption>
+    <thead><tr><th>Cubs paying</th><th>Exact cost a cub</th><th>Charge</th></tr></thead>
+    <tbody>
+      <tr><td>26</td><td>£32.98</td><td>£33</td></tr>
+      <tr><td>25</td><td>£33.61</td><td>£34</td></tr>
+      <tr><td>24</td><td>£34.30</td><td>£35</td></tr>
+      <tr><td>23</td><td>£35.04</td><td>£36</td></tr>
+      <tr><td>22</td><td>£35.85</td><td>£36</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="messages">
+  <h2>What to send, once the coach is sorted</h2>
+  <p>Both say £33, so check that's still the price before you send them. You can edit them here.</p>
+  <h3>To the mums you told £20</h3>
+  <lf-draft id="message-mums"><script type="text/plain">
+Hi, I told you £20 would cover the caves trip, but I hadn't added it all up. Now I have, and it's £33 a cub. Sorry about that! I wanted to tell you myself before the message goes out to everyone.</script></lf-draft>
+  <h3>To all the parents</h3>
+  <lf-draft id="message-all"><script type="text/plain">
+Hi all, the cubs' caves trip is on Saturday 13 March 2027 and the price is £33 a cub.
+
+That covers the coach there and back, entry to the caves, hard hat, a packed lunch and a badge. We've put £120 from the bag packing towards it to keep the cost down.
+
+The price is worked out on all 26 cubs who've signed up, so if yours can't come any more, please tell me as soon as you can.</script></lf-draft>
+</section>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inside a tenacity retry</title>
+<meta name="description" content="What tenacity 9.2.1 does between calling a decorated function and getting its value, when it fails twice and then works.">
+<link rel="stylesheet" href="/page/styles.css">
+</head>
+<body>
+<main class="layout-column">
+<header id="top">
+<h1>What tenacity does between your call and the value</h1>
+<p class="lede">You call <code>fetch()</code>. It fails, tenacity sleeps 2 s, it fails again, 2 s more, it works, and you get the value about 4 s after you called. In that time one <code>while True</code> loop goes round six times. Each round it calls <code>iter()</code> to ask “what now?” and gets one of three answers: <b>try</b>, <b>sleep</b> or <b>done</b>.</p>
+<p id="short-answer"><strong>The list you got lost in grows while it is being looped over.</strong> It starts with two functions, and the second one’s job is to append more. A Python <code>for</code> loop over a list checks the length again at every step, so it carries on into whatever was just added.</p>
+</header>
+
+<section id="rounds">
+<h2>The whole call is six rounds</h2>
+<table id="rounds-table">
+<thead><tr><th scope="col">Round</th><th scope="col">Clock</th><th scope="col">Stored outcome</th><th scope="col">List length</th><th scope="col"><code>iter()</code> returns</th><th scope="col">Then the loop</th></tr></thead>
+<tbody>
+<tr id="round-1"><th scope="row">1</th><td data-l="Clock">0 s</td><td data-l="Stored outcome">nothing yet</td><td data-l="List length" class="num">2</td><td data-l="iter() returns"><b>try</b> <code>DoAttempt()</code></td><td data-l="Then the loop">Runs <code>fetch()</code>. It raises; the exception is caught and stored.</td></tr>
+<tr id="round-2"><th scope="row">2</th><td data-l="Clock">0 s</td><td data-l="Stored outcome">failure 1</td><td data-l="List length" class="num">2 → 6 → 8</td><td data-l="iter() returns"><b>sleep</b> <code>DoSleep(2.0)</code></td><td data-l="Then the loop">Clears the stored outcome, then sleeps 2 s.</td></tr>
+<tr id="round-3"><th scope="row">3</th><td data-l="Clock">2 s</td><td data-l="Stored outcome">nothing yet</td><td data-l="List length" class="num">2</td><td data-l="iter() returns"><b>try</b> <code>DoAttempt()</code></td><td data-l="Then the loop">Runs <code>fetch()</code>. It raises again; stored again.</td></tr>
+<tr id="round-4"><th scope="row">4</th><td data-l="Clock">2 s</td><td data-l="Stored outcome">failure 2</td><td data-l="List length" class="num">2 → 6 → 8</td><td data-l="iter() returns"><b>sleep</b> <code>DoSleep(2.0)</code></td><td data-l="Then the loop">Clears the stored outcome, then sleeps 2 s.</td></tr>
+<tr id="round-5"><th scope="row">5</th><td data-l="Clock">4 s</td><td data-l="Stored outcome">nothing yet</td><td data-l="List length" class="num">2</td><td data-l="iter() returns"><b>try</b> <code>DoAttempt()</code></td><td data-l="Then the loop">Runs <code>fetch()</code>. It returns; the value is stored.</td></tr>
+<tr id="round-6"><th scope="row">6</th><td data-l="Clock">4 s</td><td data-l="Stored outcome">the value</td><td data-l="List length" class="num">2 → 3</td><td data-l="iter() returns"><b>done</b> <code>&#x27;the value&#x27;</code></td><td data-l="Then the loop">Returns it to you.</td></tr>
+</tbody>
+</table>
+<p>The rounds alternate because <code>iter()</code> looks at one thing first: is an outcome stored? If not, the answer is to try. If there is one, it has to judge it. Storing an outcome and clearing it are both done by the loop, not by <code>iter()</code>:</p>
+<lf-code id="loop" lines="546-562" hi="550"><pre><code class="language-python">self.begin()
+
+retry_state = RetryCallState(retry_object=self, fn=fn, args=args, kwargs=kwargs)
+while True:
+    do = self.iter(retry_state=retry_state)
+    if isinstance(do, DoAttempt):
+        try:
+            result = fn(*args, **kwargs)
+        except BaseException:
+            retry_state.set_exception(sys.exc_info())  # type: ignore[arg-type]
+        else:
+            retry_state.set_result(result)
+    elif isinstance(do, DoSleep):
+        retry_state.prepare_for_next_attempt()
+        self.sleep(do)
+    else:
+        return do  # type: ignore[no-any-return]
+</code></pre>
+  <lf-note at="555">A failure doesn’t escape here. It is stored on <code>retry_state.outcome</code> for the next round to judge.</lf-note>
+  <lf-note at="559">Sets <code>outcome</code> back to <code>None</code> and adds 1 to the attempt number, <em>before</em> the sleep. That is why the round after a sleep is always a try.</lf-note>
+</lf-code>
+<p class="src"><a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L546-L562"><code>Retrying.__call__</code>, lines 546–562</a>. You arrive here through <a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L390-L404"><code>wrapped_f</code></a>, which is what your decorated name points at. It copies the <code>Retrying</code> object so each call has its own state, then calls the copy.</p>
+</section>
+
+<section id="growing-list">
+<h2>Round 2: how two items become eight</h2>
+<p><code>fetch()</code> has just failed for the first time. Each row below is one turn of the <code>for</code> loop inside <code>iter()</code>, with the list as that turn leaves it.</p>
+<p class="key" aria-hidden="true"><span class="cells"><i class="ran"></i></span> already ran <span class="cells"><i class="run"></i></span> running <span class="cells"><i class="new"></i></span> just appended <span class="cells"><i class="wait"></i></span> waiting</p>
+<table id="slots-table" data-width="wide">
+<thead><tr><th scope="col">Running</th><th scope="col">The list</th><th scope="col">Length</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr id="slot-1"><th scope="row"><span class="n">1</span> <a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L426"><code>_run_retry</code></a></th><td><span class="cells" role="img" aria-label="Running slot 1; the list holds 2"><i class="run">1</i><i class="wait">2</i><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i></span></td><td class="num len">2</td><td class="what">Asks the retry rule about the failure. The default rule retries any <code>Exception</code>, so: yes.</td></tr>
+<tr id="slot-2"><th scope="row"><span class="n">2</span> <a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L460"><code>_post_retry_check_actions</code></a></th><td><span class="cells" role="img" aria-label="Running slot 2; the list holds 6"><i class="ran">1</i><i class="run">2</i><i class="new">3</i><i class="new">4</i><i class="new">5</i><i class="new">6</i><i class="none"></i><i class="none"></i></span></td><td class="num len">6</td><td class="what">Reads that yes and <strong>appends four</strong>: slots 3 to 6.</td></tr>
+<tr id="slot-3"><th scope="row"><span class="n">3</span> <a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L465"><code>after_nothing</code></a></th><td><span class="cells" role="img" aria-label="Running slot 3; the list holds 6"><i class="ran">1</i><i class="ran">2</i><i class="run">3</i><i class="wait">4</i><i class="wait">5</i><i class="wait">6</i><i class="none"></i><i class="none"></i></span></td><td class="num len">6</td><td class="what">Your <code>after=</code> hook. You set none, so a do-nothing default fills the slot.</td></tr>
+<tr id="slot-4"><th scope="row"><span class="n">4</span> <a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L429"><code>_run_wait</code></a></th><td><span class="cells" role="img" aria-label="Running slot 4; the list holds 6"><i class="ran">1</i><i class="ran">2</i><i class="ran">3</i><i class="run">4</i><i class="wait">5</i><i class="wait">6</i><i class="none"></i><i class="none"></i></span></td><td class="num len">6</td><td class="what">Asks <code>wait_fixed(2)</code>, stores 2 as the upcoming sleep. No sleeping yet.</td></tr>
+<tr id="slot-5"><th scope="row"><span class="n">5</span> <a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L432"><code>_run_stop</code></a></th><td><span class="cells" role="img" aria-label="Running slot 5; the list holds 6"><i class="ran">1</i><i class="ran">2</i><i class="ran">3</i><i class="ran">4</i><i class="run">5</i><i class="wait">6</i><i class="none"></i><i class="none"></i></span></td><td class="num len">6</td><td class="what">Asks <code>stop_after_attempt(3)</code>: is 1 ≥ 3? No.</td></tr>
+<tr id="slot-6"><th scope="row"><span class="n">6</span> <a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L472"><code>_post_stop_check_actions</code></a></th><td><span class="cells" role="img" aria-label="Running slot 6; the list holds 8"><i class="ran">1</i><i class="ran">2</i><i class="ran">3</i><i class="ran">4</i><i class="ran">5</i><i class="run">6</i><i class="new">7</i><i class="new">8</i></span></td><td class="num len">8</td><td class="what">Reads that no and <strong>appends two</strong>: slots 7 and 8.</td></tr>
+<tr id="slot-7"><th scope="row"><span class="n">7</span> <a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L488"><code>next_action</code></a></th><td><span class="cells" role="img" aria-label="Running slot 7; the list holds 8"><i class="ran">1</i><i class="ran">2</i><i class="ran">3</i><i class="ran">4</i><i class="ran">5</i><i class="ran">6</i><i class="run">7</i><i class="wait">8</i></span></td><td class="num len">8</td><td class="what">Bookkeeping: adds 2 to the time slept and bumps the attempt count in <code>statistics</code>.</td></tr>
+<tr id="slot-8"><th scope="row"><span class="n">8</span> <a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L500"><code>lambda → DoSleep</code></a></th><td><span class="cells" role="img" aria-label="Running slot 8; the list holds 8"><i class="ran">1</i><i class="ran">2</i><i class="ran">3</i><i class="ran">4</i><i class="ran">5</i><i class="ran">6</i><i class="ran">7</i><i class="run">8</i></span></td><td class="num len">8</td><td class="what">Returns <code>DoSleep(2.0)</code>. It ran last, so this is what <code>iter()</code> returns.</td></tr>
+</tbody>
+</table>
+<p>So the two <code>_post_…_check_actions</code> functions are <code>if</code> statements in disguise. Each comes straight after a question has been answered, and what it appends is the branch taken. Round 4 runs the same eight, with “is 2 ≥ 3?” at slot 5.</p>
+<p>Only the last function’s return value counts. <code>iter()</code> overwrites <code>result</code> on every turn, so the earlier ones return <code>None</code> and leave their answers on <code>self.iter_state</code> or <code>retry_state</code> instead.</p>
+</section>
+
+<section id="source">
+<h2>The same thing in the source</h2>
+<p>The highlighted lines are the loop and the two places a failed round appends to the list while it is running. <code>_add_action_func</code> is just <code>self.iter_state.actions.append</code>.</p>
+<lf-code id="iter-source" lines="436-458,460-470,472-500" hi="439-440,465-470,495-500"><pre><code class="language-python">def iter(self, retry_state: "RetryCallState") -&gt; DoAttempt | DoSleep | t.Any:
+    self._begin_iter(retry_state)
+    result = None
+    for action in self.iter_state.actions:
+        result = action(retry_state)
+    return result
+
+def _begin_iter(self, retry_state: "RetryCallState") -&gt; None:
+    self.iter_state.reset()
+
+    fut = retry_state.outcome
+    if fut is None:
+        if self.before is not None:
+            self._add_action_func(self.before)
+        self._add_action_func(lambda rs: DoAttempt())
+        return
+
+    self.iter_state.is_explicit_retry = fut.failed and isinstance(
+        fut.exception(), TryAgain
+    )
+    if not self.iter_state.is_explicit_retry:
+        self._add_action_func(self._run_retry)
+    self._add_action_func(self._post_retry_check_actions)
+def _post_retry_check_actions(self, retry_state: "RetryCallState") -&gt; None:
+    if not (self.iter_state.is_explicit_retry or self.iter_state.retry_run_result):
+        self._add_action_func(lambda rs: rs.outcome.result())
+        return
+
+    if self.after is not None:
+        self._add_action_func(self.after)
+
+    self._add_action_func(self._run_wait)
+    self._add_action_func(self._run_stop)
+    self._add_action_func(self._post_stop_check_actions)
+def _post_stop_check_actions(self, retry_state: "RetryCallState") -&gt; None:
+    if self.iter_state.stop_run_result:
+        if self.retry_error_callback:
+            self._add_action_func(self.retry_error_callback)
+            return
+
+        def exc_check(rs: "RetryCallState") -&gt; None:
+            fut = t.cast("Future", rs.outcome)
+            retry_exc = self.retry_error_cls(fut)
+            if self.reraise:
+                retry_exc.reraise()
+            raise retry_exc from fut.exception()
+
+        self._add_action_func(exc_check)
+        return
+
+    def next_action(rs: "RetryCallState") -&gt; None:
+        sleep = rs.upcoming_sleep
+        rs.next_action = RetryAction(sleep)
+        rs.idle_for += sleep
+        self.statistics["idle_for"] += sleep
+        self.statistics["attempt_number"] += 1
+
+    self._add_action_func(next_action)
+
+    if self.before_sleep is not None:
+        self._add_action_func(self.before_sleep)
+
+    self._add_action_func(lambda rs: DoSleep(rs.upcoming_sleep))
+</code></pre>
+  <lf-note at="444">A new empty list each round. Nothing carries over from the last one.</lf-note>
+  <lf-note at="451">Rounds 1, 3 and 5 stop here with two items, <code>before</code> and the <code>DoAttempt</code> lambda. Neither appends, so two is all that run.</lf-note>
+  <lf-note at="458">Rounds 2, 4 and 6 start with these two. This second one is where the growth begins.</lf-note>
+  <lf-note at="463">Round 6 leaves here. The list ends at three and the third returns your value.</lf-note>
+  <lf-note at="498">You set no <code>before_sleep</code>, so this slot is never added. With one, a failed round would run nine.</lf-note>
+</lf-code>
+<p class="src"><a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L436-L500"><code>BaseRetrying.iter</code> and its helpers, lines 436–500</a></p>
+</section>
+
+<section id="third-failure">
+<h2>If the third try had failed too</h2>
+<p>Round 6 would start like rounds 2 and 4, but at slot 5 “is 3 ≥ 3?” is yes. <code>_post_stop_check_actions</code> then appends one function instead of two, <code>exc_check</code>, which raises. You would get a <code>RetryError</code> at about 4 s, with the third <code>ConnectionError</code> as its cause.</p>
+<table id="shapes">
+<thead><tr><th scope="col">What <code>iter()</code> finds</th><th scope="col">List length</th><th scope="col">Last function</th></tr></thead>
+<tbody>
+<tr id="shape-try"><th scope="row">No outcome yet</th><td class="num">2</td><td>returns <code>DoAttempt()</code></td></tr>
+<tr id="shape-sleep"><th scope="row">Failed, attempts left</th><td class="num">2 → 6 → 8</td><td>returns <code>DoSleep(2.0)</code></td></tr>
+<tr id="shape-done"><th scope="row">Worked</th><td class="num">2 → 3</td><td>returns the value</td></tr>
+<tr id="shape-stop"><th scope="row">Failed, no attempts left</th><td class="num">2 → 6 → 7</td><td>raises <code>RetryError</code></td></tr>
+</tbody>
+</table>
+<p>Two things here are easy to get wrong out loud. <code>stop_after_attempt(3)</code> means three calls in total, not three retries. And “worked” really means “the retry rule said no”: a <code>KeyboardInterrupt</code> isn’t an <code>Exception</code>, so it takes that same path on the first try, and asking for the result re-raises it.</p>
+</section>
+
+<section id="why-a-list">
+<h2>Why a list and not plain ifs?</h2>
+<p>The code doesn’t say, so this is my reading, and a fair thing to ask on Thursday. <a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/asyncio/__init__.py#L166-L172"><code>AsyncRetrying.iter</code></a> is the same loop with one <code>await</code> added. With the steps held as a list of functions, the sync and async versions share the branching in <code>_begin_iter</code> and the two <code>_post_…</code> functions, and differ only in how they run each step.</p>
+</section>
+
+<section id="follow">
+<h2>Step through it without getting lost</h2>
+<p>Save this as <code>follow.py</code> next to <code>files/</code>:</p>
+<pre id="follow-script"><code class="language-python">from tenacity import retry, stop_after_attempt, wait_fixed
+
+calls = 0
+
+@retry(stop=stop_after_attempt(3), wait=wait_fixed(2))
+def fetch():
+    global calls
+    calls += 1
+    if calls &lt; 3:
+        raise ConnectionError(f"failure {calls}")
+    return "the value"
+
+print(fetch())
+</code></pre>
+<p>Start with a breakpoint on <a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L551">line 551</a>, just after <code>iter()</code> returns. It stops six times, once per row of the first table:</p>
+<pre id="follow-outer"><code>PYTHONPATH=files/retry-path python -m pdb follow.py
+(Pdb) b tenacity/__init__.py:551
+(Pdb) c
+(Pdb) p do</code></pre>
+<p>Then quit, start again, and put it on <a href="https://github.com/jd/tenacity/blob/4410996dd9a96864a2733ce0778bcaa112b72811/tenacity/__init__.py#L440">line 440</a> instead, to stop before each function in the list. That is 25 stops for the whole call: 2, 8, 2, 8, 2 and 3.</p>
+<pre id="follow-inner"><code>(Pdb) b tenacity/__init__.py:440
+(Pdb) c
+(Pdb) p action.__name__, len(self.iter_state.actions)</code></pre>
+<p class="src">I ran this script and both breakpoints against your copy, and the lengths, order and clock times on this page come from those runs. Your <code>__init__.py</code> is identical to the one at the commit you linked, so the line numbers match on GitHub.</p>
+</section>
+</main>
+</body>
+</html>

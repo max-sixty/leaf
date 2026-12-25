@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>The January week</title>
+<meta name="description" content="What customers said about the bike shop's online booking, and what to build in one week in January.">
+<style>
+:root{color-scheme:light dark;
+--paper:light-dark(#f7f9f8,#141a19);--ink:light-dark(#17211f,#e6ecea);--soft:light-dark(#55625f,#a3b0ad);
+--rule:light-dark(#cfd8d5,#35403d);--hl:light-dark(#ffe873,#6a5a08);--accent:light-dark(#0a625b,#6fcfc4);--msg:light-dark(#e3ecea,#24302e);
+--lf-paper:var(--paper);--lf-ink:var(--ink);--lf-accent:var(--accent);--lf-sans:"Avenir Next","Segoe UI",system-ui,"Helvetica Neue",Arial,sans-serif}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.5 var(--lf-sans)}
+main{max-width:1080px;margin:0 auto;padding:36px 28px 110px}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.12;letter-spacing:-.02em;margin:0 0 14px;max-width:24ch;text-wrap:balance}
+h2{font-size:23px;line-height:1.22;letter-spacing:-.01em;margin:0 0 10px;text-wrap:balance}
+h3{font-size:16px;margin:22px 0 6px}
+p{margin:0 0 12px}
+.lede{max-width:66ch;margin-bottom:32px}
+.job{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:12px 48px;padding:26px 0 30px;border-top:1px solid var(--rule)}
+.job.first{border-top:3px solid var(--ink)}
+.when{color:var(--accent);font-weight:650;font-size:15px;margin:0 0 4px}
+.count{font-weight:650;margin:0 0 6px}
+.notes{list-style:none;margin:0;padding:0}
+.notes li{display:grid;grid-template-columns:62px minmax(0,1fr);padding:8px 0;border-top:1px solid var(--rule)}
+.notes li:first-child{border-top:0}
+.d{color:var(--soft);font-size:14px;line-height:25px;font-variant-numeric:tabular-nums}
+mark{background:var(--hl);color:inherit;padding:1px 0;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.msg{background:var(--msg);border-radius:14px;padding:11px 15px;margin:0 0 14px;max-width:36ch}
+.small{color:var(--soft);font-size:15px}
+.job ul.plain,.wide ul{margin:0 0 12px;padding-left:20px}
+.plain li,.wide li{margin-bottom:7px}
+.wide{border-top:1px solid var(--rule);padding:26px 0 24px}
+.wide>p,.wide>ul{max-width:68ch}
+details.all{border-top:1px solid var(--rule);padding:20px 0}
+.all summary{cursor:pointer;font-weight:650}
+.all .notes{max-width:76ch;margin-top:10px}
+@media(max-width:760px){main{padding:24px 18px 100px}.job{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<main>
+<h1 id="top">Spend the January week telling people when their bike is ready</h1>
+<p class="lede" id="answer">Booking online already works: five of the 12 people asked said it was fine or that they liked it. The trouble starts afterwards. Half of them didn’t know when to come back, so they rang, turned up too soon or missed the call. A ready day in the email and a text when it’s done should fix most of that, and nobody has to install anything. Leave the app for now.</p>
+
+<section class="job first" id="job-ready">
+<div>
+<p class="when">Do this first</p>
+<h2>Give a day, then text when it’s done</h2>
+<p>Dev the courier has come down twice, for two different bikes, and neither was done. The first time cost him half a day’s work.</p>
+<p>With this built, his booking email would say:</p>
+<p class="msg" id="sample-email">We expect your bike to be ready on Friday. We’ll text you when it is, so please wait for the text before you come.</p>
+<p>And when the bike comes off the stand, the shop presses one button and he gets:</p>
+<p class="msg" id="sample-text">Hi Dev, your bike’s ready. Come and get it any time we’re open.</p>
+<p class="small">Example wording; change it to suit.</p>
+<h3>What to build</h3>
+<ul class="plain">
+<li>A “ready by” day on each booking, set by the shop and shown in the email.</li>
+<li>A “Ready” button that sends the text.</li>
+<li>A “Running late” button that texts a new day.</li>
+<li>A list of bikes due today with no text sent, because people told to wait for a text will wait if it’s forgotten.</li>
+</ul>
+</div>
+<div><p class="count">7 of the 13 notes, from 6 people</p><ul class="notes"><li id="ready-1"><span class="d">2 Dec</span><span>Woman, blue Dawes. booking fine, took a minute. <mark>Rang twice after to ask was it ready. "I just want to know when to come"</mark></span></li>
+<li id="ready-4"><span class="d">5 Dec</span><span>Courier (Dev?). Came down on his lunch, <mark>bike wasn't done, lost half a day's work. Wants a text when it's done</mark></span></li>
+<li id="ready-6"><span class="d">8 Dec</span><span>Fran, tandem. <mark>Rang to see if ready, I was out the back, didn't hear. Came anyway.</mark> It was ready luckily</span></li>
+<li id="ready-8"><span class="d">11 Dec</span><span>Dev the courier again, different bike. Same again, <mark>turned up, not ready. "just text me mate"</mark></span></li>
+<li id="ready-9"><span class="d">12 Dec</span><span>Older chap, Brompton. Booked fine. <mark>Wife rang to check when. Then he rang.</mark></span></li>
+<li id="ready-10"><span class="d">15 Dec</span><span>Nurse, nights. Books at 3 in the morning, likes that she can. Would like an app maybe, for the reminders. <mark>Slept through my call to say it was done</mark></span></li>
+<li id="ready-13"><span class="d">19 Dec</span><span>Mr Osei. Came at 4, I'd said Friday, he thought Thursday. <mark>Nothing in the email about when it'd be ready</mark></span></li></ul></div>
+</section>
+
+<section class="job" id="job-names">
+<div>
+<p class="when">Do this too</p>
+<h2>Say what each service is in plain words</h2>
+<p>The lad with the fixie guessed, got the wrong service and had to come back. Use one set of names, and put a line under each saying what gets done and who it’s for.</p>
+<p>This is mostly writing, and the shop has to do it. Have the words ready before the week starts and putting them in should be a small job.</p>
+</div>
+<div><p class="count">3 notes, from 3 people</p><ul class="notes"><li id="names-2"><span class="d">2 Dec</span><span>Lad with the fixie. Did it on his phone on the bus, liked it. <mark>Didn't know what a "level 2 service" was so picked the cheapest, needed the big one, came back</mark></span></li>
+<li id="names-7"><span class="d">9 Dec</span><span>Student, Trek. Wanted to pay when booking. <mark>Service names confusing, "is silver better than level 2?"</mark></span></li>
+<li id="names-12"><span class="d">17 Dec</span><span>Lad, BMX. <mark>No idea what service he booked.</mark> I just did the brakes</span></li></ul></div>
+</section>
+
+<section class="job" id="job-two">
+<div>
+<p class="when">If there’s time left</p>
+<h2>Let people book two bikes in one go</h2>
+<p>An “add another bike” button that keeps the name and address. It’s a nuisance now, but both people did get booked in.</p>
+</div>
+<div><p class="count">2 notes, from 2 people</p><ul class="notes"><li id="two-5"><span class="d">5 Dec</span><span>Mum + 2 kids bikes. <mark>Could only book one bike at a time so did it all twice, typed the address twice</mark></span></li>
+<li id="two-11"><span class="d">16 Dec</span><span>Triathlon woman. <mark>Two bikes, had to go through it twice.</mark> Otherwise good</span></li></ul></div>
+</section>
+
+<section class="job" id="not-app">
+<div>
+<p class="when">Not this January</p>
+<h2>The app</h2>
+<p>Two people mentioned one. Mr Hollis wouldn’t use it. The nurse said maybe, for the reminders, and a text does that job: it’s there when she wakes up.</p>
+<p>An app would also only help the people who install it. And it would need the same “ready” button behind it, so none of this week’s work is wasted if an app comes later.</p>
+<p>Run the texts for a couple of months, then ask people again. If they still want something a text can’t do, that’s the case for an app.</p>
+</div>
+<div><p class="count">2 notes, one “maybe” and one no</p><ul class="notes"><li id="app-3"><span class="d">3 Dec</span><span>Mr Hollis. Doesn't do online. Rang. <mark>Wouldn't use an app either he says</mark></span></li>
+<li id="app-10"><span class="d">15 Dec</span><span>Nurse, nights. Books at 3 in the morning, likes that she can. <mark>Would like an app maybe, for the reminders.</mark> Slept through my call to say it was done</span></li></ul></div>
+</section>
+
+<section class="job" id="not-pay">
+<div>
+<p class="when">Not this January</p>
+<h2>Paying when you book</h2>
+<p>One person asked. It also brings refunds, and price changes when a bike needs more work than was booked.</p>
+</div>
+<div><p class="count">1 note</p><ul class="notes"><li id="pay-7"><span class="d">9 Dec</span><span>Student, Trek. <mark>Wanted to pay when booking.</mark> Service names confusing, "is silver better than level 2?"</span></li></ul></div>
+</section>
+
+<section class="wide" id="before">
+<h2>Sort these out before the week starts</h2>
+<ul>
+<li id="before-mobile"><strong>Check the booking form asks for a mobile number.</strong> If it doesn’t, add that first.</li>
+<li id="before-sms"><strong>Open an account with a texting service.</strong> Each text costs a little. Some countries make businesses register before their texts go through, and approval could take longer than the week, so look into it now.</li>
+<li id="before-words"><strong>Write the service descriptions.</strong> That’s the shop’s job.</li>
+<li id="before-size"><strong>Agree how long each job should take.</strong> This order comes from what customers said. Nobody has looked at the code for it.</li>
+</ul>
+</section>
+
+<section class="wide" id="limits">
+<h2>What the notes can’t tell you</h2>
+<p>Everyone here was in the shop or on the phone to it. Anyone who gave up on the booking page and went elsewhere isn’t in the notes. Twelve people is also a small number: plenty to show that “when’s it ready?” keeps coming up, too few to put much weight on 3 against 2.</p>
+</section>
+
+<details class="all" id="all-notes"><summary>All 13 notes, in order, as written</summary>
+<ul class="notes"><li id="all-1"><span class="d">2 Dec</span><span>Woman, blue Dawes. booking fine, took a minute. Rang twice after to ask was it ready. "I just want to know when to come"</span></li>
+<li id="all-2"><span class="d">2 Dec</span><span>Lad with the fixie. Did it on his phone on the bus, liked it. Didn't know what a "level 2 service" was so picked the cheapest, needed the big one, came back</span></li>
+<li id="all-3"><span class="d">3 Dec</span><span>Mr Hollis. Doesn't do online. Rang. Wouldn't use an app either he says</span></li>
+<li id="all-4"><span class="d">5 Dec</span><span>Courier (Dev?). Came down on his lunch, bike wasn't done, lost half a day's work. Wants a text when it's done</span></li>
+<li id="all-5"><span class="d">5 Dec</span><span>Mum + 2 kids bikes. Could only book one bike at a time so did it all twice, typed the address twice</span></li>
+<li id="all-6"><span class="d">8 Dec</span><span>Fran, tandem. Rang to see if ready, I was out the back, didn't hear. Came anyway. It was ready luckily</span></li>
+<li id="all-7"><span class="d">9 Dec</span><span>Student, Trek. Wanted to pay when booking. Service names confusing, "is silver better than level 2?"</span></li>
+<li id="all-8"><span class="d">11 Dec</span><span>Dev the courier again, different bike. Same again, turned up, not ready. "just text me mate"</span></li>
+<li id="all-9"><span class="d">12 Dec</span><span>Older chap, Brompton. Booked fine. Wife rang to check when. Then he rang.</span></li>
+<li id="all-10"><span class="d">15 Dec</span><span>Nurse, nights. Books at 3 in the morning, likes that she can. Would like an app maybe, for the reminders. Slept through my call to say it was done</span></li>
+<li id="all-11"><span class="d">16 Dec</span><span>Triathlon woman. Two bikes, had to go through it twice. Otherwise good</span></li>
+<li id="all-12"><span class="d">17 Dec</span><span>Lad, BMX. No idea what service he booked. I just did the brakes</span></li>
+<li id="all-13"><span class="d">19 Dec</span><span>Mr Osei. Came at 4, I'd said Friday, he thought Thursday. Nothing in the email about when it'd be ready</span></li></ul>
+<p class="small">Twelve people, since Dev the courier is in there twice. The five who were happy with booking are the first woman on 2 December, the lad with the fixie, the chap with the Brompton, the nurse and the triathlon woman.</p>
+</details>
+</main>
+</body>
+</html>

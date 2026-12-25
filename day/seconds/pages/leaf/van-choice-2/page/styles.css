@@ -1,0 +1,63 @@
+:root{color-scheme:light dark;
+--lf-paper:light-dark(#fff,#161b22);--lf-ink:light-dark(#17222e,#e9eef3);--lf-accent:light-dark(#1757ac,#84b9f3);
+--soft:light-dark(#54616e,#a5b1bd);--line:light-dark(#d5dde5,#35404c);--wash:light-dark(#eff4f9,#1f2731);
+--c1:light-dark(#257de0,#338ced);--c2:light-dark(#f47230,#e76624);--c3:light-dark(#00b894,#00a888);--c4:light-dark(#f2a600,#d28e05);
+--low:light-dark(#b02a1c,#ff9a8c)}
+body{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:1rem/1.5 "Avenir Next","Segoe UI",system-ui,sans-serif}
+main{max-width:58rem;margin:0 auto;padding:1.25rem 1.5rem 7rem;box-sizing:border-box}
+h1{font-size:clamp(1.6rem,2.9vw,1.85rem);line-height:1.15;letter-spacing:-.02em;margin:0 0 .5rem;text-wrap:balance}
+h2{font-size:1.35rem;line-height:1.25;letter-spacing:-.01em;margin:0 0 .5rem}
+h3{font-size:1.05rem;line-height:1.35;margin:0 0 .25rem}
+p{margin:0 0 .75rem}main p,main li{max-width:66ch}
+section,lf-group.ask{display:block;margin-top:3rem}
+lf-group.ask{margin-top:1.75rem}
+.soft{color:var(--soft);font-size:.9rem}
+.num,td{font-variant-numeric:tabular-nums}
+.route{display:grid;grid-template-columns:minmax(0,1fr) 9rem 13rem;gap:.15rem 1.5rem;padding:.55rem 0;border-top:1px solid var(--line);align-items:start}
+.route .who{display:flex;justify-content:space-between;gap:1rem;align-items:baseline;font-weight:600}
+.route .who .num{font-size:1.3rem}
+.route dl{margin:0}.route dt,.key,.route.head{color:var(--soft);font-size:.85rem}
+.route dd{margin:0;line-height:1.3}
+.route dd b{font-size:1.1rem}
+.low{color:var(--low);font-weight:600}
+.bar{display:flex;gap:2px;height:.9rem;margin-top:.35rem}
+.bar i{display:block;flex:none;width:calc(var(--v)/17000*100%);min-width:0}
+.bar i:last-child{border-radius:0 4px 4px 0}
+.a{background:var(--c1)}.b{background:var(--c2)}.c{background:var(--c3)}.d{background:var(--c4)}
+.key{display:flex;flex-wrap:wrap;gap:.2rem 1.1rem;margin:.6rem 0 0;padding:0;list-style:none}
+.key i{display:inline-block;width:.7rem;height:.7rem;border-radius:2px;margin-right:.4rem}
+.miss{list-style:none;margin:0;padding:0}
+.miss>li{display:grid;grid-template-columns:7rem minmax(0,1fr);gap:0 1.5rem;padding:1rem 0;border-top:1px solid var(--line);max-width:none}
+.miss .fig{font-size:1.5rem;font-weight:650;line-height:1.2;letter-spacing:-.02em}
+.miss p:last-child{margin:0}
+.try{background:var(--wash);border-radius:10px;padding:1.25rem;display:grid;grid-template-columns:18rem minmax(0,1fr);gap:1.25rem 2.25rem}
+.try form,.try fieldset{margin:0;padding:0;border:0;min-width:0}
+.try label{display:block;margin-bottom:1rem}
+.try label span{display:flex;justify-content:space-between;gap:1rem;font-weight:600}
+.try label small{color:var(--soft);display:block;font-size:.85rem;line-height:1.35}
+.try input{width:100%;margin:.4rem 0 .2rem;accent-color:var(--c1);display:block}
+.try .again{font:inherit;font-size:.9rem;padding:.35rem .8rem;border:1px solid var(--soft);border-radius:6px;background:var(--lf-paper);color:inherit;cursor:pointer}
+#verdict{font-size:1.15rem;font-weight:600;line-height:1.35;min-height:2.7em;margin:0}
+.live{margin-bottom:.9rem}.live div:first-child{display:flex;justify-content:space-between}
+.live .bar i{border-radius:0 4px 4px 0}
+.calls{margin:0;padding-left:1.2rem}.calls li{margin-bottom:.6rem}
+#calls h3{margin-top:1.4rem}
+table{border-collapse:collapse;width:100%;font-size:.95rem;margin:0 0 2rem}
+caption{text-align:left;font-weight:600;padding-bottom:.4rem}
+th,td{padding:.5rem .6rem;border-top:1px solid var(--line);vertical-align:top;text-align:right}
+th:first-child{text-align:left;padding-left:0;font-weight:400}
+thead th{border-top:0;font-weight:600;vertical-align:bottom}
+th small{display:block;color:var(--soft);font-size:.82rem;line-height:1.35}
+td{white-space:nowrap}
+.sum th,.sum td{font-weight:700!important;border-top:2px solid var(--lf-ink)}
+@media(max-width:46rem){main{padding:1.1rem 1rem 7rem}
+.route{grid-template-columns:1fr 1fr;gap:.4rem 1rem}.route>div{grid-column:1/-1}.route.head{display:none}
+.route dt{position:static!important;clip-path:none!important;width:auto!important;height:auto!important}
+.try{grid-template-columns:minmax(0,1fr);padding:1rem}
+.miss>li{grid-template-columns:1fr}
+table{font-size:.85rem}th,td{padding:.45rem .3rem}}
+@media(min-width:46.01rem){.route dt{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}
+main #answer p,main .advice{max-width:none}
+.advice{margin:.9rem 0 .75rem}
+.live .bar i{background:var(--soft)}
+@media(min-width:46.01rem){.ask{margin-top:1.1rem!important}.route.head{padding:.25rem 0}}

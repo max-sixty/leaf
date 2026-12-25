@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Night job planner</title>
+<meta name="description" content="Try other start times for the night jobs and see if they fit before 6:00 in Gdańsk.">
+<link rel="stylesheet" href="/page/styles.css"></head><body><main>
+<header><h1>Which start times fit the night?</h1>
+<p>With today’s crontab, three big jobs run together from 02:30 to 02:35 and again from 03:00 to 03:10, every night. <code>stock_recount</code> is in both. <b>Moving four jobs fixes it</b>: press “Suggested”, or drag the bars yourself.</p></header>
+<lf-playground id="planner" label="Night job planner"><form id="plan">
+<div class="bar-top"><div class="presets" role="group" aria-label="Start from">
+<button type="button" class="pre" id="p-today" commandfor="planner" command="--set" value="backup_full=01:00&amp;sync_suppliers=01:30&amp;stock_recount=02:00&amp;invoices_pdf=02:15&amp;reindex_search=02:30&amp;sales_rollup=03:00&amp;vacuum_tables=03:00&amp;report_email=03:30&amp;archive_year=04:00">Today</button>
+<button type="button" class="pre" id="p-sat" commandfor="planner" command="--set" value="backup_full=01:00&amp;sync_suppliers=01:30&amp;stock_recount=01:00&amp;invoices_pdf=02:15&amp;reindex_search=02:30&amp;sales_rollup=02:55&amp;vacuum_tables=22:00&amp;report_email=03:50&amp;archive_year=22:00">Suggested</button>
+<button type="button" class="pre" id="p-mid" commandfor="planner" command="--set" value="backup_full=00:00&amp;sync_suppliers=01:30&amp;stock_recount=02:40&amp;invoices_pdf=02:15&amp;reindex_search=02:50&amp;sales_rollup=01:50&amp;vacuum_tables=00:00&amp;report_email=02:40&amp;archive_year=00:00">All after midnight</button>
+<button type="reset" class="pre quiet">Reset</button></div>
+<label class="slow" for="f-slow"><span>Slow night: every job takes <output id="slow-out" for="slow">0</output>% longer</span><input id="f-slow" type="range" name="slow" min="0" max="50" step="5" value="0"></label></div>
+<div id="checks" aria-live="polite"></div>
+<div id="chart">
+<div class="head"><div class="job">Job</div><span class="t">Start UTC</span><span class="m">Min</span><div class="track" id="axis"></div></div>
+<div class="row big" id="row-backup_full">
+<div class="job"><code>backup_full</code><span class="tag">big</span></div>
+<input class="t" id="f-backup_full" name="backup_full" value="01:00" aria-label="backup_full start time, UTC" inputmode="numeric" autocomplete="off" maxlength="5" required>
+<input class="m" id="m-backup_full" name="min_backup_full" type="number" value="95" min="1" max="400" required aria-label="backup_full minutes">
+<div class="track" id="track-backup_full"></div></div>
+<div class="row small" id="row-sync_suppliers">
+<div class="job"><code>sync_suppliers</code></div>
+<input class="t" id="f-sync_suppliers" name="sync_suppliers" value="01:30" aria-label="sync_suppliers start time, UTC" inputmode="numeric" autocomplete="off" maxlength="5" required>
+<input class="m" id="m-sync_suppliers" name="min_sync_suppliers" type="number" value="40" min="1" max="400" required aria-label="sync_suppliers minutes">
+<div class="track" id="track-sync_suppliers"></div></div>
+<div class="row big" id="row-stock_recount">
+<div class="job"><code>stock_recount</code><span class="tag">big</span></div>
+<input class="t" id="f-stock_recount" name="stock_recount" value="02:00" aria-label="stock_recount start time, UTC" inputmode="numeric" autocomplete="off" maxlength="5" required>
+<input class="m" id="m-stock_recount" name="min_stock_recount" type="number" value="70" min="1" max="400" required aria-label="stock_recount minutes">
+<div class="track" id="track-stock_recount"></div></div>
+<div class="row small" id="row-invoices_pdf">
+<div class="job"><code>invoices_pdf</code></div>
+<input class="t" id="f-invoices_pdf" name="invoices_pdf" value="02:15" aria-label="invoices_pdf start time, UTC" inputmode="numeric" autocomplete="off" maxlength="5" required>
+<input class="m" id="m-invoices_pdf" name="min_invoices_pdf" type="number" value="25" min="1" max="400" required aria-label="invoices_pdf minutes">
+<div class="track" id="track-invoices_pdf"></div></div>
+<div class="row big" id="row-reindex_search">
+<div class="job"><code>reindex_search</code><span class="tag">big</span></div>
+<input class="t" id="f-reindex_search" name="reindex_search" value="02:30" aria-label="reindex_search start time, UTC" inputmode="numeric" autocomplete="off" maxlength="5" required>
+<input class="m" id="m-reindex_search" name="min_reindex_search" type="number" value="55" min="1" max="400" required aria-label="reindex_search minutes">
+<div class="track" id="track-reindex_search"></div></div>
+<div class="row big" id="row-sales_rollup">
+<div class="job"><code>sales_rollup</code><span class="tag">big</span></div>
+<input class="t" id="f-sales_rollup" name="sales_rollup" value="03:00" aria-label="sales_rollup start time, UTC" inputmode="numeric" autocomplete="off" maxlength="5" required>
+<input class="m" id="m-sales_rollup" name="min_sales_rollup" type="number" value="45" min="1" max="400" required aria-label="sales_rollup minutes">
+<div class="track" id="track-sales_rollup"></div></div>
+<div class="row big" id="row-vacuum_tables">
+<div class="job"><code>vacuum_tables</code><span class="tag">big</span><span class="note">Sunday only</span></div>
+<input class="t" id="f-vacuum_tables" name="vacuum_tables" value="03:00" aria-label="vacuum_tables start time, UTC" inputmode="numeric" autocomplete="off" maxlength="5" required>
+<input class="m" id="m-vacuum_tables" name="min_vacuum_tables" type="number" value="150" min="1" max="400" required aria-label="vacuum_tables minutes">
+<div class="track" id="track-vacuum_tables"></div></div>
+<div class="row small" id="row-report_email">
+<div class="job"><code>report_email</code><span class="note">after sales_rollup</span></div>
+<input class="t" id="f-report_email" name="report_email" value="03:30" aria-label="report_email start time, UTC" inputmode="numeric" autocomplete="off" maxlength="5" required>
+<input class="m" id="m-report_email" name="min_report_email" type="number" value="5" min="1" max="400" required aria-label="report_email minutes">
+<div class="track" id="track-report_email"></div></div>
+<div class="row big" id="row-archive_year">
+<div class="job"><code>archive_year</code><span class="tag">big</span><span class="note"><label class="inc"><input type="checkbox" id="f-archive" name="archive_on"> test it on 1 March</label></span></div>
+<input class="t" id="f-archive_year" name="archive_year" value="04:00" aria-label="archive_year start time, UTC" inputmode="numeric" autocomplete="off" maxlength="5" required>
+<input class="m" id="m-archive_year" name="min_archive_year" type="number" value="120" min="1" max="400" required aria-label="archive_year minutes">
+<div class="track" id="track-archive_year"></div></div>
+<div class="row small" id="row-price_feed"><div class="job"><code>price_feed</code><span class="note">all day, every 15 min</span></div><span class="t fixed">*/15</span><span class="m fixed">3</span><div class="track" id="track-price_feed"></div></div>
+<div class="loadhead" id="load-title">Big jobs running at the same time</div>
+<div class="strip" id="strip-week"><div class="job">Monday to Saturday</div><div class="track" id="load-week"></div></div><div class="strip" id="strip-sun"><div class="job">Sunday</div><div class="track" id="load-sun"></div></div><div class="strip" id="strip-arch"><div class="job">1 March, archive_year</div><div class="track" id="load-arch"></div></div>
+</div>
+<p class="key"><span class="k big"></span>big <span class="k small"></span>small <span class="k clash"></span>three or more big together <span class="k ghost"></span>where it is today <span class="hint">Drag a bar, or type a time. In a time box, the ↑ and ↓ keys move it by 5 minutes.</span></p>
+</form></lf-playground>
+<div class="under">
+<section id="result"><h2>Crontab for these times</h2>
+<p>Marked lines are different from today. Copy only the time columns; your real commands stay as they are. This page changes nothing on your server.</p>
+<div id="cron"></div>
+<p><button type="button" class="pre" id="copy">Copy</button> <span id="copied" role="status"></span></p></section>
+<section id="notes"><h2>Before you change the real one</h2>
+<ul>
+<li id="n-gdansk"><b>6:00 in Gdańsk is 05:00 UTC in winter and 04:00 UTC in summer.</b> I count a plan as good only if it is finished by 04:00, so it still works after the clocks change on 28 March 2027.</li>
+<li id="n-sunday"><b>Sunday is the difficult night.</b> The five big jobs need at least 3 h 30 min, even perfectly packed two at a time. “Suggested” starts <code>vacuum_tables</code> on Saturday at 22:00 UTC (23:00 in Gdańsk in winter, midnight in summer). Its cron day becomes 6. If people still use the database then, take “All after midnight”, which has less room for a slow night.</li>
+<li id="n-archive"><b><code>archive_year</code> never runs.</b> Its date is 30 February. If you want it, choose a real date; I used 1 March. Do not use 28 February: in 2027 it is a Sunday. First check what the job deletes or moves, because this would be its first run from this line.</li>
+<li id="n-report"><b><code>report_email</code> starts 15 minutes too early today</b>, at 03:30, while <code>sales_rollup</code> ends about 03:45. Safer than a gap: run both from one cron line, <code>sales_rollup &amp;&amp; report_email</code>, so the report always waits.</li>
+<li id="n-stock"><b>Does <code>stock_recount</code> need new data from <code>sync_suppliers</code>?</b> Both plans assume no other job waits for another. Today it already starts 10 minutes before the sync ends. In “Suggested” it starts 30 minutes before the sync begins.</li>
+<li id="n-killed"><b>I have not seen your logs.</b> The overlap happens every night, but the job was killed only twice. Look in the system log at those two times for “out of memory” to confirm the reason.</li>
+</ul></section></div>
+</main><script type="module" src="/page/app.js"></script></body></html>

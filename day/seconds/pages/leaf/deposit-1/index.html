@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>3B deposit</title>
+<meta name="description" content="Ray's six deposit deductions, checked against the reports and the lease, with a reply that follows your picks.">
+<link rel="stylesheet" href="/page/styles.css">
+<script src="/page/app.js"></script>
+</head><body><main>
+<header id="top">
+<h1>Which of Ray’s six charges do you fight?</h1>
+<p>Ray is keeping $640 of your $1,450 and sending $810. I’d fight three of the charges: the carpet, the paint and the oven. His own report, the lease and his own email answer them. If he drops all three, the check goes up to <strong>$1,240</strong>.</p>
+<p>The other three look fair, but his list came four days after the lease’s deadline, so you have grounds to ask for those too, which would make it <strong>the full $1,450</strong>.</p>
+</header>
+<lf-playground id="charges" label="Which of Ray’s six charges do you fight?">
+<form>
+<div class="list">
+<section id="strong"><h2>Fight these: the paperwork is on your side</h2>
+<p class="phone-note" id="sum-note-small"><b>His sums don’t match.</b> The six charges add up to $765, but he says $640. I’ve assumed he can’t keep more than $640, so the first $125 you knock off doesn’t change the check.</p>
+<article class="charge" id="carpet">
+<h3><span>Replace back bedroom carpet</span> <span class="amt">$310</span></h3>
+<p class="say">The stain was there when you moved in, and Ray wrote it down.</p>
+<dl class="words"><div><dt>Move-in, Aug 1, 2023</dt><dd>“stain by closet approx 8 in. across, worn at doorway”</dd></div><div><dt>Move-out, Oct 31, 2026</dt><dd>“stain by closet, 8 in. or so. doorway worn”</dd></div></dl>
+<p>Same place, same size, same worn doorway. The lease only lets him charge for getting the unit back to “its condition at move-in” (clause 12). If you have a move-in photo of the stain, attach it.</p>
+<fieldset class="pick" id="carpet-pick"><legend>Replace back bedroom carpet, $310: fight it or let it go?</legend>
+<label id="carpet-fight"><input type="radio" name="carpet" value="fight" required> Fight it</label>
+<label id="carpet-keep"><input type="radio" name="carpet" value="let-go"> Let Ray keep it</label>
+</fieldset>
+</article><article class="charge" id="paint">
+<h3><span>Patch and repaint living room</span> <span class="amt">$180</span></h3>
+<p class="say">The lease calls these marks ordinary wear, which he can’t charge for.</p>
+<dl class="words"><div><dt>Move-in, Aug 1, 2023</dt><dd>“repainted June 2023, clean”</dd></div><div><dt>Move-out, Oct 31, 2026</dt><dd>“6 small nail holes, scuffs where couch was”</dd></div></dl>
+<p>Clause 13 lists “small nail holes from hanging pictures” and “scuffed or faded paint where the tenants have lived in the unit for 24 months or more”. You were there 39 months. The one gap is that the report doesn’t say what the nails held, so say so if it was pictures.</p>
+<fieldset class="pick" id="paint-pick"><legend>Patch and repaint living room, $180: fight it or let it go?</legend>
+<label id="paint-fight"><input type="radio" name="paint" value="fight" required> Fight it</label>
+<label id="paint-keep"><input type="radio" name="paint" value="let-go"> Let Ray keep it</label>
+</fieldset>
+</article><article class="charge" id="oven">
+<h3><span>Degrease oven</span> <span class="amt">$65</span></h3>
+<p class="say">He’s charging for the oven twice.</p>
+<dl class="words"><div><dt>Ray’s email, $140 line</dt><dd>“Full clean of unit incl. oven, fridge, bathroom”</dd></div><div><dt>Ray’s email, $65 line</dt><dd>“Oven, degrease”</dd></div></dl>
+<p>The oven did need cleaning: it was “clean” at move-in and “greasy, racks burnt on” at move-out. But the $140 clean below already covers it.</p>
+<fieldset class="pick" id="oven-pick"><legend>Degrease oven, $65: fight it or let it go?</legend>
+<label id="oven-fight"><input type="radio" name="oven" value="fight" required> Fight it</label>
+<label id="oven-keep"><input type="radio" name="oven" value="let-go"> Let Ray keep it</label>
+</fieldset>
+</article></section>
+<section id="fair"><h2>Your call: fair charges, sent too late</h2>
+<div class="late" id="late">
+<p>Clause 11 gives Ray 30 days after the tenancy ends to send his list, and says: <q>A deduction that is not on a list sent within that time may not be taken.</q></p>
+<ol><li><b>Oct 31</b> tenancy ends</li><li><b>Nov 30</b> last day for the list</li><li><b>Dec 4</b> Ray’s email, day 34</li></ol>
+<p>That covers all six charges, and it’s the main argument against these three. It fails if he sent you a list before Nov 30, so check your email and post.</p>
+<p>I’d let these go if you’d like a quick check and Ray’s goodwill, since he’s offered a reference. That costs you $210 you could ask for.</p>
+</div>
+<article class="charge" id="cleaning">
+<h3><span>Full clean of unit</span> <span class="amt">$140</span></h3>
+<p class="say">Some cleaning was needed. A full clean is more than the report shows.</p>
+<dl class="words"><div><dt>Move-in, Aug 1, 2023</dt><dd>Oven “clean”, fridge “clean”, kitchen floor “ok”. Nothing on how clean the tub was.</dd></div><div><dt>Move-out, Oct 31, 2026</dt><dd>Oven “greasy, racks burnt on”, fridge “not wiped out”, floor “needs mopping”, tub “needs scrub”</dd></div></dl>
+<p>Theo signed the move-out report but was only there for the first half. Theo, did you see the kitchen and bathroom checked?</p>
+<fieldset class="pick" id="cleaning-pick"><legend>Full clean of unit, $140: fight it or let it go?</legend>
+<label id="cleaning-fight"><input type="radio" name="cleaning" value="fight" required> Fight it</label>
+<label id="cleaning-keep"><input type="radio" name="cleaning" value="let-go"> Let Ray keep it</label>
+</fieldset>
+</article><article class="charge" id="blind">
+<h3><span>Living room blind</span> <span class="amt">$45</span></h3>
+<p class="say">It worked when you moved in and was broken when you left.</p>
+<dl class="words"><div><dt>Move-in, Aug 1, 2023</dt><dd>“2, both working”</dd></div><div><dt>Move-out, Oct 31, 2026</dt><dd>“left one: cord snapped, two slats bent”</dd></div></dl>
+<p>Clause 13 doesn’t list blinds as ordinary wear, and $45 is for the one blind.</p>
+<fieldset class="pick" id="blind-pick"><legend>Living room blind, $45: fight it or let it go?</legend>
+<label id="blind-fight"><input type="radio" name="blind" value="fight" required> Fight it</label>
+<label id="blind-keep"><input type="radio" name="blind" value="let-go"> Let Ray keep it</label>
+</fieldset>
+</article><article class="charge" id="key">
+<h3><span>Mailbox key</span> <span class="amt">$25</span></h3>
+<p class="say">You were given two and handed back one.</p>
+<dl class="words"><div><dt>Move-in, Aug 1, 2023</dt><dd>“2 mailbox”</dd></div><div><dt>Move-out, Oct 31, 2026</dt><dd>“1 mailbox”</dd></div></dl>
+<p>Clause 14 allows the cost of the key, up to $25. He charged exactly $25, so you could ask what it cost him. It’s worth looking for the other key tonight.</p>
+<fieldset class="pick" id="key-pick"><legend>Mailbox key, $25: fight it or let it go?</legend>
+<label id="key-fight"><input type="radio" name="key" value="fight" required> Fight it</label>
+<label id="key-keep"><input type="radio" name="key" value="let-go"> Let Ray keep it</label>
+</fieldset>
+</article></section>
+</div>
+<aside id="tally" aria-label="Where your picks leave the check">
+<p class="big"><span>Check you’d ask for</span> <strong id="ask"></strong></p>
+<dl><div><dt>Fighting</dt><dd id="t-fight"></dd></div><div><dt>Letting go</dt><dd id="t-let"></dd></div><div><dt>Undecided</dt><dd id="t-open"></dd></div></dl>
+<p class="note" id="sum-note"><b>His sums don’t match.</b> The six charges add up to $765, but he says $640. I’ve assumed he can’t keep more than $640, so the first $125 you knock off doesn’t change the check.</p>
+</aside>
+<section id="reply"><h2>Your reply to Ray</h2>
+<p>This follows your picks. It brings up the late list whenever you fight something, and leaves out the $765 mix-up unless the total depends on it.</p>
+<div id="letter" aria-live="off"></div>
+<footer><button class="send">Send me your picks</button> <button type="button" form="" class="copy" id="copy">Copy the reply</button> <span id="copied" role="status"></span></footer>
+<p class="after">Once you send your picks, I’ll put the reply here for you both to edit. Nothing goes to Ray unless you send it.</p>
+</section>
+</form>
+</lf-playground>
+<section id="before"><h2>Before you send it</h2>
+<ul>
+<li id="address"><b>Give Ray an address by Dec 31,</b> whatever you decide. After that he’ll post the check to the forwarding address the post office has.</li>
+<li id="cashing"><b>Read any check before you cash it.</b> In some places, cashing one marked “payment in full” can end the dispute.</li>
+<li id="law"><b>I only used your lease and the reports.</b> They don’t say which state you’re in, and I haven’t checked its deposit rules. Those may set their own deadline or penalties, so look them up if Ray says no.</li>
+</ul></section>
+<section id="sources"><h2>The paperwork</h2>
+<details id="src-in"><summary>Move-in report</summary><pre>MOVE-IN CONDITION REPORT
+Unit 3B, 214 Alder St                    Date: 08/01/2023
+Tenants: Corinne Applewhite, Theo Marsh
+Done by: Ray Dombrowski (owner), C. Applewhite present
+
+LIVING ROOM
+  walls      repainted June 2023, clean
+  floor      hardwood, light scratches near door
+  blinds     2, both working
+FRONT BEDROOM
+  walls      ok
+  carpet     ok
+  blinds     1, working
+BACK BEDROOM
+  walls      ok, small crack over window
+  carpet     stain by closet approx 8 in. across, worn at doorway
+  closet     door sticks
+KITCHEN
+  oven       clean
+  fridge     clean, one shelf cracked
+  floor      ok
+BATHROOM
+  tub        chip near drain
+  fan        noisy
+KEYS GIVEN
+  2 front door, 2 unit, 2 mailbox
+
+Signed  R. Dombrowski    C. Applewhite</pre></details>
+<details id="src-out"><summary>Move-out report</summary><pre>MOVE-OUT CONDITION REPORT
+Unit 3B, 214 Alder St                    Date: 10/31/2026
+Tenants: Applewhite / Marsh
+Done by: R. Dombrowski, T. Marsh present for first half
+
+LIVING ROOM
+  walls      6 small nail holes, scuffs where couch was
+  floor      same
+  blinds     left one: cord snapped, two slats bent
+FRONT BEDROOM
+  ok
+BACK BEDROOM
+  carpet     stain by closet, 8 in. or so. doorway worn
+  walls      crack over window
+KITCHEN
+  oven       greasy, racks burnt on
+  fridge     not wiped out. cracked shelf
+  floor      needs mopping
+BATHROOM
+  tub        needs scrub. chip
+  fan        noisy
+KEYS BACK
+  2 front door, 2 unit, 1 mailbox
+
+Signed  R. Dombrowski    T. Marsh</pre></details>
+<details id="src-lease"><summary>Lease clauses</summary><pre>(typed out from the lease, the parts about the deposit)
+
+11. DEPOSIT. Tenants have paid a security deposit of $1,450.00. Within 30 days
+after the tenancy ends the Owner will return the deposit together with a written
+list of any deductions and the amount of each. A deduction that is not on a list
+sent within that time may not be taken.
+
+12. WHAT MAY BE DEDUCTED. The Owner may deduct unpaid rent and the reasonable
+cost of repairing damage or of cleaning needed to return the unit to its
+condition at move-in. The Owner may not deduct for ordinary wear and tear.
+
+13. ORDINARY WEAR AND TEAR includes: small nail holes from hanging pictures;
+scuffed or faded paint where the tenants have lived in the unit for 24 months or
+more; and wear to floors from normal walking.
+
+14. KEYS. Lost keys are charged at cost, not more than $25 each.
+
+17. TERM. The tenancy began August 1, 2023 and was extended in writing to end
+October 31, 2026.</pre></details>
+<details id="src-email"><summary>Ray’s email</summary><pre>From: Ray Dombrowski
+To: Corinne Applewhite
+Cc: Theo Marsh
+Date: Fri, Dec 4, 2026, 6:52 PM
+Subject: 3B deposit
+
+Hi Corinne and Theo,
+
+Sorry this took a while, the carpet guy was slow getting back to me. Here is
+what I'm keeping from the deposit.
+
+  Back bedroom carpet, replace (stained)            $310
+  Living room, patch and repaint                    $180
+  Full clean of unit incl. oven, fridge, bathroom   $140
+  Oven, degrease                                     $65
+  Living room blind                                  $45
+  Mailbox key                                        $25
+
+  Total kept                                        $640
+
+So you'll get a check for $810. Let me know the address to send it to. If I
+don't hear by the end of the year I'll send it to the forwarding address the
+post office has.
+
+You were good tenants and I'm happy to be a reference.
+
+Ray</pre></details>
+</section>
+</main></body></html>

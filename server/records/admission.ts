@@ -709,6 +709,7 @@ export const eventRecordError = (
   const validators = kindValidators(kind);
   if (validators === null) {
     return makeFinding("unknown-kind", {
+      kind,
       kinds: Object.keys(kernelEventKinds()).sort(),
     });
   }
@@ -727,6 +728,7 @@ export const commandError = (
   const contracts = kernelEventKinds();
   if (!Predicate.isString(kind) || !Object.hasOwn(contracts, kind)) {
     return makeFinding("unknown-kind", {
+      kind,
       kinds: Object.keys(contracts).sort(),
     });
   }
@@ -762,6 +764,7 @@ export const browserCommandError = (
   const validators = kindValidators(kind);
   if (validators === null || validators.browser === null) {
     return makeFinding("unknown-kind", {
+      kind,
       kinds: Object.keys(kernelEventKinds()).sort(),
     });
   }

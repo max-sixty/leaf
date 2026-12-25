@@ -147,12 +147,12 @@ export const claimReleaseClick = () => {
 // it. A control standing in for a place elsewhere (`standsFor`), as the beacon stands
 // for the comment box it points at (annotations/annotation-overlay/writing-beacon.js),
 // is pressed at that place: the place's path comes before its own, so pressing it puts
-// away nothing that a press in the place, or on the control itself, would keep. A press inside a child frame goes to the frame's
-// document, and `onPressAway` hears nothing of it, just as such a press closes no
-// popover in Chromium, Firefox or WebKit. Focus entering the frame doesn't count as
-// that press either. Tab and Shift+Tab also move focus into a frame, and a box holding
-// typed words closes only on a key or press meant to close it (browser/AGENTS.md,
-// "Typed words survive").
+// away nothing that a press in the place, or on the control itself, would keep. A press
+// inside a child frame goes to the frame's document, and `onPressAway` hears nothing of
+// it, just as such a press closes no popover in Chromium, Firefox or WebKit. Focus
+// entering the frame doesn't count as that press either. Tab and Shift+Tab also move
+// focus into a frame, and a box holding typed words closes only on a key or press meant
+// to close it (browser/AGENTS.md, "Typed words survive").
 const standIns: WeakMap<Element, () => Element | null> = new WeakMap();
 export const standsFor = (control: Element, place: () => Element | null) => {
   standIns.set(control, place);

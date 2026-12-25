@@ -39,8 +39,6 @@ const FORCED_LAYOUT =
   '[JavaScript Warning: "Layout was forced before the page was fully loaded';
 const REORDERED_MICROTASKS =
   '[JavaScript Warning: "The execution of microtasks on this page was reordered';
-const UNRECOGNIZED_INTERACTIVE_WIDGET =
-  'Viewport argument key "interactive-widget" not recognized and ignored.';
 const SAMPLE_PATH = /\/api\/samples\/[0-9a-f]{32}/;
 const NOT_NETWORK_FAILURES = new Set(["NS_BINDING_ABORTED", "NS_ERROR_ABORT"]);
 
@@ -146,7 +144,6 @@ function consoleFinding(message: ConsoleMessage): BrowserProblem | null {
   if (kind === "warning" && text.startsWith(FORCED_LAYOUT) && inSampleOrSrcdoc(url)) {
     return null;
   }
-  if (kind === "error" && text === UNRECOGNIZED_INTERACTIVE_WIDGET) return null;
   if (kind === "warning") {
     return { code: "console-warning", at: "", values: { text, url } };
   }

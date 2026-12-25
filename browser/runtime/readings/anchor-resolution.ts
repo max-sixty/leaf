@@ -379,7 +379,7 @@ function revealVisualPart(visual: Element, part: string) {
     : null;
 }
 
-function visualPartAt(visual: Element, target: Node | null) {
+export function visualPartAt(visual: Element, target: Node | null) {
   const admits = visualAdmission(visual);
   return admits
     ? registeredVisualPartAt(

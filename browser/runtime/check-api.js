@@ -32,6 +32,7 @@ export {
   aimTargets,
   aimTargetAt,
   captured,
+  visualPartAt,
   visualParts,
 } from "./readings/anchor-resolution.js";
 // What a trip to a widget's place comes to, as travel asks it (`revealAddressed`).

@@ -392,7 +392,7 @@ test("a covered words finding names the item a widget drew", async ({
       "Score",
       '<h1 id="t">Score</h1><figure id="score">' +
         '<svg width="200" height="60" role="img" aria-label="Notes">' +
-        `${note("note:12.r3", 10)}${note("note:30.r2", 90)}</svg></figure>`,
+        `${note("note:12.r3", 10)}${note("note:30.r2", 90)}${note("", 150)}</svg></figure>`,
     ),
   );
   await openPage(page, served.url);
@@ -406,8 +406,8 @@ test("a covered words finding names the item a widget drew", async ({
     "coveredWords",
   );
   expect(covered.map(({ at, under }) => [at, under])).toEqual(
-    ["note:12.r3", "note:30.r2"].map((key) =>
-      Array(2).fill(`<text> in "${key}" in <figure id=score>`),
+    [' in "note:12.r3"', ' in "note:30.r2"', ""].map((item) =>
+      Array(2).fill(`<text>${item} in <figure id=score>`),
     ),
   );
 });
@@ -496,6 +496,11 @@ test("the covered words gate reads a chart's labels and what is shown", async ({
         );
       });
       expect(matched.length, `scrolled=${scrolled}`).toBeGreaterThan(0);
+      // By the part a comment on the label would name.
+      for (const { at, under } of matched)
+        expect([at, under]).toEqual(
+          Array(2).fill('<text> in "axis:y" in <lf-chart id=c-line>'),
+        );
     }
   });
 });

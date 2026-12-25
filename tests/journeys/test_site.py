@@ -222,7 +222,7 @@ class ReleasedAssetEndpoint(website_server.WebsitePageEndpoint):
             if not file.is_relative_to(self.asset_tree) or not file.is_file():
                 return self.not_found()
             response = resource_response(
-                Resource(file.read_bytes(), schema_model.CONTENT_TYPES[file.suffix])
+                Resource(file.read_bytes(), artifact_model.resource_type(file.name))
             )
             layer = page["layer"]
             assert isinstance(layer, str)

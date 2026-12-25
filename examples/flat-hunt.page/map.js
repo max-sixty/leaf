@@ -1099,8 +1099,9 @@ export function drawCity(host, send) {
   sizes.observe(host);
   changes.observe(host, { attributes: true, attributeFilter: ["data-scene"] });
   document.fonts?.ready.then(redraw);
-  document.fonts?.load('500 12px "Archivo Hunt"').then(redraw);
-  document.fonts?.load('italic 400 12px "Newsreader Map"').then(redraw);
+  // A face that fails to load leaves the names in the next one down, already drawn.
+  for (const face of ['500 12px "Archivo Hunt"', 'italic 400 12px "Newsreader Map"'])
+    document.fonts?.load(face).then(redraw, () => {});
   return () => {
     gone.abort();
     sizes.disconnect();

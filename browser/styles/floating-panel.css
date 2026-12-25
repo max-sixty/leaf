@@ -119,11 +119,10 @@
      box on the page, it would take the room that box and its words need, so it stays
      behind the keyboard, however far Safari pans the window up. A press on one of its
      controls takes focus from its words before the click, which has to find the control
-     where it was. A press that puts focus in a box on the page lifts nothing, though
-     Chromium keeps `:active` for a while after a tap; WebKit gives a tap on a button's
-     focus to the page's body, which is no box. */
+     where it was. A press that puts focus in a box on the page lifts nothing
+     (`data-lf-yields`), though Chromium keeps `:active` for a while after a tap. */
   .lf-floating-panel:not(:focus-within, :active),
-  body:focus-within:not(:focus) & .lf-floating-panel:not(:focus-within) {
+  .lf-floating-panel[data-lf-yields] {
     --lf-safe-bottom: env(safe-area-inset-bottom, 0px);
     --lf-fp-shown: 100dvh;
     bottom: calc(
@@ -2367,6 +2366,17 @@
     opacity: 1;
     @starting-style {
       opacity: 0;
+    }
+  }
+  /* Its words take a press where the notice opens something (transport/notifications.ts,
+     `opens`). */
+  .lf-fp-peek[data-lf-presses] {
+    pointer-events: auto;
+    cursor: pointer;
+    @media (hover: hover) {
+      &:hover {
+        color: var(--lf-ink);
+      }
     }
   }
 

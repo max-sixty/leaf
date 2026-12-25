@@ -1,0 +1,113 @@
+{
+  "lf-updates": {
+    "description": "Every package a codebase is behind on, against the codebase itself, from a `tried-updates` source. Each line of the code is drawn, and a thread runs from a package to the lines that one of its changes lands on. The person puts each package in one of three places: in the batch that goes in now, on its own with a fix, or waiting, with a reason and a day to look again. Packages that must move together share a place. They can also say that a change doesn’t touch their code, or that one the agent passed over does. The foot adds up the batch and hands it over as a written order. `page/updates.js` works the figures out. A comment names a package’s group as its `datum`, such as `floating-ui`, a change `<package>/<change>`, or a line of code `<file>:<line>`; a link to `#<id>:<datum>` opens it. What the element holds is its heading.",
+    "attributes": {
+      "properties": { "source": { "type": "string" } },
+      "required": ["id", "source"]
+    },
+    "content": "markup",
+    "inputs": {
+      "updates": {
+        "contract": "tried-updates",
+        "source": "source",
+        "property": "updates"
+      }
+    },
+    "verbs": {
+      "place": {
+        "unsent": true,
+        "detail": {
+          "properties": {
+            "places": {
+              "description": "Each group the person has placed themselves, by its id. The others stand where the data suggests.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "where": { "enum": ["now", "fix", "wait"] },
+                  "until": { "type": ["string", "null"] },
+                  "reason": { "type": "string" }
+                },
+                "required": ["where"],
+                "additionalProperties": false
+              }
+            },
+            "says": { "type": "string" }
+          },
+          "required": ["places", "says"]
+        }
+      },
+      "read": {
+        "unsent": true,
+        "detail": {
+          "properties": {
+            "entries": {
+              "description": "Changes the person has read differently: false for one that doesn’t touch their code after all, true for one that does.",
+              "type": "object",
+              "additionalProperties": { "type": "boolean" }
+            },
+            "says": { "type": "string" }
+          },
+          "required": ["entries", "says"]
+        }
+      },
+      "hand": {
+        "attention": true,
+        "detail": {
+          "properties": {
+            "text": { "type": "string", "minLength": 1 },
+            "now": { "type": "array", "items": { "type": "string" } },
+            "fix": { "type": "array", "items": { "type": "string" } },
+            "wait": { "type": "array", "items": { "type": "string" } },
+            "fixes": {
+              "description": "The diff of each fix the order asks for.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "group": { "type": "string" },
+                  "diff": { "type": "string" }
+                },
+                "required": ["group", "diff"]
+              }
+            }
+          },
+          "required": ["text", "now", "fix", "wait", "fixes"]
+        }
+      }
+    },
+    "instructions": "`hand` is the request to act on: `detail.text` is the order as the person read it, `now`, `fix` and `wait` hold the group ids, and `fixes` the diffs. Run the batch together before opening its pull request. When a pull request lands or is put back, add it to `last`, drop what’s done from `packages` and `groups`, and replace the source with `leaf data set`, keeping only what’s new and what’s due. `place` and `read` say what the person has settled so far; `says` puts the latest in words. Base a package’s `breaks` on having tried it, and quote its changelog exactly.",
+    "example": "<lf-updates id=\"updates\" source=\"updates\"><h1>What breaks if we update</h1></lf-updates>"
+  },
+  "$data": {
+    "contracts": {
+      "tried-updates": {
+        "description": "A codebase's packages that are behind, and what happened when each was tried. `packages` has each package's versions, the changes that land on this code under `matters` (the author's words, the version, and the `spots` they land on), the other entries under `rest`, and `tried`, the steps that ran with their times and what failed. `groups` holds what moves together: its `members`, where it is suggested to go, its `fix` as a diff, and what its members failed on. `spots` are places in the code: a file, its lines, the lines around them and the test that covers them, or none. `runs` are batches that were run together. `last` is what became of the last round.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "code": { "type": "object" },
+            "read": { "type": "string", "format": "date" },
+            "packages": { "type": "array" },
+            "groups": { "type": "array" },
+            "spots": { "type": "object" },
+            "runs": { "type": "array" },
+            "base": { "type": "object" },
+            "last": { "type": "object" }
+          },
+          "required": [
+            "code",
+            "read",
+            "packages",
+            "groups",
+            "spots",
+            "runs",
+            "base",
+            "last"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

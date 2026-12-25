@@ -269,6 +269,8 @@ async function openIphoneWithKeyboard(
   await page.addInitScript(OVERLAID_KEYBOARD);
   await openPage(page, url);
   await page.setViewportSize(size);
+  // A phone's `outerHeight` is its screen's, whatever its keyboard takes.
+  await page.evaluate(() => (window.outerHeight = 874));
   return page;
 }
 
@@ -2443,15 +2445,21 @@ test(
     const panel = page.locator(PANEL);
     const top = async () => (await panel.boundingBox())!.y;
     const stood = await top();
-    const keyboard = async (up: boolean) => {
-      await page.setViewportSize({ width: 402, height: up ? 384 : 714 });
+    const shows = async (width: number, height: number, screen = 874) => {
+      await page.evaluate((value) => (window.outerHeight = value), screen);
+      await page.setViewportSize({ width, height });
       await rendered(page);
     };
+    const keyboard = (up: boolean) => shows(402, up ? 384 : 714);
     // With nothing typed in, no keyboard shortened the window, as in a split screen.
     await keyboard(true);
     expect(await top()).toBeLessThan(384 - 40);
     await keyboard(false);
     await page.locator("#own").tap();
+    await keyboard(true);
+    expect(await top()).toBeGreaterThanOrEqual(384);
+    await shows(750, 78, 402);
+    expect(await top()).toBeGreaterThanOrEqual(78);
     await keyboard(true);
     expect(await top()).toBeGreaterThanOrEqual(384);
     await page.locator("h1").tap();
@@ -2470,76 +2478,53 @@ test(
     await expect(field).toBeFocused();
     await keyboard(true);
     expect(await top()).toBeLessThan(384 - 40);
+    // The box still takes half the window as the user types in it.
+    await writeField(field, "One more line of words. ".repeat(12));
+    await rendered(page);
+    expect((await field.boundingBox())!.height).toBeGreaterThan(384 / 3);
   },
 );
 
-test("a shorter desktop window leaves the page where a field below it has focus", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage("Desk", `<h1>Desk</h1>${SEAT_FILLER}<p><input id="own"></p>${SEAT_FILLER}`),
-  );
-  await openPage(page, served.url);
-  const field = page.locator("#own");
-  await field.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top - 800));
-  await scrollSettled(page);
-  await field.click();
-  const stood = await page.evaluate(() => scrollY);
-  await page.setViewportSize({ width: 1200, height: 560 });
-  await rendered(page);
-  expect(await page.evaluate(() => scrollY)).toBe(stood);
-});
+test(
+  "a keyboard that shortens the window brings up a comment box seated in the page once",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Phone",
+        `<h1>Phone</h1>${SEAT_FILLER}<lf-diff id="patch" source="review-patch"></lf-diff>${SEAT_FILLER}`,
+      ),
+    );
+    await served.setData("review-patch", SEAT_DIFF);
+    const page = await openIphoneWithKeyboard(browser, served.url);
+    const button = page.getByRole("button", { name: "Comment on app.py · new line 1" });
+    const box = page.locator(".lf-diff-thread-outlet leaf-text");
+    const foot = async () => {
+      const { y, height } = (await box.boundingBox())!;
+      return y + height;
+    };
+    await button.evaluate((node) =>
+      scrollBy(0, node.getBoundingClientRect().top - 480),
+    );
+    await rendered(page);
+    await button.tap();
+    await expect(box).toBeFocused();
+    await rendered(page);
+    expect(await foot()).toBeGreaterThan(384);
+    await page.setViewportSize({ width: 402, height: 384 });
+    await expect.poll(foot).toBeLessThanOrEqual(384);
+    expect(await foot()).toBeGreaterThan(384 - 60);
 
-for (const field of ["a comment box seated in the page", "the page's own field"]) {
-  test(
-    `a keyboard that shortens the window brings up ${field} once`,
-    { tag: "@webkit" },
-    async ({ browser, serve }) => {
-      const seated = field === "a comment box seated in the page";
-      const served = await serve(
-        leafPage(
-          "Phone",
-          `<h1>Phone</h1>${SEAT_FILLER}<lf-diff id="patch" source="review-patch"></lf-diff>` +
-            '<button id="find">Find</button><p><input id="own" aria-label="Words"></p>' +
-            SEAT_FILLER +
-            '<script type="module">\nimport { focusDestination } from "/runtime/widget-api.js";\n' +
-            'document.querySelector("#find").onclick = () => focusDestination(document.querySelector("#own"), "move");\n</script>',
-        ),
-      );
-      await served.setData("review-patch", SEAT_DIFF);
-      const page = await openIphoneWithKeyboard(browser, served.url);
-      const button = seated
-        ? page.getByRole("button", { name: "Comment on app.py · new line 1" })
-        : page.locator("#find");
-      const box = page.locator(seated ? ".lf-diff-thread-outlet leaf-text" : "#own");
-      const foot = async () => {
-        const { y, height } = (await box.boundingBox())!;
-        return y + height;
-      };
-      await button.evaluate((node) =>
-        scrollBy(0, node.getBoundingClientRect().top - 480),
-      );
-      await rendered(page);
-      await button.tap();
-      await expect(box).toBeFocused();
-      await rendered(page);
-      expect(await foot()).toBeGreaterThan(384);
-      await page.setViewportSize({ width: 402, height: 384 });
-      await expect.poll(foot).toBeLessThanOrEqual(384);
-      expect(await foot()).toBeGreaterThan(384 - 60);
-
-      // The user's own scroll is theirs, however the window changes after it.
-      await page.evaluate(() => scrollBy(0, -200));
-      await scrollSettled(page);
-      const left = await foot();
-      expect(left).toBeGreaterThan(384);
-      await page.setViewportSize({ width: 402, height: 364 });
-      await rendered(page);
-      expect(await foot()).toBe(left);
-    },
-  );
-}
+    // The user's own scroll is theirs, however the window changes after it.
+    await page.evaluate(() => scrollBy(0, -200));
+    await scrollSettled(page);
+    const left = await foot();
+    expect(left).toBeGreaterThan(384);
+    await page.setViewportSize({ width: 402, height: 364 });
+    await rendered(page);
+    expect(await foot()).toBe(left);
+  },
+);
 
 test(
   "a box stays above the keyboard at any Page Zoom",

@@ -126,7 +126,8 @@
     --lf-safe-bottom: env(safe-area-inset-bottom, 0px);
     --lf-fp-shown: 100dvh;
     bottom: calc(
-      var(--lf-floating-gap) + var(--lf-safe-bottom) - var(--lf-keyboard-height, 0px)
+      var(--lf-floating-gap) + var(--lf-safe-bottom) -
+        var(--lf-keyboard-height, var(--lf-panel-below, 0px))
     );
   }
   /* Keyboard navigation reads the resting footprint while the visible panel travels.

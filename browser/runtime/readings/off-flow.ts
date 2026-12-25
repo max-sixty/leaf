@@ -189,17 +189,12 @@ function caretIn(box: Element) {
   const caret = userCaret();
   return caret && under(caret.node, box) ? (caret.letter ?? caret.element) : null;
 }
-// What of `box` to keep in view: its caret, else the box itself. Under a keyboard drawn
-// over the page, Safari has scrolled to the box already.
-const typedAt = (box: Element) =>
-  caretIn(box) ??
-  (!coarsePointer.matches || windowHeight() < layoutWindow().bottom ? null : box);
 
 /** Reveal the focused off-flow text box when the window's room shrinks over it, as an
  *  on-screen keyboard makes it do (lib/scroll-range.js, `windowHeight`), leaving it outside
  *  the window or covered by the floating panel, or when a phone is turned. A box in the
  *  page's flow can reach past the keyboard, as a file or a draft does, so there it is the
- *  caret that is revealed, where the browser says where that stands. */
+ *  caret that is revealed. */
 export const revealOnShrink = Layer.effectDiscard(
   Effect.gen(function* () {
     const atoms = yield* AtomRegistry.AtomRegistry;
@@ -219,7 +214,7 @@ export const revealOnShrink = Layer.effectDiscard(
         frame = 0;
         if (focused(read) !== box || !box.isConnected) return;
         if (offFlow(box)) bringBackSurfaceOf(box, coarsePointer.matches);
-        else landTarget(typedAt(box), { block: "nearest", sideways: false });
+        else landTarget(caretIn(box), { block: "nearest", sideways: false });
       });
     };
     const stopInputs = onUserInput(() => (turned = null));
@@ -246,7 +241,7 @@ export const revealOnShrink = Layer.effectDiscard(
           // A box beside its words stands where it stood before the shrink until a later
           // frame places it again, so a text box, or a caret, outside the window the
           // shrink started from is one the shrink didn't cover.
-          const stood = offFlow(active) ? active : typedAt(active);
+          const stood = offFlow(active) ? active : caretIn(active);
           if (!stood) return;
           const { top, bottom } = stood.getBoundingClientRect();
           if (bottom > 0 && top < height) reveal(active);

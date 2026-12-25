@@ -1024,7 +1024,7 @@ function commit(props: Props, model: Model) {
       RecordAction.make({
         verb: "tune",
         detail: { values },
-        says: "Changed the playground's settings",
+        says: `Changed ${named(props)}`,
       }).pipe(
         Command.map((delivery) =>
           delivery === "admitted"

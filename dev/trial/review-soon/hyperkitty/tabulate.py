@@ -185,8 +185,14 @@ def revisions(run: dict) -> list[tuple[float, str]]:
     """When each saved source went live in the reader's tab, in seconds from the request,
     with its HTML. The bar's words change far more often than the page."""
     [page] = (RUNS / run["run"] / "pages").glob("*/events.jsonl")
-    live = [(0.0, 1)] + [(clock(e["ts"]) - run["clock"], e["revision"]) for e in lines(page) if e["kind"] == "activation"]  # fmt: skip
-    return [(at, next((page.parent / "revisions").glob(f"r{n}-*.html")).read_text()) for at, n in live]  # fmt: skip
+    found = []
+    for e in lines(page):
+        if e["kind"] == "activation":
+            named = e["activation"].split("-")[1]
+            record = (page.parent / "revisions" / f"{named}.json").read_text()
+            html = re.search(r'"html":"sha256:([0-9a-f]+)"', record).group(1)
+            found.append((clock(e["ts"]) - run["clock"], (page.parent / "revisions" / f"{html}.html").read_text()))  # fmt: skip
+    return found
 
 
 def choices(html: str) -> int:

@@ -51,11 +51,9 @@ revision settles the widget as its instructions describe. If work follows, save 
 revision by itself before you start, and say beside the answer that the work is still to
 come.
 
-Once you have acted on an answer, say beside it what you did. Where it has led to finished
-work outside the page, such as a fix, bring the rest of the page up to date with that at
-once, a patch it shows included, and keep the options so they can pick again. Once the
-user is done or moves on, settle a widget they pressed or fold a decided suggestion into
-prose. Keep the ids of the content you retain, and the meaning of what the user decided.
+An answer's `handling` says what else to change on the page and when to settle its widget.
+Fold a decided suggestion into prose. Keep the ids of the content you retain, and the
+meaning of what the user decided.
 To ask again about a decision, follow the registry's `$restated`.
 
 ## Make changes easy to find

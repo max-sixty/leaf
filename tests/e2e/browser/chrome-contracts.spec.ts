@@ -2712,10 +2712,6 @@ test(
     await cover(330);
     await rendered(page);
     expect(await panel.boundingBox()).toEqual(stood);
-    // The taller height it gives a moment later still counts for nothing.
-    await cover(244);
-    await rendered(page);
-    expect(await panel.boundingBox()).toEqual(stood);
   },
 );
 

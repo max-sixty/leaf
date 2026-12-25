@@ -21,6 +21,7 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
+import { BOARD_PAGE } from "../navigation/helpers.ts";
 import {
   claimPage,
   commentOn,
@@ -43,14 +44,14 @@ const COMMENT_ON_QUESTION = commentOn(
   "Check whether these jobs can share one visit.",
 );
 const UNID_SELECTION_PAGE = PANEL_PAGE.replace('<p id="how-cap">', "<p>");
-const BOARD_PAGE = leafPage(
-  "board",
-  `<h1 id="h">Sprint</h1><div><lf-board id="sprint">
-  <lf-column id="col-todo" label="Todo">
-    <lf-card id="card-heater" label="Heated perch"><strong>Heated perch</strong></lf-card>
-    <lf-card id="card-baffle" label="Squirrel baffle"><strong>Squirrel baffle</strong></lf-card>
-  </lf-column><lf-column id="col-done" label="Done"></lf-column></lf-board></div>`,
-);
+
+// Wrap `<lf-board>` in a column-width `<div>` so the board does not take the wide-widget
+// breakout and its status-only margin rows stay in the open desktop right rail rather
+// than being withheld off-rail.
+const RAIL_BOARD_PAGE = BOARD_PAGE.replace(
+  '<lf-board id="sprint">',
+  '<div><lf-board id="sprint">',
+).replace("</lf-board>", "</lf-board></div>");
 
 interface ArrivalWindow extends Window {
   lfArrivals?: { mapped: boolean; iterations: string }[];
@@ -680,7 +681,7 @@ test("unit claim arrivals share one window with the open Page Map", async ({
   page,
   serve,
 }) => {
-  const served = await serve(BOARD_PAGE);
+  const served = await serve(RAIL_BOARD_PAGE);
   await openPage(page, served.baseUrl);
   await resized(page, 1440, 900);
 

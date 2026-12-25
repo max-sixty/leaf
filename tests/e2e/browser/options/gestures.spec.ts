@@ -6,7 +6,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { mediaPath, solidSvg } from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
-  holdMatching,
+  holdRoutes,
   openPage,
   rendered,
   resized,
@@ -14,15 +14,11 @@ import {
   scrollSettled,
   select,
   sending,
+  tabOnto,
 } from "../../harness/waits.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
 import { boxOf, expectKeyFaces } from "../widgets/helpers.ts";
-import {
-  loggedActions,
-  loggedValues,
-  pickedOptions,
-  ROW_OPTIONS_PAGE,
-} from "./helpers.ts";
+import { loggedActions, loggedValues, ROW_OPTIONS_PAGE } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -30,6 +26,12 @@ const FIREFOX = { tag: "@firefox" };
 const BOTH = { tag: ["@firefox", "@webkit"] };
 
 const selectedWords = (page: Page) => page.evaluate(() => getSelection()!.toString());
+
+/** The last letter of each option of `group` that shows as picked. */
+const pickedOptions = (page: Page, group: string) =>
+  page
+    .locator(`#${group} > lf-option[selected]`)
+    .evaluateAll((options) => options.map((option) => option.id.at(-1)).join(""));
 
 /** What the log holds of the user's, in order: an action's verb, or an event's kind. */
 const userEvents = async (served: ServedPage) =>
@@ -277,10 +279,7 @@ test("a press in a row's digit column is a press on its control", async ({
   expect(
     Math.abs((await drop(night, ".lf-pick")) - (await drop(day, ".lf-pick"))),
   ).toBeLessThan(1);
-  await day.locator(".lf-pick").focus();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Tab");
-  await expect(day.locator(".lf-pick")).toBeFocused();
+  await tabOnto(day.locator(".lf-pick"));
   await expect(digit).toHaveAttribute("data-lf-key-face", /\S/);
   expect(
     Math.abs((await drop(night, ".lf-key-badge")) - (await drop(day, ".lf-key-badge"))),
@@ -500,12 +499,11 @@ test(
     expect(await userEvents(served)).toEqual(taken.flat());
 
     await test.step("a pick still on its way", async () => {
-      const held = await holdMatching(page, () => true);
-      await pressWords(page, "nothing-picked-a", 2);
-      const first = await held.next();
-      expect(await pickedOptions(page, "nothing-picked")).toBe("");
-      await first.continue();
-      await held.release();
+      await holdRoutes(page, "**/api/event", async (held) => {
+        await pressWords(page, "nothing-picked-a", 2);
+        await held;
+        expect(await pickedOptions(page, "nothing-picked")).toBe("");
+      });
       await roundTrip(page);
       expect(await pickedOptions(page, "nothing-picked")).toBe("");
     });
@@ -591,13 +589,12 @@ for (const [earlier, first, later] of [
     async ({ page, serve }) => {
       const served = await serve(TWO_QUESTIONS_PAGE);
       await openPage(page, served.url);
-      const held = await holdMatching(page, () => true);
-      await page.locator(`#${earlier} > [part~=mark]`).click();
-      const pick = await held.next();
-      await dragDoublePress(page, page.locator("#later-a"));
-      expect(await selectedWords(page)).toContain("Yes");
-      await pick.continue();
-      await held.release();
+      await holdRoutes(page, "**/api/event", async (held) => {
+        await page.locator(`#${earlier} > [part~=mark]`).click();
+        await held;
+        await dragDoublePress(page, page.locator("#later-a"));
+        expect(await selectedWords(page)).toContain("Yes");
+      });
       await roundTrip(page);
       expect(await pickedOptions(page, "first")).toBe(first);
       expect(await pickedOptions(page, "later")).toBe(later);
@@ -609,14 +606,13 @@ for (const [earlier, first, later] of [
 test("undo waits while an older pick is on its way", async ({ page, serve }) => {
   const served = await serve(TWO_QUESTIONS_PAGE);
   await openPage(page, served.url);
-  const held = await holdMatching(page, () => true);
-  await page.locator("#first-b > [part~=mark]").click();
-  const pick = await held.next();
-  await page.locator("#later-a > [part~=mark]").click();
-  await page.keyboard.press("ControlOrMeta+z");
-  expect(await pickedOptions(page, "later")).toBe("a");
-  await pick.continue();
-  await held.release();
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await page.locator("#first-b > [part~=mark]").click();
+    await held;
+    await page.locator("#later-a > [part~=mark]").click();
+    await page.keyboard.press("ControlOrMeta+z");
+    expect(await pickedOptions(page, "later")).toBe("a");
+  });
   await roundTrip(page);
   expect(await pickedOptions(page, "first")).toBe("b");
   expect(await pickedOptions(page, "later")).toBe("a");

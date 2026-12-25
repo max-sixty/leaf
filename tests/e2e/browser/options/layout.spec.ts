@@ -7,6 +7,7 @@ import {
   QUESTION_SHAPES_PAGE,
   regionsSideBySide,
 } from "../../harness/pages.ts";
+import { tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { openPage, resized, rootOverflow, roundTrip } from "../../harness/waits.ts";
 import { boxOf } from "../widgets/helpers.ts";
@@ -105,16 +106,10 @@ test("titled options stack at full width with their facts and chips aligned", as
 
   await test.step("chips share the title's line, tinted only by their own tone", async () => {
     await expect(chips).toHaveText(["effort: low", "risk: high"]);
-    const wanted = await page.evaluate(() =>
-      ["--lf-chip", "--lf-danger-tint"].map((name) => {
-        const probe = document.body.appendChild(document.createElement("div"));
-        probe.style.backgroundColor = `var(${name})`;
-        const paint = getComputedStyle(probe).backgroundColor;
-        probe.remove();
-        return paint;
-      }),
-    );
-    expect([await ground(chips.nth(0)), await ground(chips.nth(1))]).toEqual(wanted);
+    expect([await ground(chips.nth(0)), await ground(chips.nth(1))]).toEqual([
+      await tokenColour(page, "--lf-chip"),
+      await tokenColour(page, "--lf-danger-tint"),
+    ]);
 
     const title = await at("#st-sd strong");
     const words = await page.locator("#st-sd strong").evaluate((el) => {

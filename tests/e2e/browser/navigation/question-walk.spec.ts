@@ -1,6 +1,5 @@
 /** The question walk with `q`: where it lands, how it reveals a question in tabs and
  *  scrollers, and a question's digits and thread. */
-import crypto from "node:crypto";
 import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
@@ -17,7 +16,13 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { NOTED_PAGE, regionsSideBySide, serveQuestions } from "../../harness/pages.ts";
+import {
+  mediaPath,
+  NOTED_PAGE,
+  regionsSideBySide,
+  serveQuestions,
+  solidSvg,
+} from "../../harness/pages.ts";
 import { readMark } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import {
@@ -34,6 +39,7 @@ import {
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { expectQuestionsAnswered, suggestionControl } from "../projection/helpers.ts";
 import {
+  BINDING_BADGE_PAGE,
   expectKeyFaces,
   expectWalkPosition,
   KEPT_IN_VIEW,
@@ -74,40 +80,16 @@ function stickyTrackPage(title: string, asideContent: string): string {
   );
 }
 
-const svgImage = (width: number, height: number, fill: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${fill}"/></svg>`;
-const svgPath = (svg: string) =>
-  `/media/${crypto.createHash("sha256").update(svg).digest("hex").slice(0, 16)}.svg`;
-
-const BEFORE_SVG = svgImage(600, 300, "#d2dceb");
-const AFTER_SVG = svgImage(600, 300, "#ebd7cd");
+const BEFORE_SVG = solidSvg(600, 300, "#d2dceb");
+const AFTER_SVG = solidSvg(600, 300, "#ebd7cd");
 const SHOT_SRC = {
-  before: svgPath(BEFORE_SVG),
-  after: svgPath(AFTER_SVG),
+  before: mediaPath(BEFORE_SVG),
+  after: mediaPath(AFTER_SVG),
 } as const;
 const SHOT_FILES: Readonly<Record<string, string>> = {
   [SHOT_SRC.before.slice(1)]: BEFORE_SVG,
   [SHOT_SRC.after.slice(1)]: AFTER_SVG,
 };
-
-const BINDING_BADGE_PAGE = leafPage(
-  "binding badges",
-  `
-<h1 id="h">Two questions, two forms</h1>
-<lf-group id="cards-decision" label="How should the bath be heated?"><h2 id="cards-decision-h">How should the bath be heated?</h2>
-<lf-options id="cards">
-  <lf-option id="c-heater" label="Immersion heater"><strong>Immersion heater</strong> Drops into the basin.</lf-option>
-  <lf-option id="c-cable" label="Heated cable"><strong>Heated cable</strong> A cord across the base.</lf-option>
-  <lf-option id="c-hand" label="Break the ice"><strong>Break the ice</strong> Someone goes out each morning.</lf-option>
-</lf-options></lf-group>
-<p id="plan">The camera mount is the part nobody has costed.</p>
-<lf-group id="rows-decision" label="When should it be costed?"><h2 id="rows-decision-h">When should it be costed?</h2>
-<lf-options id="rows">
-  <lf-option id="r-now" for="plan">Cost it now</lf-option>
-  <lf-option id="r-later" for="plan">Leave it for the spring</lf-option>
-</lf-options></lf-group>
-`,
-);
 
 const QUESTION_THREAD_PAGE = leafPage(
   "an ask and its thread",

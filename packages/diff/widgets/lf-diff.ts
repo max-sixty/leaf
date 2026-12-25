@@ -1775,11 +1775,10 @@ function placeWords(noun: string, stops: readonly Element[], stop: Element) {
 
 // Arrival: scrolled to the band the document declares landable, which the pinned
 // header's own room has been added to, and then the focus without the browser
-// scrolling a second time. A row is not a tab stop — a patch is thousands of them — so
-// focus lends it one for the landing. The landing moves only vertically, in every box
-// that scrolls it, so neither the file nor a region around it loses its sideways
-// place. A file step aligns the file's box rather than its header: a header
-// pinned at the window's top is already where it is going.
+// scrolling a second time. The landing moves only vertically, in every box that
+// scrolls it, so neither the file nor a region around it loses its sideways place. A
+// file step aligns the file's box rather than its header: a header pinned at the
+// window's top is already where it is going.
 function land(box: Element, node: Element) {
   scrollIntoView(box, { block: "start", sideways: false });
   focusDestination(node, "move");
@@ -2396,6 +2395,7 @@ function lineRow(
           }),
           ...(row.head && { "data-lf-hunk-head": "" }),
           ...(headId && { id: headId }),
+          tabindex: "-1",
         })
         .prop("innerHTML", row.html)
         .pipe((line) => (walk ? line.onMount(WalkStop(placeOf(walk))) : line)),
@@ -2739,8 +2739,8 @@ function fileEntry(h: H, props: FileProps) {
       .attr("data-lf-gen", "1")
       .attr("data-lf-path", path)
       .attr("data-lf-address", fileSeat)
-      // Clicking a diff line enters this file and the diff's key scope without adding
-      // a Tab stop.
+      // Clicking between a file's lines enters this file and the diff's key scope without
+      // adding a Tab stop, as clicking a line does.
       .attr("tabindex", "-1")
       // A file the filter leaves out is hidden until found, so the browser's find and
       // Leaf's travel to a passage in it show it again (`beforematch`).
@@ -3833,16 +3833,14 @@ const DiffThreads = UiAtom.family(
     return Atom.make((get): DiffThreadInfo => {
       const scoped = readThreads(get, regionId);
       const commentable = Boolean(scoped.commentable);
-      const outdated = scoped.outdated;
       const composing = scoped.composing;
       const seatSet = new Set<string>();
       const unresolvedSet = new Set<string>();
       for (const thread of scoped.threads) {
-        const anchor = thread.anchor;
-        if (anchor?.element !== regionId || !anchor.datum || outdated.has(thread.id))
-          continue;
-        seatSet.add(anchor.datum);
-        if (!thread.resolved) unresolvedSet.add(anchor.datum);
+        const datum = scoped.datums.get(thread.id);
+        if (!datum) continue;
+        seatSet.add(datum);
+        if (!thread.resolved) unresolvedSet.add(datum);
       }
       if (
         composing &&

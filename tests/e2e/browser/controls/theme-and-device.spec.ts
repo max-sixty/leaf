@@ -1,7 +1,5 @@
 /** Theme tokens, typography, motion preferences, code-block wrapping, safe-area
  *  insets, scheme contrast, and touch target geometry across themes and devices. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as ControlsThemeAndDevice from "../../../in_page/controls_theme_and_device.ts";
 import type * as MotionTiming from "../../../in_page/motion_timing.ts";
@@ -10,7 +8,6 @@ import { openThreads, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   evaluateProbe,
   heldFrames,
@@ -23,7 +20,11 @@ import {
   scrollSettled,
   tabOnto,
 } from "../../harness/waits.ts";
-import { SHADOW_VISUAL_REGISTRY } from "../widgets/helpers.ts";
+import {
+  pageWidgets,
+  SHADOW_VISUAL_REGISTRY,
+  widgetFixture,
+} from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -34,11 +35,6 @@ const motionTiming = inPage<{
   readonly motionTime: (property: string) => ReturnType<typeof MotionTiming.motionTime>;
 }>("tests/in_page/motion_timing.js");
 const shownGeometry = inPage<typeof ShownGeometry>("tests/in_page/shown_geometry.js");
-
-const SHADOW_VISUAL_WIDGET = fs.readFileSync(
-  path.join(REPO_ROOT, "tests", "fixtures", "widgets", "shadow-visual.js"),
-  "utf8",
-);
 
 function faceOf(locator: Locator) {
   return locator.evaluate((el) => {
@@ -853,10 +849,9 @@ test("shadow tree elements keep widget faces while markdown bodies and slots tak
         '<lf-test-shadow-visual id="tree"></lf-test-shadow-visual>',
     ),
     {
-      files: {
-        "page/registry.json": JSON.stringify(SHADOW_VISUAL_REGISTRY),
-        "page/widgets/lf-test-shadow-visual.js": SHADOW_VISUAL_WIDGET,
-      },
+      files: pageWidgets(SHADOW_VISUAL_REGISTRY, {
+        "lf-test-shadow-visual.js": widgetFixture("shadow-visual.js"),
+      }),
       reading: true,
     },
   );

@@ -11,7 +11,13 @@ import {
   QUESTION_SHAPES_PAGE,
   SETTLED_PAGE,
 } from "../../harness/pages.ts";
-import { markEdges, tokenColour } from "../../harness/rings.ts";
+import {
+  markEdges,
+  readMark,
+  type Rgb,
+  samplePng,
+  tokenColour,
+} from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
   compareWith,
@@ -19,6 +25,7 @@ import {
   rendered,
   resized,
   roundTrip,
+  tabOnto,
   waitForRevision,
 } from "../../harness/waits.ts";
 import {
@@ -27,15 +34,7 @@ import {
   HOLD_MOTION,
   QUESTION_WITH_CONTEXT_PAGE,
 } from "../widgets/helpers.ts";
-import {
-  borderWidth,
-  expectSelectedMark,
-  ground,
-  markCorner,
-  outlineWidth,
-  paintedRgb,
-  ROW_OPTIONS_PAGE,
-} from "./helpers.ts";
+import { ground, markCorner, ROW_OPTIONS_PAGE } from "./helpers.ts";
 
 const motionTiming = inPage<{
   readonly motionTime: (property: string) => ReturnType<typeof MotionTiming.motionTime>;
@@ -54,6 +53,69 @@ const pseudoStyle = (
     (el, [which, name]) => getComputedStyle(el, which).getPropertyValue(name!),
     [pseudo, property] as const,
   );
+
+const borderWidth = (locator: Locator) =>
+  locator.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return style.borderTopStyle === "none"
+      ? 0
+      : Number.parseFloat(style.borderTopWidth);
+  });
+
+/** Any CSS colour, `oklab(…)` included, as the sRGB a screenshot holds. */
+async function paintedRgb(page: Page, colour: string): Promise<Rgb> {
+  return page.evaluate((fill) => {
+    const context = document
+      .createElement("canvas")
+      .getContext("2d", { willReadFrequently: true })!;
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.color = fill;
+    context.fillStyle = getComputedStyle(probe).color;
+    probe.remove();
+    context.fillRect(0, 0, 1, 1);
+    const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+    return [r!, g!, b!] as const;
+  }, colour);
+}
+
+/** The selected mark's square is ink around a check cut out of its centre. The square is
+ *  `::before`, which no script can measure, and a card's mark also holds its digit's
+ *  seat, so the square is where the ink stands in the mark's box. */
+async function expectSelectedMark(mark: Locator): Promise<void> {
+  const page = mark.page();
+  const ink = await paintedRgb(
+    page,
+    await mark.evaluate((el) => getComputedStyle(el, "::before").backgroundColor),
+  );
+  const shot = await mark.screenshot({ animations: "disabled" });
+  const { width, height } = await samplePng(page, shot, []);
+  const { pixels } = await samplePng(
+    page,
+    shot,
+    Array.from({ length: width * height }, (_, i) => [
+      i % width,
+      Math.floor(i / width),
+    ]),
+  );
+  const inked = pixels.map(
+    (pixel) => pixel.reduce((sum, c, i) => sum + Math.abs(c - ink[i]!), 0) < 40,
+  );
+  const at = inked.flatMap((is, i) => (is ? [[i % width, Math.floor(i / width)]] : []));
+  expect(at.length, "the selected mark draws no ink").toBeGreaterThan(0);
+  const middle = (axis: 0 | 1) => {
+    const along = at.map((point) => point[axis]!);
+    return Math.floor((Math.min(...along) + Math.max(...along) + 1) / 2);
+  };
+  const [x, y] = [middle(0), middle(1)];
+  let bare = 0;
+  for (let dy = -3; dy <= 3; dy += 1) {
+    for (let dx = -3; dx <= 3; dx += 1) {
+      if (!inked[(y + dy) * width + x + dx]) bare += 1;
+    }
+  }
+  expect(bare, "the selected mark has no filled centre").toBeLessThan(44);
+  expect(bare, "the selected mark has no cut-out check").toBeGreaterThan(5);
+}
 
 /** The widths, in pixels, of a green edge along each side of `#ident`. */
 async function greenEdges(page: Page, ident: string) {
@@ -275,15 +337,12 @@ test.describe("marks at rest and picked", () => {
     });
 
     await test.step("a keyboard arrival rings the card alone", async () => {
-      await mark.focus();
-      await page.keyboard.press("Shift+Tab");
-      await page.keyboard.press("Tab");
+      await tabOnto(mark);
       await expect(page.locator("#approach-decision[data-lf-question]")).toHaveCount(1);
-      await expect(mark).toBeFocused();
       expect(await mark.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
-      expect(await outlineWidth(group)).toBe(0);
-      expect(await outlineWidth(option)).toBeGreaterThan(0);
-      expect(await outlineWidth(mark)).toBe(0);
+      expect((await readMark(group))?.width ?? 0).toBe(0);
+      expect((await readMark(option))?.width ?? 0).toBeGreaterThan(0);
+      expect((await readMark(mark))?.width ?? 0).toBe(0);
       expect(await ground(option)).not.toBe(await ground(page.locator("#opt-stage")));
       await expect(option.locator(".lf-key-badge")).toBeVisible();
     });
@@ -335,15 +394,15 @@ test.describe("marks at rest and picked", () => {
 
     await test.step("the focused option alone draws a band, and keeps its frame", async () => {
       const mark = page.locator("#storage-evict .lf-pick");
-      await mark.focus();
-      await page.keyboard.press("Shift+Tab");
-      await page.keyboard.press("Tab");
+      await tabOnto(mark);
       await expect(page.locator("#storage-decision[data-lf-question]")).toHaveCount(1);
       await rendered(page);
       expect(await mark.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
-      expect(await outlineWidth(page.locator("#storage-decision"))).toBe(0);
-      expect(await outlineWidth(group)).toBe(0);
-      expect(await outlineWidth(page.locator("#storage-evict"))).toBeGreaterThan(0);
+      expect((await readMark(page.locator("#storage-decision")))?.width ?? 0).toBe(0);
+      expect((await readMark(group))?.width ?? 0).toBe(0);
+      expect(
+        (await readMark(page.locator("#storage-evict")))?.width ?? 0,
+      ).toBeGreaterThan(0);
       expect(await borderWidth(page.locator("#storage-evict"))).toBeGreaterThan(0);
     });
   });
@@ -576,10 +635,7 @@ test.describe("marks at rest and picked", () => {
     async ({ page, serve }) => {
       await openPage(page, (await serve(ROW_OPTIONS_PAGE)).url);
       const day = page.locator("#wh-day");
-      await day.locator(".lf-pick").focus();
-      await page.keyboard.press("Shift+Tab");
-      await page.keyboard.press("Tab");
-      await expect(day.locator(".lf-pick")).toBeFocused();
+      await tabOnto(day.locator(".lf-pick"));
       await expect(day).toHaveCSS("outline-style", "solid");
       await expect(day.locator(".lf-key-badge")).toHaveAttribute(
         "data-lf-key-face",
@@ -875,14 +931,17 @@ interface HeldWindow extends Window {
   __lfHeld: Animation[];
 }
 
-test("picking an option pops its check on live picks alone", async ({
-  browser,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "Option check pop",
-      `<h1>Option check pop</h1>
+test.describe("check pop", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("picking an option pops its check on live picks alone", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "Option check pop",
+        `<h1>Option check pop</h1>
 <lf-group id="g-cards" label="Cards"><h2>Cards</h2>
 <lf-options id="cards">
   <lf-option id="card-a" label="Card A" selected><strong>Card A</strong> First case.</lf-option>
@@ -909,120 +968,120 @@ test("picking an option pops its check on live picks alone", async ({
     <lf-option id="ex-b">Quoted other</lf-option>
   </lf-options>
 </lf-sample>`,
-    ),
-  );
-  await served.postEvent({
-    kind: "action",
-    revision: 1,
-    widget: "replayed",
-    verb: "choose",
-    detail: { value: ["rep-a"] },
-    answered: true,
-  });
-  const page = await browser.newPage({ reducedMotion: "no-preference" });
-  await page.addInitScript(HOLD_MOTION);
-  await openPage(page, served.url);
-
-  const heldPops = () =>
-    page.evaluate(() =>
-      (window as unknown as HeldWindow).__lfHeld.flatMap((motion) => {
-        const effect = motion.effect as KeyframeEffect;
-        const option = effect.target?.closest("lf-option");
-        if (!option) return [];
-        const { duration, easing } = effect.getTiming();
-        return {
-          option: option.id,
-          isMark: effect.target!.classList.contains("lf-pick"),
-          pseudoElement: effect.pseudoElement,
-          duration,
-          easing,
-          frames: effect
-            .getKeyframes()
-            .map(
-              ({
-                offset: _o,
-                computedOffset: _c,
-                easing: _e,
-                composite: _m,
-                ...frame
-              }) => frame,
-            ),
-        };
-      }),
+      ),
     );
-  const finishHeld = () =>
-    page.evaluate(() => {
-      for (const motion of [...(window as unknown as HeldWindow).__lfHeld]) {
-        motion.finish();
-      }
+    await served.postEvent({
+      kind: "action",
+      revision: 1,
+      widget: "replayed",
+      verb: "choose",
+      detail: { value: ["rep-a"] },
+      answered: true,
     });
-  const markStyle = async (id: string) => {
-    const mark = page.locator(`#${id} .lf-pick`);
-    return {
-      opacity: await pseudoStyle(mark, "::before", "opacity"),
-      transform: await pseudoStyle(mark, "::before", "transform"),
+    await page.addInitScript(HOLD_MOTION);
+    await openPage(page, served.url);
+
+    const heldPops = () =>
+      page.evaluate(() =>
+        (window as unknown as HeldWindow).__lfHeld.flatMap((motion) => {
+          const effect = motion.effect as KeyframeEffect;
+          const option = effect.target?.closest("lf-option");
+          if (!option) return [];
+          const { duration, easing } = effect.getTiming();
+          return {
+            option: option.id,
+            isMark: effect.target!.classList.contains("lf-pick"),
+            pseudoElement: effect.pseudoElement,
+            duration,
+            easing,
+            frames: effect
+              .getKeyframes()
+              .map(
+                ({
+                  offset: _o,
+                  computedOffset: _c,
+                  easing: _e,
+                  composite: _m,
+                  ...frame
+                }) => frame,
+              ),
+          };
+        }),
+      );
+    const finishHeld = () =>
+      page.evaluate(() => {
+        for (const motion of [...(window as unknown as HeldWindow).__lfHeld]) {
+          motion.finish();
+        }
+      });
+    const markStyle = async (id: string) => {
+      const mark = page.locator(`#${id} .lf-pick`);
+      return {
+        opacity: await pseudoStyle(mark, "::before", "opacity"),
+        transform: await pseudoStyle(mark, "::before", "transform"),
+      };
     };
-  };
-  const popOf = (option: string) => ({
-    option,
-    isMark: true,
-    pseudoElement: "::before",
-  });
+    const popOf = (option: string) => ({
+      option,
+      isMark: true,
+      pseudoElement: "::before",
+    });
 
-  await test.step("authored, replayed, revealed and quoted picks stay at rest", async () => {
-    await expect(page.locator("#rep-a")).toHaveAttribute("selected", "");
-    expect(await heldPops()).toEqual([]);
-    await page.locator("#done .lf-settled").click();
-    await expect(page.locator("#done-a")).toBeVisible();
-    expect(await heldPops()).toEqual([]);
-  });
+    await test.step("authored, replayed, revealed and quoted picks stay at rest", async () => {
+      await expect(page.locator("#rep-a")).toHaveAttribute("selected", "");
+      expect(await heldPops()).toEqual([]);
+      await page.locator("#done .lf-settled").click();
+      await expect(page.locator("#done-a")).toBeVisible();
+      expect(await heldPops()).toEqual([]);
+    });
 
-  await test.step("a live pick pops its check in the theme's time, on transform and opacity", async () => {
-    await page.locator("#card-b").click();
-    await expect(page.locator("#card-b")).toHaveAttribute("selected", "");
-    expect(await heldPops()).toEqual([
-      {
-        ...popOf("card-b"),
-        duration: await motionTiming.call("motionTime", page, "--lf-motion-mark"),
-        easing: await motionTiming.call("motionEasing", page, "--lf-motion-ease"),
-        frames: [
-          { transform: expect.stringContaining("scale(") as unknown, opacity: "0" },
-          { transform: "scale(1)", opacity: "1" },
-        ],
-      },
-    ]);
-    const start = await markStyle("card-b");
-    expect(start.opacity).toBe("0");
-    expect(start.transform).not.toBe("none");
-    await finishHeld();
-    expect(await heldPops()).toEqual([]);
-    expect(await markStyle("card-b")).toEqual({ opacity: "1", transform: "none" });
-  });
-
-  await test.step("rows, checkboxes, an opened settled group and the keyboard pop alike", async () => {
-    const pops = async (id: string) => {
-      await expect(page.locator(`#${id}`)).toHaveAttribute("selected", "");
-      expect(await heldPops()).toEqual([expect.objectContaining(popOf(id))]);
+    await test.step("a live pick pops its check in the theme's time, on transform and opacity", async () => {
+      await page.locator("#card-b").click();
+      await expect(page.locator("#card-b")).toHaveAttribute("selected", "");
+      expect(await heldPops()).toEqual([
+        {
+          ...popOf("card-b"),
+          duration: await motionTiming.call("motionTime", page, "--lf-motion-mark"),
+          easing: await motionTiming.call("motionEasing", page, "--lf-motion-ease"),
+          frames: [
+            { transform: expect.stringContaining("scale(") as unknown, opacity: "0" },
+            { transform: "scale(1)", opacity: "1" },
+          ],
+        },
+      ]);
+      const start = await markStyle("card-b");
+      expect(start.opacity).toBe("0");
+      expect(start.transform).not.toBe("none");
       await finishHeld();
       expect(await heldPops()).toEqual([]);
-    };
-    await page.keyboard.press("Shift+Tab");
-    await expect(page.locator("#card-a .lf-pick")).toBeFocused();
-    await page.keyboard.press("Space");
-    await pops("card-a");
-    for (const id of ["rep-b", "m-b", "done-b"]) {
-      await page.locator(`#${id}`).click();
-      await pops(id);
-    }
-  });
+      expect(await markStyle("card-b")).toEqual({ opacity: "1", transform: "none" });
+    });
 
-  await test.step("unticking, and any pick under reduced motion, stays at rest", async () => {
-    await page.locator("#m-b").click();
-    await expect(page.locator("#m-b")).not.toHaveAttribute("selected");
-    expect(await heldPops()).toEqual([]);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.locator("#card-b").click();
-    await expect(page.locator("#card-b")).toHaveAttribute("selected", "");
-    expect(await heldPops()).toEqual([]);
+    await test.step("rows, checkboxes, an opened settled group and the keyboard pop alike", async () => {
+      const pops = async (id: string) => {
+        await expect(page.locator(`#${id}`)).toHaveAttribute("selected", "");
+        expect(await heldPops()).toEqual([expect.objectContaining(popOf(id))]);
+        await finishHeld();
+        expect(await heldPops()).toEqual([]);
+      };
+      await page.keyboard.press("Shift+Tab");
+      await expect(page.locator("#card-a .lf-pick")).toBeFocused();
+      await page.keyboard.press("Space");
+      await pops("card-a");
+      for (const id of ["rep-b", "m-b", "done-b"]) {
+        await page.locator(`#${id}`).click();
+        await pops(id);
+      }
+    });
+
+    await test.step("unticking, and any pick under reduced motion, stays at rest", async () => {
+      await page.locator("#m-b").click();
+      await expect(page.locator("#m-b")).not.toHaveAttribute("selected");
+      expect(await heldPops()).toEqual([]);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.locator("#card-b").click();
+      await expect(page.locator("#card-b")).toHaveAttribute("selected", "");
+      expect(await heldPops()).toEqual([]);
+    });
   });
 });

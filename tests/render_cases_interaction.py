@@ -183,15 +183,6 @@ assert SAMPLE_EXAMPLES, (
     "no authored fixture holds a sample — the sweep below would drive the fixture "
     "page alone, and the rule it holds is one the corpus is the whole test of"
 )
-TABLE_REPLY = """The ceilings, unchanged:
-
-| Plan | A minute | Burst | Counted against | Reference |
-| --- | --- | --- | --- | --- |
-| Free | 60 | 120 | the token | GW-LIMITS-FREE-2026 |
-| Enterprise | 6,000 | 12,000 | the token, per environment | GW-LIMITS-ENTERPRISE-2026 |
-
-Taken from https://example.com/gateway/limits/reference/by-plan/current/table
-"""
 # Two pending changes a line apart, and a third inside a widget that positions
 # its own contents — the case where `left: 100%` resolves against the card rather
 # than the column, and drops the controls back into the text, unless the row is
@@ -503,11 +494,6 @@ def live_url(version_url):
     return version_url.split("/versions/", 1)[0] + f"/?t={TOKEN}"
 
 
-# The ring, read as a computed style: whether it is drawn, how thick, and in what
-# colour. The band is the fact under test, so the three are taken together — a stroke
-# that matched in width and not in colour would be two rings that look like one.
-RING = """(el) => { const s = getComputedStyle(el);
-    return [s.outlineStyle, s.outlineWidth, s.outlineColor]; }"""
 COMMAND_HUB_EXAMPLE = named_source("command-hub")
 
 

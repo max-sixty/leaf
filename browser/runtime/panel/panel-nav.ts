@@ -167,6 +167,8 @@ const viewOf = <K extends PanelRoute["view"]>(
 ): PanelView<RouteFor<K>> => VIEWS[route.view];
 export const viewTitle = (route: PanelRoute, get: AtomRead = readAtom) =>
   viewOf(route).title(route, get);
+export const viewIsLaunched = (route: PanelRoute | undefined) =>
+  Boolean(route && viewOf(route).launcher);
 export const viewIsQuiet = (route: PanelRoute) => Boolean(viewOf(route).quiet?.(route));
 // ---------- navigation ----------
 // Where the user stood in the list a view opened over (`listPlace`), which its way back

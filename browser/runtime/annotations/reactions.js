@@ -75,7 +75,7 @@ import { KeyScopeRows, sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import { pageModeStands } from "../dom/page-modes.js";
-import { onPressAway } from "../dom/press.js";
+import { onMenuPressAway } from "../dom/press.js";
 import { registerContribution } from "../features/contributions.js";
 import { contents, listenEvents, registered } from "../lib/effect-helpers.js";
 import { kindWord } from "../readings/addressable-names.js";
@@ -499,7 +499,7 @@ export const reactionsLayer = Layer.merge(
         }),
       );
       yield* registered(() =>
-        onPressAway(
+        onMenuPressAway(
           ([node]) => {
             const raised = readAtom(standingReactions);
             return Boolean(

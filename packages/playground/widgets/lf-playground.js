@@ -1765,7 +1765,13 @@ export const Playground = Html.component({
           h.div
             .key(id)
             .class("lf-popover lf-playground-said")
-            .attrs({ id, popover: "auto", role: "dialog", "aria-label": name })
+            .attrs({
+              id,
+              popover: "auto",
+              role: "dialog",
+              "aria-label": name,
+              "data-lf-gen": "1",
+            })
             .children(
               h.header.children(
                 h.p.class("lf-label").attr("data-lf-gen", "1").children(name),
@@ -1794,7 +1800,7 @@ export const Playground = Html.component({
                     press.attrs({ popovertarget: id, popovertargetaction: "hide" }),
                 ),
               ),
-              drawSource(h, node),
+              drawSource(h, node, { attrs: { "data-lf-authored": "" } }),
               h.p
                 .class("lf-playground-said-with")
                 .attr("data-lf-gen", "1")

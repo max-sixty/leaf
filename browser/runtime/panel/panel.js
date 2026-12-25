@@ -311,6 +311,7 @@ import {
   putPanelAway,
   setPanelRest,
   turnPanelTab,
+  viewIsLaunched,
   viewIsQuiet,
   viewTitle,
 } from "./panel-nav.js";
@@ -401,7 +402,7 @@ import {
   documentHoldsKeysAtom,
 } from "../dom/focus.js";
 import { contributionTakesUserFrom } from "../features/contribution-controls.js";
-import { onPressAway, standsFor } from "../dom/press.js";
+import { onMenuPressAway, standsFor } from "../dom/press.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
@@ -752,9 +753,9 @@ function panelCore({
       }
     });
   // A press away from the panel puts away what stands open above the row (dom/press.js,
-  // `onPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
+  // `onMenuPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
   const putAwayFrom = (host             , read          ) =>
-    onPressAway(
+    onMenuPressAway(
       (path) =>
         (panelTrail(read).length > 0 ||
           panelRow(read).bareAnchored ||
@@ -767,6 +768,7 @@ function panelCore({
           : read(panelAtom).draftShown
             ? showPageDraft(false)
             : setPanelRest("mark"),
+      () => viewIsLaunched(panelTop(read)),
     );
   // ---------- keyboard, doors, and cover give-way ----------
   const leaf = createLeaf(field);

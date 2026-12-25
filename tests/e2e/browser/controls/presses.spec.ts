@@ -13,18 +13,23 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { appendComment } from "../threads/support.ts";
+import { nextControl } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
 const controlsFocus = inPage<typeof ControlsFocus>("tests/in_page/controls_focus.js");
 const ENGINES = { tag: ["@firefox", "@webkit"] };
 
-// Playwright's WebKit focuses a pressed button, as Safari doesn't, so a button that keeps
-// focus off itself stands for Safari's.
+const onMac = (browserName: string) =>
+  browserName === "webkit" && process.platform === "darwin";
+
+// Playwright's WebKit focuses a pressed button on Linux, as Safari doesn't, so a button that
+// keeps focus off itself stands for Safari's.
 test(
   "the readers hear each press once, where the browser's focus ends",
   ENGINES,
-  async ({ page, serve }) => {
+  async ({ browserName, page, serve }) => {
+    test.skip(onMac(browserName), "a pressed button takes no focus on a Mac");
     const served = await serve(
       leafPage(
         "press",
@@ -70,7 +75,8 @@ test(
 );
 
 // A tab panel holds the browser's focus until the key lets go of it, after which WebKit's
-// Tab starts at the top of the page, as after any `blur()`.
+// Tab starts at the top of the page, as after any `blur()`. On a Mac, Playwright's arrow
+// keys scroll nothing in WebKit, on any page.
 test(
   "Tab and the scroll keys go on from the words a press was on",
   ENGINES,
@@ -108,7 +114,7 @@ test(
       await page.locator(`#${words}`).click();
       const boxed = ["inner", "scrolled", "alone"].includes(words);
       expect(await stops()).toBe(before + (boxed ? 1 : 0));
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(nextControl(browserName));
       const restarts = browserName === "webkit" && words === "panel";
       await expect(
         page.getByRole("button", {
@@ -117,11 +123,12 @@ test(
         }),
       ).toBeFocused();
     }
+    const arrows = !onMac(browserName);
     for (const [words, pane] of [
       ["inner", "within"],
       ["scrolled", "bare"],
     ] as const)
-      for (const pressed of ["Space", "PageDown", "ArrowDown"]) {
+      for (const pressed of ["Space", "PageDown", ...(arrows ? ["ArrowDown"] : [])]) {
         const box = page.locator(`#${pane}`);
         await box.evaluate((node) => {
           node.scrollTop = 0;
@@ -134,11 +141,13 @@ test(
           .toBeGreaterThan(0);
         await scrollSettled(page);
       }
-    await page.locator("#wide").click({ position: { x: 5, y: 5 } });
-    await page.keyboard.press("ArrowRight");
-    await expect
-      .poll(() => page.locator("#across").evaluate((node) => node.scrollLeft))
-      .toBeGreaterThan(0);
+    if (arrows) {
+      await page.locator("#wide").click({ position: { x: 5, y: 5 } });
+      await page.keyboard.press("ArrowRight");
+      await expect
+        .poll(() => page.locator("#across").evaluate((node) => node.scrollLeft))
+        .toBeGreaterThan(0);
+    }
     await page.locator("#top").focus();
     expect(await stops()).toBe(before);
   },
@@ -222,7 +231,7 @@ test(
 test(
   "Tab goes on from a pressed button that hides itself",
   ENGINES,
-  async ({ page, serve }) => {
+  async ({ browserName, page, serve }) => {
     const served = await serve(
       leafPage(
         "Hides",
@@ -241,7 +250,7 @@ test(
     await page.locator("#more").click();
     await expect(page.locator("#more")).toBeHidden();
     await rendered(page);
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(nextControl(browserName));
     await expect(page.getByRole("button", { name: "Next" })).toBeFocused();
   },
 );

@@ -1,0 +1,1354 @@
+/* A tide print. Prussian blue for the sea, one stone colour for the rock, one yellow for
+   the hours worth having, and one red, the seal, for what is held. The dark page is the
+   same coast by night. The drawing takes its inks from here (strip.js, `inksOf`), so each
+   is registered as a colour, which resolves `light-dark` for a canvas. */
+
+@font-face {
+  font-family: "Alegreya LW";
+  src: url("/page/type/alegreya.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Alegreya Sans LW";
+  src: url("/page/type/sans-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Alegreya Sans LW";
+  src: url("/page/type/sans-medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Alegreya Sans LW";
+  src: url("/page/type/sans-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  --lf-paper: light-dark(#f1eee4, #0d151c);
+  --lf-ink: light-dark(#1b2a36, #dfe5e4);
+  --lf-accent: light-dark(#1f4f7b, #8fbbd9);
+  --lf-ok: light-dark(#b23a22, #ee7a5e);
+  --serif:
+    "Alegreya LW", "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua",
+    Georgia, serif;
+  --sans:
+    "Alegreya Sans LW", "Gill Sans", "Gill Sans MT", Optima, Candara, "Segoe UI",
+    sans-serif;
+}
+@property --sky {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --dim {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --night {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --sea {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --shoal {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --deep {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --drowned {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --foam {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --rain {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --light {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --lit {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --rock-1 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --rock-2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --rock-3 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --rock-4 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --rock-lit {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --bare {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --cliff {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --held {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --life-1 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --life-2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --life-3 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --moon {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --moon-dark {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+
+body {
+  margin: 0;
+  background: var(--lf-paper);
+  color: var(--lf-ink);
+}
+#low-water {
+  --sky: light-dark(#f1eee4, #24384a);
+  --dim: light-dark(#d5dadb, #192937);
+  --night: light-dark(#a9b8c3, #0f1c28);
+  --sea: light-dark(#24557f, #123a5a);
+  --shoal: light-dark(#8fb2c6, #3f7698);
+  --deep: light-dark(#17395a, #0a2338);
+  --drowned: light-dark(#1d486e, #0e2f4a);
+  --foam: light-dark(#f8f6ee, #c5dbe4);
+  --rain: light-dark(#5f7787, #6d8ea3);
+  --light: light-dark(#fbd96b, #7a6320);
+  --lit: light-dark(#e9a90c, #ffc83d);
+  --rock-1: light-dark(#8b8374, #4d514f);
+  --rock-2: light-dark(#746c5e, #424644);
+  --rock-3: light-dark(#5b5449, #383b3a);
+  --rock-4: light-dark(#453f37, #2c2f2f);
+  --bare: light-dark(#5b5449, #8d8a80);
+  --cliff: light-dark(#3b352e, #20262a);
+  --rock-lit: light-dark(#a86a1b, #c98f2e);
+  --ink: var(--lf-ink);
+  --held: light-dark(#c03a20, #f0694a);
+  --life-1: light-dark(#2f2a26, #15171a);
+  --life-2: light-dark(#dfe3b8, #cfe0a8);
+  --life-3: light-dark(#f3c9a5, #ffb98f);
+  --moon: light-dark(#fffdf4, #f2eedb);
+  --moon-dark: light-dark(#7d8f9c, #2f4354);
+  --quiet: light-dark(#53626d, #9fb0ba);
+  --edge: light-dark(#cfcbbd, #2b3a46);
+  --gutter: clamp(16px, 2.6vw, 44px);
+  position: relative;
+  padding: 0 0 40px;
+  font: 400 16px/1.35 var(--sans);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+:where(#low-water) :is(h1, h2, h3, p, ul) {
+  margin: 0;
+}
+#low-water h1 {
+  position: absolute;
+  inset: 0 auto auto 0;
+  padding: 12px var(--gutter) 0;
+  font: 500 16px/1.2 var(--serif);
+  color: var(--quiet);
+}
+
+lf-low-water {
+  display: block;
+  outline: none;
+}
+@media screen {
+  lf-low-water[inert][aria-busy] {
+    min-height: 100dvh;
+  }
+}
+lf-low-water :is(button, textarea) {
+  font: inherit;
+  color: inherit;
+}
+lf-low-water button {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+lf-low-water button[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---- The answer --------------------------------------------------------------------- */
+
+lf-low-water .answer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(440px, 36%);
+  gap: 0 clamp(20px, 2.4vw, 44px);
+  align-items: end;
+  height: 194px;
+  padding: 0 var(--gutter) 14px;
+  box-sizing: border-box;
+}
+lf-low-water .date {
+  font: 700 clamp(34px, 3.1vw, 46px)/1.05 var(--serif);
+  letter-spacing: -0.012em;
+}
+lf-low-water .span {
+  font: 500 clamp(22px, 1.9vw, 28px)/1.15 var(--serif);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+lf-low-water .about {
+  min-height: 4.05em;
+  margin-top: 5px;
+  max-width: 62ch;
+  color: var(--quiet);
+}
+lf-low-water .sea {
+  color: var(--lf-ink);
+}
+lf-low-water .press {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 6px;
+}
+lf-low-water .arrow {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+}
+lf-low-water .arrow-mark {
+  width: 22px;
+  height: 22px;
+}
+/* To hold is the page's one plain button; held is a seal, stamped in outline. */
+lf-low-water .seal {
+  width: 124px;
+  height: 46px;
+  margin-left: 8px;
+  border-radius: 5px;
+  background: var(--lf-ink);
+  color: var(--lf-paper);
+  font: 700 18px/1 var(--serif);
+  text-align: center;
+}
+lf-low-water :is(.seal, .to-note).none {
+  visibility: hidden;
+}
+lf-low-water .seal.on {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--held);
+  color: var(--held);
+}
+@media (hover: hover) {
+  lf-low-water .arrow:hover {
+    color: var(--lf-accent);
+  }
+}
+
+lf-low-water .to-note {
+  grid-row: 1;
+  grid-column: 2;
+  align-self: start;
+  justify-self: end;
+  padding-top: 78px;
+  font-size: 15px;
+  white-space: nowrap;
+  color: var(--lf-accent);
+}
+
+lf-low-water .answer > :is(.words, .press, .coast) {
+  grid-row: 1;
+}
+lf-low-water .press {
+  grid-column: 2;
+}
+lf-low-water .least {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 18px;
+}
+lf-low-water .pair {
+  white-space: nowrap;
+}
+lf-low-water .who-for {
+  margin-left: -7px;
+}
+lf-low-water .who-for button {
+  height: 36px;
+  padding: 0 7px;
+  color: var(--quiet);
+}
+lf-low-water .who-for button[aria-pressed="true"] {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+lf-low-water .tally {
+}
+
+/* ---- The coast ---------------------------------------------------------------------- */
+
+lf-low-water .coast {
+  position: relative;
+  align-self: end;
+  height: 126px;
+  container-type: inline-size;
+}
+lf-low-water .coast svg {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 66px;
+  overflow: visible;
+  clip-path: inset(-32px 0 0);
+  pointer-events: none;
+}
+lf-low-water .coast path {
+  fill: none;
+  stroke: var(--quiet);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+lf-low-water .spot {
+  position: absolute;
+  left: var(--x);
+  top: 0;
+  width: 108px;
+  height: 100%;
+  margin-left: -54px;
+  box-sizing: border-box;
+  padding-top: 76px;
+  text-align: center;
+  line-height: 1.2;
+}
+lf-low-water .spot::before {
+  content: "";
+  position: absolute;
+  left: calc(50% - 5px + var(--dot));
+  top: calc(var(--y) - 5px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sea);
+  box-shadow: 0 0 0 2px var(--lf-paper);
+}
+lf-low-water .spot b {
+  display: block;
+  font-weight: 500;
+  font-size: 15px;
+  white-space: nowrap;
+}
+lf-low-water .spot span {
+  color: var(--quiet);
+  font-size: 14px;
+}
+lf-low-water .spot i {
+  font-style: normal;
+}
+@media (700px <= width < 1600px) {
+  lf-low-water .spot i {
+    display: none;
+  }
+}
+lf-low-water .spot.on b {
+  font-weight: 700;
+}
+lf-low-water .spot.on::before {
+  background: var(--lf-ink);
+  left: calc(50% - 7px + var(--dot));
+  top: calc(var(--y) - 7px);
+  width: 14px;
+  height: 14px;
+}
+
+/* ---- The drawing -------------------------------------------------------------------- */
+
+lf-low-water .strip {
+  position: relative;
+  height: clamp(380px, calc(100dvh - 520px), 660px);
+  overflow: clip;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+lf-low-water[data-drag="slide"] .strip {
+  cursor: grabbing;
+}
+lf-low-water .strip canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+lf-low-water .strip [data-ms] {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+lf-low-water .flag {
+  width: 72px;
+  margin-left: -36px;
+  margin-top: 8px;
+  padding: 3px 0 4px !important;
+  border-radius: 4px;
+  text-align: center !important;
+  line-height: 1.15;
+  white-space: nowrap;
+  color: light-dark(#1b2a36, #f3ead0);
+}
+lf-low-water .flag > * {
+  display: block;
+}
+lf-low-water .flag b {
+  font: 700 17px/1.15 var(--serif);
+}
+lf-low-water .flag span {
+  font-size: 14px;
+}
+lf-low-water .flag:is(.held, .good) {
+  background: var(--light);
+}
+lf-low-water .flag.held {
+  background: var(--lf-paper);
+  box-shadow: inset 0 0 0 1.5px var(--held);
+  color: var(--lf-ink);
+}
+lf-low-water .flag.held b {
+  color: var(--held);
+}
+lf-low-water .flag.on {
+  width: 128px;
+  margin-left: -64px;
+}
+lf-low-water .flag.away {
+  width: 98px;
+  margin-left: -49px;
+}
+lf-low-water .flag.below {
+  margin-top: 62px;
+}
+lf-low-water .flag small {
+  font: inherit;
+  color: inherit;
+}
+lf-low-water .flag:is(.off, .been) {
+  color: light-dark(#3d4d59, #b4c2ca);
+}
+lf-low-water .flag:is(.off, .been) b {
+  font-weight: 500;
+}
+lf-low-water .flag:focus-visible {
+  outline: 2px solid var(--lf-ok);
+  outline-offset: 2px;
+}
+
+/* The times of the opened day hang from the edge of the water into the deep. */
+lf-low-water .mark {
+  pointer-events: none;
+  color: var(--foam);
+}
+lf-low-water .mark[data-at="sea"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: calc(var(--drop) - var(--foot));
+  background: var(--foam);
+}
+lf-low-water .mark > * {
+  position: absolute;
+  white-space: nowrap;
+}
+lf-low-water .mark[data-at="sea"] > * {
+  top: calc(var(--drop) - var(--foot));
+}
+lf-low-water .mark b {
+  font: 700 19px/1 var(--serif);
+}
+lf-low-water .mark span {
+  font-size: 14px;
+  line-height: 1;
+}
+lf-low-water .mark :is(b, span) {
+  left: 6px;
+}
+lf-low-water .mark.before :is(b, span) {
+  left: auto;
+  right: 6px;
+}
+lf-low-water .mark :is(.before, .after) {
+  --foot: 88px;
+}
+lf-low-water .mark.before,
+lf-low-water .mark.after {
+  --foot: 90px;
+}
+lf-low-water .mark.turn {
+  --foot: 62px;
+}
+lf-low-water .mark.path {
+  --foot: 62px;
+}
+lf-low-water .mark[data-at="sea"] b {
+  margin-top: -16px;
+}
+lf-low-water .mark[data-at="sea"] span {
+  margin-top: 4px;
+}
+lf-low-water .mark[data-at="sea"] span + span {
+  margin-top: 20px;
+}
+lf-low-water .mark.turn b {
+  font-size: 26px;
+  margin-top: 4px;
+  left: 0;
+  transform: translateX(-50%);
+}
+lf-low-water .mark.turn span {
+  margin-top: 31px;
+  left: 0;
+  transform: translateX(-50%);
+}
+lf-low-water .mark.sun.sunrise > * {
+  left: auto;
+  right: 6px;
+}
+lf-low-water .mark[data-at="sea"] :is(b, span) {
+  z-index: 1;
+  text-shadow:
+    0 0 3px var(--drowned),
+    0 0 3px var(--drowned),
+    0 0 5px var(--drowned);
+}
+lf-low-water .mark.before.inside :is(b, span) {
+  right: auto;
+  left: 6px;
+}
+lf-low-water .mark.path.ahead :is(b, span) {
+  left: auto;
+  right: 6px;
+}
+lf-low-water .marks.tight-before .before :is(b, span) {
+  right: 13px;
+}
+lf-low-water .marks.tight-after .after :is(b, span) {
+  left: 13px;
+}
+lf-low-water .mark.sun {
+  color: light-dark(#1b2a36, #d5dde0);
+}
+lf-low-water .mark.sun > * {
+  top: 58px;
+  left: 6px;
+}
+lf-low-water .mark.sun b {
+  top: 74px;
+  font-size: 16px;
+}
+
+lf-low-water :is(.days, .marks, .ends) {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  clip-path: inset(0 0 0 calc(var(--shore) + 20px));
+}
+lf-low-water .ends > span {
+  top: auto !important;
+  bottom: 26px;
+  width: 1px;
+  height: 20px;
+  background: var(--shoal);
+}
+lf-low-water .ends i {
+  position: absolute;
+  right: 6px;
+  top: 0;
+  font: 400 13px/1 var(--sans);
+  white-space: nowrap;
+  color: var(--foam);
+}
+lf-low-water .day {
+  pointer-events: none;
+  top: auto !important;
+  bottom: 7px;
+  width: 0;
+  color: var(--foam);
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.8;
+  text-indent: -0.5em;
+}
+lf-low-water .day.first {
+  opacity: 1;
+  font: 700 15px/1 var(--serif);
+  text-indent: -1.6em;
+}
+
+/* The shore itself, at the left: each ledge at its height, down into the sea. */
+lf-low-water .ledges {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--gutter) + 158px);
+  pointer-events: none;
+}
+lf-low-water .ledge {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  height: 21px;
+  margin-top: -6px;
+  padding-left: var(--gutter) !important;
+  padding-right: 8px !important;
+  pointer-events: auto;
+  color: light-dark(#fff8ea, #e8ecea);
+  font-size: 15px;
+  line-height: 21px;
+}
+lf-low-water .ledge span {
+  max-width: 104px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+lf-low-water .ledge i {
+  font-style: normal;
+  font-size: 13px;
+  opacity: 0.85;
+}
+lf-low-water .ledge.on {
+  font-weight: 700;
+}
+lf-low-water .handle {
+  position: absolute;
+  left: calc(var(--gutter) + 158px);
+  top: var(--line);
+  width: 74px;
+  height: 44px;
+  margin-top: -22px;
+  cursor: ns-resize;
+  touch-action: none;
+  outline: none;
+}
+lf-low-water .handle b {
+  position: absolute;
+  inset: 8px 0;
+  border-radius: 4px;
+  background: var(--lf-ink);
+  color: var(--lf-paper);
+  font: 700 16px/28px var(--sans);
+  font-variant-numeric: lining-nums;
+  text-align: center;
+}
+lf-low-water .handle:focus-visible b {
+  outline: 2px solid var(--lf-ok);
+  outline-offset: 2px;
+}
+
+/* ---- Between ------------------------------------------------------------------------ */
+
+/* Her own words on the ledge stand under the sea they are about, and what she is looking
+   for over the year it changes. */
+lf-low-water .bench {
+  padding: 5px var(--gutter) 9px;
+}
+lf-low-water .stepper {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+lf-low-water .stepper button {
+  width: 30px;
+  height: 36px;
+  text-align: center;
+  color: var(--quiet);
+  font-size: 19px;
+}
+lf-low-water .stepper b {
+  min-width: 3.4em;
+  text-align: center;
+}
+lf-low-water .note {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 10px;
+  min-width: 0;
+  line-height: 1.25;
+}
+lf-low-water .quote {
+  margin-right: 0.4em;
+  font: 400 18px/1.25 var(--serif);
+}
+lf-low-water .from {
+  color: var(--quiet);
+  font-size: 15px;
+}
+lf-low-water .least {
+  padding-left: 158px;
+}
+lf-low-water .tally-of {
+  margin-left: auto;
+}
+
+/* ---- The year ----------------------------------------------------------------------- */
+
+lf-low-water .year {
+  --side: 158px;
+  --tall: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--side) minmax(0, 1fr);
+  grid-template-rows: 160px 24px;
+  padding: 0 var(--gutter) 0;
+}
+lf-low-water .print {
+  position: relative;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+lf-low-water .print canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+lf-low-water .print .window {
+  position: absolute;
+  inset-block: -4px;
+  left: calc(var(--a, 0) * 100%);
+  width: calc((var(--b, 0) - var(--a, 0)) * 100%);
+  box-sizing: border-box;
+  border: 2px solid var(--lf-ink);
+  border-radius: 3px;
+  pointer-events: none;
+}
+lf-low-water .print .pin {
+  position: absolute;
+  top: -10px;
+  left: var(--at);
+  width: 9px;
+  height: 6px;
+  margin-left: -4px;
+  background: var(--lf-ink);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+lf-low-water .months {
+  position: relative;
+  grid-column: 2;
+}
+lf-low-water .months span {
+  position: absolute;
+  left: var(--at);
+  top: 5px;
+  font-size: 14px;
+  color: var(--quiet);
+}
+lf-low-water .both {
+  display: flex;
+  gap: 0;
+}
+lf-low-water .hours {
+  position: relative;
+  width: 80px;
+}
+lf-low-water .hours .name {
+  position: absolute;
+  bottom: -20px;
+  left: 0;
+  font-size: 13px;
+  color: var(--quiet);
+  white-space: nowrap;
+}
+lf-low-water .hours .bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 72px;
+}
+lf-low-water .hours .bar i {
+  position: absolute;
+  left: 0;
+  top: var(--from);
+  height: calc(var(--to) - var(--from));
+  width: 72px;
+  background: var(--light);
+}
+lf-low-water .hour {
+  position: absolute;
+  left: 0;
+  top: var(--at);
+  width: 72px;
+  height: 28px;
+  margin-top: -14px;
+  cursor: ns-resize;
+  touch-action: none;
+  text-align: center;
+  font: 700 14px/16px var(--sans);
+  font-variant-numeric: lining-nums;
+  outline: none;
+}
+
+/* The same dark plate as the height's: a plate is a thing to pull. */
+lf-low-water .hour small {
+  position: static;
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+}
+lf-low-water .hour > * {
+  position: absolute;
+  inset: auto 0;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--lf-ink);
+  color: var(--lf-paper);
+  line-height: 20px;
+}
+/* One stands before its hour and one after, so that two pushed together still read. */
+lf-low-water .hour.from > b {
+  bottom: 14px;
+}
+lf-low-water .hour.to > b {
+  top: 14px;
+}
+lf-low-water .hour:focus-visible > b {
+  outline: 2px solid var(--lf-ok);
+  outline-offset: 2px;
+}
+lf-low-water .tally {
+  font-size: 20px;
+}
+
+/* ---- The papers --------------------------------------------------------------------- */
+
+lf-low-water .papers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 28px clamp(28px, 4vw, 72px);
+  padding: 16px var(--gutter) 40px;
+}
+lf-low-water h3 {
+  font: 700 24px/1.15 var(--serif);
+  margin-bottom: 12px;
+}
+lf-low-water .papers li {
+  list-style: none;
+}
+lf-low-water .papers ul {
+  padding: 0;
+}
+lf-low-water .held-days li {
+  padding: 0 0 20px;
+}
+lf-low-water .held-days .go {
+  display: block;
+}
+lf-low-water .held-days .go b {
+  display: block;
+  color: var(--lf-accent);
+  font: 700 19px/1.2 var(--serif);
+}
+lf-low-water .held-days .go span {
+  display: inline-block;
+}
+lf-low-water .held-days .go span:has(+ span)::after {
+  content: ",\a0";
+}
+lf-low-water .held-days p {
+  margin-top: 4px;
+  color: var(--quiet);
+}
+lf-low-water .held-days .no {
+  color: var(--lf-ink);
+  font-weight: 500;
+}
+lf-low-water summary {
+  font: 500 16px/1.35 var(--sans);
+  cursor: pointer;
+  color: var(--lf-accent);
+  padding: 6px 0;
+}
+lf-low-water table {
+  border-collapse: collapse;
+  font-size: 14px;
+}
+lf-low-water :is(th, td) {
+  padding: 2px 10px 2px 0;
+  text-align: right;
+  font-weight: 400;
+}
+lf-low-water thead th {
+  color: var(--quiet);
+  vertical-align: bottom;
+}
+lf-low-water .to {
+  color: var(--quiet);
+  margin-bottom: 8px;
+}
+lf-low-water textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 16px 18px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: light-dark(#fbf9f2, #121d26);
+  font: 400 17px/1.4 var(--serif);
+  resize: vertical;
+  field-sizing: content;
+}
+lf-low-water .sent p {
+  white-space: pre-line;
+  font: 400 17px/1.4 var(--serif);
+  margin-bottom: 12px;
+}
+lf-low-water .hand {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin-top: 12px;
+}
+lf-low-water .over {
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 5px;
+  background: var(--lf-ink);
+  color: var(--lf-paper);
+  font-weight: 700;
+}
+lf-low-water .text {
+  color: var(--lf-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+lf-low-water .stale {
+  font-weight: 700;
+  margin-top: 8px;
+}
+lf-low-water .families li {
+  padding-bottom: 14px;
+}
+lf-low-water .who {
+  display: flex;
+  justify-content: flex-start;
+  gap: 12px;
+}
+lf-low-water .who span {
+  color: var(--quiet);
+}
+lf-low-water .said {
+  font-family: var(--serif);
+}
+lf-low-water small {
+  font: 400 14px/1.2 var(--sans);
+  color: var(--quiet);
+}
+lf-low-water .sum {
+  margin-bottom: 14px;
+}
+
+#sources {
+  padding: 24px var(--gutter) 0;
+  color: var(--quiet);
+  font-size: 15px;
+}
+#sources p {
+  max-width: 96ch;
+  margin-bottom: 8px;
+}
+#sources a {
+  color: inherit;
+}
+
+/* More sea than she would go in, said in the sea's own colour. */
+lf-low-water .alarm,
+lf-low-water .held-days p.alarm {
+  color: var(--lf-accent);
+  font-weight: 700;
+}
+lf-low-water .flag.off.rough {
+  background: var(--shoal);
+  color: light-dark(#10202c, #fff);
+}
+
+lf-low-water .flag.talked {
+  width: 92px;
+  margin-left: -46px;
+  padding: 3px 30px 4px 0 !important;
+  box-sizing: border-box;
+}
+lf-low-water .flag.talked.on {
+  width: 128px;
+  margin-left: -64px;
+}
+
+/* ---- A narrow window ------------------------------------------------------------------ */
+
+/* On a phone the drawing comes under the day, with the presses beneath it by the thumb,
+   and the year runs down the page. */
+@media (width < 1180px) {
+  lf-low-water .to-note {
+    padding-top: 40px;
+  }
+  lf-low-water .papers {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 36px;
+  }
+  lf-low-water .least {
+    padding-left: 0;
+  }
+  lf-low-water .bench {
+    padding-bottom: 28px;
+  }
+  lf-low-water .note {
+    display: block;
+    margin-bottom: 8px;
+  }
+  lf-low-water .quote {
+    display: block;
+    margin-left: 0;
+  }
+  lf-low-water .answer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    height: auto;
+    padding-top: 40px;
+  }
+  lf-low-water .coast svg {
+    clip-path: inset(0);
+  }
+  lf-low-water .answer > .coast {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    margin-top: 12px;
+  }
+}
+@media (width < 700px) {
+  #low-water {
+    --gutter: 16px;
+  }
+  lf-low-water {
+    display: flex !important;
+    flex-direction: column;
+  }
+  lf-low-water .answer {
+    display: contents;
+  }
+  lf-low-water .words {
+    padding: 42px var(--gutter) 12px;
+  }
+  lf-low-water .date {
+    font-size: 33px;
+  }
+  lf-low-water .span {
+    font-size: 21px;
+  }
+  lf-low-water .about {
+    min-height: 6.75em;
+  }
+  lf-low-water .strip {
+    order: 1;
+    height: 446px;
+  }
+  lf-low-water .press {
+    order: 2;
+    justify-content: flex-end;
+    padding: 12px var(--gutter);
+  }
+  lf-low-water .to-note {
+    position: static;
+    padding-top: 0;
+    align-self: flex-end;
+    order: 2;
+    padding: 0 var(--gutter) 14px;
+    font-size: 17px;
+  }
+  lf-low-water .arrow {
+    width: 56px;
+    height: 56px;
+  }
+  lf-low-water .seal {
+    flex: 1;
+    height: 56px;
+  }
+  lf-low-water .coast {
+    order: 3;
+    height: auto;
+    display: block;
+    align-self: stretch;
+    margin: 4px 0 12px;
+  }
+  lf-low-water .coast svg {
+    display: none;
+  }
+  lf-low-water .spot {
+    position: static;
+    display: flex;
+    justify-content: flex-start;
+    align-items: baseline;
+    width: 100%;
+    margin: 0;
+    padding: 11px var(--gutter) !important;
+    border-radius: 0;
+  }
+  lf-low-water .spot::before {
+    display: none;
+  }
+  lf-low-water .spot b {
+    width: 138px;
+    text-align: left;
+    font-size: 17px;
+  }
+  lf-low-water .spot span {
+    font-size: 16px;
+  }
+  lf-low-water .spot.on {
+    background: light-dark(#e3dfd1, #1b2832);
+  }
+  lf-low-water .bench {
+    order: 4;
+    display: block;
+    padding-block: 8px;
+  }
+  lf-low-water .stepper button {
+    width: 44px;
+    height: 44px;
+  }
+  lf-low-water .note {
+    min-height: 10em;
+  }
+  lf-low-water .quote {
+    display: block;
+    margin-left: 0;
+    font-size: 17px;
+  }
+  lf-low-water .least {
+    padding-block: 8px;
+  }
+  lf-low-water .year {
+    --tall: 1;
+    --side: 44px;
+    order: 5;
+    grid-template-columns: var(--side) minmax(0, 1fr);
+    grid-template-rows: auto 640px;
+  }
+  lf-low-water .papers {
+    order: 6;
+  }
+  lf-low-water .both {
+    grid-column: 2;
+    display: block;
+  }
+  lf-low-water .hours {
+    width: auto;
+    height: 74px;
+  }
+  lf-low-water .hours .name {
+    top: 0;
+    bottom: auto;
+    font-size: 15px;
+  }
+  lf-low-water .hours .bar {
+    inset: 40px 0 auto;
+    width: auto;
+    height: 26px;
+  }
+  lf-low-water .hours .bar i {
+    left: var(--from);
+    top: 0;
+    width: calc(var(--to) - var(--from));
+    height: 26px;
+  }
+  lf-low-water .hour {
+    left: var(--at);
+    top: -9px;
+    width: 50px;
+    height: 44px;
+    margin: 0;
+    cursor: ew-resize;
+  }
+  lf-low-water .hour.from {
+    left: max(-28px, calc(var(--at) - 50px));
+  }
+  lf-low-water .hour.to {
+    left: min(calc(100% - 36px), var(--at));
+  }
+  lf-low-water .hour small {
+    display: none;
+  }
+  lf-low-water .hour:is(.from, .to) > b {
+    inset: 9px 0;
+    height: auto;
+    line-height: 26px;
+  }
+  lf-low-water .print {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  lf-low-water .print .window {
+    inset: calc(var(--a, 0) * 100%) -4px auto;
+    width: auto;
+    height: calc((var(--b, 0) - var(--a, 0)) * 100%);
+    min-height: 8px;
+  }
+  lf-low-water .print .pin {
+    left: -10px;
+    top: var(--at);
+    width: 6px;
+    height: 9px;
+    margin: -4px 0 0;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+  }
+  lf-low-water .months {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  lf-low-water .months span {
+    left: 0;
+    top: var(--at);
+  }
+  lf-low-water .months small {
+    display: none;
+  }
+  lf-low-water .ledges {
+    width: 118px;
+  }
+  lf-low-water .ledge {
+    height: 25px;
+    margin-top: -7px;
+    line-height: 25px;
+  }
+  lf-low-water .ledge i {
+    display: none;
+  }
+  lf-low-water .handle {
+    left: 118px;
+    width: 56px;
+  }
+  lf-low-water .handle b {
+    font-size: 15px;
+  }
+}
+
+/* The narrower drawing (stage.js, `narrow`) stacks the open day's words. */
+@media (width < 900px) {
+  lf-low-water .flag.off:not(.on) small {
+    display: block;
+  }
+  lf-low-water .flag.off {
+    width: 56px;
+    margin-left: -28px;
+    font-size: 13px;
+  }
+  lf-low-water .flag.off b {
+    font-size: 14px;
+  }
+  lf-low-water .mark.sun.sunset > * {
+    left: auto;
+    right: 6px;
+  }
+  lf-low-water .mark:is(.before, .after) {
+    --foot: 146px;
+  }
+  lf-low-water .mark.turn {
+    --foot: 118px;
+  }
+  lf-low-water .mark.path {
+    --foot: 68px;
+  }
+  lf-low-water .mark.path :is(b, span) {
+    left: auto;
+    right: 6px;
+    margin-top: 0 !important;
+  }
+  lf-low-water .mark.path span {
+    margin-top: 18px !important;
+  }
+  lf-low-water .mark.path span + span {
+    margin-top: 33px !important;
+  }
+  lf-low-water .day {
+    bottom: 5px;
+  }
+  lf-low-water .mark.sun > * {
+    top: 60px;
+  }
+  lf-low-water .mark.sun b {
+    top: 75px;
+  }
+}

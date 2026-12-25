@@ -33,10 +33,11 @@ from leaf_dev import ROOT, docs
 from leaf_dev.example_data import (
     DEVELOPER_GALLERIES,
     PRODUCT_DOCS,
+    bound_files,
     data_operations,
     example_versions,
     file_bindings,
-    file_companions,
+    page_file_trees,
     seed_log,
 )
 from leaf_dev.leaf_assets import assets_checkout, pinned_assets, pinned_copy
@@ -61,7 +62,7 @@ PAGE_FILES_DIR = "files"
 @dataclass(frozen=True, slots=True)
 class PageFixture:
     source: Path
-    page_files: Path | None
+    page_files: tuple[Path, ...]
     # The `.files/` companion and the binding naming each file in it.
     bound_files: Path | None
     bindings: dict[str, str]
@@ -248,10 +249,10 @@ def read_fixture(
     arm's launcher from this checkout's root.
     """
     seed = seed_log(source)
-    files, bound, _ = file_companions(source)
+    bound = bound_files(source)
     return PageFixture(
         source=source,
-        page_files=files if files.is_dir() else None,
+        page_files=tuple(page_file_trees(source)),
         bound_files=bound if bound.is_dir() else None,
         bindings=file_bindings(source),
         packages=tuple(source_packages(source, base)),
@@ -535,8 +536,8 @@ def prepare_page(
     selection = package_selection_args(fixture.packages)
     if initialize:
         run_leaf("page", "init", *selection, str(page))
-    if fixture.page_files is not None:
-        shutil.copytree(fixture.page_files, page / "page", dirs_exist_ok=True)
+    for tree in fixture.page_files:
+        shutil.copytree(tree, page / "page", dirs_exist_ok=True)
     if fixture.bound_files is not None:
         shutil.copytree(fixture.bound_files, page / PAGE_FILES_DIR, dirs_exist_ok=True)
     for binding, path in fixture.bindings.items():

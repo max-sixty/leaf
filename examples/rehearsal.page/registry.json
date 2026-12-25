@@ -1,0 +1,197 @@
+{
+  "lf-rehearsal": {
+    "description": "One evening's rehearsal of a choir: the engraved scores with the conductor's pencil on them, who is there, and how the minutes are spent. A comment names its place as its `datum`: `bar:lift-23` (piece and bar), `mark:lift-23` (a mark's id), `singer:alun`, `item:first` (a stretch of the evening's plan) or `line:line-3` (a sentence of the last memo). A link to `#<id>:<datum>` goes there. The choir, messages, memos, marks and past evenings are the `source`; the engravings and the notes the page plays are in `page/scores/` and `page/scores.json`, which `engrave.py` writes.",
+    "attributes": {
+      "properties": { "source": { "type": "string" } },
+      "required": ["id", "source"]
+    },
+    "content": "markup",
+    "inputs": {
+      "evening": {
+        "contract": "choir-evening",
+        "source": "source",
+        "property": "evening"
+      }
+    },
+    "verbs": {
+      "plan": {
+        "unsent": true,
+        "detail": {
+          "properties": {
+            "says": {
+              "type": "string",
+              "description": "The whole order of the evening in words."
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "label": { "type": "string" },
+                  "note": { "type": "string" },
+                  "piece": { "type": "string" },
+                  "from": { "type": "integer" },
+                  "to": { "type": "integer" },
+                  "minutes": { "type": "integer", "minimum": 1 }
+                },
+                "required": ["id", "minutes"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["says", "items"]
+        }
+      },
+      "home": {
+        "unsent": true,
+        "detail": {
+          "properties": {
+            "says": {
+              "type": "string",
+              "description": "Which bars each voice takes home, in words."
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "piece": { "type": "string" },
+                  "from": { "type": "integer" },
+                  "to": { "type": "integer" },
+                  "voices": { "type": "string", "pattern": "^[SATB]+$" },
+                  "speed": { "type": "integer" }
+                },
+                "required": ["piece", "from", "to", "voices", "speed"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["says", "items"]
+        }
+      },
+      "mark": {
+        "unit": "mark",
+        "detail": {
+          "properties": {
+            "mark": { "type": "string" },
+            "says": {
+              "type": "string",
+              "description": "What the conductor did to the mark, in words."
+            },
+            "piece": { "type": "string" },
+            "from": { "type": "integer" },
+            "to": { "type": "integer" },
+            "voices": { "type": "string", "pattern": "^[SATB]+$" },
+            "words": { "type": "string" },
+            "rubbed": { "type": "boolean" }
+          },
+          "required": [
+            "mark",
+            "says",
+            "piece",
+            "from",
+            "to",
+            "voices",
+            "words",
+            "rubbed"
+          ]
+        }
+      },
+      "singer": {
+        "unit": "singer",
+        "detail": {
+          "properties": {
+            "singer": { "type": "string" },
+            "says": {
+              "type": "string",
+              "description": "Whether the singer is coming, in words."
+            },
+            "reads": { "enum": ["here", "late", "leaves", "listens", "away"] },
+            "from": { "type": "integer" },
+            "until": { "type": "integer" }
+          },
+          "required": ["singer", "says", "reads"]
+        }
+      },
+      "letter": {
+        "unsent": true,
+        "unit": "to",
+        "detail": {
+          "properties": {
+            "to": { "type": "string" },
+            "says": { "type": "string" },
+            "text": {
+              "type": "string",
+              "description": "The letter in the conductor's words."
+            },
+            "from": {
+              "type": "string",
+              "description": "The letter as the page had written it. Where `text` is the same, the page's stands."
+            }
+          },
+          "required": ["to", "says", "text", "from"]
+        }
+      },
+      "handover": {
+        "attention": true,
+        "detail": {
+          "properties": {
+            "says": { "type": "string" },
+            "at": { "type": "string" },
+            "letters": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "to": { "type": "string" },
+                  "with": { "type": "string" },
+                  "text": { "type": "string" }
+                },
+                "required": ["to", "text"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["says", "at", "letters"]
+        }
+      }
+    },
+    "example": "<lf-rehearsal id=\"rehearsal\" source=\"choir\"></lf-rehearsal>"
+  },
+  "$data": {
+    "contracts": {
+      "choir-evening": {
+        "description": "A choir on the day of a rehearsal. `singers` lists each singer's voice (S, A, T or B), whether they lead it and the rehearsals they missed. `messages` holds what each wrote about tonight, word for word, with how it was read (`reads`: here, late with `from`, leaves with `until`, listens or away; minutes count from the start), why, `unsure` where the reading is a guess, and `superseded` where a later message replaced it. `memos` are the conductor's voice memos sentence by sentence, each sentence naming the mark it made as `to`. `marks` are bars of a piece with the voices they concern, the words pencilled there, each rehearsal they came up at with what was said (`came`), and the day they were mended (`gone`); `unsure` gives the other bars a sentence could mean. A piece's bar 0 is its upbeat. `evenings` are the rehearsals so far, `tracks` the practice tracks last sent home with who `opened` each, and `plan` is the order the agent proposes for tonight, each stretch with its reasons (`why`: sentences in `say`, each shown only while its condition holds: `first`, whether the stretch is the first music of the evening, `singer` with `reads` or `not`, or `mark`, one that stands in the stretch or with `rubbed` is mended; what is marked wrong there the page adds itself), and `left` what it left out and why.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "rehearsal": { "type": "object" },
+            "pieces": { "type": "array", "items": { "type": "object" } },
+            "singers": { "type": "array", "items": { "type": "object" } },
+            "messages": { "type": "array", "items": { "type": "object" } },
+            "memos": { "type": "array", "items": { "type": "object" } },
+            "marks": { "type": "array", "items": { "type": "object" } },
+            "evenings": { "type": "array", "items": { "type": "object" } },
+            "tracks": { "type": "array", "items": { "type": "object" } },
+            "plan": { "type": "array", "items": { "type": "object" } },
+            "left": { "type": "array", "items": { "type": "object" } }
+          },
+          "required": [
+            "rehearsal",
+            "pieces",
+            "singers",
+            "messages",
+            "memos",
+            "marks",
+            "evenings",
+            "tracks",
+            "plan",
+            "left"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

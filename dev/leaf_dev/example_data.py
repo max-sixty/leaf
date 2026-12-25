@@ -146,6 +146,18 @@ def page_files(source: Path) -> Path:
     return source.with_suffix(".page")
 
 
+def page_file_trees(source: Path) -> list[Path]:
+    """The directories a source's page-owned files come from, in the order a builder
+    copies them: the pinned assets' copy of its `.page/`, which holds what the tree
+    can't, such as a typeface, then the one beside it."""
+    companion = page_files(source)
+    return [
+        tree
+        for tree in (pinned_copy(companion), companion)
+        if tree is not None and tree.is_dir()
+    ]
+
+
 def bound_files(source: Path) -> Path:
     return source.with_suffix(".files")
 

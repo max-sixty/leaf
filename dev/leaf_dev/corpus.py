@@ -32,6 +32,7 @@ from leaf_dev.example_data import (
     data_companion,
     data_file,
     file_bindings,
+    page_file_trees,
     page_files,
     seed_log,
     source_directories,
@@ -271,8 +272,11 @@ def build_page(inputs: list[Path]) -> dict[str, bytes]:
             if tag in declarations:
                 raise ValueError(f"corpus examples both declare {tag!r}")
             declarations[tag] = entry
-        for path in sorted(page.rglob("*")):
-            name = path.relative_to(page).as_posix()
+        for path, name in (
+            (path, path.relative_to(tree).as_posix())
+            for tree in page_file_trees(source)
+            for path in sorted(tree.rglob("*"))
+        ):
             if not path.is_file() or name == "registry.json":
                 continue
             if name == "theme.css":

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <title>Plan a choir rehearsal on the scores</title>
+    <meta
+      name="description"
+      content="Five pieces with last week’s trouble pencilled on the bars, who is coming tonight, and ninety minutes to share out. Choose some bars to hear them or give them time."
+    />
+    <link rel="stylesheet" href="/page/rehearsal.css" />
+  </head>
+  <body data-rail="none">
+    <main>
+      <!-- Leaf puts a node at the start of main at each change of focus, and Firefox then
+      styles main's first element again with all it holds, which is the whole score. -->
+      <div hidden></div>
+      <lf-rehearsal id="rehearsal" source="choir"
+        ><lf-leaf-icon></lf-leaf-icon
+      ></lf-rehearsal>
+      <footer id="rehearsal-about">
+        <p>
+          The choir is invented. The music is real: Lusitano and Johnson from
+          <a href="https://www.music21.org/">music21</a>’s corpus (CC0), Bach’s chorales
+          from the same corpus, all long out of copyright, engraved with
+          <a href="https://www.verovio.org/">Verovio</a>.
+        </p>
+      </footer>
+    </main>
+  </body>
+</html>

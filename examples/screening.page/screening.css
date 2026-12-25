@@ -1,0 +1,1541 @@
+/* Three colours, each with one meaning: ink for what is out, green for what is in, and
+ * saffron for what wants a person's eye, which is a doubtful paper or the words that
+ * decide one. A hollow mark is only the agent's word; a solid one is the reviewer's. */
+@font-face {
+  font-family: "Literata";
+  src: url("/page/fonts/literata-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("/page/fonts/schibsted-grotesk-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#eef1ef, #11161a);
+  --lf-ink: light-dark(#1b2530, #dce2e4);
+  --lf-accent: light-dark(#1b2530, #dce2e4);
+  --lf-ok: light-dark(#0b7457, #56c49c);
+  --lf-sans:
+    "Schibsted Grotesk", "Helvetica Neue", "Segoe UI", Roboto, Arial, sans-serif;
+  --lf-serif: "Literata", "Iowan Old Style", Charter, Georgia, "Times New Roman", serif;
+  --sheet: light-dark(#fdfefd, #1a2127);
+  --soft: light-dark(#55616b, #98a4ab);
+  --rule: light-dark(#d3dad8, #2d373e);
+  --out: light-dark(#5a6671, #8b979f);
+  --out-line: light-dark(#9aa5ac, #56626b);
+  --in: light-dark(#0b7457, #56c49c);
+  --eye: light-dark(#f0a818, #e0a02a);
+  --eye-wash: light-dark(#ffdf94, #65490f);
+  --eye-ink: light-dark(#7a5200, #f0c266);
+}
+body {
+  margin: 0;
+  background: var(--lf-ground);
+  color: var(--lf-ink);
+  font: 400 15px/1.45 var(--lf-sans);
+}
+#review {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  block-size: 100dvh;
+  min-block-size: 620px;
+  max-inline-size: 1840px;
+  margin: 0 auto;
+  padding: 18px 28px 0;
+}
+#review > h1 {
+  margin: 0 0 12px;
+  font: 500 27px/1.2 var(--lf-serif);
+  letter-spacing: -0.01em;
+}
+#screening-about {
+  flex: none;
+  padding: 7px 80px 9px 0;
+  color: var(--soft);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+#screening-about p {
+  margin: 0;
+}
+#screening-about a {
+  color: inherit;
+}
+
+lf-screening {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+}
+lf-screening :is(p, h2, h3, ul, ol, dl, dd, fieldset, legend) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  list-style: none;
+}
+lf-screening .wait {
+  color: var(--soft);
+}
+lf-screening button {
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+lf-screening button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+lf-screening .quiet {
+  padding: 0;
+  color: var(--lf-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--out-line);
+  text-underline-offset: 3px;
+}
+@media (hover: hover) {
+  lf-screening .quiet:hover {
+    text-decoration-color: currentColor;
+  }
+}
+lf-screening .main {
+  padding: 11px 20px;
+  border-radius: 4px;
+  background: var(--lf-ink);
+  color: var(--sheet);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  lf-screening .main:not(:disabled):hover {
+    background: color-mix(in oklab, var(--lf-ink) 86%, var(--sheet));
+  }
+}
+
+/* ---- The criteria ---- */
+.criteria {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  gap: 0 28px;
+  padding: 11px 0 14px;
+  border-block-start: 1px solid var(--rule);
+}
+.criteria h2 {
+  color: var(--soft);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.criterion p {
+  /* Room for the sign of a comment on it. */
+  max-inline-size: calc(100% - 18px);
+  margin-block-start: 2px;
+  font: 400 15px/1.38 var(--lf-serif);
+  text-wrap: pretty;
+}
+.version {
+  text-align: end;
+  white-space: nowrap;
+}
+.version p {
+  display: grid;
+  font-size: 12.5px;
+}
+.version p b {
+  font-weight: 600;
+}
+.version p span {
+  color: var(--soft);
+}
+.version .to {
+  display: flex;
+  justify-content: end;
+  gap: 16px;
+  margin-block-start: 5px;
+  font-size: 14px;
+}
+.version .to .on {
+  font-weight: 650;
+}
+
+/* ---- The two banks ---- */
+.desk {
+  position: relative;
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(280px, 24%) minmax(0, 1fr) minmax(280px, 24%);
+  min-block-size: 0;
+}
+.picture {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+}
+.total {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-start: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--soft);
+}
+.total b {
+  color: var(--lf-ink);
+  font: 500 40px/1 var(--lf-serif);
+  letter-spacing: -0.02em;
+}
+.total.mine {
+  inset-inline: auto 0;
+  inline-size: var(--bank);
+}
+lf-screening .pile {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: flex;
+  justify-content: space-between;
+  box-sizing: border-box;
+  inline-size: calc(var(--bank) - 2px);
+  block-size: 21px;
+  padding: 0;
+  color: var(--lf-ink);
+  font-size: 13.5px;
+  line-height: 20px;
+  transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+lf-screening .pile .n,
+.box dd {
+  font-variant-numeric: tabular-nums;
+}
+lf-screening .pile .n {
+  color: var(--soft);
+}
+@media (hover: hover) {
+  lf-screening button.pile:hover span:first-child {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+lf-screening button.pile.on {
+  font-weight: 700;
+}
+.mark {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--px);
+  block-size: var(--py);
+  cursor: pointer;
+  transition: transform 0.75s cubic-bezier(0.35, 0.65, 0.15, 1);
+}
+.mark::before {
+  position: absolute;
+  inset: 1.5px 2px;
+  border: 1px solid var(--out-line);
+  border-radius: 1.5px;
+  content: "";
+}
+.narrow .mark::before {
+  inset: 0.5px 0.75px;
+  border-width: 0.75px;
+  border-radius: 1px;
+}
+.mark.done::before {
+  border-color: transparent;
+  background: var(--out);
+  background-clip: border-box;
+}
+/* The likely exclusions, one wall and not one paper at a time. */
+.mark.small {
+  inline-size: var(--sx);
+  block-size: var(--sy);
+}
+.mark.small::before {
+  inset: 1px 1.25px;
+}
+.narrow .mark.small::before {
+  inset: 0.5px 0.5px;
+}
+/* A mark with a comment on it is held by its pile's heading, where Leaf's sign has room,
+   and drawn from there in its own place. */
+.mark.signed {
+  inline-size: 2px;
+  block-size: 21px;
+}
+.mark.signed::before {
+  box-sizing: border-box;
+  inset: auto;
+  inset-block-start: var(--dy);
+  inset-inline-start: var(--dx);
+  inline-size: var(--dw);
+  block-size: var(--dh);
+}
+.mark.in::before {
+  border-color: var(--in);
+  box-shadow: inset 0 0 0 0.5px var(--in);
+}
+.mark.in.done::before {
+  background: var(--in);
+}
+.mark.ask::before {
+  border-color: var(--eye);
+  background: color-mix(in oklab, var(--eye) 30%, transparent);
+  box-shadow: inset 0 0 0 0.5px var(--eye);
+}
+.mark.held::before {
+  border-color: var(--lf-ink);
+  box-shadow: 0 0 0 1px var(--lf-ink);
+}
+.mark.ask.held::before {
+  background: var(--eye);
+}
+.mark.dim {
+  opacity: 0.22;
+}
+.pile i,
+.piles i {
+  color: var(--soft);
+  font-style: normal;
+  font-weight: 400;
+}
+@media (hover: hover) {
+  .mark:hover::before {
+    border-color: var(--lf-ink);
+    box-shadow: 0 0 0 1px var(--lf-ink);
+  }
+}
+.tip {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  gap: 3px;
+  box-sizing: border-box;
+  inline-size: 320px;
+  padding: 11px 14px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--sheet);
+  box-shadow: 0 6px 22px rgb(10 20 30 / 0.16);
+  font-size: 13px;
+  pointer-events: none;
+}
+.tip b {
+  font: 500 14.5px/1.35 var(--lf-serif);
+}
+.tip span {
+  color: var(--soft);
+}
+.piles {
+  display: none;
+}
+
+/* ---- The desk ---- */
+.sheet {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  grid-column: 2;
+  flex-direction: column;
+  inline-size: calc(100% - 44px);
+  max-inline-size: 800px;
+  min-block-size: 0;
+  justify-self: center;
+  /* The ground itself, so a mark on its way over still passes behind the words. */
+  background: var(--lf-ground);
+  --pad: 14px;
+}
+.sheet:not(:has(> .bar)) {
+  border-block-end: 1px solid var(--rule);
+}
+.top {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 9px var(--pad) 9px;
+  border-block-end: 1px solid var(--rule);
+  font-size: 13.5px;
+  line-height: 20px;
+}
+.top .where {
+  flex: none;
+  max-inline-size: 62%;
+  color: var(--soft);
+}
+.top .where .quiet {
+  margin-inline-start: 12px;
+}
+.top .where b {
+  color: var(--lf-ink);
+  font-weight: 650;
+}
+.last {
+  display: flex;
+  gap: 10px;
+  min-block-size: 20px;
+  color: var(--soft);
+  text-align: end;
+}
+.scroll {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  /* The bar stands in the gutter, so what scrolls keeps the edges of what doesn't. */
+  margin-inline-end: -10px;
+  /* Shown to a hand that is over it; at rest the cut line says there is more. */
+  scrollbar-color: transparent transparent;
+  scrollbar-width: thin;
+}
+@media (hover: hover) {
+  .scroll:hover {
+    scrollbar-color: var(--out-line) transparent;
+  }
+}
+.card {
+  padding: 12px var(--pad) 30px;
+  outline: none;
+}
+.cite {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--soft);
+  font-size: 13px;
+}
+.cite a {
+  color: inherit;
+}
+.card h2 {
+  max-inline-size: 34em;
+  margin-block: 3px 10px;
+  font: 500 23px/1.24 var(--lf-serif);
+  letter-spacing: -0.005em;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.readings {
+  border-block-start: 1px solid var(--rule);
+  margin-inline: -10px;
+}
+.reading {
+  display: grid;
+  grid-template-columns: 122px minmax(0, 1fr);
+  gap: 0 14px;
+  padding: 4px 10px 5px;
+  border-block-end: 1px solid var(--rule);
+  line-height: 1.4;
+}
+.reading .name {
+  padding-block-start: 1px;
+  color: var(--soft);
+  font-size: 12.5px;
+}
+.reading label {
+  position: relative;
+  display: inline-block;
+  margin-inline-end: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.reading q {
+  font: 400 14.5px/1.4 var(--lf-serif);
+  overflow-wrap: anywhere;
+  quotes: "“" "”";
+}
+.reading.turns {
+  background: var(--eye-wash);
+}
+.reading.turns .name {
+  color: inherit;
+}
+.reading .value {
+  text-decoration: underline;
+  text-decoration-color: var(--out-line);
+  text-underline-offset: 3px;
+}
+/* Only the row that asks has its words whole. The others' stand marked in the abstract. */
+@media (min-width: 1180px) {
+  .reading:not(.turns) .read {
+    overflow: clip;
+    overflow-clip-margin: 3px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .reading :is(.why-ask, .was) {
+    white-space: normal;
+  }
+}
+.reading .was {
+  display: block;
+  color: var(--soft);
+  font-size: 12.5px;
+}
+.reading.turns .was {
+  color: inherit;
+}
+@media (hover: hover) {
+  .reading label:hover .value {
+    text-decoration-color: currentColor;
+  }
+}
+.reading select {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.reading label:focus-within {
+  outline: 2px solid var(--lf-ok);
+  outline-offset: 2px;
+}
+.why-ask {
+  display: block;
+  margin-block-start: 1px;
+  font-size: 13.5px;
+}
+.turn {
+  max-inline-size: 40em;
+  margin-block: -6px 14px;
+  font-size: 14.5px;
+}
+.double {
+  display: grid;
+  grid-template-columns: 122px minmax(0, 1fr);
+  gap: 0 14px;
+  padding: 6px 10px 7px;
+  border-block-start: 1px solid var(--rule);
+  margin-inline: -10px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.double.turns {
+  background: var(--eye-wash);
+}
+.double > p {
+  padding-block-start: 1px;
+  color: var(--soft);
+  font-size: 12.5px;
+}
+.double.turns > p {
+  color: inherit;
+}
+.double li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.double li span {
+  color: var(--soft);
+}
+.double.turns li span {
+  color: inherit;
+}
+
+/* ---- Which paper a duplicate is of ---- */
+.which {
+  flex-basis: 100%;
+  order: -2;
+}
+.which li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  padding: 5px 0;
+  font-size: 13.5px;
+}
+lf-screening .bar .which button {
+  display: inline;
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  font-size: 14px;
+}
+.which li span {
+  color: var(--soft);
+}
+lf-screening .which .sought {
+  inline-size: 100%;
+  margin: 0 0 6px;
+}
+.abstract {
+  max-inline-size: 41em;
+  margin-block-start: 11px;
+  font: 400 16.5px/1.56 var(--lf-serif);
+  overflow-wrap: anywhere;
+}
+.abstract p + p {
+  margin-block-start: 0.7em;
+}
+.abstract .h {
+  font: 600 13px/1 var(--lf-sans);
+  color: var(--soft);
+}
+lf-screening mark {
+  border-radius: 2px;
+  background: none;
+  color: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+lf-screening mark.decides {
+  padding: 0.1em 0.12em;
+  margin-inline: -0.12em;
+  background: var(--eye-wash);
+}
+lf-screening mark.bears {
+  text-decoration: underline;
+  text-decoration-color: var(--eye);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+lf-screening [data-start]:not(input) {
+  outline: none;
+}
+
+/* ---- What she presses ---- */
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  padding: 9px var(--pad) 6px;
+  border-block-start: 1px solid var(--rule);
+}
+.bar .was {
+  inline-size: 100%;
+  padding-inline: 14px;
+  color: var(--soft);
+  font-size: 13.5px;
+}
+lf-screening .bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: 38px;
+  padding: 6px 12px;
+  border: 1px solid var(--out-line);
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.2;
+}
+@media (hover: hover) {
+  lf-screening .bar button:hover {
+    border-color: var(--lf-ink);
+  }
+}
+lf-screening .bar .in {
+  min-inline-size: 66px;
+  border-color: var(--in);
+  color: var(--in);
+}
+lf-screening .bar .in.fits {
+  background: var(--in);
+  color: var(--sheet);
+}
+@media (hover: hover) {
+  lf-screening .bar .in:hover {
+    background: var(--in);
+    color: var(--sheet);
+  }
+}
+lf-screening .bar .out.fits {
+  border-color: var(--lf-ink);
+  background: var(--lf-ink);
+  color: var(--sheet);
+}
+.bar .why {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  gap: 0;
+}
+.bar .because {
+  align-self: center;
+  margin-inline: 4px 8px;
+  color: var(--soft);
+  font-size: 13.5px;
+}
+lf-screening .bar .why button {
+  flex: 1 1 auto;
+  padding-inline: 6px;
+  border-radius: 0;
+  margin-inline-start: -1px;
+}
+@media (hover: hover) {
+  lf-screening .bar .why button:hover {
+    z-index: 1;
+  }
+}
+lf-screening .bar .why button:nth-of-type(1) {
+  border-start-start-radius: 4px;
+  border-end-start-radius: 4px;
+}
+lf-screening .bar .why button:last-of-type {
+  border-start-end-radius: 4px;
+  border-end-end-radius: 4px;
+}
+lf-screening .bar .ask-why {
+  display: none;
+}
+lf-screening .bar .main {
+  border-color: transparent;
+}
+.bar.checks button {
+  flex: 1;
+}
+/* Leaf's key face, without its box, before the word it presses. */
+lf-screening .bar kbd {
+  position: static;
+  flex: none;
+  translate: none;
+  transform: none;
+  min-inline-size: 0;
+  min-block-size: 0;
+  block-size: auto;
+  inline-size: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: 500 12px/1 var(--lf-sans);
+  opacity: 0.68;
+}
+.bar .key {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---- Twenty at a time ---- */
+.many {
+  counter-reset: paper;
+}
+lf-screening .many li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 10px;
+  padding: 12px 24px 14px 26px;
+  border-block-end: 1px solid var(--rule);
+  counter-increment: paper;
+}
+.many li::before {
+  padding-block-start: 2px;
+  color: var(--soft);
+  content: counter(paper);
+  font-size: 12.5px;
+}
+lf-screening .title {
+  display: inline;
+  padding: 0;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+@media (hover: hover) {
+  lf-screening .title:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.many p {
+  margin-block-start: 3px;
+  font: 400 15px/1.5 var(--lf-serif);
+  overflow-wrap: anywhere;
+}
+lf-screening .pull {
+  min-inline-size: 98px;
+  padding: 6px 10px;
+  border: 1px solid var(--out-line);
+  border-radius: 4px;
+  font-size: 13px;
+  text-align: center;
+}
+@media (hover: hover) {
+  lf-screening .pull:hover {
+    border-color: var(--lf-ink);
+  }
+}
+lf-screening .pull[aria-pressed="true"] {
+  border-color: var(--eye);
+  background: var(--eye-wash);
+}
+.many li.off .what {
+  opacity: 0.6;
+}
+.end {
+  padding: 22px var(--pad) 30px;
+}
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 56px var(--pad);
+}
+.empty h2 {
+  font: 500 25px/1.25 var(--lf-serif);
+}
+
+.pair .record {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin-block-end: 5px;
+}
+.pair .record .title {
+  flex-basis: 100%;
+}
+.pair .record + .record .title {
+  font-weight: 400;
+}
+.pair .record > span,
+.pair .keeps {
+  color: var(--soft);
+  font-size: 12.5px;
+}
+.pair .keeps {
+  margin-inline-end: 4px;
+}
+.pair .what > p {
+  color: var(--soft);
+  font: 400 12.5px/1.4 var(--lf-sans);
+}
+.pair .what > p mark {
+  color: var(--lf-ink);
+}
+
+/* ---- Finding a paper ---- */
+.sought {
+  box-sizing: border-box;
+  inline-size: calc(100% - 2 * var(--pad));
+  margin: 22px var(--pad) 6px;
+  padding: 10px 13px;
+  border: 1px solid var(--out-line);
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: 400 17px/1.4 var(--lf-serif);
+}
+.sought::-webkit-search-cancel-button {
+  display: none;
+}
+.found {
+  padding: 4px var(--pad) 28px;
+}
+.found li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 14px;
+  padding-block: 9px;
+  border-block-end: 1px solid var(--rule);
+  font-size: 14.5px;
+}
+.found li .title {
+  flex-basis: 100%;
+}
+.found li span {
+  color: var(--soft);
+  font-size: 12.5px;
+}
+
+/* ---- The random check ---- */
+.gauge {
+  display: grid;
+  flex: none;
+  gap: 14px;
+  padding: 12px var(--pad) 14px;
+  border-block-end: 1px solid var(--rule);
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.gauge p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 9px;
+  margin-block-end: 5px;
+}
+.gauge .likely {
+  color: var(--soft);
+  margin-inline-start: auto;
+}
+.empty .gauge {
+  inline-size: 100%;
+  border: 0;
+  padding: 0;
+}
+.gauge b {
+  font: 500 21px/1 var(--lf-serif);
+}
+.scale {
+  position: relative;
+  block-size: 6px;
+  background: var(--rule);
+}
+.scale .range {
+  position: absolute;
+  inset-block: 0;
+  background: var(--eye);
+  transition:
+    left 0.4s,
+    right 0.4s;
+}
+.scale .point {
+  position: absolute;
+  inset-block: -4px;
+  inline-size: 3px;
+  margin-inline-start: -1.5px;
+  background: var(--lf-ink);
+  transition: left 0.4s;
+}
+/* ---- Changing the criteria ---- */
+.levers {
+  padding: 8px var(--pad) 12px;
+}
+lf-screening .lever {
+  display: grid;
+  grid-template: "words choice" auto / minmax(0, 1fr) 216px;
+  align-items: center;
+  gap: 0 18px;
+  padding-block: 5px;
+}
+.lever legend {
+  grid-area: words;
+  float: inline-start;
+  inline-size: auto;
+  font-size: 14.5px;
+}
+.lever legend .n {
+  white-space: nowrap;
+  color: var(--soft);
+  font-weight: 400;
+}
+.rule + .rule {
+  margin-block-start: 14px;
+}
+.rule > label {
+  display: block;
+  margin-block: 8px 4px;
+}
+.rule > label > span {
+  color: var(--soft);
+  font-size: 12.5px;
+}
+.rule textarea {
+  display: block;
+  box-sizing: border-box;
+  inline-size: calc(100% + 24px);
+  padding: 5px 11px 7px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  margin: 2px -12px;
+  background: none;
+  color: inherit;
+  field-sizing: content;
+  font: 400 16px/1.42 var(--lf-serif);
+  resize: none;
+}
+@media (hover: hover) {
+  .rule textarea:hover {
+    border-color: var(--out-line);
+  }
+}
+.rule > .mention {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-block: 8px 10px;
+  font-size: 14.5px;
+}
+.rule > .mention span {
+  color: inherit;
+  font-size: inherit;
+  flex: none;
+}
+.mention input {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 4px 9px 5px;
+  border: 1px solid var(--eye);
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: 400 16px/1.42 var(--lf-serif);
+}
+.rule textarea.changed {
+  border-color: var(--eye);
+}
+.lever .choice {
+  display: grid;
+  grid-area: choice;
+  grid-template-columns: repeat(3, 1fr);
+}
+lf-screening .lever button {
+  padding: 6px 4px;
+  border: 1px solid var(--out-line);
+  margin-inline-start: -1px;
+  font-size: 13px;
+  text-align: center;
+}
+@media (hover: hover) {
+  lf-screening .lever button:hover {
+    background: var(--lf-ground);
+    background: color-mix(in oklab, var(--rule) 50%, transparent);
+  }
+}
+lf-screening .lever button[aria-pressed="true"] {
+  border-color: var(--lf-ink);
+  background: var(--lf-ink);
+  color: var(--sheet);
+  z-index: 1;
+}
+lf-screening .lever .to-in[aria-pressed="true"] {
+  border-color: var(--in);
+  background: var(--in);
+}
+lf-screening .lever .to-ask[aria-pressed="true"] {
+  border-color: var(--eye);
+  background: var(--eye-wash);
+  color: var(--lf-ink);
+}
+.lever.changed legend {
+  font-weight: 650;
+}
+.moves,
+.versions {
+  padding: 16px var(--pad) 28px;
+  border-block-start: 1px solid var(--rule);
+}
+.moves h2 {
+  font: 500 21px/1.3 var(--lf-serif);
+}
+.moves h3 {
+  margin-block: 14px 4px;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.moves h3 .n {
+  color: var(--soft);
+  font-weight: 400;
+}
+.moves li {
+  padding-block: 4px;
+  font: 400 14.5px/1.4 var(--lf-serif);
+}
+.moves li span {
+  color: var(--soft);
+  font: 400 12.5px/1.4 var(--lf-sans);
+}
+.versions li {
+  display: grid;
+  grid-template-columns: 84px 110px minmax(0, 1fr) auto;
+  gap: 14px;
+  padding-block: 7px;
+  font-size: 14px;
+}
+.versions b {
+  font-weight: 600;
+}
+.versions span {
+  color: var(--soft);
+}
+.lock {
+  align-items: center;
+  padding-inline: var(--pad);
+}
+.counts {
+  flex-basis: 100%;
+  order: -1;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ---- The record ---- */
+.on-record .scroll > * {
+  padding-inline: var(--pad);
+}
+.prisma {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.35fr;
+  gap: 26px 30px;
+  padding-block: 26px 8px;
+}
+.box {
+  position: relative;
+  padding: 11px 14px;
+  border: 1px solid var(--lf-ink);
+  font-size: 13.5px;
+}
+.box b {
+  font: 500 23px/1.1 var(--lf-serif);
+}
+.box.removed p {
+  color: var(--soft);
+}
+.box.again::before {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 100%;
+  inline-size: 31px;
+  border-block-start: 1px solid var(--lf-ink);
+  content: "";
+}
+.box.screened {
+  grid-column: 1 / 3;
+}
+.box.excluded {
+  grid-row: 2 / 4;
+  grid-column: 3;
+}
+.box.texts {
+  grid-column: 1 / 3;
+  border-color: var(--in);
+}
+.box.texts b {
+  color: var(--in);
+}
+.box:is(.found, .again, .screened)::after {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 50%;
+  block-size: 27px;
+  border-inline-start: 1px solid var(--lf-ink);
+  content: "";
+}
+.box.screened::before {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 100%;
+  inline-size: 31px;
+  border-block-start: 1px solid var(--lf-ink);
+  content: "";
+}
+.box.screened p {
+  color: var(--soft);
+}
+.box dt {
+  font-weight: 400;
+}
+.box dl {
+  margin-block-start: 8px;
+}
+.box dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 2px;
+}
+.on-record h2 {
+  margin-block-end: 8px;
+  font: 500 21px/1.3 var(--lf-serif);
+}
+.on-record section {
+  padding-block: 24px 0;
+}
+.on-record section:last-child {
+  padding-block-end: var(--pad);
+}
+.chosen li {
+  padding-block: 7px;
+  border-block-end: 1px solid var(--rule);
+  font-size: 14px;
+}
+.chosen li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 12px;
+}
+.chosen li .title {
+  flex-basis: 100%;
+}
+.chosen li :is(span, a) {
+  color: var(--soft);
+  font-size: 12.5px;
+}
+.methods p {
+  max-inline-size: 41em;
+  margin-block-end: 0.7em;
+  font: 400 15.5px/1.58 var(--lf-serif);
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-block-start: 10px;
+  font-size: 14px;
+}
+.orders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px 34px;
+}
+.order {
+  display: flex;
+  flex-direction: column;
+}
+.order.again {
+  grid-column: 1 / -1;
+}
+.order h3 {
+  margin-block-end: 5px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.order .letter {
+  font: 400 15px/1.5 var(--lf-serif);
+}
+.answer {
+  margin-block-start: 8px;
+  font-size: 14px;
+}
+.answer b {
+  font: 500 21px/1.2 var(--lf-serif);
+}
+.answer p + p {
+  margin-block-start: 5px;
+}
+.rest h3 {
+  padding: 4px var(--pad) 0;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.rest .n {
+  color: var(--soft);
+  font-weight: 400;
+}
+.sent {
+  padding: 20px var(--pad) 22px;
+  border-block-end: 1px solid var(--rule);
+}
+.handed {
+  font-weight: 600;
+}
+
+@media (min-width: 1600px) {
+  .abstract {
+    font-size: 17.5px;
+  }
+}
+@media (max-width: 1240px) {
+  .criterion p {
+    font-size: 14px;
+  }
+  .bar .why {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .bar .later {
+    margin-inline-start: auto;
+  }
+}
+
+/* ---- On a phone or a narrow window: the picture, the piles, and the paper under them ---- */
+@media (max-width: 1179px) {
+  #review {
+    block-size: auto;
+    min-block-size: 0;
+    padding: 12px 16px 0;
+  }
+  #review > h1 {
+    margin-block-end: 9px;
+    font-size: 20px;
+  }
+  .criteria {
+    grid-template-columns: 1fr;
+    padding: 0;
+    border: 0;
+  }
+  .criterion {
+    display: none;
+  }
+  .version {
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    margin-block-end: 10px;
+  }
+  .version p {
+    display: flex;
+    gap: 6px;
+  }
+  .version .to {
+    margin: 0;
+    font-size: 13px;
+  }
+  .desk {
+    display: block;
+  }
+  .picture {
+    position: relative;
+    inset: auto;
+    block-size: 164px;
+    margin-block-start: 30px;
+    overflow: visible;
+  }
+  .total {
+    inset-block-start: -30px;
+    gap: 5px;
+    font-size: 12.5px;
+  }
+  .total b {
+    font-size: 25px;
+  }
+  .piles {
+    display: flex;
+    gap: 4px 18px;
+    margin-inline: -16px;
+    padding: 12px 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    white-space: nowrap;
+  }
+  lf-screening .piles button {
+    flex: none;
+    min-block-size: 32px;
+    padding: 0;
+    color: var(--soft);
+    font-size: 14px;
+  }
+  lf-screening .piles button.on {
+    color: var(--lf-ink);
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 6px;
+  }
+  .piles .n {
+    font-weight: 400;
+  }
+  @media (min-width: 600px) {
+    .piles {
+      flex-wrap: wrap;
+      padding-block: 8px;
+    }
+  }
+  .sheet {
+    --pad: 16px;
+    inline-size: auto;
+    max-inline-size: none;
+    margin-inline: -16px;
+    justify-self: stretch;
+    overflow-x: clip;
+    border-inline: 0;
+    border-radius: 0;
+  }
+  .scroll {
+    margin: 0;
+    overflow: visible;
+  }
+  .top {
+    padding: 10px 16px 9px;
+  }
+  .card {
+    padding: 14px 16px 28px;
+    background: var(--lf-ground);
+    touch-action: pan-y;
+    transition: transform 0.18s;
+  }
+  .card[data-push] {
+    transition: none;
+  }
+  .card[data-push="in"] {
+    outline: 3px solid var(--in);
+  }
+  .card[data-push="out"] {
+    outline: 3px solid var(--out);
+  }
+  .card h2 {
+    font-size: 20px;
+  }
+  .reading,
+  .double {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sent,
+  .rest h3 {
+    padding-inline: 16px;
+  }
+  .abstract {
+    font-size: 16.5px;
+  }
+  .bar {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 2;
+    flex-wrap: nowrap;
+    padding: 10px 78px 14px 16px;
+    background: var(--lf-ground);
+  }
+  .bar .was {
+    display: none;
+  }
+  .bar:has(.which) {
+    flex-wrap: wrap;
+  }
+  .bar kbd {
+    display: none;
+  }
+  lf-screening .bar button {
+    flex: 1;
+    min-block-size: 48px;
+    font-size: 15px;
+  }
+  lf-screening .bar.checks button {
+    padding-inline: 4px;
+    font-size: 14px;
+    text-align: center;
+  }
+  .sought {
+    inline-size: calc(100% - 32px);
+    margin: 14px 16px 4px;
+  }
+  .found {
+    padding-inline: 16px;
+  }
+  lf-screening .bar .ask-why {
+    display: inline-flex;
+    order: -1;
+  }
+  lf-screening .bar .later {
+    order: 0;
+    margin: 0;
+  }
+  lf-screening .bar .in {
+    order: 1;
+  }
+  .bar .why {
+    display: none;
+  }
+  .bar.asking .why {
+    position: absolute;
+    inset-block-end: 100%;
+    inset-inline: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 12px 16px;
+    border-block-start: 1px solid var(--rule);
+    background: var(--lf-ground);
+  }
+  .bar .because {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .bar .key {
+    text-decoration: none;
+  }
+  lf-screening .bar .why button,
+  lf-screening .bar .why button:nth-of-type(1),
+  lf-screening .bar .why button:last-of-type {
+    margin: 0;
+    border-radius: 4px;
+  }
+  lf-screening .many li {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 13px 16px 15px;
+  }
+  .many li::before {
+    display: none;
+  }
+  lf-screening .pull {
+    justify-self: start;
+    min-block-size: 40px;
+    margin-block-start: 6px;
+  }
+  .end {
+    padding: 18px 16px 30px;
+  }
+  .empty {
+    padding: var(--pad) 16px;
+  }
+  .gauge {
+    padding: 12px 16px 14px;
+  }
+  .levers,
+  .moves,
+  .versions,
+  .lock,
+  .on-record .scroll > * {
+    padding-inline: 16px;
+  }
+  lf-screening .lever {
+    grid-template: "words" auto "choice" auto / minmax(0, 1fr);
+    gap: 6px 14px;
+  }
+  lf-screening .lever button {
+    min-block-size: 40px;
+  }
+  /* Short of the edge, where Leaf's own button stands. */
+  .lever .choice {
+    max-inline-size: 280px;
+  }
+  lf-screening .bar.lock {
+    flex-wrap: wrap;
+    padding-inline: 16px 78px;
+  }
+  .versions li {
+    grid-template-columns: auto 1fr;
+    gap: 2px 12px;
+  }
+  .versions span:nth-of-type(2),
+  .versions .quiet {
+    grid-column: 1 / -1;
+  }
+  .prisma {
+    grid-template-columns: 1fr 1fr;
+    gap: 24px 16px;
+  }
+  .box.removed {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .box.excluded {
+    grid-row: 5;
+    grid-column: 1 / -1;
+  }
+  .box.screened {
+    grid-row: 3;
+  }
+  .box.texts {
+    grid-row: 4;
+  }
+  .box.removed::after {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-start: 50%;
+    block-size: 25px;
+    border-inline-start: 1px solid var(--lf-ink);
+    content: "";
+  }
+  .box:is(.screened, .again)::before {
+    display: none;
+  }
+  .orders {
+    grid-template-columns: 1fr;
+  }
+  #screening-about {
+    padding-block: 14px 80px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  lf-screening * {
+    transition: none !important;
+  }
+}

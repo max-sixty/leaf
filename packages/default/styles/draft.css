@@ -311,7 +311,11 @@ lf-draft > pre {
       display: none;
     }
     lf-draft {
-      padding-block-end: max(10px, var(--lf-aim-floor) / 2);
+      --lf-draft-foot: max(10px, var(--lf-aim-floor) / 2);
+      padding-block-end: var(--lf-draft-foot);
+      /* The marks' reach below the last line: Safari takes every tap just above its
+         keyboard. */
+      --lf-field-foot: calc(var(--lf-draft-foot) + var(--lf-aim-floor) / 2);
     }
     .lf-draft-tools {
       position: absolute;

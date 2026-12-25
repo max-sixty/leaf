@@ -182,7 +182,9 @@ const land = (
 
 // A destination's landing margin on one side. A range has none of its own and takes the
 // larger of those of the elements it starts and ends with, so a side list's run of a
-// group's label and a tab keeps the room the tab's ring needs (lf-tabs.js, `showTab`).
+// group's label and a tab keeps the room the tab's ring needs (lf-tabs.js, `showTab`). A
+// caret takes that of the element it stands in, as a field's last line has
+// (annotations/composing/text-field.js, `--lf-field-foot`).
 function scrollMargin(where             , side             = "Top")         {
   if (!(where instanceof Range))
     return (
@@ -190,6 +192,9 @@ function scrollMargin(where             , side             = "Top")         {
         getComputedStyle(where).getPropertyValue(`scroll-margin-${side.toLowerCase()}`),
       ) || 0
     );
+  const { startContainer: at } = where;
+  const line = at instanceof Element ? at : at.parentElement;
+  if (where.collapsed) return line ? scrollMargin(line, side) : 0;
   const edges = [
     where.startContainer.childNodes[where.startOffset],
     where.endContainer.childNodes[where.endOffset - 1],
@@ -364,9 +369,9 @@ function seesWhole(
 }
 
 // Whether the user is on `where` or inside it, so it wears its ring and is measured out
-// to the ring's room (see the header).
+// to the ring's room (see the header), as a caret is to the room its line asks for.
 const ringed = (where             ) =>
-  where instanceof Element && where.matches(":focus-within");
+  where instanceof Element ? where.matches(":focus-within") : where.collapsed;
 
 // `ringed` measures it out to its ring's room before the user is on it, for a choice of
 // where focus will land made before it arrives (margin-roving.js, `seenRows`).

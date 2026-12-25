@@ -283,9 +283,9 @@ def deduplicate_tree(
 
 def with_site_nav(name: str, markup: str) -> str:
     """An example's markup, opened by the site's first two routes, each at the example's
-    card, or at the page's top where it has none. A phone can show an example in an
-    app's own browser, with no Back button and no address to edit; the hosted package's
-    `overrides.css` shows the routes there alone."""
+    card, or at the page's top where it has none. Someone who came by a link to the
+    example has no other way to the site, and a phone can show it in an app's own
+    browser, with no address to edit. The hosted package's `overrides.css` places them."""
     document = SourceDocument(markup)
     body = document.tree.select_one("body")
     assert body is not None and body.source_location is not None

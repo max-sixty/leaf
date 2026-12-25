@@ -40,6 +40,12 @@ export const typingAtom = Atom.make((get) => {
   return typesText(at) || at instanceof HTMLIFrameElement;
 });
 const clickOwedAtom = Atom.make(clickOwed);
+/** The text field the user is in. A comment box's stands in a closed root, so that box
+ *  holds the page for it (text-field.ts). */
+const fieldAtom = Atom.make((get) => {
+  const at = focused(get);
+  return isHTML(at) && typesText(at) ? at : null;
+});
 
 export const onScreenKeyboardLayer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -85,20 +91,15 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
       );
       state("--lf-keyboard-height", stands ? Math.round(least) : null);
     };
-    // A comment box's editable stands in a closed root, so that box holds the page itself.
-    const hold = ({ target }            ) => {
-      if (isHTML(target) && typesText(target)) holdPage(target);
-    };
     yield* registered(() => {
-      document.addEventListener("focusin", hold);
       visualViewport.addEventListener("resize", follow);
       const stops = [
         registry.subscribe(typingAtom, () => up && follow()),
         registry.subscribe(clickOwedAtom, () => stands && follow()),
+        registry.subscribe(fieldAtom, (field) => field && holdPage(field)),
       ];
       follow();
       return () => {
-        document.removeEventListener("focusin", hold);
         visualViewport.removeEventListener("resize", follow);
         for (const stop of stops) stop();
         cancelAnimation(frame);

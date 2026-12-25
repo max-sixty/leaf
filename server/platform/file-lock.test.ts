@@ -17,7 +17,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { FileLock, LockTimeoutError } from "./file-lock";
 import { writeAllSync } from "./fs-ops";
-import { LOCK_EX, LOCK_NB, Posix } from "./posix";
+import { LOCK_EX, LOCK_NB } from "./flock";
+import { Posix } from "./posix";
 
 const TestLayer = Layer.mergeAll(FileLock.layer, BunServices.layer);
 const CONTENDED = new Set([os.constants.errno.EWOULDBLOCK, os.constants.errno.EAGAIN]);
@@ -80,13 +81,10 @@ describe("FileLock", () => {
           assert.isTrue(yield* locks.probeHeld(lockPath));
 
           const waiter = yield* Effect.forkChild(
-            locks.withLock(
-              lockPath,
-              () =>
-                Effect.sync(() => {
-                  trace.push("waiter:enter");
-                }),
-              { pollInterval: "5 millis" },
+            locks.withLock(lockPath, () =>
+              Effect.sync(() => {
+                trace.push("waiter:enter");
+              }),
             ),
           );
 
@@ -141,9 +139,7 @@ describe("FileLock", () => {
 
           const waiterEntered = yield* Deferred.make<void>();
           const waiter = yield* Effect.forkChild(
-            locks.withLock(lockPath, () => Deferred.succeed(waiterEntered, undefined), {
-              pollInterval: "50 millis",
-            }),
+            locks.withLock(lockPath, () => Deferred.succeed(waiterEntered, undefined)),
           );
 
           yield* Deferred.await(waiterContended);
@@ -156,7 +152,10 @@ describe("FileLock", () => {
 
           yield* Deferred.succeed(releaseHolder, undefined);
           yield* Fiber.join(holder);
+          // The interrupted wait keeps its place in the kernel's queue and gives it up in turn.
+          yield* locks.withLock(lockPath, () => Effect.void);
           assert.isFalse(yield* locks.probeHeld(lockPath));
+          assert.isFalse(yield* Deferred.isDone(waiterEntered));
         }).pipe(Effect.scoped, Effect.provide(spyLayer));
       }),
   );
@@ -203,9 +202,7 @@ describe("FileLock", () => {
           // Start a waiter on the original inode and wait for EWOULDBLOCK on it.
           const waiterEntered = yield* Deferred.make<void>();
           const waiter = yield* Effect.forkChild(
-            locks.withLock(lockPath, () => Deferred.succeed(waiterEntered, undefined), {
-              pollInterval: "10 millis",
-            }),
+            locks.withLock(lockPath, () => Deferred.succeed(waiterEntered, undefined)),
           );
           yield* Deferred.await(firstContention);
 
@@ -263,7 +260,6 @@ describe("FileLock", () => {
           locks
             .withLock(lockPath, () => Effect.succeed("unexpected"), {
               deadline: "40 millis",
-              pollInterval: "5 millis",
             })
             .pipe(Effect.flip),
         );
@@ -356,17 +352,12 @@ describe("FileLock", () => {
           yield* Deferred.await(holderReady);
 
           const waiter = yield* Effect.forkChild(
-            locks.withLock(
-              lockPath,
-              (lock) =>
-                Effect.gen(function* () {
-                  const named = yield* lock.stillNamed;
-                  const contended = yield* locks
-                    .takeLease(lockPath)
-                    .pipe(Effect.scoped);
-                  return { named, contendedIsNone: Option.isNone(contended) };
-                }),
-              { pollInterval: "5 millis" },
+            locks.withLock(lockPath, (lock) =>
+              Effect.gen(function* () {
+                const named = yield* lock.stillNamed;
+                const contended = yield* locks.takeLease(lockPath).pipe(Effect.scoped);
+                return { named, contendedIsNone: Option.isNone(contended) };
+              }),
             ),
           );
 
@@ -586,7 +577,6 @@ describe("FileLock", () => {
         const timeoutErr = yield* locks
           .withLock(lockPath, () => Effect.void, {
             deadline: "40 millis",
-            pollInterval: "5 millis",
           })
           .pipe(Effect.flip);
         assert.instanceOf(timeoutErr, LockTimeoutError);
@@ -623,5 +613,40 @@ describe("FileLock", () => {
         );
         assert.strictEqual(afterUnlock.trim(), "FREE");
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+  );
+
+  it.live("gets its turn among programs that hand the lock to one another", () =>
+    Effect.gen(function* () {
+      const locks = yield* FileLock;
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const efs = yield* FileSystem.FileSystem;
+      const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-turn-" });
+      const lockPath = path.join(dir, "busy.lock");
+      const taker = [
+        "import fcntl, time",
+        `f = open(${JSON.stringify(lockPath)}, "a+b")`,
+        "for turn in range(1000):",
+        "    fcntl.flock(f, fcntl.LOCK_EX)",
+        '    if turn == 2: print("BUSY", flush=True)',
+        "    time.sleep(0.05)",
+        "    fcntl.flock(f, fcntl.LOCK_UN)",
+        "    time.sleep(0.005)",
+      ].join("\n");
+      const takers = yield* Effect.forEach([0, 1, 2], () =>
+        spawner.spawn(ChildProcess.make("python3", ["-c", taker])),
+      );
+      for (const child of takers) {
+        yield* child.stdout.pipe(
+          Stream.decodeText(),
+          Stream.splitLines,
+          Stream.runHead,
+        );
+      }
+
+      for (let turn = 0; turn < 5; turn++) {
+        yield* locks.withLock(lockPath, () => Effect.void);
+      }
+      for (const child of takers) assert.isTrue(yield* child.isRunning);
+    }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 });

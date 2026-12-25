@@ -60,6 +60,16 @@ export const PRESENCE_CACHE_TTL: Duration.Duration = Duration.seconds(2);
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
+const defaultKey = <S extends Schema.Top>(schema: S, value: S["Encoded"]) =>
+  Schema.withDecodingDefaultKey(Effect.succeed(value))(schema);
+
+const fallback = <S extends Schema.Top>(schema: S, value: S["Type"]) => {
+  const caught = Schema.catchDecoding(() => Effect.succeedSome(value))(schema);
+  return Schema.withDecodingDefaultTypeKey<typeof caught>(Effect.succeed(value))(
+    caught,
+  );
+};
+
 const ThreadsCountSchema = Schema.Struct({
   open: NonNegativeInt,
   unread: NonNegativeInt,
@@ -72,61 +82,79 @@ const ActivityCountsSchema = Schema.Struct({
   undelivered: Schema.Int,
 });
 
+const EMPTY_ACTIVITY_COUNTS = { running: 0, waiting: 0, stalled: 0, undelivered: 0 };
+
 const StallReasonSchema = Schema.Literals(["stopped", "quiet", "undelivered"]);
 const WorkKindSchema = Schema.Literals(["working", "terminal"]);
 
 const CompactActivityBaseFields = {
-  detail: Schema.String,
-  counts: ActivityCountsSchema,
-  ts: Schema.NullOr(Schema.String),
-  next_transition_at: Schema.NullOr(Schema.String),
+  detail: defaultKey(Schema.String, ""),
+  counts: defaultKey(ActivityCountsSchema, EMPTY_ACTIVITY_COUNTS),
+  ts: defaultKey(Schema.NullOr(Schema.String), null),
+  next_transition_at: defaultKey(Schema.NullOr(Schema.String), null),
 };
 
 const CompactActivitySchema = Schema.Union([
   Schema.Struct({
     ...CompactActivityBaseFields,
-    presence: Schema.Literals(["here", "away"]),
+    presence: defaultKey(Schema.Literals(["here", "away"]), "away"),
     state: Schema.Literal("running"),
-    reason: Schema.Null,
-    intervention: Schema.NullOr(Schema.Literal("terminal")),
-    observed: Schema.String,
-    observed_kind: Schema.NullOr(WorkKindSchema),
+    reason: defaultKey(Schema.Null, null),
+    intervention: defaultKey(Schema.NullOr(Schema.Literal("terminal")), null),
+    observed: defaultKey(Schema.String, ""),
+    observed_kind: defaultKey(Schema.NullOr(WorkKindSchema), null),
   }),
   Schema.Struct({
     ...CompactActivityBaseFields,
-    presence: Schema.Literals(["here", "away", "gone"]),
+    presence: defaultKey(Schema.Literals(["here", "away", "gone"]), "away"),
     state: Schema.Literal("stalled"),
     reason: StallReasonSchema,
-    intervention: Schema.NullOr(Schema.Literals(["nudge", "reclaim"])),
-    observed: Schema.Literal(""),
-    observed_kind: Schema.Null,
+    intervention: defaultKey(
+      Schema.NullOr(Schema.Literals(["nudge", "reclaim"])),
+      null,
+    ),
+    observed: defaultKey(Schema.Literal(""), ""),
+    observed_kind: defaultKey(Schema.Null, null),
   }),
   Schema.Struct({
     ...CompactActivityBaseFields,
-    presence: Schema.Literals(["here", "away", "gone"]),
+    presence: defaultKey(Schema.Literals(["here", "away", "gone"]), "away"),
     state: Schema.Literal("waiting"),
-    reason: Schema.Null,
-    intervention: Schema.NullOr(Schema.Literal("reclaim")),
-    observed: Schema.Literal(""),
-    observed_kind: Schema.Null,
+    reason: defaultKey(Schema.Null, null),
+    intervention: defaultKey(Schema.NullOr(Schema.Literal("reclaim")), null),
+    observed: defaultKey(Schema.Literal(""), ""),
+    observed_kind: defaultKey(Schema.Null, null),
   }),
   Schema.Struct({
     ...CompactActivityBaseFields,
-    presence: Schema.Literals(["here", "away", "gone"]),
-    state: Schema.Literal("idle"),
-    reason: Schema.Null,
-    intervention: Schema.Null,
-    observed: Schema.Literal(""),
-    observed_kind: Schema.Null,
+    presence: defaultKey(Schema.Literals(["here", "away", "gone"]), "away"),
+    state: defaultKey(Schema.Literal("idle"), "idle"),
+    reason: defaultKey(Schema.Null, null),
+    intervention: defaultKey(Schema.Null, null),
+    observed: defaultKey(Schema.Literal(""), ""),
+    observed_kind: defaultKey(Schema.Null, null),
   }),
 ]);
 
+const DEFAULT_COMPACT_ACTIVITY: typeof CompactActivitySchema.Type = {
+  presence: "away",
+  state: "idle",
+  reason: null,
+  intervention: null,
+  detail: "",
+  observed: "",
+  observed_kind: null,
+  counts: EMPTY_ACTIVITY_COUNTS,
+  ts: null,
+  next_transition_at: null,
+};
+
 const QuestionRowSchema = Schema.Struct({
   id: Schema.String,
-  kind: Schema.String,
-  title: Schema.NullOr(Schema.String),
-  target: Schema.NullOr(Schema.String),
-  thread: Schema.NullOr(Schema.String),
+  kind: defaultKey(Schema.String, "widget"),
+  title: defaultKey(Schema.NullOr(Schema.String), null),
+  target: defaultKey(Schema.NullOr(Schema.String), null),
+  thread: defaultKey(Schema.NullOr(Schema.String), null),
 });
 
 const UnreadThreadSchema = Schema.Struct({
@@ -136,20 +164,23 @@ const UnreadThreadSchema = Schema.Struct({
 });
 
 const StoredPageListingSchema = Schema.fromJsonString(
-  Schema.Struct({
-    page: Schema.NonEmptyString,
-    server_id: Schema.String,
-    url: Schema.String.pipe(Schema.check(Schema.makeFilter((u) => URL.canParse(u)))),
-    title: Schema.String,
-    claim_session: Schema.NullOr(Schema.String),
-    session_name: Schema.NullOr(Schema.String),
-    session_cwd: Schema.NullOr(Schema.String),
-    agent: Schema.String,
-    activity: CompactActivitySchema,
-    questions: Schema.Array(QuestionRowSchema),
-    threads: ThreadsCountSchema,
-    unread_threads: Schema.Array(UnreadThreadSchema),
-  }),
+  Schema.StructWithRest(
+    Schema.Struct({
+      page: Schema.NonEmptyString,
+      server_id: Schema.String,
+      url: Schema.String.pipe(Schema.check(Schema.makeFilter((u) => URL.canParse(u)))),
+      title: fallback(Schema.String, "Untitled page"),
+      claim_session: fallback(Schema.NullOr(Schema.String), null),
+      session_name: fallback(Schema.NullOr(Schema.String), null),
+      session_cwd: fallback(Schema.NullOr(Schema.String), null),
+      agent: fallback(Schema.String, "Agent"),
+      activity: fallback(CompactActivitySchema, DEFAULT_COMPACT_ACTIVITY),
+      questions: fallback(Schema.Array(QuestionRowSchema), []),
+      threads: fallback(ThreadsCountSchema, { open: 0, unread: 0 }),
+      unread_threads: fallback(Schema.Array(UnreadThreadSchema), []),
+    }),
+    [Schema.Record(Schema.String, Schema.Unknown)],
+  ),
 );
 
 const decodeStoredListing = Schema.decodeUnknownOption(StoredPageListingSchema);
@@ -174,8 +205,10 @@ export interface PageListingCandidate {
 }
 
 /**
- * Read one serving page's disposable listing from disk, rejecting missing or
- * malformed fields against `StoredPageListingSchema`.
+ * Read one serving page's disposable listing from disk, substituting defaults
+ * for missing or unreadable fields and preserving unknown fields from other
+ * Leaf versions (`layer-registry.md`, "Page protocol"), while rejecting
+ * unreadable `page`, `server_id`, or `url`.
  */
 export const readPageListing = Effect.fn("presence.readPageListing")(function* (
   filePath: string,
@@ -209,8 +242,8 @@ export const readPageListing = Effect.fn("presence.readPageListing")(function* (
   }
 
   const raw: Readonly<Record<string, unknown>> = {
-    page_key: pageKey,
     ...payload,
+    page_key: pageKey,
   };
 
   const listing: LivePageListing = {

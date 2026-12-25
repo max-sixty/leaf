@@ -128,39 +128,6 @@ const writeFakeRevision = (pageDir: string, revision: number, html: string) =>
     });
   });
 
-const makeListingJson = (
-  page: string,
-  serverId: string,
-  url: string,
-  overrides: Record<string, unknown> = {},
-) =>
-  JSON.stringify({
-    page,
-    server_id: serverId,
-    url,
-    title: "Test Page",
-    claim_session: null,
-    session_name: null,
-    session_cwd: null,
-    agent: "Agent",
-    activity: {
-      presence: "away",
-      state: "idle",
-      reason: null,
-      intervention: null,
-      detail: "",
-      observed: "",
-      observed_kind: null,
-      counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
-      ts: null,
-      next_transition_at: null,
-    },
-    questions: [],
-    threads: { open: 0, unread: 0 },
-    unread_threads: [],
-    ...overrides,
-  });
-
 describe("commands/page-list", () => {
   it("extracts first HTML <title>, ignoring <template> and SVG <title> and collapsing ASCII whitespace", () => {
     assert.strictEqual(
@@ -187,7 +154,7 @@ describe("commands/page-list", () => {
   });
 
   it.live(
-    "readPageListing decodes complete listings and drops missing or malformed fields",
+    "readPageListing falls back to PageListing defaults and drops unreadable page/server_id/url",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -196,26 +163,9 @@ describe("commands/page-list", () => {
         const pageDir = yield* canonicalPath(pathService.join(dir, "my-page"));
         yield* fs.makeDirectory(pageDir);
 
-        const validPath = pathService.join(dir, "abc123.json");
+        const minimalPath = pathService.join(dir, "abc123.json");
         yield* fs.writeFileString(
-          validPath,
-          makeListingJson(pageDir, "srv-1", "http://127.0.0.1:41234/deadbeef/?t=tok", {
-            title: "Demo Page",
-            threads: { open: 2, unread: 1 },
-          }),
-        );
-        const parsed = yield* readPageListing(validPath);
-        assert.isDefined(parsed);
-        assert.strictEqual(parsed!.page, pageDir);
-        assert.strictEqual(parsed!.serverId, "srv-1");
-        assert.strictEqual(parsed!.listing.title, "Demo Page");
-        assert.deepStrictEqual(parsed!.listing.threads, { open: 2, unread: 1 });
-        assert.strictEqual(parsed!.listing.presence, "away");
-        assert.strictEqual(parsed!.listing.questions, 0);
-
-        const badFieldsPath = pathService.join(dir, "bad-fields.json");
-        yield* fs.writeFileString(
-          badFieldsPath,
+          minimalPath,
           JSON.stringify({
             page: pageDir,
             server_id: "srv-1",
@@ -226,12 +176,19 @@ describe("commands/page-list", () => {
             questions: "nope",
           }),
         );
-        assert.isUndefined(yield* readPageListing(badFieldsPath));
+        const parsed = yield* readPageListing(minimalPath);
+        assert.isDefined(parsed);
+        assert.strictEqual(parsed!.page, pageDir);
+        assert.strictEqual(parsed!.serverId, "srv-1");
+        assert.strictEqual(parsed!.listing.title, "Untitled page");
+        assert.deepStrictEqual(parsed!.listing.threads, { open: 0, unread: 0 });
+        assert.strictEqual(parsed!.listing.presence, "away");
+        assert.strictEqual(parsed!.listing.questions, 0);
 
         const badUrl = pathService.join(dir, "bad-url.json");
         yield* fs.writeFileString(
           badUrl,
-          makeListingJson(pageDir, "srv-1", "not a url"),
+          JSON.stringify({ page: pageDir, server_id: "srv-1", url: "not a url" }),
         );
         assert.isUndefined(yield* readPageListing(badUrl));
 
@@ -298,12 +255,12 @@ describe("commands/page-list", () => {
           yield* fs.makeDirectory(pathService.dirname(pListing), { recursive: true });
           yield* fs.writeFileString(
             pListing,
-            makeListingJson(
-              persistent,
-              "srv-p1",
-              pageUrl(persistent, "127.0.0.1", 59101, token),
-              { title: "Persistent Page" },
-            ),
+            JSON.stringify({
+              page: persistent,
+              server_id: "srv-p1",
+              url: pageUrl(persistent, "127.0.0.1", 59101, token),
+              title: "Persistent Page",
+            }),
           );
 
           // Without access@13.json, a restarting page reports restarting=true and url=null without minting a key.
@@ -377,32 +334,13 @@ describe("commands/page-list", () => {
           const otherListing = home.pageListingPath(otherLeaf);
           yield* fs.writeFileString(
             otherListing,
-            makeListingJson(otherLeaf, "srv-other", otherUrl, {
+            JSON.stringify({
+              page: otherLeaf,
+              server_id: "srv-other",
+              url: otherUrl,
               title: "Other Leaf Page",
-              claim_session: "s-other-leaf",
-              session_cwd: "/work/other",
-              agent: "Claude",
-              activity: {
-                presence: "here",
-                state: "idle",
-                reason: null,
-                intervention: null,
-                detail: "",
-                observed: "",
-                observed_kind: null,
-                counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
-                ts: null,
-                next_transition_at: null,
-              },
-              questions: [
-                {
-                  id: "q1",
-                  kind: "widget",
-                  title: null,
-                  target: null,
-                  thread: null,
-                },
-              ],
+              activity: { presence: "here" },
+              questions: [{ id: "q1" }],
               threads: { open: 2, unread: 1 },
             }),
           );
@@ -565,7 +503,10 @@ describe("commands/page-list", () => {
           const url = pageUrl(pageDir, "127.0.0.1", 59199, "tok");
           yield* fs.writeFileString(
             listingPath,
-            makeListingJson(pageDir, "srv-upgrade", url, {
+            JSON.stringify({
+              page: pageDir,
+              server_id: "srv-upgrade",
+              url,
               title: "Upgrade Gap",
               claim_session: present.claim_session,
               session_name: present.session_name,
@@ -575,7 +516,9 @@ describe("commands/page-list", () => {
                 ...activityBase,
                 answers: reading.work.answers.map((item) => item.task),
               }),
+              questions: [],
               threads: { open: 1, unread: 0 },
+              unread_threads: [],
             }),
           );
 

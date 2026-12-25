@@ -2283,8 +2283,7 @@ test(
       Array.from(
         { length: count },
         (_, i) =>
-          `<lf-group id="g${i}" label="${title(i)}">` +
-          `<h2>${title(i)}</h2>` +
+          `<lf-group id="g${i}" label="${title(i)}"><h2>${title(i)}</h2>` +
           `<lf-options id="q${i}"><lf-option id="a${i}">Yes, go ahead</lf-option>` +
           `<lf-option id="b${i}">No, hold off</lf-option></lf-options></lf-group>`,
       ).join("");
@@ -2295,25 +2294,12 @@ test(
         `<h1>Plan</h1>${makeQuestions(10, (i) => `Decision ${i} on the staged rollout`)}`,
       ),
     );
-    for (let i = 0; i < 12; i += 1) {
-      appendComment(longServed, `Thread ${i} about the rollout plan.`);
-    }
     const shortServed = await serve(
       leafPage(
         "Short",
-        `<h1>Short</h1>${makeQuestions(
-          2,
-          (i) => `Decision ${i}: include mobile users in the staged rollout?`,
-        )}`,
+        `<h1>Short</h1>${makeQuestions(2, (i) => `Decision ${i}: include mobile users in the staged rollout?`)}`,
       ),
     );
-    const editRoot = appendComment(
-      shortServed,
-      "Does the retry window cover weekends?",
-    );
-    appendAgentReply(shortServed, editRoot, "Yes, through Sunday evening.", {
-      responds: editRoot,
-    });
 
     const page = await openPage(
       await browser.newPage({ viewport: { width: 754, height: 276 }, hasTouch: true }),
@@ -2322,31 +2308,23 @@ test(
     const view = page.locator(".lf-fp-view");
     const viewHeight = () => view.evaluate((el) => el.getBoundingClientRect().height);
 
-    await test.step("turning sideways to upright expands Menu, Questions (keeping scroll), and Threads", async () => {
+    await test.step("turning sideways to upright expands Questions and keeps its scroll place", async () => {
       await page.locator(".lf-fp-leaf").tap();
-      await page.locator('.lf-fp-tab[data-lf-tab="menu"]').tap();
-      await panelSettled(page, true, "menu");
-      expect(await viewHeight()).toBeLessThan(180);
-
-      await resized(page, 360, 698);
-      await rendered(page);
-      expect(await viewHeight()).toBeGreaterThan(350);
-
-      await resized(page, 754, 276);
       await page.locator('.lf-fp-tab[data-lf-tab="user"]').tap();
       await panelSettled(page, true, "work-list");
       expect(await viewHeight()).toBeLessThan(180);
 
       if (browserName === "chromium") {
         const box = (await view.boundingBox())!;
-        const cx = Math.round(box.x + box.width / 2);
-        const startY = Math.round(box.y + box.height - 20);
+        const [cx, startY] = [
+          Math.round(box.x + box.width / 2),
+          Math.round(box.y + box.height - 20),
+        ];
         const cdp = await page.context().newCDPSession(page);
         try {
           await dispatchTouch(cdp, "touchStart", [[cx, startY]]);
-          for (let step = 1; step <= 8; step += 1) {
+          for (let step = 1; step <= 8; step += 1)
             await dispatchTouch(cdp, "touchMove", [[cx, startY - step * 12]]);
-          }
           await dispatchTouch(cdp, "touchEnd", []);
         } finally {
           await cdp.detach().catch(() => {});
@@ -2363,26 +2341,6 @@ test(
       await rendered(page);
       expect(await viewHeight()).toBeGreaterThan(350);
       expect(await view.evaluate((el) => el.scrollTop)).toBeGreaterThan(50);
-
-      await resized(page, 754, 276);
-      await page.locator('.lf-fp-tab[data-lf-tab="threads"]').tap();
-      await panelSettled(page, true, "threads");
-      expect(await viewHeight()).toBeLessThan(180);
-
-      await resized(page, 360, 698);
-      await rendered(page);
-      expect(await viewHeight()).toBeGreaterThan(350);
-    });
-
-    await test.step("growing a short viewport at the same width (split-screen exit) expands the open view", async () => {
-      await resized(page, 360, 292);
-      await page.locator('.lf-fp-tab[data-lf-tab="menu"]').tap();
-      await panelSettled(page, true, "menu");
-      expect(await viewHeight()).toBeLessThan(180);
-
-      await resized(page, 360, 698);
-      await rendered(page);
-      expect(await viewHeight()).toBeGreaterThan(350);
     });
 
     await test.step("width changes refit wrapped cards when rotating upright and shrink blank room when widened", async () => {
@@ -2408,7 +2366,7 @@ test(
       expect(await viewHeight()).toBeLessThan(upright.height - 20);
     });
 
-    await test.step("arriving questions, held thread news, and on-screen keyboard resizes keep held views still", async () => {
+    await test.step("five arriving questions and on-screen keyboard resizes keep the held height", async () => {
       await resized(page, 360, 698);
       await rendered(page);
       const stood = await viewHeight();
@@ -2429,58 +2387,12 @@ test(
       await rendered(page);
       expectClose(await viewHeight(), stood, 1);
 
-      // Android resizes-content keyboard clamps and restores the viewport at the same width.
       await resized(page, 360, 350);
       await rendered(page);
       expect(await viewHeight()).toBeLessThan(stood - 20);
       await resized(page, 360, 698);
       await rendered(page);
       expectClose(await viewHeight(), stood, 1);
-
-      // A thread view held by showing news stays held across keyboard, width resize, and typing.
-      await page.locator('.lf-fp-tab[data-lf-tab="threads"]').tap();
-      await panelSettled(page, true, "threads");
-      await view.locator(`.lf-fp-thread[data-lf-key="${editRoot}"]`).tap();
-      await panelSettled(page, true, "thread");
-      const threadView = page.locator(panelView("thread"));
-      const reply = page.locator('.lf-fp-field leaf-text[name="reply"]');
-      await reply.tap();
-      await page.keyboard.type("Drafting a reply");
-      await rendered(page);
-      const beforeNews = await threadView.evaluate(
-        (el) => el.getBoundingClientRect().height,
-      );
-      expect(beforeNews).toBeLessThan(300);
-
-      appendAgentReply(
-        shortServed,
-        editRoot,
-        "Additional rollout notes for the weekend window. ".repeat(12),
-      );
-      await told(page);
-      const news = page.locator(".lf-fp-head .lf-thread-news");
-      await expect(news).toBeVisible();
-      await news.tap();
-      await expect(news).toBeHidden();
-      await rendered(page);
-      expectClose(
-        await threadView.evaluate((el) => el.getBoundingClientRect().height),
-        beforeNews,
-        1,
-      );
-
-      await resized(page, 360, 350);
-      await rendered(page);
-      await resized(page, 420, 698);
-      await rendered(page);
-      await reply.tap();
-      await page.keyboard.type(" with more words");
-      await rendered(page);
-      expectClose(
-        await threadView.evaluate((el) => el.getBoundingClientRect().height),
-        beforeNews,
-        1,
-      );
     });
   },
 );

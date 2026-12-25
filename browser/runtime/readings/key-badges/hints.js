@@ -105,6 +105,10 @@ export const HINT_KEYS = [..."asdfghjklqwertyuiopzxcvbnm"];
  *  view. A code stands for no other member, since the user may be about to press it. */
 
 
+/** Every run of keys that one of these codes begins with, short of the code itself. */
+export const beginnings = (codes                  ) =>
+  new Set([...codes].flatMap((code) => [...code].map((_, at) => code.slice(0, at))));
+
 /** Associate every member with its prefix-free address. One that has a `held` address
  * keeps it, and the rest take the free ones, shortest first. Expansion replaces the last
  * shortest leaf, so earlier short addresses remain stable as the map grows. */
@@ -116,31 +120,34 @@ export function codedHints                  (
 ) {
   const keys = [...alphabet];
   // An address that has grown begins others, and is no member's.
-  const taken = [...held.values()].filter(
-    (code, _, all) => !all.some((one) => one !== code && one.startsWith(code)),
+  const begun = beginnings(held.values());
+  const taken = new Set([...held.values()].filter((code) => !begun.has(code)));
+  const mapped = [...taken].filter((code) =>
+    [...code].every((key) => keys.includes(key)),
   );
-  const mapped = taken.filter((code) => [...code].every((key) => keys.includes(key)));
+  const typeable = new Set(mapped);
   const codes = members.map((member) => {
     const code = held.get(element(member));
-    return code && mapped.includes(code) ? code : null;
+    return code && typeable.has(code) ? code : null;
   });
   const freeUnder = (prefix        )           =>
     keys.flatMap((key) => {
       const code = prefix + key;
-      if (taken.includes(code)) return [];
-      return taken.some((one) => one.startsWith(code)) ? freeUnder(code) : [code];
+      if (taken.has(code)) return [];
+      return begun.has(code) ? freeUnder(code) : [code];
     });
   const free = freeUnder("").sort((a, b) => a.length - b.length);
-  const lastShortest = (from                   ) =>
-    from.findLast(
-      ({ length }) => length === Math.min(...from.map((one) => one.length)),
-    ) ;
+  const lastShortest = (from                   ) => {
+    const shortest = Math.min(...from.map(({ length }) => length));
+    return from.findLast(({ length }) => length === shortest) ;
+  };
   const unnamed = () => codes.filter((code) => code === null).length;
   const grown = (code        ) => keys.map((key) => code + key);
   // With no address free, one that is taken grows, so its own keys now take nothing: one
   // of a member out of the map where there is one, so a letter on show stays.
   if (unnamed() && !free.length) {
-    const away = mapped.filter((code) => !codes.includes(code));
+    const shown = new Set(codes);
+    const away = mapped.filter((code) => !shown.has(code));
     const grows = lastShortest(away.length ? away : mapped);
     if (codes.includes(grows)) codes[codes.indexOf(grows)] = null;
     free.push(...grown(grows));

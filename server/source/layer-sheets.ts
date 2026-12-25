@@ -53,7 +53,7 @@ import {
 const JAVASCRIPT_SUFFIXES: ReadonlySet<string> = new Set([".js", ".mjs"]);
 const WIDGET_MODULE_RE = new RegExp(`^widgets/${WIDGET_NAME}\\.js$`);
 
-export const PACKAGE_ASSET_FILES = [
+const PACKAGE_ASSET_FILES = [
   "theme.css",
   "widget-shadow.css",
   "defaults.css",

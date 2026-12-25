@@ -35,11 +35,10 @@ import {
   readLayerPackages,
   readLayerPackagesRaw,
   readLayerRecord,
-  readPackageFiles,
   userInstructions,
   writeLayerRecord,
 } from "../source/layer";
-import { composeLayerFiles } from "../source/layer-sheets";
+import { composeLayerFiles, readPackageBytes } from "../source/layer-sheets";
 import { kernelEventKinds } from "../source/registry";
 import {
   type RevisionCache,
@@ -74,27 +73,6 @@ interface PageInitPlan {
   readonly changed: boolean;
   readonly dropped: ReadonlyArray<string>;
 }
-
-const readPackageAllBytes = Effect.fnUntraced(function* (
-  pkgRoot: string,
-): Effect.fn.Return<
-  ReadonlyMap<string, Uint8Array>,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const rels = yield* readPackageFiles(
-    pkgRoot,
-    ["theme.css", "shadow.css", "chrome.css", "registry.json", "icon.svg"],
-    ["widgets", "vendor"],
-  );
-  const out = new Map<string, Uint8Array>();
-  for (const rel of rels) {
-    out.set(rel, yield* fs.readFile(pathService.join(pkgRoot, rel)));
-  }
-  return out;
-});
 
 const mapsBytesEqual = (
   a: ReadonlyMap<string, Uint8Array>,
@@ -249,7 +227,7 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
             `a page keeps each package it selects by path under ${PACKAGES_DIR}/ by that name`,
         });
       }
-      const files = yield* readPackageAllBytes(resolvedRoot);
+      const { bytes: files } = yield* readPackageBytes(resolvedRoot);
       const copy: LocalPackageCopy = {
         name: dirName,
         root: resolvedRoot,
@@ -271,7 +249,8 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
   if (!changed && copiesByName.size > 0) {
     for (const [name, copy] of copiesByName) {
       const existingDir = pathService.join(pageDir, PACKAGES_DIR, name);
-      const existingBytes = yield* readPackageAllBytes(existingDir).pipe(
+      const existingBytes = yield* readPackageBytes(existingDir).pipe(
+        Effect.map(({ bytes }) => bytes),
         Effect.orElseSucceed(() => new Map<string, Uint8Array>()),
       );
       if (!mapsBytesEqual(existingBytes, copy.files)) {

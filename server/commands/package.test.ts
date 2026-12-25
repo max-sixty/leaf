@@ -482,6 +482,53 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("`page init --package ./kit` keeps the whole package a page draws with", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-copy-" });
+      const kit = {
+        "registry.json": "{}\n",
+        "theme.css": ":root { --kit: 1; }\n",
+        "widget-shadow.css": "lf-kit { color: teal; }\n",
+        "defaults.css": '@import "./styles/part.css";\n',
+        "overrides.css": "p { color: teal; }\n",
+        "chrome.css": ".lf-bar { color: teal; }\n",
+        "styles/part.css": '@import "./deeper.css";\n',
+        "styles/deeper.css": "main { outline: 3px solid teal; }\n",
+        "instructions/author.md": "Use the kit.\n",
+        "widgets/lf-kit.js": "export default 1;\n",
+        "vendor/kit/one.js": "export const one = 1;\n",
+      };
+      const write = Effect.fnUntraced(function* (rel: string, text: string) {
+        const target = pathService.join(cwd, "kit", rel);
+        yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
+        yield* fs.writeFileString(target, text);
+      });
+      yield* Effect.forEach(Object.entries(kit), ([rel, text]) => write(rel, text));
+      const init = (...args: ReadonlyArray<string>) =>
+        runBunWithStdin(["page", "init", "p", "--package", "./kit", ...args], {
+          cwd,
+          env: { XDG_STATE_HOME: pathService.join(cwd, "state") },
+        });
+      const copied = (rel: string) =>
+        fs.readFileString(pathService.join(cwd, "p/package-copies/kit", rel));
+
+      const made = yield* init();
+      assert.strictEqual(made.exitCode, 0, made.stdout + made.stderr);
+      for (const [rel, text] of Object.entries(kit)) {
+        assert.strictEqual(yield* copied(rel), text);
+      }
+
+      const edited = "main { outline: 5px solid teal; }\n";
+      yield* write("styles/deeper.css", edited);
+      assert.isTrue(JSON.parse((yield* init("--dry-run")).stdout).changed);
+      assert.strictEqual((yield* init()).exitCode, 0);
+      assert.strictEqual(yield* copied("styles/deeper.css"), edited);
+      assert.isFalse(JSON.parse((yield* init("--dry-run")).stdout).changed);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live(
     "macOS sandbox-exec denials on `package init` and `package install` return clean sandbox refusal JSON",
     () =>

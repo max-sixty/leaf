@@ -1908,6 +1908,52 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
 }
 
 test(
+  "a long reply leaves some of its thread in view over a phone's keyboard",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(leafPage("Long reply", "<h1>Long reply</h1>"));
+    const root = appendComment(served, "What did the trustees settle?");
+    for (let turn = 0; turn < 8; turn += 1) {
+      appendAgentReply(
+        served,
+        root,
+        `Answer ${turn}. ${"They kept the form. ".repeat(8)}`,
+      );
+    }
+    const page = await openIphoneWithKeyboard(browser, served.url);
+    await openThreads(page);
+    const thread = await openPanelThread(page, root);
+    const field = page.locator(`${PANEL} .lf-thread-reply leaf-text`);
+    // The user has read to the end, where the last answer is.
+    await page
+      .locator(`${PANEL} .lf-fp-view`)
+      .evaluate((view) => view.scrollTo(0, view.scrollHeight));
+    await rendered(page);
+    await field.tap();
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(347));
+    await page.keyboard.insertText(
+      Array.from({ length: 16 }, (_, n) => `Line ${n + 1} of the reply.`).join("\n"),
+    );
+    await rendered(page);
+    const [shown, reply] = await Promise.all([
+      thread.boundingBox(),
+      field.boundingBox(),
+    ]);
+    expect(reply!.y + reply!.height).toBeLessThanOrEqual(367);
+    expect(reply!.y - shown!.y).toBeGreaterThan(60);
+
+    // The keyboard's Done takes focus first, then the keyboard goes.
+    await field.evaluate((node) => (node as HTMLElement).blur());
+    await rendered(page);
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(0));
+    await rendered(page);
+    await expect(thread.getByText("Answer 7.")).toBeInViewport({ ratio: 0.9 });
+    // The panel goes down with the keyboard.
+    drainBrowserErrors(page, { code: "moved-without-input" });
+  },
+);
+
+test(
   "turning a phone leaves a draft's caret in view",
   { tag: "@webkit" },
   async ({ browser, serve }) => {

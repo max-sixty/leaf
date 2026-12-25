@@ -213,22 +213,24 @@ later replies and revisions don't change it, and every consumer reads the stamp 
 - The user's other input has it when its verb declares `attention: true`, or when it
   changes a question, an owed answer, work the agent has in hand or that work's inputs
   (`workflows.attention_reading`).
-- An `undo` has it whenever the event it withdraws did, since the agent was told of that
-  event. It also has it when it withdraws an action the user sent on a widget whose data
-  was written after the action (`admission.writtenSince`). That data may hold what the
-  action said, and then only the agent can take it back.
+- An `undo` has it whenever the event it withdraws did, since the agent may have been
+  told of that event. The withdrawn event itself is no longer input
+  (`events.unacknowledged`). It also has it when it withdraws an action the user sent on
+  a widget whose data was written after the action (`admission.writtenSince`). That data
+  may hold what the action said, and then only the agent can take it back.
 - The agent's messages, the user's `read` and `seen`, and a render reading with no
   failure never have it.
 
 Two things without it still reach the agent, in the next delivery that something else
 causes (`delivery.deliverable`): what a render reading advises, and what the user has
 changed through a widget, such as a saved draft or a moved card. The delivery carries
-each change as it then stands, so it leaves out one the user replaced or took back before
-the agent heard of it, and it leaves out what they haven't sent
-(`delivery.changes_since`). Its pickup names them with the input they go with, so the
-page marks an edit it carried as delivered. A `resolve` or `reopen` without `attention`
-goes in no delivery, since it changes nothing the agent has to do, and the next delivery
-from its thread says whether the thread is closed.
+each change as it then stands, so it leaves out one the user replaced or took back
+before the agent heard of it. It also leaves out what they haven't sent: an act whose
+verb declares `unsent`, or one at the verb `awaits.value` names while that question is
+open (`page-ops.actionsInForce`). Its pickup names them with the input they go with,
+so the page marks an edit it carried as delivered. A `resolve` or `reopen` without
+`attention` goes in no delivery, since it changes nothing the agent has to do, and the
+next delivery from its thread says whether the thread is closed.
 
 ## Admission
 

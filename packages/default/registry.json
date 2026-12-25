@@ -512,7 +512,7 @@
     "instructions": "In a `list=\"side\"` set, each tab's `summary` shows under its label, until its one question's answer takes its place, so the user can choose without opening it: lead with what the item is about (unless the label already says so), then what sets it apart (such as age or suggested outcome), omitting its `group`. When items fall into kinds worked through in turn (such as merge, close, FYI), set `group` and place each kind's tabs contiguously so adjacent items share one heading. Where text can't say what a list entry should show (such as a filename in code type over a coloured diffstat), open the tab with a `<template>` holding that markup; the list draws it in place of the label and summary, which remain the name and description everything else reads (keep links and controls out of it, since the entry is itself a control). In page-level views (an `lf-tabs` directly under a Layout-less `main`), place each tab's Layout (`layout-column` or `layout-workspace`) on a child element inside `lf-tab`. Keep ids distinct across tabs, which share the page's id space."
   },
   "lf-draft": {
-    "description": "A block of text the user owns and can rewrite in place, with recorded revision history.",
+    "description": "A passage the user writes or rewrites in place as a whole, with recorded revision history.",
     "attributes": {
       "properties": {
         "required": {

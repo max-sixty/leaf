@@ -2160,8 +2160,11 @@ decided suggestion:
     - when: {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}
       text: >-
         The user decided a suggestion; `detail.outcome` says which way: `accept`
-        keeps the lf-new branch and `reject` the lf-old one. In the next revision,
-        write the kept branch in as plain prose with its ids and remove the suggestion.
+        keeps the lf-new branch and `reject` the lf-old one. The page already shows
+        it, and the user may be aiming at the next one, so while other suggestions
+        on the page wait, leave the page as it is unless something else has to change.
+        Then write each kept branch in as plain prose with its ids and remove its
+        suggestion.
     - when: {"not": {"anyOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}, {"required": ["detail"], "properties": {"detail": {"required": ["values", "changed"]}}}]}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take

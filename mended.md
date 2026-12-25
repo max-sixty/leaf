@@ -7,7 +7,7 @@
 - routes R5: mended in 4292d15b74
 - routes R6: mended in 6320854b68
 - routes R7: mended in e4692a371a
-- routes R8: taken
-- routes R9: taken
-- routes R10: taken
-- routes R11: taken
+- routes R8: mended in 2ecc9de251
+- routes R9: mended in 6d5ca7463a
+- routes R10: already mended at d65f440c30, where the listing leaves the folder out
+- routes R11: mended in fa587f0c71

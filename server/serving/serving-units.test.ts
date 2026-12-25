@@ -47,7 +47,7 @@ import {
   pagesReading,
   startListingPublisher,
 } from "./listing-publisher";
-import { makeLivePageSource } from "./page-source";
+import { type NewsFrame, makeLivePageSource } from "./page-source";
 import { ServingRuntime } from "./runtime";
 import { noKeyHtml } from "./security";
 import { PageServices } from "./service-record";
@@ -711,6 +711,93 @@ describe("server/serving/listing-publisher & lifetime", () => {
           expect(failures[0]!["detail"]).toContain("the log can't be read");
         }),
       ).pipe(Effect.provide(layer)),
+    );
+  });
+
+  it("deduplicates draft pushes, tears down on last unsubscribe, and re-acquires cleanly", async () => {
+    const pages = ServingRuntime.layer.pipe(Layer.provideMerge(BaseDeps));
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-news-sub-" });
+          const pageDir = pathService.join(temp, "page");
+          yield* cmdInit(pageDir, { selected: [] });
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            "<!doctype html><html><head><title>Sub</title></head><body><main><p>Hi</p></main></body></html>",
+          );
+          yield* activateSource(pageDir);
+
+          const source = yield* makeLivePageSource(pageDir);
+          // Warm file watches once so initial `keepFiles` sync does not race synthetic draft pushes.
+          yield* source.newsToken;
+
+          const draftsOf = (frame: NewsFrame) =>
+            (
+              JSON.parse(frame.data) as {
+                readonly drafts: { readonly store: string; readonly version: number };
+              }
+            ).drafts;
+
+          // Subscriber 1: duplicate notifyDrafts collapses to one frame; version 2 arrives next.
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const sub = yield* source.subscribeNews({
+                includePages: false,
+                isSample: false,
+              });
+              const received = yield* Queue.unbounded<NewsFrame>();
+              yield* sub.updates.pipe(
+                Stream.runForEach((frame) => Queue.offer(received, frame)),
+                Effect.forkScoped,
+              );
+              yield* source.notifyDrafts({ store: "s1", version: 1 });
+              expect(draftsOf(yield* Queue.take(received))).toEqual({
+                store: "s1",
+                version: 1,
+              });
+
+              yield* source.notifyDrafts({ store: "s1", version: 1 });
+              yield* source.notifyDrafts({ store: "s1", version: 2 });
+              expect(draftsOf(yield* Queue.take(received))).toEqual({
+                store: "s1",
+                version: 2,
+              });
+            }),
+          );
+
+          // Last subscriber closed -> RcRef tore down cleanly; notifyDrafts while idle is a no-op
+          // and a later subscriber re-acquires a fresh broadcaster cleanly.
+          yield* source.notifyDrafts({ store: "s1", version: 99 });
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const sub = yield* source.subscribeNews({
+                includePages: false,
+                isSample: false,
+              });
+              const initialDrafts = (
+                JSON.parse(sub.initial["news"]!) as {
+                  readonly drafts: { readonly store: string; readonly version: number };
+                }
+              ).drafts;
+              expect(initialDrafts.store).not.toBe("s1");
+
+              const received = yield* Queue.unbounded<NewsFrame>();
+              yield* sub.updates.pipe(
+                Stream.runForEach((frame) => Queue.offer(received, frame)),
+                Effect.forkScoped,
+              );
+              yield* source.notifyDrafts({ store: "s2", version: 5 });
+              expect(draftsOf(yield* Queue.take(received))).toEqual({
+                store: "s2",
+                version: 5,
+              });
+            }),
+          );
+        }),
+      ).pipe(Effect.provide(pages)),
     );
   });
 

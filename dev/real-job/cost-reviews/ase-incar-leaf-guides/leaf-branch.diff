@@ -1,0 +1,108 @@
+$ git log
+391a2a51d Sort and use `magmom` and `m_constr` of any number type
+
+ ase/calculators/vasp/create_input.py        |  4 ++-
+ ase/test/calculator/vasp/test_vasp_input.py | 56 ++++++++++++++++++++++++++++-
+ 2 files changed, 58 insertions(+), 2 deletions(-)
+
+$ git status
+
+
+$ git diff
+diff --git a/ase/calculators/vasp/create_input.py b/ase/calculators/vasp/create_input.py
+index f0880c15f..d44c1f24b 100644
+--- a/ase/calculators/vasp/create_input.py
++++ b/ase/calculators/vasp/create_input.py
+@@ -460,7 +460,9 @@ class GenerateVaspInput:
+         self.bool_params = {}
+         self.list_bool_params = {}
+         self.list_int_params = {}
+-        self.list_float_params = {}
++        # Always float lists, whatever number types are given, because
++        # `write_incar` looks them up here to sort them like the atoms.
++        self.list_float_params = {'magmom': None, 'm_constr': None}
+         self.special_params = {}
+         self.dict_params = {}
+         self.atoms = None
+diff --git a/ase/test/calculator/vasp/test_vasp_input.py b/ase/test/calculator/vasp/test_vasp_input.py
+index 109ea0138..6b74499e4 100644
+--- a/ase/test/calculator/vasp/test_vasp_input.py
++++ b/ase/test/calculator/vasp/test_vasp_input.py
+@@ -4,6 +4,7 @@ from unittest import mock
+ import numpy as np
+ import pytest
+ 
++from ase import Atoms
+ from ase.build import bulk
+ from ase.calculators.vasp.create_input import (
+     GenerateVaspInput,
+@@ -95,7 +96,7 @@ def magmoms_factory(rng, request):
+     elif kind == 'binaries':
+         # Array of 0's and 1's
+         def rand_binary(x):
+-            return rng.randint(2, size=x).astype(float)
++            return rng.randint(2, size=x)
+ 
+         func = rand_binary
+     else:
+@@ -167,6 +168,59 @@ def test_write_magmom(
+     assert_magmom_equal_to_incar_value(nacl, magmom, vaspinput)
+ 
+ 
+…@…()
++def ofeo():
++    """O, Fe, O, which is written to the VASP input files as O, O, Fe"""
++    return Atoms('OFeO', positions=[[0, 0, 0], [2, 0, 0], [4, 0, 0]])
++
++
+…@…('ispin', [None, 2])
+…@…(
++    'magmom, expected',
++    [
++        ([0, 5, 0], '2*0.0000 1*5.0000'),
++        ([0, 2.5, 0], '2*0.0000 1*2.5000'),
++        ([1, 5.0, 2], '1*1.0000 1*2.0000 1*5.0000'),
++        ([5.0, 0, 0], '1*5.0000 2*0.0000'),
++        (np.array([0, 5, 0]), '2*0.0000 1*5.0000'),
++        (np.array([0.0, 5.0, 0.0]), '2*0.0000 1*5.0000'),
++    ],
++)
++def test_magmom_number_types(
++    ofeo, vaspinput_factory, testdir, magmom, expected, ispin
++):
++    """Test that `magmom` is sorted and used whatever its number types"""
++    ofeo.set_initial_magnetic_moments([1, 1, 1])  # overridden by `magmom`
++    kwargs = {} if ispin is None else {'ispin': ispin}
++    vaspinput = vaspinput_factory(atoms=ofeo, magmom=magmom, **kwargs)
++    vaspinput.write_incar(ofeo)
++    with open('INCAR') as fd:
++        lines = fd.read().splitlines()
++    assert sorted(lines) == ['ISPIN = 2', f'MAGMOM = {expected}']
++
++
+…@…(
++    'm_constr',
++    [
++        [[0, 0, 1], [0, 0, 5], [0, 0, 2]],
++        [[0, 0, 1.0], [0, 0, 5.0], [0, 0, 2.0]],
++        [[0.0, 0, 1], [0, 0, 5], [0, 0, 2]],
++        np.array([[0, 0, 1], [0, 0, 5], [0, 0, 2]]),
++        np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 5.0], [0.0, 0.0, 2.0]]),
++    ],
++)
++def test_m_constr_number_types(ofeo, vaspinput_factory, testdir, m_constr):
++    """Test that `m_constr` is sorted and used whatever its number types"""
++    vaspinput = vaspinput_factory(
++        atoms=ofeo, m_constr=m_constr, lnoncollinear=True
++    )
++    vaspinput.write_incar(ofeo)
++    with open('INCAR') as fd:
++        lines = fd.read().splitlines()
++    expected = '2*0.0000 1*1.0000 2*0.0000 1*2.0000 2*0.0000 1*5.0000'
++    assert f'M_CONSTR = {expected}' in lines
++
++
+ def test_atoms_with_initial_magmoms(
+     magmoms_factory,
+     nacl,
+

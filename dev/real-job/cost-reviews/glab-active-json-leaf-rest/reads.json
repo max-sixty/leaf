@@ -1,15 +1,22 @@
 {
  "first_page_saved_in_call": 3,
- "tokens_before_first_page": 26241,
- "tokens_in_all": 33788,
- "guides_before_first_page": 26202,
- "guides_in_all": 28823,
+ "tokens_before_first_page": 31564,
+ "tokens_in_all": 39111,
+ "guides_before_first_page": 31525,
+ "guides_in_all": 34146,
  "reads": [
   {
    "call": 0,
    "what": "guide: SKILL.md",
    "characters": 15126,
    "tokens": 5328,
+   "before_first_page": true
+  },
+  {
+   "call": 1,
+   "what": "guide: entries of the page reference or package list",
+   "characters": 6545,
+   "tokens": 2466,
    "before_first_page": true
   },
   {
@@ -62,17 +69,17 @@
    "before_first_page": true
   },
   {
-   "call": 1,
-   "what": "guide: entries of the page reference or package list",
-   "characters": 6537,
-   "tokens": 2463,
-   "before_first_page": true
-  },
-  {
    "call": 2,
    "what": "leaf: what its commands printed",
    "characters": 100,
    "tokens": 39,
+   "before_first_page": true
+  },
+  {
+   "call": 2,
+   "what": "guide: entries of the page reference or package list",
+   "characters": 13573,
+   "tokens": 5320,
    "before_first_page": true
   },
   {

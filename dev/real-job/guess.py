@@ -90,7 +90,9 @@ def guides(payload: Path) -> dict[str, str]:
     return held
 
 
-def parts_of(text: str, command: str, held: dict, work: int) -> dict[str, float]:
+def parts_of(
+    text: str, command: str, held: dict, work: int, guide: bool
+) -> dict[str, float]:
     """A result's characters by what each line is, named; `work` for the project's."""
     sizes: dict[str, float] = defaultdict(float)
     reads, runs = GUIDE.search(command), LEAF.search(command)
@@ -107,6 +109,8 @@ def parts_of(text: str, command: str, held: dict, work: int) -> dict[str, float]
             last = "guide: entries of the page reference or package list"
         elif runs and re.match(r'[\[{}\]"]|/tmp/.*pages|\w+ checked|leaf ', bare):
             last = "leaf: what its commands printed"
+        elif guide:
+            last = "guide: entries of the page reference or package list"
         else:
             last = f"work: {work}"
         sizes[last] += len(line) + 1
@@ -143,13 +147,6 @@ def main(run: Path, payload: Path) -> None:
                 held_back.append({"picture": PICTURE * 3})
                 continue
             text = back if isinstance(back, str) else "".join(p.get("text", "") for p in back)  # fmt: skip
-            sizes = parts_of(text, command, held, work)
-            held_back.append(sizes)
-            back_rows: dict[int, float] = defaultdict(float)
-            for what, n in sizes.items():
-                row = {"guide": 1, "leaf": 4}.get(what.split(":")[0]) or work
-                back_rows[row] += n
-            whole = sum(back_rows.values()) or 1
             shares: dict[int, float] = defaultdict(float)
             runs = name != "Bash"
             if name == "Bash":
@@ -161,6 +158,13 @@ def main(run: Path, payload: Path) -> None:
             else:
                 shares[row_of(command, work, made)] = 1
             total = sum(shares.values()) or shares.update({work: 1}) or 1
+            sizes = parts_of(text, command, held, work, shares[1] > 0.8 * total)
+            held_back.append(sizes)
+            back_rows: dict[int, float] = defaultdict(float)
+            for what, n in sizes.items():
+                row = {"guide": 1, "leaf": 4}.get(what.split(":")[0]) or work
+                back_rows[row] += n
+            whole = sum(back_rows.values()) or 1
             # What ran longest: the project's own commands, then Leaf's.
             order = [work, 4, 3, 1] if runs else [4, 3, 1, work]
             ran = next(row for row in order if row in shares)

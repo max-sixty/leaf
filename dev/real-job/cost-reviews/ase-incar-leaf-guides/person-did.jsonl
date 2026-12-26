@@ -1,0 +1,81 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798270660.0917509, "code": 0, "read": 0, "seconds": 2.3}
+{"label": "A", "tool": "wait", "args": [], "at": 1798270662.4254165, "code": 0, "read": 0, "seconds": 20.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798270684.7437935, "code": 0, "read": 0, "seconds": 49.3}
+{"label": "A", "tool": "wait", "args": [], "at": 1798270735.5813217, "code": 0, "read": 0, "seconds": 26.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798270764.112167, "code": 0, "read": 0, "seconds": 58.1}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798270822.230505, "code": 0, "read": 0, "seconds": 0.1}
+{"label": "A", "tool": "wait", "args": [], "at": 1798270824.0516174, "code": 0, "read": 0, "seconds": 34.4}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:38827/…/?t=…"], "at": 1798270858.5408473, "code": 0, "read": 0, "seconds": 3.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/1.png"], "at": 1798270861.5797453, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798270861.995427, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["mousemove", "600", "400"], "at": 1798270866.8440819, "code": 0, "read": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798270868.083772, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/2.png"], "at": 1798270869.777682, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798270870.2251372, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/3.png"], "at": 1798270871.965611, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798270872.4897444, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/4.png"], "at": 1798270874.2107832, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798270874.6459098, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/5.png"], "at": 1798270876.2487357, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798270876.6774886, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/6.png"], "at": 1798270878.2792904, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798270878.6952844, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/7.png"], "at": 1798270880.3073254, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798270880.724558, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/8.png"], "at": 1798270882.3272314, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798270889.465736, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/9.png"], "at": 1798270891.13637, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798270891.5822458, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/10.png"], "at": 1798270893.2153575, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798270893.6469858, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/11.png"], "at": 1798270895.277185, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798270895.7134435, "code": 0, "read": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/12.png"], "at": 1798270896.9292638, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798270897.3593566, "code": 0, "read": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/13.png"], "at": 1798270898.5883253, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "chat", "args": ["Read the page, thanks. Three questions before I pick anything:\n1. Nearly every key list goes but exp_keys stays. Why is that one kept, and what is it used for?\n2. What happens if somebody misspells a key, say Vasp(encutt=500), on master and then on this branch? \n3. On finding 1: how far does it reach? If people set integer moments on the Atoms (set_initial_magnetic_moments([0,5,0])) rather than passing magmom=, are they hit too? And what about a mixed list like [0, 2.5, 0], or [5.0, 0, 0]?"], "at": 1798271043.3291953, "code": 0, "read": 134.7, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271046.0644977, "code": 0, "read": 0, "seconds": 17.2}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798271063.3299432, "code": 0, "read": 0, "seconds": 0.1}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271065.254453, "code": 0, "read": 0, "seconds": 10.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271078.0834072, "code": 0, "read": 0, "seconds": 10.0}
+{"label": "A", "tool": "chat", "args": ["Good answers. Fix finding 1 on the branch, only that one, leave 2-4 alone for now. magmom and m_constr should behave as on master whatever the number types: ints, mixed, numpy array, starting with int or float. Add tests that fail without the fix, including the [0, 5, 0] on O, Fe, O case, checking the written MAGMOM order and ISPIN. Keep it small, don't bring the key lists back. Then show me the diff and the test results."], "at": 1798271173.6607904, "code": 0, "read": 81.5, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271176.294512, "code": 0, "read": 0, "seconds": 22.0}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271198.3642707, "code": 0, "read": 0, "seconds": 47.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271247.8535528, "code": 0, "read": 0, "seconds": 14.8}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798271262.7230704, "code": 0, "read": 0, "seconds": 0.2}
+{"label": "A", "tool": "browser", "args": ["press", "Home"], "at": 1798271262.9533644, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/20.png"], "at": 1798271264.706734, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousemove", "600", "400"], "at": 1798271265.2005494, "code": 0, "read": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798271266.50342, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/21.png"], "at": 1798271268.249999, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798271268.6961327, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/22.png"], "at": 1798271270.4546337, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798271270.8995397, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/23.png"], "at": 1798271272.639521, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798271273.095019, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/24.png"], "at": 1798271274.811762, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798271275.2684913, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/25.png"], "at": 1798271277.01623, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798271284.5195735, "code": 0, "read": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["click", "e1678"], "at": 1798271444.2502005, "code": 0, "read": 156.2, "seconds": 3.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/30.png"], "at": 1798271447.7505512, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "wait", "args": ["90"], "at": 1798271448.2974238, "code": 0, "read": 0, "seconds": 12.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271463.3346212, "code": 0, "read": 0, "seconds": 8.4}
+{"label": "A", "tool": "chat", "args": ["Decided: I'm not merging it today. Finding 1 is sorted, but charge= and spin-polarised runs without lorbit still crash, the second after people have paid for the VASP run, and restarting from an INCAR turns ISMEAR=-5 into a float. Those are ordinary uses. I like the clean-up and would take it once 2 and 3 are fixed with tests, and 4 is either fixed or a deliberate change with a changelog entry. No need to fix them, it goes back to the author.\nWrite the comment I'd post on the merge request: to the author, friendly, short, with what blocks it and how to reproduce, and what I need to merge. Say what wasn't checked against real VASP. Mention the magmom fix commit, and that it's local and not pushed yet. Don't post it anywhere, just give me the text."], "at": 1798271501.2230103, "code": 0, "read": 25.5, "seconds": 3.0}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271504.2569926, "code": 0, "read": 0, "seconds": 24.0}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271528.345563, "code": 0, "read": 0, "seconds": 11.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798271541.7512717, "code": 0, "read": 0, "seconds": 7.6}
+{"label": "A", "tool": "away", "args": [], "at": 1798271553.8781273, "code": 0, "read": 0, "seconds": 240.0}
+{"label": "A", "tool": "chat", "args": [], "at": 1798271793.9110408, "code": 0, "read": 0, "seconds": 0.0}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798271793.949122, "code": 0, "read": 0, "seconds": 0.1}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/40.png"], "at": 1798271794.0891216, "code": 0, "read": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["press", "Home"], "at": 1798271794.7683191, "code": 0, "read": 0, "seconds": 2.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/41.png"], "at": 1798271796.8201654, "code": 0, "read": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["mousemove", "600", "400"], "at": 1798271797.4682786, "code": 0, "read": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798271798.8480728, "code": 0, "read": 0, "seconds": 2.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/42.png"], "at": 1798271800.8990262, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798271801.439499, "code": 0, "read": 0, "seconds": 2.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/43.png"], "at": 1798271803.4297113, "code": 0, "read": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "680"], "at": 1798271804.0175433, "code": 0, "read": 0, "seconds": 1.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/44.png"], "at": 1798271805.988406, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798271812.5575752, "code": 0, "read": 0, "seconds": 1.5}

@@ -1,0 +1,634 @@
+Not merging today; it goes back to the author
+
+Your decision: take the clean-up once finding 2 and finding 3 are fixed with tests, and finding 4 is either fixed or a deliberate change with a changelog entry. Finding 1 is fixed in 391a2a51d, which is on your local review and not pushed.
+
+The fix and its tests
+
+magmom and m_constr now start out as float lists, so set() no longer guesses their type from the first number. No key list comes back.
+
+VASP tests	Passed	Failed	Skipped
+New tests, without the fix	102	14	22
+New tests, with the fix	116	0	22
+
+The 14 failures are 11 of the 17 new cases and 3 existing cases that I switched back to whole numbers. The other 6 new cases start with a float, so they passed already; they guard against a later break. The magmom and m_constr tests also pass on master’s code. The skipped tests need VASP. Ruff and mypy report no problems.
+
+2 files
+ase/calculators/vasp/
+create_input.py
+1 note
++3 −1
+459 unmodified lines
+460
+460
+        self.bool_params = {}
+461
+461
+        self.list_bool_params = {}
+462
+462
+        self.list_int_params = {}
+463
+        self.list_float_params = {}
+463
+        # Always float lists, whatever number types are given, because
+464
+        # `write_incar` looks them up here to sort them like the atoms.
+465
+        self.list_float_params = {'magmom': None, 'm_constr': None}
+The whole fix. As on master, None means unset and is not written.
+464
+466
+        self.special_params = {}
+465
+467
+        self.dict_params = {}
+466
+468
+        self.atoms = None
+ase/test/calculator/vasp/
+test_vasp_input.py
+1 note
++55 −1
+3 unmodified lines
+4
+4
+import numpy as np
+5
+5
+import pytest
+6
+6
+7
+from ase import Atoms
+7
+8
+from ase.build import bulk
+8
+9
+from ase.calculators.vasp.create_input import (
+9
+10
+    GenerateVaspInput,
+85 unmodified lines
+95
+96
+    elif kind == 'binaries':
+96
+97
+        # Array of 0's and 1's
+97
+98
+        def rand_binary(x):
+98
+            return rng.randint(2, size=x).astype(float)
+99
+            return rng.randint(2, size=x)
+Undoes the branch’s .astype(float), which had hidden this bug from the existing test.
+99
+100
+100
+101
+        func = rand_binary
+101
+102
+    else:
+65 unmodified lines
+167
+168
+    assert_magmom_equal_to_incar_value(nacl, magmom, vaspinput)
+168
+169
+169
+170
+171
+@pytest.fixture()
+172
+def ofeo():
+173
+    """O, Fe, O, which is written to the VASP input files as O, O, Fe"""
+174
+    return Atoms('OFeO', positions=[[0, 0, 0], [2, 0, 0], [4, 0, 0]])
+175
+176
+177
+@pytest.mark.parametrize('ispin', [None, 2])
+178
+@pytest.mark.parametrize(
+179
+    'magmom, expected',
+180
+    [
+181
+        ([0, 5, 0], '2*0.0000 1*5.0000'),
+182
+        ([0, 2.5, 0], '2*0.0000 1*2.5000'),
+183
+        ([1, 5.0, 2], '1*1.0000 1*2.0000 1*5.0000'),
+184
+        ([5.0, 0, 0], '1*5.0000 2*0.0000'),
+185
+        (np.array([0, 5, 0]), '2*0.0000 1*5.0000'),
+186
+        (np.array([0.0, 5.0, 0.0]), '2*0.0000 1*5.0000'),
+187
+    ],
+188
+)
+189
+def test_magmom_number_types(
+190
+    ofeo, vaspinput_factory, testdir, magmom, expected, ispin
+191
+):
+192
+    """Test that `magmom` is sorted and used whatever its number types"""
+193
+    ofeo.set_initial_magnetic_moments([1, 1, 1])  # overridden by `magmom`
+194
+    kwargs = {} if ispin is None else {'ispin': ispin}
+195
+    vaspinput = vaspinput_factory(atoms=ofeo, magmom=magmom, **kwargs)
+196
+    vaspinput.write_incar(ofeo)
+197
+    with open('INCAR') as fd:
+198
+        lines = fd.read().splitlines()
+199
+    assert sorted(lines) == ['ISPIN = 2', f'MAGMOM = {expected}']
+200
+201
+202
+@pytest.mark.parametrize(
+203
+    'm_constr',
+204
+    [
+205
+        [[0, 0, 1], [0, 0, 5], [0, 0, 2]],
+206
+        [[0, 0, 1.0], [0, 0, 5.0], [0, 0, 2.0]],
+207
+        [[0.0, 0, 1], [0, 0, 5], [0, 0, 2]],
+208
+        np.array([[0, 0, 1], [0, 0, 5], [0, 0, 2]]),
+209
+        np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 5.0], [0.0, 0.0, 2.0]]),
+210
+    ],
+211
+)
+212
+def test_m_constr_number_types(ofeo, vaspinput_factory, testdir, m_constr):
+213
+    """Test that `m_constr` is sorted and used whatever its number types"""
+214
+    vaspinput = vaspinput_factory(
+215
+        atoms=ofeo, m_constr=m_constr, lnoncollinear=True
+216
+    )
+217
+    vaspinput.write_incar(ofeo)
+218
+    with open('INCAR') as fd:
+219
+        lines = fd.read().splitlines()
+220
+    expected = '2*0.0000 1*1.0000 2*0.0000 1*2.0000 2*0.0000 1*5.0000'
+221
+    assert f'M_CONSTR = {expected}' in lines
+222
+223
+170
+224
+def test_atoms_with_initial_magmoms(
+171
+225
+    magmoms_factory,
+172
+226
+    nacl,
+The fix is committed to review
+my change
+Settled: Commit it to review
+
+Commit 391a2a51d holds the two files above and nothing else. The VASP tests passed again just before it: 116 passed, 22 skipped. Nothing is pushed or merged. To take it back, tell me and I’ll revert it.
+
+What the change does
+
+Today Vasp(encut=400) looks encut up in a list of known float keys. The branch deletes nearly all those lists (4 files, +103 −892). The Python type of the value, or the look of the text in an INCAR file, now decides how a key is stored. master already treats keys missing from its lists this way, so the gain is less code to maintain, not support for new keys. The failures come from code that still expects a key to be present, or to have one fixed type.
+
+For the author to fix before merging
+2. Three lookups were not updated, and crash
+
+Unset keys used to exist with the value None. Now they are absent. The branch switched many lookups to .get but missed these:
+
+charge, even charge=0: KeyError: 'nelect' unless nelect is given as a float.
+Reading a spin-polarised result without lorbit: KeyError: 'lorbit'. The VASP run is already paid for by then.
+calc.encut after Vasp(encut=400), or when unset: KeyError: 'encut'.
+
+I tried this patch in a scratch copy. It stops the crashes, but two cases stay wrong: calc.encut gives None for an int encut, and a whole-number nelect that contradicts charge is no longer rejected.
+
+2 files
+ase/calculators/vasp/
+create_input.py
+1 note
++1 −1
+918 unmodified lines
+919
+919
+            and self.input_params['charge'] is not None
+920
+920
+        ):
+921
+921
+            nelect_val = _calc_nelect_from_charge(
+922
+                self.float_params['nelect'],
+922
+                self.float_params.get('nelect'),
+Read whenever charge is set, before anything has stored nelect.
+923
+923
+                self.input_params['charge'],
+924
+924
+                self.default_nelect_from_ppp(),
+925
+925
+            )
+ase/calculators/vasp/
+vasp.py
+1 note
++3 −3
+647 unmodified lines
+648
+648
+    @property
+649
+649
+    def encut(self):
+650
+650
+        """Direct access to the encut parameter"""
+651
+        return self.float_params['encut']
+651
+        return self.float_params.get('encut')
+652
+652
+653
+653
+    @encut.setter
+654
+654
+    def encut(self, encut):
+288 unmodified lines
+943
+943
+        q = self.list_float_params
+944
+944
+        if self.spinpol:
+945
+945
+            magnetic_moment = self._read_magnetic_moment(lines=lines)
+946
+            if (p['lorbit'] is not None and p['lorbit'] >= 10) or (
+947
+                p['lorbit'] is None and q['rwigs']
+946
+            if (p.get('lorbit') is not None and p.get('lorbit') >= 10) or (
+Read for every spin-polarised result.
+947
+                p.get('lorbit') is None and q.get('rwigs')
+948
+948
+            ):
+949
+949
+                magnetic_moments = self._read_magnetic_moments(lines=lines)
+950
+950
+            else:
+3. Reading an INCAR changes values or fails
+
+Vasp(restart=True) reads the INCAR this way. master reads every line below.
+
+Line in INCAR	This branch
+ISMEAR = -5, IBRION = -1	Become floats, rewritten as -5.000000, -1.000000
+DIPOL = 0 0.5 0.5	ValueError
+SYSTEM = Cu bulk	ValueError (master keeps only Cu)
+ENCUT = 400 eV, ENCUT = 400 !cutoff	ValueError
+ALGO = F	Becomes ALGO = .FALSE.
+LCHARG = .T	Kept as the text .T. The branch’s tests accept this one deliberately.
+
+I expect VASP to reject or misread -5.000000 for an integer key, but there is no VASP here to confirm it.
+
+ase/calculators/vasp/
+create_input.py
+2 notes
++36 −83
+1,153 unmodified lines
+1900
+1154
+                    # Add everything before comment as a string to custom dict
+1901
+1155
+                    value = value.split('#', 1)[0].strip()
+1902
+1156
+                    self.set_if_none(self.inputs_params['custom'], key, value)
+1903
+                elif key in float_keys:
+1904
+                    self.set_if_none(self.float_params, key, float(data[2]))
+1905
+1157
+                elif key in exp_keys:
+1906
+1158
+                    self.set_if_none(self.exp_params, key, float(data[2]))
+1907
+                elif key in string_keys:
+1908
+                    self.set_if_none(self.string_params, key, str(data[2]))
+1909
+                elif key in int_keys:
+1910
+                    if key == 'ispin':
+1911
+                        # JRK added. not sure why we would want to leave ispin
+1912
+                        # out
+1913
+                        self.set_if_none(self.int_params, key, int(data[2]))
+1914
+                        if int(data[2]) == 2:
+1915
+                            self.spinpol = True
+1916
+                    else:
+1917
+                        self.set_if_none(self.int_params, key, int(data[2]))
+1918
+                elif key in bool_keys:
+1919
+                    try:
+1920
+                        bool_val = _from_vasp_bool(data[2])
+1921
+                    except ValueError as exc:
+1922
+                        raise ValueError(
+1923
+                            f'Invalid value "{data[2]}" for bool key "{key}"'
+1924
+                        ) from exc
+1925
+                    self.set_if_none(self.bool_params, key, bool_val)
+1926
+1927
+                elif key in list_bool_keys:
+1928
+                    self.set_if_none(
+1929
+                        self.list_bool_params,
+1930
+                        key,
+1931
+                        [
+1932
+                            _from_vasp_bool(x)
+1933
+                            for x in _args_without_comment(data[2:])
+1934
+                        ],
+1935
+                    )
+1936
+1937
+                elif key in list_int_keys:
+1938
+                    self.set_if_none(
+1939
+                        self.list_int_params,
+1940
+                        key,
+1941
+                        [int(x) for x in _args_without_comment(data[2:])],
+1942
+                    )
+1943
+1944
+                elif key in list_float_keys:
+1945
+                    if key == 'magmom':
+1946
+                        lst = []
+1947
+                        i = 2
+1948
+                        while i < len(data):
+1949
+                            if data[i] in ['#', '!']:
+1950
+                                break
+1951
+                            if data[i] == '*':
+1952
+                                b = lst.pop()
+1953
+                                i += 1
+1954
+                                for _ in range(int(b)):
+1955
+                                    lst.append(float(data[i]))
+1956
+                            else:
+1957
+                                lst.append(float(data[i]))
+1159
+                elif key == 'ispin':
+1160
+                    self.set_if_none(self.int_params, key, int(data[2]))
+1161
+                    if int(data[2]) == 2:
+1162
+                        self.spinpol = True
+1163
+                elif key == 'magmom':
+1164
+                    lst = []
+1165
+                    i = 2
+1166
+                    while i < len(data):
+1167
+                        if data[i] in ['#', '!']:
+1168
+                            break
+1169
+                        if data[i] == '*':
+1170
+                            b = lst.pop()
+1958
+1171
+                            i += 1
+1959
+                        self.set_if_none(self.list_float_params, 'magmom', lst)
+1960
+                        lst = np.array(lst)
+1961
+                        if self.atoms is not None:
+1962
+                            self.atoms.set_initial_magnetic_moments(
+1963
+                                lst[self.resort]
+1964
+                            )
+1965
+                    else:
+1966
+                        data = _args_without_comment(data)
+1967
+                        self.set_if_none(
+1968
+                            self.list_float_params,
+1969
+                            key,
+1970
+                            [float(x) for x in data[2:]],
+1172
+                            for _ in range(int(b)):
+1173
+                                lst.append(float(data[i]))
+1174
+                        else:
+1175
+                            lst.append(float(data[i]))
+1176
+                        i += 1
+1177
+                    self.set_if_none(self.list_float_params, 'magmom', lst)
+1178
+                    lst = np.array(lst)
+1179
+                    if self.atoms is not None:
+1180
+                        self.atoms.set_initial_magnetic_moments(
+1181
+                            lst[self.resort]
+1971
+1182
+                        )
+1972
+                elif key in special_keys:
+1973
+                    if key == 'lreal':
+1974
+                        # can't use set_if_none since value might be in one of
+1975
+                        # two dicts
+1976
+                        if (
+1977
+                            self.bool_params.get(key) is not None
+1978
+                            or self.special_params.get(key) is not None
+1979
+                        ):
+1980
+                            continue
+1981
+                        try:
+1982
+                            val = _from_vasp_bool(data[2])
+1983
+                            self.bool_params[key] = val
+1984
+                        except ValueError:
+1985
+                            self.special_params[key] = data[2]
+1986
+1183
+1987
+1184
+                # non-registered keys
+1988
+                elif data[2].lower() in {'t', 'true', '.true.'}:
+1989
+                    self.set_if_none(self.bool_params, key, True)
+1990
+                elif data[2].lower() in {'f', 'false', '.false.'}:
+1991
+                    self.set_if_none(self.bool_params, key, False)
+1185
+                elif len(_args_without_comment(data)) > 3:  # multiple values
+1186
+                    data = _args_without_comment(data)
+1187
+                    if data[2].lower() in _T_STRINGS | _F_STRINGS:
+1188
+                        value = [_from_vasp_bool(x) for x in data[2:]]
+1189
+                        self.set_if_none(self.list_bool_params, key, value)
+1190
+                    elif data[2].isdigit():
+Only the first item is tested: 0 0.5 0.5 then fails at int("0.5").
+1191
+                        value = [int(x) for x in data[2:]]
+1192
+                        self.set_if_none(self.list_int_params, key, value)
+1193
+                    else:
+1194
+                        value = [float(x) for x in data[2:]]
+1195
+                        self.set_if_none(self.list_float_params, key, value)
+1196
+                elif data[2].lower() in _T_STRINGS | _F_STRINGS:
+1197
+                    value = _from_vasp_bool(data[2])
+1198
+                    self.set_if_none(self.bool_params, key, value)
+1992
+1199
+                elif data[2].isdigit():
+"-5".isdigit() is false, so -5 falls through to float.
+1993
+1200
+                    self.set_if_none(self.int_params, key, int(data[2]))
+1994
+1201
+                else:
+4. Some arguments that worked now raise errors
+Call	This branch
+Vasp(ispin=None), the old way to leave a key unset	TypeError
+nsw=np.int64(5), iband=np.array([1, 2])	TypeError
+lreal=False, later set(lreal='Auto')	ValueError when the INCAR is written
+How I checked the original branch
+
+Before the fix, the VASP tests passed on both versions: 99 passed and 22 skipped on the branch, 88 passed and 22 skipped on master. The skipped ones need a VASP program, and they include the charge tests that would catch part of finding 2. I got the results above by running the same inputs through both versions with stand-in POTCAR files. For lorbit I called the result reader on a one-line OUTCAR. No real VASP calculation was run.
+
+Smaller point: the branch has no changelog entry, though it changes what users can pass.
+
+The original branch, before this fix
+4 files
+ase/calculators/vasp/
+create_input.py
++67 −850
+ase/calculators/vasp/
+vasp.py
++4 −4
+ase/test/calculator/vasp/
+test_vasp_incar.py
++1 −1
+ase/test/calculator/vasp/
+test_vasp_input.py
++31 −37
+Claude awaits
+Comment…
+c

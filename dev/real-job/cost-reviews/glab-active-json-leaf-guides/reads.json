@@ -1,15 +1,22 @@
 {
  "first_page_saved_in_call": 3,
- "tokens_before_first_page": 25056,
- "tokens_in_all": 38157,
- "guides_before_first_page": 24996,
- "guides_in_all": 27707,
+ "tokens_before_first_page": 25445,
+ "tokens_in_all": 38546,
+ "guides_before_first_page": 25385,
+ "guides_in_all": 28096,
  "reads": [
   {
    "call": 0,
    "what": "guide: SKILL.md",
    "characters": 17485,
    "tokens": 6117,
+   "before_first_page": true
+  },
+  {
+   "call": 1,
+   "what": "guide: entries of the page reference or package list",
+   "characters": 4274,
+   "tokens": 1436,
    "before_first_page": true
   },
   {
@@ -48,13 +55,6 @@
    "before_first_page": true
   },
   {
-   "call": 1,
-   "what": "guide: entries of the page reference or package list",
-   "characters": 4220,
-   "tokens": 1418,
-   "before_first_page": true
-  },
-  {
    "call": 2,
    "what": "leaf: what its commands printed",
    "characters": 136,
@@ -63,16 +63,16 @@
   },
   {
    "call": 2,
-   "what": "guide: diff package's instructions",
-   "characters": 2641,
-   "tokens": 1171,
+   "what": "guide: entries of the page reference or package list",
+   "characters": 14427,
+   "tokens": 6395,
    "before_first_page": true
   },
   {
    "call": 2,
-   "what": "guide: entries of the page reference or package list",
-   "characters": 13589,
-   "tokens": 6024,
+   "what": "guide: diff package's instructions",
+   "characters": 2641,
+   "tokens": 1171,
    "before_first_page": true
   },
   {

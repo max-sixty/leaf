@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><title>VASP INCAR review</title>
+<meta name="description" content="Review of the branch that removes ASE's registry of VASP INCAR keys.">
+<link rel="stylesheet" href="/page/styles.css"></head>
+<body><main class="layout-column">
+<h1>Merge the removal of ASE’s INCAR key lists?</h1>
+<p class="meta">Branch <code>review</code> at <code>1bf489a05</code> against <code>master</code>. 4 files, +103 −892.</p>
+<p id="status"><strong>No verdict yet.</strong> It waits for the VASP tests on both versions and a side-by-side run of common inputs.</p>
+<section id="what"><h2>What the change does</h2>
+<p>When you write <code>Vasp(encut=400)</code>, ASE today looks <code>encut</code> up in a list of known float keys. This branch deletes nearly all those lists. The type of the Python value, or the look of the text in an INCAR file, now decides how a key is stored and written.</p></section>
+<section id="patch"><h2>The patch</h2><lf-diff id="review-patch" source="review-patch" collapsed></lf-diff></section>
+</main></body></html>

@@ -1,0 +1,62 @@
+[
+ {
+  "at": 199,
+  "source": "fork",
+  "input": 4354,
+  "cache_written": 264,
+  "cache_read": 112022,
+  "output": 15,
+  "dollars": 0.0414,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ },
+ {
+  "at": 425,
+  "source": "fork",
+  "input": 4557,
+  "cache_written": 802,
+  "cache_read": 120215,
+  "output": 15,
+  "dollars": 0.0466,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ },
+ {
+  "at": 600,
+  "source": "fork",
+  "input": 4111,
+  "cache_written": 621,
+  "cache_read": 137601,
+  "output": 15,
+  "dollars": 0.0474,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ },
+ {
+  "at": 812,
+  "source": "fork",
+  "input": 4165,
+  "cache_written": 262,
+  "cache_read": 141726,
+  "output": 414,
+  "dollars": 0.0546,
+  "answer": "{\"asks\": [{\"page\": \"~/A~/state/leaf/pages/vasp-incar-review\", \"title\": \"Fix finding 2 next?\", \"text\": \"Question: shall I go ahead with finding 2 on the review branch now, that is, stop the crashes when charge is set, when a spin-polarised result is read without lorbit, and when calc.encut is read?\\n\\nAnswers:\\n- Fix finding 2: I apply the small patch shown under the finding to review and add tests for it.\\n- Leave it for now: the branch stays as it is, and those crashes remain.\\n\\nMy advice: \\\"I still wouldn't merge today, because findings 2\u20134 are open. If you want the branch in soon, do finding 2 next: it covers the crashes with charge and with spin-polarised runs without lorbit.\\\"\\n\\nAlso relevant: \\\"The small patch on the page stopped both when I tried it in a scratch copy, though it still needs tests.\\\" You earlier asked me to leave findings 2 to 4 alone for now, so I haven't started.\", \"passage\": \"2. Three lookups were not updated, and crash\", \"again\": \"\", \"quote\": \"Tell me if you want me to go ahead with it.\"}], \"findings\": []}"
+ },
+ {
+  "at": 815,
+  "source": "complete",
+  "input": 2738,
+  "cache_written": 0,
+  "cache_read": 0,
+  "output": 390,
+  "dollars": 0.0188,
+  "answer": "=== 1: Fix finding 2 next?\nShall I go ahead with finding 2 on the `review` branch now? That means stopping the crashes when `charge` is set, when a spin-polarised result is read without `lorbit`, and when `calc.encut` is read.\n\nYou earlier asked me to leave findings 2 to 4 alone for now, so I haven't started.\n\nI still wouldn't merge today, because findings 2\u20134 are open. If you want the branch in soon, do finding 2 next: it covers the crashes with `charge` and with spin-polarised runs without `lorbit`. The small patch on the page stopped both when I tried it in a scratch copy, though it still needs tests.\n\n<lf-options id=\"finding-2-next\">\n<lf-option id=\"finding-2-next-leave\" label=\"Leave it for now\"><strong>Leave it for now</strong> The branch stays as it is, and those crashes remain.</lf-option>\n<lf-option id=\"finding-2-next-fix\" label=\"Fix finding 2\" recommended><strong>Fix finding 2</strong> I apply the small patch shown under the finding to <code>review</code> and add tests for it.</lf-option>\n</lf-options>"
+ },
+ {
+  "at": 887,
+  "source": "fork",
+  "input": 4305,
+  "cache_written": 0,
+  "cache_read": 148435,
+  "output": 15,
+  "dollars": 0.0472,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ }
+]

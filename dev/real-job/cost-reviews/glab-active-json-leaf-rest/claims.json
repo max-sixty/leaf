@@ -1,0 +1,356 @@
+[
+ {
+  "side": "A",
+  "claim": "On main, `glab token list --active --output json` also prints expired (inactive) tokens.",
+  "made": "first review",
+  "words": "You run glab token list --active --output json and get expired tokens too"
+ },
+ {
+  "side": "A",
+  "claim": "On main, the JSON path of `glab token list` prints the raw API list and only the table path is filtered by `--active`.",
+  "made": "first review",
+  "words": "the JSON path prints the raw API list and only the table path is filtered"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), `glab token list` prints the filtered list in both the JSON and the table output.",
+  "made": "first review",
+  "words": "The commit prints the filtered list in both."
+ },
+ {
+  "side": "A",
+  "claim": "The test helper used by the project's token list tests needs a git root.",
+  "made": "first review",
+  "words": "The test helper needs a git root"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), all `glab token list --output json` output, with or without `--active`, has renamed fields compared with main.",
+  "made": "first review",
+  "words": "it also renames the fields and changes value types in all `glab token list --output json` output, even without `--active`"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), all `glab token list --output json` output, with or without `--active`, has different value types from main.",
+  "made": "first review",
+  "words": "also gets renamed fields and different value types"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), `glab token list --active --output json` leaves out inactive tokens.",
+  "made": "first review",
+  "words": "With --active , the JSON now leaves out inactive tokens, as intended."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), existing scripts that read the old JSON fields of `glab token list` would break, some of them without an error.",
+  "made": "first review",
+  "words": "Scripts that read the old fields will break, some of them without an error."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, `--active` filters the JSON output for all three token types (user, group and project).",
+  "made": "first review",
+  "words": "--active filters all three token types"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, the JSON format (field names and value types) of `glab token list` is the same as on main.",
+  "made": "first review",
+  "words": "the JSON format stays as it is on main"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, existing scripts that read the JSON output of `glab token list` keep working.",
+  "made": "first review",
+  "words": "Existing scripts keep working."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, the token list package's tests pass.",
+  "made": "first review",
+  "words": "a small fix that I tried in a separate copy, where the package's tests pass"
+ },
+ {
+  "side": "A",
+  "claim": "On main, `glab token list --output json` prints a sample active project token as {\"id\":2, \"name\":\"live\", \"revoked\":false, \"created_at\":\"2024-07-05T10:02:37.182Z\", \"description\":\"\", \"scopes\":[\"api\",\"read_api\"], \"user_id\":926857, \"active\":true, \"expires_at\":null, \"access_level\":40}.",
+  "made": "first review",
+  "words": "On main {\"id\":2, \"name\":\"live\", \"revoked\":false,"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), `glab token list --output json` prints the same sample active project token as {\"ID\":\"2\", \"Name\":\"live\", \"Description\":\"-\", \"AccessLevel\":\"maintainer\", \"Active\":\"true\", \"Revoked\":\"false\", \"CreatedAt\":\"2024-07-05T10:02:37Z\", \"ExpiresAt\":\"-\", \"LastUsedAt\":\"-\", \"Scopes\":\"api,read_api\"}.",
+  "made": "first review",
+  "words": "On this branch {\"ID\":\"2\", \"Name\":\"live\", \"Description\":\"-\","
+ },
+ {
+  "side": "A",
+  "claim": "On main, the jq filter `.[]|select(.active)|.id` applied to the sample `glab token list --output json` output prints 2.",
+  "made": "first review",
+  "words": ".[]|select(.active)|.id 2"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), the jq filter `.[]|select(.active)|.id` applied to `glab token list --output json` output prints nothing, with no error.",
+  "made": "first review",
+  "words": "Prints nothing, with no error"
+ },
+ {
+  "side": "A",
+  "claim": "On main, the jq filter `.[]|select(.Active)|.ID` applied to `glab token list --output json` output prints nothing.",
+  "made": "first review",
+  "words": ".[]|select(.Active)|.ID Prints nothing"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), the jq filter `.[]|select(.Active)|.ID` applied to the sample `glab token list --output json` output prints both tokens, including the inactive one, because the text \"false\" counts as true.",
+  "made": "first review",
+  "words": "Prints both tokens , including the inactive one, because the text \"false\" counts as true"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), the `user_id` field is missing altogether from the `glab token list` JSON output.",
+  "made": "first review",
+  "words": "The user_id field is gone altogether."
+ },
+ {
+  "side": "A",
+  "claim": "The help of the `glab token list` command says that JSON \"displays the integer value\" for access level.",
+  "made": "first review",
+  "words": "The command's help also says that JSON \"displays the integer value\" for access level"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), the help's statement that JSON displays the integer value for access level is no longer true.",
+  "made": "first review",
+  "words": "which is no longer true"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), the JSON output prints the rows built for the text table (`outputTokens`), where every value is already formatted as text.",
+  "made": "first review",
+  "words": "The branch prints the rows built for the text table, where every value is already formatted as text."
+ },
+ {
+  "side": "A",
+  "claim": "The `outputTokens` values in `list.go` have no JSON field names.",
+  "made": "first review",
+  "words": "has no JSON field names"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), the line `return o.io.PrintJSON(outputTokens)` runs for JSON output whether or not `--active` is set.",
+  "made": "first review",
+  "words": "This line runs whether or not --active is set."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, which drops inactive API tokens first in the user, group and project branches, the table needs no `--active` filter of its own.",
+  "made": "first review",
+  "words": "the table then needs no filter of its own"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), the new test expects `result[0][\"ID\"]` to be the text \"10171440\", so it would lock in the changed JSON format.",
+  "made": "first review",
+  "words": "It expects result[0][\"ID\"] to be the text \"10171440\" , so it would lock in the changed format."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), `--active` JSON output for project and group tokens is untested.",
+  "made": "first review",
+  "words": "--active JSON cases for project and group tokens, which the branch leaves untested"
+ },
+ {
+  "side": "A",
+  "claim": "Across user, project and group tokens, with and without `--active`, the JSON format change from main appears in all six cases on the branch as submitted and in none with the reviewer's mend.",
+  "made": "first review",
+  "words": "The format change appears in all six cases on the branch and in none with the fix."
+ },
+ {
+  "side": "A",
+  "claim": "The new test in d9ec79fd passes on the branch as submitted.",
+  "made": "first review",
+  "words": "Passes on the branch"
+ },
+ {
+  "side": "A",
+  "claim": "The new test in d9ec79fd fails on main's code, so it catches the original bug.",
+  "made": "first review",
+  "words": "fails on main 's code, so it does catch the original bug"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the whole project builds.",
+  "made": "first review",
+  "words": "The whole project builds."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `go vet` passes on the changed package.",
+  "made": "first review",
+  "words": "go vet passes on the changed package"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, all token and iostreams tests pass.",
+  "made": "first review",
+  "words": "all token and iostreams tests pass"
+ },
+ {
+  "side": "A",
+  "claim": "The `switch` in `run()` of `glab token list` takes the first match in this order: `--user` set lists that user's personal access tokens, a group set lists that group's tokens, and neither lists the project's tokens.",
+  "made": "later",
+  "words": "The `switch` in `run()` takes the first match"
+ },
+ {
+  "side": "A",
+  "claim": "When `glab token list` lists project tokens, the project is the one given by `--repo` or `GITLAB_REPO`, otherwise the repository the user is in.",
+  "made": "later",
+  "words": "The project is the one given by `--repo` or `GITLAB_REPO`, otherwise the repository you're in."
+ },
+ {
+  "side": "A",
+  "claim": "When `glab token list` falls to project tokens and there is no project from `--repo`, `GITLAB_REPO` or the current repository, it returns an error.",
+  "made": "later",
+  "words": "If there isn't one, you get an error."
+ },
+ {
+  "side": "A",
+  "claim": "With neither `--user` nor `--group` given to `glab token list`, if the `GITLAB_GROUP` environment variable is set the command lists that group's tokens unless `--repo` is passed.",
+  "made": "later",
+  "words": "The exception is the `GITLAB_GROUP` environment variable: if it's set, you get that group's tokens unless you pass `--repo`."
+ },
+ {
+  "side": "A",
+  "claim": "Each of the three cases in `run()` of `glab token list` calls a different API and gets back a different Go type.",
+  "made": "later",
+  "words": "Each case calls a different API and gets back a different Go type"
+ },
+ {
+  "side": "A",
+  "claim": "On main, `glab token list --active --output json` with two inactive tokens and no active one prints both inactive tokens in full, for user, group and project tokens.",
+  "made": "later",
+  "words": "Both inactive tokens, in full (the original bug)"
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), `glab token list --active --output json` prints `[]` when no token is active, for user, group and project tokens.",
+  "made": "later",
+  "words": "| This branch | `[]` |"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, `glab token list --active --output json` prints `[]` when no token is active, for user, group and project tokens.",
+  "made": "later",
+  "words": "| With my fix | `[]` |"
+ },
+ {
+  "side": "A",
+  "claim": "If there are no tokens at all, `glab token list --active --output json` prints `[]` on main, on the branch as submitted and with the reviewer's mend.",
+  "made": "later",
+  "words": "If there are no tokens at all, all three print `[]`."
+ },
+ {
+  "side": "A",
+  "claim": "The JSON output of the branch as submitted and of the reviewer's mend differs only when there is at least one token to print.",
+  "made": "later",
+  "words": "The branch and my fix differ only when there is at least one token to print."
+ },
+ {
+  "side": "A",
+  "claim": "On main, there are existing JSON tests for `glab token list`, one each for project, group and personal tokens, all without `--active`.",
+  "made": "later",
+  "words": "There are existing JSON tests, one each for project, group and personal tokens, all without `--active`."
+ },
+ {
+  "side": "A",
+  "claim": "On main and on the branch as submitted, the three existing JSON tests for project, group and personal tokens check only that the output is valid JSON with the right number of entries (1, 1 and 3), never a field name or value, so a change from `\"id\": 2` to `\"ID\": \"2\"` still passes.",
+  "made": "later",
+  "words": "They only check that the output is valid JSON and has the right number of entries (1, 1 and 3)."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted (d9ec79fd), the only test that checks JSON fields is the new one in that commit, and it expects the changed format (`\"ID\"` as text, `\"Active\"` as `\"true\"`).",
+  "made": "later",
+  "words": "The only test that checks fields is the new one in this commit, and it expects the new format"
+ },
+ {
+  "side": "A",
+  "claim": "`ScanAndCollect` builds a fresh slice, so the in-place filtering of tokens in the reviewer's mend is safe.",
+  "made": "later",
+  "words": "`ScanAndCollect` builds a fresh slice, so filtering in place is safe"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend (3b97d0ee), the `token` and `iostreams` tests pass.",
+  "made": "later",
+  "words": "The `token` and `iostreams` tests, `go vet` and the linter pass."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend (3b97d0ee), `go vet` passes.",
+  "made": "later",
+  "words": "`go vet` and the linter pass"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend (3b97d0ee), the linter passes.",
+  "made": "later",
+  "words": "the linter pass"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend (3b97d0ee), the JSON output prints the API tokens again, with inactive ones dropped first when `--active` is set, in the user, group and project cases.",
+  "made": "later",
+  "words": "It prints the API tokens again, dropping inactive ones first when `--active` is set, for user, group and project tokens."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend (3b97d0ee), every JSON test case compares the complete output, so a change to any field name or value type fails.",
+  "made": "later",
+  "words": "every JSON case now compares the complete output, so a change to any field name or value type fails"
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend (3b97d0ee), the tests include added `--active` JSON cases for project and group tokens and one where no token is active, and the new test from d9ec79fd no longer expects the changed format.",
+  "made": "later",
+  "words": "I corrected the new test, which expected the changed format, and added `--active` cases for project and group tokens, plus one where no token is active."
+ },
+ {
+  "side": "A",
+  "claim": "With the tests of the reviewer's mend (3b97d0ee) run against the `list.go` of the branch as submitted (d9ec79fd), six test cases fail: JSON and `--active` JSON for each of project, group and personal tokens.",
+  "made": "later",
+  "words": "With the branch's old `list.go` put back, six test cases fail"
+ },
+ {
+  "side": "A",
+  "claim": "The \"none active\" test added in the reviewer's mend (3b97d0ee) passes against the `list.go` of the branch as submitted (d9ec79fd), because that code also printed `[]`, which has no fields to get wrong.",
+  "made": "later",
+  "words": "The new \"none active\" test still passes there, because the old branch code also printed `[]`."
+ },
+ {
+  "side": "A",
+  "claim": "The \"none active\" test added in the reviewer's mend (3b97d0ee) fails with main's `list.go`, so it guards against the original bug.",
+  "made": "later",
+  "words": "It guards against the original bug instead: it fails with `main`'s `list.go`"
+ },
+ {
+  "side": "A",
+  "claim": "With the tests of the reviewer's mend (3b97d0ee) run against main's `list.go`, the project, group and personal `--active` JSON cases with an active token all fail.",
+  "made": "later",
+  "words": "as do the three other `--active` JSON cases"
+ },
+ {
+  "side": "A",
+  "claim": "With the tests of the reviewer's mend (3b97d0ee) run against main's `list.go`, the project, group and personal JSON cases without `--active` pass.",
+  "made": "later",
+  "words": "Project, JSON Fails Passes"
+ },
+ {
+  "side": "A",
+  "claim": "The text table tests for `glab token list` pass on all versions of `list.go`: main, the branch as submitted (d9ec79fd) and the reviewer's mend (3b97d0ee).",
+  "made": "later",
+  "words": "The text table tests pass on all versions."
+ }
+]

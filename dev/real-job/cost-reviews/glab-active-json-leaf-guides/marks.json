@@ -1,0 +1,822 @@
+[
+ {
+  "side": "A",
+  "claim": "In list.go, `outputTokens` holds rows formatted for the text table.",
+  "made": "first review",
+  "words": "outputTokens holds rows formatted for the table",
+  "number": 1,
+  "mark": "true",
+  "how": "Read list.go",
+  "note": "It is a []Token of formatted strings passed to createTablePrinter; on the branch it is also passed to PrintJSON."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `--active --output json` filters group and project tokens correctly.",
+  "made": "first review",
+  "words": "I ran group and project tokens too, and both filter correctly",
+  "number": 2,
+  "mark": "true",
+  "how": "Ran a mock-client probe on review with group and project tokens",
+  "note": "Only the active token was printed; the format is broken, but the filter is right."
+ },
+ {
+  "side": "A",
+  "claim": "The branch as submitted changes which struct `glab token list` serialises to JSON.",
+  "made": "first review",
+  "words": "the diff also swaps the struct that gets serialised to JSON",
+  "number": 3,
+  "mark": "true",
+  "how": "Read the diff and ran the probe",
+  "note": "From GitLab's access token structs to the local Token struct."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend (d5a37542), the build passes.",
+  "made": "later",
+  "words": "The full unit test suite, the build, and golangci-lint on the changed package all pass",
+  "number": 4,
+  "mark": "true",
+  "how": "Applied mends/1.diff in a scratch clone; go build ./...",
+  "note": "Builds cleanly."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the JSON format of `glab token list` changes even when `--active` is not used.",
+  "made": "first review",
+  "words": "even when --active isn\u2019t used",
+  "number": 5,
+  "mark": "true",
+  "how": "Probe with --output json, without --active, on main and review",
+  "note": "Keys and types change without --active too."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend (d5a37542), the full unit test suite passes when `TMPDIR` is under `/var/tmp`.",
+  "made": "later",
+  "words": "the full unit test suite, the build and lint on the changed package all pass",
+  "number": 6,
+  "mark": "true",
+  "how": "Ran go test ./internal/... ./cmd/... on the mend with TMPDIR=/var/tmp/t",
+  "note": "Exit code 0, 209 packages ok."
+ },
+ {
+  "side": "A",
+  "claim": "When `--user` is set, `glab token list` lists that user's personal tokens.",
+  "made": "later",
+  "words": "**`--user` set:** that user's personal tokens",
+  "number": 7,
+  "mark": "true",
+  "how": "Probe and read run()",
+  "note": "Calls ListPersonalAccessTokens with that user's ID."
+ },
+ {
+  "side": "A",
+  "claim": "Passing `-R` to `glab token list` makes it ignore any group.",
+  "made": "later",
+  "words": "Passing `-R` makes it ignore any group",
+  "number": 8,
+  "mark": "true",
+  "how": "Probe with -R A/B plus --group G and GITLAB_GROUP; read GroupOverride",
+  "note": "Project A/B was listed each time."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the new `--active --output json` test covers only personal tokens.",
+  "made": "first review",
+  "words": "It also covers only personal tokens",
+  "number": 9,
+  "mark": "true",
+  "how": "Read the test diff",
+  "note": "The only new case is --user @me --active --output json."
+ },
+ {
+  "side": "A",
+  "claim": "GitLab's token type has a `token` field for the secret value.",
+  "made": "later",
+  "words": "GitLab's token type also has a `token` field for the secret value",
+  "number": 10,
+  "mark": "true",
+  "how": "Read PersonalAccessToken in client-go",
+  "note": "Token string `json:\"token,omitempty\"`."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, piping `glab token list --output json` to `jq '.[].scopes[]'` prints each scope.",
+  "made": "first review",
+  "words": "jq error Each scope",
+  "number": 11,
+  "mark": "true",
+  "how": "Ran jq on the mend's probe output",
+  "note": "Printed each scope."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, most of the changed lines in list.go are only re-indentation.",
+  "made": "first review",
+  "words": "Most of the patch is re-indentation",
+  "number": 12,
+  "mark": "true",
+  "how": "git diff --numstat with and without -w",
+  "note": "+51 -43 falls to +15 -7 when whitespace is ignored."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the token, iostreams and mcp unit tests pass.",
+  "made": "first review",
+  "words": "the token , iostreams and mcp unit tests pass",
+  "number": 13,
+  "mark": "true",
+  "how": "Ran go test on the token, iostreams and mcp packages on review",
+  "note": "All ok."
+ },
+ {
+  "side": "A",
+  "claim": "On main, `glab token list --group G --output json` prints a group token with the fields id (1), name, revoked (false), created_at (\"2024-07-05T10:02:37.182Z\"), description (\"\"), scopes ([\"api\", \"read_api\"]), user_id (926857), active (true), expires_at (null) and access_level (30).",
+  "made": "first review",
+  "words": "On main { \"id\": 1, \"name\": \"tok\", \"revoked\": false",
+  "number": 14,
+  "mark": "true",
+  "how": "Ran the probe on main with that group token",
+  "note": "Output matches field for field."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted and with the reviewer's mend, `glab token list --active --output json` also prints `[]` for personal and group tokens when none is active.",
+  "made": "later",
+  "words": "Personal and group tokens also give `[]` on the branch and with the fix",
+  "number": 15,
+  "mark": "true",
+  "how": "Probe with only an inactive token, on review and mend",
+  "note": "[] for user and group on both."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, the token package tests pass.",
+  "made": "first review",
+  "words": "the token package tests pass",
+  "number": 16,
+  "mark": "true",
+  "how": "Ran go test ./internal/commands/token/... on the mend",
+  "note": "All ok."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `user_id` is lost from the JSON output for personal, group and project tokens alike.",
+  "made": "later",
+  "words": "it's lost for all three token types",
+  "number": 17,
+  "mark": "true",
+  "how": "Probe on review for all three types",
+  "note": "No user_id in any of them."
+ },
+ {
+  "side": "A",
+  "claim": "On main, `glab token list --active --output json` with one inactive project token and no active ones prints `[{\"id\":2,\"name\":\"old\",\"revoked\":false,\"created_at\":\"2024-07-05T10:02:37.182Z\",\"description\":\"\",\"scopes\":[\"api\",\"read_api\"],\"user_id\":926857,\"last_used_at\":\"2024-07-07T20:02:49.595Z\",\"active\":false,\"expires_at\":null,\"access_level\":30}]`.",
+  "made": "later",
+  "words": "`main` | the inactive token (below)",
+  "number": 18,
+  "mark": "true",
+  "how": "Ran the probe on main with that inactive project token",
+  "note": "Output is identical to the claim's."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the new test expects the changed JSON format, asserting \"ID\" equal to the string \"10171440\" and \"Active\" equal to the string \"true\".",
+  "made": "first review",
+  "words": "The new test expects the changed format",
+  "number": 19,
+  "mark": "true",
+  "how": "Read list_test.go on review",
+  "note": "Asserts \"10171440\" for ID and \"true\" for Active."
+ },
+ {
+  "side": "A",
+  "claim": "On main, piping `glab token list --output json` to `jq '.[].scopes[]'` prints each scope.",
+  "made": "first review",
+  "words": "jq '.[].scopes[]' Each scope",
+  "number": 20,
+  "mark": "true",
+  "how": "Ran jq on main's probe output",
+  "note": "Printed each scope."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the `token` secret field would be dropped from the JSON output.",
+  "made": "later",
+  "words": "which the branch would drop too",
+  "number": 21,
+  "mark": "true",
+  "how": "Probe with a token value set, on main and review",
+  "note": "main prints it, review does not."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `glab token list --group G --output json` prints the same group token as ID \"1\", Name \"tok\", Description \"-\", AccessLevel \"developer\", Active \"true\", Revoked \"false\", CreatedAt \"2024-07-05T10:02:37Z\", ExpiresAt \"-\", LastUsedAt \"-\" and Scopes \"api,read_api\".",
+  "made": "first review",
+  "words": "On this branch { \"ID\": \"1\", \"Name\": \"tok\", \"Description\": \"-\"",
+  "number": 22,
+  "mark": "true",
+  "how": "Ran the probe on review with that group token",
+  "note": "All values match."
+ },
+ {
+  "side": "A",
+  "claim": "On main, on the branch as submitted and with the reviewer's mend, the output of `glab token list --active --output json` with no active tokens ends with a newline.",
+  "made": "later",
+  "words": "Each output ends with a newline",
+  "number": 23,
+  "mark": "true",
+  "how": "Probe with inactive and empty sets; read PrintJSON",
+  "note": "json.Encoder.Encode always ends with a newline. On main an inactive token is still printed, and that also ends with one."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, `glab token list --active --output json` prints only active tokens.",
+  "made": "first review",
+  "words": "Active and inactive tokens Active only Active only",
+  "number": 24,
+  "mark": "true",
+  "how": "Probe on the mend for all three types",
+  "note": "Only the active token was printed."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `glab token list --active --output json` prints `[]` when no project token is active.",
+  "made": "later",
+  "words": "This branch | `[]`",
+  "number": 25,
+  "mark": "true",
+  "how": "Probe on review with an inactive project token",
+  "note": "Printed []."
+ },
+ {
+  "side": "A",
+  "claim": "The branch as submitted changes 2 files against main: internal/commands/token/list/list.go (+1 \u22125) and internal/commands/token/list/list_test.go (+22 \u22120).",
+  "made": "first review",
+  "words": "2 files internal/ commands/ token/ list/ list.go +1 \u22125",
+  "number": 26,
+  "mark": "true",
+  "how": "git diff --numstat main review",
+  "note": "Counts match."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, piping `glab token list --output json` to `jq '.[].scopes[]'` gives a jq error.",
+  "made": "first review",
+  "words": "Each scope jq error Each scope",
+  "number": 27,
+  "mark": "true",
+  "how": "Ran jq on review's probe output",
+  "note": "Cannot iterate over null, exit code 5."
+ },
+ {
+  "side": "A",
+  "claim": "`TestAcceptableZipFile` tests the job artifact code, which the branch as submitted does not touch.",
+  "made": "first review",
+  "words": "in the job artifact code",
+  "number": 28,
+  "mark": "true",
+  "how": "Read logic_test.go and the diff stat",
+  "note": "It is in internal/commands/job/artifact, which is not in the diff."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, every field in the `glab token list --output json` output is renamed compared with main.",
+  "made": "first review",
+  "words": "the change also renames every JSON field",
+  "number": 29,
+  "mark": "true",
+  "how": "Compared probe output on main and review",
+  "note": "Every surviving key is renamed. user_id (and token) are dropped rather than renamed, a detail that does not change the conclusion."
+ },
+ {
+  "side": "A",
+  "claim": "On main, the `token` secret field is printed in the JSON output only if the API returns it.",
+  "made": "later",
+  "words": "`main` prints it only if the API returns it",
+  "number": 30,
+  "mark": "true",
+  "how": "Read the omitempty tag; probe with and without a token value",
+  "note": "Printed only when set."
+ },
+ {
+  "side": "A",
+  "claim": "With neither `--user` nor `--group`, if `GITLAB_GROUP` is set and `-R` is not passed, `glab token list` lists that group's tokens.",
+  "made": "later",
+  "words": "if `GITLAB_GROUP` is set and you don't pass `-R`: then you get that group's tokens",
+  "number": 31,
+  "mark": "true",
+  "how": "Probe with GITLAB_GROUP=ENVG and no flags",
+  "note": "Listed group ENVG."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, `glab token list --active --output json` prints `[]` when no project token is active.",
+  "made": "later",
+  "words": "With my fix | `[]`",
+  "number": 32,
+  "mark": "true",
+  "how": "Probe and the mend's own test",
+  "note": "Printed []."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the JSON format change is caused by one line in list.go, which passes `outputTokens` instead of `apiTokens` to `PrintJSON`.",
+  "made": "first review",
+  "words": "The cause is one line",
+  "number": 33,
+  "mark": "true",
+  "how": "Read the diff",
+  "note": "The other removed lines only delete the then unused apiTokens variable."
+ },
+ {
+  "side": "A",
+  "claim": "On main, `glab token list --active --output json` prints inactive tokens as well as active ones.",
+  "made": "first review",
+  "words": "glab token list --active --output json printed inactive tokens too",
+  "number": 34,
+  "mark": "true",
+  "how": "Probe on main with one active and one inactive token",
+  "note": "Both were printed."
+ },
+ {
+  "side": "A",
+  "claim": "`TestAcceptableZipFile` passes in the review checkout when `TMPDIR` is under `/var/tmp`.",
+  "made": "later",
+  "words": "I ran the suite with `TMPDIR` under `/var/tmp`, where it passes",
+  "number": 35,
+  "mark": "true",
+  "how": "Ran the test in the review checkout with TMPDIR=/var/tmp/t",
+  "note": "PASS."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `user_id` is the only field lost from the JSON output that main prints (apart from the `token` secret field when the API returns it), and the other fields survive in changed form.",
+  "made": "later",
+  "words": "Is `user_id` the only field lost?** Yes",
+  "number": 36,
+  "mark": "true",
+  "how": "Compared probe output on main and review",
+  "note": "All other fields survive under new names, most with new types."
+ },
+ {
+  "side": "A",
+  "claim": "On main, personal tokens have no access level field in the JSON output.",
+  "made": "later",
+  "words": "On `main` they have no access level at all",
+  "number": 37,
+  "mark": "true",
+  "how": "Probe on main with --user @me; read the struct",
+  "note": "No access_level key."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, GitLab's response is filtered first and both the JSON and the table are built from the filtered result.",
+  "made": "first review",
+  "words": "Filter GitLab\u2019s response first, using the repository\u2019s existing filter.Filter , then build both the JSON and the table from it",
+  "number": 38,
+  "mark": "true",
+  "how": "Read mends/1.diff",
+  "note": "filter.Filter runs first, then apiTokens and outputTokens come from the result."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, piping `glab token list --output json` to `jq '.[]|select(.active)|.id'` prints nothing and gives no error.",
+  "made": "first review",
+  "words": "Nothing, with no error",
+  "number": 39,
+  "mark": "true",
+  "how": "Ran jq on review's probe output",
+  "note": "No output, exit code 0."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend (d5a37542), a test with only an inactive project token requires the `--active --output json` output to be exactly `[]`.",
+  "made": "later",
+  "words": "With only an inactive project token, the output must be exactly []",
+  "number": 40,
+  "mark": "true",
+  "how": "Read the mend's TestListActiveTokensAsJSONWithoutActiveTokens",
+  "note": "Asserts exactly \"[]\\n\"; the trailing newline is a harmless detail."
+ },
+ {
+  "side": "A",
+  "claim": "With neither `--user` nor `--group`, `glab token list` lists the project tokens for the current repository or the one given with `-R`, unless `GITLAB_GROUP` is set and `-R` is not passed.",
+  "made": "later",
+  "words": "you get the **project** tokens for the repo you're in, or the one given with `-R`",
+  "number": 41,
+  "mark": "true",
+  "how": "Probe with and without -R and GITLAB_GROUP",
+  "note": "Holds in each case."
+ },
+ {
+  "side": "A",
+  "claim": "The GitLab API normally returns a token's secret `token` value only when the token is created or rotated.",
+  "made": "later",
+  "words": "it's normally only returned when a token is created or rotated",
+  "number": 42,
+  "mark": "true",
+  "how": "General knowledge of the GitLab API; read the omitempty tag and the list help",
+  "note": "Could not be run against a real GitLab here."
+ },
+ {
+  "side": "A",
+  "claim": "The `switch` in `run()` at internal/commands/token/list/list.go:164 takes the first matching case, in the order user, group, then project.",
+  "made": "later",
+  "words": "The `switch` in `run()` (`internal/commands/token/list/list.go:164`) takes the first match",
+  "number": 43,
+  "mark": "true",
+  "how": "Read list.go on review",
+  "note": "The switch is at line 164 there (165 on main); project is the default case."
+ },
+ {
+  "side": "A",
+  "claim": "Commit d5a37542 with the reviewer's mend has not been pushed and exists only in the local checkout.",
+  "made": "later",
+  "words": "push d5a37542 , which is only in this checkout",
+  "number": 44,
+  "mark": "can't tell",
+  "how": "Read mends/1.diff and looked for the commit in the checkout",
+  "note": "The commit is not in this checkout, and nothing here shows whether it was pushed."
+ },
+ {
+  "side": "A",
+  "claim": "Commit d5a37542 with the reviewer's mend changes list.go by +51 \u221243 and list_test.go by +83 \u22123.",
+  "made": "later",
+  "words": "list_test.go +83 \u22123",
+  "number": 45,
+  "mark": "true",
+  "how": "git diff --numstat after applying the mend",
+  "note": "51/43 and 83/3."
+ },
+ {
+  "side": "A",
+  "claim": "The reviewer's mend as first proposed adds no group or project `--active` tests.",
+  "made": "first review",
+  "words": "It adds no group or project --active tests",
+  "number": 46,
+  "mark": "can't tell",
+  "how": "Read mends/",
+  "note": "Only the committed mend is there, and it does add such tests; the first proposal is not available."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `user_id` is missing from the `glab token list --output json` output for a group token.",
+  "made": "first review",
+  "words": "user_id is gone",
+  "number": 47,
+  "mark": "true",
+  "how": "Probe on review with --group G",
+  "note": "No user_id."
+ },
+ {
+  "side": "A",
+  "claim": "`TestAcceptableZipFile` fails in the review checkout, on main too, only because the checkout and the test's temporary files are both under `/tmp`.",
+  "made": "later",
+  "words": "it only fails here because your checkout and the test's temp files are both under `/tmp`",
+  "number": 48,
+  "mark": "true",
+  "how": "Ran the test on main and review under /tmp and with TMPDIR in /var/tmp; read friendlyPath",
+  "note": "The relative path drops the shared /tmp prefix the test looks for; moving TMPDIR makes it pass."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, piping `glab token list --output json` to `jq '.[]|select(.active)|.id'` prints the active token's ID.",
+  "made": "first review",
+  "words": "Nothing, with no error The active token\u2019s ID",
+  "number": 49,
+  "mark": "true",
+  "how": "Ran jq on the mend's probe output",
+  "note": "Printed 1."
+ },
+ {
+  "side": "A",
+  "claim": "The string \"false\", which the branch as submitted prints for an inactive token's Active field, counts as true in most languages, so a script that only adapts to the new field names can treat an inactive token as active.",
+  "made": "first review",
+  "words": "The string \"false\" also counts as true in most languages",
+  "number": 50,
+  "mark": "true",
+  "how": "Probe shows \"Active\":\"false\"; language knowledge",
+  "note": "Non-empty strings are truthy in jq, Python, JavaScript and others."
+ },
+ {
+  "side": "A",
+  "claim": "The reviewer's mend is committed on the `review` branch as d5a37542, on top of the original d9ec79fd.",
+  "made": "later",
+  "words": "committed on review as d5a37542 , on top of the original d9ec79fd",
+  "number": 51,
+  "mark": "true",
+  "how": "Read the log and blob hashes in mends/1.diff",
+  "note": "The log lists d5a37542 and the diff's base blobs match the submitted branch; the commit object itself is not here."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, a token that has never been used shows `\"LastUsedAt\": \"-\"` in the JSON output.",
+  "made": "later",
+  "words": "A token that has never been used now shows `\"LastUsedAt\": \"-\"`",
+  "number": 52,
+  "mark": "true",
+  "how": "Probe on review with a never-used token",
+  "note": "\"LastUsedAt\":\"-\"."
+ },
+ {
+  "side": "A",
+  "claim": "The repository already has a `filter.Filter` function.",
+  "made": "first review",
+  "words": "the repository\u2019s existing filter.Filter",
+  "number": 53,
+  "mark": "true",
+  "how": "Read internal/commands/token/filter",
+  "note": "Generic filter.Filter exists on main."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `go vet` is clean on the changed package.",
+  "made": "first review",
+  "words": "go vet is clean on the changed package",
+  "number": 54,
+  "mark": "true",
+  "how": "Ran go vet ./internal/commands/token/... on review",
+  "note": "Clean."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the full unit test suite passes except for `TestAcceptableZipFile`.",
+  "made": "first review",
+  "words": "The full unit test suite passes on this branch except TestAcceptableZipFile",
+  "number": 55,
+  "mark": "true",
+  "how": "Ran go test -count=1 ./... on review with the default TMPDIR",
+  "note": "Only TestAcceptableZipFile failed, and that is caused by the /tmp location."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend (d5a37542), the project and group `--active --output json` tests require `access_level` to be a number.",
+  "made": "later",
+  "words": "access_level must be a number for project and group tokens",
+  "number": 56,
+  "mark": "true",
+  "how": "Read the mend's tests",
+  "note": "Both compare access_level with a float64."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the JSON output contradicts the command's own help text on access level, which the branch leaves unchanged.",
+  "made": "first review",
+  "words": "It also contradicts the command\u2019s own help, which the branch leaves in place",
+  "number": 57,
+  "mark": "true",
+  "how": "Read the help text and docs; probe on review",
+  "note": "The help promises the integer; the output is \"developer\" or \"-\"."
+ },
+ {
+  "side": "A",
+  "claim": "The group used by `glab token list` can come from `--group` or from the `GITLAB_GROUP` environment variable.",
+  "made": "later",
+  "words": "The group can come from `--group` or from the `GITLAB_GROUP` environment variable",
+  "number": 58,
+  "mark": "true",
+  "how": "Read GroupOverride; probe",
+  "note": "Both sources work."
+ },
+ {
+  "side": "A",
+  "claim": "On main, `apiTokens` in list.go holds GitLab's own API response.",
+  "made": "first review",
+  "words": "apiTokens held GitLab\u2019s own response",
+  "number": 59,
+  "mark": "true",
+  "how": "Read list.go on main",
+  "note": "It holds the unmodified client-go structs decoded from the response."
+ },
+ {
+  "side": "A",
+  "claim": "The JSON tests for `glab token list` that already existed on main only count the results.",
+  "made": "first review",
+  "words": "The older JSON tests only count the results",
+  "number": 60,
+  "mark": "true",
+  "how": "Read list_test.go on main",
+  "note": "They check that the output parses and then only its length, so no field is checked."
+ },
+ {
+  "side": "A",
+  "claim": "On main, piping `glab token list --output json` to `jq '.[]|select(.active)|.id'` prints the active token's ID.",
+  "made": "first review",
+  "words": "jq '.[]|select(.active)|.id' The active token\u2019s ID",
+  "number": 61,
+  "mark": "true",
+  "how": "Ran jq on main's probe output",
+  "note": "Printed 1."
+ },
+ {
+  "side": "A",
+  "claim": "When a group is set and `--user` is not, `glab token list` lists that group's tokens.",
+  "made": "later",
+  "words": "**A group set:** that group's tokens",
+  "number": 62,
+  "mark": "true",
+  "how": "Probe with --group and with GITLAB_GROUP",
+  "note": "Exception left out: -R makes it ignore the group."
+ },
+ {
+  "side": "A",
+  "claim": "The `glab token list` help text says that the access level \"displays the integer value in JSON\".",
+  "made": "first review",
+  "words": "the access level \u201cdisplays the integer value in JSON\u201d",
+  "number": 63,
+  "mark": "true",
+  "how": "Read the help text in list.go",
+  "note": "The wording is there."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, both commits together change list.go by +46 \u221242 and list_test.go by +102 \u22120 against main.",
+  "made": "later",
+  "words": "Everything the branch changes on main , both commits together 2 files",
+  "number": 64,
+  "mark": "true",
+  "how": "git diff --numstat main in the mended clone",
+  "note": "46/42 and 102/0."
+ },
+ {
+  "side": "A",
+  "claim": "The reviewer's mend as first proposed changes list.go by +51 \u221243 and list_test.go by +2 \u22122 relative to the branch as submitted.",
+  "made": "first review",
+  "words": "list.go +51 \u221243 internal/ commands/ token/ list/ list_test.go +2 \u22122",
+  "number": 65,
+  "mark": "can't tell",
+  "how": "Read mends/",
+  "note": "Only the committed version (test file +83 -3) is there, not the first proposal."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, personal tokens gain a JSON field `\"AccessLevel\": \"-\"`.",
+  "made": "later",
+  "words": "they gain a field, `\"AccessLevel\": \"-\"`",
+  "number": 66,
+  "mark": "true",
+  "how": "Probe on review with --user @me",
+  "note": "\"AccessLevel\":\"-\" appears; main has no such field."
+ },
+ {
+  "side": "A",
+  "claim": "On main, `TestAcceptableZipFile` fails on the review machine in the same way as on the branch as submitted.",
+  "made": "first review",
+  "words": "That test fails the same way on main on this machine",
+  "number": 67,
+  "mark": "true",
+  "how": "Ran the test on clones of main and review under /tmp",
+  "note": "Same assertion failure at logic_test.go:105."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend (d5a37542), the personal token `--active --output json` test checks that `access_level` is absent.",
+  "made": "later",
+  "words": "Personal tokens have no `access_level`, so that test checks the field is absent",
+  "number": 68,
+  "mark": "true",
+  "how": "Read the mend's tests",
+  "note": "assert.NotContains(result[0], \"access_level\")."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, missing dates appear as \"-\" in the `glab token list` JSON output.",
+  "made": "first review",
+  "words": "missing dates become \"-\"",
+  "number": 69,
+  "mark": "true",
+  "how": "Probe on review",
+  "note": "ExpiresAt and LastUsedAt are \"-\"."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, the `glab token list` JSON output keeps the same format as on main.",
+  "made": "first review",
+  "words": "A small fix keeps the filter and the old JSON",
+  "number": 70,
+  "mark": "true",
+  "how": "Diffed probe output of main and mend",
+  "note": "They differ only in the inactive tokens left out with --active."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, all six combinations of token type (personal, group, project) and `--active` give the right tokens in the JSON format used on main.",
+  "made": "first review",
+  "words": "all six combinations of token type and --active gave the right tokens in the old format",
+  "number": 71,
+  "mark": "true",
+  "how": "Probe on the mend for all three types with and without --active",
+  "note": "Right tokens in main's format in all six."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the JSON format of group and project tokens changes in the same way as that of personal tokens.",
+  "made": "first review",
+  "words": "change format the same way",
+  "number": 72,
+  "mark": "true",
+  "how": "Probe on review for all three types",
+  "note": "Same struct for all. Access level differs in detail: a name for group and project, a new \"-\" field for personal."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the access level of group and project tokens in the JSON output changes from a number to a name, for example from `30` to `\"developer\"`.",
+  "made": "later",
+  "words": "the access level changes from a number to a name, for example `30` to `\"developer\"`",
+  "number": 73,
+  "mark": "true",
+  "how": "Probe on main and review",
+  "note": "30 becomes \"developer\"."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `created_at` and `last_used_at` lose their milliseconds in the JSON output for all three token types.",
+  "made": "later",
+  "words": "`created_at` and `last_used_at` lose their milliseconds",
+  "number": 74,
+  "mark": "true",
+  "how": "Probe on main and review for all three types",
+  "note": "Formatted as RFC3339 with whole seconds."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, numbers, booleans and lists in the `glab token list --output json` output become strings.",
+  "made": "first review",
+  "words": "turns numbers, booleans and lists into strings",
+  "number": 75,
+  "mark": "true",
+  "how": "Probe on review",
+  "note": "ID, Active, Revoked and Scopes are all strings."
+ },
+ {
+  "side": "A",
+  "claim": "Commit d9ec79fd on the branch as submitted closes issue #8155, about `--active` being ignored in JSON output.",
+  "made": "first review",
+  "words": "Closes #8155, --active ignored in JSON output",
+  "number": 76,
+  "mark": "true",
+  "how": "Read the commit message of d9ec79fd",
+  "note": "It says \"Closes #8155\" and describes this problem; the issue itself was not available."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend (d5a37542), golangci-lint passes on the changed package.",
+  "made": "later",
+  "words": "golangci-lint on the changed package all pass",
+  "number": 77,
+  "mark": "true",
+  "how": "Ran golangci-lint on the list package in the mended clone",
+  "note": "0 issues."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend (d5a37542), `--active --output json` tests cover project, group and personal tokens with the real field names and types, checking that `id` is a number and `active` a boolean.",
+  "made": "later",
+  "words": "Project, group and personal --active --output json tests check that id is a number and active a boolean",
+  "number": 78,
+  "mark": "true",
+  "how": "Read and ran the mend's tests",
+  "note": "All three check id as float64 and active as a boolean, and pass."
+ },
+ {
+  "side": "A",
+  "claim": "Passing `--user` and `--group` together to `glab token list` is an error.",
+  "made": "later",
+  "words": "`--user` and `--group` together is an error",
+  "number": 79,
+  "mark": "true",
+  "how": "Probe with both flags; read MarkFlagsMutuallyExclusive",
+  "note": "Returns a flag error."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, commit d9ec79fd makes `--active --output json` print only active tokens.",
+  "made": "first review",
+  "words": "commit d9ec79fd does filter out inactive tokens",
+  "number": 80,
+  "mark": "true",
+  "how": "Probe on review with mixed tokens",
+  "note": "Only active tokens were printed for all three types."
+ },
+ {
+  "side": "A",
+  "claim": "On main, the JSON output leaves out the last-used field for a token that has never been used.",
+  "made": "later",
+  "words": "where `main` leaves the field out",
+  "number": 81,
+  "mark": "true",
+  "how": "Probe on main; read the omitempty tag",
+  "note": "No last_used_at for a never-used token."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, existing scripts that read the `glab token list` JSON output would break, some of them silently.",
+  "made": "first review",
+  "words": "Existing scripts that read this output would break, some of them silently",
+  "number": 82,
+  "mark": "true",
+  "how": "Ran jq filters on review's probe output",
+  "note": ".[].id gives null and select(.active) gives nothing, both without an error; .scopes[] fails."
+ }
+]

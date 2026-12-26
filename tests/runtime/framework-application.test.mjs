@@ -1251,6 +1251,30 @@ test("refusal takes the gestures that depend on the refused one with it", () => 
   assert.deepEqual(app.peek().unresolved, []);
 });
 
+test("a reply sent on goes on naming its thread, before and after a reading holds it", () => {
+  const app = setup();
+  const comment = { kind: "comment", attempt: "comment", text: "Note", revision: 1 };
+  const { localId } = app.enqueue(comment, "now");
+  app.enqueue(
+    { kind: "reply", parent: localId, attempt: "reply", text: "More", revision: 1 },
+    "now",
+  );
+  const threadNamed = () => {
+    const { named, collection } = app.peek().effective.thread;
+    return collection.threads[named.get(app.entry("reply").event.parent)]?.root.text;
+  };
+  const accepted = { ...comment, id: "e1", author: "user", ts: "now" };
+  app.accept("comment", accepted);
+  assert.equal(app.nameEvents(app.entry("reply").event).parent, "e1");
+  assert.equal(threadNamed(), "Note");
+  const read = state(2);
+  read.events = [accepted];
+  read.browser.views[1].thread.threads = [servedThread([accepted])];
+  app.adopt(read);
+  assert.equal(threadNamed(), "Note");
+  assert.equal(app.nameEvents(app.entry("reply").event).parent, "e1");
+});
+
 test("a comment the log holds leaves the ledger once its POST accepts it", () => {
   const app = capture();
   const comment = {

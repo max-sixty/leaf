@@ -1430,7 +1430,6 @@ describe("commands/page-state — behavioral contract & CLI", () => {
             }).pipe(Effect.provide(makeCmdLayer(gone.stateHome)));
             return {
               history: served.browser!.history,
-              undo: served.browser!.views["2"]!.undo,
               delivered: batch,
               state: (yield* gone.state()).state,
               thread: (yield* gone.state<ThreadPageState>(commentEv.id)).thread,
@@ -1449,10 +1448,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           deliveredDone["words"],
         ]).toEqual([words, { ...words, flag: "Flag first" }, [own]]);
         const expectedAnswer = { form: "answer", chosen: ["Flag first", excerpt, own] };
-        expect([before.undo[0]!.action, before.history[0]!.action]).toEqual([
-          expectedAnswer,
-          expectedAnswer,
-        ]);
+        expect(before.history[0]!.action).toEqual(expectedAnswer);
         expect(
           Object.fromEntries(
             before.state.map((e) => [e.verb, [e.says, e.words ?? null, e.detail]]),

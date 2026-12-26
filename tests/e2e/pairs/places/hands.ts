@@ -227,8 +227,9 @@ export const HANDS: readonly Place[] = [
     packages: ["file-tree"],
     block: block(
       "files",
-      '<lf-file-tree id="files" source="files" label="Files"></lf-file-tree>',
-      [['label="Files"', 'label="The files"']],
+      '<section id="files"><p id="files-lead">The files.</p>' +
+        '<lf-file-tree id="tree" source="files" label="Files"></lf-file-tree></section>',
+      [["The files.", "All the files."]],
     ),
     subject: { source: "files", next: files("alpha", "beta", "delta", "guide") },
     async seed(served) {

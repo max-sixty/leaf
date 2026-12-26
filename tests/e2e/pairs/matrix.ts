@@ -121,7 +121,9 @@ export interface Outcome {
   readonly astray: string;
   /** User events in the log that neither they nor the arrival made. */
   readonly invented: readonly string[];
-  /** Pixels that the line above the block moved. */
+  /** Pixels that the line above the block moved, or, where they hold a field or control
+   *  of the page's and it moved less, that this moved: Leaf keeps still what they hold and
+   *  moves the words above it (`browser/AGENTS.md`, "The page holds still"). */
   readonly moved: number | null;
   /** The revision the page showed after the arrival, of the newest the server had. */
   readonly shows: string;
@@ -143,7 +145,7 @@ export const blocksOf = (place: Place): Block[] => [
   { id: "title", html: '<h1 id="title">The week</h1>', reworded: "" },
   ...Array.from({ length: 10 }, (_, n) => filler(`above-${n}`, `Before it, ${n}.`)),
   place.block,
-  ...Array.from({ length: 14 }, (_, n) => filler(`below-${n}`, `After it, ${n}.`)),
+  ...Array.from({ length: 34 }, (_, n) => filler(`below-${n}`, `After it, ${n}.`)),
 ];
 
 export const pageOf = (blocks: readonly Block[]): string =>
@@ -181,6 +183,21 @@ const FIELDS = `(() => {
   walk(document);
   return found;
 })()`;
+
+/** The top of the field or control of the page's that they hold, or of the block that the
+ *  comment box or card they are in is about, or null. */
+const heldTop = (page: Page, block: string): Promise<number | null> =>
+  page.evaluate((about) => {
+    let at = document.activeElement;
+    if (at?.closest(".lf-anchored-comment-box, .lf-margin-preview"))
+      at = document.getElementById(about);
+    if (!at?.closest("main") || at.closest(".lf-chrome")) return null;
+    while (at.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+    return Math.round(at.getBoundingClientRect().top);
+  }, block);
+const least = (...moves: (number | null)[]): number | null =>
+  moves.filter((move) => move !== null).sort((a, b) => Math.abs(a) - Math.abs(b))[0] ??
+  null;
 
 const topOf = (page: Page, id: string): Promise<number | null> =>
   page.evaluate((at) => {
@@ -271,6 +288,7 @@ export async function play(
   if (typing && words === "begun") await page.keyboard.type(BEFORE, { delay: 25 });
   await page.waitForTimeout(REST);
   const stood = await topOf(page, READING);
+  const heldAt = await heldTop(page, place.block.id);
   const since = Math.max(0, ...(await served.readEvents()).map(({ seq }) => seq));
   const theirs = new Set((await arrival.land(rig)) ?? []);
   if (!arrival.silent) {
@@ -285,6 +303,7 @@ export async function play(
   }
   await page.waitForTimeout(REST);
   const stands = await topOf(page, READING);
+  const heldNow = await heldTop(page, place.block.id);
   await picture(rig, arrival, "landed");
   const shows = await shownOf(page, served);
 
@@ -368,7 +387,10 @@ export async function play(
     ran,
     astray,
     invented: invented.map(says),
-    moved: stood === null || stands === null ? null : stands - stood,
+    moved: least(
+      stood === null || stands === null ? null : stands - stood,
+      heldAt === null || heldNow === null ? null : heldNow - heldAt,
+    ),
     shows,
     fields,
     drafts,

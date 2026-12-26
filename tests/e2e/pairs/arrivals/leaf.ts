@@ -1,6 +1,7 @@
 /** What Leaf itself does, and its server, its connection and the browser round it. */
 import fs from "node:fs";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Page, Route } from "playwright/test";
 import { startServer } from "../../harness/serve.ts";
 import { openPage, resized, told, waitUntilReady } from "../../harness/waits.ts";
@@ -58,9 +59,11 @@ async function updated(rig: Rig): Promise<void> {
   };
   await page.route("**/api/**", handler);
   await page.route("**/registry.json", handler);
+  // It waits 2.5 s after their last input (`handsBusy`), and longer where they type.
+  const reloads = page.waitForNavigation({ timeout: 6000 }).catch(() => null);
   news(rig);
   await probed.promise;
-  await page.waitForTimeout(1500);
+  await reloads;
   await waitUntilReady(page);
 }
 
@@ -126,7 +129,7 @@ export const LEAF: readonly Arrival[] = [
     silent: true,
     async land(rig) {
       const slow = async (route: Route) => {
-        await rig.page.waitForTimeout(1500);
+        await delay(1500);
         await route.fallback().catch(() => {});
       };
       await rig.page.route("**/api/state*", slow);
@@ -198,6 +201,8 @@ export const LEAF: readonly Arrival[] = [
     name: "key refused, opened again",
     from: "leaf",
     silent: true,
+    // A page opened afresh starts with no search and no gesture.
+    fits: (place) => place.types !== false && !place.name.startsWith("search"),
     land: refused,
     async after({ page, served }) {
       await openPage(page, served.baseUrl);

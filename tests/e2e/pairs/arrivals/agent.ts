@@ -40,7 +40,7 @@ export const AGENT: readonly Arrival[] = [
           blocks.findIndex(({ id }) => id === rig.place.block.id),
           1,
         );
-        blocks.splice(-3, 0, mine!);
+        blocks.splice(-20, 0, mine!);
         return blocks;
       }),
   },

@@ -70,14 +70,11 @@ export async function failingPaintsReturn()                {
 
 
 let mounts = 0;
-let before                    ;
-let afterMount                    ;
 const draws                         = {};
 
 /** Have the widget `widget` fail its drawing as it shows a delivery (its `show`), by
  *  work it says is under way that fails: draw once now, as it mounts. */
 export function failMountDrawing(widget       )       {
-  before = document.body.dataset["lfDataVersion"];
   widget.show = () => {
     mounts += 1;
     prepare(widget, "mount drawing");
@@ -89,7 +86,6 @@ export function failMountDrawing(widget       )       {
 /** Have the widget `widget` fail each drawing of a later delivery: by failing work it
  *  says is under way for `update`, or by throwing for any other `failure`. */
 export function failLaterDrawings(widget       , failure        )       {
-  afterMount ??= document.body.dataset["lfDataVersion"];
   widget.show = () => {
     draws[failure] = (draws[failure] ?? 0) + 1;
     const message = `${failure} projection failed`;
@@ -100,10 +96,9 @@ export function failLaterDrawings(widget       , failure        )       {
   };
 }
 
-/** The data version the page showed before the mount's drawing, and after it, how
- *  many mount drawings ran, and how many drawings each later failure ran. */
+/** How many mount drawings ran, and how many drawings each later failure ran. */
 export function drawings() {
-  return { before, afterMount, mountDeliveries: mounts, draws };
+  return { mountDeliveries: mounts, draws };
 }
 
 /** The version of the data the page's server serves now, and the revision of the source

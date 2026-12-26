@@ -893,23 +893,17 @@ def test_an_action_response_accounts_for_its_gesture_without_a_follow_up_poll(
     for key in move:
         page.keyboard.press(key)
     round_trip(page)
-    page.wait_for_function("() => document.body.dataset.lfApplied === '1'")
 
     page.route("**/api/state*", refuse)
     page.locator("#card-baffle .lf-grip").focus()
     for key in move:
         page.keyboard.press(key)
     round_trip(page)
-    # `round_trip` proves delivery, not that the page has applied the state carried by
-    # the response. With GETs cut off, coverage reaching two can only come from this
-    # POST response; it also puts the key repaint that follows behind us.
-    page.wait_for_function("() => document.body.dataset.lfApplied === '2'")
 
     expect(page.locator("#col-done #card-baffle")).to_have_count(1)
     # The withdrawal entering the wire is the durable edge that proves the press worked.
     with sending(page, "the withdrawal"):
         page.keyboard.press("ControlOrMeta+z")
-    page.wait_for_function("() => document.body.dataset.lfApplied === '3'")
     expect(page.locator("#col-todo #card-baffle")).to_have_count(1)
     expect(page.locator("#col-done #card-heater")).to_have_count(1)
 

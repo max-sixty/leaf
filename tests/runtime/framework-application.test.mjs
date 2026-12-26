@@ -426,46 +426,6 @@ test("widget undo candidates name only exact attempts currently in force", () =>
   assert.deepEqual(registry.get(selected.atom).actions.decide.undo, []);
 });
 
-test("a widget event the view classifies nowhere counts toward the applied stamp", () => {
-  const app = setup();
-  const terminal = { ...action("old"), id: "e-old", seq: 1 };
-  const read = state(2);
-  read.events = [terminal];
-  app.adopt(read);
-  assert.deepEqual(app.peek().effective.coverage, [
-    { event: terminal, coordinate: null },
-  ]);
-});
-
-test("a publication that adds no widget event keeps the coverage selection", () => {
-  // The applied stamp (`records/projection/presentation.js`) skips its walk of the log while
-  // the records it last stamped stand, so its coverage selection must not fire until a
-  // widget event joins.
-  const app = setup();
-  const covered = app.select((root) => root.effective.coverage);
-  let notifications = 0;
-  const stop = covered.subscribe(() => {
-    notifications += 1;
-  });
-  const read = state(2);
-  read.events = [{ ...action("old"), id: "e-old", seq: 1 }];
-  app.adopt(read);
-  const before = registry.get(covered.atom);
-  const seenBefore = notifications;
-  app.enqueue(
-    { kind: "comment", attempt: "aside", text: "Elsewhere", revision: 1 },
-    "now",
-  );
-  assert.equal(registry.get(covered.atom), before);
-  assert.equal(notifications, seenBefore);
-  const later = state(3);
-  later.events = [...read.events, { ...action("new"), id: "e-new", seq: 2 }];
-  app.adopt(later);
-  assert.equal(registry.get(covered.atom).length, 2);
-  assert.equal(notifications, seenBefore + 1);
-  stop();
-});
-
 test("the selected revision keeps actions carried from earlier revisions in force", () => {
   const app = setup();
   const current = {

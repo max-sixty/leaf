@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Why bookings cancel</title>
+<meta name="description" content="Which bookings get cancelled at the two hotels, and the first change to try.">
+<link rel="stylesheet" href="/page/styles.css"></head>
+<body><main>
+<header id="answer">
+<h1>Start with online travel agent bookings made more than 30 days ahead</h1>
+<p class="lede">Someone books a room through an online travel agent two months out, pays no deposit, and cancels six weeks later. Bookings like that, made more than 30 days ahead, are cancelled 44% of the time. They account for 16,421 of your 44,224 cancellations, the largest group you can act on directly.</p>
+<p>I’d trial a deposit on them at the City Hotel first. The bookings show where cancellations come from, but can’t prove that a deposit would stop them, so it should be a trial.</p>
+</header>
+
+<div class="pair">
+<section id="sources">
+<h2>Two sources make up 80% of cancellations</h2>
+<table id="source-table"><caption>Arrivals July 2015 to August 2017, both hotels</caption>
+<thead><tr><th>Booking type</th><th>Cancelled</th><th>Cancellation rate</th></tr></thead><tbody>
+<tr id="src-ota"><th>Online travel agents<span class="bar main" style="width:100%"></span></th><td>20,686</td><td>37%</td></tr>
+<tr id="src-nr"><th>Marked non-refundable<span class="bar" style="width:70%"></span></th><td>14,494</td><td>99%</td></tr>
+<tr id="src-rest"><th>Everything else<span class="bar" style="width:43.7%"></span></th><td>9,044</td><td>19%</td></tr>
+<tr id="src-all"><th>All bookings</th><td>44,224</td><td>37%</td></tr>
+</tbody></table>
+<p class="soft">Each booking is counted once. The 56 online bookings marked non-refundable are in the second row.</p>
+</section>
+<section id="leadtime">
+<h2>Online bookings get riskier with notice; direct ones much less so</h2>
+<p class="soft">Share cancelled, by days between booking and arrival</p>
+<lf-chart id="lead-chart" data-height="290"><pre>
+{
+  ariaLabel: "Share cancelled by days booked ahead. Online travel agents rise from 9% to 53%; direct bookings rise from 8% to 26%",
+  x: {type: "point", domain: ["0–7","8–30","31–60","61–90","91–180","181+"], label: "days booked ahead"},
+  y: {domain: [0, 60], ticks: 4, grid: true, label: "% cancelled"},
+  marks: [
+    Plot.lineY([{"days": "0–7", "pct": 9.2}, {"days": "8–30", "pct": 32.0}, {"days": "31–60", "pct": 39.7}, {"days": "61–90", "pct": 39.6}, {"days": "91–180", "pct": 44.5}, {"days": "181+", "pct": 53.5}], {x: "days", y: "pct", stroke: "var(--lf-accent)", strokeWidth: 2, marker: true}),
+    Plot.lineY([{"days": "0–7", "pct": 8.0}, {"days": "8–30", "pct": 19.2}, {"days": "31–60", "pct": 21.8}, {"days": "61–90", "pct": 19.1}, {"days": "91–180", "pct": 18.9}, {"days": "181+", "pct": 26.3}], {x: "days", y: "pct", stroke: "var(--other)", strokeWidth: 2, marker: true}),
+    Plot.text([{days: "31–60", pct: 39.7, t: "Online agents"}], {x: "days", y: "pct", text: "t", dy: -16, fill: "var(--lf-ink)", fontSize: 13}),
+    Plot.text([{days: "91–180", pct: 18.9, t: "Direct"}], {x: "days", y: "pct", text: "t", dy: 18, fill: "var(--lf-ink)", fontSize: 13})
+  ]
+}
+</pre></lf-chart>
+</section>
+</div>
+
+<lf-group id="trial-q">
+<h2>What should we trial on online bookings made more than 30 days ahead?</h2>
+<p>At the City Hotel, 11,254 of 26,072 such bookings were cancelled (43%). Only 3,212 of those cancellations came in the last 30 days before arrival, when a room is harder to resell. A deposit is the only option here that also bears on the other 8,042, which is why I recommend it. Its cost is that some guests won’t book.</p>
+<p>Once you pick, I’ll write the trial plan on this page: the rule, the comparison and when to stop. I won’t contact anyone.</p>
+<lf-options id="trial">
+<lf-option id="trial-reconfirm" label="Ask guests to reconfirm 30 days out"><strong>Ask guests to reconfirm 30 days out</strong> <small class="lf-tag">bears on 3,212</small>
+<p>Guests who have changed their minds may tell you sooner, so you can resell the room. It may not reduce cancellations, but it is unlikely to cost you bookings.</p></lf-option>
+<lf-option id="trial-deadline" label="End free cancellation 30 days before arrival"><strong>End free cancellation 30 days before arrival</strong> <small class="lf-tag">bears on 3,212</small>
+<p>Late cancellations carry a charge. Guests can still hold a room for months and drop it on day 31.</p></lf-option>
+<lf-option id="trial-deposit" label="Take a deposit at booking" recommended><strong>Take a deposit at booking</strong> <small class="lf-tag">bears on all 11,254</small>
+<p>Holding a room costs something from the first day. Some guests will choose another hotel, including some who would have stayed.</p></lf-option>
+</lf-options>
+</lf-group>
+
+<section id="breakeven">
+<h2>How many bookings a deposit could lose before it backfires</h2>
+<p>Take 100 of these City Hotel bookings. Today 43 cancel and 57 stay. If fewer cancel, you can take fewer bookings and still host as many guests.</p>
+<table id="breakeven-table" class="narrow"><thead><tr><th>If cancellations fall from 43% to</th><th>You still break even after losing</th></tr></thead><tbody>
+<tr><th>40%</th><td>5% of bookings</td></tr><tr><th>33%</th><td>15% of bookings</td></tr><tr><th>21%, the direct-booking rate</th><td>28% of bookings</td></tr></tbody></table>
+<p class="soft">This is arithmetic, not a forecast. It counts stays only, leaving out deposits kept and rooms resold. So judge the trial on completed stays and revenue, not on the cancellation rate alone.</p>
+</section>
+
+<lf-group id="collected-q">
+<h2>Did you collect the money on cancelled non-refundable bookings?</h2>
+<p>14,494 of 14,587 bookings marked non-refundable were cancelled. This looks like travel agents and groups holding blocks of rooms: 93% sit in batches of ten or more identical bookings. One batch held 180 rooms for 7 November 2016, and every one was cancelled. The file even shows 1,357 of these cancellations dated 21 October 2015, which suggests bulk clean-up.</p>
+<p>At the listed rates those rooms were worth about 3.6 million (the file gives no currency). It doesn’t say whether anyone paid. Your answer decides whether this is mainly a reporting problem or lost money, and I’ll update the recommendation here to match.</p>
+<lf-options id="collected">
+<lf-option id="collected-yes" label="Yes, we generally charged"><strong>Yes, we generally charged</strong><p>Then I’d report these blocks separately. Without them, 28% of bookings are cancelled rather than 37%.</p></lf-option>
+<lf-option id="collected-no" label="No, we generally let them go"><strong>No, we generally let them go</strong><p>Then enforcing the terms you already have could come before the deposit trial.</p></lf-option>
+<lf-option id="collected-unknown" label="I need to check with accounts"><strong>I need to check with accounts</strong><p>Then I’ll list the largest blocks here for them to look up.</p></lf-option>
+</lf-options>
+</lf-group>
+
+<section id="limits">
+<h2>What could change this answer</h2>
+<ul>
+<li id="limit-cause"><strong>Online guests may simply be different.</strong> Beyond 30 days, direct bookings cancel 21% of the time against 44% online, and the gap holds at both hotels. Some of it may be who uses each channel rather than the terms.</li>
+<li id="limit-dup"><strong>The file has 31,981 exact repeat rows.</strong> It has no booking number, so I can’t tell errors from identical rooms and kept them all. Removing them leaves the online figure at 43%, but shrinks the non-refundable blocks sharply.</li>
+<li id="limit-terms"><strong>The file doesn’t show your cancellation terms</strong> beyond the deposit type, or commission, or whether a cancelled room was resold. Check what your agent contracts allow before the trial.</li>
+</ul>
+<details id="more"><summary>More detail: both hotels, the trend, and patterns not to act on</summary>
+<table id="hotel-table"><caption>Booked more than 30 days ahead</caption><thead><tr><th></th><th>Bookings</th><th>Cancelled</th><th>Rate</th></tr></thead><tbody>
+<tr><th>City, online agents</th><td>26,072</td><td>11,254</td><td>43%</td></tr><tr><th>Resort, online agents</th><td>11,107</td><td>5,167</td><td>47%</td></tr>
+<tr><th>City, direct</th><td>2,592</td><td>548</td><td>21%</td></tr><tr><th>Resort, direct</th><td>2,447</td><td>510</td><td>21%</td></tr></tbody></table>
+<p style="margin-top:14px"><strong>It is getting worse.</strong> For July and August arrivals, the only months present in all three years, 33% of all online agent bookings were cancelled in 2015, 38% in 2016 and 44% in 2017.</p>
+<p><strong>The City Hotel gap is partly the blocks.</strong> It cancels 42% against 28% at the Resort. Without non-refundable bookings, that is 30% against 25%.</p>
+<p><strong>Special requests and parking are poor levers.</strong> Online guests with no special request cancel 55% of the time, against 28% with one, and no booking with a parking space was cancelled. Committed guests may simply ask for more, and parking may only be recorded on arrival.</p>
+<p><strong>Non-refundable bookings don’t show that deposits fail.</strong> They are mostly agent and group blocks, not individual guests.</p>
+</details>
+</section>
+</main></body></html>

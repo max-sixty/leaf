@@ -1091,6 +1091,16 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("a port past 65535 is refused before anything starts", () =>
+    Effect.gen(function* () {
+      for (const command of ["start", "run"]) {
+        const refused = yield* runMainCli(["server", command, "p", "--port", "65536"]);
+        assert.strictEqual(refused.exitCode, 2, refused.stdout);
+        assert.include(JSON.parse(refused.stdout).error, "65535");
+      }
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
   it.live("a wait prints only its JSON where stderr joins stdout", () =>
     Effect.gen(function* () {
       const { env, pageDir } = yield* madePage("<p>Thistle</p>");

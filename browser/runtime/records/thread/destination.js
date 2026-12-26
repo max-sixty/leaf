@@ -65,7 +65,7 @@
    card cannot place; no route lands on that view meanwhile (`threadFocusTarget`). The
    user closing that view lets the move finish without closing the thread (`leave`).
    The readers report what they can draw, each for as long as it stands: the page's
-   primary reader as it takes the place (`attachPrimary`, presentation.js), and the
+   primary reader as it takes the place (`attachPrimary`), and the
    margin's card (`supplyCard`, `MarginCard`), which supplies physical opening,
    placement proof, current focus node and target accompaniment and owns no
    destination policy.
@@ -245,9 +245,6 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 
 
 
-/** The primary reader while it holds the place, with the signal its giving the place up
- *  aborts (`released`), which ends an open under way in it. */
-
 // The thread opening (the header): the open thread and the reader asked for, which a
 // route records as it commits to a reader (`record`), the views that draw it change as
 // the user closes it (`release`), and the margin (`leaveMargin`) or a navigation
@@ -255,35 +252,49 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 // Each request is a new value, even one like the last (`placingAtom`).
 const opening = createStateAtom              (null);
 // The readers that report what they can draw, each registered by its supplier for as
-// long as it stands: the page's primary reader (presentation.js, `attach`) and the
-// margin's card (margin-projection.js). Each change of either is a change of the
+// long as it stands: the page's primary reader and the margin's card
+// (margin-projection.js). Each change of either is a change of the
 // reading of where the open thread is drawn (`drawnAtom`).
-const primary = createStateAtom                        (null);
+//
+// One reader is the page's primary at a time: the reader a package registers while it
+// stands, since the author's presentation outranks Leaf's defaults, else the floating
+// panel's. The thread the panel's showed goes to the reader taking its place as the
+// opening's passive moves carry it (features/thread-routes.js, `carry`).
+const authored = createStateAtom                            (null);
+const chrome = createStateAtom                            (null);
+const primary = Atom.make((get) => get(authored.atom) ?? get(chrome.atom));
+// A reader whose view has gone, which keeps its place until the script that took it away
+// ends: one a revision draws in its stead takes the place straight from it, and the
+// panel, which the same commit draws, never shows a thread for the moment between.
+const gone = new WeakSet                     ();
+const attachIn =
+  (place                 ) =>
+  (presentation                     )               => {
+    const held = place.peek();
+    if (held && !gone.has(held))
+      throw new Error("The page already has a primary Thread presentation");
+    place.set(presentation);
+    return () => {
+      gone.add(presentation);
+      queueMicrotask(() => {
+        if (place.peek() === presentation) place.set(null);
+      });
+    };
+  };
+/** `presentation` is a package's reader of threads, the page's primary until what this
+ *  returns gives the place up. The page takes one, and refuses a second beside it. */
+export const attachPrimary = attachIn(authored);
+/** The same for the floating panel's reader, which is primary while no package's is. */
+export const attachChromePrimary = attachIn(chrome);
+/** Whether a package's reader is the page's primary now. */
+export const packageReads = () => authored.peek() !== null;
 const marginCard = createStateAtom                   (null);
 // The intent of the navigation under way (features/anchor-travel.js, `navigations`).
 const travel = createStateAtom                   (null);
 /** The primary reader holding the place now. */
-export const primaryNow = () => primary.peek();
+export const primaryNow = () => readAtom(primary);
 /** The margin's card, where the margin stands. */
 export const marginCardNow = () => marginCard.peek();
-/** `presentation` becomes the page's primary reader until what this returns gives the
- *  place up, which ends every open under way in it (`released`). A reader taking the
- *  place in the same script, as one a revision draws in its stead does, takes it straight
- *  from the one that left, so the opening moves from reader to reader. */
-export const attachPrimary = (presentation                     ) => {
-  const held = primary.peek();
-  if (held && !held.released.aborted)
-    throw new Error("The page already has a primary Thread presentation");
-  const release = new AbortController();
-  const attached = { ...presentation, released: release.signal };
-  primary.set(attached);
-  return () => {
-    release.abort();
-    queueMicrotask(() => {
-      if (primary.peek() === attached) primary.set(null);
-    });
-  };
-};
 /** The margin's card reports what it can draw until what this returns lets go. */
 export const supplyCard = (supplied            ) => {
   marginCard.set(supplied);
@@ -301,12 +312,12 @@ export const reportTravel = (intent                   ) => travel.set(intent);
 /** Whether a navigation is under way, read through `get`. */
 export const travelling = (get          ) => get(travel.atom) !== null;
 /** The owner of the reader that is primary now, read through `get`. */
-export const primaryOwner = (get          ) => get(primary.atom)?.owner ?? null;
+export const primaryOwner = (get          ) => get(primary)?.owner ?? null;
 /** Whether the primary takes the thread `key` names by its own choice, as the floating
  *  panel takes every thread once the user has chosen it, and a package's reader every
  *  thread it is asked for. */
 export const primaryTakes = (get          , key        ) => {
-  const presentation = get(primary.atom);
+  const presentation = get(primary);
   return Boolean(presentation && (presentation.takes?.(get, key) ?? true));
 };
 
@@ -444,7 +455,7 @@ export const openingMoves = Atom.make((get)                 => ({
   asked: get(opening.atom),
   chosen: threadsInPanel(get),
   drawn: get(drawnAtom),
-  primary: get(primary.atom),
+  primary: get(primary),
   seats: get(seatedThreadsAtom),
 })).pipe(Atom.withEquality                (sameFields));
 

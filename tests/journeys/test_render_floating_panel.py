@@ -40,7 +40,6 @@ from render_harness import (
 )
 from render_harness import leaf_page as titled_page
 
-from leaf.agents import thread as thread_model
 from leaf_dev import browser as dev_browser
 from leaf_dev.browser import panel_tab, ticked
 from leaf_dev.in_page import threads_in_panel
@@ -355,7 +354,7 @@ def test_an_answer_the_user_waits_for_grows_the_view_up_to_its_cap(browser, serv
 
 
 def test_a_folded_status_keeps_its_reading_until_the_next_exposure(
-    browser, serve, request
+    browser, serve, request, _bun_leaf_host
 ):
     """A clock tick cannot move tooltip words, and reopening reads current status. A
     notice answering a gesture still shows immediately."""
@@ -367,7 +366,7 @@ def test_a_folded_status_keeps_its_reading_until_the_next_exposure(
     page = floating(browser, url)
     page.locator("body").focus()
     page.keyboard.press(".")
-    progress = thread_model.post_reply(
+    progress = _bun_leaf_host.post_reply(
         serve.page_dir,
         {"responds": root},
         "Reading the diagnostic transport.",
@@ -401,7 +400,7 @@ def test_a_folded_status_keeps_its_reading_until_the_next_exposure(
     expect(peek).to_be_hidden()
     icon.hover()
     expect(peek).to_contain_text("(1m ago)")
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir,
         {"responds": root},
         "Tracing the reply acknowledgements.",
@@ -587,7 +586,9 @@ def test_a_view_s_close_ends_its_controls_and_the_field_the_row(browser, serve):
     reaches_the_leaf()
 
 
-def test_a_long_reply_takes_its_room_from_the_thread_s_top(browser, serve):
+def test_a_long_reply_takes_its_room_from_the_thread_s_top(
+    browser, serve, _bun_leaf_host
+):
     """Once the panel reaches the window's top, each line a reply gains takes its room
     from the open thread's view, which gives way at its top and keeps the message the
     user is answering beside the field; taking the lines away gives the room back the
@@ -595,7 +596,7 @@ def test_a_long_reply_takes_its_room_from_the_thread_s_top(browser, serve):
     reply cover the agent's last line."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Which job comes first?")
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir, {"responds": root}, "The mounts come first. " * 120
     )
     page = floating(browser, url)

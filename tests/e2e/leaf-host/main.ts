@@ -37,14 +37,25 @@ import { pageCommand } from "../../../server/commands/page-events.ts";
 import { LiveLayer } from "../../../server/live-layer.ts";
 import { startTemporaryPageServer } from "../../../server/pages/hosting.ts";
 import { renewForCommand } from "../../../server/pages/renewal.ts";
+import { capturePageSnapshot } from "../../../server/pages/snapshot.ts";
 import { runLeafCommand } from "../../../server/platform/cli-presenter.ts";
 import { Leases } from "../../../server/platform/leases.ts";
 import { SignalExit } from "../../../server/platform/run-main.ts";
 import { randomHex } from "../../../server/platform/util.ts";
-import { initialTailState, readTail } from "../../../server/records/events.ts";
+import {
+  initialTailState,
+  readEvents,
+  readTail,
+} from "../../../server/records/events.ts";
 import { withPageTransaction } from "../../../server/records/transaction.ts";
+import { liveOtherPageOrigins } from "../../../server/render/check.ts";
+import type { OutputReading } from "../../../server/render/findings.ts";
+import { outputFindings } from "../../../server/render/output-findings.ts";
+import { startPageServer } from "../../../server/serving/page-server.ts";
 import { ServingRuntime } from "../../../server/serving/runtime.ts";
 import { WakeNotifier } from "../../../server/serving/services.ts";
+import type { ComposedRegistry } from "../../../server/source/registry.ts";
+import { latestRevision, loadRevision } from "../../../server/source/revisions.ts";
 import { LoadedCopyLayer } from "../../../server/storage/loaded-copy.ts";
 import { StateHome } from "../../../server/storage/state-home.ts";
 
@@ -129,6 +140,51 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
         }),
       );
     }
+    case "preview": {
+      const scope = Scope.makeUnsafe();
+      const start = Effect.gen(function* () {
+        const events = yield* readEvents(request.pageDir);
+        const revision = latestRevision(events);
+        if (revision === null) {
+          return yield* Effect.fail(`no revision in ${request.pageDir}`);
+        }
+        const loaded = yield* loadRevision(request.pageDir, revision, events);
+        const snapshot = yield* capturePageSnapshot(
+          request.pageDir,
+          loaded.reading.document,
+          revision,
+          { url: "/", artifact: loaded.artifact, events },
+        );
+        return yield* startPageServer({
+          mode: "preview",
+          snapshot: snapshot.sourceInput,
+          host: "127.0.0.1",
+          port: 0,
+        });
+      });
+      return Layer.buildWithScope(PageLayer, scope).pipe(
+        Effect.flatMap((services) => Effect.provideContext(start, services)),
+        Scope.provide(scope),
+        (serving) => inSession(request.env, serving),
+        Effect.map(({ url }) => {
+          servers.set(url, scope);
+          return url;
+        }),
+      );
+    }
+    case "liveOrigins":
+      return withLive(request.env, liveOtherPageOrigins()).pipe(
+        Effect.map((origins) => JSON.stringify(origins)),
+      );
+    case "outputFindings":
+      return Effect.succeed(
+        JSON.stringify(
+          outputFindings(
+            request.outputs as readonly OutputReading[],
+            request.registry as ComposedRegistry,
+          ),
+        ),
+      );
     case "stop":
       return Scope.close(servers.get(request.url)!, Exit.void).pipe(Effect.as(""));
     case "postReply":

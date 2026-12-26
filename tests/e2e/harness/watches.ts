@@ -329,6 +329,28 @@ export function takeBrowserErrors(page: Page): BrowserProblem[] {
   return stateOf(page).errors.splice(0);
 }
 
+/** Run `body` while setting aside `ResizeObserver loop` notices on `page`; every other
+ *  browser problem still reaches the collector. */
+export async function ignoringResizeNotices<T>(
+  page: Page,
+  body: () => Promise<T>,
+): Promise<T> {
+  const state = stateOf(page);
+  const outside = state.resizeNotices;
+  state.resizeNotices = [];
+  try {
+    return await body();
+  } finally {
+    state.resizeNotices = outside;
+  }
+}
+
+/** Discard any `ResizeObserver loop` notices buffered inside an enclosing
+ *  `confirmingResizeNotices` / `ignoringResizeNotices` block. */
+export function clearResizeNotices(page: Page): void {
+  stateOf(page).resizeNotices?.splice(0);
+}
+
 /** Run `attempt`, classifying single-load vs recurring ResizeObserver loop notices. */
 export async function confirmingResizeNotices(
   page: Page,

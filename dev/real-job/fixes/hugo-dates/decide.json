@@ -1,0 +1,10 @@
+{
+ "files": {
+  "decide_test.go.txt": "hugolib/decide_test.go"
+ },
+ "tests": "go test -json -run '^(TestDecide|TestExtra.*)$' ./hugolib > $OUT",
+ "own": "go test -json -run 'Rebuild|Dates|Lastmod|Taxonom|Section|Cascade|Site' ./hugolib ./resources/page/... > $OUT",
+ "beyond": [
+  "TestExtraBodyEditRendersOnePage"
+ ]
+}

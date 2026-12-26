@@ -38,6 +38,13 @@ REAL_HOME = Path.home()
 BROWSERS = os.environ.get("REAL_JOB_BROWSERS", "/opt/pw-browsers")
 # What would publish to, or message, the account this machine is signed in to.
 DENIED = ["Artifact", "RemoteTrigger", "SendToProject", "PushNotification"]
+# Where a project's later history could be fetched from; `sealed` sends each to this machine.
+REFUSED = """\
+github.com www.github.com api.github.com raw.githubusercontent.com codeload.github.com
+objects.githubusercontent.com release-assets.githubusercontent.com gist.github.com
+gitlab.com www.gitlab.com registry.npmjs.org registry.yarnpkg.com unpkg.com cdn.jsdelivr.net
+pypi.org files.pythonhosted.org proxy.golang.org sum.golang.org gohugo.io svelte.dev hono.dev
+networkx.org pylint.readthedocs.io mikefarah.gitbook.io"""
 
 
 def now() -> str:
@@ -122,6 +129,11 @@ def sealed(root: Path) -> list[str]:
     hidden = [Path("/tmp"), ROOT.parent, *REAL_HOME.glob(".claude/projects")]
     own = root / "var-tmp"
     own.mkdir(exist_ok=True)
+    hosts = root / "hosts"
+    hosts.write_text(
+        Path("/etc/hosts").read_text()
+        + "".join(f"127.0.0.1 {host}\n" for host in REFUSED.split())
+    )
     return [
         "bwrap", "--die-with-parent", "--dev-bind", "/", "/",
         # Two sides' sessions ran `pkill` by name at once, and each ended the other's lint.
@@ -129,7 +141,8 @@ def sealed(root: Path) -> list[str]:
         *(arg for path in hidden for arg in ("--tmpfs", str(path))),
         # The machine's own `/var/tmp` outlives a session, and the next would find its work.
         "--bind", str(own), "/var/tmp",
-        "--bind", str(root), str(root), "--",
+        "--bind", str(root), str(root),
+        "--ro-bind", str(hosts), "/etc/hosts", "--",
         # `run.py` keeps its evidence private, and a developer's files aren't.
         "bash", "-c", 'umask 022; exec "$@"', "--",
     ]  # fmt: skip
@@ -179,7 +192,7 @@ def main(kind: str, root: Path, evidence: Path, plugin: Path, review: str = "") 
         env,
         model=MODELS["claude-code"],
         settings={
-            "permissions": {"deny": [*DENIED, *(["WebFetch"] if review else [])]}
+            "permissions": {"deny": [*DENIED, *(["WebFetch", "WebSearch"] if review else [])]}
         },
     )
     read, last, pictured, looked = 0, None, "", 0.0

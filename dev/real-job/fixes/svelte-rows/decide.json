@@ -1,0 +1,5 @@
+{
+ "files": {"samples": "packages/svelte/tests/runtime-runes/samples"},
+ "tests": "npx vitest run runtime-runes -t decide- --reporter=junit --outputFile=$OUT",
+ "own": "npx vitest run runtime-runes signals runtime-legacy --reporter=junit --outputFile=$OUT"
+}

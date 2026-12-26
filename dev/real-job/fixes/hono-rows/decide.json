@@ -1,0 +1,5 @@
+{
+ "files": {"decide.test.tsx": "src/jsx/dom/decide.test.tsx"},
+ "tests": "npx vp test --run --project main --coverage.enabled=false --reporter=junit --outputFile=$OUT src/jsx/dom/decide.test.tsx",
+ "own": "npx vp test --run --coverage.enabled=false --reporter=junit --outputFile=$OUT src/jsx"
+}

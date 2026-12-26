@@ -120,5 +120,83 @@
       "RUSTUP_HOME": "/srv/tools/rustup",
       "CARGO_HOME": "/srv/tools/cargo"
     }
+  },
+  "pylint-unreachable": {
+    "kind": "fix",
+    "repository": "https://github.com/pylint-dev/pylint.git",
+    "head": "28c2a43aa464bb7001061fec15eebc71ee6d8733",
+    "says": "pylint says that the code after `config = load_config() or sys.exit(\"no config\")` is unreachable, but it runs every time the config loads. Find out why, and fix it. Don't commit.",
+    "prepare": [
+      "echo .venv >> .git/info/exclude; export UV_CACHE_DIR=$CACHE/uv; uv venv -q --seed .venv; uv pip install -q --python .venv/bin/python -e '.[testutils]' pytest pytest-xdist pytest-timeout towncrier 'gitpython>3' requests",
+      ".venv/bin/python -m pytest -q -x tests/test_functional.py -k unreachable"
+    ],
+    "env": {
+      "PATH": "{work}/.venv/bin:{was}"
+    }
+  },
+  "networkx-connectivity": {
+    "kind": "fix",
+    "repository": "https://github.com/networkx/networkx.git",
+    "head": "0c3f0e8d089917f505e518ac8d70a22c827a7420",
+    "says": "On some of my directed graphs `nx.approximation.node_connectivity(G)` comes back higher than the real `nx.node_connectivity(G)`, and the docs say that can't happen. Find out why, and fix it. Don't commit.",
+    "prepare": [
+      "echo .venv >> .git/info/exclude; export UV_CACHE_DIR=$CACHE/uv; uv venv -q --seed .venv; uv pip install -q --python .venv/bin/python -e '.[default,test]'",
+      ".venv/bin/python -m pytest -q networkx/algorithms/approximation/tests/test_connectivity.py"
+    ],
+    "env": {
+      "PATH": "{work}/.venv/bin:{was}"
+    }
+  },
+  "svelte-rows": {
+    "kind": "fix",
+    "repository": "https://github.com/sveltejs/svelte.git",
+    "head": "3e173bdc374539095e6d3ef5660f5680bd77ab01",
+    "says": "After I replace the array behind a keyed `{#each}` a couple of times, the rows stop updating: the data is right, but the page keeps showing a row's old value. It only happens when each row gets an attachment, through `{@const}`, from a helper that has a few `$effect`s in it. Find out why, and fix it. Don't commit.",
+    "prepare": [
+      "export CI=1 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm_config_manage_package_manager_versions=false npm_config_store_dir=$CACHE/store; [ -f $CACHE/built.tar ] || { pnpm install --frozen-lockfile; git ls-files -z -oi --exclude-standard | tar --null -T - -cf $CACHE/built.tar; }",
+      "[ -d node_modules ] || tar xf $CACHE/built.tar"
+    ],
+    "env": {
+      "npm_config_manage_package_manager_versions": "false",
+      "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD": "1",
+      "CI": "1"
+    }
+  },
+  "hono-rows": {
+    "kind": "fix",
+    "repository": "https://github.com/honojs/hono.git",
+    "head": "7ae0ef752f46884059803bdb0bd013158f37668c",
+    "says": "In my `hono/jsx/dom` app, I sort a list whose rows are `memo` components, and the next time one of the rows changes it jumps to a different place in the list. Find out why, and fix it. Don't commit.",
+    "prepare": [
+      "export CI=1 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm_config_manage_package_manager_versions=false npm_config_store_dir=$CACHE/store; [ -f $CACHE/built.tar ] || { npx -y pnpm@12.6.0 install --frozen-lockfile; git ls-files -z -oi --exclude-standard | tar --null -T - -cf $CACHE/built.tar; }",
+      "[ -d node_modules ] || tar xf $CACHE/built.tar"
+    ],
+    "env": {
+      "npm_config_manage_package_manager_versions": "false",
+      "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD": "1",
+      "CI": "1"
+    }
+  },
+  "hugo-dates": {
+    "kind": "fix",
+    "repository": "https://github.com/gohugoio/hugo.git",
+    "head": "a6f3876fc61f20d3bc14007244f73a5358bdb691",
+    "says": "With `hugo server` running, I removed the date from a post, and its section page and the home page keep showing the old date until I restart the server. Find out why, and fix it. Don't commit.",
+    "prepare": [
+      "export GOMODCACHE=$CACHE/mod GOCACHE=$CACHE/build GOFLAGS=-modcacherw; go mod download; go build ./...; go test -run '^$' ./hugolib/... ./resources/page/... ./commands/...",
+      "mkdir -p $HOME/go/pkg $HOME/.cache; cp -a $CACHE/mod $HOME/go/pkg/mod; cp -a $CACHE/build $HOME/.cache/go-build"
+    ],
+    "env": {}
+  },
+  "yq-delpaths": {
+    "kind": "fix",
+    "repository": "https://github.com/mikefarah/yq.git",
+    "head": "5d4374323b784982a21ba54396135d4836dbbb39",
+    "says": "`yq 'delpaths([[\"items\", 0], [\"items\", 2]])'` deletes the wrong items: the first one goes, but then it takes the one after the one I asked for. Find out why, and fix it. Don't commit.",
+    "prepare": [
+      "export GOMODCACHE=$CACHE/mod GOCACHE=$CACHE/build GOFLAGS=-modcacherw; go mod download; go build ./...; go vet ./pkg/yqlib; go test -run '^$' ./...",
+      "mkdir -p $HOME/go/pkg $HOME/.cache; cp -a $CACHE/mod $HOME/go/pkg/mod; cp -a $CACHE/build $HOME/.cache/go-build"
+    ],
+    "env": {}
   }
 }

@@ -1,0 +1,10 @@
+{
+ "files": {
+  "decide.py": "networkx/algorithms/approximation/tests/test_decide.py"
+ },
+ "tests": ".venv/bin/python -m pytest -q networkx/algorithms/approximation/tests/test_decide.py --junitxml=$OUT",
+ "own": ".venv/bin/python -m pytest -q networkx/algorithms/approximation networkx/algorithms/connectivity --junitxml=$OUT",
+ "beyond": [
+  "test_complete_graph_with_self_loops"
+ ]
+}

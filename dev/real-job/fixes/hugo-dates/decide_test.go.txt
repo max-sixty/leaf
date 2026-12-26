@@ -1,0 +1,117 @@
+package hugolib
+
+import (
+	"testing"
+
+	qt "github.com/frankban/quicktest"
+)
+
+const decideFiles = `
+-- hugo.toml --
+baseURL = "https://example.org/"
+disableKinds = ["sitemap", "robotsTXT", "404", "rss"]
+-- content/_index.md --
+---
+title: Home
+---
+-- content/a/_index.md --
+---
+title: A
+---
+-- content/a/p.md --
+---
+title: P
+date: 2024-04-03
+tags: [t1]
+---
+Body
+-- content/a/old.md --
+---
+title: Old
+date: 2020-01-02
+---
+-- content/b/p2.md --
+---
+title: P2
+tags: [t2]
+---
+-- layouts/all.html --
+{{ .Title }}|{{ .Lastmod.Format "2006-01-02" }}|{{ .RawContent }}|
+`
+
+const (
+	decideDate = "date: 2024-04-03\n"
+	decideP    = "content/a/p.md"
+)
+
+func decideShows(t *testing.T, b *IntegrationTestBuilder, date string, pages ...string) {
+	t.Helper()
+	for _, page := range pages {
+		b.Assert(b.FileContent("public/"+page+"index.html"), qt.Contains, "|"+date+"|", qt.Commentf(page))
+	}
+}
+
+func decideRemove(b *IntegrationTestBuilder) {
+	b.EditFileReplaceAll(decideP, decideDate, "").Build()
+}
+
+func TestDecide(t *testing.T) {
+	start := func(t *testing.T) *IntegrationTestBuilder {
+		b := TestRunning(t, decideFiles)
+		decideShows(t, b, "2024-04-03", "", "a/", "a/p/", "tags/", "tags/t1/")
+		return b
+	}
+	t.Run("date removed, section and home", func(t *testing.T) {
+		b := start(t)
+		decideRemove(b)
+		decideShows(t, b, "2020-01-02", "", "a/")
+	})
+	t.Run("only date removed, section and home", func(t *testing.T) {
+		b := start(t)
+		b.EditFileReplaceAll("content/a/old.md", "date: 2020-01-02\n", "").Build()
+		decideRemove(b)
+		decideShows(t, b, "0001-01-01", "", "a/")
+	})
+	t.Run("date removed, tag and tags pages", func(t *testing.T) {
+		b := start(t)
+		decideRemove(b)
+		decideShows(t, b, "0001-01-01", "tags/", "tags/t1/")
+	})
+	t.Run("date put back", func(t *testing.T) {
+		b := start(t)
+		decideRemove(b)
+		b.EditFileReplaceAll(decideP, "title: P\n", "title: P\n"+decideDate).Build()
+		decideShows(t, b, "2024-04-03", "", "a/", "tags/", "tags/t1/")
+	})
+	t.Run("date made earlier", func(t *testing.T) {
+		b := start(t)
+		b.EditFileReplaceAll(decideP, "2024-04-03", "2023-02-01").Build()
+		decideShows(t, b, "2023-02-01", "", "a/", "tags/", "tags/t1/")
+	})
+	t.Run("template edited", func(t *testing.T) {
+		b := start(t)
+		b.EditFileReplaceAll("layouts/all.html", "{{ .Title }}", "new.{{ .Title }}").Build()
+		decideShows(t, b, "2024-04-03", "", "a/", "tags/", "tags/t1/")
+	})
+	t.Run("template edited, then date removed", func(t *testing.T) {
+		b := start(t)
+		b.EditFileReplaceAll("layouts/all.html", "{{ .Title }}", "new.{{ .Title }}").Build()
+		decideRemove(b)
+		decideShows(t, b, "2020-01-02", "", "a/")
+		decideShows(t, b, "0001-01-01", "tags/", "tags/t1/")
+	})
+	t.Run("body edited, then date removed", func(t *testing.T) {
+		b := start(t)
+		b.EditFileReplaceAll(decideP, "Body", "Edited").Build()
+		decideShows(t, b, "2024-04-03", "", "a/", "tags/", "tags/t1/")
+		decideRemove(b)
+		decideShows(t, b, "2020-01-02", "", "a/")
+	})
+}
+
+// Not one of the deciding tests: a page nothing changed on needn't be made again.
+func TestExtraBodyEditRendersOnePage(t *testing.T) {
+	b := TestRunning(t, decideFiles)
+	b.EditFileReplaceAll(decideP, "Body", "Edited").Build()
+	b.AssertRenderCountPage(1)
+}

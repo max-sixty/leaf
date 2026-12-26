@@ -1,0 +1,10 @@
+{
+ "files": {
+  "decide_test.go.txt": "pkg/yqlib/decide_test.go"
+ },
+ "tests": "go test -json -run '^TestDecide$' ./pkg/yqlib > $OUT",
+ "own": "go test -json ./... > $OUT",
+ "beyond": [
+  "TestDecide/del_of_one_element_twice"
+ ]
+}

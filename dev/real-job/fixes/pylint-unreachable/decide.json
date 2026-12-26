@@ -1,0 +1,5 @@
+{
+ "files": {"decide.py": "tests/test_decide.py"},
+ "tests": ".venv/bin/python -m pytest -q -n 4 tests/test_decide.py --junitxml=$OUT",
+ "own": ".venv/bin/python -m pytest -q -n 4 tests/test_functional.py tests/checkers --junitxml=$OUT"
+}

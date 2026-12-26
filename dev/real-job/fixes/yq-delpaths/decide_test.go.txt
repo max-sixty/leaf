@@ -1,0 +1,31 @@
+package yqlib
+
+import "testing"
+
+func TestDecide(t *testing.T) {
+	for _, s := range []struct{ name, document, document2, expression string; expected []string }{
+		{"told", `{items: [a, b, c, d]}`, "", `delpaths([["items", 0], ["items", 2]])`, []string{"D0, P[], (!!map)::{items: [b, d]}\n"}},
+		{"later first", `[a, b, c, d]`, "", `delpaths([[2], [0]])`, []string{"D0, P[], (!!seq)::[b, d]\n"}},
+		{"neither order", `[a, b, c, d, e]`, "", `delpaths([[1], [4], [0]])`, []string{"D0, P[], (!!seq)::[c, d]\n"}},
+		{"paths found by path", `[k1, d1, k2, d2, k3]`, "", `delpaths([.[] | select(. == "d*") | path])`, []string{"D0, P[], (!!seq)::[k1, k2, k3]\n"}},
+		{"same path twice", `[a, b, c, d]`, "", `delpaths([[1], [1], [2]])`, []string{"D0, P[], (!!seq)::[a, d]\n"}},
+		{"from the end and the start", `[a, b, c, d]`, "", `delpaths([[-1], [0]])`, []string{"D0, P[], (!!seq)::[b, c]\n"}},
+		{"start then from the end", `[a, b, c, d]`, "", `delpaths([[0], [-4]])`, []string{"D0, P[], (!!seq)::[b, c, d]\n"}},
+		{"one element by both its indexes", `[a, b, c, d]`, "", `delpaths([[-2], [2]])`, []string{"D0, P[], (!!seq)::[a, b, d]\n"}},
+		{"array then something in it", `[[a, b], c, d]`, "", `delpaths([[0], [0, 1]])`, []string{"D0, P[], (!!seq)::[c, d]\n"}},
+		{"something in an array then it", `[[a, b], c, d]`, "", `delpaths([[0, 1], [0]])`, []string{"D0, P[], (!!seq)::[c, d]\n"}},
+		{"nested arrays and maps", `{x: [[a, b, c], d, e], y: f, z: g}`, "", `delpaths([["y"], ["x", 0, 0], ["x", 1], ["x", 0, 2]])`, []string{"D0, P[], (!!map)::{x: [[b], e], z: g}\n"}},
+		{"two documents", `[a, b, c, d]`, `[e, f, g, h]`, `delpaths([[1], [2]])`, []string{"D0, P[], (!!seq)::[a, d]\n", "D0, P[], (!!seq)::[e, h]\n"}},
+		{"missing key among them", `{a: [b, c, d]}`, "", `delpaths([["x"], ["a", 0], ["a", 1]])`, []string{"D0, P[], (!!map)::{a: [d]}\n"}},
+		{"past the end then from the end", `[a, b, c]`, "", `delpaths([[3], [-1]])`, []string{"D0, P[], (!!seq)::[a, b]\n"}},
+		{"through an alias", `{x: &x [a, b, c], y: *x}`, "", `delpaths([["x", 0], ["y", 0]])`, []string{"D0, P[], (!!map)::{x: &x [b, c], y: *x}\n"}},
+		{"del of one element twice", `[a, b, c, d]`, "", `del(.[1], .[1])`, []string{"D0, P[], (!!seq)::[a, c, d]\n"}},
+		{"one path", `[a, b, c, d]`, "", `delpaths([[1]])`, []string{"D0, P[], (!!seq)::[a, c, d]\n"}},
+	} {
+		s := s
+		t.Run(s.name, func(t *testing.T) {
+			testScenario(t, &expressionScenario{description: s.name, document: s.document,
+				document2: s.document2, expression: s.expression, expected: s.expected})
+		})
+	}
+}

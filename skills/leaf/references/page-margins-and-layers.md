@@ -24,7 +24,7 @@ Unlayered page CSS outranks Leaf's stylesheets, except where a light rule meets 
 Leaf draws: a page rule for a bare control, disclosure or code block (`button`, `details`,
 `pre`) stops at Leaf's panel and thread cards, and in a widget at the elements that wear a
 class of Leaf's. It still reaches a widget's few plain links, labels and inline `code`. A
-rule for your drawings, such as `svg` or `.story svg`, leaves Leaf's icons as they are.
+rule for your drawings, such as `svg` or `.story svg`, leaves Leaf's own symbols as they are.
 
 Two layer names rank among Leaf's own: `@layer reset` sits below both Leaf and the page
 theme (preserving list bullets and theme code frames), while `@layer base` (Tailwind's

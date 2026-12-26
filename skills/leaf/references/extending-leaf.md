@@ -16,7 +16,7 @@ tells you. The rest is in the code under `leaf --root`:
   (`/runtime/widget-api.js`): `browser/runtime/widget-api.ts`.
 - **Threads** (`/runtime/threads.js`): `browser/runtime/threads.ts`.
 - **Shared web code** (`/runtime/lib/*.js`): the header of each module in
-  `browser/runtime/lib/`, such as `controls.ts`, `tooltip.ts`, `icon-paths.ts` and
+  `browser/runtime/lib/`, such as `controls.ts`, `tooltip.ts`, `symbols.ts` and
   `digest.ts`.
 - **Tokens**: `$public-styling` in `browser/runtime/kernel-registry.json`, with values
   in `browser/styles/tokens.css`.

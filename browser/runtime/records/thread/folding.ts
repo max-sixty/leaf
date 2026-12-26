@@ -18,7 +18,7 @@
 
    A sent resolution says what it did in the panel's line, since its landing may carry the
    user on to another thread, and offers the press that matters most next (`nextStep`).
-   Folded, the panel's Leaf icon leaves that unsaid, since the user saw the thread close where
+   Folded, the panel's icon leaves that unsaid, since the user saw the thread close where
    they resolved it (panel/field.ts, `SHOWN_FOLDED`). After a Resolve that is the
    next open thread, `t`'s press, while one stands open, which the field shows only
    while `t` would take the user to it (panel/field.ts, `noticeRuns`), so

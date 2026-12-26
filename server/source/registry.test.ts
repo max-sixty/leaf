@@ -1,9 +1,20 @@
+import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Equal, Result } from "effect";
+import { Effect, Equal, FileSystem, Path, Result } from "effect";
 import browserRegistryJson from "../../browser/registry.json";
+import examplePackages from "../../examples/layer.json";
 import defaultPackageRegistryJson from "../../packages/default/registry.json";
 import stateDefinitionCases from "../../tests/state_definition_cases.json";
 import { findingToJson } from "../platform/refusals";
+import { markupFindings } from "../records/markup-checks";
+import { pluginRoot } from "../storage/files";
+import {
+  type HtmlElement,
+  type SourceDocument,
+  isHtmlElement,
+  parseSourceDocument,
+} from "./html";
+import { composePageFromSnapshots, readLayerPackages } from "./layer";
 import {
   composeRegistry,
   DATA_CONTRACT_NAME,
@@ -1300,6 +1311,173 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         assert.deepStrictEqual(stampedProps["restated"], { type: "boolean" });
       }
     });
+
+    it("stamps enum: [] when a layer names no tones rather than leaving tone unconstrained", () => {
+      const noTonesOverlay: RegistryObject = {
+        $tones: { names: [] },
+        "lf-column": {
+          description: "A column with tone.",
+          attributes: {
+            properties: { label: { type: "string" }, tone: true },
+            required: ["id", "label"],
+          },
+          content: "members",
+        },
+      };
+      const composed = expectOk(
+        composeRegistry({
+          layerDeclarations: [...BASE_LAYER_DECLARATIONS, noTonesOverlay],
+          packageNames: ["default"],
+          widgetPaths: DEFAULT_WIDGET_MODULES,
+          source: "layer.json",
+        }),
+      );
+      const colProps = (
+        (composed.registry["lf-column"] as RegistryObject)[
+          "attributes"
+        ] as RegistryObject
+      )["properties"] as RegistryObject;
+      assert.deepStrictEqual(colProps["tone"], { enum: [] });
+      const doc = parseSourceDocument(
+        '<!doctype html><html lang="en"><head><title>T</title></head><body><main>' +
+          '<lf-column id="c1" label="Backlog" tone="muted"></lf-column></main></body></html>',
+      );
+      const findings = markupFindings(doc, composed.registry);
+      assert.isTrue(
+        findings.some(
+          (f) =>
+            f.code === "attribute-schema" &&
+            Array.isArray(f.values["path"]) &&
+            f.values["path"][0] === "tone",
+        ),
+        JSON.stringify(findings),
+      );
+    });
+
+    it.live(
+      "verifies every declared widget attribute and enum value stands in at least one corpus example",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const root = yield* pluginRoot();
+
+          const packages = yield* readLayerPackages(
+            { packages: examplePackages },
+            root,
+          );
+          const { registry } = yield* composePageFromSnapshots({
+            packages,
+            packageNames: examplePackages,
+            pageWidgets: [],
+            layerPath: "examples/layer.json",
+            pageRegistryPath: "examples/page/registry.json",
+          });
+
+          const readDirHtml = (dir: string) =>
+            fs.readDirectoryEntries(dir).pipe(
+              Effect.map((entries) =>
+                entries
+                  .filter(
+                    (e) =>
+                      e.type === "File" &&
+                      e.name.endsWith(".html") &&
+                      !(
+                        dir === pathService.join(root, "examples") &&
+                        e.name === "corpus.html"
+                      ),
+                  )
+                  .map((e) => pathService.join(dir, e.name))
+                  .sort(),
+              ),
+            );
+
+          const allCandidates = [
+            ...(yield* readDirHtml(pathService.join(root, "examples"))),
+            ...(yield* readDirHtml(pathService.join(root, "examples", "developer"))),
+            ...(yield* readDirHtml(
+              pathService.join(root, "tests", "fixtures", "pages"),
+            )),
+          ];
+
+          const used = new Map<string, Map<string, Set<string>>>();
+          const recordDoc = (doc: SourceDocument) => {
+            for (const rec of doc.lfElements) {
+              let attrs = used.get(rec.tag);
+              if (attrs === undefined) {
+                attrs = new Map();
+                used.set(rec.tag, attrs);
+              }
+              for (const [attr, val] of Object.entries(rec.attrs)) {
+                let vals = attrs.get(attr);
+                if (vals === undefined) {
+                  vals = new Set();
+                  attrs.set(attr, vals);
+                }
+                vals.add(val);
+              }
+            }
+            for (const sample of doc.samples) recordDoc(sample.document);
+          };
+
+          const bodyChildrenTags = (doc: SourceDocument): ReadonlyArray<string> => {
+            const htmlEl = doc.tree.childNodes.find(
+              (n): n is HtmlElement => isHtmlElement(n) && n.tagName === "html",
+            );
+            const body = htmlEl?.childNodes.find(
+              (n): n is HtmlElement => isHtmlElement(n) && n.tagName === "body",
+            );
+            return (body?.childNodes ?? [])
+              .filter(isHtmlElement)
+              .map((el) => el.tagName);
+          };
+
+          for (const p of allCandidates) {
+            const html = yield* fs.readFileString(p);
+            const doc = parseSourceDocument(html);
+            const pageLayerPath = `${p.slice(0, -".html".length)}.page/layer.json`;
+            const rawLayer = yield* fs
+              .readFileString(pageLayerPath)
+              .pipe(Effect.orElseSucceed(() => ""));
+            const uiAlone =
+              rawLayer.length > 0 &&
+              JSON.stringify(
+                (JSON.parse(rawLayer) as { packages?: unknown }).packages,
+              ) === '["ui"]';
+            const wholeDoc =
+              uiAlone ||
+              bodyChildrenTags(doc).some(
+                (t) => t !== "main" && t !== "script" && t !== "template",
+              );
+            if (!wholeDoc) recordDoc(doc);
+          }
+
+          const exempt = new Set(["id", "restated", "overruled", "resolves", "goal"]);
+          const declaredWords = new Set(["tone"]);
+          const missing: Array<string> = [];
+          for (const tag of Object.keys(registry).sort()) {
+            if (!tag.startsWith("lf-")) continue;
+            const entry = registry[tag] as {
+              attributes?: {
+                properties?: Record<string, { enum?: ReadonlyArray<string> }>;
+              };
+            };
+            const props = entry.attributes?.properties ?? {};
+            for (const [attr, spec] of Object.entries(props)) {
+              if (exempt.has(attr)) continue;
+              const seen = used.get(tag)?.get(attr);
+              if (seen === undefined) {
+                missing.push(`${tag}[${attr}]`);
+              } else if (!declaredWords.has(attr)) {
+                for (const val of spec?.enum ?? []) {
+                  if (!seen.has(val)) missing.push(`${tag}[${attr}="${val}"]`);
+                }
+              }
+            }
+          }
+          assert.deepStrictEqual(missing, []);
+        }).pipe(Effect.provide(BunServices.layer)),
+    );
 
     it("maps every $languages.paths extension to a language in $languages.names", () => {
       const reg = makeBaseLayer();

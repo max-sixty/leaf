@@ -623,6 +623,13 @@ test("one press on a kept pick answers the question asked again", async ({
   await waitForRevision(page, next.revision);
   await expectQuestionsAnswered(page, "0/1");
   await expect(hold).toHaveAttribute("selected", "");
+  await expect(hold.locator(".lf-pick")).toHaveAccessibleName(
+    "to confirm: Hold it, 2 of 2",
+  );
+  await expect(hold.locator(":scope > [part~=key]")).toHaveCSS(
+    "border-top-style",
+    "dashed",
+  );
 
   await hold.locator(".lf-pick").click();
   await roundTrip(page);

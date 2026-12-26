@@ -144,7 +144,7 @@ test("words a finger selects are offered over a standing error", async ({
     );
   };
 
-  const dot = page.locator(".lf-fp-leaf .lf-fp-error-dot");
+  const dot = page.locator(".lf-fp-icon .lf-fp-error-dot");
   await renderFloatingPanel.call("raiseError", page, "Unable to copy draft", false);
   await expect(panelField(page)).toHaveAttribute("placeholder", "Unable to copy draft");
 

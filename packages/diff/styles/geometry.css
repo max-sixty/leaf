@@ -18,7 +18,7 @@
 :where(lf-worktree),
 :where(lf-worktree-diffs) {
   --lf-diff-gap: 8px;
-  --lf-diff-action-h: var(--lf-icon-action-face);
+  --lf-diff-action-h: var(--lf-symbol-action-face);
   --lf-diff-action-top: max(5px, (var(--lf-aim-floor) - var(--lf-diff-action-h)) / 2);
   --lf-diff-head-line: 36px;
   --lf-diff-head-pressed: max(

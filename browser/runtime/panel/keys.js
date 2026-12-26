@@ -6,7 +6,7 @@
    - Escape's steps: search clear and close, menu back and close, a work-list item's fold,
      and the view's close, standing `open` from anywhere on the page, and the panel's own
      from inside it.
-   - The page's rows: `.` folds to the Leaf icon, `o` presses it, and the doors Go-to
+   - The page's rows: `.` folds to the icon, `o` presses it, and the doors Go-to
      reaches the panel's views by (`g T`, `g Q`, `g A`, `g V`), and Versions' `l` and `v`
      as `g V` reaches them.
    - Cover give-way (`clearFor`, `giveWay`) when page travel or focus lands under the
@@ -26,7 +26,7 @@ import {
   clearPanelQuery,
   closePanel,
   closeThreadSearch,
-  focusLeaf,
+  focusIcon,
   goBack,
   listBehind,
   openDoor,
@@ -62,7 +62,7 @@ import { questionsList } from "./question-walk.js";
 import {
   FOLD,
   LATEST_VERSION_COMMAND,
-  LEAF,
+  ICON,
 
   TAB_LABELS,
   VERSIONS_COMPARE_COMMAND,
@@ -70,11 +70,11 @@ import {
 
 
 const runs = (live         ) => (live ? "runs" : "unavailable")                  ;
-const FOLDED = "Folded to the Leaf icon";
+const FOLDED = "Folded to the icon";
 const announce = (words        ) => getService(Notifications).announce(words);
 
 export function createPanelKeys(
-  leaf                               ,
+  icon                               ,
   workLists                                    ,
 ) {
   // What stands open above the row, the menu as any view, is a step of the page's Escape;
@@ -117,7 +117,7 @@ export function createPanelKeys(
       return step("panel.menu.close", "close menu", () => {
         const inside = inPanel();
         closePanel();
-        if (inside) focusLeaf();
+        if (inside) focusIcon();
       });
     if (search === "threads")
       return step("panel.search.close", "close search", closeThreadSearch);
@@ -142,7 +142,7 @@ export function createPanelKeys(
   }
 
   // The doors to the panel's views and lists, as Go-to's named destinations reach them
-  // (page-keys/go-to-sequence.js), each pressed as the Leaf icon presses Threads'
+  // (page-keys/go-to-sequence.js), each pressed as the icon presses Threads'
   // (`openDoor`), so the press that opened a view closes it, and names it by that. A door
   // has no key of its own on the page: `through` names Go-to's. Tasks' door takes `A`, for
   // the agent, not a letter of its name.
@@ -205,11 +205,11 @@ export function createPanelKeys(
       ),
     ];
   }
-  // `.` and `o`, and the doors. `o` presses the Leaf icon, as a click or Enter on it does:
+  // `.` and `o`, and the doors. `o` presses the icon, as a click or Enter on it does:
   // it opens Threads, or puts away the tabbed view standing. The user asked for keys that
   // reach Questions and Tasks and move through them: ← and → turn the tabbed view's tabs
-  // from there, and Go-to's `g Q` and `g A` open each list by name. Folding to the Leaf icon
-  // is the page's command, so it has a key and a row in the menu. While `<lf-leaf-icon>`
+  // from there, and Go-to's `g Q` and `g A` open each list by name. Folding to the icon
+  // is the page's command, so it has a key and a row in the menu. While `<lf-icon>`
   // seats the panel, closing a view already folds it, so the menu leaves the row out.
   // While a page mode holds the row up to name it (`panelRow`), the fold waits for the
   // mode to end. A listener hears the panel go, or come back, which nothing else says to
@@ -224,12 +224,12 @@ export function createPanelKeys(
       ...versionKeys(get),
       [
         {
-          command: LEAF,
-          title: leaf.pressName(get),
+          command: ICON,
+          title: icon.pressName(get),
           keys: ["o"],
           does: "runs",
         },
-        leaf.press,
+        icon.press,
       ],
       [
         {
@@ -241,7 +241,7 @@ export function createPanelKeys(
             touch: {
               // The menu puts itself away before the command runs, so its row names what
               // that does to the panel under it.
-              words: restsFolded ? "Unfold the panel" : "Fold to the Leaf icon",
+              words: restsFolded ? "Unfold the panel" : "Fold to the icon",
               group: "page",
             },
           }),
@@ -335,7 +335,7 @@ export function createPanelKeys(
   // a stuck side list, or a press on a label whose control stands there. The page keeps
   // no band at the window's foot for the row, as the user chose, so the panel gives way
   // there: an open view closes first, and only where the row would still hide all of the
-  // place does the panel fold to the Leaf icon as `.` folds it. It stays folded until the
+  // place does the panel fold to the icon as `.` folds it. It stays folded until the
   // user unfolds it, asks to write (`clearPanelRow`) or selects words with a finger. "All
   // of it" is cut by the rule every reading of what the user sees takes (dom/geometry.js,
   // `uncovered`), which gives the row every column of a place it reaches into, so a

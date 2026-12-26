@@ -661,8 +661,8 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
 
     # The core chrome, each surface showing the gallery's own content.
     resized(page, 1600, 900)
-    # The Leaf icon's name says what waits on the user and ends in the status.
-    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
+    # The icon's name says what waits on the user and ends in the status.
+    expect(page.locator(".lf-fp-icon")).to_have_attribute(
         "aria-label", re.compile(r"^Threads · .+ · \S")
     )
     panel_control(page, "work-list").click()
@@ -763,7 +763,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
 
     panel_control(page, "versions").click()
     expect(page.locator(".lf-fp-version").filter(has_text="v1")).to_be_visible()
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
     panel_settled(page, open=False)
 
     resized(page, 390, 900)
@@ -849,7 +849,7 @@ def _a_pin_on_a_wide_figure_hides_with_the_annotations_while_the_rail_stays(page
     status = child.locator(
         '.lf-margin-entry:is([data-lf-kinds="sent"], [data-lf-kinds="waiting"])'
     )
-    expect(child.locator(".lf-fp-leaf")).to_be_visible()
+    expect(child.locator(".lf-fp-icon")).to_be_visible()
     expect(status).to_be_hidden()
     for width in (720, 390):
         resized(page, width, 900)

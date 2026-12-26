@@ -44,7 +44,7 @@ test("a receipt paints its face and says its workflow's word with its line", () 
   const delivered = entryAttributes(
     contributionEntry({
       key: "ship",
-      icon: "check",
+      symbol: "check",
       label: "Ship",
       description: "Waits for the build",
     }),

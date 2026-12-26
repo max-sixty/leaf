@@ -2,9 +2,8 @@
  * Unit & integration tests for `server/pages/{vendoring,snapshot,exporting,hosting}.ts`.
  *
  * Exercises page init/vendoring, package-copies staging, unreadable refusal,
- * privacy-preserving offline `--runtime` export decompression, static export
- * orchestration over a stub `StaticExportBrowser`, host key minting, lifetime
- * parity, provenance checks, and managed server stop lifecycle.
+ * privacy-preserving offline `--runtime` export decompression, host key
+ * minting, lifetime parity, provenance checks, and managed server stop lifecycle.
  */
 import { BunServices } from "@effect/platform-bun";
 import {
@@ -30,20 +29,13 @@ import { type EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { ServingRuntime } from "../serving/runtime";
 import { PageServices } from "../serving/service-record";
-import { NoopWakeLayer, UnreadHandoverLayer } from "../serving/serving-test-helpers";
+import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import { parseSourceDocument } from "../source/html";
 import { isRunningLeaf, payloadProvenance, readLayerRecord } from "../source/layer";
 import { EVENTS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { decodeExportBundle } from "./export-test-helpers";
-import {
-  StaticExportBrowser,
-  StaticExportBrowserError,
-  type StaticExportRenderRequest,
-  addressedHtml,
-  cmdExport,
-  pageLog,
-} from "./exporting";
+import { addressedHtml, cmdExport, pageLog } from "./exporting";
 import {
   cmdStop,
   hideFromGit,
@@ -55,20 +47,7 @@ import {
 import { pageUnreadable } from "../source/revisions";
 import { cmdInit, refuseUnreadable } from "./vendoring";
 
-const UnavailableExportBrowserLayer = Layer.succeed(StaticExportBrowser, {
-  renderStaticDocument: () =>
-    Effect.fail(
-      new StaticExportBrowserError({
-        kind: "no-browser",
-        message: "no headless browser is configured in this runtime.",
-      }),
-    ),
-});
-
-const makePagesLayer = (
-  browserLayer = UnavailableExportBrowserLayer,
-  env?: Readonly<Record<string, string>>,
-) => {
+const makePagesLayer = (env?: Readonly<Record<string, string>>) => {
   const agents = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
   const base =
     env === undefined
@@ -76,12 +55,9 @@ const makePagesLayer = (
       : agents.pipe(
           Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
         );
-  return Layer.mergeAll(
-    ServingRuntime.layer,
-    NoopWakeLayer,
-    UnreadHandoverLayer,
-    browserLayer,
-  ).pipe(Layer.provideMerge(base));
+  return Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
+    Layer.provideMerge(base),
+  );
 };
 
 const BASIC_HTML = `<!doctype html>
@@ -202,7 +178,7 @@ describe("server/pages/vendoring", () => {
 });
 
 describe("server/pages/exporting", () => {
-  it("strips conversation from pageLog, addresses headings outside <template>, exports gzipped --runtime bundle, and orchestrates static browser export", async () => {
+  it("strips conversation from pageLog, addresses headings outside <template>, and exports a gzipped --runtime bundle", async () => {
     const events: ReadonlyArray<EventRecord> = [
       {
         id: "act1",
@@ -252,22 +228,7 @@ describe("server/pages/exporting", () => {
     );
 
     // Export --runtime bundle + verify decompressed JSON payload
-    let staticRouteChecked = false;
-    const stubBrowserLayer = Layer.succeed(StaticExportBrowser, {
-      renderStaticDocument: (req: StaticExportRenderRequest) =>
-        Effect.sync(() => {
-          const rootResp = req.resolveRoute(`${req.origin}/`, undefined);
-          expect(rootResp?.status).toBe(200);
-          const leafResp = req.resolveRoute(`${req.origin}/leaf.js`, undefined);
-          expect(leafResp?.status).toBe(200);
-          const rangeResp = req.resolveRoute(`${req.origin}/leaf.js`, "bytes=10-");
-          expect(rangeResp?.status).toBe(206);
-          staticRouteChecked = true;
-          return "<!doctype html><html><body><p>Static drawn!</p></body></html>";
-        }),
-    });
-
-    const layer = makePagesLayer(stubBrowserLayer);
+    const layer = makePagesLayer();
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -319,40 +280,12 @@ describe("server/pages/exporting", () => {
           expect(bundle.document).not.toContain("SECRET_PRIVATE_DISCUSSION");
           expect(Object.keys(bundle.resources).length).toBeGreaterThan(5);
 
-          // Export --draft static (uses stub StaticExportBrowser)
-          const staticOut = pathService.join(temp, "out-static.html");
-          const staticResult = yield* cmdExport(pageDir, staticOut, {
-            draft: true,
-            runtime: false,
-          });
-          expect(staticRouteChecked).toBe(true);
-          expect(staticResult.revision).toBe(1);
-          expect(yield* fs.readFileString(staticOut)).toContain("Static drawn!");
-
           // Refuses --draft and --version together
-          const conflict = yield* cmdExport(pageDir, staticOut, {
+          const conflict = yield* cmdExport(pageDir, runtimeOut, {
             draft: true,
             version: 1,
           }).pipe(Effect.result);
           expect(conflict._tag).toBe("Failure");
-
-          // Unavailable StaticExportBrowser layer surfaces typed StaticExportBrowserError
-          const noBrowserErr = yield* StaticExportBrowser.pipe(
-            Effect.flatMap((b) =>
-              b.renderStaticDocument({
-                origin: "https://leaf.invalid",
-                composedHtml: "<!doctype html><html></html>",
-                scriptPath: "/tmp/static-export.js",
-                resolveRoute: () => null,
-              }),
-            ),
-            Effect.provide(UnavailableExportBrowserLayer),
-            Effect.result,
-          );
-          expect(noBrowserErr._tag).toBe("Failure");
-          if (noBrowserErr._tag === "Failure") {
-            expect(noBrowserErr.failure).toBeInstanceOf(StaticExportBrowserError);
-          }
         }),
       ).pipe(Effect.provide(layer)),
     );
@@ -536,7 +469,7 @@ describe("server/pages/hosting", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-hosting-test-" });
-      const layer = makePagesLayer(undefined, {
+      const layer = makePagesLayer({
         XDG_STATE_HOME: `${temp}/state`,
         XDG_CONFIG_HOME: `${temp}/config`,
         CLAUDE_PID: String(process.pid),

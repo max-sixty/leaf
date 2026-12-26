@@ -614,7 +614,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
   );
 
   it.live(
-    "covers Holds E-H, M and Rarer #6 end-to-end via server/main.ts",
+    "enforces CLI flag binding, thread pick/question/refusal rules, and server-down wait guidance via server/main.ts",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -651,7 +651,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         assert.strictEqual(bogusWatchFlag.exitCode, 1);
 
-        // Hold H: `task create` with unknown subject refuses with `unknown-subject`.
+        // `task create` with unknown subject refuses with `unknown-subject`.
         const badTaskSubj = yield* runMainCli(
           ["task", "create", pageDir, "nonexistent-subject", "--title", "Bad subject"],
           { env: baseEnv },
@@ -682,8 +682,8 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         assert.strictEqual(JSON.parse(dashThread.stdout).text, "- First item");
 
-        // Hold E: agent opens thread with `<lf-options>`, user picks inside thread,
-        // `thread reply <answer.ref> --done --text "..."` succeeds!
+        // Agent opens thread with `<lf-options>`, user picks inside thread,
+        // `thread reply <answer.ref> --done --text "..."` succeeds.
         const widgetThread = yield* runMainCli(
           [
             "thread",
@@ -736,7 +736,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual(repliedPickJson.parent, widgetThreadId);
         assert.strictEqual(repliedPickJson.responds, pickActId);
 
-        // Hold F: `--question` (bare) and `--question message:<id>` (space-separated)!
+        // `--question` (bare) and `--question message:<id>` (space-separated).
         const askedBare = yield* runMainCli(
           [
             "thread",
@@ -778,7 +778,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           `message:${askedBareJson.id}`,
         ]);
 
-        // Hold H: `--ephemeral` holding a widget is refused with `ephemeral-content`!
+        // `--ephemeral` holding a widget is refused with `ephemeral-content`.
         const badEphemeral = yield* runMainCli(
           [
             "thread",
@@ -797,7 +797,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           "ephemeral-content",
         );
 
-        // Hold H: `thread edit` on a summarized message attaches `edit-under-summary` advice in `findings`!
+        // `thread edit` on a summarized message attaches `edit-under-summary` advice in `findings`.
         const summ = yield* runMainCli(
           [
             "thread",
@@ -838,7 +838,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           ),
         );
 
-        // Hold H: `rewritten-anchor` refuses a reply when a revision drops the thread's quoted passage onto its element!
+        // `rewritten-anchor` refuses a reply when a revision drops the thread's quoted passage onto its element.
         const quotedThread = yield* runMainCli(
           [
             "thread",
@@ -882,7 +882,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           "rewritten-anchor",
         );
 
-        // Hold M: `leaf wait PAGE` with no pending input and no server running prints server-down guidance!
+        // `leaf wait PAGE` with no pending input and no server running prints server-down guidance.
         const ackAll = yield* runMainCli(["wait", pageDir], { env: outsideEnv });
         if (ackAll.exitCode === 0) {
           const d = JSON.parse(ackAll.stdout) as { id: string };

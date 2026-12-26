@@ -9,6 +9,7 @@ import type { RefusedError } from "../platform/refusals";
 import { readEvents, readPageLog } from "../records/events";
 import { TaskReading, answerRef } from "../records/tasks-workflows";
 import { buildThreads, loggedFragment } from "../records/threads";
+import { appendEvent } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { latestRevision } from "../source/revisions";
 import { queuedAgentLines } from "./agent-queue";
@@ -23,7 +24,6 @@ import {
   DEFAULT_PAGE_HTML,
   PLAN_GROUP,
   act,
-  appendEvent,
   claimForSession,
   cli,
   cliOk,

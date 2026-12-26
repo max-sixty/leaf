@@ -14,14 +14,13 @@ import { STRANDED } from "../records/standing";
 import { answerRef, waitsOnStep } from "../records/tasks-workflows";
 import { withPageTransaction } from "../records/transaction";
 import { makeLivePageSource } from "../serving/page-source";
+import { ServingRuntime } from "../serving/runtime";
 import { StateHome } from "../storage/state-home";
 import { queuedAgentLines } from "./agent-queue";
+import { appendComment, appendEvent, appendUserReply } from "../records/test-helpers";
 import { Claims } from "./claims";
 import {
   type TestWorkspace,
-  appendComment,
-  appendEvent,
-  appendUserReply,
   claimSession,
   expectFields,
   fakeServing,
@@ -31,7 +30,7 @@ import {
   startItem,
   withAgentEnv,
   writeJsonFile,
-} from "./lifecycle-test-helpers";
+} from "./test-helpers";
 import { Delivery, inlineDelivery } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { HARNESS_CACHE_TTL } from "./harnesses/types";
@@ -416,7 +415,7 @@ const testCoordinationFlows = Effect.fnUntraced(function* ({
 
   // 1. Direct delivery stays interaction evidence; activity tracks turn & own work.
   const pD = yield* initPage(path.join(dir, "direct"));
-  yield* fakeServing(pD, "srv-d");
+  yield* fakeServing(pD, { serverId: "srv-d" });
   yield* claimSession(pD, { id: "s1" });
   yield* declareWork(pD, "an old task", { ts: "2020-01-01T00:00:00+00:00" });
   const cD = yield* appendComment(pD, "new input");
@@ -1095,7 +1094,7 @@ describe("agents/activity-contracts", () => {
               Math.abs((yield* Clock.currentTimeMillis) / 1000 - second.taken),
               60,
             );
-          }),
+          }).pipe(Effect.provide(ServingRuntime.layer)),
       ),
   );
 

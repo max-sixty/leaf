@@ -413,11 +413,6 @@ export interface ServingRuntimeService {
   readonly identity: string;
   readonly source: ReadonlyMap<string, ServingResource>;
   readonly probes: ReadonlyMap<string, Uint8Array>;
-  readonly resources: (
-    layerFiles: ReadonlyMap<string, ServingResource>,
-    browserRegistryBytes: Uint8Array,
-    captured: ReadonlyMap<string, CapturedResource>,
-  ) => ReadonlyMap<string, ServingResource>;
   readonly executing: (
     artifact: RevisionArtifact,
     pageDir: string,
@@ -510,29 +505,18 @@ export class ServingRuntime extends Context.Service<
   ServingRuntime,
   ServingRuntimeService
 >()("leaf/server/serving/ServingRuntime") {
-  /**
-   * Build a runtime layer reading `browser/`, `dist/kernel/`, `packages/`, and
-   * `server/render/render-probes/` from `explicitRootDir` (defaulting to
-   * `pluginRoot()`). Does not override `publicModules` or selected layers
-   * resolved from `pluginRoot()`.
-   */
-  static layerFor(
-    explicitRootDir?: string,
-  ): Layer.Layer<
-    ServingRuntime,
-    RefusedError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    return Layer.effect(ServingRuntime, ServingRuntime.make(explicitRootDir));
-  }
-
   static readonly layer: Layer.Layer<
     ServingRuntime,
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
-  > = ServingRuntime.layerFor();
+  > = Layer.effect(ServingRuntime, ServingRuntime.make());
 
-  private static make(explicitRootDir?: string) {
+  /**
+   * Read `browser/`, `dist/kernel/`, `packages/`, and `server/render/render-probes/`
+   * from `explicitRootDir` (`pluginRoot()` by default). `resources` is for the
+   * distribution checks and no part of the service.
+   */
+  static make(explicitRootDir?: string) {
     return Effect.gen(function* () {
       const {
         rootDir,
@@ -814,7 +798,7 @@ export class ServingRuntime extends Context.Service<
         );
       });
 
-      return ServingRuntime.of({
+      return {
         identity: runtimeIdentity,
         source,
         probes,
@@ -822,7 +806,7 @@ export class ServingRuntime extends Context.Service<
         executing,
         executingByIdentity,
         layerMetadata,
-      });
+      };
     });
   }
 }

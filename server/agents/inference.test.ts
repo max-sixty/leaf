@@ -1,26 +1,11 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  ConfigProvider,
-  Duration,
-  Effect,
-  Fiber,
-  FileSystem,
-  Layer,
-  Path,
-} from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
-import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
-import { ProcessInfo } from "../platform/process-info";
+import { Duration, Effect, Fiber, FileSystem, Path } from "effect";
 import { withActivatedPage } from "../records/activation";
 import { readEvents } from "../records/events";
 import { buildThreads } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
-import { PageServices } from "../serving/service-record";
-import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
-import { StateHome } from "../storage/state-home";
 import {
   appServerHandshake,
   appServerRequest,
@@ -40,23 +25,8 @@ import {
   parseAndValidateAnswer,
   RateLimitedError,
 } from "./inference/index";
-import { Presence } from "./presence";
-import { Sessions } from "./sessions";
+import { makeAgentTestLayer } from "./test-helpers";
 import { fallbackTitle, ThreadTitles, titleText } from "./thread-titles";
-
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
 
 const titleOf = (pageDir: string, thread: string) =>
   readEvents(pageDir).pipe(
@@ -67,34 +37,6 @@ const titleOf = (pageDir: string, thread: string) =>
         )?.["title"],
     ),
   );
-
-const makeInferenceLayer = (env: Record<string, string | undefined>) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(envLayer)),
-    Layer.orDie(FileLock.layer),
-    ProcessInfo.layer,
-    RevisionCache.layer,
-    DeadHttpLayer,
-    envLayer,
-  );
-  const mid = Layer.mergeAll(
-    Leases.layerNoDeps,
-    Sessions.layer,
-    PageServices.layer,
-  ).pipe(Layer.provideMerge(infra));
-  const harnessesLayer = Harnesses.layer.pipe(Layer.provideMerge(mid));
-  const claimsAndComp = Layer.mergeAll(Claims.layer, Completions.layer).pipe(
-    Layer.provideMerge(harnessesLayer),
-  );
-  const presAndInf = Layer.mergeAll(Presence.layer, Inference.layer).pipe(
-    Layer.provideMerge(claimsAndComp),
-  );
-  return ThreadTitles.layer.pipe(
-    Layer.provideMerge(presAndInf),
-    Layer.provideMerge(BunServices.layer),
-  );
-};
 
 describe("agents/inference, completions, app-server, thread-titles", () => {
   it("formats answering prompts, validates JSON answers, and detects Codex 429s", () => {
@@ -227,7 +169,7 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
         );
 
         // Full Inference.inferOnAppServer over the same unix:// server!
-        const layer = makeInferenceLayer({ XDG_STATE_HOME: stateHome });
+        const layer = makeAgentTestLayer({ XDG_STATE_HOME: stateHome });
         const result = yield* Effect.gen(function* () {
           const inference = yield* Inference;
           return yield* inference.inferOnAppServer(endpoint, {
@@ -303,7 +245,7 @@ supports_websockets = false
         }),
       ).pipe(
         Effect.provide(
-          makeInferenceLayer({ XDG_STATE_HOME: pathService.join(dir, "s") }),
+          makeAgentTestLayer({ XDG_STATE_HOME: pathService.join(dir, "s") }),
         ),
       );
       assert.deepStrictEqual(answered.value, { title: "Cache" });
@@ -352,7 +294,7 @@ supports_websockets = false
           CLAUDE_CODE_SESSION_ID: "sess-inf",
           CLAUDE_PID: String(process.pid),
         };
-        const layer = makeInferenceLayer(env);
+        const layer = makeAgentTestLayer(env);
 
         yield* Effect.gen(function* () {
           const claims = yield* Claims;
@@ -584,7 +526,7 @@ echo "the model is overloaded" >&2
 `,
         { mode: 0o755 },
       );
-      const layer = makeInferenceLayer({
+      const layer = makeAgentTestLayer({
         XDG_STATE_HOME: pathService.join(dir, "state"),
         PATH: dir,
       });

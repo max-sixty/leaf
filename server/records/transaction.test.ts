@@ -5,8 +5,8 @@
  * - Direct `appendFdAtomic` rollback on fsync failure AND error propagation when `ftruncate` fails
  * - Refusal of an event id the log holds
  * - `SessionContext` persistence (stripped by `parseEvents`)
- * - Hold A: `appendAdmitted` refuses an older protocol's (`foreign-layer`) and a newer one's (`newer-layer`) pages
- * - Hold B: commenting on r2 succeeds when r1's manifest is deleted; attempt retry returns without loading revisions
+ * - `appendAdmitted` refuses an older protocol's (`foreign-layer`) and a newer one's (`newer-layer`) pages
+ * - Commenting on r2 succeeds when r1's manifest is deleted; attempt retry returns without loading revisions
  * - `appendAdmitted` attempt idempotency & `attempt-conflict`, `appendAllAdmitted` all-or-nothing atomicity
  * - Expired deadline (`<= 0`) immediate `LockTimeoutError`
  * - Cross-process Bun <-> Python `flock(2)` concurrent append serialization
@@ -542,7 +542,7 @@ describe("withPageTransaction", () => {
     );
   });
 
-  test("Hold A: appendAdmitted refuses an older protocol's pages and a newer one's", async () => {
+  test("appendAdmitted refuses an older protocol's pages and a newer one's", async () => {
     for (const [protocol, expectedCode] of [
       [KERNEL_PROTOCOL - 1, "foreign-layer"],
       [KERNEL_PROTOCOL + 1, "newer-layer"],
@@ -570,7 +570,7 @@ describe("withPageTransaction", () => {
     }
   });
 
-  test("Hold B: commenting on r2 succeeds with r1 manifest deleted, and retry returns without loading revisions", async () => {
+  test("commenting on r2 succeeds with r1 manifest deleted, and retry returns without loading revisions", async () => {
     await withInitializedPage(
       [
         { revision: 1, html: "<main><p id='p1'>Rev 1</p></main>" },

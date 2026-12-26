@@ -22,14 +22,7 @@ import { Hooks } from "../agents/hooks";
 import { startEvent } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
-import {
-  append,
-  claimPage,
-  comment,
-  eventually,
-  type Obj,
-  withDir,
-} from "../agents/test-helpers";
+import { claimPage, eventually, type Obj, withDir } from "../agents/test-helpers";
 import { Thread } from "../agents/thread";
 import { cmdWait, watchBetweenTurns } from "../agents/watch";
 import { runProcess } from "../commands/cli-test-helpers";
@@ -47,6 +40,7 @@ import { handover, parseMoment, sourceHandedOver } from "../records/activity";
 import { acknowledged, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { cmdDataSet } from "../records/page-data";
+import { appendComment, appendEvent } from "../records/test-helpers";
 import {
   type DrawnVisual,
   readRenderReading,
@@ -283,7 +277,7 @@ describe("serving/handover-pass contracts", () => {
 
           // 6. `leaf wait` hands over in-turn work.
           yield* sessions.promptTurn("s1");
-          const t = yield* append(pg, {
+          const t = yield* appendEvent(pg, {
             kind: "task",
             author: "agent",
             agent: "Claude",
@@ -291,7 +285,7 @@ describe("serving/handover-pass contracts", () => {
             subject: { kind: "page" },
             title: "editing",
           });
-          yield* append(
+          yield* appendEvent(
             pg,
             startEvent(t.id, "editing", { agent: "Claude", session: "s1" }, null),
           );
@@ -312,7 +306,7 @@ describe("serving/handover-pass contracts", () => {
           // 7. Post-declaration data update keeps handover on an unread save.
           yield* sessions.promptTurn("s1");
           yield* save(pg, "before data");
-          yield* append(pg, {
+          yield* appendEvent(pg, {
             kind: "handover",
             author: "agent",
             agent: "Claude",
@@ -330,7 +324,7 @@ describe("serving/handover-pass contracts", () => {
           // 8. Same-ms tie hands over.
           yield* sessions.promptTurn("s1");
           yield* save(pg, "same ms");
-          const ho = yield* append(pg, {
+          const ho = yield* appendEvent(pg, {
             kind: "handover",
             author: "agent",
             agent: "Claude",
@@ -356,7 +350,7 @@ describe("serving/handover-pass contracts", () => {
           assert.strictEqual(reads, 8);
 
           // 9. Closed page never reads.
-          yield* append(pg, {
+          yield* appendEvent(pg, {
             kind: "task_status",
             author: "agent",
             item: t.id,
@@ -578,7 +572,7 @@ describe("serving/handover-pass contracts", () => {
           assert.strictEqual(advEv.attention, false);
           assert.deepStrictEqual(woke, []);
           assert.deepStrictEqual(yield* delIds(pAdv), []);
-          const c = yield* comment(pAdv, "looks good");
+          const c = yield* appendComment(pAdv, "looks good");
           const wAdv = yield* cmdWait(pAdv, { maxPasses: 1 });
           const bAdv = batch0(wAdv.delivery!);
           const advShown = bAdv["events"] as Array<Obj>;
@@ -603,7 +597,7 @@ describe("serving/handover-pass contracts", () => {
           // 3. Advice + answered comment doesn't wake a watch between turns.
           const pAns = yield* setupClaimed(p.join(dir, "ans"), "s-ans");
           const advAns = yield* tell(pAns, [ADVICE]);
-          const cAns = yield* comment(pAns, "looks good");
+          const cAns = yield* appendComment(pAns, "looks good");
           yield* (yield* Thread).postReply(
             pAns,
             { parent: cAns.id, responds: cAns.id },
@@ -635,7 +629,7 @@ describe("serving/handover-pass contracts", () => {
             });
           yield* runPi();
           assert.deepStrictEqual(piOut, []);
-          const piC = yield* comment(pPi, "readable?");
+          const piC = yield* appendComment(pPi, "readable?");
           yield* sessions.promptTurn("s-pi");
           yield* runPi();
           const piCtx = (

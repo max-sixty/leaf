@@ -2,7 +2,6 @@ import { BunHttpClient, BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Database } from "bun:sqlite";
 import {
-  ConfigProvider,
   DateTime,
   Deferred,
   Duration,
@@ -20,7 +19,6 @@ import {
   HARNESS_SESSION_ENV_VARS,
   SANDBOX_ENV_VARS,
 } from "../platform/env";
-import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
 import { StateHome } from "../storage/state-home";
 import {
@@ -32,6 +30,7 @@ import {
 } from "./harnesses/index";
 import { ANTIGRAVITY_APP, type SessionLifecycle } from "./schemas";
 import { Sessions } from "./sessions";
+import { DeadHttpLayer, makeAgentTestLayer } from "./test-helpers";
 
 const makeSession = (overrides: Partial<SessionLifecycle> = {}): SessionLifecycle => ({
   id: "s1",
@@ -102,30 +101,15 @@ const mockHttpLayer = (
     ),
   );
 
-const DeadHttpLayer = mockHttpLayer(() => "network-error");
-
 const makeTestLayer = (
   env: Record<string, string | undefined>,
   httpLayer: Layer.Layer<HttpClient.HttpClient> = DeadHttpLayer,
-  procLayer: Layer.Layer<ProcessInfo> = Layer.orDie(
-    ProcessInfo.layer.pipe(Layer.provide(BunServices.layer)),
-  ),
-) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const stateLayer = StateHome.layer.pipe(Layer.provide(envLayer));
-  const infra = Layer.mergeAll(
-    stateLayer,
-    FileLock.layer,
-    procLayer,
-    httpLayer,
-    envLayer,
-  );
-  const sessionsLayer = Sessions.layer.pipe(Layer.provideMerge(infra));
-  return Harnesses.layer.pipe(
-    Layer.provideMerge(sessionsLayer),
-    Layer.provideMerge(BunServices.layer),
-  );
-};
+  procLayer?: Layer.Layer<ProcessInfo>,
+) =>
+  makeAgentTestLayer(env, {
+    http: httpLayer,
+    ...(procLayer ? { proc: procLayer } : {}),
+  });
 
 describe("agents/harnesses", () => {
   it("handles pure naming and env-scrub overlays", () => {
@@ -838,14 +822,14 @@ describe("agents/harnesses", () => {
   );
 
   it.live(
-    "bypasses HTTP_PROXY for Antigravity loopback HTTP and drains Antigravity nudge onFailure on scope exit (Rarer #2 & #3)",
+    "bypasses HTTP_PROXY for Antigravity loopback HTTP and drains Antigravity nudge onFailure on scope exit",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-agy-nudge-" });
 
-        // Rarer #2: start a local target server + a local proxy server, set HTTP_PROXY to the proxy,
+        // Start a local target server + a local proxy server, set HTTP_PROXY to the proxy,
         // and verify DirectHttpClientLayer hits target directly and NEVER sends the CSRF token to proxy!
         let proxyHits = 0;
         let receivedToken = "";
@@ -888,7 +872,7 @@ describe("agents/harnesses", () => {
             }),
         );
 
-        // Rarer #2: run BunHttpClient.layerOptions({ proxy: false }) inside a child process with HTTP_PROXY pointing to proxyServer
+        // Run BunHttpClient.layerOptions({ proxy: false }) inside a child process with HTTP_PROXY pointing to proxyServer
         // and verify the request hits targetServer directly and NEVER leaks the CSRF token to proxyServer!
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const probeCode = `
@@ -929,7 +913,7 @@ console.log(resp);
         assert.strictEqual(receivedToken, "secret-csrf-xyz");
         assert.strictEqual(proxyHits, 0);
 
-        // Rarer #3: failing agentapi executable must invoke onFailure before scope exits!
+        // Failing agentapi executable must invoke onFailure before scope exits.
         const fakeBinDir = pathService.join(dir, "bin");
         yield* fs.makeDirectory(fakeBinDir);
         const fakeAgentApi = pathService.join(fakeBinDir, "agentapi");

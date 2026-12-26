@@ -11,13 +11,12 @@ import browserRegistryJson from "../../browser/registry.json";
 import { cmdInit } from "../pages/vendoring";
 import { ResultWriter } from "../platform/command-result";
 import { activateSource } from "../records/activation";
-import {
-  composeDefaultLayer,
-  makeServingTestLayer,
-} from "../records/contract-test-helpers";
+import { SESSIONLESS_ENV, composeDefaultLayer } from "../records/contract-test-helpers";
 import { readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { startPageServer } from "../serving/page-server";
+import { ServingRuntime } from "../serving/runtime";
+import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import { readPageCandidate } from "../source/layer";
 import {
   ElementDeclarationSchema,
@@ -41,9 +40,8 @@ import {
 import { Harnesses } from "./harnesses/index";
 import { Hooks } from "./hooks";
 import { eventClauses } from "./page-ops";
-import { Reconnect } from "./reconnect";
-import { ServerControl } from "./server-control";
 import { Sessions } from "./sessions";
+import { makeAgentTestLayer } from "./test-helpers";
 import { cmdWait, watchBetweenTurns } from "./watch";
 
 const REPO_ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
@@ -52,22 +50,17 @@ const UTF8 = new TextEncoder();
 const makeRouteLayer = (
   stateHome: string,
   env: Readonly<Record<string, string | undefined>> = {},
-) => {
-  const base = Layer.merge(
-    makeServingTestLayer(stateHome, env),
-    Layer.succeed(
-      ServerControl,
-      ServerControl.of({
-        revive: () => Effect.undefined,
-        moveServer: () => Effect.void,
+) =>
+  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
+    Layer.provideMerge(
+      makeAgentTestLayer({
+        ...SESSIONLESS_ENV,
+        XDG_STATE_HOME: stateHome,
+        XDG_CONFIG_HOME: `${stateHome}/config`,
+        ...env,
       }),
     ),
   );
-  return Hooks.layer.pipe(
-    Layer.provideMerge(Reconnect.layer),
-    Layer.provideMerge(base),
-  );
-};
 
 const WALKTHROUGH_PAGE =
   '<!doctype html><html lang="en"><head><title>Backfill</title></head><body><main>' +

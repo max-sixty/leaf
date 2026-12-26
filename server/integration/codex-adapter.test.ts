@@ -22,16 +22,13 @@ import { Claims } from "../agents/claims";
 import { Delivery, type DeliveryBatch, inlineDelivery } from "../agents/delivery";
 import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
-import {
-  claimPage,
-  comment as appendComment,
-  eventually,
-} from "../agents/test-helpers";
+import { claimPage, eventually } from "../agents/test-helpers";
 import { LiveLayer } from "../live-layer";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { randomHex, shellQuote } from "../platform/util";
 import { acknowledged, readEvents } from "../records/events";
+import { appendComment } from "../records/test-helpers";
 import { PageServices } from "../serving/service-record";
 import { pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";

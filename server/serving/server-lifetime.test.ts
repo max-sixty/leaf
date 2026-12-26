@@ -742,21 +742,32 @@ describe("serving/server-lifetime contracts", () => {
             claimFile,
             JSON.stringify({ format: PAGE_CLAIM.format, id: 5, generation: "g" }),
           );
+          const thirdTick = yield* Deferred.make<void>();
+          let holderCalls = 0;
           const supervisor = yield* Effect.forkChild(
             Effect.scoped(
               watchServiceLifetime(page, "fixture-server", {
                 pollMs: 15,
                 orphanGraceMs: 50,
-              }),
+              }).pipe(
+                Effect.updateService(Claims, (real) =>
+                  Claims.of({
+                    ...real,
+                    holder: (target) =>
+                      Effect.gen(function* () {
+                        holderCalls += 1;
+                        if (holderCalls >= 3) {
+                          yield* Deferred.succeed(thirdTick, undefined);
+                        }
+                        return yield* real.holder(target);
+                      }),
+                  }),
+                ),
+              ),
             ),
           );
-          yield* eventually(
-            readObservations(page, { types: ["lifetime_check_failed"] }).pipe(
-              Effect.map((rows) => (rows.length > 0 ? rows : undefined)),
-            ),
-          );
-          // Let another tick pass to confirm deduplication of identical error details.
-          yield* Effect.sleep("40 millis");
+          // Wait until tick 3 starts, proving tick 1 logged the fault and tick 2 deduplicated it.
+          yield* Deferred.await(thirdTick);
           yield* writeService(page, { enabled: false, lifetime: "session" });
           assert.strictEqual(yield* Fiber.join(supervisor), "stopped");
           const checkFailures = yield* readObservations(page, {

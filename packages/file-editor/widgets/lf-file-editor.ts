@@ -193,6 +193,8 @@ const Model = Schema.Struct({
   opening: Schema.Boolean,
   initialRead: Schema.Literals(["waiting", "loading", "done"]),
   adoptions: Schema.Record(Schema.String, Adoption),
+  // The words Leaf keeps for the page's next opening (`wordsAtRisk`).
+  kept: Schema.Record(Schema.String, Draft),
   jump: Schema.NullOr(Jump),
   shown: Schema.NullOr(Shown),
   sequence: Schema.Number,
@@ -300,12 +302,14 @@ function withFile(model: Model, file: OpenFile): Model {
 // The words of a file that a closed page would lose, as Leaf keeps them for its next
 // opening, here or on another device: those a save hasn't put in the file soon after they
 // were typed, and any the page holds as it's hidden, since a phone can end one then.
-const wordsAtRisk = ({ visible }: Model, file: OpenFile | undefined) =>
-  file?.base &&
-  unsettled(file) &&
-  (file.failure || file.latest || file.slow || file.recovering || visible === false)
-    ? { base: file.base, text: file.text, sent: file.sent }
-    : null;
+const wordsAtRisk = ({ open, closed, visible }: Model): Model["kept"] =>
+  Object.fromEntries(
+    [open, ...Object.values(closed)].flatMap((file) => {
+      const { binding, base, text, sent, failure, latest, slow, recovering } = file;
+      const late = failure || latest || slow || recovering || visible === false;
+      return base && late && unsettled(file) ? [[binding, { base, text, sent }]] : [];
+    }),
+  );
 // This document, which clears only the words it kept itself.
 const HERE = crypto.randomUUID();
 export const KeepWords = Command.make(
@@ -323,15 +327,29 @@ export const KeepWords = Command.make(
       return Component.noop;
     }),
 );
-const keepWords = (before: Model, after: Model, { id }: Props) =>
-  id
-    ? [after.open, ...Object.values(after.closed)].flatMap((file) => {
-        const words = wordsAtRisk(after, file);
-        return Equal.equals(words, wordsAtRisk(before, fileFor(before, file.binding)))
-          ? []
-          : [KeepWords.make({ id, binding: file.binding, words })];
-      })
-    : [];
+type Next = { readonly model: Model; readonly commands: readonly FileCommand[] };
+// `next`, with Leaf's keeping of its words brought up to it.
+const keeping = ({ id }: Props, { model, commands }: Next): Next => {
+  if (!id) return { model, commands };
+  const { kept } = model;
+  const words = wordsAtRisk(model);
+  const moved = Object.keys({ ...kept, ...words }).filter(
+    (binding) => !Equal.equals(kept[binding], words[binding]),
+  );
+  return {
+    model: { ...model, kept: words },
+    commands: [
+      ...commands,
+      ...moved.map((binding) =>
+        KeepWords.make({ id, binding, words: words[binding] ?? null }),
+      ),
+    ],
+  };
+};
+const step = ($: Update, next: Next, ...others: readonly FileCommand[]) => {
+  const { model, commands } = keeping($.props, next);
+  return $.set(model).run(...commands, ...others);
+};
 
 // The words kept of each file the editor may write, by binding. It reads them only as it
 // takes a file up, since a page that has the file open holds its own.
@@ -379,9 +397,16 @@ const saveFile = (binding: string, revision: string, text: string) =>
     onSuccess: (saved) => Msg.Saved({ binding, saved }),
     onFailure: failed(binding),
   });
-type FileCommand = ReturnType<
-  typeof announce | typeof WaitForFile.make | typeof readFile | typeof saveFile
->;
+type FileCommand =
+  | Command.Interrupt
+  | ReturnType<
+      | typeof announce
+      | typeof WaitForFile.make
+      | typeof CloseChoices.make
+      | typeof KeepWords.make
+      | typeof readFile
+      | typeof saveFile
+    >;
 
 function begin(
   model: Model,
@@ -427,13 +452,7 @@ function again(model: Model, file: OpenFile, props: Props) {
   return begin(model, file, props, kind, true);
 }
 
-function retry($: Update) {
-  const next = again($.model, $.model.open, $.props);
-  return $.set(next.model).run(
-    ...next.commands,
-    ...keepWords($.model, next.model, $.props),
-  );
-}
+const retry = ($: Update) => step($, again($.model, $.model.open, $.props));
 
 // The open file's request, and one for each other whose last failed.
 function askEach($: Update, model: Model, kind: Request["kind"]) {
@@ -443,10 +462,7 @@ function askEach($: Update, model: Model, kind: Request["kind"]) {
     next.model = more.model;
     next.commands.push(...more.commands);
   }
-  return $.set(next.model).run(
-    ...next.commands,
-    ...keepWords($.model, next.model, $.props),
-  );
+  return step($, next);
 }
 
 function adopt(file: OpenFile, base: Snapshot, text: string): OpenFile {
@@ -548,11 +564,7 @@ function ended(
     : settled.failure
       ? { model: updated, commands: [] }
       : begin(updated, settled, props, "save");
-  return $.set(follow.model).run(
-    ...commands,
-    ...follow.commands,
-    ...keepWords(model, follow.model, props),
-  );
+  return step($, follow, ...commands);
 }
 
 // Settles the open file's conflict: `text` stands over the version on disk.
@@ -578,11 +590,7 @@ function choose($: Update, text: string) {
     menuOpen: false,
   };
   const next = begin(model, chosen, $.props, "save");
-  return $.set(next.model).run(
-    CloseChoices.make({ restore: false }),
-    ...next.commands,
-    ...keepWords($.model, next.model, $.props),
-  );
+  return step($, next, CloseChoices.make({ restore: false }));
 }
 
 const MenuRef = Html.ref("FileEditor.choices", "div");
@@ -683,17 +691,14 @@ export const FileEditor = Html.component({
           { kind: "replace", text, id: 0 },
         ]),
       ),
+      kept: {},
       returned: null,
       on: null,
       visible: null,
       menuOpen: false,
       choice: 0,
     };
-    // Words taken up are this page's to clear.
-    const commands: (FileCommand | ReturnType<typeof KeepWords.make>)[] =
-      Object.entries(drafts).map(([binding, words]) =>
-        KeepWords.make({ id: props.id!, binding, words }),
-      );
+    const commands: FileCommand[] = [];
     for (const file of [
       model.open,
       ...Object.values(model.closed).filter((file) => file.recovering),
@@ -702,7 +707,9 @@ export const FileEditor = Html.component({
       model = next.model;
       commands.push(...next.commands);
     }
-    return $.set(model).run(...commands);
+    // It keeps the words it takes up as its own, so they're its to clear.
+    const next = keeping(props, { model, commands });
+    return $.set(next.model).run(...next.commands);
   },
   subscriptions: ({ model }) => [
     watchFile(model.open.binding),
@@ -747,18 +754,12 @@ export const FileEditor = Html.component({
         $.props,
         "save",
       );
-      return $.set(next.model).run(
-        ...next.commands,
-        ...keepWords($.model, next.model, $.props),
-      );
+      return step($, next);
     },
     SavePressed: ($) => {
       if ($.model.open.failure) return retry($);
       const next = begin($.model, $.model.open, $.props, "save");
-      return $.set(next.model).run(
-        ...next.commands,
-        ...keepWords($.model, next.model, $.props),
-      );
+      return step($, next);
     },
     RetryPressed: ($) => retry($),
     CameOnline: ($) => askEach($, $.model, "read"),
@@ -811,14 +812,11 @@ export const FileEditor = Html.component({
       };
       const saved = begin(switched, model.open, props, "save");
       const opened = begin(saved.model, file, props, "read");
-      const final = {
-        ...opened.model,
-        opening: opened.model.open.request !== null,
-      };
-      return $.set(final).run(
-        ...saved.commands,
+      const opening = opened.model.open.request !== null;
+      return step(
+        $,
+        { model: { ...opened.model, opening }, commands: saved.commands },
         ...opened.commands,
-        ...keepWords(model, final, props),
         CloseChoices.make({ restore: false }),
       );
     },

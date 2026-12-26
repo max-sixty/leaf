@@ -252,10 +252,19 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
                 ? { ...claim, page: canonical, ts: previous.ts }
                 : { ...claim, page: canonical };
             yield* fs.makeDirectory(home.sessionClaims(claim.id), { recursive: true });
-            yield* fs.symlink(canonical, locatorPath(claim.id, payloadPath)).pipe(
+            const locator = locatorPath(claim.id, payloadPath);
+            yield* fs.symlink(canonical, locator).pipe(
               Effect.catchIf(
                 (err) => err.reason._tag === "AlreadyExists",
-                () => Effect.void,
+                (err) =>
+                  fs.readLink(locator).pipe(
+                    Effect.filterOrFail(
+                      (target) => target === canonical,
+                      () => err,
+                    ),
+                    Effect.mapError(() => err),
+                    Effect.asVoid,
+                  ),
               ),
             );
             yield* withFsPath(PAGE_CLAIM.write(payloadPath, toWrite));

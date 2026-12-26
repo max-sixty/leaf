@@ -484,4 +484,82 @@ describe("agents/claims", () => {
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: stateDir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
+
+  it.live(
+    "preserves ownership when discovery locator publication fails and ignores an uncommitted locator",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        for (const previousOwner of [null, "previous-owner"] as const) {
+          const dir = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-claim-loc-fail-",
+          });
+          const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+          yield* fs.makeDirectory(pageDir);
+          yield* fs.writeFileString(pathService.join(pageDir, "events.jsonl"), "");
+
+          yield* Effect.gen(function* () {
+            const claims = yield* Claims;
+            const home = yield* StateHome;
+
+            if (previousOwner !== null) {
+              const prevHarness = {
+                name: "claude-code" as const,
+                session: previousOwner,
+                agent: "Claude",
+              };
+              yield* claims.publish(
+                pageDir,
+                yield* claims.prepare(prevHarness, pageDir, dir),
+              );
+            }
+            const before = yield* claims.read(pageDir);
+
+            // An uncommitted discovery symlink alone does not grant ownership.
+            const claimName = pathService.basename(
+              PAGE_CLAIM.file(home.claimPath(pageDir), pathService),
+            );
+            yield* fs.makeDirectory(home.sessionClaims("prepared-only"), {
+              recursive: true,
+            });
+            yield* fs.symlink(
+              pageDir,
+              pathService.join(home.sessionClaims("prepared-only"), claimName),
+            );
+            assert.deepStrictEqual(yield* claims.held("prepared-only"), []);
+
+            // No claim can commit while a directory obstructs the successor's locator.
+            const locator = pathService.join(
+              home.sessionClaims("successor"),
+              claimName,
+            );
+            yield* fs.makeDirectory(locator, { recursive: true });
+            const successor = {
+              name: "claude-code" as const,
+              session: "successor",
+              agent: "Claude",
+            };
+            const prepared = yield* claims.prepare(successor, pageDir, dir);
+            const failed = yield* claims.publish(pageDir, prepared).pipe(Effect.flip);
+            assert.isTrue(PlatformError.isPlatformError(failed));
+            if (PlatformError.isPlatformError(failed)) {
+              assert.strictEqual(failed.reason._tag, "AlreadyExists");
+            }
+            assert.isTrue(Equal.equals(yield* claims.read(pageDir), before));
+            assert.deepStrictEqual(yield* claims.held("successor"), []);
+            if (previousOwner !== null) {
+              assert.deepStrictEqual(
+                (yield* claims.held(previousOwner)).map((h) => h.claim.page),
+                [pageDir],
+              );
+            }
+          }).pipe(
+            Effect.provide(
+              makeLayer({ XDG_STATE_HOME: dir, CLAUDE_PID: String(process.pid) }),
+            ),
+          );
+        }
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

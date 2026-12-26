@@ -480,6 +480,7 @@ const pageStamps = Effect.fn("pageInputs.pageStamps")(function* (
     const treeEntries = yield* walkDirectoryFiles(treeRoot, {
       includeDotfiles: true,
       regularFilesOnly: false,
+      includeDirectories: true,
     }).pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
     for (const entry of treeEntries) {
       if (STAGED_NAME_RE.test(pathService.basename(entry.fullPath))) continue;

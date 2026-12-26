@@ -105,7 +105,7 @@ import { ThreadActions } from "../records/thread/actions.js";
 import { createVisualMarkPaint } from "./visual-mark-paint.js";
 import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
-import { boxDraftAtom, CommentBox } from "./composing/box.js";
+import { boxDraftOnPage, CommentBox } from "./composing/box.js";
 import { inkStands } from "./composing/drawing-ink.js";
 import { standingReactions } from "./margin-reactions.js";
 import { Margin } from "./overlay.js";
@@ -202,7 +202,7 @@ const markReadingAtom = Atom.make((get): MarkReading => {
   // an anchor, unless the draft draws or its anchor stands on an outdated datum. The
   // draft says whether it stands, and placement where: placement reads it in a pass of
   // its own, so a draft the box let go of still has its last placement for a moment.
-  const draft = get(boxDraftAtom);
+  const draft = boxDraftOnPage(get);
   const resolved = draft?.anchor ? pendingPlacement(get) : null;
   if (resolved) remember(resolved);
   const drafted =

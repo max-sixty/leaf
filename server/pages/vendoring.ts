@@ -97,23 +97,6 @@ interface PageInitPlan {
   readonly advice: ReadonlyArray<StructuredFinding>;
 }
 
-const mapsBytesEqual = (
-  a: ReadonlyMap<string, Uint8Array>,
-  b: ReadonlyMap<string, Uint8Array>,
-): boolean => {
-  if (a.size !== b.size) return false;
-  for (const [k, aBytes] of a) {
-    const bBytes = b.get(k);
-    if (bBytes === undefined || aBytes.byteLength !== bBytes.byteLength) {
-      return false;
-    }
-    for (let i = 0; i < aBytes.byteLength; i++) {
-      if (aBytes[i] !== bBytes[i]) return false;
-    }
-  }
-  return true;
-};
-
 const refusePackageTarget = Effect.fnUntraced(function* (
   pageDir: string,
   roots: ReadonlyArray<string>,
@@ -300,7 +283,7 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
         Effect.map(({ bytes }) => bytes),
         Effect.orElseSucceed(() => new Map<string, Uint8Array>()),
       );
-      if (!mapsBytesEqual(existingBytes, copy.files)) {
+      if (!Equal.equals(existingBytes, copy.files)) {
         changed = true;
         break;
       }

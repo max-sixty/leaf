@@ -29,11 +29,6 @@ repos:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
-  - repo: https://github.com/jendrikseipp/vulture
-    rev: v2.16
-    hooks:
-      - id: vulture
-        stages: [manual]
   # The JavaScript each TypeScript module compiles to (build/typescript.mjs), and the
   # Python a test calls an in-page module through, written before dependency-cruiser
   # reads the runtime graph and ty reads the callers.
@@ -132,8 +127,8 @@ repos:
           depcruise --config .config/dependency-cruiser.mjs --output-type err browser/runtime
         pass_filenames: false
         files: ^(browser/(leaf\.(js|ts)|runtime/.*\.(js|ts))|\.config/dependency-cruiser\.mjs)$
-      # JavaScript's vulture: the modules, exports and types nothing reads, and
-      # import cycles (`.config/knip.js`). Whole-tree; files only wakes it.
+      # The modules, exports and types nothing reads, and import cycles
+      # (`.config/knip.js`). Whole-tree; files only wakes it.
       - id: knip
         stages: [manual]
         name: knip

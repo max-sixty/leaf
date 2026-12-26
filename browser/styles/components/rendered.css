@@ -182,7 +182,7 @@ leaf-text.lf-response-control,
 /* A message written in Markdown stands its blocks as the draft it was typed in showed
    them: a line apart for each blank line the source left before one, up to three, and
    touching where it left none, as a list typed under its first line or an item under
-   the last. The renderer counts those lines (lib/markdown.js, `data-lf-gap`); HTML an
+   the last. The renderer counts those lines (lib/markdown-dialect.js, `data-lf-gap`); HTML an
    agent wrote carries none (below). A line is the message's, computed where the text
    starts, since code sets a shorter one of its own. */
 @property --lf-msg-line {

@@ -91,7 +91,7 @@ type TaskCmdError =
   | LockTimeoutError;
 
 /** Create an own task on `pageDir`. */
-const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
+export const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
   pageDir: string,
   subject: string,
   title: string,
@@ -172,7 +172,7 @@ const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
 });
 
 /** Update an open task or widget answer status on `pageDir`. */
-const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
+export const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
   pageDir: string,
   item: string,
   status: TaskStatus,

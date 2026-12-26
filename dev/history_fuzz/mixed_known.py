@@ -87,6 +87,9 @@ def cause(h, word, entry):
     if "cut" in entry:
         return f"{trouble} as {entry['moment'] == 'open' and 'the box had just opened' or 'they typed'}"
     refused = "Not sa", "Not se"
+    if entry["state"] == "sent" and len(h.devices) > 1 and entry["kind"] in ("letter", "edit"):
+        # Leaf refuses an edit written over a wording that is no longer the latest.
+        return "its save was refused"
     if entry["state"] == "sent" and device.js("(at) => mx.said.some((x) => at.some((y) => x.startsWith(y)))", [*refused]):
         return "its save was refused"
     if entry["ending"] == "leave, undo" or entry.get("undone"):

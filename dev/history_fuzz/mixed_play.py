@@ -298,6 +298,9 @@ class Play(Troubles):
             return word
         entry["state"] = "draft"
         self.touched(d, thing)
+        if name == "field":
+            # Use stands for what the form held as it was pressed.
+            self.expect.pop(("used", None), None)
         if moment == "typed" or amid and late:
             entry["trouble"] = amid() if amid else self.trouble(d, thing, p, "words typed and not sent")
             view = d.view()

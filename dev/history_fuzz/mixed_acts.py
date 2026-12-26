@@ -148,10 +148,12 @@ def open_drag(h, d, thing, p):
     h.pump(60)
     if [d.js(box, [first, a]), d.js(box, [last, b])] != [from_, to]:
         raise No("the page moved under the drag")
-    h.say("the drag selected", repr(d.js("String(getSelection())")[:300]))
+    selected = d.js("String(getSelection())")
+    h.say("the drag selected", repr(selected[:300]))
     d.key("c")
     h.count_as(f"words dragged over {part}, in {d.engine}")
-    return {"at": thing, "quote": a, "also": b}
+    # Where the browser itself ended the selection short of the last word, so does the comment.
+    return {"at": thing, "quote": a, "also": b if b in selected or a not in selected else None}
 
 
 def drag_lines(h, d, p):

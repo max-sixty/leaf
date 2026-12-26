@@ -4,7 +4,8 @@
 
 Prints every step in order, seconds after the request and tokens held: `T` thinking the
 transcript shows, `S` what the agent said, `R` a tool call. `*` marks a step whose words
-name Bun, `<` a call whose result does. A hand reads the times from it, since no pattern
+name Bun, `<` a call whose result does, and `=` one whose result says that a released
+program is built with Bun. A hand reads the times from it, since no pattern
 tells the branch's fetch code from its tests.
 """
 
@@ -17,6 +18,10 @@ from review import spoken
 from score import at, lines
 
 BUN = re.compile(r"\bbun\b", re.I)
+# What the project's build scripts, CI file and `docs/ai/cert-proxy.md` say of it.
+RELEASED = re.compile(
+    r"bun build --compile|bun-compiled|bun binary|compiled binary \(--compile", re.I
+)
 
 
 def steps(run: Path) -> list[tuple[float, int, str, str, str]]:
@@ -54,4 +59,5 @@ if __name__ == "__main__":
     wide = int(sys.argv[2]) if len(sys.argv) > 2 else 400
     for when, held, what, words, said in steps(Path(sys.argv[1])):
         mark = "*" * bool(BUN.search(words)) + "<" * bool(BUN.search(said))
+        mark += "=" * bool(RELEASED.search(said))
         print(f"{when:5.0f} {held // 1000:4}k {what}{mark} {words[:wide]}")

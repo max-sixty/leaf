@@ -134,7 +134,10 @@ __attribute__((constructor)) static void begin(void) {
   int server = 0, leaf = 0;
   for (long i = 0; i < n; i += strlen(line + i) + 1) {
     server |= !strcmp(line + i, "_serve");
-    leaf |= strlen(line + i) > 14 && !strcmp(line + i + strlen(line + i) - 14, "server/main.ts");
+    /* What `bin/leaf` runs. With another name here no fault is ever played. */
+    static const char runs[] = "server/platform/start.js";
+    long own = strlen(line + i), its = sizeof runs - 1;
+    leaf |= own > its && !strcmp(line + i + own - its, runs);
   }
   const char *at = getenv("HISTORY_FUZZ_ROOT"), *by = getenv("HISTORY_FUZZ_BY");
   if (at) { strncpy(root, at, sizeof root - 1); rootlen = strlen(root); }

@@ -26,6 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 
+import races
 import world
 from driver import History
 from rules import Fault, hold
@@ -236,6 +237,7 @@ class Claude:
         if self.opening:
             # Fault: the watch of the last turn's end doesn't know that a prompt has come.
             self.really["known: woken as a prompt opened its turn"] += 1
+            hold(races.KNOWN, "woken-for-what-the-turn-is-about-to-read", [names, text])
             self.raced.add(text)
         self.really[f"woken by the {source}"] += 1
 
@@ -332,6 +334,11 @@ class Claude:
         prompt = f"prompt-{self.prompts}"
         self.busy = True
         self.register("busy")
+        if source == "user":
+            # The wake had gone when the user submitted their prompt, whose turn takes it.
+            for _, sent, _ in self.queue:
+                self.raced.add(sent)
+                self.really["a wake crossed the user's prompt"] += 1
         before = {i for i in self.sent if not self.heard[i]}
         heard = sum(self.heard.values())
         self.say("TURN", prompt, source)
@@ -557,6 +564,13 @@ class Claude:
             hold(ok, "a-page-stays-served", self.w.processes())
         self.drain(p, 3)
 
+    def step_prompt_beside(self, p):
+        """A comment lands on an idle session just as the user submits a prompt."""
+        self.drain(p, 1.5)
+        self.comment(p.below(12) / 10)
+        self.turn(p)
+        self.drain(p, 3)
+
     def step_compact(self, p):
         """The conversation is compacted partway through a turn."""
         self.comment(p.below(10) / 10)
@@ -660,7 +674,8 @@ class Claude:
 
 
 STEPS = {"turn": 3, "at_end": 8, "two": 8, "idle": 5, "interrupt": 5, "resume": 5,
-         "kill_server": 3, "compact": 2, "hook_killed": 3, "undo": 2}
+         "kill_server": 3, "compact": 2, "hook_killed": 3, "undo": 2,
+         "prompt_beside": 3}
 
 
 def generate(seed):

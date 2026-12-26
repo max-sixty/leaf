@@ -17,6 +17,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -56,6 +57,7 @@ def preload():
         flags = ["-O1", "-shared", "-fPIC", "-Wl,-z,now"]
         subprocess.run(["gcc", *flags, "-o", built, source], check=True)
         built.replace(SHARED / "faults.so")
+        prove_faults()
         return
     import importlib
     import pkgutil
@@ -66,6 +68,19 @@ def preload():
         if module.name.endswith("__main__") or "bridge" in module.name:
             continue
         importlib.import_module(module.name)
+
+
+def prove_faults():
+    """A fault armed at a command's first file operation ends it. `bun/faults.c` knows
+    Leaf by the name it runs under, and with a stale one no kill is ever played."""
+    root = Path(tempfile.mkdtemp(prefix="lp", dir="/dev/shm"))
+    w = World(root / "w")
+    try:
+        ran = w.leaf("page", "init", w.page, kill=(1, "before"))
+        assert ran.killed and w.played(), f"no fault is played: {ran!r}"
+    finally:
+        w.close()
+        shutil.rmtree(root, ignore_errors=True)
 
 
 class Ran:

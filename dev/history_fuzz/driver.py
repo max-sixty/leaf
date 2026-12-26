@@ -677,7 +677,65 @@ class History(Races, Hands):
         self.write(files)
 
     def step_state(self, p):
-        self.run("page", "state", self.w.page, activates=True, **self.kill_of(p))
+        ran, _ = self.run("page", "state", self.w.page, activates=True, **self.kill_of(p))
+        if ran.killed or not self.live:
+            return
+        widget = p.of(["", "opt", "optm", "dr"])
+        ran, _ = self.run("page", "state", self.w.page, "--all", activates=True)
+        hold(ran.code == 0, "state-answers", repr(ran))
+        part = None
+        if widget:
+            part, _ = self.run("page", "state", self.w.page, widget)
+            hold(part.code == 0, "state-answers", repr(part))
+        self.check_printed(ran.json, widget, part and part.json)
+
+    def check_printed(self, said, widget, part):
+        """What `leaf page state` prints is what the page shows and the log says."""
+        rule = "page-state-says-what-the-page-shows"
+        page, source, n = self.page(), self.live[-1], len(self.live)
+        self.really["page state read"] += 1
+        hold(said["active"]["revision"] == n, rule, [said["active"], n])
+        # A command says why a save was refused whether or not the agent handed over.
+        hold(bool(said["source"]["error"]) == bool(self.saved.bad), rule, [said["source"], self.saved.bad])
+        hold(said["source"]["live"] == (not self.saved.bad), rule, [said["source"], self.saved.bad])
+        by_seq = {e["seq"]: e for e in self.events}
+        got = {(a["widget"], a["unit"], a["verb"]): a for a in said["state"]}
+        want = {k: a for k, a in page.standing.winners().items()
+                if k[2] not in ("move", "decide") or k[1] in source.ids()}
+        mine = {k for k in want if k[0] in source.ids()}
+        theirs = {k for k in got if k[0] in source.ids()}
+        hold(mine == theirs, rule, ["in force", sorted(mine ^ theirs), sorted(theirs)])
+        for key in mine:
+            a, e = want[key], by_seq[got[key]["seq"]]
+            hold(a["id"] == e["id"], rule, ["in force", key, a, got[key]])
+            detail = got[key]["detail"]
+            if key[2] in ("choose", "answer"):
+                hold(sorted(detail.get("value") or []) == sorted(a["value"] or []), rule, [key, a, got[key]])
+                hold(detail.get("words", []) == a["words"], rule, [key, a, got[key]])
+            if key[2] == "choose":
+                there = self.live[e["revision"] - 1]
+                named = {v: there.words.get(v, v.upper()) for v in a["value"]}
+                hold(got[key].get("says", {}) == named, rule, ["the option's words", named, got[key]])
+        for w in ("opt", "optm"):
+            [q] = [q for q in said["questions"] if q["id"] == f"widget:{w}"]
+            stands = page.standing.said.get(w, False)
+            hold(q["answered"] == stands, rule, [q, stands])
+            held = page.standing.winners().get((w, w, "answer" if w == "optm" else "choose"))
+            if stands and held and held["value"] is not None:
+                hold(q["answer"] and sorted(q["answer"].get("value") or []) == sorted(held["value"])
+                     and q["answer"].get("words", []) == held["words"], rule, [q, held])
+            if not stands:
+                hold(not (q["answer"] or {}).get("event"), rule, [q, held])
+        shown = {t["id"]: bool(t["resolved"]) for t in said["threads"]}
+        hold(shown == {r: bool(page.threads[r]["closed"]) for r in page.shown}, rule, ["threads", shown])
+        served = self.state()
+        hold({a["id"] for a in said["activity"]["answers"]} == {*served["activity"]["answers"]}, rule,
+             ["answers", said["activity"]["answers"], served["activity"]["answers"]])
+        if part:
+            whole = [a for a in said["state"] if a["widget"] == widget]
+            hold(part["state"] == whole, rule, ["one widget", part["state"], whole])
+            hold(part["questions"] == [q for q in said["questions"] if q["source"]["id"] == widget], rule,
+                 ["one widget", part["questions"]])
 
     def step_check(self, p):
         if not p.chance(20):
@@ -1047,8 +1105,8 @@ class History(Races, Hands):
             value = [v for v in held if v != option and v in offered]
             if option not in held:
                 value.append(option)
-            done = page.standing.answered_after("optm")
             said = page.standing.words("optm")
+            done = page.standing.answered_after("optm", pick=(value, said))
             detail = {"value": value, **({"words": said} if said else {})}
             self.act(n, "optm", "choose", detail, self.arm(p), not stale, done)
 
@@ -3101,7 +3159,7 @@ ASKING = {
     History.step_overlap: 3,
     History.step_beside: 3,
     History.step_save: 4,
-    History.step_state: 2,
+    History.step_state: 12,
     History.step_kill_server: 1,
 }
 

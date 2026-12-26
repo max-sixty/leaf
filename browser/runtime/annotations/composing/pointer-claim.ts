@@ -77,7 +77,7 @@ const pointerMode = Atom.make((get): PointerMode | null =>
 const SPENT: Claim = { drags: true, hear: () => {}, cancel: () => {} };
 // How soon after a tap, and how near it in CSS pixels, another makes the two a double one.
 const DOUBLE_TAP_MS = 500;
-const DOUBLE_TAP_SLOP = 24;
+const DOUBLE_TAP_SLOP = 16;
 
 const POINTER_EVENTS = [
   "pointerdown",

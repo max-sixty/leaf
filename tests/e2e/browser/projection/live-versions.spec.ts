@@ -284,6 +284,34 @@ test("a page beneath a reverse-proxy prefix opens its revisions and versions the
   await expect(page).toHaveTitle("Live first");
 });
 
+test("an older version holds the folded panel open to say so", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LIVE_V1);
+  await openPage(page, served.baseUrl);
+  await served.publish(2, LIVE_V2, "second");
+  await waitForRevision(page, 2);
+  const panel = page.locator(".lf-floating-panel");
+  await page.keyboard.press(".");
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
+
+  await (
+    await openVersionsMenu(page)
+  )
+    .locator(".lf-fp-version:not([data-lf-current]) > .lf-fp-item")
+    .click();
+  await page.waitForURL(/versions\/v1\.html/);
+  await waitUntilReady(page);
+  await expect(panel).toHaveAttribute("data-lf-rest", "row");
+  await expectPanelSays(page, "v1 of 2");
+
+  await latestPress(page).click();
+  await waitUntilReady(page);
+  await expect(page).toHaveTitle("Live second");
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
+});
+
 test("a live revision with new authored code reloads the document", async ({
   page,
   serve,

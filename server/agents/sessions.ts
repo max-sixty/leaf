@@ -28,6 +28,7 @@ import {
   canonicalPath,
   installedProtocol,
   isAbsentError,
+  isPermissionDenied,
   KERNEL_PROTOCOL,
   pluginRoot,
   recordSince,
@@ -58,17 +59,6 @@ import {
   STATE_SUFFIX,
   type TurnState,
 } from "./schemas";
-
-export type SessionPhase = "unstarted" | "open" | "closed" | "ended";
-
-/** Pure phase reading for a `SessionLifecycle`. */
-export const sessionPhase = (
-  record: SessionLifecycle | null | undefined,
-): SessionPhase | undefined => {
-  if (record === null || record === undefined) return undefined;
-  if (record.endedAt !== null) return "ended";
-  return record.turn.kind;
-};
 
 /** Whether `record` names a session that has not ended. */
 export const isSessionLive = (
@@ -228,12 +218,7 @@ export const readClaims = Effect.fn("sessions.readClaims")(function* (
   const pathService = yield* Path.Path;
   const names = yield* PAGE_CLAIM.glob(
     sessionId === undefined ? home.claimsHome : home.sessionClaims(sessionId),
-  ).pipe(
-    Effect.catchIf(
-      (err) => err.reason._tag === "PermissionDenied",
-      () => Effect.succeed([]),
-    ),
-  );
+  ).pipe(Effect.catchIf(isPermissionDenied, () => Effect.succeed([])));
   const claims = yield* Effect.forEach(names, (name) => {
     const payloadPath = pathService.join(home.claimsHome, pathService.basename(name));
     return PAGE_CLAIM.read(payloadPath).pipe(

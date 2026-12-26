@@ -23,7 +23,13 @@ import { sandboxRemedy } from "../platform/sandbox";
 import { randomHex, shellQuote } from "../platform/util";
 import { RefusedError } from "../platform/refusals";
 import { PageServices } from "../serving/service-record";
-import { canonicalPath, initialized, isAbsentError, launcher } from "../storage/files";
+import {
+  canonicalPath,
+  initialized,
+  isAbsentError,
+  isPermissionDenied,
+  launcher,
+} from "../storage/files";
 import {
   type LockedRecordError,
   pageStands,
@@ -318,8 +324,14 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
             yield* retireClaim(payloadPath, claim);
             continue;
           }
-          const canonical = yield* resolveCanonical(claim.page);
-          if (home.claimPath(canonical) !== payloadPath) continue;
+          // Skip unreadable held page folders per claim so one PermissionDenied page
+          // never fails `list` or hides the session's other pages (`session-lifetime.md`).
+          const canonical = yield* resolveCanonical(claim.page).pipe(
+            Effect.catchIf(isPermissionDenied, () => Effect.undefined),
+          );
+          if (canonical === undefined || home.claimPath(canonical) !== payloadPath) {
+            continue;
+          }
 
           let session = lifecycles.get(claim.id);
           if (session === undefined) {
@@ -341,7 +353,9 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
             Effect.flatMap((live) =>
               live
                 ? withFsPath(initialized(resolved.claim.page)).pipe(
-                    Effect.orElseSucceed(() => true),
+                    // Skip unreadable page folders per claim rather than failing `held`
+                    // for the session's other pages (`session-lifetime.md`).
+                    Effect.catchIf(isPermissionDenied, () => Effect.succeed(false)),
                   )
                 : Effect.succeed(false),
             ),

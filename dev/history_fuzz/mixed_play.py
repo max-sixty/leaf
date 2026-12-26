@@ -257,7 +257,7 @@ class Play(Troubles):
         if view["text"]:
             d.key(acts.END)
         lead = " " if view["text"] and not view["text"].endswith((" ", "\n")) else ""
-        moment = "none" if quick or amid else p.by_weight({"open": 5, "typing": 3, "typed": 2, "sent": 3, "none": 4})
+        moment = "none" if quick or amid else p.by_weight({"open": 6, "typing": 4, "typed": 2, "sent": 3, "none": 2})
         ending = ending or p.by_weight({"send": 11, "leave": 3, "leave, undo": 2, "leave, keys": 3, "elsewhere": 1, "stay": 2, "reload": 1})
         self.typed[word] = entry = {
             "kind": name, "place": place, "thing": thing, "device": d.name, "state": "typing", "quote": got.get("quote"), "also": got.get("also"),
@@ -344,7 +344,7 @@ class Play(Troubles):
         # Playwright's taps in WebKit and Firefox can't be a double one, so there are none.
         twice = d.hand == "mouse" or d.hand == "touch" and d.engine == "chromium"
         times = 2 if twice and name in ("done", "pick", "use", "rowdone") and p.chance(30) else 1
-        moment = "none" if quick else p.by_weight({"sent": 5, "none": 3})
+        moment = "none" if quick else p.by_weight({"sent": 6, "none": 2})
         if d.view()["place"]:
             d.quiet()
         owed, value = acts.PRESSES[name][2](self, d, thing, p, times)

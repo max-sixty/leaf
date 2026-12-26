@@ -174,11 +174,12 @@ def into_thread(h, d, thing):
     else:
         d.key("o")
     rows = ".lf-fp-list button.lf-fp-thread, .lf-fp-view button.lf-fp-thread"
-    if not waits(h, d, lambda: d.sees(rows)):
+    settled = "button.lf-fp-settled[aria-expanded=false]"
+    if not waits(h, d, lambda: d.sees(rows) or d.sees(settled)):
         d.quiet()
         raise No("no list of threads")
-    if thread["closed"] and d.sees(".lf-fp-list button.lf-fp-settled[aria-expanded=false]"):
-        d.press(".lf-fp-list button.lf-fp-settled[aria-expanded=false]")
+    if thread["closed"] and d.sees(settled):
+        d.press(settled)
         h.pump(200)
     row = next((f'button.lf-fp-thread[data-lf-key="{k}"]' for k in keys if k and d.js("(at) => mx.count(at)", f'button.lf-fp-thread[data-lf-key="{k}"]')), None)
     if row is None or not d.press(row):
@@ -333,7 +334,7 @@ def press_row(h, d, thing, p, times):
 
 def press_rowdone(h, d, thing, p, times):
     was = d.state()["rowdone"]
-    if d.js("() => document.querySelector('#rows .lf-table-done')?.disabled ?? true") or not d.press("#rows .lf-table-done", None, None, times):
+    if d.js("() => document.querySelector('#rows .lf-table-done')?.matches('[disabled], [aria-disabled=true]') ?? true") or not d.press("#rows .lf-table-done", None, None, times):
         raise No("the table's Done waits for its rows")
     return ("rowdone", None), not was
 

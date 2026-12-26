@@ -4,7 +4,7 @@ import { clippingAxes } from "/runtime/lib/rect.js";
 import { closedOver, holdingElement, upFrom } from "/runtime/lib/shadow-tree.js";
 import { contentsRects } from "/runtime/lib/shown-box.js";
 import { labelWords } from "/runtime/lib/words.js";
-import { at, place, unique } from "./locate.js";
+import { at, atItem, place, unique } from "./locate.js";
 import { drawnPage, memo, openRoots } from "./open-roots.js";
 
 // Words the page draws in the same place as other words, such as a settled group's
@@ -127,12 +127,12 @@ export function coveredWords({
       continue;
     found.push({
       code: "covered-words",
-      at: at(a.el),
+      at: atItem(a.el),
       // Both elements' places (locate.js), so the gate's sweep meets the same pair
       // again at another width and tells it from another pair sharing a name.
       place: [place(a.el), place(b.el)],
       words: a.text,
-      under: at(b.el),
+      under: atItem(b.el),
       covered: b.text,
     });
   }
@@ -457,8 +457,7 @@ export function unreadSyntax() {
 }
 
 // The smallest size the drawing idiom sets its labels at, in viewBox units
-// (`--lf-drawing-small-size`). Both the live reading and the gate use this heuristic, and a
-// reading carries the threshold so its consumer can distinguish it from a failure.
+// (`--lf-drawing-small-size`). A reading carries the threshold, which its finding states.
 const SHRUNK_LABEL_THRESHOLD_PX = 10;
 // A label counts as shrunk only when scaled below 85% of its authored font-size.
 const SHRUNK_LABEL_MAX_SCALE = 0.85;

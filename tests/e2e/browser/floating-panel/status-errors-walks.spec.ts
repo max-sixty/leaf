@@ -8,6 +8,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
   allowClipboard,
+  copiedText,
   expectPanelSays,
   oneFrame,
   openPage,
@@ -17,11 +18,10 @@ import {
   rendered,
   sending,
   told,
-  waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
-import { appendComment, expectClose, withCodexClaim } from "../threads/support.ts";
+import { appendComment, expectClose } from "../threads/support.ts";
 import { boxOf } from "../widgets/helpers.ts";
 import {
   EDITOR_ROOTS,
@@ -36,7 +36,6 @@ import {
   inField,
   leafBtn,
   openWithScript,
-  postReply,
   press,
   QUESTION_PAGE,
   raisedErrors,
@@ -121,96 +120,90 @@ async function assertSheenMovesWordsOnly(
 
 for (const shownBy of ["placeholder", "menu", "peek"] as const) {
   test(`floating status records feedback only when its words show (${shownBy})`, async ({
-    isolatedSession,
     page,
     serve,
   }) => {
     const served = await serve(LONG_PAGE);
     const root = appendComment(served, "Can we simplify the logging?");
-    await withCodexClaim(served.pageDir, isolatedSession.env, async () => {
-      await floating(page, served.url);
-      if (shownBy !== "peek") {
-        await writeField(field(page), "Keep my unfinished question");
-      } else {
-        await panelMenu(page);
-        await page.locator(".lf-fp-item", { hasText: "Fold to the Leaf icon" }).click();
-        await page.mouse.move(5, 5);
-      }
-      const progress = await postReply(
-        served.pageDir,
-        { responds: root },
-        "Reading the diagnostic transport.",
-        isolatedSession.env,
-        { ephemeral: true, identity: { agent: "Codex", session: "codex-thread" } },
-      );
-      await told(page);
+    const codexSay = await served.claimForCodex();
+    await floating(page, served.url);
+    if (shownBy !== "peek") {
+      await writeField(field(page), "Keep my unfinished question");
+    } else {
+      await panelMenu(page);
+      await page.locator(".lf-fp-item", { hasText: "Fold to the Leaf icon" }).click();
+      await page.mouse.move(5, 5);
+    }
+    const progress = await codexSay(
+      { responds: root },
+      "Reading the diagnostic transport.",
+      { ephemeral: true },
+    );
+    await told(page);
 
-      const batchHas = (r: Response, kind: string) => {
-        if (!r.url().endsWith("/api/interaction") || !r.ok()) return false;
-        const body = r.request().postDataJSON() as {
-          entries?: Array<{ type?: string }>;
-        } | null;
-        return Boolean(body?.entries?.some((e) => e.type === kind));
-      };
-      const visibleObservations = () => {
-        const file = path.join(served.pageDir, "observations.jsonl");
-        if (!fs.existsSync(file)) return [];
-        return fs
-          .readFileSync(file, "utf8")
-          .split("\n")
-          .filter((l) => l.trim())
-          .map((l) => JSON.parse(l) as Record<string, unknown>)
-          .filter(
-            (r) => r["type"] === "reply_visible" && r["reply_id"] === progress.id,
-          );
-      };
+    const batchHas = (r: Response, kind: string) => {
+      if (!r.url().endsWith("/api/interaction") || !r.ok()) return false;
+      const body = r.request().postDataJSON() as {
+        entries?: Array<{ type?: string }>;
+      } | null;
+      return Boolean(body?.entries?.some((e) => e.type === kind));
+    };
+    const visibleObservations = () => {
+      const file = path.join(served.pageDir, "observations.jsonl");
+      if (!fs.existsSync(file)) return [];
+      return fs
+        .readFileSync(file, "utf8")
+        .split("\n")
+        .filter((l) => l.trim())
+        .map((l) => JSON.parse(l) as Record<string, unknown>)
+        .filter((r) => r["type"] === "reply_visible" && r["reply_id"] === progress.id);
+    };
 
+    await Promise.all([
+      page.waitForResponse((r) => batchHas(r, "click")),
+      page.locator("h1").first().click(),
+    ]);
+    expect(visibleObservations()).toEqual([]);
+
+    if (shownBy === "placeholder") {
+      await field(page).click();
+      await press(page, "ControlOrMeta+a");
       await Promise.all([
-        page.waitForResponse((r) => batchHas(r, "click")),
-        page.locator("h1").first().click(),
+        page.waitForResponse((r) => batchHas(r, "keydown")),
+        press(page, "Backspace"),
       ]);
+      await expectPlaceholder(page, /^Comment/);
+      await expect(
+        field(page).locator(".lf-compose-placeholder > .lf-key-badge"),
+      ).toHaveText("⏎");
       expect(visibleObservations()).toEqual([]);
+    }
 
-      if (shownBy === "placeholder") {
-        await field(page).click();
-        await press(page, "ControlOrMeta+a");
-        await Promise.all([
-          page.waitForResponse((r) => batchHas(r, "keydown")),
-          press(page, "Backspace"),
-        ]);
-        await expectPlaceholder(page, /^Comment/);
-        await expect(
-          field(page).locator(".lf-compose-placeholder > .lf-key-badge"),
-        ).toHaveText("⏎");
-        expect(visibleObservations()).toEqual([]);
-      }
-
-      await Promise.all([
-        page.waitForResponse((r) => batchHas(r, "reply_visible")),
-        (async () => {
-          if (shownBy === "placeholder") await page.locator("h1").first().click();
-          else if (shownBy === "menu") {
-            await panelMenu(page);
-            await expect(page.locator(".lf-fp-summary")).toContainText(
-              "Reading the diagnostic transport",
-            );
-          } else {
-            await leafBtn(page).hover();
-            await expect(page.locator(PREVIEW)).toContainText(
-              "Reading the diagnostic transport",
-            );
-          }
-        })(),
-      ]);
-      const rows = visibleObservations();
-      expect(rows).toHaveLength(1);
-      expect([
-        rows[0]!["input_id"],
-        rows[0]!["presentation_kind"],
-        rows[0]!["surface"],
-      ]).toEqual([root, "status_words", "panel"]);
-      expect("text" in rows[0]!).toBe(false);
-    });
+    await Promise.all([
+      page.waitForResponse((r) => batchHas(r, "reply_visible")),
+      (async () => {
+        if (shownBy === "placeholder") await page.locator("h1").first().click();
+        else if (shownBy === "menu") {
+          await panelMenu(page);
+          await expect(page.locator(".lf-fp-summary")).toContainText(
+            "Reading the diagnostic transport",
+          );
+        } else {
+          await leafBtn(page).hover();
+          await expect(page.locator(PREVIEW)).toContainText(
+            "Reading the diagnostic transport",
+          );
+        }
+      })(),
+    ]);
+    const rows = visibleObservations();
+    expect(rows).toHaveLength(1);
+    expect([
+      rows[0]!["input_id"],
+      rows[0]!["presentation_kind"],
+      rows[0]!["surface"],
+    ]).toEqual([root, "status_words", "panel"]);
+    expect("text" in rows[0]!).toBe(false);
   });
 }
 
@@ -580,36 +573,32 @@ test("errors stand in the field until edited and wait in Errors", async ({
   await expect(dot).toBeVisible();
 });
 
-test("error copy includes stack, revision when raised, current revision, and no token", async ({
+test("an error copies as About this page's report of it alone", async ({
   context,
   page,
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
   await allowClipboard(context);
-  await floating(page, served.baseUrl);
-  await renderFloatingPanel.call("raisedFrom", page);
-  await field(page).click();
-  await page.keyboard.type("x");
-  await served.publish(2, LONG_PAGE.replace("Paragraph 0.", "Paragraph zero."), "2");
-  await waitForRevision(page, 2);
+  await floating(page, served.url);
+  for (const words of ["Copy failed", "Draft kept; can't be edited here"]) {
+    await renderFloatingPanel.call("raiseError", page, words, false);
+  }
   await (await panelMenu(page)).locator('[data-lf-row="errors"]').click();
-  await viewOf(page, "errors")
-    .locator(".lf-fp-error")
-    .getByRole("button", { name: /^Copy with page details: Draft kept/ })
-    .click();
-  await expectPlaceholder(page, /^Error copied/);
-  const [raised, ...details] = (
-    await page.evaluate(() => navigator.clipboard.readText())
-  ).split("\n\n");
-  expect(raised).toMatch(/^Leaf error: Draft kept; can't be edited here\nraised: /);
-  expect(raised).toContain("\nrevision: r1\n");
-  expect(raised).toContain("raisedFrom");
-  expect(details.find((b) => b.startsWith("Page version\n"))).toContain(
-    "\nrevision: r2\n",
-  );
-  expect(details.some((b) => b.startsWith("Leaf version\n"))).toBe(true);
-  expect([raised!, ...details].some((b) => /[?&]t=/.test(b))).toBe(false);
+  const copied = (
+    await copiedText(
+      viewOf(page, "errors")
+        .locator(".lf-fp-error")
+        .getByRole("button", { name: /^Copy with page details: Copy failed/ }),
+    )
+  ).split("\n");
+  expect(copied.map((line) => line.split(" ")[0])).toEqual([
+    "Leaf",
+    "Chrome",
+    "Page",
+    "Error",
+  ]);
+  expect(copied.at(-1)).toMatch(/^Error at \d\d:\d\d: Copy failed$/);
 });
 
 test("walk pips show beside status, keep shownWindow, and stay between answered questions", async ({

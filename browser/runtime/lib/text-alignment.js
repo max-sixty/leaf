@@ -40,6 +40,14 @@ const NO_TIMEOUT = Object.freeze({ diffTimeout: 0 });
 
 
 
+/** Whether most of the shorter of two texts stands in both, as `runs` align them, so the
+ *  one reads as an edit of the other rather than as a replacement. */
+export const mostKept = (runs                    , before        , after        ) =>
+  runs
+    .filter((run) => run.kind === "same")
+    .reduce((length, run) => length + run.text.length, 0) >=
+  Math.min(before.length, after.length) * 0.6;
+
 function wholeReplacement(before        , after        )            {
   const replaced            = [
     { kind: "delete", text: before },
@@ -153,11 +161,7 @@ export function alignInlineText(before        , after        ) {
     }
     const replacement = next.value;
     const fine = alignText(run.text, replacement.text);
-    const retained = fine
-      .filter((part) => part.kind === "same")
-      .reduce((length, part) => length + part.text.length, 0);
-    if (retained >= Math.min(run.text.length, replacement.text.length) * 0.6)
-      fine.forEach(push);
+    if (mostKept(fine, run.text, replacement.text)) fine.forEach(push);
     else {
       push(run);
       push(replacement);

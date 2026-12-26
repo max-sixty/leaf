@@ -24,9 +24,12 @@
    - a shrink of the room the window shows a page in (`revealOnShrink`) that covers a
      focused text box the window showed, as an on-screen keyboard does whether it resizes
      the layout viewport or stands over its foot. Under a finger, whose shrink is a
-     keyboard's, the words the box is about (`subject`) come back with it. A shrink moves
+     keyboard's, the words the box is about (`subject`) come back with it, an element's
+     head clear of a box that stands over it (`room`). A shrink moves
      only the window's foot, so it covers no box the user had scrolled out of the window,
-     and such a box stays where the user left it. A phone turned while its user types
+     and such a box stays where the user left it. Safari can scroll the page to the box
+     and away again as its keyboard rises, so the box comes back after each of its scrolls
+     until the user's next input. A phone turned while its user types
      wraps the whole page again, which can leave the box screens away whichever way the
      window's height went, so a turn brings it back from wherever it stands;
    - a version that carries what a text box the user is typing in stands by out of the
@@ -59,7 +62,7 @@ import type { AtomRead } from "../base/state-atom.js";
 import { watchScrolls } from "../dom/arrivals.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
-import { layoutWindow, seenRect } from "../dom/geometry.js";
+import { layoutWindow, seenRect, shownWindow } from "../dom/geometry.js";
 import { userCaret } from "../dom/native-selection.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
@@ -76,11 +79,13 @@ type OffFlowSurface = {
   standing: () => Promise<boolean> | null;
   box: () => Element | null;
   subject: () => Range | Element | null;
+  room: () => number;
   bringBack: () => unknown;
 };
 const surfaces = new Map<Element, OffFlowSurface>();
 
-// How far down a scroll would have to go to show all of `box`, a part of `surface`: 0
+// How far down a scroll would have to go to show all of `box`, a part of `surface` or what
+// `surface` names in the page's flow: 0
 // where the user sees it all, and null where they see none of it. A pixel's slack, so a
 // card the boundary holds flush at the room's edge reads as shown.
 const cutFrom = (box: Box, surface: Element) => {
@@ -96,15 +101,31 @@ const cutFrom = (box: Box, surface: Element) => {
 };
 
 function follow(
-  { surface, floats, standing, subject, bringBack }: OffFlowSurface,
+  { surface, floats, standing, subject, room, bringBack }: OffFlowSurface,
   node: Element,
   { withSubject = false, caret }: { withSubject?: boolean; caret?: () => Box } = {},
 ) {
   const judge = () => {
     if (!floats()) return;
     const about = withSubject ? subject() : null;
-    if (about && !alreadyShown(about))
-      return landTarget(about, { block: "nearest", sideways: false });
+    const clear = () =>
+      about instanceof Element
+        ? about.getBoundingClientRect().top - shownWindow({ item: about }).top
+        : Infinity;
+    // A question too long to show whole stands best with its head just clear of the box over
+    // it. Landing it again would put the head back under, and the scroll that made would
+    // have this judged again on every frame. The box follows a scroll a frame late, so it
+    // is left to come to its place.
+    if (room() > 0 && Math.abs(clear() - room()) < 1) return;
+    let lands = about && !alreadyShown(about);
+    if (lands) landTarget(about, { block: "nearest", sideways: false });
+    if (about instanceof Element)
+      for (const carrier of carriersOf(about)) {
+        if (Math.abs(clear()) > room() - 1) break;
+        moveScrollerBy(carrier, clear() - room());
+        lands = true;
+      }
+    if (lands) return;
     if (caret && cutFrom(caret(), surface) === 0) return;
     // By itself rather than within the popover, whose own box can have no height.
     const opened = nativeLayerHolding(node);
@@ -128,15 +149,17 @@ export function declareOffFlowSurface(
     standing = () => null,
     box = () => surface,
     subject = () => null,
+    room = () => 0,
     bringBack,
-  }: Omit<OffFlowSurface, "surface" | "floats" | "standing" | "box" | "subject"> & {
+  }: Pick<OffFlowSurface, "bringBack"> & {
     floats?: () => boolean;
     standing?: () => Promise<boolean> | null;
     box?: () => Element | null;
     subject?: () => Range | Element | null;
+    room?: () => number;
   },
 ) {
-  const reading = { surface, floats, standing, box, subject, bringBack };
+  const reading = { surface, floats, standing, box, subject, room, bringBack };
   surfaces.set(surface, reading);
   const listening = new AbortController();
   surface.addEventListener(
@@ -164,12 +187,19 @@ onCurrentLocation((node, cause, left) => {
   }
 });
 
+const floatingHolder = (node: Element) =>
+  [...surfaces.values()].find(
+    ({ surface, floats }) => floats() && under(node, surface),
+  );
+
 // The box the user sees of the surface floating over the page that holds `node`, or
 // null where none does.
-export const floatingBox = (node: Element) =>
-  [...surfaces.values()]
-    .find(({ surface, floats }) => floats() && under(node, surface))
-    ?.box() ?? null;
+export const floatingBox = (node: Element) => floatingHolder(node)?.box() ?? null;
+
+// The placement about to stand the surface floating over the page that holds `node`, or
+// null where it stands.
+export const floatingLanding = (node: Element) =>
+  floatingHolder(node)?.standing() ?? null;
 
 // Whether `node` stands in a surface floating over the page.
 export const offFlow = (node: Element) => floatingBox(node) !== null;
@@ -190,11 +220,17 @@ function caretIn(box: Element) {
   return caret && under(caret.node, box) ? (caret.letter ?? caret.element) : null;
 }
 
+// `box` where the window can show all of it, or null.
+const whole = (box: Element) =>
+  box.getBoundingClientRect().height <= shownWindow({ item: box }).height ? box : null;
+
 /** Reveal the focused off-flow text box when the window's room shrinks over it, as an
  *  on-screen keyboard makes it do (lib/scroll-range.js, `windowHeight`), leaving it outside
  *  the window or covered by the floating panel, or when a phone is turned. A box in the
  *  page's flow can reach past the keyboard, as a file or a draft does, so there it is the
- *  caret that is revealed. */
+ *  caret that is revealed. Where the browser keeps the caret to itself it is the box, since
+ *  the browser reveals the one a tap focused but not one a script did, and a box too tall
+ *  to show whole stays where it is, since the caret could be at either end. */
 export const revealOnShrink = Layer.effectDiscard(
   Effect.gen(function* () {
     const atoms = yield* AtomRegistry.AtomRegistry;
@@ -203,22 +239,23 @@ export const revealOnShrink = Layer.effectDiscard(
     let lastHeight = windowHeight();
     let lastWidth = layoutWindow().right;
     let frame = 0;
-    // The box being typed in as the phone was turned, until the user's next input. The
-    // browser scrolls the page more than once as it turns, and an editor scrolls it again
-    // by what its lines gained or lost at the new width, so each scroll is answered.
-    let turned: Element | null = null;
+    // The box being typed in as the phone was turned or its keyboard rose, until the
+    // user's next input. The browser scrolls the page more than once meanwhile, and as the
+    // phone turns an editor scrolls it again by what its lines gained or lost at the new
+    // width, so each scroll is answered.
+    let settling: Element | null = null;
     yield* Effect.addFinalizer(() => Effect.sync(() => cancelRender(frame)));
     const reveal = (box: Element) => {
       cancelRender(frame);
       frame = nextRender(() => {
         frame = 0;
         if (focused(read) !== box || !box.isConnected) return;
-        if (offFlow(box)) bringBackSurfaceOf(box, coarsePointer.matches);
-        else landTarget(caretIn(box), { block: "nearest", sideways: false });
+        if (offFlow(box)) return bringBackSurfaceOf(box, coarsePointer.matches);
+        landTarget(caretIn(box) ?? whole(box), { block: "nearest", sideways: false });
       });
     };
-    const stopInputs = onUserInput(() => (turned = null));
-    const stopScrolls = watchScrolls(() => turned && reveal(turned));
+    const stopInputs = onUserInput(() => (settling = null));
+    const stopScrolls = watchScrolls(() => settling && reveal(settling));
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         stopInputs();
@@ -235,16 +272,17 @@ export const revealOnShrink = Layer.effectDiscard(
           lastWidth = layoutWindow().right;
           const active = focused(read);
           if (!active || !typesText(active)) return;
-          if (coarsePointer.matches && lastWidth !== width) turned = active;
-          if (turned === active) return reveal(active);
+          if (coarsePointer.matches && lastWidth !== width) settling = active;
+          if (settling === active) return reveal(active);
           if (lastHeight >= height) return;
           // A box beside its words stands where it stood before the shrink until a later
           // frame places it again, so a text box, or a caret, outside the window the
           // shrink started from is one the shrink didn't cover.
-          const stood = offFlow(active) ? active : caretIn(active);
-          if (!stood) return;
+          const stood = (!offFlow(active) && caretIn(active)) || active;
           const { top, bottom } = stood.getBoundingClientRect();
-          if (bottom > 0 && top < height) reveal(active);
+          if (bottom <= 0 || top >= height) return;
+          if (coarsePointer.matches) settling = active;
+          reveal(active);
         },
         { passive: true, signal },
       );

@@ -226,7 +226,7 @@ const answerChoice = Command.make(
       );
       const said =
         `You chose ${choice}. In your own project, the agent would ${step}. ` +
-        "This is a demo, so nothing else changes here.";
+        "This is a demo.";
       yield* writeIndex(
         index,
         withAnswer(yield* fs.readFileString(index), control, press, said),
@@ -250,5 +250,5 @@ const answerChoice = Command.make(
 );
 
 if (import.meta.main) {
-  runLeafCliMain(answerChoice, process.argv.slice(2), { version: "leaf-website" });
+  runLeafCliMain(answerChoice, process.argv.slice(2));
 }

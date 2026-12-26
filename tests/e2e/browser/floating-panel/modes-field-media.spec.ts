@@ -831,14 +831,17 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
     }
     expect(reachedCorner, "the words never reached Send's corner").toBe(true);
     const sendBtn = await boxOf(inField(page, ".lf-compose-submit"));
-    await page.mouse.move(
-      sendBtn.x + sendBtn.width / 2,
-      sendBtn.y + sendBtn.height / 2,
-    );
-    await expect(inField(page, ".lf-compose-field")).toHaveAttribute(
-      "data-lf-send-armed",
-      "",
-    );
+    const x = sendBtn.x + sendBtn.width / 2;
+    const y = sendBtn.y + sendBtn.height / 2;
+    await page.mouse.move(x, y);
+    const armed = page.locator(".lf-fp-field .lf-compose-field[data-lf-send-armed]");
+    await expect(armed).toBeVisible();
+    // Send's tooltip covers the ring above it, and Escape puts only the tooltip away.
+    await page.mouse.move(x + 1, y);
+    await expect(page.locator(".lf-preview")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".lf-preview")).toHaveCount(0);
+    await expect(armed).toBeVisible();
     await rendered(page);
     expect(ringFaults(await ringsDrawn(page), "with Send over the words")).toEqual([]);
 
@@ -954,11 +957,23 @@ test("pasted images hang above the panel, arrive at natural size, and keep draft
 }) => {
   await test.step("thumbnail arrives at picture size from frame 1 while bytes are held", async () => {
     await floating(page, (await serve(LONG_PAGE)).url);
-    const hold = await holdMatching(
-      page,
-      (req) => /\/media\/[^/]+\.png$/.test(req.url()),
-      "**/media/*.png",
-    );
+    // Held over DevTools, since a page route turns the browser's cache off, and
+    // Chromium 161 then fetches a picture again that it has already decoded.
+    const cdp = await page.context().newCDPSession(page);
+    const held: string[] = [];
+    let wakePaused: ((id: string) => void) | null = null;
+    cdp.on("Fetch.requestPaused", (paused: { requestId: string }) => {
+      if (wakePaused) {
+        const wake = wakePaused;
+        wakePaused = null;
+        wake(paused.requestId);
+      } else {
+        held.push(paused.requestId);
+      }
+    });
+    await cdp.send("Fetch.enable", {
+      patterns: [{ urlPattern: "*/media/*.png" }],
+    });
     try {
       await page.evaluate(() => {
         const win = window as Window & { tileSizes?: [number, number][] };
@@ -989,11 +1004,19 @@ test("pasted images hang above the panel, arrive at natural size, and keep draft
       });
       await field(page).click();
       await dispatchPaste(field(page), ORANGE);
-      const route = await hold.next();
+      const requestId =
+        held.shift() ??
+        (await new Promise<string>((resolve) => {
+          wakePaused = resolve;
+        }));
       await waitTwoFrames(page);
-      await route.continue();
+      await cdp.send("Fetch.continueRequest", { requestId });
+      while (held.length > 0) {
+        await cdp.send("Fetch.continueRequest", { requestId: held.shift()! });
+      }
     } finally {
-      await hold.release();
+      await cdp.send("Fetch.disable").catch(() => undefined);
+      await cdp.detach().catch(() => undefined);
     }
     await expect(field(page)).not.toHaveAttribute("aria-busy", "true");
     await expect(page.locator(".lf-fp-box .lf-compose-media-item")).toHaveCount(1);

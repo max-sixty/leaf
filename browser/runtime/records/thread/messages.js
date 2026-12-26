@@ -14,7 +14,15 @@
    paints never replay the cue. The fragment is captured inertly before its first
    upgrade; presentation waits for preparation before capturing typed authored state. */
 import { blockAnchor, codeAttributes } from "../../readings/block-anchors.js";
-import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Schema,
+  UiAtom,
+} from "/vendor/effect-ui.js";
 import { DOMPurify } from "/vendor/purify.esm.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../lib/tooltip.js";
@@ -386,11 +394,12 @@ export const threadName = (thread
 
 // Whether a title is on its way to an untitled thread. Leaf asks the claimant's
 // harness for one as the user's words are admitted, and the agent's reply names the
-// thread (thread_titles.py), so one comes while a session holds the page's claim and
-// the agent owes the thread work. A turn that ended, stalled or was never picked up
-// sends none, and none reaches a tab that can't reach the server. On a page nobody has claimed only an agent's reply names the thread, and
-// the page can't tell whether an agent hears it, so the thread goes by its opening
-// words, and the head line over its view reads Untitled (`viewHeadingNodes`).
+// thread (server/agents/thread-titles.ts), so one comes while a session holds the
+// page's claim and the agent owes the thread work. A turn that ended, stalled or was
+// never picked up sends none, and none reaches a tab that can't reach the server. On a
+// page nobody has claimed only an agent's reply names the thread, and the page can't
+// tell whether an agent hears it, so the thread goes by its opening words, and the head
+// line over its view reads Untitled (`viewHeadingNodes`).
 const titlePending = (
   get          ,
   thread
@@ -426,6 +435,27 @@ export const threadHeadingWords = (
   titled: thread.title != null,
 });
 
+/** Stops the sheen over `words` while they are out of view (surfaces.css), for which
+ *  Chromium would otherwise restyle and repaint the page at every refresh. */
+export function restSheenOutOfView(words             ) {
+  const seen = new IntersectionObserver((entries) => {
+    if (entries.at(-1) .isIntersecting) words.style.removeProperty("--lf-motion-sheen");
+    else words.style.setProperty("--lf-motion-sheen", "0s");
+  });
+  seen.observe(words);
+  return () => seen.disconnect();
+}
+
+export const NamePending = Mount.make(
+  "ThreadMessages.naming",
+  { args: {} },
+  (words             ) =>
+    Effect.acquireRelease(
+      Effect.sync(() => restSheenOutOfView(words)),
+      (letGo) => Effect.sync(letGo),
+    ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
+);
+
 /** The heading `words` says, drawn by an Effect UI view with its builder `h`. */
 export const threadHeadingNodes =      (
   h             ,
@@ -433,7 +463,10 @@ export const threadHeadingNodes =      (
 ) =>
   pending
     ? [
-        h.span.class("lf-thread-name-pending").children("Naming thread…"),
+        h.span
+          .class("lf-thread-name-pending")
+          .onMount(NamePending())
+          .children("Naming thread…"),
         h.span.class("lf-quiet").children(` ${inlineText(name)}`),
       ]
     : [drawInline(h, name)];
@@ -881,7 +914,9 @@ export function messageReading(
     workflows,
     leaves = null,
     userTurn = false,
+    drawing = null,
   }
+
 
 
 
@@ -911,6 +946,8 @@ export function messageReading(
     // for a task it opened itself and has not ended (thread-card.js), with that task's
     // id.
     leaves,
+    // The link to what the message's drawing was drawn on (message-links.js).
+    drawing,
     version: message.content_version,
     // Original log order: edits move the words without moving where they were said.
     sequence: message.seq ?? Infinity,
@@ -952,7 +989,6 @@ export function messageReading(
       plainText: authored
         ? message.body.text
         : (prose?.plainText ?? message.text ?? ""),
-      drawing: Boolean(message.drawing),
       emoji: message.emoji ?? "",
       authored,
     }),

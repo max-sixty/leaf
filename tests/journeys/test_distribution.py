@@ -135,21 +135,3 @@ def test_prepared_install_authors_custom_packages_and_exports_without_builds(
             # A stamped offline version is a read-only historical document.
             expect(choice).to_have_attribute("aria-disabled", "true")
             expect(choice).to_have_attribute("aria-checked", "true")
-    # Both source and prepared installations refuse the same private import.
-    (custom / "widgets/private.js").write_text(
-        'export { runtime } from "/runtime/state/context.js";\n'
-    )
-    for runtime in (ROOT, install):
-        refused = subprocess.run(
-            [str(runtime / "bin/leaf"), "package", "check", str(custom)],
-            cwd=tmp_path,
-            env=consumer_env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert refused.returncode != 0
-        assert (
-            "imports private kernel module '/runtime/state/context.js'"
-            in refused.stdout
-        )

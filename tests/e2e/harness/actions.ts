@@ -20,6 +20,7 @@ import type * as ThreadReading from "../../in_page/thread_reading.ts";
 import { inPage } from "./in-page.ts";
 import {
   allowClipboard,
+  oneFrame,
   panelSettled,
   panelTab,
   panelView,
@@ -158,6 +159,7 @@ export async function writeField(box: Locator, text: string): Promise<void> {
   await box.evaluate((el) => {
     (el as HTMLInputElement & { select(): void }).select();
   });
+  await oneFrame(box.page());
   // Firefox's driver inserts words as an IME composition, and the field commits a
   // replacement in two steps, so clear any standing value before inserting text.
   const isFirefox = box.page().context().browser()?.browserType().name() === "firefox";

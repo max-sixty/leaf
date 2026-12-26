@@ -7,6 +7,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  openPage,
   panelSettled,
   panelTab,
   rendered,
@@ -105,6 +106,53 @@ test("on a phone, thread head held news, long task statuses, and presses keep co
         (n) => n.firstElementChild!.scrollWidth <= n.firstElementChild!.clientWidth + 1,
       ),
     ).toBe(true);
+  });
+
+  await test.step("words written after a tap wait for the frame that shows the field", async () => {
+    const served = await serve(LONG_PAGE);
+    appendComment(served, "Which job first?", {
+      anchor: { element: "p0" },
+      author: "agent",
+    });
+    const context = await browser.newContext({
+      viewport: { width: 300, height: 700 },
+      hasTouch: true,
+    });
+    await context.addInitScript(() => {
+      Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
+    });
+    try {
+      const page = await openPage(await context.newPage(), served.url);
+      await openThreads(page);
+      await page.locator(".lf-fp-thread", { hasText: "Which job first?" }).click();
+      await expect(field(page)).toBeVisible();
+      await rendered(page);
+      await page.evaluate(() => {
+        const win = window as unknown as {
+          lfWatchPlatform: {
+            frame: (cb: FrameRequestCallback) => number;
+          };
+        };
+        const native = window.requestAnimationFrame.bind(window);
+        const { frame } = win.lfWatchPlatform;
+        const late: Array<
+          [(cb: FrameRequestCallback) => number, FrameRequestCallback]
+        > = [];
+        window.requestAnimationFrame = (callback) => late.push([native, callback]);
+        win.lfWatchPlatform.frame = (callback) => late.push([frame, callback]);
+        setTimeout(() => {
+          window.requestAnimationFrame = native;
+          win.lfWatchPlatform.frame = frame;
+          for (const [next, callback] of late) next(callback);
+        }, 1000);
+      });
+      await field(page).tap();
+      await writeField(field(page), "I think the export");
+      await rendered(page);
+      await expect(field(page)).toHaveJSProperty("value", "I think the export");
+    } finally {
+      await context.close();
+    }
   });
 
   await test.step("a long on-hold reason leaves each thread its name on a phone", async () => {

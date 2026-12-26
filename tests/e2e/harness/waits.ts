@@ -693,10 +693,14 @@ export async function panelSettled(
   });
 }
 
+/** Presses with a finger rather than the mouse. Press a whole journey the same way: Chromium
+ * counts taps without the mouse's clicks between them, so a tap can read as a second one. */
+type PressOptions = { readonly touch?: boolean };
+
 export async function pressVisible(
   page: Page,
   control: Locator,
-  options?: { readonly touch?: boolean },
+  options?: PressOptions,
 ): Promise<void> {
   await expect(control).toBeInViewport();
   const box = await control.boundingBox();
@@ -713,7 +717,7 @@ export async function pressVisible(
 async function pressPanelTarget(
   page: Page,
   control: Locator,
-  options?: { readonly touch?: boolean },
+  options?: PressOptions,
 ): Promise<void> {
   if ((await page.locator(PANEL).getAttribute("data-lf-open")) !== null) {
     await panelSettled(page);
@@ -726,7 +730,7 @@ async function pressPanelTarget(
 export async function panelTab(
   page: Page,
   name: "Menu" | "Questions" | "Threads",
-  options?: { readonly touch?: boolean },
+  options?: PressOptions,
 ): Promise<Locator> {
   await rendered(page);
   const host = page.locator(PANEL);
@@ -744,10 +748,7 @@ export async function panelTab(
 }
 
 /** Open the Leaf menu by pointer (or touch tap) and return its view once settled. */
-export async function panelMenu(
-  page: Page,
-  options?: { readonly touch?: boolean },
-): Promise<Locator> {
+export async function panelMenu(page: Page, options?: PressOptions): Promise<Locator> {
   const menu = page.locator(panelView("menu"));
   if ((await page.locator(PANEL).getAttribute("data-lf-open")) !== "menu") {
     const back = page
@@ -775,11 +776,16 @@ export async function panelControl(
   page: Page,
   key: string,
   at?: "annotate" | "navigate",
+  options?: PressOptions,
 ): Promise<Locator> {
-  const menu = await panelMenu(page);
+  const menu = await panelMenu(page, options);
   let scope = menu;
   if (at !== undefined) {
-    await pressVisible(page, menu.locator(`.lf-fp-item[data-lf-row="group:${at}"]`));
+    await pressVisible(
+      page,
+      menu.locator(`.lf-fp-item[data-lf-row="group:${at}"]`),
+      options,
+    );
     await panelSettled(page, true, "group");
     scope = page.locator(panelView("group"));
   }

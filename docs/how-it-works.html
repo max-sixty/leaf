@@ -516,8 +516,8 @@
                   Page server
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/serving/server_lifetime.py"
-                    >server_lifetime.py</a
+                    href="https://github.com/max-sixty/leaf/blob/main/server/serving/lifetime.ts"
+                    >lifetime.ts</a
                   >
                 </th>
                 <td>The agent serves a page</td>
@@ -528,13 +528,13 @@
                   Comment watcher
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/commands/hooks.py"
-                    >hooks.py</a
+                    href="https://github.com/max-sixty/leaf/blob/main/server/agents/hooks.ts"
+                    >hooks.ts</a
                   >
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/commands/codex_run.py"
-                    >codex_run.py</a
+                    href="https://github.com/max-sixty/leaf/blob/main/server/agents/codex-adapter.ts"
+                    >codex-adapter.ts</a
                   >
                 </th>
                 <td>The agent serves a page</td>
@@ -545,8 +545,8 @@
                   Headless Chrome or Firefox
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/serving/handover_pass.py"
-                    >handover_pass.py</a
+                    href="https://github.com/max-sixty/leaf/blob/main/server/serving/handover.ts"
+                    >handover.ts</a
                   >
                 </th>
                 <td>The agent checks a page, or finishes changing one</td>
@@ -557,8 +557,8 @@
                   Sandbox bridge, in Claude Code
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/base/bridge.py"
-                    >bridge.py</a
+                    href="https://github.com/max-sixty/leaf/blob/main/server/agents/bridge.ts"
+                    >bridge.ts</a
                   >
                 </th>
                 <td>The agent runs a <code>leaf</code> command</td>
@@ -573,7 +573,7 @@
                     >mcp.ts</a
                   >
                 </th>
-                <td>Any session starts, page or not</td>
+                <td>The agent first uses it in a session</td>
                 <td>That session ends</td>
               </tr>
               <tr id="process-panel">
@@ -596,11 +596,12 @@
           outside its sandbox. Closing the browser tab ends none of these. A chat in the
           Claude or Codex desktop app keeps its page’s server until you archive or
           delete the chat, even after you quit the app. A Claude Code background job
-          keeps it until you delete the job.
+          keeps it until you delete the job. In a terminal, a Codex session ends about a
+          minute after you quit Codex.
         </p>
         <details id="machine-see">
           <summary>How to see and stop them, and what a restart does</summary>
-          <pre><code class="language-bash">ps ax | grep 'leaf.*[s]erver/main.ts'
+          <pre><code class="language-bash">ps ax | grep '[b]un .*leaf'
 lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           <p id="machine-see-how">
             The first command lists Leaf’s Bun processes, apart from the side panel and
@@ -642,8 +643,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           file, it listens on every network the machine is on. It serves plain HTTP.
           <a
             class="source"
-            href="https://github.com/max-sixty/leaf/blob/main/src/leaf/base/server.py"
-            >server.py</a
+            href="https://github.com/max-sixty/leaf/blob/main/server/serving/service-record.ts"
+            >service-record.ts</a
           >
         </p>
         <p id="access-key">
@@ -747,8 +748,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           about 0.2 seconds on a busy Mac.
           <a
             class="source"
-            href="https://github.com/max-sixty/leaf/blob/main/src/leaf/commands/hooks.py"
-            >hooks.py</a
+            href="https://github.com/max-sixty/leaf/blob/main/server/agents/hooks.ts"
+            >hooks.ts</a
           >
         </p>
         <details id="hooks-more">
@@ -864,7 +865,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             Leaf sets no content security policy on a page
             <a
               class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/src/leaf/validation.md"
+              href="https://github.com/max-sixty/leaf/blob/main/server/source/validation.md"
               >validation.md</a
             >. A script can, for example, post a comment in your name, which the agent
             takes as yours. Trust a page as you would any other code your agent writes
@@ -891,8 +892,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             files, with the key and Leaf’s records of your sessions.
             <a
               class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/src/leaf/base/state.py"
-              >state.py</a
+              href="https://github.com/max-sixty/leaf/blob/main/server/storage/state-home.ts"
+              >state-home.ts</a
             >
           </li>
           <li id="machine-project">
@@ -907,8 +908,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             older than 14 days.
             <a
               class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/src/leaf/log/observation_log.py"
-              >observation_log.py</a
+              href="https://github.com/max-sixty/leaf/blob/main/server/records/observations.ts"
+              >observations.ts</a
             >
           </li>
           <li id="machine-config">
@@ -929,7 +930,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             comments, which you can read, copy or delete
             <a
               class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/src/leaf/page-storage.md"
+              href="https://github.com/max-sixty/leaf/blob/main/server/storage/page-storage.md"
               >page-storage.md</a
             >. Codex’s sandbox can’t write there, so Codex uses the project. Deleting
             the project, or its Git worktree, deletes those pages.
@@ -942,14 +943,14 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             Code, the rows about its model calls can quote your chat
             <a
               class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/turn_end_check.py"
-              >turn_end_check.py</a
+              href="https://github.com/max-sixty/leaf/blob/main/server/agents/turn-end-check.ts"
+              >turn-end-check.ts</a
             >
             and the commands the agent was running then
             <a
               class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/forks.py"
-              >forks.py</a
+              href="https://github.com/max-sixty/leaf/blob/main/server/agents/forks.ts"
+              >forks.ts</a
             >. Each day’s rows move to <code>observations/</code> the next day. Leaf
             doesn’t hand the record to the agent, though the agent can read it like any
             other file.
@@ -965,8 +966,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             <code>instructions</code>, which Leaf gives the agent with each page.
             <a
               class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/src/leaf/base/machine.py"
-              >machine.py</a
+              href="https://github.com/max-sixty/leaf/blob/main/server/serving/service-record.ts"
+              >service-record.ts</a
             >
           </p>
           <p id="machine-reads-why">
@@ -998,7 +999,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
               </tr>
               <tr id="off-calls">
                 <th scope="row">Leaf’s own model calls</th>
-                <td>The same. No setting turns them off</td>
+                <td>Ask the agent to close the page. No setting turns them off</td>
               </tr>
               <tr id="off-check">
                 <th scope="row">Automatic browser check</th>
@@ -1024,7 +1025,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             <li id="removal-stop">
               Ask the agent to stop the server of any page that outlives its session.
               Removing the plugin leaves that server running. In the Codex or Claude
-              desktop app, archive the chats that have Leaf pages too.
+              desktop app, archive the chats that have Leaf pages too. If you use Codex
+              in a terminal, wait a minute after you quit it.
             </li>
             <li id="removal-plugin">
               Run <code>/plugin marketplace remove leaf</code> in Claude Code,
@@ -1122,7 +1124,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
                 <th scope="row">Codex</th>
                 <td>
                   In the desktop app, the page opens beside the task. In the CLI, a
-                  comment that wakes an idle task appears there as a message from you.
+                  comment that wakes an idle task shows there as a
+                  <code>leaf-delivery</code> tag, without your words.
                 </td>
               </tr>
               <tr id="harness-antigravity" data-harness="antigravity">
@@ -1150,11 +1153,10 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             >Sandbox settings</a
           >
           gives each agent’s setting to stop it asking, and what that allows. Apart from
-          the sandbox, Leaf’s skill lets Claude Code run <code>jq</code>,
-          <code>mktemp</code> and most <code>leaf</code> commands without a permission
-          prompt until your next message. In its manual mode Claude Code still asks
-          before the agent installs a package or runs its scripts, exports a page to a
-          file, or lets a page edit one of your files or use one of your credentials.
+          the sandbox, Claude Code’s auto mode rarely asks about Leaf’s commands. In its
+          manual mode you approve most of them. Leaf’s skill allows the ones that only
+          read or change a page, but Claude usually writes them in a line that also sets
+          a variable or runs something else, and Claude Code asks about those.
         </p>
       </section>
 
@@ -1246,7 +1248,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             field by field.
           </li>
           <li>
-            <a href="https://github.com/max-sixty/leaf/blob/main/src/AGENTS.md"
+            <a href="https://github.com/max-sixty/leaf/blob/main/server/AGENTS.md"
               >The source’s own contracts</a
             >: how each part above is built.
           </li>

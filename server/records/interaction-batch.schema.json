@@ -172,7 +172,7 @@
           "type": "number"
         },
         "attempt": {
-          "pattern": "^[a-f0-9]{32}$"
+          "pattern": "^(?:[a-f0-9]{32}){1,2}$"
         },
         "input_id": {
           "pattern": "^[a-f0-9]{8}$"

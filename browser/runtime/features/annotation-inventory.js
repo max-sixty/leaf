@@ -914,7 +914,7 @@ export function createAnnotationInventory({
         // (`changeCard`) — to the margin entry's relation, to the hint's word for the
         // press, and to the reference. Hovering or focusing the entry outlines the
         // whole change (margin-projection.js, `trace`).
-        act: { kind: "change", index, account },
+        act: { kind: "change", index, account: did },
       });
     });
 
@@ -1176,7 +1176,9 @@ export function createItemActs({
       case "change": {
         const change = annotationInventory.changeFor(item);
         const said = change && toggleChangeCard(change);
-        return reveal(entry, said ? `${act.account} · ${said}` : act.account);
+        // Short enough for a phone's bar to say whole: the card's head says the rest, and
+        // without a card, the comparison's own words say since when.
+        return reveal(entry, said ?? act.account);
       }
       case "reveal":
         return reveal(entry, act.account);

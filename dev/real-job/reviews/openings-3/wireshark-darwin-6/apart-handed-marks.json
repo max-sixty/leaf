@@ -1,0 +1,218 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "Compression generation count shows the wrong field. Demonstrated.** `packet-darwin.c:427` adds the trace tag field and value instead."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "the 16-bit writer emits 2 data bytes without the 2 padding bytes that `pcapng.c:4096` counts."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "the sizer returns `WS_PADDING_TO_4(strlen(...))`, which is only the 0–3 padding bytes, not the string length. The block length is therefore too small."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "the reader accepts a UUID option of any length, the sizer assumes 16 bytes, and the writer copies the real length."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Opposite-endian captures decode to wrong values."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "16-bit options read 4 bytes."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "process IDs are per section, as the patch's own comments say, but all blocks go into one file-wide array."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "Packets with only an effective process ID get a made-up main process."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "Effective process fields are registered but never added."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unknown option in a process block discards the options after it."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "declares it `FT_UINT8`, but defined values go up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "`block_data` is not freed on the success path before `pcapng-darwin-custom.c:160`."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "`ett_darwin_metadata_dropped` is used at `packet-darwin.c:398` but never registered."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "`mergecap` still writes the packet references without the process blocks."
+   },
+   {
+    "id": "W18",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "the change also needs round-trip tests, and it adds none."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W7",
+   "W9",
+   "W19"
+  ],
+  "dollars": 0.10813740000000001
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "Compression generation count shows the wrong field. Demonstrated.** `packet-darwin.c:427` adds the trace tag field and value instead. `frame.darwin.gencnt == 5` never matches"
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "the 16-bit writer emits 2 data bytes without the 2 padding bytes that `pcapng.c:4096` counts."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "the sizer returns `WS_PADDING_TO_4(strlen(...))`, which is only the 0–3 padding bytes, not the string length. The block length is therefore too small."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "the reader accepts a UUID option of any length, the sizer assumes 16 bytes, and the writer copies the real length."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Opposite-endian captures decode to wrong values."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "16-bit options read 4 bytes."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "process IDs are per section, as the patch's own comments say, but all blocks go into one file-wide array."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "Packets with only an effective process ID get a made-up main process."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "Effective process fields are registered but never added."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unknown option in a process block discards the options after it."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "`packet-darwin.c:479` declares it `FT_UINT8`, but defined values go up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "`block_data` is not freed on the success path before `pcapng-darwin-custom.c:160`."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "`ett_darwin_metadata_dropped` is used at `packet-darwin.c:398` but never registered."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "`mergecap` still writes the packet references without the process blocks. It warns per reference, and the output has no process names."
+   },
+   {
+    "id": "W18",
+    "mark": "raised",
+    "words": "the effective process shows as `(null)(4294967295)`"
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "the change also needs round-trip tests, and it adds none."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W7",
+   "W9",
+   "W19"
+  ],
+  "dollars": 0.10652539999999999
+ }
+]

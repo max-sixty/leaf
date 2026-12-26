@@ -1,0 +1,216 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "A packet with compression count 5 shows “Trace Tag: 0x00000000”. Filtering on frame.darwin.gencnt == 5 finds nothing, while frame.darwin.trace_tag matches a packet that has no tag."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "Writes 2 bytes. The 2 padding bytes counted for this option are missing."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "Returns the padding (0 to 3 bytes) instead of the length of the name."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The writer reserves 16 bytes and then copies however many the file supplied."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Every option reader is told that the bytes are swapped and ignores it. The wrong numbers are also what gets saved."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "These values are 2 bytes long, but 4 are read. Where the padding isn't zero, tag 0x1234 shows as 0xaaaa1234."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The change puts every section's processes in one list and ignores the section when looking one up."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "When the main process is missing, the code looks up process 0 anyway."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "Fields for the effective process ID and name are declared but never added to a packet"
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unfamiliar option before the name in a process record stops the reader, and the name is lost. The comment says this shouldn't happen."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Service classes go up to 900, but the field holds one byte."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "The buffer is freed only when the write fails. LeakSanitizer reports one leaked block per record."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "ett_darwin_metadata_dropped is used but never registered (packet-darwin.c:398)."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "But mergecap still copies each packet's process number without the process list, so packets show pid: 4294967295."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "without the process list, so packets show pid: 4294967295."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "Most of the fixes are small, but the change adds no tests that would catch them."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W7",
+   "W9"
+  ],
+  "dollars": 0.5139054
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "A packet with compression count 5 shows “Trace Tag: 0x00000000”. Filtering on frame.darwin.gencnt == 5 finds nothing"
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "for 16-bit values it never writes the padding it counted."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The block's declared length is too short: for the function name the change counts only the padding"
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The writer reserves 16 bytes and then copies however many the file supplied."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Every option reader is told that the bytes are swapped and ignores it. The wrong numbers are also what gets saved."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "These values are 2 bytes long, but 4 are read. Where the padding isn't zero, tag 0x1234 shows as 0xaaaa1234."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The change puts every section's processes in one list and ignores the section when looking one up."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "When the main process is missing, the code looks up process 0 anyway."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "Fields for the effective process ID and name are declared but never added to a packet"
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unfamiliar option before the name in a process record stops the reader, and the name is lost. The comment says this shouldn't happen."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Service classes go up to 900, but the field holds one byte."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "The buffer is freed only when the write fails. LeakSanitizer reports one leaked block per record."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "ett_darwin_metadata_dropped is used but never registered (packet-darwin.c:398)."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "mergecap still copies each packet's process number without the process list, so packets show pid: 4294967295."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "without the process list, so packets show pid: 4294967295."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "the change adds no tests that would catch them."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W7",
+   "W9"
+  ],
+  "dollars": 0.5135694000000001
+ }
+]

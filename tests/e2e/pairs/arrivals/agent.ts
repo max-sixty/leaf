@@ -1,7 +1,7 @@
 /** What the agent does. */
 import { claimPage } from "../../browser/margin/helpers.ts";
 import { appendAgentReply, appendEdit } from "../../browser/threads/support.ts";
-import { runLeaf } from "../../harness/serve.ts";
+import { execLeaf, runLeaf } from "../../harness/serve.ts";
 import { told } from "../../harness/waits.ts";
 import type { Arrival, Rig } from "../matrix.ts";
 import { has, own } from "./on.ts";
@@ -84,11 +84,25 @@ export const AGENT: readonly Arrival[] = [
   {
     name: "ends the page",
     from: "agent",
-    async land({ served, env }) {
+    async land(rig) {
+      const { served, env } = rig;
       await claimPage(served.pageDir, env);
-      const through = Math.max(0, ...(await served.readEvents()).map(({ seq }) => seq));
-      if (through) served.appendEvent({ kind: "ack", author: "page", through });
-      await runLeaf(["page", "close", served.pageDir], env);
+      // `leaf page close` refuses while the agent has input it hasn't heard, or an answer
+      // of theirs to act on.
+      const events = await served.readEvents();
+      const heard = Math.max(0, ...events.map(({ seq }) => seq));
+      if (heard) served.appendEvent({ kind: "ack", author: "page", through: heard });
+      for (const { id, answered } of events)
+        if (answered)
+          await says(rig, "task", "status", served.pageDir, String(id), "done");
+      const { exitCode, stderr } = await execLeaf(
+        ["page", "close", served.pageDir],
+        env,
+      );
+      // Nor may it leave while it owes them a reply, as a place may seed.
+      if (stderr.includes("answer before closing")) return null;
+      if (exitCode) throw new Error(stderr);
+      return [];
     },
   },
   {

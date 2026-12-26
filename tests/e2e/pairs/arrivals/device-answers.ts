@@ -57,7 +57,11 @@ const act = (name: string, read: (subject: Subject) => Act | undefined): Arrival
 });
 
 const takeBack = (rig: Rig, undoes: string) =>
-  device(rig, { kind: "undo", undoes, answered: false });
+  device(rig, {
+    kind: "undo",
+    undoes,
+    ...("answered" in answerOf(rig.subject)!.event && { answered: false }),
+  });
 
 /** The newest act in the place's own widget that still stands. */
 async function standing({ served, subject }: Rig): Promise<string | undefined> {

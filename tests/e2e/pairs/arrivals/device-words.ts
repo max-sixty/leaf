@@ -46,6 +46,17 @@ async function undoThere(rig: Rig): Promise<string[]> {
     .map((event) => String(event["id"]));
 }
 
+/** Takes a message back, by the undo keys where it is the user's newest act. */
+async function deletes(rig: Rig, message: string): Promise<string[]> {
+  const newest = (await rig.served.readEvents()).findLast(
+    ({ author, kind }) => author === "user" && !["read", "seen", "undo"].includes(kind),
+  );
+  // A gesture under way may log an act of its own before the other device has opened.
+  return newest?.["id"] === message && rig.place.types !== false
+    ? undoThere(rig)
+    : device(rig, { kind: "undo", undoes: message });
+}
+
 export const DEVICE_WORDS: readonly Arrival[] = [
   {
     name: "resolves the thread there",
@@ -91,16 +102,7 @@ export const DEVICE_WORDS: readonly Arrival[] = [
     name: "deletes the thread's comment there",
     from: "device",
     fits: has("thread"),
-    async land(rig) {
-      const { thread } = rig.subject;
-      const newest = (await rig.served.readEvents()).findLast(
-        ({ author, kind }) =>
-          author === "user" && !["read", "seen", "undo"].includes(kind),
-      );
-      return newest?.["id"] === thread
-        ? undoThere(rig)
-        : device(rig, { kind: "undo", undoes: thread });
-    },
+    land: (rig) => deletes(rig, rig.subject.thread!),
   },
   {
     name: "deletes another comment there",
@@ -112,7 +114,7 @@ export const DEVICE_WORDS: readonly Arrival[] = [
         anchor: { element: "below-0" },
       });
       await told(rig.page);
-      return [comment!, ...(await undoThere(rig))];
+      return [comment!, ...(await deletes(rig, comment!))];
     },
   },
   {

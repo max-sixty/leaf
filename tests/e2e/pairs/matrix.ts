@@ -93,7 +93,7 @@ export interface Place {
   /** Whether the person types here. A drag or an open menu says false and brings `then`. */
   readonly types?: boolean;
   /** Whether leaving the box acts on what is in it, as a letter's saves and a number's
-   *  drops what is no number. */
+   *  drops what is no number, or ends it, as it does a search. */
   readonly settles?: boolean;
   /** Puts events or data on the page before it opens, and names what arrivals act on. */
   readonly seed?: (served: ServedPage, env: NodeJS.ProcessEnv) => Promise<Subject>;
@@ -102,6 +102,10 @@ export interface Place {
   first?(rig: Rig): Promise<void>;
   /** Puts the person there, in an empty box. */
   enter(rig: Rig): Promise<void>;
+  /** Whether the box writes what they type in lower case itself, as Trees' search does. */
+  readonly lowercases?: boolean;
+  /** Whether a mouse button is down here, so that nothing else can be done by hand. */
+  readonly pressed?: boolean;
   /** Types `words` some other way than key by key. `standing` leaves them unfinished, as
    *  they are when the arrival lands. */
   type?(rig: Rig, words: string, standing: boolean): Promise<void>;
@@ -141,6 +145,8 @@ export interface Arrival {
   next?(rig: Rig): Promise<readonly string[] | void>;
   /** Whether the page can't be asked what it has taken in once this has landed. */
   readonly silent?: boolean;
+  /** What comes once they have typed, or finished the gesture. */
+  after?(rig: Rig): Promise<void>;
 }
 
 interface LoggedEvent {
@@ -212,9 +218,11 @@ const BESIDE = ["above-9", "below-0"];
 export const blocksOf = (place: Place, brought: readonly Block[] = []): Block[] => [
   { id: "title", html: '<h1 id="title">The week</h1>', reworded: "" },
   ...brought,
+  // What an arrival brings stands out of view, and the browser anchors no scroll at the top.
+  ...Array.from({ length: 10 }, (_, n) => filler(`early-${n}`, `At the start, ${n}.`)),
   ...Array.from({ length: 10 }, (_, n) => filler(`above-${n}`, `Before it, ${n}.`)),
   place.block,
-  ...Array.from({ length: 30 }, (_, n) => filler(`below-${n}`, `After it, ${n}.`)),
+  ...Array.from({ length: 34 }, (_, n) => filler(`below-${n}`, `After it, ${n}.`)),
 ];
 
 export const pageOf = (blocks: readonly Block[]): string =>
@@ -311,24 +319,45 @@ const movedOf = (
     .flatMap(([id, top]) => (id in after ? [after[id]! - top] : []))
     .sort((a, b) => Math.abs(a) - Math.abs(b))[0] ?? null;
 
-/** Where the box they are in stands, and whether it is in Leaf's panel. Null where they
- *  hold none, or no longer the one that was marked. */
+/** Where the box or control they are in stands, and whether it is in Leaf's panel. Null
+ *  where they hold none, or no longer the one that was marked. Someone who isn't typing,
+ *  but stands in a comment box or a card, is `about` the block that it is on. With the
+ *  keyboard nowhere, they hold what they point at in that block. */
 const boxOf = (
   page: Page,
   mark: boolean,
+  about: string | null,
 ): Promise<{ readonly top: number; readonly panel: boolean } | null> =>
-  page.evaluate((mark) => {
-    const win = window as { lfPairBox?: Element };
-    let at = document.activeElement;
-    while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
-    if (mark && at && at !== document.body) win.lfPairBox = at;
-    const node = win.lfPairBox?.isConnected ? win.lfPairBox : at;
-    if (!node || node === document.body || !node.getClientRects().length) return null;
-    let panel = false;
-    for (let up: Element | null = node; up; up = (up.getRootNode() as ShadowRoot).host)
-      panel ||= up.closest(".lf-floating-panel") !== null;
-    return { top: Math.round(node.getBoundingClientRect().top), panel };
-  }, mark);
+  page.evaluate(
+    ([mark, about]) => {
+      const win = window as { lfPairBox?: Element };
+      let at = document.activeElement;
+      if (about && at?.closest(".lf-anchored-comment-box, .lf-margin-preview"))
+        at = document.getElementById(about);
+      if (about && at === document.body)
+        at =
+          [...document.querySelectorAll(":hover")]
+            .filter((node) => node.id && node.closest(`#${about} *`))
+            .at(-1) ?? at;
+      while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+      if (mark && at && at !== document.body) win.lfPairBox = at;
+      const node = win.lfPairBox?.isConnected
+        ? win.lfPairBox
+        : about && !mark
+          ? null
+          : at;
+      if (!node || node === document.body || !node.getClientRects().length) return null;
+      let panel = false;
+      for (
+        let up: Element | null = node;
+        up;
+        up = (up.getRootNode() as ShadowRoot).host
+      )
+        panel ||= up.closest(".lf-floating-panel") !== null;
+      return { top: Math.round(node.getBoundingClientRect().top), panel };
+    },
+    [mark, about] as const,
+  );
 
 export interface Draft {
   readonly attempt: string;
@@ -357,6 +386,13 @@ async function shownOf(page: Page, served: ServedPage): Promise<string> {
 
 const said = (event: LoggedEvent): string =>
   JSON.stringify(event["detail"] ?? event["text"] ?? "");
+/** Pictures the page in the folder `PAIRS_SHOTS` names, where it names one. */
+async function picture({ page, place }: Rig, arrival: Arrival, when: string) {
+  const dir = process.env["PAIRS_SHOTS"];
+  if (!dir) return;
+  const name = [place.name, arrival.name, when].join(" - ").replaceAll("/", "");
+  await page.screenshot({ path: path.join(dir, `${name}.png`) });
+}
 const says = (event: LoggedEvent): string =>
   `${event.kind} ${String(event["verb"] ?? "")} ${String(event["widget"] ?? event["thread"] ?? "")} ${said(event)}`.replace(
     / +/g,
@@ -364,6 +400,8 @@ const says = (event: LoggedEvent): string =>
   );
 
 const REST = 500;
+/** How long a page may take to take in what has landed before the play goes on. */
+const SETTLES = 20_000;
 /** Longer than a version waits for a hand that has just left the pointer
  *  (`handsBusy` in browser/runtime/dom/user-inputs.ts), after which it lands. */
 const HANDS = 2700;
@@ -390,7 +428,7 @@ export async function play(
   if (arrival.fits && !arrival.fits(place, subject)) return null;
   await page.addInitScript(KEYS);
   await openPage(page, served.baseUrl);
-  const arrive = async () => {
+  const goThere = async () => {
     await page
       .locator(`#${place.block.id}`)
       .evaluate((node) =>
@@ -398,7 +436,7 @@ export async function play(
       );
     await rendered(page);
   };
-  await arrive();
+  await goThere();
   const rig: Rig = {
     page,
     served,
@@ -414,7 +452,7 @@ export async function play(
   };
   if (arrival.first) {
     await arrival.first(rig);
-    await arrive();
+    await goThere();
   }
   await place.first?.(rig);
   await place.enter(rig);
@@ -422,9 +460,11 @@ export async function play(
   const type = (text: string, standing: boolean) =>
     place.type?.(rig, text, standing) ?? page.keyboard.type(text, { delay: 25 });
   if (typing && words === "begun") await type(BEFORE, true);
-  await page.waitForTimeout(typing && words === "empty" ? HANDS : REST);
+  const busy = place.pressed || (typing && words === "begun");
+  await page.waitForTimeout(busy ? REST : HANDS);
   const stood = await readingOf(page, place.block.id);
-  const box = typing ? await boxOf(page, true) : null;
+  const about = typing ? null : place.block.id;
+  const box = await boxOf(page, true, about);
   const had = (await page.evaluate(FIELDS)) as Field[];
   const set = await settingsOf(page, place.block.id);
   const since = Math.max(0, ...(await served.readEvents()).map(({ seq }) => seq));
@@ -432,20 +472,27 @@ export async function play(
   if (landed === null) return null;
   const theirs = new Set(landed ?? []);
   if (!arrival.silent) {
-    await told(page).catch((error: unknown) =>
+    await Promise.race([
+      told(page),
+      page.waitForTimeout(SETTLES).then(() => {
+        throw new Error(`the page hasn't taken it in within ${SETTLES} ms`);
+      }),
+    ]).catch((error: unknown) =>
       notes.push(`never settled: ${String(error).slice(0, 160)}`),
     );
   }
   await page.waitForTimeout(REST);
   const stands = await readingOf(page, place.block.id);
-  const boxStands = box && (await boxOf(page, false));
+  const boxStands = box && (await boxOf(page, false, about));
+  await picture(rig, arrival, "landed");
   const shows = await shownOf(page, served);
   let left = await settingsOf(page, place.block.id);
   for (const id of (await arrival.next?.(rig)) ?? []) theirs.add(id);
   await place.landed?.(rig);
 
-  const typed = BEFORE + AFTER;
-  const rest = words === "begun" ? AFTER : typed;
+  const written = (text: string) => (place.lowercases ? text.toLowerCase() : text);
+  const typed = written(BEFORE + AFTER);
+  const rest = words === "begun" ? written(AFTER) : typed;
   let ran = "";
   let astray = "";
   if (typing) {
@@ -470,6 +517,12 @@ export async function play(
   }
   const wrong = (await place.then?.(rig)) ?? [];
   await page.waitForTimeout(REST);
+  if (arrival.after) {
+    await arrival.after(rig);
+    await page.waitForTimeout(REST);
+  }
+
+  await picture(rig, arrival, "ended");
 
   const fields = (await page.evaluate(FIELDS)) as Field[];
   const drafts = Object.values(await draftsOf(page).catch(() => ({}))).flatMap(
@@ -493,7 +546,7 @@ export async function play(
   const sent = arrived.map(said);
   const undone = new Set(arrived.map((event) => event["undoes"]));
   const logs = [...sent, ...log.filter(({ id }) => id && undone.has(id)).map(said)];
-  const wanted = sent.some((text) => text.includes(BEFORE)) ? AFTER : typed;
+  const wanted = sent.some((text) => text.includes(BEFORE)) ? written(AFTER) : typed;
   const holds = (text: string) =>
     typing &&
     rig.brought
@@ -526,7 +579,8 @@ export async function play(
       ? "kept"
       : everywhere.some(holds)
         ? "left"
-        : (words === "empty" || everywhere.some((text) => text.includes(BEFORE))) &&
+        : (words === "empty" ||
+              everywhere.some((text) => text.includes(written(BEFORE)))) &&
             everywhere.some((text) => text.includes(rest.trim()))
           ? "split"
           : "lost";
@@ -539,6 +593,7 @@ export async function play(
     );
   // An outage or a refused save logs failed requests, which the harness would hold
   // against the test.
+  await page.close();
   takeBrowserErrors(page);
   const lines = (text: string) =>
     text

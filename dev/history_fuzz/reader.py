@@ -1083,7 +1083,7 @@ class Reader:
         doc = Doc(Pick(setup["page"]), setup["theme"], setup["foot"], setup["card"])
         self.write(doc)
         self.serve()
-        self.tab(do="new", size=self.size)
+        self.tab(do="new", size=self.size, touch=self.setup.get("touch", False))
         self.tab(do="open", url=self.w.url)
         self.caught_up()
 
@@ -1112,6 +1112,8 @@ RACES = {"sleep": 14, "flurry": 14, "upgrade": 6, "restart": 4}
 
 def generate(seed, engine, races=False):
     rng = random.Random(seed)
+    # A phone's window takes touch, but for the seeds saved before it did.
+    touch = {"touch": True} if seed >= 110000000 else {}
     steps = COMMENTS if seed % 2 else ANSWERS
     if races:
         steps = steps | RACES
@@ -1120,7 +1122,8 @@ def generate(seed, engine, races=False):
         "setup": {
             "browser": engine,
             **({"races": True} if races else {}),
-            "window": "phone" if rng.random() < 0.25 else "wide",
+            **(touch if (phone := rng.random() < (0.33 if touch else 0.25)) else {}),
+            "window": "phone" if phone else "wide",
             "theme": rng.choice(["none", "ui", "reading"]),
             "foot": rng.random() < 0.4,
             "card": rng.random() < 0.4,
@@ -1190,12 +1193,12 @@ def shrink(history, rule, browser, budget):
 
 
 def work(options, job, until):
-    # A quarter of the workers' time goes to Firefox.
-    engines = {"chromium": Browser("chromium"), "firefox": Browser("firefox")}
+    # Half the workers' time goes to Chromium, and a quarter each to Firefox and WebKit.
+    engines = {e: Browser(e) for e in ("chromium", "firefox", "webkit")}
     with open(options.out / f"job{job}.jsonl", "a") as rows:
         seed = options.seed + job
         while time.monotonic() < until:
-            engine = options.browser or ("firefox" if (seed // 2) % 4 == 3 else "chromium")
+            engine = options.browser or ("chromium", "firefox", "chromium", "webkit")[(seed // 2) % 4]
             history = generate(seed, engine, options.races)
             result = play(history, engines[engine])
             row = {k: v for k, v in result.items() if k not in ("said", "log", "events", "noted")}
@@ -1216,7 +1219,7 @@ def main():
     parser.add_argument("--seconds", type=float, default=55)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--browser", choices=["chromium", "firefox"])
+    parser.add_argument("--browser", choices=["chromium", "firefox", "webkit"])
     parser.add_argument("--out", type=Path, default=Path("/tmp/reader-fuzz"))
     parser.add_argument("--replay", type=Path)
     parser.add_argument("--shrink", type=float, default=0)

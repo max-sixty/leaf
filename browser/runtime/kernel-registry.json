@@ -930,6 +930,11 @@
                   "required": ["tag", "name", "says"],
                   "additionalProperties": false
                 },
+                "markup": {
+                  "description": "On a drawing, a digest of the source of the element it was drawn on, layout white space aside, and of the files that source names (`elementMarkup`), which says which revisions show it. Absent where the page's author didn't write the element.",
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{16}$"
+                },
                 "unsent": {
                   "description": "The actions holding work the user hadn't sent, on the widgets their words are about, as they wrote (`event_contracts.unsent_work`).",
                   "type": "array",
@@ -1796,6 +1801,11 @@
             "widget": { "type": "string", "minLength": 1 },
             "verb": { "type": "string", "minLength": 1 },
             "detail": { "type": "object" },
+            "says": {
+              "description": "What the user did, in the widget's own words, which Undo names it by.",
+              "type": "string",
+              "minLength": 1
+            },
             "facts": { "$ref": "leaf:event/comment#/properties/facts" },
             "meaning": {
               "type": "object",
@@ -1808,11 +1818,6 @@
                   "uniqueItems": true
                 },
                 "answer": { "type": ["string", "null"], "minLength": 1 },
-                "creates": {
-                  "description": "Nothing writes this. It goes when the protocol next moves.",
-                  "type": "string",
-                  "minLength": 1
-                },
                 "state": {
                   "type": "object",
                   "properties": {
@@ -1822,21 +1827,10 @@
                     },
                     "unit": { "type": "string", "minLength": 1 },
                     "record": { "type": ["object", "null"] },
-                    "creates": {
-                      "description": "Always null. It goes when the protocol next moves.",
-                      "type": ["object", "null"]
-                    },
                     "decides": { "type": "boolean" },
                     "detail": { "type": ["object", "boolean"] }
                   },
-                  "required": [
-                    "origin",
-                    "unit",
-                    "record",
-                    "creates",
-                    "decides",
-                    "detail"
-                  ],
+                  "required": ["origin", "unit", "record", "decides", "detail"],
                   "additionalProperties": false
                 }
               },
@@ -1976,21 +1970,10 @@
                     },
                     "unit": { "type": "string", "minLength": 1 },
                     "record": { "type": ["object", "null"] },
-                    "creates": {
-                      "description": "Always null. It goes when the protocol next moves.",
-                      "type": ["object", "null"]
-                    },
                     "decides": { "type": "boolean" },
                     "detail": { "type": ["object", "boolean"] }
                   },
-                  "required": [
-                    "origin",
-                    "unit",
-                    "record",
-                    "creates",
-                    "decides",
-                    "detail"
-                  ],
+                  "required": ["origin", "unit", "record", "decides", "detail"],
                   "additionalProperties": false
                 }
               },

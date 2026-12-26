@@ -686,7 +686,7 @@ describe("Event admission refusal classes & enrichment", () => {
       revisions: new Map(
         documents.map((document, at) => [
           at + 1,
-          { document, registry: TEST_REGISTRY },
+          createSourceReading(document, TEST_REGISTRY),
         ]),
       ),
     });

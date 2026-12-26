@@ -49,9 +49,9 @@
    field, which keeps the field still in the page's flow as pictures arrive. A
    rewrite's pictures stand under its words, as its message draws them, where a pasted
    one can stand out of view: it is the paste's result, so it comes into view as it
-   draws (`IntoView`). A paste of pictures uploads them in the box's session, unless the
-   box takes none (`refusesMedia`), which it says over its words. Each stands in the
-   shelf from the paste, at the size it keeps, and takes presses once it has uploaded.
+   draws (`IntoView`). A paste or drop of pictures uploads them in the box's session,
+   unless the box takes none (`refusesMedia`), which it says over its words. Each stands
+   in the shelf from then, at the size it keeps, and takes presses once it has uploaded.
    An error about the box or its draft (transport/errors.js) stands over its words and
    actions until the user comes back to them: an edit, a picture pasted, a press on the
    cover or a key there, a send key or press, which only lifts it and puts the caret at
@@ -686,6 +686,9 @@ const fieldServices = Layer.mergeAll(
 const acting = (act: typeof Act.Type, props: CommentFieldProps, words = "") =>
   BoxActs.make({ act, draft: props.draft, words }).pipe(Command.asNoop);
 
+const picturesOf = (files: Iterable<File>) =>
+  [...files].filter((file) => file.type.startsWith("image/"));
+
 /** The editor's life in the page, which one Mount holds: it stands the box as its
  *  draft's editor and presents its session while it stands, writes the draft's words
  *  where they differ from the editor's own, and says what the user does in it. It
@@ -793,6 +796,28 @@ const AttachEditor = Mount.makeStream(
                 if (current.returns) event.preventDefault();
               },
               options,
+            );
+            // Pictures dropped anywhere on the box go the way pasted ones do, ahead of the
+            // editor, which would read them as text. Off the words, a browser drops a file
+            // only where `dragover` is cancelled, and otherwise opens it itself.
+            const box = editor.closest<HTMLElement>(".lf-compose-seat")!;
+            box.addEventListener(
+              "dragover",
+              (event) => {
+                if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+              },
+              options,
+            );
+            box.addEventListener(
+              "drop",
+              (event) => {
+                const pictures = picturesOf(event.dataTransfer?.files ?? []);
+                if (!pictures.length) return;
+                event.preventDefault();
+                focusDestination(editor, "return");
+                send(FieldMessage.Pasted({ pictures }));
+              },
+              { capture: true, signal },
             );
             if (args.cuts) titleWhereCut(editor, signal);
             const putMedia: SessionField["putMedia"] = (from, to, kept) =>
@@ -1411,7 +1436,7 @@ const CommentFieldNoDeps = Html.component({
       .on(
         "paste",
         ({ files }) => {
-          const pictures = files.filter((file) => file.type.startsWith("image/"));
+          const pictures = picturesOf(files);
           return pictures.length ? FieldMessage.Pasted({ pictures }) : undefined;
         },
         { preventDefault: true },

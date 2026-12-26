@@ -4,7 +4,7 @@
  *
  * Calls `server/` hosting, claims, leases, page-server, stamping, and serving-runtime
  * modules directly in-process on Bun/Effect v4, running child processes non-blockingly
- * through Effect `ChildProcessSpawner` and cleaning scratch directories via
+ * through `dev/ts/lib/process.ts` and cleaning scratch directories via
  * `fs.makeTempDirectoryScoped`.
  */
 import {
@@ -33,6 +33,7 @@ import {
   Scope,
   Stream,
 } from "effect";
+import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../../../../server/agents/claims.ts";
 import { Harnesses } from "../../../../server/agents/harnesses/index.ts";
@@ -52,6 +53,7 @@ import { HARNESS_IDENTITY_ENV_VARS } from "../../../../server/platform/env.ts";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { Leases } from "../../../../server/platform/leases.ts";
 import {
+  errorMessage,
   findingToJson,
   type StructuredFinding,
 } from "../../../../server/platform/refusals.ts";
@@ -76,36 +78,30 @@ import { WakeNotifier } from "../../../../server/serving/services.ts";
 import { LAYER_FILE, layerRoots } from "../../../../server/source/layer.ts";
 import { PACKAGES_DIR } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
-import { mergeBase, REPO_ROOT } from "../../lib/repo.ts";
-import { type DevToolsOverlay, startDevTools } from "./devtools.ts";
+import { asUserError, evidenceDirectory, tryUser, userError } from "../../lib/cli.ts";
 import {
-  compileTypescript,
   copyMedia,
   type DataOperation,
   fileStem,
-  formatError,
   incomingFiles,
   isDir,
-  LeafFailed,
   type LeafRunner,
   literalSeeds,
   packageSelectionArgs,
   preparePage,
-  PreviewError,
-  type PreviewFailure,
   readFixture,
   recordRunContext,
   refreshComposition,
   refreshData,
   refreshMedia,
-  runCmd,
-  runCommand,
   safeRealPath,
   sourcePackages,
-  toPreviewError,
-  toPreviewFailure,
-} from "./fixtures.ts";
+} from "../../lib/page-fixtures.ts";
+import { mergeBase, runChecked, runProcess } from "../../lib/process.ts";
+import { REPO_ROOT } from "../../lib/repo.ts";
+import { type DevToolsOverlay, startDevTools } from "./devtools.ts";
 import {
+  compileTypescript,
   diffSnapshots,
   reconcileSnapshot,
   snapshotWatched,
@@ -131,25 +127,23 @@ export const runLeaf = (
   runtime: string,
   args: ReadonlyArray<string>,
   inputText?: string,
-): Effect.Effect<string, PreviewFailure, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<string, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function* () {
     const stateHome = yield* readEnv("XDG_STATE_HOME");
     const configHome = yield* readEnv("XDG_CONFIG_HOME");
     const env: Record<string, string | undefined> = {};
     if (stateHome !== undefined) env["XDG_STATE_HOME"] = stateHome;
     if (configHome !== undefined) env["XDG_CONFIG_HOME"] = configHome;
-    const { stdout, exitCode } = yield* runCommand(launcher, args, {
+    const { stdout, exitCode } = yield* runProcess(launcher, args, {
       cwd: runtime,
-      ...(inputText !== undefined ? { input: inputText } : {}),
+      ...(inputText !== undefined ? { stdin: inputText } : {}),
       env,
+      extendEnv: true,
       inheritStderr: true,
     });
     if (exitCode !== 0) {
       if (stdout) process.stdout.write(stdout);
-      return yield* new LeafFailed({
-        message: `leaf ${args.slice(0, 2).join(" ")} exited ${exitCode}`,
-        returncode: exitCode,
-      });
+      return yield* userError(`leaf ${args.slice(0, 2).join(" ")} exited ${exitCode}`);
     }
     return stdout;
   });
@@ -177,7 +171,7 @@ const markPreview = (
   runtime: string,
   user: boolean,
   authored: string,
-): Effect.Effect<void, PreviewError, FileSystem.FileSystem | Path.Path> =>
+): Effect.Effect<void, CliError.UserError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
     const now = yield* DateTime.now;
     yield* PREVIEW.write(path.join(pageDir, PREVIEW_FILE), {
@@ -187,7 +181,7 @@ const markPreview = (
       started: DateTime.formatIso(now),
       input: { source: fixtureIdentity(source), authored },
     });
-  }).pipe(Effect.mapError(toPreviewError));
+  }).pipe(Effect.mapError(asUserError));
 
 const previewsRoot: Effect.Effect<string> = Effect.map(
   readEnv("LEAF_PREVIEWS_ROOT"),
@@ -226,7 +220,7 @@ const sameClaim = (
 
 const printRefused = (reason: unknown): false => {
   process.stderr.write(
-    `Preview update refused: ${formatError(reason)}. Feedback is preserved; edit the inputs to retry.\n`,
+    `Preview update refused: ${errorMessage(reason)}. Feedback is preserved; edit the inputs to retry.\n`,
   );
   return false;
 };
@@ -265,7 +259,7 @@ export class PreviewService {
     this.devtools = devtools;
   }
 
-  private startTemporary(): Effect.Effect<string, PreviewError> {
+  private startTemporary(): Effect.Effect<string, CliError.UserError> {
     const self = this;
     return Effect.gen(function* () {
       const childScope = yield* Scope.make();
@@ -287,7 +281,7 @@ export class PreviewService {
         Effect.provide(servingLayer),
         Scope.provide(childScope),
         Effect.onError(() => Scope.close(childScope, Exit.void)),
-        Effect.mapError(toPreviewError),
+        Effect.mapError(asUserError),
       );
 
       self.tempScope = childScope;
@@ -322,7 +316,7 @@ export class PreviewService {
   }
 
   /** Serve the page, claiming it for a `--user` preview. */
-  start(): Effect.Effect<string, PreviewError, PreviewServices> {
+  start(): Effect.Effect<string, CliError.UserError, PreviewServices> {
     const self = this;
     return Effect.gen(function* () {
       if (!self.user) {
@@ -334,7 +328,7 @@ export class PreviewService {
       if (harness !== null) {
         self.claim = yield* claims
           .prepare(harness, self.page, process.cwd())
-          .pipe(Effect.mapError(toPreviewError));
+          .pipe(Effect.mapError(asUserError));
       }
       const { value: started, findings } = yield* collectFindings(
         startPage(self.page, {
@@ -342,19 +336,19 @@ export class PreviewService {
           claim: self.claim,
           harness,
         }),
-      ).pipe(Effect.mapError(toPreviewError));
+      ).pipe(Effect.mapError(asUserError));
       self.startFindings = findings;
       return started.url;
     });
   }
 
   /** Describe the committed service at `url` (JSON line for `--user`, note otherwise). */
-  reading(url: string): Effect.Effect<string, PreviewError, PreviewServices> {
+  reading(url: string): Effect.Effect<string, CliError.UserError, PreviewServices> {
     const self = this;
     return Effect.gen(function* () {
       if (!self.user) return WATCHER_NOTE;
       const reading = yield* serverReading(self.page).pipe(
-        Effect.mapError(toPreviewError),
+        Effect.mapError(asUserError),
       );
       const record: Record<string, unknown> = { url, ...reading };
       if (self.startFindings.length > 0) {
@@ -376,16 +370,14 @@ export class PreviewService {
       yield* Effect.gen(function* () {
         yield* runLeaf(self.launcher, self.checkout, ["page", "init", self.page]);
         if (!(yield* self.running())) {
-          yield* revivePage(self.page, claimHarness).pipe(
-            Effect.mapError(toPreviewError),
-          );
+          yield* revivePage(self.page, claimHarness).pipe(Effect.mapError(asUserError));
         }
       }).pipe(
         Effect.catch((error) =>
           Effect.sync(() => {
             self.refused = true;
             process.stderr.write(
-              `The preview's server is down: ${formatError(error)}. It is tried again after the next edit; restart this preview to try sooner.\n`,
+              `The preview's server is down: ${errorMessage(error)}. It is tried again after the next edit; restart this preview to try sooner.\n`,
             );
           }),
         ),
@@ -397,7 +389,7 @@ export class PreviewService {
   replacing<A, E, R>(
     initializing: boolean,
     body: Effect.Effect<A, E, R>,
-  ): Effect.Effect<A, E | PreviewFailure, R | PreviewServices> {
+  ): Effect.Effect<A, E | CliError.UserError, R | PreviewServices> {
     const self = this;
     return Effect.gen(function* () {
       if (self.user) {
@@ -405,14 +397,10 @@ export class PreviewService {
         const leases = yield* Leases;
         return yield* Effect.scoped(
           Effect.gen(function* () {
-            const lock = yield* leases
-              .acquireServing(self.page)
-              .pipe(Effect.mapError(toPreviewError));
-            return yield* withRestartingServer(self.page, lock, body).pipe(
-              Effect.mapError(toPreviewFailure),
-            );
+            const lock = yield* leases.acquireServing(self.page);
+            return yield* withRestartingServer(self.page, lock, body);
           }),
-        );
+        ).pipe(Effect.mapError(asUserError));
       }
       yield* self.closeTemporary();
       return yield* body.pipe(
@@ -496,12 +484,12 @@ export const sourceRoots = (
   runtime: string,
 ): Effect.Effect<
   ReadonlyArray<string>,
-  PreviewError,
+  CliError.UserError,
   FileSystem.FileSystem | Path.Path
 > =>
   Effect.gen(function* () {
     const packages = yield* sourcePackages(source, runtime);
-    return yield* layerRoots(packages, runtime).pipe(Effect.mapError(toPreviewError));
+    return yield* layerRoots(packages, runtime).pipe(Effect.mapError(asUserError));
   });
 
 export interface PreviewState {
@@ -524,7 +512,7 @@ export const refreshPreview = (
       runLeaf(launcher, runtime, args, inputText);
     yield* compileTypescript(runtime);
     yield* refreshComposition(source);
-    const fixture = yield* readFixture(source, { runtime, base: runtime });
+    const fixture = yield* readFixture(source, { runtime, runLeaf: leafRunner });
     const seeds = literalSeeds(fixture);
     const seeded = (state.seeds ??= seeds);
     const incoming = yield* incomingFiles(source);
@@ -533,7 +521,7 @@ export const refreshPreview = (
     const previous = yield* authoredFiles(
       path.join(pageDir, "index.html"),
       path.join(pageDir, "page"),
-    ).pipe(Effect.mapError(toPreviewError));
+    ).pipe(Effect.mapError(asUserError));
     const previousDigest = authoredDigest(previous);
 
     if (
@@ -556,7 +544,7 @@ export const refreshPreview = (
     ]);
     const planned = JSON.parse(plannedRaw) as { readonly changed: boolean };
 
-    const serving = yield* readServingIdentity.pipe(Effect.mapError(toPreviewError));
+    const serving = yield* readServingIdentity.pipe(Effect.mapError(asUserError));
     if (planned.changed || serving !== state.serving) {
       yield* service.replacing(
         planned.changed,
@@ -573,7 +561,7 @@ export const refreshPreview = (
         Effect.gen(function* () {
           const raw = yield* fs
             .makeTempDirectoryScoped({ prefix: "leaf-preview-candidate-" })
-            .pipe(Effect.mapError(toPreviewError));
+            .pipe(Effect.mapError(asUserError));
           const candidate = path.join(raw, "page");
           mkdirSync(candidate);
           cpSync(path.join(pageDir, LAYER_FILE), path.join(candidate, LAYER_FILE));
@@ -581,9 +569,7 @@ export const refreshPreview = (
             cpSync(
               path.join(pageDir, PACKAGES_DIR),
               path.join(candidate, PACKAGES_DIR),
-              {
-                recursive: true,
-              },
+              { recursive: true },
             );
           }
           if (isDir(path.join(pageDir, "media"))) {
@@ -594,7 +580,7 @@ export const refreshPreview = (
           writeFileSync(path.join(candidate, "events.jsonl"), "", "utf8");
           mkdirSync(path.join(candidate, "data"));
           yield* writeAuthoredFiles(candidate, incoming, new Map()).pipe(
-            Effect.mapError(toPreviewError),
+            Effect.mapError(asUserError),
           );
           yield* refreshData(fixture, candidate, leafRunner);
           yield* refreshMedia(source, candidate, leafRunner);
@@ -626,10 +612,10 @@ export const refreshPreview = (
 /** Remove what an earlier preview left in `pageDir`, retiring any stale claim. */
 export const discardPreview = (
   pageDir: string,
-): Effect.Effect<void, PreviewError, PreviewServices> =>
+): Effect.Effect<void, CliError.UserError, PreviewServices> =>
   Effect.gen(function* () {
     if (existsSync(pageDir)) {
-      yield* cmdStop(pageDir).pipe(Effect.mapError(toPreviewError));
+      yield* cmdStop(pageDir).pipe(Effect.mapError(asUserError));
       rmSync(pageDir, { recursive: true, force: true });
     }
     const claims = yield* Claims;
@@ -654,7 +640,7 @@ export const servePreview = (
   runtime: string,
   user: boolean,
   options: ServePreviewOptions = {},
-): Effect.Effect<void, PreviewFailure, PreviewServices> =>
+): Effect.Effect<void, CliError.UserError, PreviewServices> =>
   Effect.scoped(
     Effect.gen(function* () {
       const readWorker = options.readWorkerIdentity ?? workerIdentity;
@@ -663,10 +649,7 @@ export const servePreview = (
         runLeaf(launcher, runtime, args, inputText);
       const fs = yield* FileSystem.FileSystem;
 
-      const loaded = yield* Effect.try({
-        try: () => readWorker(runtime),
-        catch: toPreviewError,
-      });
+      const loaded = yield* tryUser(() => readWorker(runtime));
       yield* refreshComposition(source);
       const state: PreviewState = {
         authored: authoredDigest(yield* incomingFiles(source)),
@@ -675,16 +658,16 @@ export const servePreview = (
       const resumed = user && existsSync(pageDir);
       if (resumed) {
         const record = yield* PREVIEW.read(path.join(pageDir, PREVIEW_FILE)).pipe(
-          Effect.mapError(toPreviewError),
+          Effect.mapError(asUserError),
         );
         if (
           record === undefined ||
           record.input.source !== fixtureIdentity(source) ||
           record.interaction !== "user"
         ) {
-          return yield* new PreviewError({
-            message: `${pageDir} belongs to another preview; choose another --slot`,
-          });
+          return yield* userError(
+            `${pageDir} belongs to another preview; choose another --slot`,
+          );
         }
         state.authored = record.input.authored;
       }
@@ -693,9 +676,7 @@ export const servePreview = (
 
       yield* Effect.gen(function* () {
         yield* compileTypescript(runtime);
-        state.serving = yield* readServingIdentity.pipe(
-          Effect.mapError(toPreviewError),
-        );
+        state.serving = yield* readServingIdentity.pipe(Effect.mapError(asUserError));
 
         const devtools =
           options.devtoolsPort !== undefined
@@ -717,9 +698,12 @@ export const servePreview = (
                   directory: path.dirname(pageDir),
                   prefix: ".leaf-preview-",
                 })
-                .pipe(Effect.mapError(toPreviewError));
+                .pipe(Effect.mapError(asUserError));
               const staged = path.join(raw, "page");
-              const fixture = yield* readFixture(source, { runtime, base: runtime });
+              const fixture = yield* readFixture(source, {
+                runtime,
+                runLeaf: leafRunner,
+              });
               prepared = yield* preparePage(staged, fixture, leafRunner);
               state.seeds = literalSeeds(fixture);
               yield* markPreview(source, staged, runtime, user, state.authored);
@@ -781,10 +765,9 @@ export const servePreview = (
           }
 
           service.refused = false;
-          const workerChanged = yield* Effect.try({
-            try: () => readWorker(runtime) !== loaded,
-            catch: toPreviewError,
-          }).pipe(
+          const workerChanged = yield* tryUser(
+            () => readWorker(runtime) !== loaded,
+          ).pipe(
             Effect.catch((error) => {
               printRefused(error);
               return Effect.succeed<boolean | undefined>(undefined);
@@ -848,17 +831,17 @@ export const runPreview = (
   runtime: string,
   user: boolean,
   options: ServePreviewOptions = {},
-): Effect.Effect<void, PreviewFailure, PreviewServices> =>
+): Effect.Effect<void, CliError.UserError, PreviewServices> =>
   Effect.scoped(
     Effect.gen(function* () {
       const fileLock = yield* FileLock;
       const lease = yield* fileLock
         .takeLease(previewLease(pageDir))
-        .pipe(Effect.mapError(toPreviewError));
+        .pipe(Effect.mapError(asUserError));
       if (Option.isNone(lease)) {
-        return yield* new PreviewError({
-          message: `another preview is serving ${pageDir}; stop that process, or choose another --slot`,
-        });
+        return yield* userError(
+          `another preview is serving ${pageDir}; stop that process, or choose another --slot`,
+        );
       }
       if (!user) {
         yield* discardPreview(pageDir);
@@ -867,17 +850,7 @@ export const runPreview = (
     }),
   );
 
-// --- Run directories, export, and `--base` paired-arm serving ---
-
-const runDirectory = (parent: string): Effect.Effect<string> =>
-  Effect.gen(function* () {
-    mkdirSync(parent, { recursive: true });
-    const now = yield* DateTime.now;
-    const parts = DateTime.toParts(now);
-    const pad = (n: number): string => String(n).padStart(2, "0");
-    const stamp = `${parts.year}${pad(parts.month)}${pad(parts.day)}-${pad(parts.hour)}${pad(parts.minute)}${pad(parts.second)}`;
-    return mkdtempSync(path.join(parent, `run-${stamp}-`));
-  });
+// --- Export and `--base` paired-arm serving ---
 
 /** Export `source` as one offline HTML file under `<tmpRoot>/exports/` and print its path. */
 export const exportPreview = (
@@ -886,19 +859,19 @@ export const exportPreview = (
   source: string,
   slot: string | undefined,
   tmpRoot: string = path.join(REPO_ROOT, ".tmp"),
-): Effect.Effect<string, PreviewFailure, PreviewServices> =>
+): Effect.Effect<string, CliError.UserError, PreviewServices> =>
   Effect.scoped(
     Effect.gen(function* () {
       const leafRunner: LeafRunner = (args, inputText) =>
         runLeaf(launcher, runtime, args, inputText);
       const fs = yield* FileSystem.FileSystem;
       yield* compileTypescript(runtime);
-      const outDir = yield* runDirectory(path.join(tmpRoot, "exports"));
+      const outDir = yield* evidenceDirectory(path.join(tmpRoot, "exports"));
       const staging = yield* fs
         .makeTempDirectoryScoped({ directory: tmpRoot, prefix: "preview-export-" })
-        .pipe(Effect.mapError(toPreviewError));
+        .pipe(Effect.mapError(asUserError));
       const pageDir = path.join(staging, "page");
-      const fixture = yield* readFixture(source, { runtime, base: runtime });
+      const fixture = yield* readFixture(source, { runtime, runLeaf: leafRunner });
       const prepared = yield* preparePage(pageDir, fixture, leafRunner);
       const suffix = slot ? `-${slot}` : "";
       const out = path.join(outDir, `example-${fileStem(source)}${suffix}.html`);
@@ -916,7 +889,7 @@ const extractCommittedArm = (
   scratch: string,
 ): Effect.Effect<
   string,
-  PreviewError,
+  CliError.UserError,
   FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
@@ -926,7 +899,7 @@ const extractCommittedArm = (
     const fs = yield* FileSystem.FileSystem;
     // Run `--worktree-attributes` with the empty `dest` as cwd so `.gitattributes`'s
     // `export-ignore` on `/dev/**` does not strip the arm's developer tooling.
-    const gitDir = (yield* runCmd("git", [
+    const gitDir = (yield* runChecked("git", [
       "-C",
       REPO_ROOT,
       "rev-parse",
@@ -936,9 +909,9 @@ const extractCommittedArm = (
       Effect.gen(function* () {
         const tarDir = yield* fs
           .makeTempDirectoryScoped({ directory: scratch, prefix: ".tar-" })
-          .pipe(Effect.mapError(toPreviewError));
+          .pipe(Effect.mapError(asUserError));
         const archive = path.join(tarDir, "arm.tar");
-        yield* runCmd(
+        yield* runChecked(
           "git",
           [
             `--git-dir=${gitDir}`,
@@ -949,7 +922,7 @@ const extractCommittedArm = (
           ],
           { cwd: dest },
         );
-        yield* runCmd("tar", ["-xf", archive, "-C", dest]);
+        yield* runChecked("tar", ["-xf", archive, "-C", dest]);
       }),
     );
     return dest;
@@ -957,9 +930,9 @@ const extractCommittedArm = (
 
 const resolveCommit = (
   ref: string,
-): Effect.Effect<string, PreviewError, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<string, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function* () {
-    const { stdout, exitCode } = yield* runCommand("git", [
+    const { stdout, exitCode } = yield* runProcess("git", [
       "-C",
       REPO_ROOT,
       "rev-parse",
@@ -968,9 +941,9 @@ const resolveCommit = (
       `${ref}^{commit}`,
     ]);
     if (exitCode !== 0) {
-      return yield* new PreviewError({
-        message: `no commit '${ref}'; without REF, put --base after any arguments`,
-      });
+      return yield* userError(
+        `no commit '${ref}'; without REF, put --base after any arguments`,
+      );
     }
     return stdout.trim();
   });
@@ -983,7 +956,7 @@ export const serveVersions = (
   user: boolean,
 ): Effect.Effect<
   void,
-  PreviewError,
+  CliError.UserError,
   FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
@@ -991,19 +964,12 @@ export const serveVersions = (
     const resolvedRoot = safeRealPath(REPO_ROOT);
     const relToRoot = path.relative(resolvedRoot, resolvedSource);
     if (authored && (relToRoot.startsWith("..") || path.isAbsolute(relToRoot))) {
-      return yield* new PreviewError({
-        message: "--authored needs a source inside this checkout",
-      });
+      return yield* userError("--authored needs a source inside this checkout");
     }
-    const baseRef =
-      base ||
-      (yield* Effect.try({
-        try: () => mergeBase(),
-        catch: toPreviewError,
-      }));
+    const baseRef = base || (yield* mergeBase());
     const baseCommit = yield* resolveCommit(baseRef);
     yield* compileTypescript(REPO_ROOT);
-    const dir = yield* runDirectory(path.join(REPO_ROOT, ".tmp", "preview-base"));
+    const dir = yield* evidenceDirectory(path.join(REPO_ROOT, ".tmp", "preview-base"));
     const baseDir = yield* extractCommittedArm(baseCommit, dir);
 
     let baseSource = resolvedSource;
@@ -1020,7 +986,7 @@ export const serveVersions = (
       name: "base" | "head",
       armSource: string,
       armRuntime: string,
-    ): Effect.Effect<number, PreviewError> =>
+    ): Effect.Effect<number, CliError.UserError> =>
       Effect.scoped(
         Effect.gen(function* () {
           const handle = yield* spawner.spawn(
@@ -1064,7 +1030,7 @@ export const serveVersions = (
           yield* Fiber.await(errFiber);
           return code;
         }),
-      ).pipe(Effect.mapError(toPreviewError));
+      ).pipe(Effect.mapError(asUserError));
 
     // Either arm ending interrupts the other through its scoped ChildProcess finalizer.
     const firstCode = yield* Effect.race(
@@ -1072,6 +1038,6 @@ export const serveVersions = (
       runArm("head", resolvedSource, REPO_ROOT),
     );
     if (firstCode !== 0) {
-      return yield* new PreviewError({ message: `preview exited ${firstCode}` });
+      return yield* userError(`preview exited ${firstCode}`);
     }
   });

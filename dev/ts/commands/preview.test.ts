@@ -41,9 +41,8 @@ import { mediaName } from "../../../server/serving/media.ts";
 import { PageServices } from "../../../server/serving/service-record.ts";
 import { readData } from "../../../server/source/data.ts";
 import { readPageCandidate } from "../../../server/source/layer.ts";
-import { REPO_ROOT } from "../lib/repo.ts";
+import { ASSETS_LOCK } from "../lib/leaf-assets.ts";
 import {
-  ASSETS_LOCK,
   type LeafRunner,
   preparePage,
   readFixture,
@@ -51,7 +50,8 @@ import {
   refreshMedia,
   safeRealPath,
   sourcePackages,
-} from "./_preview/fixtures.ts";
+} from "../lib/page-fixtures.ts";
+import { REPO_ROOT } from "../lib/repo.ts";
 import {
   discardPreview,
   exportPreview,
@@ -154,6 +154,21 @@ describe("preview CLI validation", () => {
       expect(res.status).not.toBe(0);
       expect(`${res.stdout}${res.stderr}`).toContain(expected);
     }
+
+    // `--source=~/...` (where the shell leaves `~` unexpanded after `=`) expands against HOME.
+    const tildeRes = spawnSync(
+      LAUNCHER,
+      ["preview", "--source=~/missing-tilde-page.html"],
+      {
+        cwd: REPO_ROOT,
+        env: { ...process.env, HOME: tmp },
+        encoding: "utf8",
+      },
+    );
+    expect(tildeRes.status).not.toBe(0);
+    expect(`${tildeRes.stdout}${tildeRes.stderr}`).toContain(
+      `no authored source at ${path.join(tmp, "missing-tilde-page.html")}`,
+    );
   });
 });
 
@@ -188,8 +203,7 @@ describe("preview fixtures, media, data, and export", () => {
 
   it("imports referenced media across all 5 ref kinds, versions, and live edits", async () => {
     const tmp = makeTemp();
-    const cache = path.join(tmp, "cache");
-    const assets = path.join(cache, "rev-1");
+    const assets = path.join(tmp, "assets");
     const imgs = {
       image: pngBytes("image-src"),
       css: pngBytes("style-tag"),
@@ -239,14 +253,16 @@ describe("preview fixtures, media, data, and export", () => {
       ),
     );
 
-    const env = { LEAF_ASSETS_CACHE: cache };
     const pageDir = path.join(tmp, "page");
     await runLive(
       Effect.gen(function* () {
-        const fixture = yield* readFixture(source, { runtime: REPO_ROOT });
-        yield* preparePage(pageDir, fixture, leafRunner);
+        const fixture = yield* readFixture(source, {
+          runtime: REPO_ROOT,
+          assets,
+          runLeaf: leafRunner,
+        });
+        yield* preparePage(pageDir, fixture, leafRunner, { assets });
       }),
-      env,
     );
 
     for (const key of ["image", "css", "inline", "sheet", "sample", "prior"] as const) {
@@ -255,7 +271,7 @@ describe("preview fixtures, media, data, and export", () => {
     expect(existsSync(path.join(pageDir, "media", names.later))).toBe(false);
 
     write(source, doc(`<main><img src="/media/${names.later}" alt="later"></main>`));
-    await runLive(refreshMedia(source, pageDir, leafRunner), env);
+    await runLive(refreshMedia(source, pageDir, leafRunner, { assets }));
     expect(existsSync(path.join(pageDir, "media", names.later))).toBe(true);
   });
 
@@ -296,12 +312,16 @@ describe("preview fixtures, media, data, and export", () => {
     );
 
     const pageDir = path.join(tmp, "page");
-    const fixture1 = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    const fixture1 = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
     await runLive(preparePage(pageDir, fixture1, leafRunner));
 
     await runLive(leafRunner(["data", "set", pageDir, "flag"], JSON.stringify(99)));
     write(capturedFile, "second capture\n");
-    const fixture2 = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    const fixture2 = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
     await runLive(refreshData(fixture2, pageDir, leafRunner, { literals: false }));
 
     const storedAfterCapture = await runLive(
@@ -321,7 +341,9 @@ describe("preview fixtures, media, data, and export", () => {
       }),
     );
     await runLive(leafRunner(["data", "set", pageDir, "flag"], JSON.stringify(1)));
-    const fixture3 = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    const fixture3 = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
     await runLive(refreshData(fixture3, pageDir, leafRunner, { literals: true }));
 
     const storedAfterBool = await runLive(
@@ -345,7 +367,9 @@ describe("preview fixtures, media, data, and export", () => {
       `${JSON.stringify({ kind: "comment", author: "user", id: "c1", revision: 1, text: "Friday?", anchor: { element: "p1" } })}\n`,
     );
     const pageDir = path.join(tmp, "page");
-    const fixture = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    const fixture = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
     await runLive(preparePage(pageDir, fixture, leafRunner));
 
     const [comment, ack] = (await runLive(readEvents(pageDir))).slice(-2);
@@ -403,7 +427,10 @@ describe("PreviewService and --user lifecycle", () => {
     const pageDir = path.join(tmp, "page");
     await runLive(
       Effect.gen(function* () {
-        const fixture = yield* readFixture(source, { runtime: REPO_ROOT });
+        const fixture = yield* readFixture(source, {
+          runtime: REPO_ROOT,
+          runLeaf: leafRunner,
+        });
         yield* preparePage(pageDir, fixture, leafRunner);
       }),
       env,
@@ -577,7 +604,9 @@ describe("servePreview scripted watch loop and slot leasing", () => {
     write(path.join(tmp, "layer.json"), "[]\n");
     const pageDir = path.join(tmp, "page");
 
-    const fixture = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    const fixture = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
     await runLive(preparePage(pageDir, fixture, leafRunner));
     await runLive(
       withPageTransaction(pageDir, {}, (tx) =>

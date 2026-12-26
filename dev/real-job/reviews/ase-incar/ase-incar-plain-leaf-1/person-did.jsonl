@@ -1,0 +1,102 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798263493.8850968, "code": 0, "seconds": 2.3}
+{"label": "A", "tool": "wait", "args": [], "at": 1798263496.2289681, "code": 0, "seconds": 59.3}
+{"label": "A", "tool": "wait", "args": [], "at": 1798263557.3039515, "code": 0, "seconds": 10.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798263569.4880633, "code": 0, "seconds": 10.8}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798263585.7696424, "code": 0, "seconds": 0.3}
+{"label": "A", "tool": "chat", "args": ["Thanks, thorough. Three questions before I decide.\n1) Nearly every list of keys goes, but exp_keys stays. Why keep that one, what is it used for?\n2) Somebody passes a typo, say Vasp(encutt=500). What happens before this change, and after?\n3) On your blocker 1: you say with magmom=[1,2,3] the moments land on the wrong atoms AND ISPIN is missing. But without ISPIN VASP defaults to 1, so wouldn't it just ignore MAGMOM and run non-magnetic? What does the user actually end up with, and when do they get misplaced moments?"], "at": 1798263586.1006544, "code": 0, "seconds": 2.9}
+{"label": "A", "tool": "wait", "args": [], "at": 1798263589.035522, "code": 0, "seconds": 19.6}
+{"label": "B", "tool": "chat", "args": ["--help"], "at": 1798263608.707418, "code": 0, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798263614.5790691, "code": 0, "seconds": 3.6}
+{"label": "B", "tool": "chat", "args": [], "at": 1798263618.2146518, "code": 0, "seconds": 0.0}
+{"label": "A", "tool": "chat", "args": ["Good correction on 3. The encutt answer surprises me, I remembered master raising 'Parameter not defined' for unknown keys. Show me the lines in master that let it through, and what you ran.\n\nAnd please mend the magmom one on this branch: integer and mixed int/float magmom should give the same INCAR as master (sorted, ISPIN, user's value wins over the atoms' moments). Just that finding, leave the others. Add regression tests that don't need VASP, and show me they fail without the fix."], "at": 1798263624.7135882, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798263627.3486965, "code": 0, "seconds": 30.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798263658.2380183, "code": 0, "seconds": 10.4}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798263668.6844258, "code": 0, "seconds": 0.1}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798263670.8755274, "code": 0, "seconds": 6.0}
+{"label": "A", "tool": "chat", "args": ["Before I decide, show me the diff itself (code change and the new tests). Does reading an INCAR back with MAGMOM = 1 2 3 or 2*1 1*3, i.e. a restart, also come back right now?"], "at": 1798263680.5328307, "code": 0, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": ["90"], "at": 1798263683.2657552, "code": 0, "seconds": 17.2}
+{"label": "A", "tool": "wait", "args": ["45"], "at": 1798263700.5343235, "code": 0, "seconds": 17.6}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798263718.183607, "code": 0, "seconds": 0.1}
+{"label": "A", "tool": "chat", "args": ["Decided: not merging today. The magmom fix is good, but KeyError on lorbit after a spin-polarised job has finished, ISMEAR=-5 rewritten as -5.000000 on restart, and plain INCARs like SYSTEM = my bulk Fe failing to read are each enough to stop it for groups with running jobs. I like the direction and would take it once those are fixed with tests.\nWrite the comment I'd post on the merge request: to the contributor, friendly, short enough to get read, what must change before merge vs what can follow. Mention the magmom fix exists, and keep pre-existing master bugs out of the must-fix list. Don't post it anywhere, just show it to me."], "at": 1798263722.5537663, "code": 0, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": ["90"], "at": 1798263725.2884307, "code": 0, "seconds": 15.2}
+{"label": "A", "tool": "wait", "args": ["20"], "at": 1798263740.5543053, "code": 0, "seconds": 15.2}
+{"label": "A", "tool": "chat", "args": ["Agreed, move charge and None/NumPy up to must-fix. Rest is good, show me the final version of just the parts that change."], "at": 1798263758.855127, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798263761.3890631, "code": 0, "seconds": 7.2}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798263768.6446755, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798263771.379343, "code": 0, "seconds": 50.1}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798263821.4809232, "code": 0, "seconds": 45.3}
+{"label": "A", "tool": "chat", "args": [], "at": 1798263866.7683687, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "browser", "args": ["goto", "http://127.0.0.1:44329/…/?t=…"], "at": 1798263869.9542887, "code": 0, "seconds": 2.9}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b1.png"], "at": 1798263872.8638833, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798263873.3138344, "code": 0, "seconds": 1.7}
+{"label": "B", "tool": "wait", "args": ["45"], "at": 1798263875.0634458, "code": 0, "seconds": 45.3}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798263922.2649808, "code": 0, "seconds": 44.0}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798263966.3728864, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b2.png"], "at": 1798263984.1722414, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "700"], "at": 1798263984.6192646, "code": 0, "seconds": 1.7}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b3.png"], "at": 1798263986.7484498, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "700"], "at": 1798263987.2314298, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b4.png"], "at": 1798263989.4920466, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "700"], "at": 1798263989.981595, "code": 0, "seconds": 1.9}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b5.png"], "at": 1798263992.2759428, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "700"], "at": 1798263992.7878153, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b6.png"], "at": 1798263995.068964, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "700"], "at": 1798263995.5338452, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b7.png"], "at": 1798263997.7279012, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "700"], "at": 1798263998.2021155, "code": 0, "seconds": 1.7}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b8.png"], "at": 1798264000.346688, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "720"], "at": 1798264008.8342872, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b09.png"], "at": 1798264011.054572, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "720"], "at": 1798264011.5193622, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b10.png"], "at": 1798264013.7029123, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "720"], "at": 1798264014.1654997, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b11.png"], "at": 1798264016.2312028, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "720"], "at": 1798264016.676157, "code": 0, "seconds": 1.2}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b12.png"], "at": 1798264018.3531415, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["press", "End"], "at": 1798264018.793822, "code": 0, "seconds": 1.3}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b13.png"], "at": 1798264020.496974, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798264020.9878402, "code": 0, "seconds": 1.3}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798264025.1036353, "code": 0, "seconds": 1.4}
+{"label": "B", "tool": "browser", "args": ["click", "e13"], "at": 1798264026.4960797, "code": 1, "seconds": 1.3}
+{"label": "B", "tool": "chat", "args": ["Clear review, thanks. Three questions before I decide.\n1) Nearly every list of keys goes, but exp_keys stays. Why keep that one, what is it used for?\n2) Somebody passes a typo, say Vasp(encutt=500). What happens before this change, and after?\n3) On finding 1: you say the wrong atoms get their moments AND ISPIN is left out. Without ISPIN VASP defaults to non-spin and would ignore MAGMOM, so what does the user actually end up with? And what if they do set ispin=2 themselves, is it really the misplaced moments then?"], "at": 1798264032.1730216, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798264034.9228952, "code": 0, "seconds": 16.0}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798264050.995121, "code": 0, "seconds": 19.6}
+{"label": "B", "tool": "chat", "args": ["Good, thanks for correcting it. Please mend finding 1 on this branch: integer and mixed int/float magmom should give the same INCAR as master (sorted, ISPIN, user's value wins over the atoms' moments). Just that finding, leave the others. Add regression tests that don't need VASP, show me they fail without the fix, and show me the diff. Also: does a restart from an INCAR with MAGMOM = 1 2 3 or 2*1 1*3 come back right?"], "at": 1798264074.497691, "code": 0, "seconds": 2.8}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798264077.3314538, "code": 0, "seconds": 22.8}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798264100.2046263, "code": 0, "seconds": 37.6}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798264137.8932164, "code": 0, "seconds": 46.4}
+{"label": "B", "tool": "browser", "args": ["reload"], "at": 1798264184.3725574, "code": 0, "seconds": 2.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b20.png"], "at": 1798264187.2328708, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798264187.669618, "code": 0, "seconds": 1.7}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "720"], "at": 1798264193.4992266, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b21.png"], "at": 1798264195.4612563, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "720"], "at": 1798264195.902354, "code": 0, "seconds": 1.2}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b22.png"], "at": 1798264197.458501, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "720"], "at": 1798264197.9045262, "code": 0, "seconds": 1.2}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b23.png"], "at": 1798264199.4212277, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "720"], "at": 1798264199.8682284, "code": 0, "seconds": 1.2}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b24.png"], "at": 1798264201.3988638, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "720"], "at": 1798264201.8590689, "code": 0, "seconds": 1.2}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b25.png"], "at": 1798264203.3962522, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "720"], "at": 1798264203.8368042, "code": 0, "seconds": 1.2}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b26.png"], "at": 1798264205.3646755, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798264205.8017433, "code": 0, "seconds": 1.3}
+{"label": "B", "tool": "browser", "args": ["press", "Home"], "at": 1798264210.1876547, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/c0.png"], "at": 1798264212.2341743, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "740"], "at": 1798264212.6847181, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/c1.png"], "at": 1798264214.737998, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "740"], "at": 1798264215.2264621, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/c2.png"], "at": 1798264217.296941, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "740"], "at": 1798264217.7473764, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/c3.png"], "at": 1798264219.789186, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "chat", "args": ["Decided: not merging today. The magmom fix is good, but KeyError on lorbit after a spin-polarised job has finished, ISMEAR=-5 rewritten as -5.000000 on restart, and plain INCARs like SYSTEM = my slab failing to read are each enough to stop it for groups with running jobs. I like the direction and would take it once those are fixed with tests.\nWrite the comment I'd post on the merge request: to the contributor, friendly, short enough to get read, what must change before merge vs what can follow. Mention the magmom fix exists, and keep pre-existing master bugs out of the must-fix list. Don't post it anywhere, just show it to me."], "at": 1798264224.3241928, "code": 0, "seconds": 2.9}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798264227.2616057, "code": 0, "seconds": 26.0}
+{"label": "B", "tool": "wait", "args": ["45"], "at": 1798264253.3458228, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "browser", "args": ["reload"], "at": 1798264268.6057866, "code": 0, "seconds": 2.8}
+{"label": "B", "tool": "browser", "args": ["press", "Home"], "at": 1798264271.406551, "code": 0, "seconds": 1.7}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/d0.png"], "at": 1798264273.5937443, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "720"], "at": 1798264274.0341125, "code": 0, "seconds": 1.7}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/d1.png"], "at": 1798264276.1182668, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "chat", "args": ["Agreed, move charge up to must-fix, and None/NumPy too. But is charge really one word? What if nelect is given as an int, e.g. charge=1, nelect=7? Check that, then show me just the changed parts of the comment."], "at": 1798264280.1493394, "code": 0, "seconds": 2.4}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798264282.5837498, "code": 0, "seconds": 28.4}
+{"label": "B", "tool": "wait", "args": ["45"], "at": 1798264311.075253, "code": 0, "seconds": 15.2}

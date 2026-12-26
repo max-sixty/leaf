@@ -1,0 +1,105 @@
+# What the session read of Leaf: `glab-active-json`
+
+The Leaf side only, from the transcript of the run in [`results.md`](results.md). No session was
+run again. Calls to the model are numbered from 0, and the first page was saved by call 3.
+Characters are measured. Tokens are worked out from what the next call wrote to the cache,
+shared by characters, so a row can be off where one call read both prose and markup. `SKILL.md`
+and the other files named are Leaf's at `3d2438509`. `reads.json` holds the same rows; `reads.py`
+makes them from `reads-by-hand.json`, which holds the reasons and uses I read off the transcript.
+
+The data set was refused before the page was saved, but its message came back with the
+rest of call 3's output, after the save. So the table counts it as after.
+
+Not in the table: the one or two sentences on each of Leaf's two skills in the list the harness
+gives every session, 917 characters together.
+
+## In the order it was read
+
+| Call     | What                                            |              Characters |     Tokens | Before the first page | What sent it there                                                                                                                     |
+| -------- | ----------------------------------------------- | ----------------------: | ---------: | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 0        | SKILL.md                                        |                  15,128 |      5,328 | yes                   | the person's request, “Use Leaf.”                                                                                                      |
+| 1        | sizes of the guides (`wc -c`)                   |                     605 |        229 | yes                   | its own idea                                                                                                                           |
+| 1        | SOUL.md                                         |                   5,477 |      2,077 | yes                   | SKILL.md:102 “read it before authoring or responding”                                                                                  |
+| 1        | page-authoring.md                               |                   9,910 |      3,758 | yes                   | SKILL.md:271 “all of it, before writing a page or revising one”                                                                        |
+| 1        | handoff.md                                      |                   4,455 |      1,689 | yes                   | SKILL.md:294 “before serving or claiming a page”                                                                                       |
+| 1        | authoring-evidence.md                           |                   4,640 |      1,759 | yes                   | SKILL.md:287 “before putting … a file's text or a patch on the page”                                                                   |
+| 1        | authoring-questions.md                          |                  10,545 |      3,999 | yes                   | SKILL.md:283 “when the page or your reply leaves anything for the user to decide”                                                      |
+| 1        | conversation-loop.md                            |                   9,837 |      3,730 | yes                   | SKILL.md:113 “record it with tasks (`references/conversation-loop.md`, "When to write")”                                               |
+| 1        | `leaf package list`                             |                   6,536 |      2,478 | yes                   | SKILL.md:134 “`leaf package list` prints each one this machine can select”                                                             |
+| 2        | `leaf page init`                                |                      97 |         38 | yes                   | SKILL.md:136 “as in `leaf page init --package diagram <page>`”                                                                         |
+| 2        | page reference: the diff package's instructions |                   3,872 |      1,518 | yes                   | page-authoring.md:67 “Read their instructions”                                                                                         |
+| 2        | page reference: `lf-diff`                       |                   3,075 |      1,206 | yes                   | page-authoring.md:69 “schema and instructions for each entry you use”                                                                  |
+| 2        | page reference: `lf-group`                      |                   1,621 |        636 | yes                   | page-authoring.md:85 “also read the entries of the other Leaf elements its `example` uses”                                             |
+| 2        | page reference: `lf-options`                    |                   5,057 |      1,983 | yes                   | page-authoring.md:69 “schema and instructions for each entry you use”                                                                  |
+| 2        | page reference: `lf-option`                     |                   1,877 |        736 | yes                   | page-authoring.md:69 “schema and instructions for each entry you use”                                                                  |
+| 3        | `leaf data set`, refused                        |                     234 |        112 | no                    | packages/diff/instructions/author.md:30 “leaf package run diff patch_manifest.ts <base>...<head> \| leaf data set <page> review-patch” |
+| 3        | `leaf page check`                               |                     582 |        279 | no                    | SKILL.md:119 “Run `leaf page check`, serve the page”                                                                                   |
+| 3        | `leaf server start`                             |                     331 |        158 | no                    | SKILL.md:119 “serve the page, send its URL in one short line”                                                                          |
+| 3        | `leaf task create`                              |                     230 |        110 | no                    | SKILL.md:121 “and open a task for the checks”                                                                                          |
+| 4        | `leaf data set`, run again                      |                     165 |         79 | no                    | packages/diff/instructions/author.md:30 “leaf package run diff patch_manifest.ts <base>...<head> \| leaf data set <page> review-patch” |
+| 4        | `leaf page check`                               |                   1,065 |        509 | no                    | SKILL.md:166 “Before the first handoff, run `leaf page check <page>`”, taken to cover the page with the verdict                        |
+| 5        | picture of the page                             |                 picture |      1,861 | no                    | what `leaf page check` printed: “look at it as the page's reader would before you serve the page”; also SKILL.md:166                   |
+| before 6 | a message from Leaf's hook                      |                     262 |        120 | no                    | Leaf put it there                                                                                                                      |
+| 7        | `leaf page check`                               |                     535 |        256 | no                    | SKILL.md:166 “Before the first handoff, run `leaf page check <page>`”, taken to cover the page with the verdict                        |
+| 7        | `leaf task status`                              |                     265 |        127 | no                    | conversation-loop.md:60 “leaf task status <page> <task> done --text "<where the result is>"”                                           |
+| 7        | `leaf server start`                             |                     331 |        158 | no                    | SKILL.md:168 “After a fix to wording or spacing, serve the page rather than check it again”                                            |
+| 7        | `leaf page state`                               |                      22 |         11 | no                    | conversation-loop.md:156 “Look at both lists before you hand the page over or wait”                                                    |
+| 10       | `leaf server start`                             |                      45 |         18 | no                    | SKILL.md:168 “After a fix to wording or spacing, serve the page rather than check it again”                                            |
+| 10       | `leaf page state`                               |                       5 |          2 | no                    | SKILL.md:173 “`source.error` in `leaf page state <page>`”                                                                              |
+| 12       | authoring-revisions.md                          |                   6,862 |      2,962 | no                    | SKILL.md:285 “before changing a handed-over page”                                                                                      |
+| 12       | `leaf task create`                              |                     258 |        111 | no                    | SKILL.md:113 “record it with tasks (`references/conversation-loop.md`, "When to write")”                                               |
+| 13       | `leaf page state`                               |                     468 |        261 | no                    | authoring-revisions.md:5 “Run `leaf page state <page>` and read it beside the active revision's HTML”                                  |
+| 13       | `leaf data set`, three times                    |                     483 |        270 | no                    | packages/diff/instructions/author.md:30 “leaf package run diff patch_manifest.ts <base>...<head> \| leaf data set <page> review-patch” |
+| 14       | `leaf page check`                               |                     535 |        250 | no                    | its own idea; SKILL.md:170 says “A revision answering a user's message gets no check”                                                  |
+| 14       | `leaf task status`                              |                     286 |        134 | no                    | conversation-loop.md:60 “leaf task status <page> <task> done --text "<where the result is>"”                                           |
+| 14       | `leaf server start`                             |                     119 |         56 | no                    | SKILL.md:168 “After a fix to wording or spacing, serve the page rather than check it again”                                            |
+| 15       | picture of the page                             |                 picture |      1,353 | no                    | its own idea; it followed the check above                                                                                              |
+| 16       | `leaf server start`                             |                      46 |         21 | no                    | SKILL.md:168 “After a fix to wording or spacing, serve the page rather than check it again”                                            |
+|          | **Before the first page**                       |              **82,732** | **31,164** |                       |                                                                                                                                        |
+|          | **After it**                                    | **13,129** and pictures |  **9,218** |                       |                                                                                                                                        |
+
+## What used each thing read before the first page
+
+A use is words or markup in the page, the chat or a command that I could trace to that text.
+“No use found” doesn't show that the text changed nothing: a rule can keep something out of a
+page and leave no trace. By where the first use is, the 31,164 tokens split into
+19,707 used by the first page or the message that sent it, 7,354 used only by a later
+save, and 4,103 with no use found. A file counts whole where any of it was used. “Second
+save” is call 4.
+
+| What                                            | Tokens | First use     | What used it                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------------------------------- | -----: | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SKILL.md                                        |  5,328 | first page    | First page: “No verdict yet.”, the diff under “The change”, `page init --package diff`, then check, start and task in that order. Chat: “Confirmed. The change to read while the full suite runs: <url>”                                                                                                                                          |
+| sizes of the guides (`wc -c`)                   |    229 | nothing found | no use found                                                                                                                                                                                                                                                                                                                                      |
+| SOUL.md                                         |  2,077 | nothing found | no use of its own found; what fits it, such as proof beside each claim, page-authoring.md also asks for                                                                                                                                                                                                                                           |
+| page-authoring.md                               |  3,758 | first page    | First page: `<meta name="description">`, `/page/styles.css`, `--lf-paper`, `--lf-ink`, `--lf-accent`, `light-dark()`, `class="layout-column"`, the opening case “You run glab token list --active --output json and still get expired and revoked tokens”. Second save: `class="lf-compare"`, ids on blocks                                       |
+| handoff.md                                      |  1,689 | first page    | `leaf server start`; “Confirmed. The change to read while the full suite runs: <url>”, the short line with its URL. Its Codex steps, `--host` and export parts: no use found                                                                                                                                                                      |
+| authoring-evidence.md                           |  1,759 | nothing found | no use of its own found: the patch beside its explanation is also in the diff instructions; the rest is on captures, media and bound files                                                                                                                                                                                                        |
+| authoring-questions.md                          |  3,999 | later         | First page: none. Second save: `<lf-group id="merge-q">`, “What should happen to this branch?”, “If you pick the fix, I'll make it on review with tests and leave it uncommitted for you to look at”, titles by result (“Fix the format first, then merge”). The person answered in the chat. Blind choices, boards and playgrounds: no use found |
+| conversation-loop.md                            |  3,730 | first page    | `leaf task create … page --title "Check the change" --status running --text …`; later `leaf task status … done`. No use found for deliveries, workers, goals or activity, about 40% of it: nothing was ever delivered                                                                                                                             |
+| `leaf package list`                             |  2,478 | first page    | the name in `page init --package diff`, 1 of its 19 packages                                                                                                                                                                                                                                                                                      |
+| `leaf page init`                                |     38 | nothing found | no use found; the path was already in `$P`                                                                                                                                                                                                                                                                                                        |
+| page reference: the diff package's instructions |  1,518 | first page    | `leaf package run diff patch_manifest.ts main...HEAD \| leaf data set … review-patch`, `<lf-diff id="review-patch" source="review-patch">`. Second save: findings' own hunks with notes, the whole patch last and `collapsed`. Deep links, earlier texts and worktrees, 58% of it: no use found                                                   |
+| page reference: `lf-diff`                       |  1,206 | first page    | `<lf-diff id="review-patch" source="review-patch">`. Second save: `<pre>` with an escaped patch, `<lf-diff-note file side at>`                                                                                                                                                                                                                    |
+| page reference: `lf-group`                      |    636 | later         | First page: none. Second save: `<lf-group id="merge-q"><h2>…`                                                                                                                                                                                                                                                                                     |
+| page reference: `lf-options`                    |  1,983 | later         | First page: none. Second save: `<lf-options id="merge-choice">`; mend: `settled`                                                                                                                                                                                                                                                                  |
+| page reference: `lf-option`                     |    736 | later         | First page: none. Second save: `label`, `<strong>` title, `recommended`; mend: `selected`                                                                                                                                                                                                                                                         |
+
+## The check after each turn
+
+Measured, prompts included: the run kept each prompt, so none is rebuilt. The prompt's
+characters are what the check added after the conversation, which it read from the cache.
+“Guidance” is the two passages it quotes from `conversation-loop.md`. “The rest” is the list of
+questions and tasks on the page and the form of the answer.
+
+| Time     | Input | Cache written | Cache read | Output | Rules | Guidance | Page text | The rest | Prompt | Found                       |
+| -------- | ----: | ------------: | ---------: | -----: | ----: | -------: | --------: | -------: | -----: | --------------------------- |
+| 05:26:53 | 4,166 |             0 |     91,934 |     15 | 5,966 |    1,235 |     4,241 |      881 | 12,323 | nothing                     |
+| 05:27:44 | 4,268 |             0 |    103,236 |     15 | 5,966 |    1,235 |     4,562 |      881 | 12,644 | nothing                     |
+| 05:29:06 | 3,139 |             0 |    122,086 |     15 | 5,966 |    1,235 |     1,689 |      841 |  9,731 | nothing                     |
+| 05:30:36 | 3,139 |             0 |    122,859 |    728 | 5,966 |    1,235 |     1,689 |      841 |  9,731 | 1 question and 1 stale line |
+
+After the check at 05:30:36, one more call wrote the thread: 2,785 tokens in, none from the
+cache, and 425 out, from a prompt of 8,461 characters.
+That check ran after the person's last message.
+Nobody read its thread during the run.

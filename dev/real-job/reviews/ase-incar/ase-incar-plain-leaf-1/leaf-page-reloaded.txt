@@ -1,0 +1,634 @@
+Decided: not merging today
+
+You like the direction and would take the branch once five regressions are fixed with tests. The magmom fix is on review, uncommitted. The merge request comment is drafted in our chat and hasn’t been posted.
+
+What must change before merging
+Reading a finished spin-polarised run without LORBIT crashes (finding 2).
+ISMEAR = -5 is rewritten as -5.000000 on restart (finding 3).
+Ordinary INCAR files, such as one with SYSTEM = my slab, fail to read (finding 3).
+charge crashes unless nelect is given as a float (finding 2). The fix has to look for an integer nelect too. With only .get on the float values, charge=1, nelect=9 on a cell with 8 electrons writes NELECT = 9 and ignores the charge, where master raises an error.
+None and NumPy integers are refused as values (finding 4).
+
+The other findings below can follow.
+
+The magmom fix
+
+Four lines in set() put magmom and m_constr with the float lists whatever number type you pass, which is where write_incar looks for them. I included m_constr because it was part of finding 1 and has the same cause. NumPy integer arrays work for these two keys as well.
+
+VASP tests, 22 more skipped each time	Passed	Failed
+New tests, without the fix	105	20
+New tests, with the fix	125	0
+
+The magmom tests, old and new, also pass against master’s code, so they hold the branch to master’s behaviour. Three of the 20 failures are an existing test: the branch had changed its whole numbers to floats, and I changed them back.
+
+2 files
+ase/calculators/vasp/
+create_input.py
++4 −0
+556 unmodified lines
+557
+557
+                self.dict_params[key] = value
+558
+558
+            elif key in self.input_params:
+559
+559
+                self.input_params[key] = value
+560
+            # `write_incar` sorts these per-atom values and finds them only
+561
+            # among the float lists, so integers must be stored there, too.
+562
+            elif key in {'magmom', 'm_constr'}:
+563
+                self.list_float_params[key] = value
+560
+564
+            elif isinstance(value, str):
+561
+565
+                self.string_params[key] = value
+562
+566
+            # `bool` is a subclass of `int` and should be checked earlier.
+ase/test/calculator/vasp/
+test_vasp_input.py
++64 −1
+3 unmodified lines
+4
+4
+import numpy as np
+5
+5
+import pytest
+6
+6
+7
+from ase import Atoms
+7
+8
+from ase.build import bulk
+8
+9
+from ase.calculators.vasp.create_input import (
+9
+10
+    GenerateVaspInput,
+85 unmodified lines
+95
+96
+    elif kind == 'binaries':
+96
+97
+        # Array of 0's and 1's
+97
+98
+        def rand_binary(x):
+98
+            return rng.randint(2, size=x).astype(float)
+99
+            return rng.randint(2, size=x)
+99
+100
+100
+101
+        func = rand_binary
+101
+102
+    else:
+65 unmodified lines
+167
+168
+    assert_magmom_equal_to_incar_value(nacl, magmom, vaspinput)
+168
+169
+169
+170
+171
+@pytest.fixture()
+172
+def nacl_na():
+173
+    """Atoms which are reordered (Na, Na, Cl) when written for VASP"""
+174
+    return Atoms('NaClNa', positions=[[0, 0, 0], [2, 0, 0], [4, 0, 0]])
+175
+176
+177
+@pytest.mark.parametrize(
+178
+    'magmom',
+179
+    [
+180
+        [1, 0, 3],
+181
+        (1, 0, 3),
+182
+        np.array([1, 0, 3]),
+183
+        [1, 0.0, 3],
+184
+        [1.0, 0, 3],
+185
+        [1.0, 0.0, 3.0],
+186
+    ],
+187
+    ids=['int', 'int-tuple', 'int-array', 'int-first', 'float-first', 'float'],
+188
+)
+189
+@pytest.mark.parametrize('ispin', [None, 2])
+190
+@pytest.mark.parametrize('initial_magmoms', [None, [2.0, 0.0, 2.0]])
+191
+def test_write_magmom_number_types(
+192
+    magmom, ispin, initial_magmoms, nacl_na, vaspinput_factory, testdir
+193
+):
+194
+    """Test that MAGMOM does not depend on the number type of `magmom`
+195
+196
+    It must be sorted, switch on ISPIN, and win over the initial magnetic
+197
+    moments of the atoms.
+198
+    """
+199
+    nacl_na.set_initial_magnetic_moments(initial_magmoms)
+200
+    kwargs = {} if ispin is None else {'ispin': ispin}
+201
+    vaspinput = vaspinput_factory(atoms=nacl_na, magmom=magmom, **kwargs)
+202
+    vaspinput.write_incar(nacl_na)
+203
+    with open('INCAR') as file:
+204
+        lines = file.read().splitlines()
+205
+    assert sorted(lines) == [
+206
+        'ISPIN = 2',
+207
+        'MAGMOM = 1*1.0000 1*3.0000 1*0.0000',
+208
+    ]
+209
+210
+211
+@pytest.mark.parametrize('number', [int, float])
+212
+def test_write_noncollinear_number_types(
+213
+    number, nacl_na, vaspinput_factory, testdir
+214
+):
+215
+    """Test that vectors per atom are sorted and flattened for any type"""
+216
+    vectors = [
+217
+        [number(x) for x in v] for v in ([0, 0, 1], [0, 2, 0], [3, 0, 0])
+218
+    ]
+219
+    vaspinput = vaspinput_factory(
+220
+        atoms=nacl_na, lnoncollinear=True, magmom=vectors, m_constr=vectors
+221
+    )
+222
+    vaspinput.write_incar(nacl_na)
+223
+    with open('INCAR') as file:
+224
+        lines = file.read().splitlines()
+225
+    line = '2*0.0000 1*1.0000 1*3.0000 3*0.0000 1*2.0000 1*0.0000'
+226
+    assert sorted(lines) == [
+227
+        'LNONCOLLINEAR = .TRUE.',
+228
+        f'MAGMOM = {line}',
+229
+        f'M_CONSTR = {line}',
+230
+    ]
+231
+232
+170
+233
+def test_atoms_with_initial_magmoms(
+171
+234
+    magmoms_factory,
+172
+235
+    nacl,
+Restarting from an INCAR with whole-number MAGMOM
+
+It reads back right, but writing it out again can put moments on the wrong atoms. That second fault is on master too, and I haven’t changed it.
+
+Atoms Na, Cl, Na; the file lists Na, Na, Cl	MAGMOM = 1 2 3	MAGMOM = 2*1 1*3
+Read back as Na, Cl, Na	1, 3, 2: right	1, 3, 1: right
+Written again, for Na, Na, Cl	1, 3, 2, should be 1, 2, 3	1, 3, 1, should be 1, 1, 3
+The reader keeps the list in file order, and the writer sorts it a second time. Atoms already grouped by element, such as Na, Na, Cl, come out right.
+On this branch, restarting a spin-polarised run without LORBIT still crashes with KeyError: 'lorbit' (finding 2). Master restarts.
+What still differs from master
+You do	master	This branch
+Read a spin-polarised result, LORBIT not set	Total moment returned	Crash
+KeyError: 'lorbit'
+charge=1	NELECT = 7.000000	Crash
+KeyError: 'nelect'
+Read ISMEAR = -5, write it again	ISMEAR = -5	Changed
+ISMEAR = -5.000000
+Read SYSTEM = my slab	Reads (keeps my)	Crash
+ValueError
+Read DIPOL = 0 0.5 0.5	DIPOL = 0.0 0.5 0.5	Crash
+ValueError
+The remaining findings in detail
+2. Leaving out a key now crashes code that expects it to be there
+
+Master filled every known key with None. The branch doesn’t, and three direct lookups were missed when the others moved to .get:
+
+vasp.py:947 reads p['lorbit'] and q['rwigs']. Every result read goes through here, so any spin-polarised run without LORBIT fails after VASP has finished.
+create_input.py:926 reads float_params['nelect'], so charge fails unless you also give nelect as a float.
+vasp.py:651: calc.encut fails when it is unset, and also after encut=400, which is now stored as an integer.
+
+Two tests in test_vasp_charge.py (lines 48 and 102) also look up nelect this way, so they should fail wherever VASP is installed.
+
+3. Ordinary INCAR files are misread or rejected
+
+This affects restarts, since Vasp(restart=True) reads INCAR. Negative integers (ISMEAR, IBRION, NELMDL, LDAUL) become floats. I expect VASP to reject -5.000000 for an integer key, but couldn’t run VASP to confirm it. Lists that start with a whole number and contain decimals crash, as does any value followed by plain words, such as ENCUT = 400 eV. ALGO = F, VASP’s short form of Fast, turns into .FALSE..
+
+ase/calculators/vasp/
+create_input.py
+2 notes
++36 −83
+1,153 unmodified lines
+1900
+1154
+                    # Add everything before comment as a string to custom dict
+1901
+1155
+                    value = value.split('#', 1)[0].strip()
+1902
+1156
+                    self.set_if_none(self.inputs_params['custom'], key, value)
+1903
+                elif key in float_keys:
+1904
+                    self.set_if_none(self.float_params, key, float(data[2]))
+1905
+1157
+                elif key in exp_keys:
+1906
+1158
+                    self.set_if_none(self.exp_params, key, float(data[2]))
+1907
+                elif key in string_keys:
+1908
+                    self.set_if_none(self.string_params, key, str(data[2]))
+1909
+                elif key in int_keys:
+1910
+                    if key == 'ispin':
+1911
+                        # JRK added. not sure why we would want to leave ispin
+1912
+                        # out
+1913
+                        self.set_if_none(self.int_params, key, int(data[2]))
+1914
+                        if int(data[2]) == 2:
+1915
+                            self.spinpol = True
+1916
+                    else:
+1917
+                        self.set_if_none(self.int_params, key, int(data[2]))
+1918
+                elif key in bool_keys:
+1919
+                    try:
+1920
+                        bool_val = _from_vasp_bool(data[2])
+1921
+                    except ValueError as exc:
+1922
+                        raise ValueError(
+1923
+                            f'Invalid value "{data[2]}" for bool key "{key}"'
+1924
+                        ) from exc
+1925
+                    self.set_if_none(self.bool_params, key, bool_val)
+1926
+1927
+                elif key in list_bool_keys:
+1928
+                    self.set_if_none(
+1929
+                        self.list_bool_params,
+1930
+                        key,
+1931
+                        [
+1932
+                            _from_vasp_bool(x)
+1933
+                            for x in _args_without_comment(data[2:])
+1934
+                        ],
+1935
+                    )
+1936
+1937
+                elif key in list_int_keys:
+1938
+                    self.set_if_none(
+1939
+                        self.list_int_params,
+1940
+                        key,
+1941
+                        [int(x) for x in _args_without_comment(data[2:])],
+1942
+                    )
+1943
+1944
+                elif key in list_float_keys:
+1945
+                    if key == 'magmom':
+1946
+                        lst = []
+1947
+                        i = 2
+1948
+                        while i < len(data):
+1949
+                            if data[i] in ['#', '!']:
+1950
+                                break
+1951
+                            if data[i] == '*':
+1952
+                                b = lst.pop()
+1953
+                                i += 1
+1954
+                                for _ in range(int(b)):
+1955
+                                    lst.append(float(data[i]))
+1956
+                            else:
+1957
+                                lst.append(float(data[i]))
+1159
+                elif key == 'ispin':
+1160
+                    self.set_if_none(self.int_params, key, int(data[2]))
+1161
+                    if int(data[2]) == 2:
+1162
+                        self.spinpol = True
+1163
+                elif key == 'magmom':
+1164
+                    lst = []
+1165
+                    i = 2
+1166
+                    while i < len(data):
+1167
+                        if data[i] in ['#', '!']:
+1168
+                            break
+1169
+                        if data[i] == '*':
+1170
+                            b = lst.pop()
+1958
+1171
+                            i += 1
+1959
+                        self.set_if_none(self.list_float_params, 'magmom', lst)
+1960
+                        lst = np.array(lst)
+1961
+                        if self.atoms is not None:
+1962
+                            self.atoms.set_initial_magnetic_moments(
+1963
+                                lst[self.resort]
+1964
+                            )
+1965
+                    else:
+1966
+                        data = _args_without_comment(data)
+1967
+                        self.set_if_none(
+1968
+                            self.list_float_params,
+1969
+                            key,
+1970
+                            [float(x) for x in data[2:]],
+1172
+                            for _ in range(int(b)):
+1173
+                                lst.append(float(data[i]))
+1174
+                        else:
+1175
+                            lst.append(float(data[i]))
+1176
+                        i += 1
+1177
+                    self.set_if_none(self.list_float_params, 'magmom', lst)
+1178
+                    lst = np.array(lst)
+1179
+                    if self.atoms is not None:
+1180
+                        self.atoms.set_initial_magnetic_moments(
+1181
+                            lst[self.resort]
+1971
+1182
+                        )
+1972
+                elif key in special_keys:
+1973
+                    if key == 'lreal':
+1974
+                        # can't use set_if_none since value might be in one of
+1975
+                        # two dicts
+1976
+                        if (
+1977
+                            self.bool_params.get(key) is not None
+1978
+                            or self.special_params.get(key) is not None
+1979
+                        ):
+1980
+                            continue
+1981
+                        try:
+1982
+                            val = _from_vasp_bool(data[2])
+1983
+                            self.bool_params[key] = val
+1984
+                        except ValueError:
+1985
+                            self.special_params[key] = data[2]
+1986
+1183
+1987
+1184
+                # non-registered keys
+1988
+                elif data[2].lower() in {'t', 'true', '.true.'}:
+1989
+                    self.set_if_none(self.bool_params, key, True)
+1990
+                elif data[2].lower() in {'f', 'false', '.false.'}:
+1991
+                    self.set_if_none(self.bool_params, key, False)
+1185
+                elif len(_args_without_comment(data)) > 3:  # multiple values
+1186
+                    data = _args_without_comment(data)
+1187
+                    if data[2].lower() in _T_STRINGS | _F_STRINGS:
+1188
+                        value = [_from_vasp_bool(x) for x in data[2:]]
+1189
+                        self.set_if_none(self.list_bool_params, key, value)
+1190
+                    elif data[2].isdigit():
+Only the first item is tested, so 0 0.5 0.5 is treated as integers and int("0.5") fails.
+1191
+                        value = [int(x) for x in data[2:]]
+1192
+                        self.set_if_none(self.list_int_params, key, value)
+1193
+                    else:
+1194
+                        value = [float(x) for x in data[2:]]
+1195
+                        self.set_if_none(self.list_float_params, key, value)
+1196
+                elif data[2].lower() in _T_STRINGS | _F_STRINGS:
+1197
+                    value = _from_vasp_bool(data[2])
+1198
+                    self.set_if_none(self.bool_params, key, value)
+1992
+1199
+                elif data[2].isdigit():
+"-5".isdigit() is false, so negative integers fall through to float.
+1993
+1200
+                    self.set_if_none(self.int_params, key, int(data[2]))
+1994
+1201
+                else:
+4. Some Python values that worked are refused or ignored
+encut=None and encut=np.int64(400) raise TypeError. NumPy integers are what you get from looping over np.arange.
+kspacing=1 is stored as an integer and missed by create_input.py:1076, so ASE writes a KPOINTS file it used to leave out. kspacing=0 is no longer rejected.
+ase/calculators/vasp/
+create_input.py
+1 note
++6 −4
+566 unmodified lines
+1312
+567
+                self.int_params[key] = value
+1313
+568
+            elif isinstance(value, float):
+1314
+569
+                self.float_params[key] = value
+1315
+            elif isinstance(value, list):
+570
+            elif isinstance(value, Iterable) and not isinstance(
+571
+                value, (str, bytes)
+572
+            ):
+1316
+573
+                if len(value) == 0:
+1317
+574
+                    msg = f'empty list is given for {key}'
+1318
+575
+                    raise ValueError(msg)
+1319
+                if isinstance(value[0], bool):
+576
+                if isinstance(_flatten(value)[0], bool):
+1320
+577
+                    self.list_bool_params[key] = value
+1321
+                elif isinstance(value[0], int):
+578
+                elif isinstance(_flatten(value)[0], int):
+1322
+579
+                    self.list_int_params[key] = value
+1323
+                elif isinstance(value[0], float):
+580
+                elif isinstance(_flatten(value)[0], float):
+1324
+581
+                    self.list_float_params[key] = value
+1325
+582
+                else:
+1326
+583
+                    msg = f'cannot handle type of value for {key} = {value!r}'
+None and NumPy integers end here. On master the key was already registered, so any value was accepted.
+Worth settling, but not blocking
+Outside code that imports float_keys and the other lists, or reads calc.int_params['ispin'], will break. There is no changelog entry in changelog.d saying so.
+A mistyped boolean such as LCHARG = x used to raise an error and is now kept as text. The branch removes the test for that.
+What I tested, and what I couldn’t
+In ase/test/calculator/vasp, 22 tests are skipped because VASP isn’t installed here, including those for charge.
+I compared about 110 inputs and INCAR lines on both branches. Plain float, string and boolean settings, lreal, and most xc and EDIFF cases tried came out the same. encut=400 now writes 400 rather than 400.000000.
+For the charge case I supplied the neutral electron count (8) myself, and for LORBIT a one-line OUTCAR. The restarts ran ASE’s own restart code on made-up output files, with the vasprun.xml and POTCAR readers replaced by stand-ins.
+In a separate scratch copy, a trial repair of about 80 changed lines cleared the cases in the table without bringing the key lists back, and the same tests passed. It isn’t ready to use: it shortens FERWE = 2*1.0 0.0 to 2, which both branches now reject.
+The only changes in your repository are the two files in the magmom diff.
+The whole patch, before the magmom fix
+
+17 commits, master...review at 1bf489a05. It removes the hand-kept lists of VASP keys and infers each key’s type from its value. 4 files, +103 −892.
+
+4 files
+ase/calculators/vasp/
+create_input.py
++67 −850
+ase/calculators/vasp/
+vasp.py
++4 −4
+ase/test/calculator/vasp/
+test_vasp_incar.py
++1 −1
+ase/test/calculator/vasp/
+test_vasp_input.py
++31 −37

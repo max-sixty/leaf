@@ -464,14 +464,17 @@ class Page:
             shown = [
                 m for m in thread["messages"] if self.kept(m, thread, standing_task)
             ]
-            if shown:
+            # A progress line goes with the message it answered.
+            if any(not m["ephemeral"] for m in shown):
                 self.shown[root] = shown
 
     def kept(self, message, thread, standing_task):
         if message["id"] not in self.withdrawn:
             return True
         replied = any(
-            m["parent"] == message["id"] and self.kept(m, thread, standing_task)
+            m["parent"] == message["id"]
+            and not m["ephemeral"]
+            and self.kept(m, thread, standing_task)
             for m in thread["messages"]
         )
         return replied or (

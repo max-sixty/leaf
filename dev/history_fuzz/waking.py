@@ -428,6 +428,8 @@ class Claude:
         if source == "nudge" and "hands you" in text:
             # The hooks don't deliver, so the message names the command that does.
             self.waits()
+        # What was taken back before it was read goes unread (#11749).
+        before -= {i for i in self.undone_at if not self.heard[i]}
         nothing = source != "user" and not cancel and not interrupted and not self.paused
         if nothing and sum(self.heard.values()) == heard and "your turn left" not in text and text not in self.raced:
             self.nothing.append([source, text[:400]])

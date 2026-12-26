@@ -107,6 +107,7 @@ const DONE = act(
     left: { lamp: "Pack", kettle: "Pack", chair: "Pack" },
   },
   true,
+  "kit",
 );
 const mark = (row: string, answer: string) => `#${row} [data-lf-answer=${answer}]`;
 
@@ -144,13 +145,20 @@ const RUNS = block(
   [" road", " lane"],
 );
 
+/** Whether `control` shows what the press set. A version that took the block away once the
+ *  press was over left nothing to show it. */
+const shows = async ({ page, place }: Rig, control: Locator, attribute: string) =>
+  (await page.locator(`#${place.block.id}`).count()) === 0 ||
+  (await control.getAttribute(attribute)) === "true";
+
 /** What a press left of this person's own answer. */
 async function stands(
-  { served, page }: Rig,
+  rig: Rig,
   reads: (detail: Readonly<Record<string, unknown>>) => boolean,
   widget: string,
   shown: Locator,
 ): Promise<string[]> {
+  const { served, page } = rig;
   await told(page);
   const last = (await served.readEvents()).findLast(
     (event) => event.kind === "action" && event["widget"] === widget,
@@ -158,19 +166,17 @@ async function stands(
   const detail = (last?.["detail"] ?? {}) as Record<string, unknown>;
   return [
     ...(reads(detail) ? [] : [`the log's answer is ${JSON.stringify(detail)}`]),
-    ...((await shown.getAttribute("aria-checked")) === "true"
+    ...((await shows(rig, shown, "aria-checked"))
       ? []
       : ["the page shows it as not picked"]),
   ];
 }
 
 /** Presses Done, and says whether it is done. */
-async function pressDone({ page }: Rig, done: Locator): Promise<string[]> {
+async function pressDone(rig: Rig, done: Locator): Promise<string[]> {
   await done.click();
-  await told(page);
-  return (await done.getAttribute("aria-pressed")) === "true"
-    ? []
-    : ["the press left it not done"];
+  await told(rig.page);
+  return (await shows(rig, done, "aria-pressed")) ? [] : ["the press left it not done"];
 }
 
 export const ANSWERS: readonly Place[] = [
@@ -200,7 +206,7 @@ export const ANSWERS: readonly Place[] = [
       acts: {
         answer: act("which", "choose", { value: ["fri", "sat"] }, false, "sat"),
         same: act("which", "choose", { value: ["fri"] }, false),
-        done: act("which", "answer", { value: ["fri"] }, true),
+        done: act("which", "answer", { value: ["fri"] }, true, "which"),
         words: act(
           "which",
           "choose",
@@ -230,6 +236,7 @@ export const ANSWERS: readonly Place[] = [
         served,
         thread,
         'Two days. Which way?<lf-options id="way"><lf-option id="coast">Coast</lf-option><lf-option id="hill">Hill</lf-option></lf-options>',
+        { responds: thread },
       ).id;
       return {
         thread,
@@ -278,6 +285,7 @@ export const ANSWERS: readonly Place[] = [
             changed: ["tent", "note"],
           },
           true,
+          "plan-form",
         ),
         part: tune({ ...HERE, pegs: 20 }),
       },

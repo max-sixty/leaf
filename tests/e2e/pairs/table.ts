@@ -70,13 +70,27 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
       place === "text in a playground" &&
       arrival === "deletes another comment there" &&
       verdict === "split",
-  "the browser's own undo goes from an empty box to the field they wrote in before": ({
+  "another device sends the draft being typed, which shuts its comment box": ({
+    place,
+    arrival,
+  }) =>
+    /^(note on a table|comment on (a suggestion|words))/.test(place) &&
+    arrival === "sends the same draft there",
+  "a rejected suggestion hides the passage, and its comment box goes to the window's corner":
+    ({ place, arrival }) =>
+      place === "comment on a suggestion" && arrival === "rejects a suggestion",
+  "an accepted suggestion's old words go, and the comment box moves up with its passage":
+    ({ place, arrival }) =>
+      place === "comment on a suggestion" && arrival === "accepts a suggestion",
+  "an emptied number field has no width in Firefox, so the page isn't held at it": ({
     place,
     arrival,
     words,
+    engine,
   }) =>
-    place === "text in a playground" &&
-    arrival === "answers, then undo here in the box" &&
+    engine === "firefox" &&
+    place === "filter's number" &&
+    arrival === "moves the block" &&
     words === "empty",
   "a letter closes under the caret when its draft is saved on another device": ({
     place,

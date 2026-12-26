@@ -164,7 +164,7 @@ export const AGENT: readonly Arrival[] = [
       own(rig, (block) => [
         {
           ...block,
-          html: `<lf-suggestion id="suggested"><lf-old>${block.html}</lf-old><lf-new>${block.reworded.replace(/ (id|for)="([^"]+)"/g, ' $1="$2-new"')}</lf-new></lf-suggestion>`,
+          html: `<lf-suggestion id="suggested"><lf-old>${block.html}</lf-old><lf-new>${block.reworded.replace(/ (id|for)="([^"]+)"/g, ' $1="$2-suggested"')}</lf-new></lf-suggestion>`,
         },
       ]),
   },

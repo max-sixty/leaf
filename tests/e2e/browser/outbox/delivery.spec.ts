@@ -662,8 +662,6 @@ test.describe("undo while the page is busy", () => {
     await expect(page.locator("#feed output")).toContainText("Ready");
     await suggestionControl(page, "sug-refill", "accept").click();
     await roundTrip(page);
-    const body = page.locator("body");
-    const before = (await body.getAttribute("data-lf-reading"))!;
     const undos: unknown[] = [];
     page.on("request", (request) => {
       if (!request.url().includes("/api/event")) return;
@@ -680,8 +678,7 @@ test.describe("undo while the page is busy", () => {
     const drawing = await drawings.next();
     await focus.call("releaseFocus", page);
     await page.keyboard.press("ControlOrMeta+z");
-    await page.title();
-    expect(undos).toEqual([]);
+    await expect(decided(page, "sug-thistle")).toHaveCount(0);
 
     // A required DOM write after the data's delivery, so accepted truth is already
     // published even though the application can't finish.
@@ -690,11 +687,7 @@ test.describe("undo while the page is busy", () => {
     const reported = consoleSays(page, fault);
     await drawing.fulfill({ status: 204 });
     await reported;
-    await expect(body).toHaveAttribute("data-lf-reading", before);
-    await expect(decided(page, "sug-thistle")).toHaveCount(1);
-    expect(undos).toEqual([]);
-
-    await undo(page);
+    await rendered(page);
     await expect(decided(page, "sug-thistle")).toHaveCount(0);
     expect(undos).toEqual([accepted.id]);
     await reads.release();

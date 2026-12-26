@@ -100,7 +100,7 @@ test.describe("threads and messages", () => {
     expect(log.filter((event) => event.kind === "reopen")).toEqual([]);
   });
 
-  test("undo waits for an unanswered thread resolution", async ({ page, serve }) => {
+  test("undo takes a thread resolution still being sent", async ({ page, serve }) => {
     const served = await serve(LONG_PAGE, { comments: 3 });
     await openPage(page, served.url);
     const [first, second] = await threadIds(served);
@@ -110,27 +110,23 @@ test.describe("threads and messages", () => {
     await undoOffered(page);
 
     const held = await holdMatching(page, () => true);
-    const { sends } = await readTraffic(page);
     // Resolving the thread open from Threads moves the user on to the next one.
     await expect(page.locator(PANEL_THREAD)).toHaveAttribute("data-lf-thread", second!);
     await page.locator(THREAD_TOGGLE).click();
     const resolution = await held.next();
-    await undoOffered(page, false);
+    await undoOffered(page);
     await page.keyboard.press("ControlOrMeta+z");
-    expect((await readTraffic(page)).sends).toBe(sends + 1);
+    await expect(page.locator(".lf-fp-thread-controls .lf-resolve")).toBeVisible();
 
     await resolution.continue();
     await held.release();
     await roundTrip(page);
-    await undo(page);
-    expect(
-      (await served.readEvents())
-        .filter(
-          (event) =>
-            ["resolve", "undo"].includes(event.kind) && event["author"] === "user",
-        )
-        .map((event) => event.kind),
-    ).toEqual(["resolve", "resolve", "undo"]);
+    const events = await served.readEvents();
+    const resolves = events
+      .filter((event) => event.kind === "resolve")
+      .map((event) => event.id);
+    expect(resolves).toHaveLength(2);
+    expect(await undone(served)).toEqual([resolves[1]]);
   });
 
   test("undo takes back a reply the user sent and opens the thread it left", async ({
@@ -528,23 +524,25 @@ test.describe("choices", () => {
     expect(await page.evaluate(() => [scrollY, location.hash])).toEqual([0, ""]);
   });
 
-  test("a second undo while the first is on its way takes nothing more", async ({
+  test("a second undo while the first is on its way takes the gesture before", async ({
     page,
     serve,
   }) => {
     const served = await serve(NEAR_CHOICE_PAGE);
-    await choose(served, "opt-a");
+    const older = await choose(served, "opt-a");
     const newer = await choose(served, "opt-b");
     await openPage(page, served.url);
     await undoOffered(page);
     const held = await holdMatching(page, () => true);
     await page.keyboard.press("ControlOrMeta+z");
     const withdrawal = await held.next();
+    await expect(page.locator("#opt-a")).toHaveAttribute("selected", "");
     await page.keyboard.press("ControlOrMeta+z");
-    await withdrawal.continue();
+    await expect(page.locator("#opt-a")).not.toHaveAttribute("selected", "");
     await held.release();
+    await withdrawal.continue();
     await roundTrip(page);
-    expect(await undone(served)).toEqual([newer.id]);
+    expect(await undone(served)).toEqual([newer.id, older.id]);
   });
 
   test("undo walks back through gestures rather than toggling one", async ({

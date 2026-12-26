@@ -144,6 +144,16 @@ test("structural questions own their thread question and are news again when reo
   assert.deepEqual(observeSemanticNews(reopened.observed, owed).news, []);
 });
 
+test("a question the page drew before the reading, as an undo does, is no news", () => {
+  const answered = observeSemanticNews(null, reading());
+  const asking = reading({ pageQuestions: [item("choice")] });
+  const drawn = [{ record: item("choice") }];
+  assert.deepEqual(observeSemanticNews(answered.observed, asking, drawn).news, []);
+  assert.deepEqual(about(observeSemanticNews(answered.observed, asking)), [
+    ["user_question", null],
+  ]);
+});
+
 test("a second question in the same waiting thread has its own source version", () => {
   const firstQuestion = reading({
     threadQuestions: [replyQuestion("first")],

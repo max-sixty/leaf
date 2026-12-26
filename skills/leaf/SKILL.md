@@ -160,7 +160,9 @@ the page, send its URL in one short line ("Hand over the page") and open a task 
 checks. Then, in the same turn, read and test as you would have anyway. When a check ends
 or you've confirmed a finding, put it on the page before you start on the next; a check
 that you stopped early confirms no pass. Give your verdict, and ask for any decision it
-leaves to the user, once the last result is in.
+leaves to the user, once the last result is in. Before that, read back over what your
+checks printed, and put every fault they showed on the page, with the small ones and those
+older than the change in a closed list.
 
 For substantial new material after a long session, including a full rewrite of a document
 shown on the page, start an author subagent without this session's history, so that it

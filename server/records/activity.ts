@@ -442,7 +442,7 @@ const standWorkflows = (
     readonly held: boolean;
     readonly turn: Turn;
     readonly owed: ReadonlySet<string>;
-    readonly onIt: ReadonlyMap<string, FoldedMessage>;
+    readonly onIt: ReadonlyMap<string, string>;
   },
 ): readonly [
   Array<MutableWorkflowItem>,
@@ -515,18 +515,10 @@ const standWorkflows = (
           reason = "undelivered";
         }
       }
-      const progress = onIt.get(rest.input);
-      if (state === "waiting" && progress !== undefined) {
+      const onItTs = onIt.get(rest.input);
+      if (state === "waiting" && onItTs !== undefined) {
         state = "running";
-        ts = progress.ts;
-        // No start says which turn holds it, so a dialog holds it as it does an update
-        // not started, unless another session said the line.
-        if (
-          turn.step === TERMINAL &&
-          (progress.session ?? null) === (present.claim_session ?? null)
-        ) {
-          reason = TERMINAL;
-        }
+        ts = onItTs;
       }
     }
 
@@ -657,7 +649,7 @@ export const canonicalActivity = (
   work: WorkReading,
   now: DateTime.DateTime,
   turn: Turn,
-  onIt: ReadonlyMap<string, FoldedMessage>,
+  onIt: ReadonlyMap<string, string>,
 ): CanonicalActivity => {
   const handed = present.handover;
   const updates = work.updates.all;
@@ -721,6 +713,9 @@ export const canonicalActivity = (
         (item.state === "waiting" && item.reason === null)
       ) {
         item.state = "waiting";
+        item.reason = TERMINAL;
+      } else if (item.state === "running" && !inHandStarts.has(item.id)) {
+        // Running by a progress line alone, which no start gives a turn.
         item.reason = TERMINAL;
       }
     }
@@ -914,8 +909,8 @@ export const canonicalActivity = (
 
 export const lined = (
   threads: ReadonlyMap<string, FoldedThread>,
-): Map<string, FoldedMessage> => {
-  const found = new Map<string, FoldedMessage>();
+): Map<string, string> => {
+  const found = new Map<string, string>();
   for (const thread of threads.values()) {
     const owed = updatesToAnswer(thread);
     if (owed.length === 0) continue;
@@ -931,7 +926,7 @@ export const lined = (
     }
     if (working !== null) {
       for (const turn of owed) {
-        if (turn.seq < working.seq) found.set(turn.id, working);
+        if (turn.seq < working.seq) found.set(turn.id, working.ts);
       }
     }
   }

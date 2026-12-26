@@ -555,18 +555,17 @@ describe("a comment the agent posted a progress line under", () => {
   });
 
   test("an update under the line waits on a dialog the claimant's terminal shows", () => {
-    const standing = (state: "busy" | "terminal", session: string) =>
+    const standing = (state: "busy" | "terminal") =>
       workState(
         "/tmp/p",
-        [comment, pickup, ev({ ...line, session })],
+        [comment, pickup, line],
         source,
         1,
         { ...present, live_turn: { ...present.live_turn!, state } },
         NOW,
       ).workflows.map((item) => [item.state, item.reason]);
-    expect(standing("busy", "s1")).toEqual([["running", null]]);
-    expect(standing("terminal", "s1")).toEqual([["running", "terminal"]]);
-    expect(standing("terminal", "s2")).toEqual([["running", null]]);
+    expect(standing("busy")).toEqual([["running", null]]);
+    expect(standing("terminal")).toEqual([["running", "terminal"]]);
   });
 
   test("a real reply holds the thread, and so does the user's reply to the line", () => {

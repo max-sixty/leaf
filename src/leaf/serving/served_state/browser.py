@@ -91,6 +91,7 @@ def _view_threads(
             **thread,
             "anchor": anchor_at(raw_threads[thread["id"]], revision),
             "leading": speaker(thread),
+            "drawn_on": None,
         }
         for thread in threads
     ]

@@ -61,6 +61,7 @@ import {
   isHtmlElement,
   isHtmlTemplate,
   parseSourceDocument,
+  scriptKind,
 } from "../source/html";
 import { type ComposedRegistry, verbWriters } from "../source/registry";
 import { RevisionCache, loadRevision, versionRevisions } from "../source/revisions";
@@ -508,29 +509,20 @@ const moduleUrls = (
 
   // Include page-authored script module dependencies.
   for (const script of document.externalScripts) {
-    const src = script.attrs["src"];
-    if (src !== undefined) {
-      const resolved = resolveModuleSpecifier(src, "/index.html");
-      if (
-        resolved !== null &&
-        executing.resources.get(resolved)?.mime === "application/javascript"
-      ) {
-        enqueue(resolved);
-      }
-    }
+    const resolved = Result.getOrNull(
+      dependencyReference(script.attrs["src"] ?? "", "/index.html", { module: true }),
+    );
+    if (resolved !== null) enqueue(resolved);
   }
   for (const script of document.inlineScripts) {
+    const kind = scriptKind(script.attrs);
+    if (kind !== "module" && kind !== "classic") continue;
     for (const [start, end] of extractJsImportSpans(script.body)) {
       const resolved = resolveModuleSpecifier(
         script.body.slice(start + 1, end - 1),
         "/index.html",
       );
-      if (
-        resolved !== null &&
-        executing.resources.get(resolved)?.mime === "application/javascript"
-      ) {
-        enqueue(resolved);
-      }
+      if (resolved !== null) enqueue(resolved);
     }
   }
 
@@ -674,8 +666,7 @@ const composeOffline = (options: {
   const embeddedResources: Record<string, string> = {};
   for (const [path, resource] of resources) {
     if (resource.mime !== "application/javascript" && resource.mime !== "text/css") {
-      const embedded = inliner.address(path);
-      if (embedded !== undefined) embeddedResources[path] = embedded;
+      embeddedResources[path] = inliner.embed(resource);
     }
   }
   const shadowAddr = inliner.address("/shadow.css");
@@ -721,7 +712,7 @@ const composeOffline = (options: {
 
 /**
  * Bundle one captured revision as a standalone interactive offline HTML file
- * (`--runtime`, `exporting.export_document`).
+ * (`--runtime`, `exportDocument`).
  */
 const exportDocument = Effect.fn("exporting.exportDocument")(function* (options: {
   readonly executing: ExecutingArtifact;

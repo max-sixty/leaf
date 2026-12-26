@@ -1542,6 +1542,41 @@ for (const place of ["page", "Questions"] as const) {
 }
 
 test(
+  "a press as a version swaps the answer under the pointer picks neither",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const option = (answer: string) =>
+      `<lf-option id="${answer}" label="${answer}"><strong>${answer}</strong></lf-option>`;
+    const review = (...answers: string[]) =>
+      leafPage(
+        "Review",
+        "<style>#verdict { display: grid; grid-template-columns: 1fr 1fr; }</style>" +
+          '<lf-group id="ask-verdict" label="Ready?"><lf-options id="verdict">' +
+          `${answers.map(option).join("")}</lf-options></lf-group>`,
+      );
+    const served = await serve(review("approve", "change"));
+    await openPage(page, served.baseUrl);
+    const [approve, change] = [page.locator("#approve"), page.locator("#change")];
+    const left = (await approve.boundingBox())!.x;
+    await approve.hover();
+    await served.publish(2, review("change", "approve"), "swap the answers");
+    await waitForRevision(page, 2);
+    await page.mouse.down();
+    await page.mouse.up();
+    expect(Math.abs((await change.boundingBox())!.x - left)).toBeLessThanOrEqual(1);
+    await told(page);
+    expect((await served.readEvents()).filter(({ kind }) => kind === "action")).toEqual(
+      [],
+    );
+
+    await approve.hover();
+    await page.mouse.down();
+    await sending(page, "the pick", () => page.mouse.up());
+    await expectPicked(served, "approve");
+  },
+);
+
+test(
   "a version keeps the answer under a resting pointer",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {

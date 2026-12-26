@@ -790,7 +790,9 @@ class History(Races, Hands):
             if not stands:
                 # A question asked again keeps the pick it had, which no longer answers it.
                 kept = (q["answer"] or {}).get("event")
-                hold(not kept or held and kept["id"] == held["id"], rule, [q, held])
+                # So does one whose Done was taken back, where a pick had answered it again.
+                stand = {a["id"] for k, all in page.standing.at.items() if k[0] == w for a in all}
+                hold(not kept or kept["id"] in stand, rule, [q, held])
         shown = {t["id"]: bool(t["resolved"]) for t in said["threads"]}
         hold(shown == {r: bool(page.threads[r]["closed"]) for r in page.shown}, rule, ["threads", shown])
         served = self.state()

@@ -23,6 +23,7 @@ import {
   EVENTS_FILE,
   statIfExists,
 } from "../../../../server/storage/files.ts";
+import { userError } from "../../lib/cli.ts";
 import {
   pageTimings,
   type SampleRow,
@@ -40,7 +41,6 @@ import {
   readText,
   timeFlag,
   transcriptRecords,
-  userError,
 } from "./reply-phases.ts";
 
 const DIAGNOSTICS = [

@@ -51,7 +51,6 @@ from leaf_support import (
     DEFAULT_PACKAGE,
     DRAFTS_FILE,
     EVENTS_FILE,
-    KERNEL_REGISTRY,
     LAYER_FILE,
     PREVIEW_FILE,
     READER_FILE,
@@ -653,16 +652,6 @@ def vendored_at_another_protocol(page_dir: Path, *, newer: bool = False) -> int:
     foreign = LAYER.since + (1 if newer else -1)
     write_json(path, {"format": f"leaf-layer/{foreign}", **record})
     return foreign
-
-
-def hooks_ran_another_leaf(session: str, root: Path, *, older: bool = True) -> None:
-    """Record that a hook of `session` ran a second copy of Leaf at `root`, which speaks
-    the page protocol before this one's, or this one's own where not `older`."""
-    registry = root / KERNEL_REGISTRY.relative_to(PLUGIN_ROOT)
-    registry.parent.mkdir(parents=True)
-    protocol = kernel_protocol() - older
-    write_json(registry, {"$events": {"protocol": protocol}})
-    sessions_model.record_hook_seen(session, root)
 
 
 def declare_on_page(page_dir: Path, mutate) -> None:

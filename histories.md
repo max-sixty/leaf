@@ -18,12 +18,13 @@ Newest first within each part. Each command runs from the root of this branch;
 - **Shortest steps**: `python dev/history_fuzz/shortest.py undone-setting --browser firefox`,
   and `... shortest.py undone-words --browser webkit` for the typed words.
 - **How often**: 3 of 3 in Chromium, Firefox and WebKit where the server is out of reach
-  for the press and the undo. Online, with an undo 60 ms after the press, in most plays.
+  for the press and the undo. Online, only where Ctrl+Z comes before the server's answer,
+  which on one machine is about 30 ms, and over a slow connection as long as a round trip.
 - **Where**: `packages/playground/widgets/lf-playground.ts`. `press` and `set` keep the
   setting in the tab (`hold`, `Kept` `unsent`), and `Recorded` clears it only where
   `same(values, mine)`. Once an undo has changed `mine`, nothing clears it, and `init` takes
   the kept setting for one that was never sent and records it.
 - **Commit**: d9b93a8fbb, "Make a playground plain HTML inside one tag" (#11642). It still
   stands on a5af692b79, with #11919 in.
-- **In an ordinary week**: yes, for anyone who tries settings and undoes quickly, above all
-  on a slow or broken connection.
+- **In an ordinary week**: yes for someone on a train or a phone, or whose server is
+  restarting, who tries settings and undoes them. Rarely with the server beside them.

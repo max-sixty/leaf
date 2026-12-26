@@ -267,7 +267,11 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { entersPanel, stood } from "../annotations/composing/box.js";
+import {
+  boxElement,
+
+  entersPanel,
+} from "../annotations/composing/box.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
 
@@ -431,6 +435,7 @@ import { typingAtom } from "../dom/on-screen-keyboard.js";
 
 
 
+
 const LeafIconMessage = UiSchema.TaggedEnum({ PressedLeaf: {} });
 
 // Registers the Leaf icon's seat with the panel and says whether the panel stands open
@@ -470,6 +475,7 @@ const WatchLeafIcon = Mount.make(
 const modeOwnsExit = (search            ) => !search || search === "menu";
 
 function panelCore({
+  comment,
   modes,
   threadActions,
   registerChromeThreadPresentation,
@@ -495,11 +501,13 @@ function panelCore({
     firstUnread,
   });
   const workLists = createWorkLists({
+    commentOn: comment.commentOn,
     workListActions,
     withdraw,
     hasPrimaryReader: thread.hasPrimaryReader,
   });
   const field = createField({
+    comment,
     modes,
     threadActions,
     resumeDraft,
@@ -727,7 +735,7 @@ function panelCore({
       ) {
         clearPanelRow();
       }
-      if (panelTop(read)?.thread && under(node, stood.peek()?.element)) closePanel();
+      if (panelTop(read)?.thread && under(node, boxElement(read))) closePanel();
       const inside = underPanel(node);
       const leaf = drawnPanelLeaf();
       const on = focusedLeaf.at;

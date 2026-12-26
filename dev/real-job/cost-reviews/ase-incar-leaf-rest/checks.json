@@ -1,0 +1,52 @@
+[
+ {
+  "at": 309,
+  "source": "fork",
+  "input": 4866,
+  "cache_written": 0,
+  "cache_read": 119561,
+  "output": 15,
+  "dollars": 0.0437,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ },
+ {
+  "at": 524,
+  "source": "fork",
+  "input": 5011,
+  "cache_written": 0,
+  "cache_read": 125937,
+  "output": 15,
+  "dollars": 0.0455,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ },
+ {
+  "at": 729,
+  "source": "fork",
+  "input": 5213,
+  "cache_written": 0,
+  "cache_read": 152059,
+  "output": 15,
+  "dollars": 0.0516,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ },
+ {
+  "at": 984,
+  "source": "fork",
+  "input": 5704,
+  "cache_written": 0,
+  "cache_read": 171573,
+  "output": 239,
+  "dollars": 0.0619,
+  "answer": "{\"asks\": [], \"findings\": [{\"kind\": \"stale\", \"page\": \"~/A~/state/leaf/pages/vasp-incar-review\", \"summary\": \"The finding 1 section still says set() always files magmom and m_constr with the float lists. The read-then-set run showed that is untrue when an integer M_CONSTR was read first, as the gap question just below it says.\", \"quote\": \"Reading files the key as integers, and `set()` leaves a key where it already is, so my new check is never reached.\", \"edit\": {\"words\": \"now always files these two keys with the float lists\", \"replacement\": \"now files these two keys with the float lists, unless reading an INCAR has already filed the key elsewhere\"}}]}"
+ },
+ {
+  "at": 1232,
+  "source": "fork",
+  "input": 5592,
+  "cache_written": 0,
+  "cache_read": 181503,
+  "output": 15,
+  "dollars": 0.059,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ }
+]

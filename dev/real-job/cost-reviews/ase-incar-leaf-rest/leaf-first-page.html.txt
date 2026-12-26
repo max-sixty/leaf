@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>VASP INCAR keys review</title>
+<meta name="description" content="Review of the branch that stops registering INCAR keys in ASE's VASP calculator">
+<style>
+:root{color-scheme:light dark;--lf-paper:light-dark(#fbfbf9,#16181a);--lf-ink:light-dark(#1d2226,#e4e6e7);--lf-accent:light-dark(#1f5f8b,#7fb8de)}
+body{background:var(--lf-paper);color:var(--lf-ink);font:16px/1.55 var(--lf-sans)}
+h1{font-size:1.7rem;line-height:1.2;margin:.5rem 0 .6rem}h2{font-size:1.2rem;margin:2.2rem 0 .5rem}
+code{font-family:var(--lf-mono);font-size:.88em}
+a{color:var(--lf-accent)}
+</style></head><body><main class="layout-column">
+<h1>Should the INCAR key cleanup merge into master?</h1>
+<p id="verdict"><strong>No verdict yet.</strong> It waits for the VASP tests on this branch and on master, and for the same inputs run through both versions.</p>
+<section id="change"><h2>What the change does</h2>
+<p>When you write <code>Vasp(encut=400)</code> today, ASE looks <code>encut</code> up in a long list and knows it is a float. This branch deletes nearly all of those lists. The type now comes from the Python value you pass, or from how the text in an INCAR file looks.</p>
+<p>17 commits, 4 files, 103 lines added and 892 removed. Most of the removal is the key lists; the logic to read is in <code>set()</code> and <code>read_incar()</code>.</p></section>
+<section id="patch"><h2>The whole patch</h2><lf-diff id="review-patch" source="review-patch" collapsed></lf-diff></section>
+</main></body></html>

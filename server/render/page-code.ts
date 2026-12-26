@@ -19,6 +19,8 @@ const INLINE_BLOB_RE = /blob:\S+\/[0-9a-f-]{36}/g;
 
 export interface PageCodeCollector {
   readonly reports: Array<RenderFinding>;
+  /** Hear no more, so that a report from here on is the render check's own to name. */
+  readonly stop: () => void;
   readonly collect: (
     page: Playwright.Page,
     unready?: PageNotReadyError,
@@ -31,7 +33,7 @@ export interface PageCodeCollector {
 
 /**
  * Attach a page-code listener before navigation so every `leaf: ` error line
- * emitted by the runtime up to `collect` lands once in `reports`.
+ * emitted by the runtime until `stop` lands once in `reports`.
  */
 export const attachPageCode = (
   page: Playwright.Page,
@@ -66,9 +68,9 @@ export const attachPageCode = (
         reports.push(unreadyFinding(unready));
       }
       return reports;
-    }).pipe(Effect.ensuring(Effect.sync(() => targetPage.off("console", hear))));
+    });
 
-  return { reports, collect };
+  return { reports, collect, stop: () => page.off("console", hear) };
 };
 
 /**

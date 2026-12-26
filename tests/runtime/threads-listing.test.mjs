@@ -4,14 +4,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import { Atom } from "/vendor/effect-ui.js";
+import { Locator } from "effect/ui/testing";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Atom, Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { setQuery } from "/runtime/panel/panel-state.js";
+import { PanelEvents } from "/runtime/panel/panel-events.js";
+import { setQuery, toggleUnfolded } from "/runtime/panel/panel-state.js";
+import { threadsListView } from "/runtime/panel/threads-list.js";
 import { createThreads } from "/runtime/panel/threads.js";
 import { clearDraft, commentContext, saveDraft } from "/runtime/records/drafts.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
 import { standingPanel } from "./panel-fixtures.mjs";
+
+const ThreadsList = Html.component({
+  name: "ThreadsListingViewHost",
+  props: Schema.Record(Schema.String, Schema.Unknown),
+  model: Schema.Struct({}),
+  message: PanelEvents,
+  events: PanelEvents,
+}).make({
+  init: () => ({}),
+  update: ($, event) => $.emit(event),
+  view: (h) => threadsListView(h, h.props),
+});
 
 const comment = (/** @type {string} */ id) => ({
   id,
@@ -105,6 +121,72 @@ test("Threads names and orders what it lists by the page as a script redraws it"
   } finally {
     listing.stop();
     drafts.forEach(clearDraft);
+    applicationState.adopt(servedState());
+    document.body.replaceChildren();
+  }
+});
+
+test("only an open thread says New in Threads", async () => {
+  document.body.innerHTML = "<main><p>Paragraph</p></main>";
+  const open = { ...comment("open-msg"), author: "agent", text: "Window long enough?" };
+  const closed = {
+    ...comment("closed-msg"),
+    author: "agent",
+    seq: 2,
+    text: "Room booked?",
+  };
+  applicationState.identify(1);
+  applicationState.adopt(
+    servedState({
+      browser: {
+        views: {
+          1: {
+            thread: {
+              threads: [
+                servedThread([open], { unread: { "open-msg": "open-msg" } }),
+                servedThread([closed], {
+                  unread: { "closed-msg": "closed-msg" },
+                  resolved: {
+                    id: "close",
+                    author: "user",
+                    seq: 3,
+                    ts: "2026-12-02T12:01:00+00:00",
+                  },
+                }),
+              ],
+            },
+          },
+        },
+      },
+    }),
+  );
+  const listing = await threadsView();
+  toggleUnfolded("resolved");
+  try {
+    const props = listing.read();
+    assert.deepEqual(
+      [
+        props.open.length,
+        props.open[0].unread,
+        props.resolved.length,
+        props.resolved[0].unread,
+      ],
+      [1, true, 1, false],
+    );
+    const markSel = Locator.attr("class", "lf-fp-news-mark lf-unread-dot");
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(ThreadsList, props);
+      const openRow = s.get(Locator.attr("data-lf-key", "open-msg"));
+      const closedRow = s.get(Locator.attr("data-lf-key", "closed-msg"));
+      assert.equal(openRow.attrs["data-lf-unread"], "");
+      assert.equal(Locator.textOf(Locator.get(openRow, markSel)), "New");
+      assert.equal(closedRow.attrs["data-lf-resolved"], "");
+      assert.equal(closedRow.attrs["data-lf-unread"], undefined);
+      assert.equal(Locator.textOf(Locator.get(closedRow, markSel)), "");
+    }).pipe(Effect.scoped, Effect.runSync);
+  } finally {
+    toggleUnfolded("resolved");
+    listing.stop();
     applicationState.adopt(servedState());
     document.body.replaceChildren();
   }

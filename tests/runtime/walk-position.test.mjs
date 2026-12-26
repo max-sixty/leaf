@@ -3,7 +3,7 @@
    longer than focus stays on a stop that held it, and a step onto the place the last one
    said is a step of its own. Where the widget's walk stands (`widgetPlace`) lasts as long
    as the part. A step whose list stands whole in view says none, which takes a laid-out
-   page to show (tests/browser/test_render_floating_panel.py). The panel shows a walk as
+   page to show (tests/e2e/browser/floating-panel/status-errors-walks.spec.ts). The panel shows a walk as
    of the frame (`shownWalk`), whose publication retires a walk its reader reads null at
    then, and none whose reader reads null only within a task. */
 import assert from "node:assert/strict";

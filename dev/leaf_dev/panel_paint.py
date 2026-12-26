@@ -2,8 +2,8 @@
 while the floating panel folds and unfolds.
 
 Geometry alone misses clipping and compositor paint defects. The floating panel's
-settled check (`tests/browser/test_render_floating_panel.py`) reads these colour bounds
-once the motion ends. `run` is a probe journey that reads them from each frame
+settled check (`tests/e2e/browser/floating-panel/fold-and-motion.spec.ts`) reads these
+colour bounds once the motion ends. `run` is a probe journey that reads them from each frame
 Chromium's screencast delivers while the panel folds and unfolds by keyboard and folds
 by pointer:
 

@@ -1,5 +1,5 @@
-/* Compiled from render_floating_panel.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_render_floating_panel.py and its journeys namesake do inside
-   the page. */
+/* Compiled from render_floating_panel.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/floating-panel/ and tests/journeys/test_render_floating_panel.py
+   do inside the page. */
 import {
   getService,
   notice as sayNotice,

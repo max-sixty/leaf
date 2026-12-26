@@ -753,7 +753,7 @@ export async function panelTab(
     .filter({ hasText: name });
 }
 
-/** Open the Leaf menu by pointer and return its view once settled. */
+/** Open the Leaf menu by pointer (or touch tap) and return its view once settled. */
 export async function panelMenu(page: Page, options?: PressOptions): Promise<Locator> {
   const menu = page.locator(panelView("menu"));
   if ((await page.locator(PANEL).getAttribute("data-lf-open")) !== "menu") {
@@ -767,6 +767,14 @@ export async function panelMenu(page: Page, options?: PressOptions): Promise<Loc
   await menu.waitFor();
   await panelSettled(page, true, "menu");
   return menu;
+}
+
+/** Read the floating panel's persisted `lf-chrome-rest` cookie preference. */
+export function preferredRest(page: Page): Promise<string | null> {
+  return page.evaluate(() => {
+    const c = document.cookie.split("; ").find((s) => s.startsWith("lf-chrome-rest="));
+    return c ? (JSON.parse(decodeURIComponent(c.slice(15))) as string) : null;
+  });
 }
 
 /** Open the Leaf menu (and optional submenu `at`) and return its visible control row `key`. */

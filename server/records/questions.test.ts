@@ -96,7 +96,7 @@ const foldEvents = (
     revisions: new Map(
       sortedRevs.map((rev) => [
         rev,
-        { document: parsed.get(rev)!, registry: fullRegistry },
+        createSourceReading(parsed.get(rev)!, fullRegistry),
       ]),
     ),
   });
@@ -183,7 +183,13 @@ const foldReading = (
   );
   const wanted = new Set<number>([activeRevision]);
   if (options?.viewRevision !== undefined) wanted.add(options.viewRevision);
-  return buildBrowserState(readings, events, activeRevision, wanted, work);
+  const viewed = new Map(
+    [...readings].map(([rev, reading]) => [
+      rev,
+      { reading, artifact: { resources: new Map() } },
+    ]),
+  );
+  return buildBrowserState(viewed, events, activeRevision, wanted, work);
 };
 
 const viewOf = (browser: ServedBrowser, revision = 1): ServedView =>
@@ -595,8 +601,8 @@ describe("records/questions", () => {
     const work = workState("page", events, readings.get(4)!, 4, UNCLAIMED, NOW);
     const browser = buildBrowserState(
       new Map([
-        [3, readings.get(3)!],
-        [4, readings.get(4)!],
+        [3, { reading: readings.get(3)!, artifact: { resources: new Map() } }],
+        [4, { reading: readings.get(4)!, artifact: { resources: new Map() } }],
       ]),
       events,
       4,
@@ -640,7 +646,18 @@ describe("records/questions", () => {
       [2, createSourceReading(parsed, later)],
     ]);
     const work = workState("page", events, readings.get(2)!, 2, UNCLAIMED, NOW);
-    const browser = buildBrowserState(readings, events, 2, new Set([1, 2]), work);
+    const browser = buildBrowserState(
+      new Map(
+        [...readings].map(([rev, reading]) => [
+          rev,
+          { reading, artifact: { resources: new Map() } },
+        ]),
+      ),
+      events,
+      2,
+      new Set([1, 2]),
+      work,
+    );
 
     const read = (rev: number) => {
       const view = viewOf(browser, rev);

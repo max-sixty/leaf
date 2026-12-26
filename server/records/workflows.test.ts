@@ -293,7 +293,12 @@ const readServedState = Effect.fnUntraced(function* (pageDir: string, nowIso?: s
   const browser: ServedBrowser | null =
     loaded !== null && activeRev !== null
       ? buildBrowserState(
-          new Map([[activeRev, loaded.reading]]),
+          new Map([
+            [
+              activeRev,
+              { reading: loaded.reading, artifact: { resources: new Map() } },
+            ],
+          ]),
           events,
           activeRev,
           new Set([activeRev]),
@@ -568,7 +573,7 @@ describe("records/workflows — pure folds & ordering", () => {
     ];
     const qWork = workState("page", questionEvents, reading, 1, UNCLAIMED, NOW);
     const qBrowser = buildBrowserState(
-      new Map([[1, reading]]),
+      new Map([[1, { reading, artifact: { resources: new Map() } }]]),
       questionEvents,
       1,
       new Set([1]),

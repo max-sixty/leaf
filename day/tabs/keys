@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+# keys <page> <from HH:MM:SS> <to>: what the page saw: keys, commands, being hidden, focus
+import sys,json
+p,a,b=sys.argv[1:4]
+for l in open(f'/srv/day/home/.local/state/leaf/pages/{p}/observations.jsonl'):
+    if '"client"' not in l: continue
+    d=json.loads(l); t=d.get('observed_at','')[11:23]
+    if a<=t<=b and d.get('type') in('keydown','command','event_submit','visibilitychange','focusin','click','activation','revision'): print(t,d['type'],d.get('id',''),d.get('binding',''),d.get('key',''),d.get('modifiers',''),d.get('visibility','') if 'vis' in d['type'] else '',(d.get('target') or [''])[0])

@@ -1,0 +1,3 @@
+#!/bin/sh
+# push: message on stdin, attribution added
+cd /home/user/leaf; cp /srv/day/bin/hand.py /srv/day/bin/engine.py /srv/day/bin/bgw day/tabs/; (cat; printf '\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n') > /tmp/msg; git add day; git commit --allow-empty -qF /tmp/msg; git push -q origin claude/task-9kcyzy; git log --oneline -1; date -u +%T

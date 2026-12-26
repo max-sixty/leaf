@@ -71,6 +71,7 @@
 
 import type { MarginService } from "../overlay.js";
 import { box, commentSeatAtom } from "../composing/box.js";
+import { inkStands } from "../composing/drawing-ink.js";
 import { marksFor } from "../comment-marks.js";
 import { placeComment } from "./composing/floating-response.js";
 import { CARD_SCOPE, createMarginCard, type MarginCardChrome } from "./margin-card.js";
@@ -931,7 +932,7 @@ export function createMarginProjection({
     const drawingOnly =
       entry?.items.length &&
       entry.items.every(
-        (item) => item.kind === "comment" && Boolean(item.thread?.root.drawing),
+        (item) => item.kind === "comment" && item.thread && inkStands(get, item.thread),
       );
     // So does the thread the user is in, where the comment marks mark it: its words lit,
     // or its element's contour (annotations/comment-marks.js). A card whose thread

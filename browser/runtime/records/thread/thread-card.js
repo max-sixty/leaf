@@ -92,6 +92,7 @@ import {
   threadName,
   threadPassage,
 } from "./messages.js";
+import { drawingLink } from "./message-links.js";
 import { changeResolution } from "./folding.js";
 import { answeredInWords } from "../questions/model.js";
 import {
@@ -235,12 +236,12 @@ export function quoteReading(get          , thread              ) {
 
 // The thread's working message: what the agent is doing about the work it has in hand
 // here, while no answer has come. Its words are the line the agent last gave for that
-// work, which is the request's state (a start, `tasks.py`), so they agree with the
-// page's status and the Tasks count. The work is read from the thread's workflows
-// and the agent's own tasks, not from whose turn the thread is, since the agent can be
-// working on one message while a question in the same thread waits on the user. A
-// message's work speaks before an own task's, and a proactive progress message, which
-// takes no request in hand, gives its own words.
+// work, which is the request's state (a start, server/records/tasks-workflows.ts), so
+// they agree with the page's status and the Tasks count. The work is read from the
+// thread's workflows and the agent's own tasks, not from whose turn the thread is,
+// since the agent can be working on one message while a question in the same thread
+// waits on the user. A message's work speaks before an own task's, and a proactive
+// progress message, which takes no request in hand, gives its own words.
 // `live` while the work runs, and still while it waits on a dialog in the agent's window;
 // work whose turn ended or went stale without an answer says so beside its last line. It
 // stands where those words were said, at `position`, the original log position
@@ -417,6 +418,7 @@ export function threadReading(thread              , agent        )              
         workflows: message.workflows,
         leaves: leaves(message),
         userTurn: leading?.turn === "user",
+        drawing: message === thread.root ? drawingLink(thread) : null,
       }),
     );
   return Object.freeze({

@@ -142,6 +142,12 @@ const loadCodexInstructions = Effect.fn("agent.loadCodexInstructions")(function*
   return (yield* fs.readFileString(instructionsPath)).trim();
 });
 
+const readPageSource = Effect.fn("agent.readPageSource")(function* (pageDir: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  return yield* fs.readFileString(pathService.join(pageDir, "index.html"));
+});
+
 interface OwedUpdateTarget {
   readonly page: string;
   readonly responds: string;
@@ -1124,6 +1130,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               logAgent(ev, { eventId, ...extra }),
             ).pipe(withDeps);
           } else {
+            const source = yield* readPageSource(pageDir).pipe(withDeps);
             const result = yield* sendRpc(
               conn,
               "thread/start",
@@ -1132,7 +1139,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
                 cwd: pageDir,
                 approvalPolicy: "never",
                 sandbox: "danger-full-access",
-                baseInstructions: instructions,
+                baseInstructions: `${instructions}\n\n<index.html>\n${source}\n</index.html>`,
                 config: { ...THREAD_CONFIG, model_reasoning_effort: "low" },
               },
               pending,

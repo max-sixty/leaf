@@ -316,9 +316,9 @@ describe("worker/server/agent", () => {
                 ...THREAD_CONFIG,
                 model_reasoning_effort: "low",
               });
-              expect(String(seenThreadStart[0]!["baseInstructions"])).toContain(
-                "leaf thread reply",
-              );
+              const told = String(seenThreadStart[0]!["baseInstructions"]);
+              expect(told).toContain("leaf thread reply");
+              expect(told).toContain(BASIC_PAGE_HTML);
               expect(seenTurnStart).toHaveLength(1);
               expect(seenTurnStart[0]!["turnTrigger"]).toBe("leaf");
               expect(

@@ -20,10 +20,10 @@ import {
   type BrowserDom,
   browserFlag,
   capitalize,
+  captureOutcome,
   chooseArms,
   type DomEl,
   type Engine,
-  formatErrorTrace,
   frame,
   galleryPage,
   launchEngine,
@@ -494,82 +494,84 @@ const visitMarks = Effect.fn(function* (
       await twoFrames(page);
     });
     for (const mark of item.marks) {
-      const outcome = yield* Effect.gen(function* () {
-        const sel = selectorOf(item),
-          rootSel = sel.split(" ")[0]!;
-        const { reading, spill, holderBox } = yield* tryPlaywright(async () => {
-          if (mark === "aim") await aimAt(page, sel);
-          else if (mark === "comment") {
-            await aimAt(page, sel);
-            await page.mouse.down();
-            await page.mouse.up();
-            await page.keyboard.up("Alt");
-            await waitOn(page, sel, "data-lf-mark");
-          } else if (mark === "focus") {
-            await page.keyboard.press("Escape");
-            await page
-              .locator(`${rootSel}[data-lf-mark="focus"]`)
-              .waitFor({ state: "attached" });
-          } else {
-            await section.focus();
-            const target = page.locator(sel);
-            let reached = false;
-            for (let i = 0; i < 12 && !reached; i++) {
-              await page.keyboard.press("Tab");
-              reached = await target.evaluate(((t: DomEl) =>
-                t.matches(":focus-within")) as never);
+      const outcome = yield* captureOutcome(
+        Effect.gen(function* () {
+          const sel = selectorOf(item),
+            rootSel = sel.split(" ")[0]!;
+          const { reading, spill, holderBox } = yield* tryPlaywright(async () => {
+            if (mark === "aim") await aimAt(page, sel);
+            else if (mark === "comment") {
+              await aimAt(page, sel);
+              await page.mouse.down();
+              await page.mouse.up();
+              await page.keyboard.up("Alt");
+              await waitOn(page, sel, "data-lf-mark");
+            } else if (mark === "focus") {
+              await page.keyboard.press("Escape");
+              await page
+                .locator(`${rootSel}[data-lf-mark="focus"]`)
+                .waitFor({ state: "attached" });
+            } else {
+              await section.focus();
+              const target = page.locator(sel);
+              let reached = false;
+              for (let i = 0; i < 12 && !reached; i++) {
+                await page.keyboard.press("Tab");
+                reached = await target.evaluate(((t: DomEl) =>
+                  t.matches(":focus-within")) as never);
+              }
+              if (!reached) throw new Error(`Tab never reached ${sel}`);
             }
-            if (!reached) throw new Error(`Tab never reached ${sel}`);
-          }
-          await twoFrames(page);
-          const reading = (await page
-            .locator(sel)
-            .evaluate(readMarkFn as never, mark)) as MarkReading;
-          const spill = (await section.evaluate(((el: DomEl) => {
-            const g = globalThis as unknown as BrowserDom;
-            for (
-              let at = el.parentElement;
-              at && at !== g.document.body;
-              at = at.parentElement
-            ) {
-              const o = g.getComputedStyle(at).overflowX;
-              if (o === "auto" || o === "scroll")
-                return at.scrollWidth - at.clientWidth;
-            }
-            return 0;
-          }) as never)) as number;
-          const holderBox = (await holder.evaluate(((el: DomEl) => {
-            const r = el.getBoundingClientRect();
-            return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-          }) as never)) as Box;
-          return { reading, spill, holderBox };
-        });
-        const shotPath = path.join(outDir, `${item.name}-${mark}-${arm}.png`);
-        fs.writeFileSync(shotPath, yield* takeScreenshot(page));
-        if (mark !== "comment") {
-          yield* tryPlaywright(async () => {
-            if (mark === "aim") await page.keyboard.up("Alt");
-            await page.mouse.move(0, 0);
-            await page.evaluate(() => {
-              let at = (globalThis as unknown as BrowserDom).document.activeElement;
-              while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
-              at?.blur();
-            });
-            await waitOn(page, rootSel, "data-lf-aimed", false);
             await twoFrames(page);
+            const reading = (await page
+              .locator(sel)
+              .evaluate(readMarkFn as never, mark)) as MarkReading;
+            const spill = (await section.evaluate(((el: DomEl) => {
+              const g = globalThis as unknown as BrowserDom;
+              for (
+                let at = el.parentElement;
+                at && at !== g.document.body;
+                at = at.parentElement
+              ) {
+                const o = g.getComputedStyle(at).overflowX;
+                if (o === "auto" || o === "scroll")
+                  return at.scrollWidth - at.clientWidth;
+              }
+              return 0;
+            }) as never)) as number;
+            const holderBox = (await holder.evaluate(((el: DomEl) => {
+              const r = el.getBoundingClientRect();
+              return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+            }) as never)) as Box;
+            return { reading, spill, holderBox };
           });
-        }
-        return {
-          case: item.name,
-          mark,
-          arm,
-          reading,
-          spill,
-          holder: holderBox,
-          shot: shotPath,
-        } satisfies MarkRecord;
-      }).pipe(Effect.result);
-      if (outcome._tag === "Success") seen.push(outcome.success);
+          const shotPath = path.join(outDir, `${item.name}-${mark}-${arm}.png`);
+          fs.writeFileSync(shotPath, yield* takeScreenshot(page));
+          if (mark !== "comment") {
+            yield* tryPlaywright(async () => {
+              if (mark === "aim") await page.keyboard.up("Alt");
+              await page.mouse.move(0, 0);
+              await page.evaluate(() => {
+                let at = (globalThis as unknown as BrowserDom).document.activeElement;
+                while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+                at?.blur();
+              });
+              await waitOn(page, rootSel, "data-lf-aimed", false);
+              await twoFrames(page);
+            });
+          }
+          return {
+            case: item.name,
+            mark,
+            arm,
+            reading,
+            spill,
+            holder: holderBox,
+            shot: shotPath,
+          } satisfies MarkRecord;
+        }),
+      );
+      if (outcome.ok) seen.push(outcome.value);
       else {
         yield* Effect.ignore(
           tryPlaywright(async () => {
@@ -583,8 +585,8 @@ const visitMarks = Effect.fn(function* (
           case: item.name,
           mark,
           arm,
-          failed: firstLine(outcome.failure),
-          traceback: formatErrorTrace(outcome.failure),
+          failed: outcome.message,
+          traceback: outcome.trace,
         });
       }
     }
@@ -604,10 +606,11 @@ export const cropBox = (records: ReadonlyArray<MarkRecord>): Rect => {
     WINDOW.size[1],
   );
   if (bottom - top > 260) {
+    const oldTop = top;
     top = Math.max(top, Math.min(...ok.map((r) => r.reading.box.top)) - 36);
     bottom = Math.min(
       bottom,
-      Math.max(Math.max(...ok.map((r) => r.reading.box.bottom)) + 36, top + 120),
+      Math.max(Math.max(...ok.map((r) => r.reading.box.bottom)) + 36, oldTop + 120),
     );
   }
   return [Math.trunc(left), Math.trunc(top), Math.trunc(right), Math.trunc(bottom)];

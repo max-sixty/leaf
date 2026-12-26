@@ -44,7 +44,6 @@ import {
   inlineContext,
   pointerContext,
   reminded,
-  type DeliveryInfraError,
 } from "./delivery";
 import { Harnesses, type HarnessInstance, fitsHookContext } from "./harnesses/index";
 import {
@@ -63,6 +62,7 @@ import {
 import { Presence } from "./presence";
 import { type PageClaim, type SessionLifecycle, sameSessionStamp } from "./schemas";
 import { Sessions, isTurnOpen, pointedPages, turnIdOf } from "./sessions";
+import type { LockedRecordError } from "../storage/records";
 
 const CONFIRM_WITHIN_SECONDS = HOOK_TIMEOUT_SECONDS / 2;
 const CONFIRM_WITHIN_MS = CONFIRM_WITHIN_SECONDS * 1000;
@@ -142,7 +142,7 @@ export interface HookTransportService {
       readonly unserved: ReadonlyArray<SourceFinding>;
       readonly emit?: ((line: string) => Effect.Effect<void>) | undefined;
     },
-  ) => Effect.Effect<boolean, DeliveryInfraError>;
+  ) => Effect.Effect<boolean, LockedRecordError>;
 }
 
 const sameTurn = (a: SessionLifecycle | null, b: SessionLifecycle | null): boolean => {
@@ -505,9 +505,7 @@ export class HookTransport extends Context.Service<
         },
         deadline: Duration.Duration,
       ): Effect.Effect<boolean> => {
-        const turnId = turnIdOf(expected);
-        const openedAt = turnOpenedOf(expected);
-        if (turnId === null || openedAt === null) return Effect.succeed(false);
+        if (expected.turn.kind !== "open") return Effect.succeed(false);
         const pages: Record<string, number> = {};
         for (const batch of payload.batches) {
           const last = batch.events[batch.events.length - 1];
@@ -516,7 +514,7 @@ export class HookTransport extends Context.Service<
           pages[batch.page] = seq;
         }
         return sessions
-          .notePointed(sessionId, turnId, openedAt, pages, { deadline })
+          .notePointed(sessionId, expected, pages, { deadline })
           .pipe(Effect.orElseSucceed(() => false));
       };
 

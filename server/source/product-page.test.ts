@@ -483,7 +483,9 @@ describe("source/product-page contracts", () => {
           assert.isTrue(key in declared, `${line}: undeclared key '${key}'`);
         }
         if (Predicate.isObject(record["anchor"])) {
-          const anchorProps = declared["anchor"]?.properties ?? {};
+          // A reply's anchor refers to the comment's.
+          const anchorProps =
+            kernel.$events.kinds["comment"]!.record.properties["anchor"]!.properties!;
           for (const key of Object.keys(record["anchor"])) {
             assert.isTrue(
               key in anchorProps,

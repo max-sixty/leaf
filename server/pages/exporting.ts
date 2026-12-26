@@ -22,7 +22,7 @@ import { launchBrowser } from "../platform/playwright";
 import { RefusedError, type StructuredFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import type { EventRecord } from "../records/events";
-import { refusingWrites, withPageTransaction } from "../records/transaction";
+import { withPageTransaction } from "../records/transaction";
 import {
   RENDER_VIEWPORT,
   scopedRenderPage,
@@ -845,7 +845,7 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   let rawEvents: ReadonlyArray<EventRecord>;
 
   if (draft) {
-    const activated = yield* activateSource(canonicalDir).pipe(refusingWrites);
+    const activated = yield* activateSource(canonicalDir);
     if (activated.error !== null) {
       return yield* new RefusedError({ reason: activated.error });
     }

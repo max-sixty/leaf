@@ -10,22 +10,22 @@ The suite only stands in for each harness, and an installed session runs its har
 copy of Leaf rather than this checkout (`server/agents/session-lifetime.md`, "Which Leaf runs
 a session"). So run the journey on the harness a change touches:
 
-- `claude-code` (`commands/journey/_claude_code.py`): after a change to
+- `claude-code` (`dev/ts/commands/_journey/claude-code.ts`): after a change to
   `hooks/hooks.json` or `hooks/claude-code.ts`, or in `server/agents/`, to
   `harnesses/claude-code.ts`, `hooks.ts`, `hook-transport.ts`, the watch between turns
   (`watch.ts`), what wakes it (`wakeInputs` in `delivery.ts`), `forks.ts` or
   `instructions.ts`. Add `--sandbox` after a change to `bridge.ts`, the "Sandboxes"
   settings in `skills/leaf/references/harnesses.md`, or what a `leaf` command needs from
   outside its page directory.
-- `codex` (`commands/journey/_codex.py`): after a change in `server/agents/` to
+- `codex` (`dev/ts/commands/_journey/codex.ts`): after a change in `server/agents/` to
   `harnesses/codex.ts`, `codex.ts`, `codex-adapter.ts`, `codex-dialog.ts`, `hooks.ts`,
   `hook-transport.ts`, or a session's turn in `sessions.ts`. Add `--sandbox` for a
   change to `mcp.ts` there, the MCP server in `.codex-plugin/plugin.json`, or what a
   `leaf` command needs from outside its page directory.
-- `pi` (`commands/journey/_pi.py`): after a change to `hooks/pi.ts`, or in
+- `pi` (`dev/ts/commands/_journey/pi.ts`): after a change to `hooks/pi.ts`, or in
   `server/agents/`, to `harnesses/pi.ts`, `hooks.ts`, or the watch between turns
   (`watch.ts`) and what wakes it (`wakeInputs` in `delivery.ts`).
-- `antigravity` (`commands/journey/_antigravity.py`): after a change to the root
+- `antigravity` (`dev/ts/commands/_journey/antigravity.ts`): after a change to the root
   `hooks.json`, or in `server/agents/`, to `harnesses/antigravity.ts`, `hooks.ts` or
   `hook-transport.ts`. Add `--sandbox` for a change to Antigravity's sandbox guidance in
   `skills/leaf/references/harnesses.md`, `sandboxRemedy` (`server/platform/sandbox.ts`),
@@ -47,8 +47,8 @@ To benchmark replies, run each harness's journey a few times, with and without
 `--case working`, and tabulate the samples with `leaf-dev journey chart --replies`;
 `leaf-dev logs response-times` measures retained pages and sorts each pickup's wait
 by what ended it, which shows the waits only long real sessions have
-(`dev/leaf_dev/page_timings.py`). The benchmark is the whole reply's time,
-which `dev/leaf_dev/reply_phases.py` attributes to Leaf's delivery, commands and hooks,
+(`dev/ts/lib/page-timings.ts`). The benchmark is the whole reply's time,
+which `dev/ts/lib/reply-phases.ts` attributes to Leaf's delivery, commands and hooks,
 the harness, the model's wait and generation, and the agent's other tools. Model time
 varies widely from run to run, so compare a phase Leaf owns directly, and the whole
 reply over enough runs to see past that spread.

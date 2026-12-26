@@ -116,6 +116,10 @@ test("a version adds a file to an open editor, and takes one with unsaved words 
   await expect(line("Notes b. Typed")).toBeVisible();
   await served.publish(4, version("b a"), "bring the first file back");
   await waitForRevision(page, 4);
+  // The words stay kept as the reader types on in the other file before opening it.
+  await line("Notes b. Typed").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" on");
   await page.locator("#go-a").click();
   await expect(line("Notes a. Kept")).toBeVisible();
 
@@ -123,9 +127,12 @@ test("a version adds a file to an open editor, and takes one with unsaved words 
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect
     .poll(() => files.map((at) => fs.readFileSync(at, "utf8")))
-    .toEqual(["Notes a. Kept\n", "Notes b. Typed\n"]);
-  await consumeBrowserErrors(page, NO_ANSWER, {
-    code: "words-left-screen",
-    words: "Notes a. Kept",
-  } as const);
+    .toEqual(["Notes a. Kept\n", "Notes b. Typed on\n"]);
+  await consumeBrowserErrors(
+    page,
+    NO_ANSWER,
+    ...["Notes a. Kept", "Notes b. Typed on"].map(
+      (words) => ({ code: "words-left-screen", words }) as const,
+    ),
+  );
 });

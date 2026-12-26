@@ -418,6 +418,8 @@ export async function play(
   }: { page: Page; browser: Browser; serve: ServeFixture; env: NodeJS.ProcessEnv },
 ): Promise<Outcome | null> {
   if (place.only && place.only !== browser.browserType().name()) return null;
+  if (!place.seed && arrival.fits && !arrival.fits(place, place.subject ?? {}))
+    return null;
   const notes: string[] = [];
   page.on("pageerror", (error) => notes.push(`error: ${String(error).slice(0, 200)}`));
   let blocks = blocksOf(place, arrival.brings);

@@ -92,9 +92,10 @@ export const AGENT: readonly Arrival[] = [
       const events = await served.readEvents();
       const heard = Math.max(0, ...events.map(({ seq }) => seq));
       if (heard) served.appendEvent({ kind: "ack", author: "page", through: heard });
+      // An act that asked nothing refuses this, and closing doesn't need it.
       for (const { id, answered } of events)
         if (answered)
-          await says(rig, "task", "status", served.pageDir, String(id), "done");
+          await execLeaf(["task", "status", served.pageDir, String(id), "done"], env);
       const { exitCode, stderr } = await execLeaf(
         ["page", "close", served.pageDir],
         env,

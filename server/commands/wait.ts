@@ -3,7 +3,7 @@ import { Effect, Option } from "effect";
 import { Argument, Command } from "effect/cli";
 import { cmdWait } from "../agents/watch";
 import { LiveLayer } from "../live-layer";
-import { writeFdLine } from "../platform/fs-ops";
+import { ResultWriter } from "../platform/command-result";
 import { ExitStatusError, findingToJson } from "../platform/refusals";
 import { resolvePageDir } from "../storage/files";
 
@@ -26,15 +26,9 @@ export const waitCommand = Command.make(
       const outcome = yield* cmdWait(pageDir);
       if (outcome.exitCode !== 0) {
         if (outcome.findings.length > 0) {
-          yield* writeFdLine(
-            1,
-            JSON.stringify({
-              findings: outcome.findings.map((f) => findingToJson(f, { text: true })),
-            }),
-          ).pipe(
-            Effect.catchTag("BrokenPipeError", () => Effect.void),
-            Effect.orDie,
-          );
+          yield* (yield* ResultWriter)({
+            findings: outcome.findings.map((f) => findingToJson(f, { text: true })),
+          });
         }
         return yield* new ExitStatusError({ exitCode: outcome.exitCode });
       }

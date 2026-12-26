@@ -21,6 +21,20 @@ const helpOf = (command: string) =>
   );
 
 describe("leaf --help", () => {
+  it.live("--version and --root are flags of leaf alone", () =>
+    Effect.gen(function* () {
+      const help = yield* helpOf("");
+      for (const flag of ["--version", "--root"]) {
+        assert.include(help, flag);
+        const refused = yield* runMainCli(["page", "list", flag]);
+        assert.strictEqual(refused.exitCode, 2, refused.stdout);
+        assert.include(JSON.parse(refused.stdout).error, `Unrecognized flag: ${flag}`);
+        const alone = yield* runMainCli([flag]);
+        assert.deepStrictEqual(yield* runMainCli([flag, "extra"]), alone);
+      }
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
   it.live("describes every argument and flag, and names only commands there are", () =>
     Effect.gen(function* () {
       const helps = new Map<string, string>();

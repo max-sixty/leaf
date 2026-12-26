@@ -872,7 +872,6 @@ describe("leaf mcp server", () => {
       const root = Command.make("leaf").pipe(Command.withSubcommands([mcpCommand]));
       const stdout: Array<string> = [];
       const helpResult = yield* runLeafCommand(root, ["mcp", "--help"], {
-        version: "0",
         writeStdout: (line) =>
           Effect.sync(() => {
             stdout.push(line);
@@ -885,7 +884,6 @@ describe("leaf mcp server", () => {
       const badStdout: Array<string> = [];
       const badStderr: Array<string> = [];
       const badResult = yield* runLeafCommand(root, ["mcp", "--bogus"], {
-        version: "0",
         writeStdout: (line) =>
           Effect.sync(() => {
             badStdout.push(line);

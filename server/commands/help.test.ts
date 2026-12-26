@@ -20,6 +20,20 @@ const helpOf = (command: string) =>
   );
 
 describe("leaf --help", () => {
+  it.live("--version and --root are flags of leaf alone", () =>
+    Effect.gen(function* () {
+      const help = yield* helpOf("");
+      for (const flag of ["--version", "--root"]) {
+        assert.include(help, flag);
+        const refused = yield* runMainCli(["page", "list", flag]);
+        assert.strictEqual(refused.exitCode, 2, refused.stdout);
+        assert.include(JSON.parse(refused.stdout).error, `Unrecognized flag: ${flag}`);
+        const alone = yield* runMainCli([flag]);
+        assert.deepStrictEqual(yield* runMainCli([flag, "extra"]), alone);
+      }
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
   it.live("describes every argument and flag, and names only commands there are", () =>
     Effect.gen(function* () {
       const helps = new Map<string, string>();
@@ -55,6 +69,23 @@ describe("leaf --help", () => {
           assert.isTrue(helps.has(named!), `leaf ${command} names leaf ${named}`);
         }
       }
+
+      // Every command that takes a body offers both --text and --file (except short-line
+      // status flags on `task create` and `task status`).
+      const shortLineOnly = new Set(["task create", "task status"]);
+      const bodyCommands = new Set<string>();
+      for (const [command, help] of helps) {
+        const flags = rows(help, "FLAGS").map((row) => row.trim().split(/\s+/)[0]!);
+        const hasText = flags.includes("--text");
+        const hasFile = flags.includes("--file");
+        if (hasFile) {
+          assert.isTrue(hasText, `leaf ${command} has --file without --text`);
+          bodyCommands.add(command);
+        } else if (hasText && !shortLineOnly.has(command)) {
+          assert.fail(`leaf ${command} has --text without --file`);
+        }
+      }
+      assert.isTrue(bodyCommands.has("thread reply"));
     }).pipe(Effect.provide(BunServices.layer)),
   );
 

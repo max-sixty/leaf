@@ -1298,5 +1298,16 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         assert.deepStrictEqual(stampedProps["restated"], { type: "boolean" });
       }
     });
+
+    it("maps every $languages.paths extension to a language in $languages.names", () => {
+      const reg = makeBaseLayer();
+      const languages = reg["$languages"] as RegistryObject;
+      const names = new Set(languages["names"] as ReadonlyArray<string>);
+      const paths = languages["paths"] as Record<string, string>;
+      const values = Object.values(paths);
+      assert.isAbove(values.length, 0);
+      const missing = [...new Set(values)].filter((lang) => !names.has(lang)).sort();
+      assert.deepStrictEqual(missing, [], `no bundle for ${missing.join(", ")}`);
+    });
   });
 });

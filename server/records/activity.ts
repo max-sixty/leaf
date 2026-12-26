@@ -19,7 +19,12 @@ import type {
 } from "../../browser/types/contract";
 import type { SourceReading } from "../source/reading";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
-import { type EventRecord, type FoldedMessage, getOrInsert } from "./events";
+import {
+  type EventRecord,
+  type FoldedMessage,
+  acknowledged,
+  getOrInsert,
+} from "./events";
 import { type DescribedElement, aboutElement, threadElement } from "./facts";
 import { answeredInWords, discussedBy, threadTopics } from "./questions";
 import {
@@ -109,7 +114,7 @@ const isQuiet = (
 };
 
 // ============================================================================
-// Session phase helpers (`src/leaf/base/sessions.py`)
+// Session phase helpers
 // ============================================================================
 
 export type SessionPhase = "unstarted" | "open" | "closed" | "ended";
@@ -158,7 +163,7 @@ export const turnOpen = (
   (turnId === null || record["turn"] === turnId);
 
 // ============================================================================
-// Activity (`src/leaf/records/activity.py`)
+// Activity
 // ============================================================================
 
 export interface Turn {
@@ -253,6 +258,25 @@ export const holdingStart = (
       start.session === present.claim_session &&
       start.seq >= (owed.handed_seq ?? owed.seq) &&
       startHolds(start, present),
+  );
+
+/** Answers owed whose updates the cursor has passed and no harness queue holds. */
+export const blockingAnswers = (work: WorkState): ReadonlyArray<ServedAnswer> => {
+  const cursor = acknowledged(work.durable.events);
+  return work.answers.filter((item) => item.seq <= cursor && !item.queued);
+};
+
+/** Blocking answers owed that hold the claimant's turn open (no active start holds them). */
+export const turnAnswers = (work: WorkState): ReadonlyArray<ServedAnswer> =>
+  blockingAnswers(work).filter(
+    (item) => holdingStart(item, work.presence) === undefined,
+  );
+
+/** Open own tasks that are waiting or stalled and not delegated to a step. */
+export const dueOwnTasks = (work: WorkState): ReadonlyArray<OwnTaskRecord> =>
+  work.activity.own_tasks.filter(
+    (task) =>
+      (task.state === "waiting" || task.state === "stalled") && !waitsOnStep(task),
   );
 
 export const claimantTurn = (
@@ -901,7 +925,7 @@ export const canonicalActivity = (
 };
 
 // ============================================================================
-// WorkState (`src/leaf/records/work_state.py`)
+// WorkState
 // ============================================================================
 
 export const lined = (
@@ -1056,7 +1080,7 @@ export const workState = (
 };
 
 // ============================================================================
-// Work lists (`src/leaf/serving/served_state/work_lists.py`)
+// Work lists
 // ============================================================================
 
 export interface WorkLists {
@@ -1253,7 +1277,7 @@ export const workLists = (
 };
 
 // ============================================================================
-// Thread browser helpers (`served_state/thread.py`, `served_state/browser.py`)
+// Thread browser helpers
 // ============================================================================
 
 export const unreadOpenThreads = <

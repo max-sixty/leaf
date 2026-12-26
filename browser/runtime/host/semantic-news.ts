@@ -24,10 +24,10 @@
    taken it in, here or in another tab, nor once this tab has seen it read. Words that
    reach a resolved thread wait unannounced, and are news if the thread reopens while
    they are still unread. An undo of the resolve or reply that marked a message read
-   makes it unread again (read_state.py), but nothing arrived. What the user has
-   not read is news on the first reading too, since it arrived while they were away.
-   Every other kind of news is a change between readings, so the first reading
-   establishes it without announcing it.
+   makes it unread again (`unreadContent` in server/records/tasks-workflows.ts), but
+   nothing arrived. What the user has not read is news on the first reading too, since
+   it arrived while they were away. Every other kind of news is a change between
+   readings, so the first reading establishes it without announcing it.
 
    Questions emptying is news, whoever emptied it: the user's last answer, one from another
    tab, or a revision that took the last question away. The list is the one the panel's
@@ -84,14 +84,13 @@ function unreadContent(threadView: NewsReading["thread"]) {
     .filter(({ message }) => !("failure" in message && message.failure));
 }
 
-// What the page asks of the user, each question by its key with the agent message that
-// holds it, if any. An update handed back to them is a task, news through its failed
-// response (`responseFailures`).
+// What the page asks of the user, each question by its key. An update handed back to them
+// is a task, news through its failed response (`responseFailures`).
 function userQuestions(items: NewsReading["questions"]) {
-  const held: Map<string, string | null> = new Map();
+  const held: Map<string, NewsReading["questions"][number]> = new Map();
   for (const item of items)
     if (item.next_actor === "user")
-      held.set(JSON.stringify([item.thread, item.id]), item.message);
+      held.set(JSON.stringify([item.thread, item.id]), item);
   return held;
 }
 
@@ -103,7 +102,14 @@ const responseFailures = (workflows: NewsReading["workflows"]) =>
     ),
   );
 
-export function observeSemanticNews(prior: ObservedNews | null, reading: NewsReading) {
+// `drawn` is Questions as the reading found it. A question already there, as one the
+// user's own undo brought back in the press, is no news.
+export function observeSemanticNews(
+  prior: ObservedNews | null,
+  reading: NewsReading,
+  drawn: readonly { record: { id: string } }[] = [],
+) {
+  const asked = new Set(drawn.map(({ record }) => record.id));
   const content = unreadContent(reading.thread);
   const questions = userQuestions(reading.questions);
   const failures = responseFailures(reading.workflows);
@@ -129,8 +135,8 @@ export function observeSemanticNews(prior: ObservedNews | null, reading: NewsRea
     if (prior && !prior.failures.has(key)) news.push({ kind: "response_failure" });
     observed.failures.add(key);
   }
-  for (const [key, message] of questions)
-    if (prior && !prior.questions.has(key))
+  for (const [key, { id, message }] of questions)
+    if (prior && !prior.questions.has(key) && !asked.has(id))
       news.push({ kind: "user_question", message });
   if (prior && prior.waiting > 0 && reading.waiting === 0)
     news.push({ kind: "questions_empty" });

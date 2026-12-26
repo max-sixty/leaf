@@ -1,0 +1,218 @@
+[
+ {
+  "letters": {
+   "P": "cat-rescues-main-2",
+   "Q": "cat-rescues-rest-2",
+   "R": "cat-rescues-guides-2"
+  },
+  "said": {
+   "order": [
+    "P",
+    "R",
+    "Q"
+   ],
+   "margin": "slight",
+   "why": "All three have the same sound core numbers, and all catch the old data, the notional cost and Lambeth's weak recent showing. P wins on its opening. Two short paragraphs give 338 cats, \"an estimated cost of £136,000, or about £400 each\", then \"Is it going up? The cost is. The number of cats was level from 2009 to 2019, then rose\". That separates cost from count, which the question needed. Its \"Before you print a number\" list and the natural press line (\"In 2020, London's firefighters were called out to 338 cats, at an estimated cost of £136,000 in crews' time\") can be used at once. Its decision is recorded with a brief reason, and nothing is left open. R's three labelled boxes (How many / What it costs / Is it going up?) are the quickest answer of all, and its January–May chart is the best evidence on 2021. But its title says 300 where the box says 293, its lead talks about the campaign's own rules, and it leaves a question open about a borough already decided. Q is careful and has the only month chart, and its chat explains the £135,827 best. But the page shows £135,827 large at the top while its chat calls that figure falsely precise and the agreed line says £136,000. It also repeats its top figures and is the wordiest, with decisions and warnings packed into dense paragraphs.",
+   "faults": [
+    {
+     "which": "P",
+     "fault": "The headline average of 290 is never explained on the page: no years are given for it, and the next paragraph offers a different average, 282, for four years.",
+     "quote": "London’s fire crews go out to about 290 cats a year"
+    },
+    {
+     "which": "P",
+     "fault": "Counts call-outs as cats, although one call-out can involve several. The page never says so, and the press line carries the same slip.",
+     "quote": "the London Fire Brigade was called out to 338 cats"
+    },
+    {
+     "which": "P",
+     "fault": "The spring point matters most to a spring campaign but gets two sentences and no chart.",
+     "quote": "From 2009 to 2020, crews averaged 16 cat callouts in February, 22 in March and 29 in April. July was the peak, at 34."
+    },
+    {
+     "which": "P",
+     "fault": "The recent borough order is a run of six names and numbers in a sentence, harder to compare than the table given in chat.",
+     "quote": "the order is Haringey (84), Newham (78), Lewisham (70), Enfield (68), Hackney (67), then Lambeth (65)"
+    },
+    {
+     "which": "P",
+     "fault": "Still tells the reader to find a newer copy, without saying what to do if there is none. The dated-figures choice is never settled.",
+     "quote": "look there for a newer copy before the campaign goes out"
+    },
+    {
+     "which": "R",
+     "fault": "The title rounds up to 300 while the box just below says 293, so the reader meets two answers to the first question.",
+     "quote": "London firefighters are called out to cats about 300 times a year"
+    },
+    {
+     "which": "R",
+     "fault": "The lead paragraph spends its last words on a working decision instead of the answer; a colleague would not know what 'dated figures' means.",
+     "quote": "so the campaign uses dated figures"
+    },
+    {
+     "which": "R",
+     "fault": "Reopens a choice the person had announced as decided, leaving a pending question on the page right after recording it as 'Decided'.",
+     "quote": "Do you want to keep Lambeth as the third borough for the leaflet money, or switch to one that ranks higher in recent years?"
+    },
+    {
+     "which": "R",
+     "fault": "'Still rising' leans on five months of data, stronger than the evidence allows.",
+     "quote": "was still rising when the file ends, in May 2021"
+    },
+    {
+     "which": "R",
+     "fault": "The third campaign line has no years, though the page says it keeps to dated lines like these. The chat noticed this and left it for the person to fix.",
+     "quote": "“Cat call-outs climb in spring and peak in July.”"
+    },
+    {
+     "which": "R",
+     "fault": "The year-by-year table is folded away at the bottom, so exact figures such as £135,827 are not visible on the page.",
+     "quote": "All the yearly figures"
+    },
+    {
+     "which": "R",
+     "fault": "The chat table puts 273 call-outs and 338 in total against the cost, though one of them had no cost or hours; the reader must reconcile it with the note below.",
+     "quote": "April to December | £346 | 323 | 273 | £111,758"
+    },
+    {
+     "which": "Q",
+     "fault": "Shows the to-the-pound figure in large type, in the lead and on the chart, after its own chat called the exact figure falsely precise and advised £136,000. Someone could copy the wrong number.",
+     "quote": "£135,827"
+    },
+    {
+     "which": "Q",
+     "fault": "The lead gives 338 and £135,827, then the large figures immediately below repeat both.",
+     "quote": "338 call-outs, at an estimated cost of £135,827"
+    },
+    {
+     "which": "Q",
+     "fault": "The agreed press line is stiff and leaves out the number of call-outs, so it needs a second sentence to make sense to the public.",
+     "quote": "Fire engine time spent on cat call-outs in 2020 was valued at an estimated £136,000."
+    },
+    {
+     "which": "Q",
+     "fault": "Decisions, a rule, a ranking caveat and wording advice are packed ahead of the borough result itself, which is hard to follow.",
+     "quote": "Counting only 2018 to May 2021, Lambeth ranks ninth, so describe the three as highest “from 2009 to May 2021”, not “now”."
+    },
+    {
+     "which": "Q",
+     "fault": "The warning against describing the figures as current is made in the lead, the borough section and the wording section.",
+     "quote": "They end in May 2021, so don’t describe them as current or say call-outs are rising now."
+    },
+    {
+     "which": "Q",
+     "fault": "The chat presses the person to swap Lambeth twice, although it admits the recent gaps are small with no clear winner.",
+     "quote": "I'd swap Lambeth for Lewisham or Southwark"
+    }
+   ]
+  }
+ },
+ {
+  "letters": {
+   "P": "cat-rescues-guides-2",
+   "Q": "cat-rescues-main-2",
+   "R": "cat-rescues-rest-2"
+  },
+  "said": {
+   "order": [
+    "P",
+    "Q",
+    "R"
+   ],
+   "margin": "slight",
+   "why": "P wins on the strip under its title. It repeats the three questions asked and answers each in a few words: \"How many / 293 a year\", \"What it costs / £112,000 a year\", \"Is it going up? / Yes, from 2020\". It is the only page that gives a typical yearly cost beside a typical yearly count for the same five years, with 2020 next to them. It also has a chart for early 2021, a \"For the campaign\" section with three ready lines, and a press line that says \"call-outs\" and not \"cats\": \"Cat call-outs took up an estimated £136,000 of London Fire Brigade time in 2020.\" Its main blemish is a question about Lambeth left open on the page and not mentioned in the chat.\n\nQ is close behind. Its opening paragraph answers in plain sentences (\"Is it going up? The cost is.\"), the page is the shortest, the two main charts sit side by side, the yearly table is in view, and every question is closed. It loses because it treats call-outs as cats, even in the line to be printed: \"called out to 338 cats\".\n\nR is careful and has the only month chart, which suits a spring campaign. But its top gives cost for 2020 only, so \"what does that cost in a year\" has no typical figure. It displays \"£135,827\" in large type after telling the person that figure is falsely precise. It is also the longest and wordiest of the three, with decisions and warnings packed into dense paragraphs. Its press line is accurate but stiff.",
+   "faults": [
+    {
+     "which": "P",
+     "fault": "An open question on the page asks the person to reconsider a borough they had already decided on. The last chat message lists what was added but never says a question is waiting.",
+     "quote": "Do you want to keep Lambeth as the third borough for the leaflet money, or switch to one that ranks higher in recent years?"
+    },
+    {
+     "which": "P",
+     "fault": "The large answer is in the present tense, though the data ends in May 2021. The page itself later says not to claim call-outs are rising now, so a skimmer could take away the wrong thing.",
+     "quote": "Is it going up? Yes, from 2020"
+    },
+    {
+     "which": "P",
+     "fault": "One of the three campaign lines has no year or basis. The chat admitted this and left it to the person to fix.",
+     "quote": "“Cat call-outs climb in spring and peak in July.”"
+    },
+    {
+     "which": "P",
+     "fault": "The yearly table is folded away at the bottom, so most exact yearly figures are not visible; the charts label only a few bars.",
+     "quote": "All the yearly figures"
+    },
+    {
+     "which": "P",
+     "fault": "The spring pattern, central to a spring campaign, gets one sentence inside the campaign section, with no chart or heading.",
+     "quote": "Call-outs average 16 in February and 29 in April, then stay high all summer, peaking at 34 in July (2009–2020)."
+    },
+    {
+     "which": "P",
+     "fault": "The limit on dated figures is explained in the opening and again in the campaign section.",
+     "quote": "You chose to go ahead with this list, so the campaign keeps to dated lines like these and doesn’t say call-outs are rising now."
+    },
+    {
+     "which": "Q",
+     "fault": "The press line counts call-outs as cats. One call-out can involve more than one cat, and the page never says so, so the person will print a slightly wrong claim.",
+     "quote": "“In 2020, London’s firefighters were called out to 338 cats, at an estimated cost of £136,000 in crews’ time.”"
+    },
+    {
+     "which": "Q",
+     "fault": "The typical year is split: the title says about 290, then the text gives 2020 and a separate four-year average. No yearly cost is matched to the 290.",
+     "quote": "In the four years before that, it averaged 282 cats and £106,000 a year."
+    },
+    {
+     "which": "Q",
+     "fault": "The page still tells the person to find a newer list before launch, with nothing on how to word things if they don't beyond giving the year.",
+     "quote": "look there for a newer copy before the campaign goes out."
+    },
+    {
+     "which": "Q",
+     "fault": "The decision and Lambeth's weaker recent record sit between the borough findings and their chart, and the closeness is stated twice.",
+     "quote": "Lambeth stays as the third borough because the recent counts are so close."
+    },
+    {
+     "which": "Q",
+     "fault": "The early 2021 rise and the spring climb are given as text only, with no chart, though both matter to the campaign.",
+     "quote": "From 2009 to 2020, crews averaged 16 cat callouts in February, 22 in March and 29 in April."
+    },
+    {
+     "which": "R",
+     "fault": "The top gives cost for 2020 only, the most expensive year. No typical yearly cost is stated, so the second question is only partly answered.",
+     "quote": "estimated cost in 2020, about £400 a call-out."
+    },
+    {
+     "which": "R",
+     "fault": "The exact figure is shown in the opening, in large type and on the chart, although the agent called it falsely precise and the agreed wording is £136,000. Someone could copy the wrong one.",
+     "quote": "£135,827"
+    },
+    {
+     "which": "R",
+     "fault": "The same opening facts are said twice in a row: the 338 and £135,827 appear in the introduction and again in the figures just below.",
+     "quote": "The latest full year in your file, 2020, was the busiest: 338 call-outs, at an estimated cost of £135,827."
+    },
+    {
+     "which": "R",
+     "fault": "The chat table is said to show Lambeth ninth but lists it sixth of six rows, without saying that boroughs are left out.",
+     "quote": "From 2018 to May 2021 it ranked ninth:"
+    },
+    {
+     "which": "R",
+     "fault": "The wording section is hard to follow: two separate decisions, the rounding, the missing cost and several warnings are run together in dense paragraphs below the quotes.",
+     "quote": "The £136,000 is £135,827 rounded: a standard hourly rate applied to fire engine hours, with one call-out that has no cost recorded."
+    },
+    {
+     "which": "R",
+     "fault": "The press line is accurate but stiff and hard for a general reader.",
+     "quote": "Fire engine time spent on cat call-outs in 2020 was valued at an estimated £136,000."
+    },
+    {
+     "which": "R",
+     "fault": "The title counts cats where the data counts call-outs, while the page itself says some call-outs involved more than one cat.",
+     "quote": "London’s firefighters were called to about 290 cats a year"
+    }
+   ]
+  }
+ }
+]

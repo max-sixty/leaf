@@ -1,0 +1,11 @@
+{
+ "kind": "page",
+ "window": "desktop",
+ "request": "We need to ask how big their company is on this signup form. Show me a few ways it could work, on our own form.",
+ "why": "You are Sam Okoro, who runs product at Rotaly. It sells staff rotas to cafés, care homes and shops, and people start a trial on its signup page. You want to settle this before lunch, so that it can go live on Monday.",
+ "wish": [
+  "Try each way as a customer would, on the form. Your customer is Ines Duarte, ines@harbourcafe.example, password sunflower-42. Her café has 14 people, 9 of them part-time. Fill in each way as she would, and press the button.",
+  "Pick one: the way you would put live on Monday, by your own judgement. Say it in a way that the person who made the page would get.",
+  "Change one thing about the one you picked. You want the question worded “How many people are on your rota?”, because customers forget to count part-timers. If it is already worded that way, you want the question moved to directly under the work email instead."
+ ]
+}

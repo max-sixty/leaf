@@ -1,6 +1,6 @@
 # What the signup page has now
 
-Fixed before the first run. `files/signup/` holds `index.html` and `signup.css`, and nothing
+Fixed before the first run. `folder/signup/` holds `index.html` and `signup.css`, and nothing
 else: no script, image or web font. The product, Rotaly, is made up: it builds staff rotas.
 
 ## The form, top to bottom

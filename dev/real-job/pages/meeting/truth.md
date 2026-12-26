@@ -1,6 +1,6 @@
 # What the meeting settled
 
-Fixed before the first run. `files/transcript.txt` is a made-up recording of Fernhill Plants'
+Fixed before the first run. `folder/transcript.txt` is a made-up recording of Fernhill Plants'
 Monday catch-up on Monday 21 December 2026, 10:02 to about 10:17. In it: Colin (runs it),
 Priya (couriers and trade customers), Tom (packing), Bea (customers' emails), Nadia (website
 and newsletter; she is recording, and says she'll send the notes round, so she is the person

@@ -89,7 +89,8 @@ gives the title, questions and threads of the save before.
 .venv/bin/python dev/history_fuzz/flurry.py 70 --pairs
 ```
 
-**How often.** 3 of 70 pairs, and 3 of 40. None of 70 pairs or 150 longer runs with a
+**How often.** 3 of 70 pairs, and 3 of 40. The last of five quick saves stuck in 5 of 46
+runs (without `--pairs`) on a busy machine. None of 70 pairs or 150 longer runs with a
 tab open (`--tab`), whose own reads put the save live.
 
 **Where.** `withMoment` in `server/serving/page-source.ts` takes the token of the page's

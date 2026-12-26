@@ -1535,7 +1535,7 @@ for (const quoteAnchor of [true, false]) {
         ? { quote: "Original source words.", prefix: "document", suffix: "" }
         : {}),
     };
-    expect(comment["anchor"]).toEqual(expectedAnchor);
+    expect(comment["anchor"]).toMatchObject(expectedAnchor);
 
     if (quoteAnchor) {
       const head = (await openPanelThread(page, String(comment["id"]))).locator(

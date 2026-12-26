@@ -17,7 +17,7 @@ import {
 } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
-import { type EventRecord, readEvents } from "../records/events";
+import { type EventRecord, readEvents, readPageLog } from "../records/events";
 import { noteObservation } from "../records/observations";
 import { type FoldedThread, spokenMessages } from "../records/threads";
 import {
@@ -25,7 +25,7 @@ import {
   withPageTransaction,
 } from "../records/transaction";
 import { collapse } from "../source/passages";
-import { type RevisionCache, latestRevision, loadRevision } from "../source/revisions";
+import type { RevisionCache } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
@@ -34,6 +34,7 @@ import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import {
   Inference,
   type InferenceError,
+  type InferenceResult,
   type RateLimitedError,
 } from "./inference/index";
 import { Presence } from "./presence";
@@ -126,7 +127,9 @@ export const titleText = (
 ): string => {
   if (!passage && !message) return "";
   const parts = Object.entries({ page, passage, message }).flatMap(([tag, text]) =>
-    text ? [`<${tag}>\n${text.slice(0, TITLE_EXCERPT_LIMIT)}\n</${tag}>`] : [],
+    text
+      ? [`<${tag}>\n${[...text].slice(0, TITLE_EXCERPT_LIMIT).join("")}\n</${tag}>`]
+      : [],
   );
   return [...parts, TITLE_ASK].join("\n\n");
 };
@@ -135,13 +138,9 @@ type TitleGenerate = (
   request: string,
   pageDir: string,
 ) => Effect.Effect<
-  {
-    readonly title: string;
-    readonly model?: string | undefined;
-    readonly durationMs?: number | undefined;
-    readonly inputTokens?: number | null | undefined;
-    readonly outputTokens?: number | null | undefined;
-  },
+  { readonly title: string } & Partial<
+    Omit<InferenceResult, "value" | "usage"> & InferenceResult["usage"]
+  >,
   RateLimitedError | InferenceError
 >;
 
@@ -242,39 +241,25 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
       const titleRequest: ThreadTitlesService["titleRequest"] = Effect.fn(
         "ThreadTitles.titleRequest",
       )(function* (pageDir, messageId) {
-        yield* presence.readAhead(pageDir);
-        return yield* withFsPathLock(
-          withPageTransaction(pageDir, {}, (txn) =>
-            Effect.gen(function* () {
-              const { work } = yield* presence.readWork(txn.pageDir, txn.events);
-              const threadIds = work.durable.memberships.get(messageId) ?? [];
-              const threadId =
-                threadIds[0] ??
-                (work.durable.threads.has(messageId) ? messageId : undefined);
-              if (threadId === undefined) return null;
-              const thread = work.durable.threads.get(threadId);
-              if (thread === undefined || thread.title !== null) return null;
-              const quote =
-                thread.anchor !== null && typeof thread.anchor["quote"] === "string"
-                  ? thread.anchor["quote"]
-                  : null;
-              return { threadId, quote, text: firstWords(thread), events: txn.events };
-            }),
-          ).pipe(
-            Effect.flatMap(
-              Effect.fnUntraced(function* (asked) {
-                if (asked === null) return null;
-                const { threadId, quote, text, events } = asked;
-                const revision = quote ? null : latestRevision(events);
-                const page =
-                  revision === null
-                    ? ""
-                    : (yield* loadRevision(pageDir, revision, events)).reading.document
-                        .title;
-                return [threadId, titleText(quote, text, page)] as const;
-              }),
-            ),
-          ),
+        return yield* withFsPath(
+          Effect.gen(function* () {
+            const log = yield* readPageLog(pageDir);
+            if (log === undefined) return null;
+            const { work, active } = yield* presence.readWork(log.pageDir, log.events);
+            const threadIds = work.durable.memberships.get(messageId) ?? [];
+            const threadId =
+              threadIds[0] ??
+              (work.durable.threads.has(messageId) ? messageId : undefined);
+            if (threadId === undefined) return null;
+            const thread = work.durable.threads.get(threadId);
+            if (thread === undefined || thread.title !== null) return null;
+            const quote =
+              thread.anchor !== null && typeof thread.anchor["quote"] === "string"
+                ? thread.anchor["quote"]
+                : null;
+            const page = quote ? "" : (active?.reading.document.title ?? "");
+            return [threadId, titleText(quote, firstWords(thread), page)] as const;
+          }),
         ).pipe(Effect.orElseSucceed(() => null));
       });
 
@@ -420,8 +405,8 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
               yield* record("thread_title_failed", {
                 thread: threadId,
                 error: outcome.error._tag,
-                ...(outcome.error._tag === "EventRefusedError"
-                  ? { code: outcome.error.finding.code }
+                ...(outcome.error._tag === "RefusedError" && outcome.error.findings?.[0]
+                  ? { code: outcome.error.findings[0].code }
                   : { detail: outcome.error.message.slice(-500) }),
                 refusals,
               });
@@ -442,16 +427,12 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
               instructions: TITLE_INSTRUCTIONS,
             })
             .pipe(
-              Effect.map((res) => {
-                const val = Predicate.isObject(res.value)
-                  ? (res.value as Readonly<Record<string, unknown>>)
-                  : {};
+              Effect.map(({ value, usage, ...measured }) => {
+                const title = Predicate.isObject(value) ? value["title"] : undefined;
                 return {
-                  title: typeof val["title"] === "string" ? val["title"] : "",
-                  model: res.model,
-                  durationMs: res.durationMs,
-                  inputTokens: res.usage.inputTokens,
-                  outputTokens: res.usage.outputTokens,
+                  title: typeof title === "string" ? title : "",
+                  ...measured,
+                  ...usage,
                 };
               }),
             );

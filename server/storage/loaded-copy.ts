@@ -7,7 +7,7 @@
  * goes to disk.
  */
 import { Effect, FileSystem, Layer, Path, PlatformError } from "effect";
-import { isWithinDir, pluginRoot } from "./files";
+import { isAbsentError, isWithinDir, pluginRoot } from "./files";
 
 export const LoadedCopyLayer = Layer.effect(
   FileSystem.FileSystem,
@@ -34,7 +34,12 @@ export const LoadedCopyLayer = Layer.effect(
         Effect.fnUntraced(function* ({ name, type }) {
           const target = pathService.join(directory, name);
           if (type === "Directory") return yield* load(target);
-          infos.set(target, yield* fs.stat(target));
+          // An editor's lock file is a link to nowhere, which stands for no file here.
+          const info = yield* fs
+            .stat(target)
+            .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+          if (info === undefined) return;
+          infos.set(target, info);
           files.set(target, yield* fs.readFile(target));
         }),
         { concurrency: 16, discard: true },

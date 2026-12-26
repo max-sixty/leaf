@@ -28,7 +28,7 @@ import {
   readAtom,
 
 } from "../base/state-atom.js";
-import { holdsCaret, readCaret } from "../dom/focus-targets.js";
+import { drawn, holdsCaret, readCaret } from "../dom/focus-targets.js";
 import { nameIn } from "./carry.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
@@ -207,11 +207,17 @@ export function shownIn(ctx        , get           ) {
   return null;
 }
 
+/** Whether an editor's field shows, so it can take the user, read through `get`. */
+export const fieldShows = (field            , get          ) => {
+  get(boxesMoved);
+  return Boolean(drawn(field));
+};
+
 // The drafts the user has put away: listed drafts (`draftsAtom`) that no open box
 // shows. A box is open while it is in the document and rendered, even when scrolled
 // out of the window. Leaf's grey draft marks show only these, so typing in a box marks
-// nothing, and closing the box with words in it marks the draft: the Leaf icon's dot
-// (panel/leaf-press.js, `marks`), a thread's margin entry and a new comment's own entry
+// nothing, and closing the box with words in it marks the draft: the icon's dot
+// (panel/icon-press.js, `marks`), a thread's margin entry and a new comment's own entry
 // (features/annotation-inventory.js). The draft the user is typing in counts as open
 // without asking `shownIn`, whose style read would otherwise run in the task of the
 // draft's first key; once focus leaves its field, the list asks again. A list holding
@@ -295,7 +301,7 @@ export function registerDraftHost(prefix        , host           ) {
 }
 
 // Fallback destination for a listed draft whose owner holds no box on the page
-// (panel/threads.ts, `listedDestination`), stored under `LISTED_HOST` so `findDraftHost`
+// (registered by panel/threads.ts), stored under `LISTED_HOST` so `findDraftHost`
 // skips it and Resume writing still relocates boxless drafts into the page comment box.
 export const registerListedDraftDestination = (
   destination                                           ,

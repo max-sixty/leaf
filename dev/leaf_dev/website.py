@@ -19,9 +19,6 @@ startup evidence every probe shares (`leaf_dev.startup`).
 
 from __future__ import annotations
 
-import base64
-import gzip
-import hashlib
 import json
 import os
 import re
@@ -34,11 +31,11 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, NamedTuple, Protocol
+from typing import IO, Any, NamedTuple, Protocol
 from urllib.parse import urlencode, urljoin
 
 import psutil
@@ -52,17 +49,17 @@ from playwright.sync_api import (
 )
 from playwright.sync_api import Error as PlaywrightError
 
-from leaf.base.findings import Finding
-from leaf.pages.render_check.scheme import collect_page_errors
-from leaf.source.render_probes import (
+from leaf_dev import ROOT
+from leaf_dev.arms import copy_working, environment, run_directory
+from leaf_dev.browser import stand_for_person
+from leaf_dev.page_io import flocked
+from leaf_dev.render_probes import (
     PageNotReady,
+    collect_page_errors,
     open_render_context,
     open_render_page,
     wait_until_ready,
 )
-from leaf_dev import ROOT
-from leaf_dev.arms import copy_working, environment, run_directory
-from leaf_dev.browser import stand_for_person
 from leaf_dev.sandbox import codex_home, codex_program, install_codex_plugin
 from leaf_dev.startup import observe_startup as record_startup
 
@@ -72,25 +69,15 @@ SITE_ORIGIN = "https://leaf.page"
 HOSTED_PACKAGE = "worker/hosted-agent"
 WEBSITE_AGENT = "Agent"
 AGENT_START_PATH = "/_leaf/agent/start"
-CROWDED = "The demo is busy, so your answer will take longer."
 HOSTED_TURN_RECORDS = {
     "terminal": "turn_stream_completed",
     "following": "turn_following_ended",
 }
-FAILURE_ANSWERS = {
-    "startup_failed": "The agent could not be started. Send it again to retry.",
-    "rate_limited": (
-        "This public demo is busy right now. Wait a minute, then send it again."
-    ),
-    "turn_failed": (
-        "The agent's turn ended without an answer. Send it again to retry."
-    ),
-}
 
 # Where `leaf-dev site build` writes the site by default, and verification reads it.
 SITE = ROOT / ".tmp" / "site"
-# The site build, run from ROOT (`leaf_dev.commands.site.build`).
-BUILD_SITE = [sys.executable, "-m", "leaf_dev", "site", "build"]
+# The site build, run from ROOT (`dev/ts/commands/_site/build.ts`).
+BUILD_SITE = [str(ROOT / "dev" / "leaf-dev"), "site", "build"]
 SCRIPT = Path(__file__).parent / "in_page" / "website.js"
 
 
@@ -139,32 +126,6 @@ def hosted_model(install: Path = ROOT) -> str:
     if match is None:
         raise RuntimeError(f"CODEX_MODEL not found in {install}")
     return match.group(1)
-
-
-def initial_state(
-    page_dir: Path,
-    release: str,
-    view_revision: int | None = None,
-    *,
-    install: Path = ROOT,
-) -> dict:
-    """Build the canonical pre-mutation state reading through `worker/server/main.ts`."""
-    command = [
-        *website_server_command(install),
-        "initial-state",
-        "--page-dir",
-        str(page_dir),
-        "--release",
-        release,
-    ]
-    if view_revision is not None:
-        command.extend(["--revision", str(view_revision)])
-    done = subprocess.run(command, capture_output=True, text=True, check=False)
-    if done.returncode:
-        raise RuntimeError(
-            f"website initial-state failed ({done.returncode}):\n{done.stderr}{done.stdout}"
-        )
-    return json.loads(done.stdout)
 
 
 def write_live_shell(
@@ -235,7 +196,7 @@ class AgentSession(NamedTuple):
 
     context: BrowserContext
     page: Page
-    failures: list[Finding]
+    failures: list[Any]
     url: str
     state_url: str
     state: dict
@@ -247,7 +208,7 @@ def check[T](condition: T | None, message: str) -> T:
     return condition
 
 
-def said(failures: list[Finding]) -> str:
+def said(failures: Sequence[object]) -> str:
     """Browser errors in their words, for a failure message."""
     return "; ".join(map(str, failures)) or "none"
 
@@ -364,17 +325,17 @@ def sent_gesture(
         page.remove_listener("requestfailed", settle)
 
 
-def observe_startup(page: Page) -> list[Finding]:
+def observe_startup(page: Page) -> list[Any]:
     """Every verifier page records milestones and the errors that stop reaching them."""
     record_startup(page)
     page.add_init_script(path=SCRIPT)
-    failures: list[Finding] = []
+    failures: list[Any] = []
     collect_page_errors(page, failures)
     return failures
 
 
 def await_presentation(
-    page, url: str, failures: list[Finding], timeout: int | None = None
+    page, url: str, failures: Sequence[object], timeout: int | None = None
 ) -> None:
     """Wait until the page has presented the state it read (`wait_until_ready`
     through `presented`); a page that never does names the readiness stage it
@@ -389,7 +350,7 @@ def await_presentation(
 
 def load_presented(
     page: Page, url: str, unloaded: str | None = None
-) -> tuple[list[Finding], Response]:
+) -> tuple[list[Any], Response]:
     """Open `url` in `page` as every pass opens a page: watching its startup and the
     errors that stop it (`observe_startup`), requiring the document to load, else
     failing with `unloaded`, and its state to present (`await_presentation`).
@@ -414,72 +375,6 @@ def write_fully(fd: int, data: bytes) -> None:
             view = view[os.write(fd, view) :]
         except BlockingIOError:
             select.select([], [fd], [])
-
-
-@contextmanager
-def capture_script_responses(page: Page):
-    """Keep the reload's actual script responses if its verification fails.
-
-    The CI log is the retained artifact, so bodies are gzip/base64 with short lines.
-    Decode by joining `gzipBase64`, base64-decoding, then gzip-decompressing. These
-    are Playwright's decoded response bytes, not a new request or wire compression.
-    Only delivery headers are retained; cookies and other credentials are excluded.
-    """
-    scripts = []
-    delivery_headers = {
-        "content-type",
-        "content-length",
-        "content-encoding",
-        "etag",
-        "cache-control",
-        "cf-cache-status",
-        "cf-ray",
-        "leaf-release",
-        "leaf-state-source",
-    }
-
-    def finished(request):
-        if request.resource_type != "script":
-            return
-        response = request.response()
-        if response is None:
-            return
-        script = {
-            "url": response.url,
-            "status": response.status,
-            "headers": {
-                name: value
-                for name, value in response.headers.items()
-                if name in delivery_headers
-            },
-        }
-        body = None
-        try:
-            body = response.body()
-        except PlaywrightError as error:
-            script["bodyError"] = str(error)
-        scripts.append((script, body))
-
-    page.on("requestfinished", finished)
-    try:
-        yield
-    except Exception:
-        for script, body in scripts:
-            if body is not None:
-                script["sha256"] = hashlib.sha256(body).hexdigest()
-                encoded = base64.b64encode(gzip.compress(body, mtime=0)).decode("ascii")
-                script["gzipBase64"] = [
-                    encoded[start : start + 4096]
-                    for start in range(0, len(encoded), 4096)
-                ]
-        evidence = json.dumps(
-            {"scriptResponses": [script for script, _ in scripts]}, indent=2
-        )
-        sys.stderr.flush()
-        write_fully(sys.stderr.fileno(), f"{evidence}\n".encode())
-        raise
-    finally:
-        page.remove_listener("requestfinished", finished)
 
 
 def activation_url(page_url: str, state: dict) -> str:
@@ -921,8 +816,6 @@ def local_worker() -> Generator[LocalWorker]:
                 ],
                 context,
             )
-            from leaf.base.state import flocked
-
             with flocked(site_lock(SITE)):
                 shutil.copytree(SITE, context / ".tmp" / "site")
                 shutil.copytree(

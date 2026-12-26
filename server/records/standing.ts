@@ -1,6 +1,5 @@
 /**
- * Unified standing vocabulary for questions, tasks, deliveries, and threads
- * (`src/leaf/base/standing.py`).
+ * Unified standing vocabulary for questions, tasks, deliveries, and threads.
  *
  * Pure TypeScript functions with zero I/O or mutable state.
  */
@@ -12,6 +11,11 @@ import type {
   ServedSubject,
   ServedWorkReason,
 } from "../../browser/types/contract";
+
+/** `Omit` of each member of a union, rather than of what the members share. */
+export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never;
 
 export type Actor = "user" | "agent" | null;
 export type StandingState = ServedRecordState;
@@ -170,8 +174,7 @@ const leadingKey = (record: WorkRecord): ReadonlyArray<number> => {
 };
 
 /**
- * The open record that speaks for a place holding `records`, or `null`
- * (`standing.leading`).
+ * The open record that speaks for a place holding `records`, or `null`.
  */
 export const leading = <T extends WorkRecord>(records: ReadonlyArray<T>): T | null => {
   let best: T | null = null;

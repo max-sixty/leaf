@@ -1,12 +1,12 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+import json
 import os
 import re
 from datetime import datetime, timedelta
 
 import pytest
 from browser.threads import open_panel_thread
-from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
     declare_work,
@@ -15,6 +15,7 @@ from interact_support import (
     working,
     write_handover,
 )
+from leaf_support import now_iso, read_events, run_leaf
 from playwright.sync_api import expect
 from render_cases_layout import token_colour
 from render_harness import (
@@ -26,26 +27,20 @@ from render_harness import (
     told,
 )
 
-from leaf.agents import delivery as delivery_model
-from leaf.base import sessions as sessions_model
-from leaf.base import state as cleanup_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.records import transaction as transaction_model
 from leaf_dev.browser import ticked
 from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
-# Where the Leaf icon of the folded panel says the status's whole sentence: under its
+# Where the icon of the folded panel says the status's whole sentence: under its
 # name in its tooltip.
 PEEK = ".lf-preview .lf-preview-detail"
-LEAF = ".lf-fp-leaf"
+ICON = ".lf-fp-icon"
 
 
 def expect_status_says(page, words):
-    """Fold the panel to its Leaf icon, the one seat that says the status's whole
-    sentence when pointed at, read it in the Leaf icon's tooltip, and unfold the
+    """Fold the panel to its icon, the one seat that says the status's whole
+    sentence when pointed at, read it in the icon's tooltip, and unfold the
     panel again. Folding puts away what stands open in the panel, and the pointer
     leaves, so the next reading is a new one."""
     close = page.locator(".lf-fp-close")
@@ -56,7 +51,7 @@ def expect_status_says(page, words):
     page.keyboard.press(".")
     panel = page.locator(".lf-floating-panel")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
-    page.locator(LEAF).hover()
+    page.locator(ICON).hover()
     expect(page.locator(PEEK)).to_have_text(words)
     page.mouse.move(5, 5)
     expect(page.locator(".lf-preview")).to_be_hidden()
@@ -80,10 +75,10 @@ def thread_row_says(page, thread, resolved=False):
 
 
 def test_a_thread_says_what_the_agent_is_doing_about_it(
-    browser, serve, tmp_path, dead_pid
+    browser, serve, dead_pid, _bun_leaf_host
 ):
     """An exact message workflow says which user question the agent is working on,
-    beside the Leaf icon's account of the page as a whole.
+    beside the icon's account of the page as a whole.
 
     A user with three questions open and no replies under any of them cannot tell a
     question being worked from a question nobody has looked at, and the page holds the
@@ -103,7 +98,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
     durable phase or the interaction seat."""
     url = serve(LONG_PAGE, comments=2)
     d = serve.page_dir
-    comments = [e for e in events_model.read_events(d) if e["kind"] == "comment"]
+    comments = [e for e in read_events(d) if e["kind"] == "comment"]
     held, other = comments[0]["id"], comments[1]["id"]
     unpicked = append_carried_log_record(
         d,
@@ -156,8 +151,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
         ),
     )
     # Durable delivery into the open turn advances the exact same row in place.
-    with transaction_model.PageTransaction(d) as transaction:
-        delivery_model.record_pickup(transaction, [comments[0]])
+    _bun_leaf_host.pick_up(d, held)
     told(page)
     expect(held_workflow).to_have_text("Delivered")
     expect(held_workflow).to_have_attribute("data-identity-probe", "kept")
@@ -168,22 +162,26 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
     told(page)
     expect(held_workflow).to_have_text("Delivered")
 
-    sessions_model.close_session_turn("s")
+    def harness_says(event):
+        run_leaf(
+            "hook",
+            "--harness",
+            "claude-code",
+            input=json.dumps({"hook_event_name": event, "session_id": "s"}),
+        )
+
+    harness_says("Interrupt")
     told(page)
     expect(held_workflow).to_have_text("Stopped")
-    sessions_model.open_session_turn("s")
+    harness_says("TurnStart")
 
     def start(item, line):
-        started = CliRunner().invoke(
-            cli_model.cli,
-            ["task", "status", str(d), item, "running", "--text", line],
-        )
-        assert started.exit_code == 0, started.output
+        run_leaf("task", "status", d, item, "running", "--text", line)
         told(page)
 
     start(held, "reading the reconnect traces")
     # One line, on the thread it names: a mark that stood on every open thread would
-    # say only that the agent is busy, which the Leaf icon already says.
+    # say only that the agent is busy, which the icon already says.
     expect(held_workflow).to_have_text("On it")
     expect_preview_words(held_workflow, "On it · reading the reconnect traces")
     expect(held_workflow).to_have_attribute("data-identity-probe", "kept")
@@ -276,20 +274,16 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
     # Once the answer has settled the input, renewed work opens a task in a new
     # thread reply rather than opened without a message.
-    tasked = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(d),
-            held,
-            "--text",
-            "I'll re-run it against the rolling deploy.",
-            "--task",
-            "Re-run against the rolling deploy",
-        ],
+    run_leaf(
+        "thread",
+        "reply",
+        d,
+        held,
+        "--text",
+        "I'll re-run it against the rolling deploy.",
+        "--task",
+        "Re-run against the rolling deploy",
     )
-    assert tasked.exit_code == 0, tasked.output
     working(d, "re-running it against the rolling deploy", subject=held)
     told(page)
     expect(held_workflow).to_have_count(0)
@@ -304,7 +298,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
     # Reopening restores the task, which no reply ends. Its start goes with the page
     # claim it is part of: once nothing holds the page, the task is open but nothing
-    # runs on it under a Leaf icon that says nobody is there.
+    # runs on it under an icon that says nobody is there.
     append_carried_log_record(d, {"kind": "reopen", "author": "user", "thread": held})
     told(page)
     expect(thread_row_says(page, held)).to_contain_text("On it")
@@ -314,14 +308,14 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
 
 def test_the_leaf_says_the_served_activity(browser, serve):
-    """The served activity reaches the Leaf icon's name, its peek and dot, dated by the
+    """The served activity reaches the icon's name, its peek and dot, dated by the
     clock that wrote it. What it says for every reading
     is `tests/runtime/activity-words.test.mjs`'s, and which reading a log and claim come
-    to is `tests/model/test_activity.py`'s.
+    to is `server/agents/activity-contracts.test.ts`'s.
 
     Every timestamp a seat reads out was written by the server; `Date.now()` is the
     machine holding the tab. A laptop an hour fast therefore called a claim made this
-    minute an hour stale — on the Leaf icon, on a roster row and under every question at
+    minute an hour stale — on the icon, on a roster row and under every question at
     once, always in the same direction, with nothing in the timestamp to give it away.
     The poll carries the server's own now, so the offset is measured rather than
     assumed.
@@ -333,14 +327,14 @@ def test_the_leaf_says_the_served_activity(browser, serve):
     record_claim(serve.page_dir, id="s", pid=os.getpid(), agent="Claude")
     declare_work(serve.page_dir, "Writing the page")
     told(page)
-    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
+    expect(page.locator(".lf-fp-icon")).to_have_attribute(
         "aria-label", "Threads · Writing the page"
     )
     expect_status_says(
         page,
         re.compile(r"^\s*Writing the page \(just now\)\."),
     )
-    expect(page.locator(LEAF)).to_have_attribute("data-lf-tone", "working")
+    expect(page.locator(ICON)).to_have_attribute("data-lf-tone", "working")
 
     # An hour fast. A fixed time rather than an installed clock, so the page's own
     # polling keeps running and the next reading is a real one.
@@ -354,20 +348,20 @@ def test_the_leaf_says_the_served_activity(browser, serve):
         page,
         re.compile(r"^\s*Waiting on the shard \(just now\)\."),
     )
-    expect(page.locator(LEAF)).to_have_attribute("data-lf-tone", "working")
+    expect(page.locator(ICON)).to_have_attribute("data-lf-tone", "working")
 
 
 def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     browser, serve, tmp_path
 ):
     """A stale exact-input workflow, another session's start gone quiet, says so beside
-    its message even while a fresh start on the page's own task keeps the Leaf icon
+    its message even while a fresh start on the page's own task keeps the icon
     working. Starting the move again restores On it. The claimant's own start stands
     however old, and through the close of its turn: the agent's word stands until it
     says otherwise."""
     page = open_page(browser, serve(LONG_PAGE, anchored=[("p1", "Paragraph 1.")]))
     d = serve.page_dir
-    held = next(e for e in events_model.read_events(d) if e["kind"] == "comment")["id"]
+    held = next(e for e in read_events(d) if e["kind"] == "comment")["id"]
     work_line = workflow_of(open_panel_thread(page, held), held)
     work_button = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')
     page_work = re.compile(r"^\s*rerunning the failing shard")
@@ -391,7 +385,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     # as it changed hands.
     held_since = (datetime.now().astimezone() - timedelta(hours=1)).isoformat()
     record_claim(d, id="s", ts=held_since)
-    claim(cleanup_model.now_iso())
+    claim(now_iso())
     # A claim somebody is keeping says nothing about silence.
     expect(work_line).to_have_count(1)
     expect(work_line).to_have_text("On it")
@@ -456,7 +450,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     # And it goes when the claim is kept again, so the word tracks the claim rather
     # than latching on the first time it is late.
     record_claim(d, id="s", ts=held_since)
-    claim(cleanup_model.now_iso())
+    claim(now_iso())
     expect(work_line).to_have_text("On it")
     expect(work_line).to_have_count(1)
     expect(work_button).to_have_attribute("data-lf-agent-workflow", "working")

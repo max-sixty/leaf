@@ -21,7 +21,6 @@ const definition = (tag, spec) => ({
   origin: tag,
   unit: spec.unit,
   record: spec.record ?? null,
-  creates: null,
   decides: spec.decides ?? false,
   detail: spec.detail ?? null,
 });
@@ -871,8 +870,10 @@ test("a local send's workflow takes the served workflow's shape", () => {
   // A send is unsent once the server stops answering, though the user made it before.
   app.adopt(state(5));
   assert.equal(app.peek().effective.workflows[0].unsent, false);
-  app.setReach({ reach: "unreachable" });
-  assert.equal(app.peek().effective.workflows[0].unsent, true);
+  for (const reach of ["unreachable", "refused", "faulted", "broken"]) {
+    app.setReach({ reach });
+    assert.equal(app.peek().effective.workflows[0].unsent, true, reach);
+  }
   for (const event of [action("move"), { kind: "resolve", thread: "root" }]) {
     const other = setup();
     other.enqueue({ ...event, attempt: "other" }, "now");
@@ -1248,6 +1249,30 @@ test("refusal takes the gestures that depend on the refused one with it", () => 
   assert.deepEqual(app.refuse("first"), ["undo"]);
   assert.deepEqual(app.refuse("comment"), ["reply"]);
   assert.deepEqual(app.peek().unresolved, []);
+});
+
+test("a reply sent on goes on naming its thread, before and after a reading holds it", () => {
+  const app = setup();
+  const comment = { kind: "comment", attempt: "comment", text: "Note", revision: 1 };
+  const { localId } = app.enqueue(comment, "now");
+  app.enqueue(
+    { kind: "reply", parent: localId, attempt: "reply", text: "More", revision: 1 },
+    "now",
+  );
+  const threadNamed = () => {
+    const { named, collection } = app.peek().effective.thread;
+    return collection.threads[named.get(app.entry("reply").event.parent)]?.root.text;
+  };
+  const accepted = { ...comment, id: "e1", author: "user", ts: "now" };
+  app.accept("comment", accepted);
+  assert.equal(app.nameEvents(app.entry("reply").event).parent, "e1");
+  assert.equal(threadNamed(), "Note");
+  const read = state(2);
+  read.events = [accepted];
+  read.browser.views[1].thread.threads = [servedThread([accepted])];
+  app.adopt(read);
+  assert.equal(threadNamed(), "Note");
+  assert.equal(app.nameEvents(app.entry("reply").event).parent, "e1");
 });
 
 test("a comment the log holds leaves the ledger once its POST accepts it", () => {
@@ -1697,6 +1722,26 @@ test("a revision preserves pending delivery while replacing incompatible specula
   app.enqueue(newAttempt, "now");
   assert.equal(app.peek().effective.widgets.get("choice").state.decide.value, 7);
   assert.equal(app.peek().unresolved.length, 3);
+});
+
+test("a gesture taken back leaves Questions where its task came to need the user", () => {
+  const app = setup();
+  const { localId } = app.enqueue(
+    { kind: "comment", text: "Why seven?", revision: 1, attempt: "late" },
+    "now",
+  );
+  app.enqueue({ kind: "undo", undoes: localId, attempt: "undo" }, "now");
+  // The reading that logs the comment, before the log has its undo.
+  const reading = servedReading("work lists on both sides");
+  const { work_lists } = reading.browser.views["1"];
+  assert.ok(work_lists.questions.some(({ id }) => id === "e8"));
+  reading.events.find(({ id }) => id === "e8").attempt = "late";
+  assert.equal(app.adopt(reading), true);
+  const { questions } = app.peek().effective.work_lists;
+  assert.deepEqual(
+    questions.map(({ id }) => id),
+    work_lists.questions.map(({ id }) => id).filter((id) => id !== "e8"),
+  );
 });
 
 test("a pending undo keeps withdrawing its target once the log admits it under a revision", () => {

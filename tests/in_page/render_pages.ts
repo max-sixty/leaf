@@ -1,4 +1,4 @@
-/* What tests/browser/test_render_pages.py does inside the page. */
+/* What tests/e2e/browser/pages/ does inside the page. */
 import { stand } from "../../dev/leaf_dev/in_page/contributions.js";
 import {
   capturePlace,

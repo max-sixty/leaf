@@ -19,8 +19,6 @@ import { canonicalPath } from "../storage/files";
 import { withActivatedPage } from "./activation";
 import type { AgentVoice } from "./admission";
 import type { EventRecord } from "./events";
-import type { EventRefusedError } from "./findings";
-import type { DuplicateEventIdError } from "./transaction";
 
 const PLAIN_KEEPS = "a command does only what its arguments plainly say";
 
@@ -71,12 +69,7 @@ export const cmdReport = Effect.fn("reports.cmdReport")(function* (
   options?: { readonly voice?: AgentVoice | undefined },
 ): Effect.fn.Return<
   EventRecord,
-  | RefusedError
-  | EventRefusedError
-  | DuplicateEventIdError
-  | LockTimeoutError
-  | FileLockError
-  | PlatformError.PlatformError,
+  RefusedError | LockTimeoutError | FileLockError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
 > {
   const detail = yield* parseReportFields(fields);

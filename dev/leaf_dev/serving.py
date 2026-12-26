@@ -9,7 +9,6 @@
 import http.cookiejar
 import json
 import shutil
-import signal
 import subprocess
 import tempfile
 import urllib.error
@@ -166,21 +165,6 @@ def live_copies(pages: Iterable[Path], arm: Path, *, plain: bool):
             )
             copies.append(ServedPage(copy, address, arm, state))
         yield copies
-
-
-# The signals that stop a process serving Leaf in the foreground, such as a preview.
-STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM)
-
-
-def terminated(signum, _frame) -> None:
-    """Begin shutdown once and let its cleanup finish despite later stop signals.
-
-    Ignore both SIGINT and SIGTERM before unwinding so another stop cannot
-    interrupt the watcher or service cleanup.
-    """
-    for stop_signal in STOP_SIGNALS:
-        signal.signal(stop_signal, signal.SIG_IGN)
-    raise SystemExit(128 + signum)
 
 
 class PageClient:

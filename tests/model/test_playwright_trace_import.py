@@ -8,9 +8,8 @@ from zipfile import ZipFile
 
 import pytest
 from click.testing import CliRunner
+from leaf_support import init_page, set_data
 from PIL import Image
-
-from leaf.commands.cli import cli
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "packages/playwright"
@@ -20,8 +19,7 @@ PRODUCER = runpy.run_path(str(PACKAGE / "scripts/import_trace.py"))
 @pytest.fixture(name="media_page")
 def media_page_fixture(tmp_path):
     page = tmp_path / "leaf-page"
-    result = CliRunner().invoke(cli, ["page", "init", "--no-packages", str(page)])
-    assert result.exit_code == 0, result.output
+    init_page(page, ())
     return page
 
 
@@ -216,13 +214,8 @@ def test_native_parent_graph_omits_missing_labels_and_refuses_cycles(
 def test_import_trace_omits_viewer_url_when_not_given(tmp_path):
     """`--viewer-url` is optional; omitting it produces a valid trace payload with no
     `viewerUrl` field."""
-    from leaf.records.page_data import cmd_data_set
-
     page = tmp_path / "playwright-page"
-    result = CliRunner().invoke(
-        cli, ["page", "init", "--package", "playwright", str(page)]
-    )
-    assert result.exit_code == 0, result.output
+    init_page(page, ("playwright",))
 
     trace = tmp_path / "no-viewer.zip"
     events = [
@@ -249,7 +242,7 @@ def test_import_trace_omits_viewer_url_when_not_given(tmp_path):
         '<h1 id="t">Trace</h1><lf-trace id="run" source="journey"></lf-trace>'
         "</main></body></html>"
     )
-    cmd_data_set(page, "journey", value)
+    set_data(page, "journey", value)
 
     cli_result = CliRunner().invoke(
         PRODUCER["main"],

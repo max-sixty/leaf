@@ -143,7 +143,7 @@ def start_holds(start: dict, present: dict) -> bool:
     """Whether `start`, written by the claimant's session, is still active under the
     session's current generation (`sessions.SESSION`, `began`, `_lapse`, `in_hand`).
 
-    See `src/leaf/session-lifetime.md` ("Workflows and tasks") for when a start
+    See `server/agents/session-lifetime.md` ("Workflows and tasks") for when a start
     ends (`tasks.item_starts`, `workflows.handed_over`), why turns and harness
     background-work reports don't end it, and how prompts (`marked_running`) keep
     forgotten starts visible.
@@ -274,7 +274,7 @@ def own_task_choices(own_tasks: list[dict], page_dir: Path) -> str:
 
 def turn_answers(state: dict) -> list[dict]:
     """The blocking answers owed that hold the claimant's turn open: those with no
-    active start (`in_hand`). See `src/leaf/session-lifetime.md` ("Workflows and tasks")."""
+    active start (`in_hand`). See `server/agents/session-lifetime.md` ("Workflows and tasks")."""
     return [item for item in blocking_answers(state) if not in_hand(item, state)]
 
 

@@ -9,7 +9,7 @@ import test from "node:test";
 import "./boot.mjs";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Atom, UiAtom, Component, Effect, Layer, PubSub } from "/vendor/effect-ui.js";
+import { Atom, UiAtom, Component, Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { getService } from "/runtime/base/document-context.js";
@@ -17,7 +17,7 @@ import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { viewStanding } from "/runtime/panel/panel-nodes.js";
 import {
-  ActiveLeaf,
+  ActiveIcon,
   FloatingPanelView,
   shownAnew,
   PageMatchSteps,
@@ -31,7 +31,7 @@ import {
 import {
   PressPicker,
   SearchSteps,
-} from "/runtime/annotations/composing/select-mode.js";
+} from "/runtime/annotations/composing/page-search.js";
 import { HoldCardSeats } from "/runtime/panel/work-list-view.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import {
@@ -39,12 +39,11 @@ import {
   VERSIONS_COMPARE_COMMAND,
 } from "/runtime/panel/panel-routes.js";
 import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
-import { PageSearchAsks } from "/runtime/annotations/composing/select-mode.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { CommentSeat } from "/runtime/annotations/composing/box.js";
-import { PanelSeat } from "/runtime/panel/leaf-icon.js";
+import { PanelSeat } from "/runtime/panel/icon.js";
 import { settled } from "./keyboard-host.mjs";
 import {
   findCommands,
@@ -59,15 +58,9 @@ import { settleHtmlCommands, settlePresses } from "./story-commands.mjs";
 
 // The panel's view as its host draws it.
 const share = (atom) => UiAtom.share(atom, { name: "FloatingPanel.props" });
-// The channels the application provides the panel's view (panel-events.js,
-// `viewChannel`): its acts, which tests tell nothing, and the page search's asks
-// (`askPageSearch`).
-const asks = Effect.runSync(PubSub.unbounded());
-const askPageSearch = () => PubSub.publishUnsafe(asks, undefined);
-const channels = Layer.mergeAll(
-  viewChannel(PanelActs),
-  Layer.succeed(PageSearchAsks, asks),
-);
+// The channel the application provides the panel's view (panel-events.js, `viewChannel`),
+// which tests tell nothing.
+const channels = viewChannel(PanelActs);
 const PanelViewHere = (atom) =>
   Component.provide(FloatingPanelView(share(atom), shownAnew(atom)), channels);
 
@@ -80,6 +73,7 @@ const baseProps = ({ stage = null, ...overrides } = {}) => ({
   asks: false,
   corner: false,
   unfocused: false,
+  yields: false,
   head: null,
   thread: null,
   joinedNotice: null,
@@ -94,7 +88,7 @@ const baseProps = ({ stage = null, ...overrides } = {}) => ({
   mode: null,
   modePreview: null,
   exit: null,
-  leaf: { name: "Threads · Idle", tone: "", expanded: false },
+  icon: { name: "Threads · Idle", tone: "", expanded: false },
   badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
   peek: null,
   keys: [],
@@ -158,7 +152,7 @@ const scene = (props, steps) =>
       }),
     );
     s.expectMount(PanelSearchField({ listSearching, activeKey }));
-    s.expectMount(ActiveLeaf({ seated: false }));
+    s.expectMount(ActiveIcon({ seated: false }));
     // The row of filters scrolls sideways, marked as a scroll surface.
     if (props.controls)
       s.expect(Locator.className("lf-fp-filters")).toHaveAttribute(
@@ -213,7 +207,7 @@ test("initial drawing renders the panel host, empty editor seat, and dock row", 
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));
 
-test("panel host declaratively reflects rest, open, search, expanded, long, offers, tone, asks, corner, and unfocused", () =>
+test("panel host declaratively reflects rest, open, search, expanded, long, offers, tone, asks, corner, unfocused, and yields", () =>
   scene(
     baseProps({
       rest: "mark",
@@ -222,9 +216,10 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       asks: true,
       corner: true,
       unfocused: true,
+      yields: true,
       expanded: true,
       searchMode: "threads",
-      leaf: { name: "Threads", tone: "working", expanded: false },
+      icon: { name: "Threads", tone: "working", expanded: false },
     }),
     (s) => {
       const panel = s.get(Locator.tag("leaf-floating-panel"));
@@ -237,6 +232,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       assert.equal(panel.attrs["data-lf-asks"], "");
       assert.equal(panel.attrs["data-lf-corner"], "");
       assert.equal(panel.attrs["data-lf-unfocused"], "");
+      assert.equal(panel.attrs["data-lf-yields"], "");
     },
   ));
 
@@ -460,8 +456,8 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.expand", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads · Idle" }));
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.leaf", {}]]);
-      s.click(HtmlLocator.role("button", { name: "Fold to the Leaf icon" }));
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.icon", {}]]);
+      s.click(HtmlLocator.role("button", { name: "Fold to the icon" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.minimize", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads 3" }));
       assert.deepEqual(settlePresses(s), [
@@ -509,12 +505,12 @@ test("expanded thread head and row expand controls both use the collapse icon", 
     assert.equal(headBtn?.getAttribute("aria-label"), "Collapse");
     assert.equal(headBtn?.getAttribute("aria-pressed"), "true");
     assert.equal(
-      headBtn?.querySelector("svg")?.getAttribute("data-lf-icon"),
+      headBtn?.querySelector("svg")?.getAttribute("data-lf-symbol"),
       "collapse",
     );
     assert.equal(rowBtn?.getAttribute("aria-label"), "Less room to write");
     assert.equal(
-      rowBtn?.querySelector("svg")?.getAttribute("data-lf-icon"),
+      rowBtn?.querySelector("svg")?.getAttribute("data-lf-symbol"),
       "collapse",
     );
   } finally {
@@ -793,7 +789,7 @@ test("leaf cleared confirmation reuses the count badge for a check mark", () => 
       assert.equal(leaf.attrs["data-lf-cleared"], "");
       assert.equal(badge.attrs["data-lf-shown"], "");
       assert.equal(
-        s.get(Locator.attr("data-lf-icon", "check")).attrs["data-lf-icon"],
+        s.get(Locator.attr("data-lf-symbol", "check")).attrs["data-lf-symbol"],
         "check",
       );
     },
@@ -1555,36 +1551,25 @@ test("the open view stands at the height the box holds, and at what it fits once
   }
 });
 
-// The page's search asked for reaches the views hearing as it is asked, once: the view
-// it reaches takes its field afresh, its words cleared, and lands the user in it, and a
-// view drawn again after it, as one drawn again before the first heard it, lands no
-// one (select-mode.js, `PageSearchAsks`).
-test("the page's search asked for takes the field afresh and lands once, and a view drawn again lands no one", async () => {
+test("the page's search takes the field afresh and lands once, and a view drawn again lands no one", async () => {
   const host = document.createElement("div");
   document.body.append(host);
-  const props = createStateAtom(
-    baseProps({ searchMode: "page", mode: { kind: "search", scope: "page" } }),
-  );
+  const searching = (/** @type {"menu" | "page"} */ scope, query = "") =>
+    baseProps({ searchMode: scope, query, mode: { kind: "search", scope } });
+  const props = createStateAtom(searching("menu", "alpha"));
   const view = PanelViewHere(props.atom);
   let root = mountChrome(view, host, Atom.make({}));
   try {
     await settled();
     const search = () =>
       /** @type {HTMLInputElement | null} */ (host.querySelector("input.lf-fp-search"));
-    const field = search();
-    assert.ok(field);
-    field.value = "alpha";
-    askPageSearch();
+    assert.equal(search()?.value, "alpha");
+    assert.notEqual(document.activeElement, search());
+    props.set(searching("page"));
     await settled();
     assert.equal(document.activeElement, search());
     assert.equal(search()?.value, "");
     search()?.blur();
-    root.close();
-    root = mountChrome(view, host, Atom.make({}));
-    await settled();
-    assert.notEqual(document.activeElement, search());
-    // Asked as one view goes and another draws, it reaches neither.
-    askPageSearch();
     root.close();
     root = mountChrome(view, host, Atom.make({}));
     await settled();

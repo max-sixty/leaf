@@ -56,6 +56,7 @@ import {
   readCaret,
   storedDraftText,
 } from "../drafts/helpers.ts";
+import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -429,10 +430,10 @@ async function openLongThread(page: Page, serve: ServeFixture, height = 900) {
 async function openPanelThreadByTap(page: Page, root: string): Promise<Locator> {
   await rendered(page);
   const host = page.locator(".lf-floating-panel");
-  const leaf = page.locator(".lf-fp-leaf");
+  const icon = page.locator(".lf-fp-icon");
   if ((await host.getAttribute("data-lf-open")) === null) {
-    await leaf.tap();
-    if ((await host.getAttribute("data-lf-open")) === null) await leaf.tap();
+    await icon.tap();
+    if ((await host.getAttribute("data-lf-open")) === null) await icon.tap();
   }
   const tab = page
     .locator(".lf-fp-controls .lf-fp-filters button")
@@ -452,6 +453,7 @@ async function openPanelThreadByTap(page: Page, root: string): Promise<Locator> 
 
 test("a rewrite of a comment just sent is the reply box", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
+  await page.addInitScript(MARGIN_EDITOR_ROOTS);
   await openPage(page, served.url);
   await resized(page, 1200, 900);
   await page.locator("#p1").click({ modifiers: ["Alt"] });
@@ -653,6 +655,7 @@ for (const surface of ["panel", "seat", "card", "feed"] as const) {
       browser,
       serve,
       surface,
+      { initScript: MARGIN_EDITOR_ROOTS },
     );
     const row = await replyRow(page, thread);
     const reply = row.locator("leaf-text").first();
@@ -1366,39 +1369,49 @@ for (const [opened, ended] of [
     },
   );
 
-test(
-  "New reply stands for an answer that came below a discarded rewrite",
-  { tag: "@webkit" },
-  async ({ page, serve }) => {
-    const served = await serve(PANEL_PAGE);
-    const root = appendComment(served, "Fit the north bracket.");
-    appendAgentReply(
-      served,
-      root,
-      Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
-    );
-    const mine = appendUserReply(served, root, "Now the south one.").id;
-    await openPage(page, served.url);
-    const thread = await openPanelThread(page, root);
-    const message = byEvent(thread, mine);
-    await message.locator(".lf-msg-edit").click();
-    await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
-    await page.keyboard.type(" And its bolts.");
-    appendAgentReply(
-      served,
-      mine,
-      "Both brackets are fitted.\n\nThe bolts are in too.",
-    );
-    await told(page);
-    await rendered(page);
-    await message.getByRole("button", { name: "Discard", exact: true }).click();
-    await roundTrip(page);
-    const next = thread.locator(".lf-new-reply");
-    await expect(next).toBeInViewport({ ratio: 1 });
-    await next.click();
-    await expect(thread.getByText("Both brackets are fitted.")).toBeInViewport();
-  },
-);
+// A save is a send, so the answer comes into view (reply-landing.ts, `landAnswer`).
+for (const [ended, shows] of [
+  ["Save", "comes into view"],
+  ["Discard", "waits behind New reply"],
+] as const)
+  test(
+    `an answer that came below a rewrite ${shows} after ${ended}`,
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      const served = await serve(PANEL_PAGE);
+      const root = appendComment(served, "Fit the north bracket.");
+      appendAgentReply(
+        served,
+        root,
+        Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
+      );
+      const mine = appendUserReply(served, root, "Now the south one.").id;
+      await openPage(page, served.url);
+      const thread = await openPanelThread(page, root);
+      const message = byEvent(thread, mine);
+      await message.locator(".lf-msg-edit").click();
+      await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+      await page.keyboard.type(" And its bolts.");
+      appendAgentReply(
+        served,
+        mine,
+        "Both brackets are fitted.\n\nThe bolts are in too.",
+      );
+      await told(page);
+      await rendered(page);
+      await message.getByRole("button", { name: ended, exact: true }).click();
+      await roundTrip(page);
+      const next = thread.locator(".lf-new-reply");
+      const answer = thread.getByText("Both brackets are fitted.");
+      if (ended === "Discard") {
+        await expect(next).toBeInViewport({ ratio: 1 });
+        await expect(answer).not.toBeInViewport();
+        await next.click();
+      }
+      await expect(answer).toBeInViewport({ ratio: 1 });
+      await expect(next).toHaveCount(0);
+    },
+  );
 
 test(
   "a press on Resolve finds it where it was as an answer waits in a margin card",
@@ -1452,10 +1465,13 @@ test("a card's message controls cover its head", async ({ browser, serve }) => {
     context,
     sent: "2025-09-24T10:44:00+00:00",
   });
-  await message.locator(".lf-msg-edit").tap();
+  // From the keyboard: Edit and Save share a place, so taps this close together would be
+  // one double tap.
+  await message.locator(".lf-msg-edit").press("Enter");
+  await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
   await page.keyboard.type(" Then the south one.");
   await sending(page, "the first rewrite", () =>
-    message.getByRole("button", { name: "Save", exact: true }).tap(),
+    page.keyboard.press("ControlOrMeta+Enter"),
   );
   await expect(message.locator(".lf-edited")).toBeVisible();
   const head = message.locator(".lf-msg-head");
@@ -2055,6 +2071,7 @@ test("a card at the window's foot grows back to how it stood", async ({
     p40: appendComment(served, long, { anchor: { element: "p40" } }),
   };
 
+  await page.addInitScript(MARGIN_EDITOR_ROOTS);
   await openPage(page, served.url);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await resized(page, 1512, 860);
@@ -2345,6 +2362,8 @@ test("a rewrite's picture comes into view as it arrives", async ({ page, serve }
   await page.keyboard.up("ControlOrMeta");
   const pictures = root.locator(".lf-msg-editor .lf-compose-media-item");
   await expect(pictures).toHaveCount(3);
+  // Each picture is drawn afresh as its upload lands.
+  await expect(editor).not.toHaveAttribute("aria-busy", "true");
   await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
   const shown = (await transcript.boundingBox())!;
   const newest = (await pictures.last().boundingBox())!;
@@ -2476,6 +2495,11 @@ for (const keyboard of ["shortens the window", "covers the page"])
         viewport: { width: 390, height: 714 },
       });
       await openPage(page, served.url);
+      // As on a phone whose pixels aren't a whole number to a CSS pixel.
+      if (keyboard === "shortens the window")
+        await page.addStyleTag({
+          content: ".lf-floating-panel { width: 351.43px !important }",
+        });
       const thread = await openPanelThread(page, root);
       const message = thread.locator(`.lf-msg[data-lf-message="${mine}"]`);
       await message.evaluate((node) => node.scrollIntoView({ block: "start" }));
@@ -2495,6 +2519,50 @@ for (const keyboard of ["shortens the window", "covers the page"])
         .toBeLessThan(full);
       await rendered(page);
       const room = (await view.boundingBox())!;
+      const box = (await message.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(room.y);
+      expect(box.y + box.height).toBeLessThanOrEqual(room.y + room.height);
+    },
+  );
+
+for (const stands of ["fits its card whole", "is read back from its end"])
+  test(
+    `a message edited in a thread that ${stands} stays in sight as the keyboard rises`,
+    { tag: ["@webkit", "@firefox"] },
+    async ({ browser, serve }) => {
+      const served = await serve(PANEL_PAGE);
+      const root = appendComment(served, "Fit the north bracket.", {
+        anchor: { element: "how-store" },
+      });
+      const whole = stands === "fits its card whole";
+      appendAgentReply(served, root, LANDING_WORDS.repeat(whole ? 4 : 1));
+      const mine = whole
+        ? root
+        : appendUserReply(served, root, "And the south one?").id;
+      if (!whole) appendAgentReply(served, root, LANDING_WORDS.repeat(12));
+      const page = await browser.newPage({
+        hasTouch: true,
+        viewport: { width: 1194, height: 834 },
+      });
+      await page.addInitScript(OVERLAID_KEYBOARD);
+      await openPage(page, served.url);
+      await markerFor(page, "how-store").tap();
+      const card = marginCard(page, root);
+      const message = card.locator(`.lf-msg[data-lf-message="${mine}"]`);
+      const transcript = card.locator(".lf-thread-transcript");
+      if (!whole)
+        await message.evaluate((node) => node.scrollIntoView({ block: "end" }));
+      await message.getByRole("button", { name: "Edit message", exact: true }).tap();
+      await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+      const full = (await transcript.boundingBox())!.height;
+      await page.evaluate(() =>
+        (window as Window & { __cover?: (h: number) => void }).__cover!(420),
+      );
+      await expect
+        .poll(async () => (await transcript.boundingBox())!.height)
+        .toBeLessThan(full);
+      await rendered(page);
+      const room = (await transcript.boundingBox())!;
       const box = (await message.boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(room.y);
       expect(box.y + box.height).toBeLessThanOrEqual(room.y + room.height);

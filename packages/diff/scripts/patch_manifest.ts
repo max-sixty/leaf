@@ -4,8 +4,8 @@
  * Given `git diff`'s own arguments, runs it in the current directory; given none, reads a
  * patch made elsewhere on stdin. Writes manifest JSON on stdout, ready for `leaf data set`:
  *
- *     leaf package run diff patch_manifest.ts main... | leaf data set PAGE SOURCE
- *     gh pr diff 123 | leaf package run diff patch_manifest.ts | leaf data set PAGE SOURCE
+ *     leaf package run diff patch_manifest.ts main... | leaf data set PAGE SOURCE --contract unified-diff
+ *     gh pr diff 123 | leaf package run diff patch_manifest.ts | leaf data set PAGE SOURCE --contract unified-diff
  *
  * It runs Git itself because a user's settings change what `git diff` prints, a pipe
  * included: `diff.external` (difftastic) prints no patch, `color.ui=always` colours its

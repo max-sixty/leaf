@@ -1,4 +1,4 @@
-/* `<lf-fleet>` pure data rules (`packages/fleet/widgets/model.js`): host rewriting and
+/* `<lf-fleet>` pure data rules (`packages/fleet/widgets/{model,listing}.js`): host rewriting and
  * zero-reload deep links, standing words and band classification, the rail's entries
  * (a session with its pages, or a page no session holds) and what each rolls up, the
  * rail's order (sessions idle until the user answers first, then the agent's rank)
@@ -40,10 +40,10 @@ import {
   sweepStops,
   syncRailOrder,
   toggleParked,
-  waitingChanged,
   waitingTitle,
   railRows,
 } from "../../packages/fleet/widgets/model.js";
+import { waitingChanged } from "../../packages/fleet/widgets/listing.js";
 
 const WAITING_CASES = JSON.parse(
   readFileSync(new URL("../fixtures/fleet-waiting.json", import.meta.url), "utf8"),
@@ -480,7 +480,7 @@ test("a new row places at once; another move waits while the move is held", () =
   assert.deepEqual(railRows(sections(next, released.order)), ["c", "b"]);
 });
 
-test("waitingChanged answers the cases order.py answers too", () => {
+test("what waits on the user changes with a question or a new message, not a reading", () => {
   for (const { name, before, after, changed } of WAITING_CASES) {
     assert.equal(
       waitingChanged(before ?? undefined, after ?? undefined),
@@ -692,7 +692,7 @@ test("priorityCounters shows >_ beside Questions, counts alike while running, an
       activity: { state: "running", intervention: "terminal" },
     }),
     [
-      { kind: "terminal", text: ">_", title: "Question waiting in the terminal" },
+      { kind: "terminal", text: ">_", title: "Question waiting in Claude" },
       { kind: "questions", text: "1", title: "1 question" },
     ],
   );
@@ -701,7 +701,7 @@ test("priorityCounters shows >_ beside Questions, counts alike while running, an
       ...unread,
       activity: { state: "running", intervention: "terminal" },
     }),
-    [{ kind: "terminal", text: ">_", title: "Question waiting in the terminal" }],
+    [{ kind: "terminal", text: ">_", title: "Question waiting in Claude" }],
   );
   // The count only counts, and a running page's tooltip says the word for its ring.
   const running = { ...unread, questions, activity: { state: "running" } };
@@ -832,7 +832,7 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
       ["a", "a2", "a2", null],
     ],
   );
-  assert.equal(stops[0].label, "Question waiting in the terminal");
+  assert.equal(stops[0].label, "Question waiting in Claude");
 
   // A stop is answered once its question leaves Questions, or its terminal stops
   // waiting.

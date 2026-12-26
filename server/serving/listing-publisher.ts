@@ -7,6 +7,7 @@
  * these small files + verify `server.lock` without ever folding another page.
  */
 import {
+  Cause,
   Clock,
   Duration,
   Effect,
@@ -115,17 +116,12 @@ export const questionRows = (
 export const unreadThreadHeaders = (
   threads: ReadonlyArray<ServedThread>,
 ): ReadonlyArray<PageListingUnreadThread> =>
-  unreadOpenThreads(threads).map((thread) => {
-    const unreadIds = Object.keys(thread.unread);
-    return {
-      id: thread.id,
-      title:
-        thread.title !== null && thread.title.length > 0
-          ? collapse(thread.title)
-          : null,
-      last_unread: unreadIds[unreadIds.length - 1]!,
-    };
-  });
+  unreadOpenThreads(threads).map((thread) => ({
+    id: thread.id,
+    title:
+      thread.title !== null && thread.title.length > 0 ? collapse(thread.title) : null,
+    last_unread: thread.msgs.findLast(({ id }) => Object.hasOwn(thread.unread, id))!.id,
+  }));
 
 export const pageListingPath = Effect.fnUntraced(function* (
   pageDir: string,
@@ -222,17 +218,17 @@ export const startListingPublisher = Effect.fn(
         reading = yield* pageReading(canonicalDir);
         claim = yield* claims.read(canonicalDir);
         lastClaim = claim;
-        const claimId = claim?.claim.id ?? null;
-        if (
-          claimId !== null &&
-          (titledFor === null || titledFor[0] !== reading || titledFor[1] !== claimId)
-        ) {
-          const titled = yield* wakeNotifier.titleUntitledThreads(canonicalDir);
-          if (titled) titledFor = [reading, claimId];
-        }
       } else {
         reading = lastReading!;
         claim = lastClaim!;
+      }
+      const claimId = claim?.claim.id ?? null;
+      if (
+        claimId !== null &&
+        (titledFor === null || titledFor[0] !== reading || titledFor[1] !== claimId)
+      ) {
+        const titled = yield* wakeNotifier.titleUntitledThreads(canonicalDir);
+        if (titled) titledFor = [reading, claimId];
       }
 
       const nowMs = yield* Clock.currentTimeMillis;
@@ -242,7 +238,12 @@ export const startListingPublisher = Effect.fn(
         liveUntilMs = nowMs + PRESENCE_CACHE_MS;
       }
 
-      const due = transitionMs !== null && nowMs >= transitionMs;
+      // A wake's failure is learned after the wake, and no watched file tells of it.
+      // While a waiter listens there is no wake to send again.
+      const retryMs = live.listening
+        ? null
+        : yield* wakeNotifier.wakeRetryAt(canonicalDir, claim);
+      const due = [transitionMs, retryMs].some((at) => at !== null && nowMs >= at);
       const exists = (yield* statIfExists(outPath))?.type === "File";
       if (
         reading === lastReading &&
@@ -259,15 +260,9 @@ export const startListingPublisher = Effect.fn(
       const nextClaim = scanFiles ? claim : yield* claims.read(canonicalDir);
       if (options.onMoved !== undefined) yield* options.onMoved;
 
-      const deadlines: Array<number> = [];
       const nextIso = folded.listing.activity.next_transition_at;
-      if (nextIso !== null) {
-        const parsed = Date.parse(nextIso);
-        if (Number.isFinite(parsed) && parsed > nowMs) deadlines.push(parsed);
-      }
-      const retryDueMs = yield* wakeNotifier.wakeRetryAt(canonicalDir, nextClaim);
-      if (retryDueMs !== null && retryDueMs > nowMs) deadlines.push(retryDueMs);
-      const nextTransitionMs = deadlines.length > 0 ? Math.min(...deadlines) : null;
+      const parsed = nextIso === null ? Number.NaN : Date.parse(nextIso);
+      const nextTransitionMs = parsed > nowMs ? parsed : null;
 
       if (
         lastListing === null ||
@@ -311,13 +306,16 @@ export const startListingPublisher = Effect.fn(
     let lastError: string | null = null;
     let fileChanged = true;
     while (true) {
-      const result = yield* runRefresh(fileChanged).pipe(Effect.result);
+      const result = yield* runRefresh(fileChanged).pipe(
+        Effect.sandbox, // a defect too leaves the listing running
+        Effect.result,
+      );
       if (result._tag === "Failure") {
         failures += 1;
         lastError = yield* noteServerFault(
           canonicalDir,
           "page_listing_publication_failed",
-          result.failure,
+          Cause.squash(result.failure),
           lastError,
           { failures },
         );

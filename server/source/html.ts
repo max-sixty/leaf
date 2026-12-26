@@ -1,5 +1,5 @@
 /**
- * Pure-JS HTML source reader built on `parse5` (`src/leaf/source/structure.py`).
+ * Pure-JS HTML source reader built on `parse5`.
  *
  * Extracts the document digest, title, `lf-*` element index, holder chains,
  * form-submission ownership (`sendsForm`), exhibit checks (`shownIn`, `quotedIn`),
@@ -11,6 +11,7 @@ import { Result } from "effect";
 import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { sortJsonValue } from "../platform/util";
 import { sha256Hex } from "../storage/state-home";
 import { buildLineIndex } from "./css";
 import {
@@ -180,18 +181,39 @@ const textEncoder = new TextEncoder();
 
 export const sha256Digest = (data: Uint8Array): string => `sha256:${sha256Hex(data)}`;
 
-export const sortJsonValue = (value: unknown): unknown => {
-  if (Array.isArray(value)) {
-    return value.map(sortJsonValue);
-  }
-  if (typeof value === "object" && value !== null) {
-    const out: Record<string, unknown> = {};
-    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-      out[key] = sortJsonValue((value as Record<string, unknown>)[key]);
-    }
-    return out;
-  }
-  return value;
+/** The files that the attributes of `element`, and of the elements in it, name. */
+const namedFiles = (element: HtmlElement): ReadonlyArray<string> => [
+  ...Object.entries(elementAttrs(element)).flatMap(([name, value]) =>
+    attributeReferences(element.tagName, name, value).flatMap(
+      (reference) => localResource(reference) ?? [],
+    ),
+  ),
+  ...(isHtmlTemplate(element) ? element.content : element).childNodes
+    .filter(isHtmlElement)
+    .flatMap(namedFiles),
+];
+
+/**
+ * A digest of how the element under `identity` is written, wherever it stands, and of
+ * the files it names, from the revision's `resources`; null where `document` writes
+ * none. White space beside a tag, and how much stands anywhere, count for nothing but in
+ * preformatted text, so an agent can lay its HTML out again.
+ */
+export const elementMarkup = (
+  document: SourceDocument,
+  resources: ReadonlyMap<string, { readonly digest: string }>,
+  identity: string | null | undefined,
+): string | null => {
+  const element = document.elements.get(identity ?? "");
+  if (element === undefined) return null;
+  const written = parse5
+    .serializeOuter(element)
+    .replace(
+      /(<(pre|textarea|script)(?=[\s>])[^]*?<\/\2>)|(?<=>)\s+|\s+(?=<)|(\s+)/g,
+      (_, whole?: string, _tag?: string, inner?: string) => whole ?? (inner ? " " : ""),
+    );
+  const files = namedFiles(element).map((path) => resources.get(path)?.digest);
+  return sha256Hex([written, ...files].join("\n")).slice(0, 16);
 };
 
 /**
@@ -398,7 +420,7 @@ export const escapeHtml = (value: string, escapeQuotes = true): string => {
 
 const escapeHtmlAttr = (value: string): string => escapeHtml(value, true);
 
-export interface SourcePosition {
+interface SourcePosition {
   readonly line: number;
   readonly column: number;
 }
@@ -472,9 +494,7 @@ export interface AuthoringElement {
   readonly tag: string;
   readonly attrs: Readonly<Record<string, string>>;
   readonly line: number;
-  readonly column: number;
   readonly content: ReadonlyArray<AuthoringNode>;
-  readonly markup?: string;
 }
 
 export type AuthoringNode = AuthoringElement | string;
@@ -559,6 +579,8 @@ export interface SourceDocument {
   readonly lfElements: ReadonlyArray<LfElementRecord>;
   readonly byId: ReadonlyMap<string, LfElementRecord>;
   readonly holders: ReadonlyMap<string, LfElementRecord | null>;
+  /** The first element written under each id. */
+  readonly elements: ReadonlyMap<string, HtmlElement>;
   readonly authoring: DocumentAuthoring;
   readonly inlineScripts: ReadonlyArray<InlineScriptRecord>;
   readonly externalScripts: ReadonlyArray<ScriptRecord>;
@@ -568,24 +590,9 @@ export interface SourceDocument {
   readonly resourceRefs: ReadonlySet<string>;
   readonly samples: ReadonlyArray<SampleDocumentRecord>;
   readonly deliveredSheets: () => ReadonlyArray<DeliveredSheet>;
+  /** Where `element` of `tree`, or its nearest authored ancestor, starts. */
+  readonly positionOf: (element: HtmlElement) => SourcePosition;
 }
-
-export const elementPosition = (element: HtmlElement): SourcePosition => {
-  let current: HtmlNode | null = element;
-  while (current !== null) {
-    if (isHtmlElement(current)) {
-      const loc = current.sourceCodeLocation;
-      if (loc?.startTag !== undefined) {
-        return { line: loc.startTag.startLine, column: loc.startTag.startCol };
-      }
-      if (loc !== undefined && loc !== null) {
-        return { line: loc.startLine, column: loc.startCol };
-      }
-    }
-    current = "parentNode" in current ? (current.parentNode ?? null) : null;
-  }
-  return { line: 1, column: 1 };
-};
 
 const isSourceElement = (element: HtmlElement): boolean =>
   element.sourceCodeLocation?.startTag !== undefined;
@@ -612,14 +619,14 @@ const holderChain = (start: LfElementRecord | null): Array<LfElementRecord> => {
   return chain;
 };
 
-/** The `lf-*` elements standing around `rec`, innermost first (`structure.enclosing_widgets`). */
+/** The `lf-*` elements standing around `rec`, innermost first. */
 export const enclosingWidgets = (
   rec: LfElementRecord,
 ): ReadonlyArray<LfElementRecord> => holderChain(rec.holder);
 
 /**
  * Inside an element whose tag declares `exhibit`, a widget is shown rather than
- * asked, whether or not the condition holds (`structure.shown_in`).
+ * asked, whether or not the condition holds.
  */
 export const shownIn = (
   rec: LfElementRecord,
@@ -686,6 +693,10 @@ const extractDocumentTitle = (root: HtmlDocument | HtmlDocumentFragment): string
     .filter((word) => word.length > 0)
     .join(" ");
 };
+
+/** A page's title, for a reader that needs nothing else of its document. */
+export const htmlTitle = (html: string): string =>
+  extractDocumentTitle(parse5.parse(html));
 
 const TEMPLATE_CONTEXT = parse5.defaultTreeAdapter.createElement(
   "template",
@@ -766,7 +777,7 @@ const scanWrapperStarts = (
 };
 
 /**
- * The document's selected annotation presentation (`structure.annotation_mode`),
+ * The document's selected annotation presentation,
  * defaulting to `"overlay"`.
  */
 export const annotationMode = (document: SourceDocument): string => {
@@ -799,7 +810,7 @@ export const parseSourceDocument = (
   const digest = sha256Digest(data);
   // parse5's own line numbers count a line twice when it ends in a bare `&`.
   const position = buildLineIndex(source);
-  const posOf = (element: HtmlElement): SourcePosition => {
+  const positionOf = (element: HtmlElement): SourcePosition => {
     let current: HtmlNode | null = element;
     while (current !== null) {
       if (isHtmlElement(current)) {
@@ -851,6 +862,7 @@ export const parseSourceDocument = (
   const lfElements: Array<MutableLfElementRecord> = [];
   const byId = new Map<string, LfElementRecord>();
   const holders = new Map<string, LfElementRecord | null>();
+  const elements = new Map<string, HtmlElement>();
   const recordByElement = new Map<HtmlElement, MutableLfElementRecord>();
   const controls: Array<HtmlElement> = [];
   const forms = new Map<string, HtmlElement>();
@@ -925,7 +937,7 @@ export const parseSourceDocument = (
     const located = isSourceElement(element);
     const tag = element.tagName;
     const attrs = elementAttrs(element);
-    const { line, column } = posOf(element);
+    const { line, column } = positionOf(element);
     const isSvg = located && tag === "svg";
     let record: MutableLfElementRecord | null = null;
 
@@ -935,6 +947,7 @@ export const parseSourceDocument = (
         if (identity !== undefined && identity.length > 0) {
           allIds.push(identity);
           holders.set(identity, holder);
+          if (!elements.has(identity)) elements.set(identity, element);
           if ("restated" in attrs) {
             restated.add(identity);
           }
@@ -1127,7 +1140,7 @@ export const parseSourceDocument = (
             !seenUnclosedStarts.has(loc.startTag.startOffset)
           ) {
             seenUnclosedStarts.add(loc.startTag.startOffset);
-            unclosed.push({ tag: node.tagName, line: loc.startTag.startLine });
+            unclosed.push({ tag: node.tagName, line: positionOf(node).line });
           }
         }
         for (const child of node.childNodes) walkUnclosed(child);
@@ -1212,7 +1225,7 @@ export const parseSourceDocument = (
       const located = isSourceElement(element);
       const record = located ? recordByElement.get(element) : undefined;
       const attrs = record !== undefined ? record.attrs : elementAttrs(element);
-      const { line, column } = posOf(element);
+      const { line } = positionOf(element);
       const svg = located && element.tagName === "svg";
       let nextOutput = output;
 
@@ -1231,26 +1244,12 @@ export const parseSourceDocument = (
           headElements.push({ line, direct });
         }
         const children: Array<AuthoringNode> = [];
-        const loc = element.sourceCodeLocation!;
-        const node: AuthoringElement = svg
-          ? {
-              tag: element.tagName,
-              attrs,
-              line,
-              column,
-              content: children,
-              markup: source.slice(
-                loc.startTag!.startOffset,
-                (loc.endTag ?? loc.startTag!).endOffset,
-              ),
-            }
-          : {
-              tag: element.tagName,
-              attrs,
-              line,
-              column,
-              content: children,
-            };
+        const node: AuthoringElement = {
+          tag: element.tagName,
+          attrs,
+          line,
+          content: children,
+        };
         output.push(node);
         nextOutput = children;
         if (record !== undefined) {
@@ -1365,6 +1364,7 @@ export const parseSourceDocument = (
     lfElements,
     byId,
     holders,
+    elements,
     get authoring(): DocumentAuthoring {
       return buildAuthoring();
     },
@@ -1376,5 +1376,6 @@ export const parseSourceDocument = (
     resourceRefs,
     samples,
     deliveredSheets,
+    positionOf,
   };
 };

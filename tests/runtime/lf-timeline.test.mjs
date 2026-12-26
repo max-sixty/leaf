@@ -262,7 +262,7 @@ test("Previous and Next are buttons that wear their action's symbol and name", (
   ]) {
     assert.equal(button.localName, "button");
     assert.equal(button.getAttribute("aria-label"), name);
-    assert.ok(button.querySelector("svg[data-lf-icon]"), button.outerHTML);
+    assert.ok(button.querySelector("svg[data-lf-symbol]"), button.outerHTML);
   }
   assert.equal(drawing.controls.getAttribute("role"), "group");
   assert.equal(drawing.controls.getAttribute("aria-label"), "Race");

@@ -32,8 +32,9 @@ import {
   RefusedError,
   type StructuredFinding,
   toStructuredFinding,
+  errorMessage,
 } from "../platform/refusals";
-import { activateCheckedEvent } from "../records/activation";
+import { activateCheckedSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { clearRenderReading } from "../records/render-reading";
 import { checkSource } from "../records/source-checks";
@@ -42,7 +43,6 @@ import { clearConnections } from "../serving/connections";
 import { PageServices } from "../serving/service-record";
 import { clearBindings } from "../source/file-bindings";
 import {
-  type PackageSnapshot,
   isShippedPackage,
   layerRoots,
   readLayerPackages,
@@ -51,7 +51,11 @@ import {
   userInstructions,
   writeLayerRecord,
 } from "../source/layer";
-import { checkLayer, readPackageBytes } from "../source/layer-sheets";
+import {
+  type PackageBytes,
+  checkLayer,
+  readPackageBytes,
+} from "../source/layer-sheets";
 import {
   declarationAdvice,
   kernelEventKinds,
@@ -92,23 +96,6 @@ interface PageInitPlan {
   readonly dropped: ReadonlyArray<string>;
   readonly advice: ReadonlyArray<StructuredFinding>;
 }
-
-const mapsBytesEqual = (
-  a: ReadonlyMap<string, Uint8Array>,
-  b: ReadonlyMap<string, Uint8Array>,
-): boolean => {
-  if (a.size !== b.size) return false;
-  for (const [k, aBytes] of a) {
-    const bBytes = b.get(k);
-    if (bBytes === undefined || aBytes.byteLength !== bBytes.byteLength) {
-      return false;
-    }
-    for (let i = 0; i < aBytes.byteLength; i++) {
-      if (aBytes[i] !== bBytes[i]) return false;
-    }
-  }
-  return true;
-};
 
 const refusePackageTarget = Effect.fnUntraced(function* (
   pageDir: string,
@@ -178,6 +165,19 @@ export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function
   }
 });
 
+/** Gives a page whose layer another Leaf wrote the refusal `page init` would, if it would
+ *  refuse the page too. */
+export const refuseAsInit =
+  (pageDir: string) =>
+  <A, R>(reading: Effect.Effect<A, RefusedError | PlatformError.PlatformError, R>) =>
+    reading.pipe(
+      Effect.tapError((error) =>
+        error._tag === "RefusedError" && error.findings?.[0]?.code === "foreign-layer"
+          ? refuseUnreadable(pageDir)
+          : Effect.void,
+      ),
+    );
+
 const planPage = Effect.fn("vendoring.planPage")(function* (
   pageDir: string,
   selectedInput: ReadonlyArray<string> | undefined,
@@ -212,17 +212,18 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
   const roots = yield* layerRoots(selected, baseDir);
   yield* refusePackageTarget(pageDir, roots);
 
-  const packages: ReadonlyArray<PackageSnapshot> = yield* readLayerPackages(
-    { packages: selected },
-    baseDir,
+  // Each package Leaf doesn't ship is read once, so its page copy holds what was checked.
+  const readByRoot = new Map<string, PackageBytes>();
+  const packages = yield* Effect.forEach(
+    yield* readLayerPackages({ packages: selected }, baseDir),
+    Effect.fnUntraced(function* (pkg) {
+      if (yield* isShippedPackage(pkg.root)) return pkg;
+      const read = yield* readPackageBytes(pkg.root);
+      readByRoot.set(pkg.root, read);
+      return read;
+    }),
   );
-  const unshipped = yield* Effect.filter(packages, ({ root }) =>
-    Effect.map(isShippedPackage(root), (shipped) => !shipped),
-  );
-  const { registry } = yield* checkLayer(
-    packages,
-    yield* Effect.forEach(unshipped, ({ root }) => readPackageBytes(root)),
-  );
+  const { registry } = yield* checkLayer(packages, [...readByRoot.values()]);
   const advice = packages.flatMap((pkg) => {
     const path = pathService.join(pkg.root, "registry.json");
     const declared = parseRegistryDeclarations(pkg.registryText ?? "{}", path);
@@ -250,7 +251,9 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
             `a page keeps each package it selects by path under ${PACKAGES_DIR}/ by that name`,
         });
       }
-      const { bytes: files } = yield* readPackageBytes(resolvedRoot);
+      const { bytes: files } =
+        readByRoot.get(pathService.resolve(expanded)) ??
+        (yield* readPackageBytes(resolvedRoot));
       const copy: LocalPackageCopy = {
         name: dirName,
         root: resolvedRoot,
@@ -280,7 +283,7 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
         Effect.map(({ bytes }) => bytes),
         Effect.orElseSucceed(() => new Map<string, Uint8Array>()),
       );
-      if (!mapsBytesEqual(existingBytes, copy.files)) {
+      if (!Equal.equals(existingBytes, copy.files)) {
         changed = true;
         break;
       }
@@ -367,15 +370,7 @@ const initOrReinitUnlocked = Effect.fn("vendoring.initOrReinit")(function* (
       yield* writePlanRecord(canonicalDir, plan);
       const checked = yield* checkSource(canonicalDir, tx.events);
       if (checked.revision.active) {
-        yield* activateCheckedEvent(tx, checked, {
-          kind: "activation",
-          author: "page",
-        }).pipe(
-          Effect.catchTags({
-            EventRefusedError: () => Effect.void,
-            DuplicateEventIdError: () => Effect.void,
-          }),
-        );
+        yield* activateCheckedSource(tx, checked);
       }
       return {
         plan,
@@ -418,7 +413,7 @@ export const renewPage = Effect.fn("vendoring.renewPage")(function* (
     }),
   ).pipe(
     Effect.catch((error) =>
-      Effect.succeed(agentFindings.renewalRefused(pageDir, error.message)),
+      Effect.succeed(agentFindings.renewalRefused(pageDir, errorMessage(error))),
     ),
   );
 });
@@ -557,6 +552,8 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   const { plan, errors } = yield* Effect.scoped(
     Effect.gen(function* () {
       const lock = yield* leases.acquireServing(canonicalDir);
+      // Another session may have claimed the page while this one waited.
+      yield* claims.refuseHeld(canonicalDir, harness);
       return yield* withRestartingServer(
         canonicalDir,
         lock,

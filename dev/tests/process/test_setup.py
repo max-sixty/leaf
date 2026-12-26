@@ -42,7 +42,7 @@ tool = Path(sys.argv[0]).name
 args = sys.argv[1:]
 if "install-deps" in args:
     key = "libraries"
-elif tool == "uv":
+elif "playwright" in args:
     key = "browsers"
 elif "fonts-dejavu" in args:
     key = "fonts"
@@ -50,8 +50,10 @@ else:
     key = tool
 events = Path(os.environ["SETUP_EVENTS"])
 (events / (key + ".started")).touch()
-if args[3:5] == ["install", "--dry-run"]:
+if "install" in args and "--dry-run" in args:
     print("Install location:    " + str(events / "browsers" / "chromium-1"))
+if args[-1] == "--version":
+    print("Version 1.66.0")
 if os.environ["SETUP_HOLD"] == key:
     os.read(0, 1)
 (events / (key + ".finished")).touch()
@@ -193,7 +195,8 @@ def test_setup_finishes_without_a_browser_it_cannot_install_then_names_it(
     if sys.platform == "linux":
         assert "container image didn't serve" in output
     assert "could not install chromium." in output
-    assert "--no-remove firefox" in output
+    for playwright in ("uv run --frozen playwright", "pnpm exec playwright"):
+        assert f"{playwright} install --no-remove firefox" in output
     assert {path.stem for path in events.glob("*.finished")} == INSTALLERS
 
 
@@ -227,12 +230,7 @@ def _isolate_bun_env(
     return tools, home
 
 
-# An older Bun runs Leaf, which hands over to a newer one or refuses
-# (`server/platform/fast-entry.ts`).
-OLDER_BUN = """
-[ -x "$HOME/.bun/bin/bun" ] && exec "$HOME/.bun/bin/bun" "$@"
-echo "Leaf needs bun >= 1.4.5, found 1.3.5. Upgrade it with: bun upgrade" >&2
-exit 127"""
+OLDER_BUN = "echo 1.3.5"
 
 
 def test_ensure_bun_is_a_noop_when_launcher_accepts_host_bun(tmp_path, monkeypatch):

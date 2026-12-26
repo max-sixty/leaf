@@ -5,9 +5,14 @@ from in_page import controls_focus, focus
 from playwright.sync_api import expect
 from render_cases_layout import WIDE_DIFF_PAGE
 from render_cases_navigation import DIFF_PAGE
-from render_harness import LONG_PAGE, leaf_page, open_page, resized, scroll_settled
-
-from leaf.source.render_probes import rendered
+from render_harness import (
+    LONG_PAGE,
+    leaf_page,
+    open_page,
+    rendered,
+    resized,
+    scroll_settled,
+)
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

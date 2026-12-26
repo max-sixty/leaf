@@ -1,15 +1,40 @@
-/** Page word repairs driven by the turn-end check. */
+/**
+ * How Leaf changes a page's words for the agent, where the turn-end check
+ * (`turn-end-check.ts`) finds a passage that no longer fits the work. Leaf starts a
+ * change only while no turn has opened since the check read the conversation, and
+ * activates the result as it activates an agent's save. There are two kinds:
+ *
+ * - A fix (`fixPage`), where the check gave the words to change and their replacement
+ *   and Leaf can place them.
+ * - A repair fork (`repairPrompt`), for the stale passages left on a page. It is a
+ *   spawn fork (`instructions.ts`), which works with the session's tools and
+ *   permissions and judges, as the agent would, whether each change is its to make. One
+ *   starts per page, so two never edit the same source.
+ *
+ * Where words changed, one line tells the agent which (`activatedLine`), so that it can
+ * revert them or carry them into a file it builds the page from. For a repair, those
+ * words come from comparing the page's revisions (`diffChanges`), not from the fork's
+ * account. Where a repair changed none, the agent hears why (`repaired` in
+ * `turn-end-check.ts`).
+ *
+ * If the user or the agent opens a turn while a repair runs, both may edit the page,
+ * and the line then gives the agent's own edits as the repair's. Leaf accepts this rare
+ * overlap.
+ *
+ * The maintainer chose a fork over waking the session, since each wake spends a turn of
+ * the agent the user is working with. The maintainer also chose a plain spawn fork over
+ * an agent type of Leaf's own, with a brief and a guard on its tools. That agent type
+ * cost fewer tokens for each repair, but in a trial it fixed fewer passages than an
+ * agent that held the conversation, and the maintainer judged it more machinery than it
+ * was worth.
+ */
 import { diffArrays } from "diff";
-import { Effect, type FileSystem, Path, type PlatformError } from "effect";
+import { Effect, type FileSystem, Path, type PlatformError, Schema } from "effect";
 import type { RefusedError } from "../platform/refusals";
 import { activateCheckedEvent } from "../records/activation";
-import type { EventRefusedError } from "../records/findings";
 import { type PageReading, pageReading } from "../records/projection";
 import { checkSource } from "../records/source-checks";
-import type {
-  DuplicateEventIdError,
-  PageTransactionHandle,
-} from "../records/transaction";
+import type { PageTransactionHandle } from "../records/transaction";
 import { copies } from "../source/anchor-capture";
 import {
   type HtmlNode,
@@ -21,17 +46,10 @@ import {
 } from "../source/html";
 import { COLLAPSE_RE, type Passages, collapse, pagePassages } from "../source/passages";
 import { type RevisionCache, requireRevision } from "../source/revisions";
-import { atomicReplaceFiles } from "../storage/files";
-import { WORDS_SCHEMA } from "./instructions";
+import { atomicReplaceFiles, canonicalPath } from "../storage/files";
+import { Words } from "./instructions";
 
-export const REPAIRED_SCHEMA = {
-  type: "object",
-  properties: {
-    undone: { anyOf: [{ type: "null" }, WORDS_SCHEMA] },
-  },
-  required: ["undone"],
-  additionalProperties: false,
-} as const;
+export const RepairAnswer = Schema.Struct({ undone: Schema.NullOr(Words) });
 
 export interface WordChange {
   readonly old: string;
@@ -47,7 +65,7 @@ export interface RepairFindingItem {
     | undefined;
 }
 
-/** Prompt for a spawn repair fork fixing stale passages (`page_repair.prompt`). */
+/** Prompt for a spawn repair fork fixing stale passages. */
 export const repairPrompt = (
   pageDir: string,
   items: ReadonlyArray<RepairFindingItem>,
@@ -85,7 +103,7 @@ interface ArrayChangeSpan {
 
 /**
  * Compute word-level `{ old, new }` differences between two block-per-line
- * page texts (`page_repair.changes`), merging gaps narrower than 3 words and
+ * page texts, merging gaps narrower than 3 words and
  * attaching a neighbor word to pure insertions/deletions so neither side is empty.
  */
 export const diffChanges = (
@@ -191,7 +209,7 @@ export const diffChanges = (
   return found;
 };
 
-/** Agent-facing notification line describing activated word repairs (`page_repair.activated`). */
+/** Agent-facing notification line describing activated word repairs. */
 export const activatedLine = (
   pagePath: string,
   changes: ReadonlyArray<WordChange>,
@@ -392,8 +410,8 @@ const utf8Encoder = new TextEncoder();
 
 /**
  * Make a stale passage's fix (`fixedSource`) and activate it, inside `txn`. Returns
- * `null` where Leaf can't make it or the page's check refuses it, leaving the source as
- * it was.
+ * `null` where Leaf can't make it or the page's check refuses it. The source is left as
+ * it was then, and where activating the fix fails.
  */
 export const fixPage = Effect.fn("pageRepair.fixPage")(function* (
   pageDir: string,
@@ -401,14 +419,12 @@ export const fixPage = Effect.fn("pageRepair.fixPage")(function* (
   edit: { readonly words: string; readonly replacement: string },
 ): Effect.fn.Return<
   WordChange | null,
-  | RefusedError
-  | EventRefusedError
-  | DuplicateEventIdError
-  | PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const pathService = yield* Path.Path;
-  const indexPath = pathService.join(pageDir, "index.html");
+  // The author may keep the page's source elsewhere and link to it.
+  const indexPath = yield* canonicalPath(pathService.join(pageDir, "index.html"));
   const write = (html: string) =>
     atomicReplaceFiles([{ path: indexPath, data: utf8Encoder.encode(html) }]);
   const activated = Effect.gen(function* () {
@@ -430,9 +446,10 @@ export const fixPage = Effect.fn("pageRepair.fixPage")(function* (
   if (made === undefined) return null;
   const [fixed, change] = made;
 
+  const putBack = write(reading.document.html).pipe(Effect.ignore);
   yield* write(fixed);
-  if ((yield* activated) === null) {
-    yield* write(reading.document.html).pipe(Effect.ignore);
+  if ((yield* activated.pipe(Effect.onError(() => putBack))) === null) {
+    yield* putBack;
     return null;
   }
   return change;

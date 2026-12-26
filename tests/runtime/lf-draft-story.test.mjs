@@ -13,7 +13,7 @@ import {
   Draft,
   DraftName,
   FocusDraft,
-  mergeParagraphs,
+  mergeEdits,
   RestTyping,
 } from "../../packages/default/widgets/lf-draft.js";
 
@@ -335,7 +335,7 @@ test("a toolbar press acts once, while its mark is live", () =>
     s.resolve(s.pending[0].command, Component.noop);
   }));
 
-test("a save keeps each paragraph the user changed and takes the agent's others", () => {
+test("a save keeps the words the user changed and takes the agent's other changes", () => {
   const was = "Hi all,\n\nPrices go up. We put in a board.\n\nSee you soon.\n\nJo";
   const change = (/** @type {string} */ from, /** @type {string} */ to) =>
     was.replace(from, to);
@@ -358,7 +358,63 @@ test("a save keeps each paragraph the user changed and takes the agent's others"
       "one paragraph",
       change("Prices", "All prices"),
       change("a board", "two boards").replace("soon", "Friday"),
-      change("Prices", "All prices").replace("soon", "Friday"),
+      change("Prices", "All prices")
+        .replace("a board", "two boards")
+        .replace("soon", "Friday"),
+    ],
+    [
+      "one sentence",
+      change("a board", "a board, by the gate"),
+      change("We put", "I put"),
+      change("We put in a board", "I put in a board, by the gate"),
+    ],
+    [
+      "one word of a sentence, and another sentence",
+      change("go up", "go down"),
+      change("go up", "rise").replace("a board", "two boards"),
+      change("go up", "go down").replace("a board", "two boards"),
+    ],
+    [
+      "both rewrote a sentence",
+      change("We put in a board.", "A board now stands by the gate."),
+      change("We put in a board.", "We put a sign in."),
+      change("We put in a board.", "A board now stands by the gate."),
+    ],
+    [
+      "a sentence each at the end of a paragraph",
+      change("a board.", "a board. Come and see it."),
+      change("a board.", "two boards. Ask Mel."),
+      change("a board.", "two boards. Come and see it. Ask Mel."),
+    ],
+    [
+      "the user's sentence, and one more",
+      change("a board.", "a board. Come and see it."),
+      change("a board.", "a board. Come and see it. Ask Mel."),
+      change("a board.", "a board. Come and see it. Ask Mel."),
+    ],
+    [
+      "a paragraph each, one starting as the other does",
+      `${was}\n\nMel`,
+      `${was}\n\nMelanie brings the cake.`,
+      `${was}\n\nMel\n\nMelanie brings the cake.`,
+    ],
+    [
+      "words side by side",
+      change("a board", "a board by the gate"),
+      change("a board", "two boards"),
+      change("a board", "a board by the gate"),
+    ],
+    [
+      "one word the same way, and another word",
+      change("Prices go", "Fees go"),
+      change("Prices go up", "Fees go right up"),
+      change("Prices go up", "Fees go right up"),
+    ],
+    [
+      "a word each of a short sentence",
+      change("Prices go up", "Rents go up"),
+      change("Prices go up", "Prices go down"),
+      change("Prices go up", "Rents go down"),
     ],
     [
       "a paragraph each at the end",
@@ -373,7 +429,62 @@ test("a save keeps each paragraph the user changed and takes the agent's others"
       change("board.\n\nSee", "board.\nSee"),
     ],
   ])
-    assert.equal(mergeParagraphs(was, own, now), merged, name);
+    assert.equal(mergeEdits(was, own, now), merged, name);
+});
+
+test("a save puts the agent's sentence in its own paragraph as the user adds and drops others", () => {
+  const [nine, elm, coat] = [
+    "We open at nine.",
+    "The door is on Elm Street.",
+    "Bring a coat.",
+  ];
+  const parking = "Parking is free.";
+  for (const [name, own, now, merged] of [
+    [
+      "one added before two the user changed",
+      [nine, parking, `${elm} It is green.`, `${coat} Wear boots.`],
+      [nine, `${elm} Ring twice.`, coat],
+      [nine, parking, `${elm} It is green. Ring twice.`, `${coat} Wear boots.`],
+    ],
+    [
+      "one taken out before two the user changed",
+      [`${elm} It is green.`, `${coat} Wear boots.`],
+      [nine, `${elm} Ring twice.`, coat],
+      [`${elm} It is green. Ring twice.`, `${coat} Wear boots.`],
+    ],
+    // The agent's sentence has no paragraph left to stand in.
+    [
+      "its own taken out",
+      [`${elm} It is green.`, `${coat} Wear boots.`],
+      [`${nine} Ring twice.`, elm, coat],
+      [`${elm} It is green.`, `${coat} Wear boots.`],
+    ],
+    [
+      "another put in the place of its own",
+      [nine, parking, coat],
+      [nine, `${elm} Ring twice.`, coat],
+      [nine, parking, coat],
+    ],
+  ]) {
+    const text = (/** @type {string[]} */ paragraphs) => paragraphs.join("\n\n");
+    assert.equal(
+      mergeEdits(text([nine, elm, coat]), text(own), text(now)),
+      text(merged),
+      name,
+    );
+  }
+});
+
+test("a save merges a paragraph written without spaces", () => {
+  const [was, own, now] = [
+    "学費は184ポンドです。小切手も使えます。",
+    "よろしく。",
+    "201",
+  ];
+  assert.equal(
+    mergeEdits(was, was + own, was.replace("184", now)),
+    was.replace("184", now) + own,
+  );
 });
 
 test("a save puts the user's words where the agent moved their paragraph", () => {
@@ -411,6 +522,6 @@ test("a save puts the user's words where the agent moved their paragraph", () =>
     ],
   ]) {
     const text = (/** @type {string[]} */ paragraphs) => paragraphs.join("\n\n");
-    assert.equal(mergeParagraphs(text(was), text(own), text(now)), text(merged), name);
+    assert.equal(mergeEdits(text(was), text(own), text(now)), text(merged), name);
   }
 });

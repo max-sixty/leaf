@@ -7,7 +7,12 @@
  * commits it only after arrival succeeds. Failed or canceled routes add no return stop.
  *
  * Only a route the user's gesture began on the entry being left adds an entry: a
- * followed link, a walk's step, a list's row (`prepareNavigationStep`). A return, an arrival, a revision or news never adds one,
+ * followed link, a press on a tab the address names (views.js), a walk's step, a list's
+ * row (`prepareNavigationStep`), and the first match of a page search that opens such a
+ * tab, whose later matches rename that entry (annotations/composing/page-search.js). The
+ * keys that type a search are the user's activation in every engine. What the address
+ * doesn't name, such as a `<details>` or a tab inside a tab, adds no entry as it opens,
+ * whoever opens it. A return, an arrival, a revision or news never adds one,
  * nor does a widget's move to a question inside itself, as a deck's to its next card
  * (records/questions/view.js), nor a view opened, put away or handed to another reader
  * where the user stands, which renames the entry at most (thread views,
@@ -64,10 +69,7 @@
  * tab without it, so the checkpoint is written as the page is hidden too, and written
  * again at whatever departure follows. The document that arrives at the entry takes
  * it once (prepaint.js), by a reload or by Back or Forward from another document. Where
- * the browser refuses the tab's storage, a reload carries nothing. Before the page's
- * words can be
- * anchored, the departure's record holds no place on the page and no selection, only
- * what the arrival still owes or nothing, besides the controls' values. The user arrives
+ * the browser refuses the tab's storage, a reload carries nothing. The user arrives
  * at an entry by a traversal within the document, or by a reload or a traversal from
  * another document, and each returns them to its record the same way, as one
  * restoration under one intent, which every route it starts runs under
@@ -194,11 +196,7 @@ import {
 import { pageScroller } from "../dom/scrolling.js";
 import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
 import { readingIn, showReading } from "./thread/reply-landing.js";
-import {
-  anchorForRange,
-  anchoringIsReady,
-  resolveAnchor,
-} from "../readings/anchor-resolution.js";
+import { anchorForRange, resolveAnchor } from "../readings/anchor-resolution.js";
 import { targetSegments } from "../readings/resolved-target.js";
 import {
   authoredScope,
@@ -371,18 +369,25 @@ const focusShows = () => {
   if (document.hasFocus()) showed = visibleFocus() !== null;
   return showed;
 };
-// Before the page's words can be anchored, the page has no place to read, and
-// its entry comes back where the browser restores it. While a restoration still owes the
-// user its record, that record is where they are (`beginRestoration`).
+// A press on a tab focuses it before its view opens, while the user still stands on the
+// one that shows.
+const shownTab = (at: Element | null) =>
+  (at?.matches('[role="tab"][aria-selected="false"]') &&
+    at
+      .closest('[role="tablist"]')
+      ?.querySelector('[role="tab"][aria-selected="true"]')) ||
+  at;
+// While a restoration still owes the user its record, that record is where they are
+// (`beginRestoration`).
 function readRecord(
   readView: () => CapturedView = () => ({ page: capturePlace(null) }),
 ): EntryRecord {
   if (restoring?.owes()) return restoring.record as EntryRecord;
-  const view = anchoringIsReady() ? readView() : { page: null };
+  const view = readView();
   const open = threadParts?.open() ?? null;
   const drawing = open && threadParts?.focusTarget(open.id, "thread");
   const reading = drawing && readingIn(drawing);
-  const at = deepFocus();
+  const at = shownTab(deepFocus());
   // Focus in a draft's own box names the draft, whose owner draws the box again only
   // as its route reopens it; its words stay in the drafts store.
   const focus = draftFocus(at) ?? focusKey(at);
@@ -391,7 +396,7 @@ function readRecord(
     // The open view's thread is the one the entry's URL names (the header).
     focus: unnamed(focus, open),
     shown: focusShows(),
-    selection: anchoringIsReady() ? unnamed(readSelection(), open) : null,
+    selection: unnamed(readSelection(), open),
     thread: open && reading ? { ...reading, reader: open.reader } : null,
     list: listShown?.() ?? null,
     folded: Boolean(
@@ -404,13 +409,13 @@ function readRecord(
 }
 
 /** Capture the words selected on the page, or the caret or words in an editor the user
- *  is in, before an in-place revision, and return a restorer that re-applies them if the
- *  revision collapsed, moved or detached the native selection while its words survive. */
+ *  is in, before an in-place revision or a surface whose field takes the selection, and
+ *  return a restorer that re-applies them if that collapsed, moved or detached the native
+ *  selection while its words survive. */
 export function keepSelectionAcross(): () => void {
   const at = deepFocus();
   if (at instanceof HTMLElement && at.isContentEditable)
     return holdSelection([document.body]) ?? (() => {});
-  if (!anchoringIsReady()) return () => {};
   const native = getSelection();
   if (!native || native.isCollapsed || !native.rangeCount) return () => {};
   const open = threadParts?.open() ?? null;
@@ -1178,14 +1183,9 @@ export function mountHistory({
             : null;
         const given = await applied;
         const at = deepFocus();
-        if (
-          returned?.isConnected &&
-          at === given &&
-          at !== returned &&
-          restoration.owes()
-        ) {
-          focusDestination(returned, "return", { caret });
-          if (selected) selectEnds(...selected);
+        if (returned?.isConnected && at === given && restoration.owes()) {
+          if (at !== returned) focusDestination(returned, "return", { caret });
+          if (selected && selection?.isCollapsed) selectEnds(...selected);
         }
         if (!mayReturn()) return;
         holdPlace();

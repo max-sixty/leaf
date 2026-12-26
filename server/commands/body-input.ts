@@ -3,7 +3,7 @@
  * body parser used by `thread`, `page stamp`, and `data set`.
  */
 import { Effect, FileSystem, Option, Result, type Stdio } from "effect";
-import { readPipedStdin } from "../platform/fs-ops";
+import { readPipedStdin, systemErrorMessage } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { NO_BODY, readStdinBytes } from "../platform/util";
 import { decodeUtf8Strict } from "../source/urls";
@@ -40,7 +40,10 @@ export const readBodyInput = Effect.fn("cli.readBodyInput")(function* (
     if (file.value === "-") {
       return yield* readStdinBytes.pipe(
         Effect.mapError(
-          (err) => new RefusedError({ reason: `cannot read stdin: ${err.message}` }),
+          (err) =>
+            new RefusedError({
+              reason: `cannot read stdin: ${systemErrorMessage(err)}`,
+            }),
         ),
         Effect.flatMap((bytes) => utf8Body(bytes, "stdin")),
       );
@@ -49,7 +52,9 @@ export const readBodyInput = Effect.fn("cli.readBodyInput")(function* (
     return yield* fs.readFile(file.value).pipe(
       Effect.mapError(
         (err) =>
-          new RefusedError({ reason: `cannot read ${file.value}: ${err.message}` }),
+          new RefusedError({
+            reason: `cannot read ${file.value}: ${systemErrorMessage(err)}`,
+          }),
       ),
       Effect.flatMap((bytes) => utf8Body(bytes, file.value)),
     );
@@ -59,7 +64,8 @@ export const readBodyInput = Effect.fn("cli.readBodyInput")(function* (
   }
   const piped = yield* readPipedStdin.pipe(
     Effect.mapError(
-      (err) => new RefusedError({ reason: `cannot read stdin: ${err.message}` }),
+      (err) =>
+        new RefusedError({ reason: `cannot read stdin: ${systemErrorMessage(err)}` }),
     ),
   );
   return piped === undefined ? undefined : yield* utf8Body(piped, "stdin");

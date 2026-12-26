@@ -5,9 +5,9 @@
  * `resolveAnchor` is the only reader of a stored quote's words: selection capture
  * stores a quote with the context that tells its occurrence apart, and an agent's
  * capture stores the context of the one copy the page's files hold, or none where they
- * hold the words zero or several times (`anchor_capture.py`). Words it can't
- * place once, repeated text whose context identifies no one occurrence included, stand
- * on their element as a fallback, or nowhere without one.
+ * hold the words zero or several times (server/source/anchor-capture.ts). Words it
+ * can't place once, repeated text whose context identifies no one occurrence included,
+ * stand on their element as a fallback, or nowhere without one.
  */
 
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
@@ -43,6 +43,7 @@ import {
   ADDRESS,
   inUi,
   inChrome,
+  isWidgetHost,
   standInsFor,
   widgetDataOf,
 } from "../base/ui-marks.js";
@@ -87,6 +88,7 @@ import {
 } from "./passages.js";
 import { rangeOf } from "./passage-geometry.js";
 import { AROUND, contextAround } from "./passage-search.js";
+import { SHOWN_WORDS } from "../state/kernel-facts.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
 import { askWidget,                                  } from "./widget-reveals.js";
@@ -125,8 +127,8 @@ import { inlineText } from "../lib/inline.js";
 
 
 
-// Every route that mints an anchor starts once the shown document's words are its
-// author's: Leaf has drawn the page and the page's scripts have run over it
+// Every act on the page's words, such as a comment, a reaction or a chosen match, starts once the shown document's words
+// are its author's: Leaf has drawn the page and the page's scripts have run over it
 // (state/page-source.js, `pageScriptsRan`). Private history can still be loading: the
 // gesture names the revision and coordinate the user actually saw. A key that waits on
 // it reads it through `get`, so the key follows it, and so does placement, which places
@@ -240,6 +242,32 @@ export function datumLabel(get          , anchor                           ) {
   const last = labelOf(anchor.datum, anchor.identity ?? null);
   const first = anchor.from ? labelOf(anchor.from, null) : "";
   return first && last ? `${first} – ${last}` : last;
+}
+
+/** `anchor` with what only the page can tell the agent about the item or part it names,
+ *  read as the user presses it, since the page may draw others before the agent reads the
+ *  comment: the name the page draws there, and an item's words. They leave out hidden
+ *  words, those the user may be typing, and what a widget inside draws, which can be a
+ *  draft the user hasn't sent. An anchor that has them keeps them. */
+export function withShown(get          , anchor        )         {
+  if (anchor.shown) return anchor;
+  const { datum, part, quote } = anchor;
+  const widget = elementOf(anchor);
+  const at = datum && !quote ? resolveAnchor(anchor) : null;
+  const said =
+    at?.kind === "element" && at.exact
+      ? textNodesUnder(at.element, "says", isWidgetHost, "prose", {
+          drawn: true,
+          upTo: SHOWN_WORDS + 1,
+        })
+      : [];
+  const label = excerptWords(
+    part ? visualPartLabel(widget, part) : datumLabel(get, anchor),
+    SHOWN_WORDS,
+  );
+  const says = holdsEditedValue(said) ? "" : excerptWords(quoteFrom(said), SHOWN_WORDS);
+  const shown = { ...(label && { label }), ...(says && { says }) };
+  return label || says ? { ...anchor, shown } : anchor;
 }
 
 // The element a widget draws for a key, in the one key space travel, a link and every
@@ -1034,7 +1062,52 @@ export function aimTargetAt(
     );
   }
   const addressable = addressableAt(node);
-  return addressable ? addressableAimTarget(addressable) : null;
+  if (!addressable) return null;
+  const target = addressableAimTarget(addressable);
+  const mark = node instanceof Element && isMark(node, addressable) ? node : null;
+  return mark
+    ? {
+        ...target,
+        capture() {
+          const name = markName(mark, addressable);
+          return name
+            ? {
+                ...target,
+                anchor: { ...target.anchor, name },
+                label: `${name} · ${target.label}`,
+              }
+            : target;
+        },
+      }
+    : target;
+}
+
+const isMark = (node         , owner         ) => {
+  if (node === owner || inUi(node)) return false;
+  if (owner.matches("svg *") && accessibleName(owner)) return false;
+  const declared = declaredVisualSelector();
+  if (declared && closestAcross(node, declared)) return false;
+  return node.matches("svg *") || !excerpt(node, { upTo: 1 }).text;
+};
+
+const markSays = (mark         ) =>
+  excerptWords(
+    accessibleName(mark) ||
+      mark.getAttribute("title") ||
+      mark.textContent.trim() ||
+      [...mark.attributes]
+        .filter(({ name }) => /^data-(?!lf-)/.test(name))
+        .map(({ value }) => value)
+        .join(" · "),
+    LABEL_WORDS,
+  );
+
+function markName(mark         , owner         ) {
+  const said = markSays(mark);
+  const like = queryAllUnder(owner, mark.localName);
+  if (!like.some((other) => other !== mark && markSays(other) === said)) return said;
+  const place = `${mark.localName} ${like.indexOf(mark) + 1} of ${like.length}`;
+  return said ? `${said} · ${place}` : place;
 }
 
 const partTarget = (
@@ -1056,6 +1129,16 @@ export function keyedTarget(widget         , key        )                   {
     : datumAimTarget(projectedDatum(widget, key));
 }
 
+/** The items of its data a widget has drawn, by the keys that name them alone, each with
+ *  the anchor a comment on it takes. A key that names a part of its picture is left out. */
+export const drawnItems = (widget         ) =>
+  [...widgetData(widget).byKey.keys()].flatMap((id) => {
+    const target = keyedTarget(widget, id);
+    return target?.anchor.datum
+      ? [{ id, label: target.label, anchor: target.anchor }]
+      : [];
+  });
+
 // The target focus on `node` names: the part a visual holding focus stands on, as a
 // chart on the point its keys reached (`focusedVisualPart`), else the target a press
 // on `node` takes. Only focus asks the visual itself, so a reading of the picture as
@@ -1069,8 +1152,9 @@ export function focusTargetAt(node         )                   {
 
 // A target as a comment takes it: a Design mode control part with its passage
 // captured (`designTargetAt`), a passage a widget marks with its context
-// (`passageAimTarget`), and any other target as it is. What a caller added to
-// the target, such as the point a press landed on (pointed-place.js), stays with it.
+// (`passageAimTarget`), a mark with its name (`markName`), and any other target as it
+// is. What a caller added to the target, such as the point a press landed on
+// (pointed-place.js), stays with it.
 export const captured =                                         (target   )    => {
   if (!target?.capture) return target;
   const { capture, ...added } = target;
@@ -1134,9 +1218,9 @@ function inSecondaryGeneratedView(part         , section         )          {
 }
 
 // A quote that names no datum and no words beside it, as an agent's does where the
-// page's files don't hold its words (anchor_capture.py), such as words a document's
-// preview draws from its data: where `section`'s own words hold no copy, the one copy
-// its data shows, found in that datum's words as a quote anchored there is. A
+// page's files don't hold its words (server/source/anchor-capture.ts), such as words a
+// document's preview draws from its data: where `section`'s own words hold no copy, the
+// one copy its data shows, found in that datum's words as a quote anchored there is. A
 // selection, which stores its neighbours, names a copy outside the data. A widget's
 // generated view holder (`data-lf-gen`, such as a Markdown document's Preview and Source
 // tabs) draws one text twice. A quote that names no datum is looked for only in the

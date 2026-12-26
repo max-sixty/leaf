@@ -1,18 +1,14 @@
 /**
  * Offline & static single-file HTML export.
  *
- * Exports either a stamped version or `--draft` saved source without
- * conversation history (`pageLog`, `pageData`), either as a self-contained
- * gzipped runtime bundle (`--runtime`, `exportDocument`) or as a script-free
- * browser-rendered HTML snapshot (`staticDocument`) through
- * `StaticExportBrowser`.
+ * Exports the saved source, or a stamped version, without conversation history
+ * (`pageLog`, `pageData`), either as a self-contained gzipped runtime bundle
+ * (`--runtime`, `exportDocument`) or as a script-free browser-rendered HTML snapshot
+ * (`staticDocument`).
  */
 import {
-  Context,
-  Data,
   Effect,
   FileSystem,
-  Layer,
   Path,
   type PlatformError,
   Predicate,
@@ -26,7 +22,7 @@ import { launchBrowser } from "../platform/playwright";
 import { RefusedError, type StructuredFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import type { EventRecord } from "../records/events";
-import { refusingWrites, withPageTransaction } from "../records/transaction";
+import { withPageTransaction } from "../records/transaction";
 import {
   RENDER_VIEWPORT,
   scopedRenderPage,
@@ -61,6 +57,7 @@ import {
   isHtmlElement,
   isHtmlTemplate,
   parseSourceDocument,
+  scriptKind,
 } from "../source/html";
 import { type ComposedRegistry, verbWriters } from "../source/registry";
 import { RevisionCache, loadRevision, versionRevisions } from "../source/revisions";
@@ -102,155 +99,79 @@ const HEADING_TAGS: ReadonlySet<string> = new Set([
   "hgroup",
 ]);
 
-export class StaticExportBrowserError extends Data.TaggedError(
-  "StaticExportBrowserError",
-)<{
-  readonly kind: "no-browser" | "not-ready";
-  readonly message: string;
-}> {}
-
-export interface StaticExportRenderRequest {
-  readonly origin: string;
-  readonly composedHtml: string;
-  readonly scriptPath: string;
-  readonly resolveRoute: (
-    url: string,
-    rangeHeader: string | undefined,
-  ) => {
-    readonly status: number;
-    readonly contentType: string;
-    readonly body: Uint8Array;
-    readonly headers?: Readonly<Record<string, string>> | undefined;
-  } | null;
-}
-
-export interface StaticExportBrowserService {
-  readonly renderStaticDocument: (
-    request: StaticExportRenderRequest,
-  ) => Effect.Effect<string, StaticExportBrowserError>;
-}
-
-type StaticExportBrowserGlobal = typeof globalThis & {
-  readonly __leafStaticExport?: {
-    unfold(): Promise<number>;
-    refold(): Promise<void>;
-    document(): Promise<string>;
-  };
+/** What `static-export.js` puts on the page it copies. */
+declare const __leafStaticExport: {
+  unfold(): Promise<number>;
+  refold(): Promise<void>;
+  document(): Promise<string>;
 };
 
-const staticExportUnfoldFn = async (): Promise<boolean> => {
-  const api = (globalThis as StaticExportBrowserGlobal).__leafStaticExport;
-  if (api === undefined) {
-    throw new Error("static-export.js did not initialize");
-  }
-  return (await api.unfold()) > 0;
-};
+/** What a request the drawn page makes is answered with, or null for no such file. */
+type DrawnRoute = (
+  url: string,
+  rangeHeader: string | undefined,
+) => {
+  readonly status: number;
+  readonly contentType: string;
+  readonly body: Uint8Array;
+  readonly headers?: Record<string, string>;
+} | null;
 
-const staticExportRefoldFn = (): Promise<void> => {
-  const api = (globalThis as StaticExportBrowserGlobal).__leafStaticExport;
-  if (api === undefined) {
-    throw new Error("static-export.js did not initialize");
-  }
-  return api.refold();
-};
-
-const staticExportDocumentFn = (): Promise<string> => {
-  const api = (globalThis as StaticExportBrowserGlobal).__leafStaticExport;
-  if (api === undefined) {
-    throw new Error("static-export.js did not initialize");
-  }
-  return api.document();
-};
-
-export class StaticExportBrowser extends Context.Service<
-  StaticExportBrowser,
-  StaticExportBrowserService
->()("leaf/server/pages/StaticExportBrowser") {
-  /**
-   * Live Playwright static exporter launching a host browser lazily only when
-   * `renderStaticDocument` is called (unfold -> refold -> `static-export.js`).
-   */
-  static readonly liveLayer: Layer.Layer<
-    StaticExportBrowser,
-    never,
-    FileSystem.FileSystem | Path.Path
-  > = Layer.effect(
-    StaticExportBrowser,
-    Effect.gen(function* () {
-      const deps = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
-      const provideDeps = Effect.provideContext(deps);
-
-      return StaticExportBrowser.of({
-        renderStaticDocument: (request) =>
-          Effect.scoped(
-            Effect.gen(function* () {
-              const { browser } = yield* launchBrowser({ engine: "chromium" }).pipe(
-                Effect.mapError(
-                  (err) =>
-                    new StaticExportBrowserError({
-                      kind: "no-browser",
-                      message: err.message,
-                    }),
-                ),
-              );
-              const page = yield* scopedRenderPage(browser, {
-                viewport: RENDER_VIEWPORT,
-              });
-              yield* tryPlaywright(() =>
-                page.addInitScript({ path: request.scriptPath }),
-              );
-              yield* tryPlaywright(() =>
-                page.route(`${request.origin}/**`, async (route) => {
-                  const req = route.request();
-                  const url = req.url().split("#", 1)[0]!;
-                  const resolved = request.resolveRoute(url, req.headers()["range"]);
-                  if (resolved === null) {
-                    await route.abort("namenotresolved");
-                    return;
-                  }
-                  await route.fulfill({
-                    status: resolved.status,
-                    contentType: resolved.contentType,
-                    body: Buffer.from(resolved.body),
-                    ...(resolved.headers !== undefined
-                      ? { headers: resolved.headers }
-                      : {}),
-                  });
-                }),
-              );
-              yield* tryPlaywright(() =>
-                page.goto(`${request.origin}/`, { waitUntil: "load" }),
-              );
-              yield* waitUntilReady(page, null, { fixedServer: true });
-              while (yield* tryPlaywright(() => page.evaluate(staticExportUnfoldFn))) {
-                yield* waitUntilReady(page, null, { fixedServer: true });
-              }
-              yield* tryPlaywright(() => page.evaluate(staticExportRefoldFn));
-              yield* waitUntilReady(page, null, { fixedServer: true });
-              return yield* tryPlaywright(() => page.evaluate(staticExportDocumentFn));
-            }).pipe(
-              Effect.catchTags({
-                PageNotReadyError: (err) =>
-                  Effect.fail(
-                    new StaticExportBrowserError({
-                      kind: "not-ready",
-                      message: err.message,
-                    }),
-                  ),
-                PlaywrightOpError: (err) =>
-                  Effect.fail(
-                    new StaticExportBrowserError({
-                      kind: "not-ready",
-                      message: err.message,
-                    }),
-                  ),
-              }),
-            ),
-          ).pipe(provideDeps),
-      });
-    }),
-  );
-}
+/** Draw the page `route` answers in a browser and copy it as it then stands. */
+const drawStatic = Effect.fn("exporting.drawStatic")(
+  function* (route: DrawnRoute) {
+    const pathService = yield* Path.Path;
+    const scriptPath = pathService.join(
+      yield* pluginRoot(),
+      "server",
+      "pages",
+      "static-export.js",
+    );
+    const { browser } = yield* launchBrowser({ engine: "chromium" }).pipe(
+      Effect.mapError(
+        (err) =>
+          new RefusedError({
+            reason:
+              `An export draws the page in a browser, and ${err.message} ` +
+              "`--runtime` exports the page with Leaf's runtime, which needs none.",
+          }),
+      ),
+    );
+    const page = yield* scopedRenderPage(browser, { viewport: RENDER_VIEWPORT });
+    const ready = waitUntilReady(page, null, { fixedServer: true });
+    yield* tryPlaywright(() => page.addInitScript({ path: scriptPath }));
+    yield* tryPlaywright(() =>
+      page.route(`${DRAWING_ORIGIN}/**`, async (asked) => {
+        const request = asked.request();
+        const answer = route(
+          request.url().split("#", 1)[0]!,
+          request.headers()["range"],
+        );
+        if (answer === null) await asked.abort("namenotresolved");
+        else await asked.fulfill({ ...answer, body: Buffer.from(answer.body) });
+      }),
+    );
+    yield* tryPlaywright(() => page.goto(`${DRAWING_ORIGIN}/`, { waitUntil: "load" }));
+    yield* ready;
+    while (
+      (yield* tryPlaywright(() => page.evaluate(() => __leafStaticExport.unfold()))) > 0
+    ) {
+      yield* ready;
+    }
+    yield* tryPlaywright(() => page.evaluate(() => __leafStaticExport.refold()));
+    yield* ready;
+    return yield* tryPlaywright(() =>
+      page.evaluate(() => __leafStaticExport.document()),
+    );
+  },
+  Effect.scoped,
+  Effect.catchTags({
+    PageNotReadyError: (err) =>
+      Effect.fail(new RefusedError({ reason: `The page didn't draw: ${err.message}` })),
+    PlaywrightOpError: (err) =>
+      Effect.fail(new RefusedError({ reason: `The page didn't draw: ${err.message}` })),
+  }),
+);
 
 type ResourceReader = (logicalPath: string) => ServingResource;
 
@@ -287,122 +208,48 @@ const splitPathFromRef = (reference: string): string => {
   return safeUnquote(rawPath);
 };
 
-interface CssFrame {
-  readonly cssText: string;
-  readonly base: string;
-  readonly references: ReadonlyArray<string>;
-  cursor: number;
-  readonly addresses: Map<string, string>;
-  readonly parentReference: string | undefined;
-}
-
-const makeCssFrame = (
-  cssText: string,
-  base: string,
-  parentReference?: string,
-): CssFrame => {
-  const refs: Array<string> = [];
-  const seen = new Set<string>();
-  rebaseCss(cssText, base, (pathWithSuffix) => {
-    if (!seen.has(pathWithSuffix)) {
-      seen.add(pathWithSuffix);
-      refs.push(pathWithSuffix);
-    }
-    return pathWithSuffix;
-  });
-  return {
-    cssText,
-    base,
-    references: refs,
-    cursor: 0,
-    addresses: new Map(),
-    parentReference,
-  };
-};
-
 abstract class ExportAssets {
-  readonly cache = new Map<string, ServingResource>();
-  readonly reader: ResourceReader;
+  readonly resource: ResourceReader;
 
-  constructor(reader: ResourceReader) {
-    this.reader = reader;
+  constructor(resource: ResourceReader) {
+    this.resource = resource;
   }
 
   abstract embed(resource: ServingResource, identity?: string): string | undefined;
 
-  resource(logicalPath: string): ServingResource {
-    let cached = this.cache.get(logicalPath);
-    if (cached === undefined) {
-      cached = this.reader(logicalPath);
-      this.cache.set(logicalPath, cached);
+  address = (reference: string): string | undefined =>
+    this.embedReference(reference, []);
+
+  stylesheet = (logicalPath: string): string => this.css(logicalPath, []);
+
+  /** The stylesheet at `path`, with what it names embedded. `importers` are the sheets
+   *  it is imported through, and one that imports any of them again gets it empty. */
+  private css(path: string, importers: ReadonlyArray<string>): string {
+    const { data, mime } = this.resource(path);
+    if (mime !== "text/css") {
+      throw new Error(`export stylesheet has MIME ${mime}: ${path}`);
     }
-    return cached;
+    const text = Result.getOrElse(decodeUtf8Strict(data), () => "");
+    return rebaseCss(text, path, (reference) =>
+      this.embedReference(reference, [...importers, path]),
+    );
   }
 
-  address = (reference: string): string | undefined => {
-    const logical = splitPathFromRef(reference);
-    let res = this.resource(logical);
-    if (res.mime === "text/css") {
-      res = {
-        data: textEncoder.encode(this.stylesheet(logical)),
-        mime: "text/css",
-      };
+  private embedReference(
+    reference: string,
+    importers: ReadonlyArray<string>,
+  ): string | undefined {
+    const path = splitPathFromRef(reference);
+    const resource = this.resource(path);
+    if (resource.mime !== "text/css") {
+      return withFragment(this.embed(resource), reference);
     }
-    return withFragment(this.embed(res), reference);
-  };
-
-  css(cssText: string, base: string): string {
-    const stack: Array<CssFrame> = [makeCssFrame(cssText, base)];
-    const active = new Set<string>([base]);
-
-    while (true) {
-      const frame = stack[stack.length - 1]!;
-      if (frame.cursor < frame.references.length) {
-        const ref = frame.references[frame.cursor++]!;
-        const logical = splitPathFromRef(ref);
-        let res = this.resource(logical);
-        if (res.mime === "text/css") {
-          if (!active.has(logical)) {
-            active.add(logical);
-            const nestedText = Result.getOrElse(decodeUtf8Strict(res.data), () => "");
-            stack.push(makeCssFrame(nestedText, logical, ref));
-            continue;
-          }
-          res = { data: new Uint8Array(0), mime: "text/css" };
-        }
-        const embedded = withFragment(this.embed(res), ref);
-        if (embedded !== undefined) frame.addresses.set(ref, embedded);
-        continue;
-      }
-
-      const rewritten = rebaseCss(frame.cssText, frame.base, (ref) =>
-        frame.addresses.get(ref),
-      );
-      stack.pop();
-      active.delete(frame.base);
-      if (stack.length === 0) return rewritten;
-      const parentRef = frame.parentReference!;
-      const parentEmbedded = withFragment(
-        this.embed({
-          data: textEncoder.encode(rewritten),
-          mime: "text/css",
-        }),
-        parentRef,
-      );
-      if (parentEmbedded !== undefined) {
-        stack[stack.length - 1]!.addresses.set(parentRef, parentEmbedded);
-      }
-    }
+    const css = importers.includes(path) ? "" : this.css(path, importers);
+    return withFragment(
+      this.embed({ data: textEncoder.encode(css), mime: "text/css" }),
+      reference,
+    );
   }
-
-  stylesheet = (logicalPath: string): string => {
-    const res = this.resource(logicalPath);
-    if (res.mime !== "text/css") {
-      throw new Error(`export stylesheet has MIME ${res.mime}: ${logicalPath}`);
-    }
-    const text = Result.getOrElse(decodeUtf8Strict(res.data), () => "");
-    return this.css(text, logicalPath);
-  };
 }
 
 class AssetInliner extends ExportAssets {
@@ -508,29 +355,20 @@ const moduleUrls = (
 
   // Include page-authored script module dependencies.
   for (const script of document.externalScripts) {
-    const src = script.attrs["src"];
-    if (src !== undefined) {
-      const resolved = resolveModuleSpecifier(src, "/index.html");
-      if (
-        resolved !== null &&
-        executing.resources.get(resolved)?.mime === "application/javascript"
-      ) {
-        enqueue(resolved);
-      }
-    }
+    const resolved = Result.getOrNull(
+      dependencyReference(script.attrs["src"] ?? "", "/index.html", { module: true }),
+    );
+    if (resolved !== null) enqueue(resolved);
   }
   for (const script of document.inlineScripts) {
+    const kind = scriptKind(script.attrs);
+    if (kind !== "module" && kind !== "classic") continue;
     for (const [start, end] of extractJsImportSpans(script.body)) {
       const resolved = resolveModuleSpecifier(
         script.body.slice(start + 1, end - 1),
         "/index.html",
       );
-      if (
-        resolved !== null &&
-        executing.resources.get(resolved)?.mime === "application/javascript"
-      ) {
-        enqueue(resolved);
-      }
+      if (resolved !== null) enqueue(resolved);
     }
   }
 
@@ -674,8 +512,7 @@ const composeOffline = (options: {
   const embeddedResources: Record<string, string> = {};
   for (const [path, resource] of resources) {
     if (resource.mime !== "application/javascript" && resource.mime !== "text/css") {
-      const embedded = inliner.address(path);
-      if (embedded !== undefined) embeddedResources[path] = embedded;
+      embeddedResources[path] = inliner.embed(resource);
     }
   }
   const shadowAddr = inliner.address("/shadow.css");
@@ -721,7 +558,7 @@ const composeOffline = (options: {
 
 /**
  * Bundle one captured revision as a standalone interactive offline HTML file
- * (`--runtime`, `exporting.export_document`).
+ * (`--runtime`, `exportDocument`).
  */
 const exportDocument = Effect.fn("exporting.exportDocument")(function* (options: {
   readonly executing: ExecutingArtifact;
@@ -860,8 +697,7 @@ export const addressedHtml = (document: SourceDocument): string => {
 };
 
 /**
- * Render a script-free static HTML file through the `StaticExportBrowser`
- * service.
+ * Render a script-free static HTML file.
  */
 const staticDocument = Effect.fn("exporting.staticDocument")(function* (options: {
   readonly executing: ExecutingArtifact;
@@ -873,13 +709,8 @@ const staticDocument = Effect.fn("exporting.staticDocument")(function* (options:
 }): Effect.fn.Return<
   string,
   RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | StaticExportBrowser
+  FileSystem.FileSystem | Path.Path
 > {
-  const pathService = yield* Path.Path;
-  const browser = yield* StaticExportBrowser;
-  const root = yield* pluginRoot();
-  const scriptPath = pathService.join(root, "server", "pages", "static-export.js");
-
   const { executing, document, state, revision, version, dataResources } = options;
   const resources = new Map<string, ServingResource>([
     ...executing.resources,
@@ -918,11 +749,7 @@ const staticDocument = Effect.fn("exporting.staticDocument")(function* (options:
     modules,
   });
 
-  const resolveRoute: StaticExportRenderRequest["resolveRoute"] = (
-    rawUrl,
-    rangeHeader,
-  ) => {
-    const url = rawUrl.split("#", 1)[0]!;
+  return yield* drawStatic((url, rangeHeader) => {
     const parsed = URL.parse(url);
     if (parsed === null) return null;
     const rawPath = safeUnquote(parsed.pathname);
@@ -959,26 +786,7 @@ const staticDocument = Effect.fn("exporting.staticDocument")(function* (options:
       };
     }
     return { status: 200, contentType: kind, body: resource.data };
-  };
-
-  return yield* browser
-    .renderStaticDocument({
-      origin: DRAWING_ORIGIN,
-      composedHtml,
-      scriptPath,
-      resolveRoute,
-    })
-    .pipe(
-      Effect.mapError((err) =>
-        err.kind === "no-browser"
-          ? new RefusedError({
-              reason:
-                `An export draws the page in a browser, and ${err.message} ` +
-                "`--runtime` exports the page with Leaf's runtime, which needs none.",
-            })
-          : new RefusedError({ reason: `The page didn't draw: ${err.message}` }),
-      ),
-    );
+  });
 });
 
 export interface ExportResult {
@@ -989,14 +797,13 @@ export interface ExportResult {
 }
 
 /**
- * Export one stamped version or `--draft` saved source to `outPath`.
+ * Export the saved source, or the stamped `version`, to `outPath`.
  */
 export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   pageDir: string,
   outPath: string,
   options?: {
     readonly version?: number | undefined;
-    readonly draft?: boolean | undefined;
     readonly runtime?: boolean | undefined;
   },
 ): Effect.fn.Return<
@@ -1012,14 +819,12 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   | RevisionCache
   | ServingRuntime
   | Presence
-  | StaticExportBrowser
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const runtime = yield* ServingRuntime;
   const canonicalDir = yield* canonicalPath(pageDir);
-  const draft = options?.draft === true;
-  let version: number | null = options?.version ?? null;
+  const asked = options?.version;
 
   if ((yield* statIfExists(outPath))?.type === "Directory") {
     return yield* new RefusedError({
@@ -1027,65 +832,35 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
       exitCode: 2,
     });
   }
-  if (draft && version !== null) {
-    return yield* new RefusedError({
-      reason: "--draft and --version cannot be used together",
-    });
-  }
 
-  let revision: number;
-  let url: string;
-  let rawEvents: ReadonlyArray<EventRecord>;
-
-  if (draft) {
-    const activated = yield* activateSource(canonicalDir).pipe(refusingWrites);
+  // The saved source goes live first, so the file holds what the page then shows.
+  let active: number | null = null;
+  if (asked === undefined) {
+    const activated = yield* activateSource(canonicalDir);
     if (activated.error !== null) {
       return yield* new RefusedError({ reason: activated.error });
     }
-    if (activated.revision === null) {
-      return yield* new RefusedError({
-        reason: `no active revision in ${canonicalDir}`,
-      });
-    }
-    revision = activated.revision;
-    url = "/";
-    rawEvents = yield* withPageTransaction(canonicalDir, {}, (tx) =>
-      Effect.succeed(tx.events),
-    );
-  } else {
-    const selected = yield* withPageTransaction(canonicalDir, {}, (tx) =>
-      Effect.gen(function* () {
-        const stamped = versionRevisions(tx.events);
-        if (stamped.size === 0) {
-          return yield* new RefusedError({
-            reason:
-              `${canonicalDir} has no stamped version to export; ` +
-              "use --draft for the saved source or run `leaf page stamp` first",
-          });
-        }
-        const chosenVersion = version ?? Math.max(...stamped.keys());
-        const chosenRev = stamped.get(chosenVersion);
-        if (chosenRev === undefined) {
-          const list = [...stamped.keys()]
-            .sort((a, b) => a - b)
-            .map((v) => `v${v}`)
-            .join(", ");
-          return yield* new RefusedError({
-            reason: `v${chosenVersion} is not stamped — stamped: ${list}`,
-          });
-        }
-        return {
-          chosenVersion,
-          chosenRev,
-          events: tx.events,
-        };
-      }),
-    );
-    version = selected.chosenVersion;
-    revision = selected.chosenRev;
-    url = `/versions/v${version}.html`;
-    rawEvents = selected.events;
+    active = activated.revision;
   }
+  const rawEvents: ReadonlyArray<EventRecord> = yield* withPageTransaction(
+    canonicalDir,
+    {},
+    (tx) => Effect.succeed(tx.events),
+  );
+  const stamped = [...versionRevisions(rawEvents)].sort(([a], [b]) => a - b);
+  const revision =
+    asked === undefined ? active : stamped.find(([version]) => version === asked)?.[1];
+  if (revision === undefined || revision === null) {
+    const list = stamped.map(([version]) => `v${version}`).join(", ") || "none";
+    return yield* new RefusedError({
+      reason:
+        asked === undefined
+          ? `no active revision in ${canonicalDir}`
+          : `v${asked} is not stamped — stamped: ${list}`,
+    });
+  }
+  const version = asked ?? stamped.findLast(([, at]) => at === revision)?.[0] ?? null;
+  const url = version === null ? "/" : `/versions/v${version}.html`;
 
   const loaded = yield* loadRevision(canonicalDir, revision, rawEvents);
   const document = loaded.reading.document;

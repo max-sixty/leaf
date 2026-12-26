@@ -363,23 +363,6 @@ def wrap_source_template(doc: SourceDocument) -> str:
     return splice(source, edits) + "</template>"
 
 
-def unwrap_source_template(source: str) -> str:
-    """Remove the `<template id="lf-source">...</template>` wrapper added by
-    `wrap_source_template` so HTML parsers (such as `SourceDocument`) index the
-    authored body directly."""
-    doc = SourceDocument(source)
-    template = doc.tree.find("template", id="lf-source")
-    if template is None or template.source_location is None:
-        return source
-    location = template.source_location
-    if location.end_tag is None:
-        return source
-    return splice(
-        source,
-        [(*doc.offsets(tag), "") for tag in (location.start_tag, location.end_tag)],
-    )
-
-
 @dataclass(frozen=True)
 class DeliveryAddress:
     """Where an HTTP host serves each logical path of one revision's document.
@@ -522,8 +505,8 @@ def delivery_sheets(
     actually holds.
 
     The runtime's own chrome rules carry what they name inline, as data URLs: the
-    layer's mark, which the Leaf icon masks with, a package's replacement included.
-    Inline, the Leaf icon is drawn in the first frame the panel mounts without an extra
+    layer's mark, which the icon masks with, a package's replacement included.
+    Inline, the icon is drawn in the first frame the panel mounts without an extra
     round trip; a preload of the mark missed when a script outside the page's own
     world, such as a test driver's or an extension's, styled it first.
     """

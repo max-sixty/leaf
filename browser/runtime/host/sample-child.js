@@ -299,7 +299,8 @@ if (inSample) {
   });
   // The containing page's check asks for all near work (readings/presentation.js,
   // `startNearWork`); this document starts its own and answers at once, and the check
-  // waits for each document's readiness itself (render_probes.py, `start_near_work`).
+  // waits for each document's readiness itself (`startNearWork` in
+  // server/render/probes.ts).
   registerSampleCommand("near-work", () => {
     startNearWork();
     return null;
@@ -336,7 +337,7 @@ if (inSample) {
     if (upgraded || !pageUpgraded()) return;
     upgraded = true;
     // The server delivers every child inert, so its startup cannot take focus from the
-    // page (http.py, `_delivery`); it presents once it can be used.
+    // page (server/serving/assets.ts); it presents once it can be used.
     setRuntimeRootAttribute(document.documentElement, "inert", null);
     height = bodyHeight();
     sizeObserver(measure, { counted: false }).observe(document.body);

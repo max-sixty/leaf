@@ -35,7 +35,6 @@ const runInProcess = (args: ReadonlyArray<string>) =>
     const stdout: Array<string> = [];
     const stderr: Array<string> = [];
     const result = yield* runLeafCommand(pageCommand, args, {
-      version: "0.1.0-test",
       writeStdout: (line) => Effect.sync(() => void stdout.push(line)),
       writeStderr: (line) => Effect.sync(() => void stderr.push(line)),
     });
@@ -299,7 +298,7 @@ describe("commands/page-observations", () => {
         );
         assert.notStrictEqual(perm.exitCode, 0);
         assert.strictEqual(perm.stdout, "");
-        assert.include(perm.stderr, "EACCES");
+        assert.include(perm.stderr, "Permission denied");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

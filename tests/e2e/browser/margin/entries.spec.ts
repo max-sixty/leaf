@@ -249,7 +249,10 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
 
     const delivered = page.getByRole("button", { name: "Delivered", exact: true });
     await expect(delivered).toHaveAttribute("data-lf-agent-workflow", "delivered");
-    await expect(delivered.locator(".lf-margin-entry-icon")).toHaveCSS("color", accent);
+    await expect(delivered.locator(".lf-margin-entry-symbol")).toHaveCSS(
+      "color",
+      accent,
+    );
     await expect(delivered).toHaveCSS("box-shadow", "none");
 
     const marker = rowFor(page, "ask").locator(".lf-margin-marker");
@@ -291,8 +294,8 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
       ["long-ask", question],
     ] as const) {
       const marker = qMarker(id);
-      await expect(marker.locator(".lf-margin-entry-icon")).toHaveAttribute(
-        "data-lf-icon",
+      await expect(marker.locator(".lf-margin-entry-symbol")).toHaveAttribute(
+        "data-lf-symbol",
         "inbox",
       );
       expect(await marker.getAttribute("title")).toContain(words);
@@ -336,7 +339,7 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
 
     await test.step("unchanged repaint cannot cancel a margin entry press", async () => {
       const marker = rowFor(page, "how-cap").locator(":scope > .lf-margin-marker");
-      const icon = marker.locator(":scope > .lf-margin-entry-icon");
+      const icon = marker.locator(":scope > .lf-margin-entry-symbol");
       const badge = marker.locator(":scope > .lf-badges > .lf-badge-count");
       await icon.evaluate((n) => {
         (window as EntriesWindow).lfHeldIcon = n;
@@ -687,7 +690,9 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
     const readFace = (control: Locator) =>
       control.evaluate((el) => {
         const s = getComputedStyle(el);
-        const icon = el.querySelector(".lf-margin-entry-icon, .lf-margin-entry-glyph")!;
+        const icon = el.querySelector(
+          ".lf-margin-entry-symbol, .lf-margin-entry-glyph",
+        )!;
         return {
           radius: s.borderRadius,
           background: s.backgroundColor,
@@ -1054,7 +1059,7 @@ test("a margin row leaves with its target before the next paint", async ({
   }
 });
 
-test("a comment on a header leaves the Leaf icon the page seats in it in sight", async ({
+test("a comment on a header leaves the icon the page seats in it in sight", async ({
   page,
   serve,
 }) => {
@@ -1063,7 +1068,7 @@ test("a comment on a header leaves the Leaf icon the page seats in it in sight",
     leafPage(
       "The depot",
       '<header id="bar" style="display:flex;justify-content:space-between;padding:8px"><span>The depot</span>' +
-        "<lf-leaf-icon></lf-leaf-icon></header><main><h1>Lines out</h1><p>Six leave here.</p></main>",
+        "<lf-icon></lf-icon></header><main><h1>Lines out</h1><p>Six leave here.</p></main>",
     ),
     {
       events: [
@@ -1084,7 +1089,7 @@ test("a comment on a header leaves the Leaf icon the page seats in it in sight",
   const stands = (part: Locator) =>
     part.evaluate((node) => node.getBoundingClientRect().toJSON() as DOMRect);
   const over = await stands(mark);
-  const icon = await stands(page.locator("lf-leaf-icon"));
+  const icon = await stands(page.locator("lf-icon"));
   const clear =
     over.right <= icon.left ||
     over.left >= icon.right ||

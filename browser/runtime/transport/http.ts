@@ -9,7 +9,7 @@
    document is (`pageFetch`). A local server's port passes to another page's server once
    it stops, while a tab of the first page stays open, and only the name tells that
    server to refuse the tab rather than take its words or answer with its own
-   (http.py, `_answer`). So lint refuses a plain `fetch` in the runtime
+   (server/serving/page-server.ts). So lint refuses a plain `fetch` in the runtime
    (`browserGlobals`, eslint.config.mjs). */
 import {
   Effect,

@@ -20,10 +20,10 @@ import {
   captureAnchor,
   copies,
 } from "../source/anchor-capture";
-import { declaredDataBindings, readContracts } from "../source/data";
+import { declaredDataBindings, suppliedSources } from "../source/data";
 import { type SourceDocument, parseSourceDocument } from "../source/html";
-import { readPageCandidate } from "../source/layer";
-import { layerServedPaths, readPublicModules } from "../source/layer-sheets";
+import { readLayerRecord, readPageCandidate } from "../source/layer";
+import { readPublicModules } from "../source/layer-sheets";
 import { parseMarkdownTokens } from "../source/passages";
 import { type SourceReading, createSourceReading } from "../source/reading";
 import {
@@ -41,6 +41,7 @@ import {
   latestRevision,
   loadRevision,
   readRevisionManifestDigest,
+  sheetDrops,
   unansweredMedia,
   uncapturedErrors,
 } from "../source/revisions";
@@ -219,7 +220,7 @@ export const checkedText = Effect.fn("sourceChecks.checkedText")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const allowEmpty = options.allowEmpty === true;
-  if (text === undefined || (!allowEmpty && text.trim() === "")) {
+  if (text === undefined || (!allowEmpty && text.length === 0)) {
     const hint = allowEmpty ? "; pass --text '' to fold without summary prose" : "";
     return yield* new RefusedError({ reason: `empty text (${NO_BODY}${hint})` });
   }
@@ -371,13 +372,13 @@ export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")
     readonly holder: SourceDocument;
     readonly template: SourceDocument["samples"][number];
     readonly registry: ComposedRegistry;
-    readonly contracts: ReadonlyMap<string, string>;
+    readonly supplied: ReadonlySet<string>;
   }): Effect.fn.Return<
     SampleEventsResult,
     CheckRejectedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
-    const { pageDir, parent, parentEvents, holder, template, registry, contracts } =
+    const { pageDir, parent, parentEvents, holder, template, registry, supplied } =
       params;
     const attrs = template.attrs;
     if (!Object.hasOwn(attrs, "data-sample-events")) {
@@ -439,7 +440,7 @@ export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")
     const commands = parsedJson.success as Array<Record<string, unknown>>;
 
     const child = template.document;
-    const view = createMemoryPageView({ document: child, registry, contracts });
+    const view = createMemoryPageView({ document: child, registry, supplied });
     const events: Array<EventRecord> = [];
     const notes: Array<CheckFinding> = [];
     const kinds = kernelEventKinds();
@@ -544,7 +545,7 @@ export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")
           registry,
           page: child,
           priorIds: new Set(),
-          contracts,
+          supplied,
           threadId,
           replacing: Predicate.isString(event["message"]) ? event["message"] : null,
         });
@@ -560,9 +561,11 @@ export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")
 
       const admitted = admitEvent(view, events, event, { now: constructedAt });
       if (Result.isFailure(admitted)) {
-        return yield* fixtureRefused("fixture-event", { reference, event: seq }, [
-          admitted.failure.finding,
-        ]);
+        return yield* fixtureRefused(
+          "fixture-event",
+          { reference, event: seq },
+          refusedErrorToFindings(admitted.failure, "fixture-event"),
+        );
       }
       events.push(admitted.success);
     }
@@ -579,7 +582,7 @@ export const messageMarkupFindings = Effect.fn("sourceChecks.messageMarkupFindin
     readonly registry: ComposedRegistry;
     readonly page: SourceDocument;
     readonly priorIds: ReadonlySet<string>;
-    readonly contracts: ReadonlyMap<string, string>;
+    readonly supplied: ReadonlySet<string>;
     readonly threadId: string | null;
     readonly replacing?: string | null | undefined;
   }): Effect.fn.Return<
@@ -594,7 +597,7 @@ export const messageMarkupFindings = Effect.fn("sourceChecks.messageMarkupFindin
       registry,
       page,
       priorIds,
-      contracts,
+      supplied,
       threadId,
       replacing,
     } = params;
@@ -657,10 +660,11 @@ export const messageMarkupFindings = Effect.fn("sourceChecks.messageMarkupFindin
       events,
       holder: frag,
       registry,
-      contracts,
+      supplied,
     });
     extra.push(...sampleErrs);
     extra.push(...(yield* uncapturedSampleErrors(pageDir, frag)));
+    extra.push(...sheetDrops(frag.deliveredSheets()));
 
     return yield* addUnknownWidgetHints(markupFindings(frag, registry, () => extra));
   },
@@ -672,13 +676,13 @@ const sampleErrors = Effect.fn("sourceChecks.sampleErrors")(function* (params: {
   readonly events: ReadonlyArray<EventRecord>;
   readonly holder: SourceDocument;
   readonly registry: ComposedRegistry | null;
-  readonly contracts: ReadonlyMap<string, string>;
+  readonly supplied: ReadonlySet<string>;
 }): Effect.fn.Return<
   ReadonlyArray<CheckFinding>,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const { pageDir, parent, events, holder, registry, contracts } = params;
+  const { pageDir, parent, events, holder, registry, supplied } = params;
   const errors: Array<CheckFinding> = [];
   const pending: Array<
     readonly [
@@ -710,7 +714,7 @@ const sampleErrors = Effect.fn("sourceChecks.sampleErrors")(function* (params: {
             holder: declaring,
             template: sample,
             registry,
-            contracts,
+            supplied,
           }),
         );
         if (Result.isSuccess(res)) {
@@ -808,7 +812,7 @@ export const revisionMoves = Effect.fn("sourceChecks.revisionMoves")(function* (
   };
 
   const moves: Record<string, ServedAnchor | null> = {};
-  for (const thread of buildThreads(events, previous.within).values()) {
+  for (const thread of buildThreads(events, previous).values()) {
     const anchor = thread.anchor;
     if (thread.resolved !== null || anchor === null) continue;
     const element = Predicate.isString(anchor.element) ? anchor.element : null;
@@ -936,6 +940,19 @@ const refusedErrorToFindings = (
         },
       ];
 
+/** The page's layer record, or a refusal that says what a check of the page says. */
+export const requireLayerRecord = Effect.fnUntraced(function* (pageDir: string) {
+  const layer = yield* readLayerRecord(pageDir);
+  if (layer === null) {
+    const finding = makeCheckFinding("no-layer", "", { page: pageDir });
+    return yield* new RefusedError({
+      reason: finding.text,
+      findings: [finding],
+    });
+  }
+  return layer;
+});
+
 /**
  * Validate `pageDir`'s saved `index.html`, layer, samples, and local resources.
  */
@@ -999,7 +1016,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
 
   const document = parseSourceDocument(html);
   const reading = createSourceReading(document, registry ?? EMPTY_COMPOSED_REGISTRY);
-  const contracts = yield* readContracts(pageDir);
+  const supplied = yield* suppliedSources(pageDir);
 
   allFindings.push(
     ...authoredDocumentChecks(document, events, registry, threadIdsOf(events)),
@@ -1011,18 +1028,14 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
       events,
       holder: document,
       registry,
-      contracts,
+      supplied,
     })),
   );
 
   let artifact: RevisionArtifact | null = null;
-  if (registry !== null && pageCandidate !== null) {
-    const [layerPaths, publicModules] = yield* Effect.all(
-      [layerServedPaths(pageCandidate.packages), readPublicModules()],
-      { concurrency: "unbounded" },
-    );
+  if (pageCandidate !== null) {
     const captureResult = yield* Effect.result(
-      captureCandidateArtifact(pageDir, document, registry, layerPaths, publicModules),
+      captureCandidateArtifact(pageDir, document, pageCandidate),
     );
     if (Result.isSuccess(captureResult)) {
       artifact = captureResult.success;

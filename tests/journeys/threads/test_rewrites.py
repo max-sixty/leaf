@@ -2,11 +2,9 @@
 
 import pytest
 from browser.threads import open_panel_thread, rewrite_panel_surface
+from leaf_support import read_events
 from playwright.sync_api import expect
-from render_harness import round_trip
-
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered, wait_until_ready
+from render_harness import rendered, round_trip, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -58,11 +56,9 @@ def test_an_emptied_rewrite_keeps_nothing_and_saved_deletes_its_message(browser,
     expect(deleted).to_have_text("Deleted")
     expect(message.locator(".lf-msg-edit, .lf-edited")).to_have_count(0)
     round_trip(page)
-    assert [
-        e["text"]
-        for e in events_model.read_events(serve.page_dir)
-        if e["kind"] == "edit"
-    ] == [""]
+    assert [e["text"] for e in read_events(serve.page_dir) if e["kind"] == "edit"] == [
+        ""
+    ]
     page.reload()
     wait_until_ready(page)
     open_panel_thread(page, mine).focus()
@@ -72,15 +68,14 @@ def test_an_emptied_rewrite_keeps_nothing_and_saved_deletes_its_message(browser,
     held = []
     page.route("**/api/event", lambda route: held.append(route))
     page.keyboard.press("ControlOrMeta+z")
-    expect(message).to_have_attribute("data-lf-withdrawing", "")
-    expect(deleted).to_have_text("Deleted")
+    expect(words).to_have_text("Fit the north bracket.")
     page.unroute("**/api/event")
     for route in held:
         route.continue_()
     round_trip(page)
     expect(words).to_have_text("Fit the north bracket.")
     expect(deleted).to_have_count(0)
-    logged = events_model.read_events(serve.page_dir)
+    logged = read_events(serve.page_dir)
     (deletion,) = [e for e in logged if e["kind"] == "edit"]
     assert logged[-1]["kind"] == "undo" and logged[-1]["undoes"] == deletion["id"]
     page.reload()
@@ -119,6 +114,6 @@ def test_a_rewrite_saves_the_pictures_it_keeps(browser, serve):
     page.keyboard.press("Enter")
     expect(message.locator(".lf-msg-editor")).to_have_count(0)
     round_trip(page)
-    edits = [e for e in events_model.read_events(serve.page_dir) if e["kind"] == "edit"]
+    edits = [e for e in read_events(serve.page_dir) if e["kind"] == "edit"]
     assert [e["text"] for e in edits] == [PICTURE]
     expect(message.locator("img")).to_have_count(1)

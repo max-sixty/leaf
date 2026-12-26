@@ -111,9 +111,10 @@ test("selected words name what a press on the field does, as at rest", () => {
     ["Thread · “the queue fills”", "Comment…", true],
   );
   // A finger is shown nothing at the end, so the words say it.
-  assert.equal(
-    said(facts({ selected: "the queue fills", keys: false })),
-    "Comment on “the queue fills”",
+  const touched = facts({ selected: "the queue fills", keys: false });
+  assert.deepEqual(
+    [said(touched), readField(touched).end],
+    ["Comment on “the queue fills”", ""],
   );
   assert.equal(
     readField(facts({ selected: "the queue fills", thread: true })).says,
@@ -162,14 +163,21 @@ test("to a finger a thread's field says at rest what it says once tapped", () =>
   };
   const rest = readField(facts(finger));
   assert.deepEqual(
-    [rest.says, wordsText(rest.words), rest.offers],
-    ["turn", "Reply to reopen…", true],
+    [rest.says, wordsText(rest.words), rest.end, rest.offers],
+    ["turn", "Reply to reopen…", "", true],
   );
   assert.equal(said(facts({ ...finger, writing: true })), "Reply to reopen…");
   // In a mode the box takes no reply, so it says nothing.
   assert.equal(said(facts({ ...finger, still: true })), "");
-  // The page's field says the status to a finger as to a keyboard.
-  assert.equal(said(facts({ keys: false })), "Running the browser suite");
+  // The page's field says the status to a finger as to a keyboard, and that it takes
+  // words. A passing notice keeps the room for its own.
+  const status = facts({ keys: false });
+  assert.deepEqual(
+    [said(status), readField(status).end],
+    ["Running the browser suite", "Comment…"],
+  );
+  const notice = { message: "Link copied", press: null, owned: false };
+  assert.equal(readField(facts({ keys: false, notice })).end, "");
 });
 
 test("a notice leads with nothing, a Go-to word with where the user stands", () => {

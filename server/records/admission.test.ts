@@ -6,12 +6,13 @@
  * - `matchingAttempt` idempotency & `attempt-conflict`
  * - `onThisPage` (including explicit `revision: null`), `voiced`, `attributeSlotErrors`
  * - `Object.prototype` safety (`kind: "constructor"`, `thread: "toString"`, `id="constructor"`)
- * - Bound files (`files@50.json` + host grants) and exact Python 16-hex `valueRevision`
+ * - Bound files (`files@50.json` + host grants) and 16-hex `valueRevision`
  * - `writeRefusal` (`foreign-layer`, `newer-layer`) & `loadPageSnapshotView`
  */
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, FileSystem, Layer, Path, Result } from "effect";
 import { describe, expect, test } from "vitest";
+import tableRegistry from "../../packages/table/registry.json";
 import { valueRevision } from "../source/data";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
@@ -23,7 +24,7 @@ import {
 } from "../source/registry";
 import { RevisionCache } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
-import { pageKeyOfCanonical } from "../storage/state-home";
+import { pageKeyOfCanonical, sha256Hex } from "../storage/state-home";
 import {
   admitEvent,
   admitEvents,
@@ -36,9 +37,13 @@ import {
   voiced,
   writeRefusal,
 } from "./admission";
+import { composeDefaultLayer } from "./contract-test-helpers";
 import { type EventRecord, toEventRecord } from "./events";
-import type { EventRefusedError } from "./findings";
+import { type RefusedError, toStructuredFinding } from "../platform/refusals";
+import { personWords } from "./findings";
 import { attributeSlotErrors } from "./markup-checks";
+import { pageReading } from "./projection";
+import { buildThreads, unansweredUpdates } from "./threads";
 
 const NOW = "2026-12-24T12:00:00.000Z";
 
@@ -81,6 +86,7 @@ const TEST_REGISTRY: ComposedRegistry = {
       choose: {
         unit: "widget",
         record: { kind: "attribute", attr: "selected" },
+        words: true,
         detail: {
           type: "object",
           properties: {
@@ -243,16 +249,14 @@ const makeView = (overrides?: Parameters<typeof createMemoryPageView>[0]) =>
   createMemoryPageView({
     document: BASE_DOC,
     registry: TEST_REGISTRY,
-    contracts: new Map([
-      ["sales", "metrics"],
-      ["broken", "metrics"],
-    ]),
+    supplied: new Set(["sales", "broken"]),
     sources: new Map([
       [
         "sales",
         {
           contract: "metrics",
           revision: "0123456789abcdef",
+          updated: NOW,
           value: { count: 42 },
         },
       ],
@@ -261,6 +265,7 @@ const makeView = (overrides?: Parameters<typeof createMemoryPageView>[0]) =>
         {
           contract: "metrics",
           revision: "fedcba9876543210",
+          updated: NOW,
           error: "invalid count",
         },
       ],
@@ -269,12 +274,12 @@ const makeView = (overrides?: Parameters<typeof createMemoryPageView>[0]) =>
   });
 
 const expectRefused = (
-  result: Result.Result<EventRecord, EventRefusedError>,
+  result: Result.Result<EventRecord, RefusedError>,
   expectedCode: string,
 ): void => {
   expect(Result.isFailure(result)).toBe(true);
   if (Result.isFailure(result)) {
-    expect(result.failure.finding.code).toBe(expectedCode);
+    expect(result.failure.findings![0]!.code).toBe(expectedCode);
   }
 };
 
@@ -401,6 +406,25 @@ describe("Event admission refusal classes & enrichment", () => {
     if (Result.isSuccess(commentOnCtor)) {
       expect(commentOnCtor.success.facts?.element?.name).toBe("Ctor");
     }
+
+    // An element's words are cut to 400 characters past its name, an emoji counting once.
+    const long = parseSourceDocument(
+      `<main><section id="s"><h2>${"🍃".repeat(9)}</h2><p>${"😀 ".repeat(205)}</p></section></main>`,
+    );
+    const onLong = admit(
+      createMemoryPageView({ document: long, registry: TEST_REGISTRY }),
+      [],
+      {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "About a long section",
+        anchor: { element: "s" },
+      },
+    );
+    expect(Result.getOrThrow(onLong).facts?.element?.says).toBe(
+      `${"🍃".repeat(9)}${" 😀".repeat(199)}…`,
+    );
   });
 
   test("widget action/report gates: sender, verb, detail, exhibit, answered, members, positions, slots", () => {
@@ -449,7 +473,7 @@ describe("Event admission refusal classes & enrichment", () => {
     });
     expectRefused(badDetail, "invalid-detail");
     if (Result.isFailure(badDetail)) {
-      expect(badDetail.failure.finding.text).toContain(" at /value:");
+      expect(badDetail.failure.findings![0]!.text).toContain(" at /value:");
     }
     expectRefused(
       admit(view, [], {
@@ -624,8 +648,8 @@ describe("Event admission refusal classes & enrichment", () => {
     );
     const multiView = createMemoryPageView({
       revisions: new Map([
-        [1, { document: doc1, registry: TEST_REGISTRY }],
-        [2, { document: doc2, registry: TEST_REGISTRY }],
+        [1, createSourceReading(doc1, TEST_REGISTRY)],
+        [2, createSourceReading(doc2, TEST_REGISTRY)],
       ]),
     });
     const rev2Log: Array<EventRecord> = [
@@ -673,6 +697,192 @@ describe("Event admission refusal classes & enrichment", () => {
       }),
       "left-out-widget",
     );
+    // Another browser's unread edit doesn't hide what the agent did since.
+    const drafts = createMemoryPageView({ document: doc1, registry: TEST_REGISTRY });
+    for (const [widget, code] of [
+      ["d-restated", "stale-decision"],
+      ["d", "left-out-widget"],
+    ] as const) {
+      const edit = (browser: string, value: string) => ({
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget,
+        verb: "edit",
+        detail: { value },
+        attempt: browser.repeat(64),
+        through_seq: 0,
+      });
+      const laptop = Result.getOrThrow(admit(drafts, [], edit("a", "Laptop")));
+      const log = [laptop, { ...rev2Log[0]!, seq: 2 }];
+      expectRefused(admit(multiView, log, edit("b", "Phone")), code);
+    }
+  });
+
+  test("a pick whose every option a revision restated gives way to the markup", () => {
+    const page = (felt = "", steel = "") =>
+      parseSourceDocument(
+        `<main><lf-options id="roof"><lf-option id="felt"${felt}>Felt</lf-option><lf-option id="steel"${steel}>Steel</lf-option></lf-options></main>`,
+      );
+    const documents = [page(), page(" restated", " selected")];
+    const view = createMemoryPageView({
+      revisions: new Map(
+        documents.map((document, at) => [
+          at + 1,
+          createSourceReading(document, TEST_REGISTRY),
+        ]),
+      ),
+    });
+    const pick = {
+      kind: "action",
+      author: "user",
+      revision: 1,
+      widget: "roof",
+      verb: "choose",
+      answered: true,
+    } as const;
+    const rewritten = ev({
+      kind: "activation",
+      id: "r2",
+      seq: 2,
+      ts: NOW,
+      author: "page",
+      revision: 2,
+      restated: ["felt"],
+      activation: "r2-0000000000000000",
+    });
+    const reads = (
+      ...picks: Array<{ value: Array<string>; words?: Array<string> }>
+    ) => {
+      const log: Array<EventRecord> = [];
+      for (const detail of picks) {
+        const logged = admit(view, log, { ...pick, detail });
+        if (Result.isFailure(logged)) throw logged.failure;
+        log.push(logged.success);
+      }
+      const { projection } = pageReading(
+        createSourceReading(documents[1]!, TEST_REGISTRY),
+        [...log, { ...rewritten, seq: log.length + 1 }],
+        2,
+      );
+      return [...projection.actions.values()].map(({ event }) => event.detail);
+    };
+    expect(reads({ value: ["felt"] })).toEqual([]);
+    expect(reads({ value: ["steel"] }, { value: ["felt"] })).toEqual([]);
+    expect(reads({ value: ["felt", "steel"] })).toEqual([{ value: ["steel"] }]);
+    expect(reads({ value: ["felt"], words: ["Slate"] })).toEqual([
+      { value: [], words: ["Slate"] },
+    ]);
+    // A pick the user emptied themselves is still their answer.
+    expect(reads({ value: ["felt"] }, { value: [] })).toEqual([{ value: [] }]);
+    // From a tab still showing the revision it was rewritten on.
+    expectRefused(
+      admit(view, [rewritten], { ...pick, detail: { value: ["felt"] } }),
+      "stale-decision",
+    );
+  });
+
+  test("unread-action: only over another's later action on the same thing", () => {
+    const view = makeView();
+    const act = (widget: string, verb: string, detail: object, more: object = {}) => ({
+      kind: "action",
+      author: "user",
+      revision: 1,
+      widget,
+      verb,
+      detail,
+      ...more,
+    });
+    const logged = (result: ReturnType<typeof admit>) => {
+      if (Result.isFailure(result)) throw new Error(result.failure.message);
+      return result.success;
+    };
+    // An attempt is its browser's id and then the gesture's own.
+    const by = (browser: string, gesture: string) => ({
+      attempt: browser.repeat(32) + gesture.repeat(32),
+    });
+    const edit = (value: string, more: object) =>
+      act("draft1", "edit", { value }, more);
+    const laptop = logged(admit(view, [], edit("Laptop", by("a", "1"))));
+    const log = [laptop];
+    expectRefused(
+      admit(view, log, edit("Phone", { ...by("b", "1"), through_seq: 0 })),
+      "unread-action",
+    );
+    // Read, sent by any tab of this browser, by one that keeps no id, or from a writer
+    // that says nothing of its reading.
+    for (const more of [
+      { ...by("b", "1"), through_seq: 1 },
+      { ...by("a", "2"), through_seq: 0 },
+      { attempt: "3".repeat(32), through_seq: 0 },
+      by("b", "1"),
+    ])
+      expect(logged(admit(view, log, edit("Phone", more)))).not.toHaveProperty(
+        "through_seq",
+      );
+    // One whose browser keeps no id is still another browser's.
+    const nameless = [
+      logged(admit(view, [], edit("Laptop", { attempt: "3".repeat(32) }))),
+    ];
+    expectRefused(
+      admit(view, nameless, edit("Phone", { ...by("b", "1"), through_seq: 0 })),
+      "unread-action",
+    );
+    // An action no browser sent refuses nobody.
+    const unsigned = [logged(admit(view, [], edit("Script", {})))];
+    logged(admit(view, unsigned, edit("Phone", { ...by("b", "1"), through_seq: 0 })));
+    // Sent again, the action the log holds is the answer, whatever came after it.
+    const again = matchingAttempt(
+      log,
+      edit("Laptop", { ...by("a", "1"), through_seq: 0 }),
+    );
+    expect(Result.getOrThrow(again)?.id).toBe(laptop.id);
+
+    // Each card is a thing of its own.
+    const move = (unit: string, more: object = {}) =>
+      act("board1", "move", { unit, value: "col-b", rank: "zi" }, more);
+    const moved = [logged(admit(view, [], move("card-1", by("a", "1"))))];
+    const phone = { ...by("b", "1"), through_seq: 0 };
+    logged(admit(view, moved, move("card-2", phone)));
+    expectRefused(admit(view, moved, move("card-1", phone)), "unread-action");
+
+    // Taken back, an action refuses nobody.
+    const undo = { kind: "undo", author: "user", undoes: moved[0]!.id };
+    const undone = [...moved, logged(admit(view, moved, undo))];
+    logged(admit(view, undone, move("card-1", phone)));
+
+    // Done on a table sets every row, one it left alone too.
+    const table = createMemoryPageView({
+      document: parseSourceDocument(
+        `<main><lf-table id="t" answers="Yes, No"><table><tbody><tr id="row-1" data-answer="No"><td>First</td></tr></tbody></table></lf-table></main>`,
+      ),
+      registry: composeDefaultLayer([tableRegistry], ["widgets/lf-table.js"]),
+    });
+    const done = act(
+      "t",
+      "done",
+      { answered: {}, changed: [], left: { "row-1": "No" } },
+      { ...by("a", "1"), answered: true },
+    );
+    expectRefused(
+      admit(
+        table,
+        [logged(admit(table, [], done))],
+        act(
+          "t",
+          "answer",
+          { row: "row-1", answer: "Yes" },
+          { ...phone, answered: false },
+        ),
+      ),
+      "unread-action",
+    );
+
+    // A form's unsent settings go in as they always have.
+    const tune = (value: number, more: object) =>
+      act("slider1", "tune", { value }, more);
+    const tuned = [logged(admit(view, [], tune(7, by("a", "1"))))];
+    logged(admit(view, tuned, tune(3, phone)));
   });
 
   test("anchors: datum-unbound-source, datum-unsupplied-source, datum-undrawn-source, hold-target, part-with-passage, undeclared-part", () => {
@@ -693,7 +903,7 @@ describe("Event admission refusal classes & enrichment", () => {
       "datum-unbound-source",
     );
 
-    const unsuppliedView = makeView({ contracts: new Map(), sources: new Map() });
+    const unsuppliedView = makeView({ supplied: new Set(), sources: new Map() });
     expectRefused(
       admit(unsuppliedView, [], {
         kind: "comment",
@@ -1181,12 +1391,12 @@ describe("Event admission refusal classes & enrichment", () => {
     });
     expect(Result.isFailure(conflict)).toBe(true);
     if (Result.isFailure(conflict)) {
-      expect(conflict.failure.finding.code).toBe("attempt-conflict");
+      expect(conflict.failure.findings![0]!.code).toBe("attempt-conflict");
       expect(conflict.failure.message).toContain("attempt-000000000002");
     }
   });
 
-  test("writeRefusal, bound files (files@50.json + host grants), and Python-exact data-source valueRevision", async () => {
+  test("writeRefusal, bound files (files@50.json + host grants), and data-source valueRevision", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -1268,6 +1478,10 @@ describe("Event admission refusal classes & enrichment", () => {
             }),
           );
           yield* fs.writeFileString(
+            path.join(resolvedPageDir, "data", "torn@16.json"),
+            '{"format": "leaf-data-sou',
+          );
+          yield* fs.writeFileString(
             path.join(resolvedPageDir, "files@50.json"),
             JSON.stringify({
               format: "leaf-file-bindings/50",
@@ -1295,6 +1509,7 @@ describe("Event admission refusal classes & enrichment", () => {
             `<main>` +
               `<lf-chart id="chart1" data="sales"></lf-chart>` +
               `<lf-chart id="badchart" data="broken"></lf-chart>` +
+              `<lf-chart id="tornchart" data="torn"></lf-chart>` +
               `<lf-text-document id="doc1" source="notes"></lf-text-document>` +
               `<lf-text-document id="doc2" source="outside"></lf-text-document>` +
               `<lf-text-document id="doc3" source="denied"></lf-text-document>` +
@@ -1304,7 +1519,7 @@ describe("Event admission refusal classes & enrichment", () => {
           const snap = yield* loadPageSnapshotView(
             resolvedPageDir,
             [],
-            [{ anchor: { source: "sales" } }, { anchor: { source: "broken" } }],
+            ["sales", "broken", "torn"].map((source) => ({ anchor: { source } })),
             {
               candidate: { revision: 1, reading: candidateReading },
             },
@@ -1316,14 +1531,16 @@ describe("Event admission refusal classes & enrichment", () => {
             ),
           );
 
-          // Exact 16-hex Python `value_revision` (no `sha256:` prefix)
+          // 16-hex `valueRevision` (no `sha256:` prefix)
           expect(snap.source("sales", TEST_REGISTRY)?.revision).toBe(
             valueRevision({ count: 9 }),
           );
           expect(snap.source("sales", TEST_REGISTRY)?.revision).toMatch(
             /^[0-9a-f]{16}$/,
           );
-          expect(valueRevision({ count: 42 })).toBe("5a98d4a2d42ec90a");
+          expect(valueRevision({ count: 42 })).toBe(
+            sha256Hex(JSON.stringify({ count: 42 })).slice(0, 16),
+          );
 
           // Commenting on broken data source with its exact `valueRevision` is refused as `datum-undrawn-source`
           const brokenReading = snap.source("broken", TEST_REGISTRY);
@@ -1351,9 +1568,36 @@ describe("Event admission refusal classes & enrichment", () => {
           );
 
           // Bound in-page file & host-granted external file are admitted; ungranted external file is refused
-          expect(snap.contracts.get("notes")).toBe("text-document");
-          expect(snap.contracts.get("outside")).toBe("text-document");
-          expect(snap.contracts.has("denied")).toBe(false);
+          expect([...snap.supplied].sort()).toEqual([
+            "broken",
+            "notes",
+            "outside",
+            "sales",
+            "torn",
+          ]);
+
+          // A comment on a source whose file is torn just now is kept
+          expect(
+            Result.isSuccess(
+              admitEvent(
+                snap,
+                [],
+                {
+                  kind: "comment",
+                  author: "user",
+                  revision: 1,
+                  text: "Comment while the file was torn",
+                  anchor: {
+                    element: "tornchart",
+                    datum: "count",
+                    source: "torn",
+                    source_revision: "0000000000000000",
+                  },
+                },
+                { now: NOW },
+              ),
+            ),
+          ).toBe(true);
           expect(snap.source("notes", TEST_REGISTRY)).toBeNull();
           expect(snap.source("outside", TEST_REGISTRY)).toBeNull();
 
@@ -1428,3 +1672,173 @@ describe("Event admission refusal classes & enrichment", () => {
 });
 
 void stateDefinition;
+
+// Data written since the action may hold what it said, which only the agent can take
+// back. Data written before it, a source in error and work never sent leave the undo as
+// quiet as the action was.
+describe("an undo of an action the agent wasn't told of", () => {
+  const before = "2026-09-19T12:00:00+00:00";
+  const during = "2026-09-19T12:01:00+00:00";
+  const after = "2026-09-19T12:02:00+00:00";
+  const detail = { properties: { lesson: { type: "string" } } };
+  const registry: ComposedRegistry = {
+    ...TEST_REGISTRY,
+    "lf-lessons": {
+      content: "empty",
+      attributes: {
+        properties: { id: { type: "string" }, source: { type: "string" } },
+      },
+      inputs: { days: { source: "source", contract: "metrics" } },
+      verbs: {
+        move: { unit: "lesson", detail },
+        plan: { unit: "lesson", detail, unsent: true },
+      },
+    },
+  };
+  const lessons = '<lf-lessons id="lessons" source="days"></lf-lessons>';
+
+  test.each([
+    { data: "written since", updated: after, told: true },
+    { data: "written since, in a message", updated: after, said: true, told: true },
+    { data: "written before", updated: before, told: false },
+    { data: "in error", updated: after, value: { count: "gone" }, told: false },
+    { data: "written since work not sent", updated: after, verb: "plan", told: false },
+    { data: "never written", told: false },
+  ])(
+    "tells the agent ($told) with the widget's data $data",
+    ({ updated, value = { count: 1 }, verb = "move", said = false, told }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const pageDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-undo-" });
+        yield* fs.makeDirectory(path.join(pageDir, "data"));
+        if (updated !== undefined) {
+          yield* fs.writeFileString(
+            path.join(pageDir, "data", "days@16.json"),
+            JSON.stringify({
+              format: "leaf-data-source/16",
+              contract: "metrics",
+              run: "r-1",
+              updated,
+              value,
+            }),
+          );
+        }
+        const reading = createSourceReading(
+          parseSourceDocument(`<main>${said ? "" : lessons}</main>`),
+          registry,
+        );
+        const admitted = Effect.fnUntraced(function* (
+          log: ReadonlyArray<EventRecord>,
+          event: Record<string, unknown>,
+        ) {
+          const view = yield* loadPageSnapshotView(pageDir, log, [event], {
+            candidate: { revision: 1, reading },
+          });
+          return yield* Effect.fromResult(
+            admitEvent(view, log, event, { now: during }),
+          );
+        });
+
+        const message = ev({
+          kind: "comment",
+          id: "c1",
+          seq: 1,
+          ts: before,
+          author: "agent",
+          revision: 1,
+          text: lessons,
+        });
+        const log = said ? [message] : [];
+        const move = yield* admitted(log, {
+          kind: "action",
+          author: "user",
+          revision: 1,
+          widget: "lessons",
+          verb,
+          detail: { lesson: "1" },
+        });
+        expect(move.attention).toBe(false);
+        const undo = { kind: "undo", author: "user", undoes: move.id };
+        expect((yield* admitted([...log, move], undo)).attention).toBe(told);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(Layer.mergeAll(BunServices.layer, RevisionCache.layer)),
+        Effect.runPromise,
+      ),
+  );
+
+  test("a rewrite lands only on the words it was written over, back to an undone one", () => {
+    const view = makeView();
+    const log: Array<EventRecord> = [];
+    const append = (event: Record<string, unknown>) => {
+      const { success } = admit(view, log, { author: "user", ...event }) as {
+        readonly success: EventRecord;
+      };
+      log.push(success);
+      return success;
+    };
+    const said = append({ kind: "comment", revision: 1, text: "North." });
+    const edit = (text: string, base: EventRecord) => ({
+      ...{ kind: "edit", author: "user", message: said.id },
+      ...{ text, base: base.id },
+    });
+    const messages = () => buildThreads(log, { within: new Map() }).get(said.id)!;
+
+    const south = append(edit("South.", said));
+    const west = append(edit("West.", south));
+    expect(messages().msgs[0]).toMatchObject({
+      text: "West.",
+      edited: { was: "South." },
+    });
+    append({ kind: "undo", undoes: west.id });
+    const { id, seq, ts } = south;
+    expect(messages().msgs[0]).toMatchObject({
+      text: "South.",
+      edited: { id, seq, ts, was: "North." },
+    });
+    const stale = admit(view, log, edit("East.", west));
+    expectRefused(stale, "stale-edit");
+    expect(
+      Result.isFailure(stale) &&
+        personWords(toStructuredFinding(stale.failure.findings![0]!)),
+    ).toBe("The message changed while I edited it; edit it again");
+
+    // Answered or not, a rewrite taken back leaves nothing owed, and the agent hears.
+    const answer = (turn: EventRecord, text: string) =>
+      append({
+        ...{ kind: "reply", author: "agent", agent: "Codex", parent: said.id },
+        ...{ responds: turn.id, text },
+      });
+    answer(south, "Heading south.");
+    const east = append(edit("East.", south));
+    answer(east, "Heading east.");
+    expect(append({ kind: "undo", undoes: east.id }).attention).toBe(true);
+    expect(messages().msgs.map((m) => m.text)).toEqual([
+      "South.",
+      "Heading south.",
+      "Heading east.",
+    ]);
+    expect(unansweredUpdates(messages())).toEqual([]);
+  });
+
+  test("a thread's title is one line of the agent's words on a thread there is", () => {
+    const view = makeView();
+    const root = admit(view, [], {
+      ...{ kind: "comment", author: "user", revision: 1, text: "Where?" },
+    }) as { readonly success: EventRecord };
+    const titled = (changed: Record<string, unknown>) =>
+      Result.isSuccess(
+        admit(view, [root.success], {
+          ...{ kind: "thread_title", author: "agent", agent: "Codex", session: "s" },
+          ...{ thread: root.success.id, title: "Venue", ...changed },
+        }),
+      );
+    expect(titled({})).toBe(true);
+    for (const title of ["", "   ", "Two\nlines", "Trailing\n", "Two\rlines"]) {
+      expect(titled({ title }), JSON.stringify(title)).toBe(false);
+    }
+    expect(titled({ thread: "missing-thread" })).toBe(false);
+    expect(titled({ author: "user" })).toBe(false);
+  });
+});

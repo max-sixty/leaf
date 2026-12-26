@@ -1,63 +1,64 @@
 """Preview and offline export tests."""
 
 import base64
+import contextlib
 import json
+import os
+import re
 import urllib.error
 import urllib.request
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 import pytest
-from click.testing import CliRunner
 from interact_support import (
     PAGE,
     STATED_TIMEOUT,
     WIDGET_FIXTURES,
     append_carried_log_record,
     append_command,
-    neighbour_page,
     served_state_error,
     stamp_version,
 )
+from leaf_support import (
+    export_page,
+    read_events,
+    run_leaf,
+    set_data,
+    state_home,
+    stop_page,
+    version_revisions,
+)
 from playwright.sync_api import expect
 from render_harness import (
+    TOKEN,
     export_bundle,
     leaf_page,
     open_page,
     sending,
+    wait_until_ready,
 )
 
-from leaf.base import server as server_model
-from leaf.base import state as cleanup_model
-from leaf.base.event_reader import read_events
-from leaf.base.files import version_revisions
-from leaf.commands import cli as cli_model
-from leaf.pages import exporting as exporting_model
-from leaf.records import page_data as page_data_model
-from leaf.serving import media as media_model
-from leaf.serving.served_state.service import LivePage, PageStateService
-from leaf.source.render_probes import wait_until_ready
-from leaf.source.structure import SourceDocument
 from leaf_dev.example_data import named_source, patch_manifest
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-def test_export_omits_neighboring_pages_and_their_access_key(serve, tmp_path):
+def test_export_omits_neighboring_pages_and_their_access_key(serve, tmp_path, request):
     """Sharing an offline record grants no access to the machine's other pages."""
     serve(leaf_page("Exported record", "<h1>Exported record</h1>"), packages=())
-    neighbor = cleanup_model.state_home() / "pages" / "private-neighbor"
-    url = neighbour_page(neighbor, title="Private neighboring page")
-    assert any(row["url"] == url for row in LivePage(serve.page_dir).other_pages())
+    neighbor = state_home() / "pages" / "private-neighbor"
+    run_leaf("page", "init", neighbor)
+    title = "Private neighboring page"
+    (neighbor / "index.html").write_text(leaf_page(title, f"<h1>{title}</h1>"))
+    url = json.loads(run_leaf("server", "start", neighbor).stdout)["url"]
+    request.addfinalizer(lambda: stop_page(neighbor))
+    [key] = parse_qs(urlsplit(url).query)["t"]
 
     output = tmp_path / "offline.html"
-    result = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "export", str(serve.page_dir), "--out", str(output), "--runtime"],
-    )
-    assert result.exit_code == 0, result.output
+    run_leaf("page", "export", serve.page_dir, "--out", output, "--runtime")
     exported = output.read_text(encoding="utf-8")
-    assert server_model.host_key() not in exported
-    assert "Private neighboring page" not in exported
-    assert any(row["url"] == url for row in LivePage(serve.page_dir).other_pages())
+    assert key not in exported
+    assert title not in exported
 
 
 def _reachable(url: str) -> bool:
@@ -130,7 +131,7 @@ def test_authored_video_and_audio_play_seek_and_export_offline(
     )
     page = open_page(browser, url, context=context)
     exported = tmp_path / "recordings.html"
-    exporting_model.cmd_export(serve.page_dir, exported, None, runtime=True)
+    export_page(serve.page_dir, exported)
     exported_source = json.dumps(export_bundle(exported.read_text()))
     for filename in ("2930ad3df7819c50.mp4", "b5eb956d4548b3b0.mp3"):
         encoded = base64.b64encode(
@@ -222,19 +223,15 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     live.close()
 
     interactive_path = tmp_path / f"{stem}-interactive.html"
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "export",
-            str(serve.page_dir),
-            "--out",
-            str(interactive_path),
-            "--runtime",
-        ],
-        env={"LEAF_BROWSER_EXECUTABLE": str(tmp_path / "missing-browser")},
+    run_leaf(
+        "page",
+        "export",
+        serve.page_dir,
+        "--out",
+        interactive_path,
+        "--runtime",
+        env=os.environ | {"LEAF_BROWSER_EXECUTABLE": str(tmp_path / "missing-browser")},
     )
-    assert result.exit_code == 0, result.output
 
     offline = browser.new_page(viewport={"width": 900, "height": 700})
     external = []
@@ -273,17 +270,15 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     assert external == []
 
 
-def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_path):
+def test_an_export_holds_the_saved_source_or_the_version_asked_for(page_dir, tmp_path):
     source = page_dir / "index.html"
     source.write_text(
         PAGE.replace("</main>", '<h1 id="export-heading">First</h1></main>')
     )
     output = tmp_path / "offline.html"
-    runner = CliRunner()
     args = ["page", "export", str(page_dir), "--out", str(output), "--runtime"]
-    result = runner.invoke(cli_model.cli, [*args, "--draft"])
-    assert result.exit_code == 0, result.output
-    first = json.loads(result.output)
+    result = run_leaf(*args)
+    first = json.loads(result.stdout)
     assert first["version"] is None
     assert first["revision"] == 1
     assert '<h1 id="export-heading">First</h1>' in output.read_text()
@@ -291,16 +286,14 @@ def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_pat
 
     stamp_version(page_dir)
     source.write_text(source.read_text().replace(">First</h1>", ">Second</h1>"))
-    result = runner.invoke(cli_model.cli, args)
-    assert result.exit_code == 0, result.output
-    stamped = json.loads(result.output)
+    result = run_leaf(*args, "--version", "1")
+    stamped = json.loads(result.stdout)
     assert stamped["version"] == 1
     assert stamped["revision"] == first["revision"]
     assert '<h1 id="export-heading">First</h1>' in output.read_text()
 
-    result = runner.invoke(cli_model.cli, [*args, "--draft"])
-    assert result.exit_code == 0, result.output
-    draft = json.loads(result.output)
+    result = run_leaf(*args)
+    draft = json.loads(result.stdout)
     assert draft["version"] is None
     assert draft["revision"] > first["revision"]
     assert '<h1 id="export-heading">Second</h1>' in output.read_text()
@@ -316,8 +309,8 @@ def test_an_export_holds_each_data_value_once(serve, tmp_path):
             '</lf-text-document><lf-diff id="patch" source="review-patch"></lf-diff>',
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "notes", "NOTES_SENTINEL\n")
-    page_data_model.cmd_data_set(
+    set_data(serve.page_dir, "notes", "NOTES_SENTINEL\n")
+    set_data(
         serve.page_dir,
         "review-patch",
         patch_manifest(
@@ -326,7 +319,7 @@ def test_an_export_holds_each_data_value_once(serve, tmp_path):
         ),
     )
     out = tmp_path / "data.html"
-    exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
+    export_page(serve.page_dir, out)
     exported = out.read_text(encoding="utf-8")
     bundle = json.dumps(export_bundle(exported))
     for sentinel in ("NOTES_SENTINEL", "PATCH_SENTINEL_NEW"):
@@ -334,7 +327,9 @@ def test_an_export_holds_each_data_value_once(serve, tmp_path):
         assert (exported.count(sentinel), bundle.count(sentinel)) == (0, 1)
 
 
-def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_path):
+def test_an_export_holds_the_page_and_nothing_of_the_conversation(
+    claimed, tmp_path, _bun_leaf_host
+):
     """Whoever opens the file reads the page and the decisions on it, and no word of what
     the user and the agent said to each other, on screen or in its source.
 
@@ -370,7 +365,10 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">'
         "<text>ATTACHMENTWORD</text></svg>"
     )
-    attached = media_model.cmd_media(claimed, [attachment])[0]["path"]
+    [captured] = json.loads(run_leaf("page", "media", claimed, attachment).stdout)[
+        "files"
+    ]
+    attached = captured["path"]
     # Each single choice says its pick answers it.
     choice = {
         "kind": "action",
@@ -417,8 +415,8 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
             "</lf-text-document>",
         },
     )
-    page_data_model.cmd_data_set(claimed, "thread-notes", "BOUNDINTHREADWORD\n")
-    page_data_model.cmd_data_set(claimed, "page-notes", "PAGEDATAWORD\n")
+    set_data(claimed, "thread-notes", "BOUNDINTHREADWORD\n")
+    set_data(claimed, "page-notes", "PAGEDATAWORD\n")
     append_command(
         claimed, {**choice, "widget": "reply-choice", "detail": {"value": ["PICKWORD"]}}
     )
@@ -471,11 +469,14 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         str(tmp_path),
         attached,
     ]
-    served = json.dumps(PageStateService(claimed).page_state(2))
+    with contextlib.closing(_bun_leaf_host.serve(claimed)) as server:
+        address = urljoin(server.url, f"api/state?t={TOKEN}")
+        with urllib.request.urlopen(address) as answer:
+            served = answer.read().decode()
     assert [word for word in words if word not in served] == []
 
     out = tmp_path / "shared.html"
-    exporting_model.cmd_export(claimed, out, None, runtime=True)
+    export_page(claimed, out)
     exported = out.read_text(encoding="utf-8")
     bundle = export_bundle(exported)
     held = b"\n".join(
@@ -493,11 +494,13 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
     assert [word for word in [*words, "ATTACHMENTWORD"] if word.encode() in held] == []
     assert b"PAGEDATAWORD" in held
 
-    marker = SourceDocument(bundle["document"]).tree.select_one(
-        "script[data-lf-offline]"
+    marker = re.search(
+        r"<script\b[^>]*\bdata-lf-offline\b[^>]*>(.*?)</script>",
+        bundle["document"],
+        re.DOTALL,
     )
     assert marker is not None
-    state = json.loads(marker.text)["state"]
+    state = json.loads(marker[1])["state"]
     assert {served_state_error(event, "Event") for event in state["events"]} == {None}
     projection = state["browser"]["views"]["2"]["document"]["projection"]
     assert projection["desired"] == [chosen["id"]]

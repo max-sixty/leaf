@@ -9,12 +9,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
 import { tokenColour } from "../../harness/rings.ts";
-import {
-  addTestWidgetPackage,
-  leafPage,
-  runLeaf,
-  type ServeFixture,
-} from "../../harness/serve.ts";
+import { addTestWidgetPackage, leafPage, runLeaf } from "../../harness/serve.ts";
 import {
   marginsLaidOut,
   openPage,
@@ -35,6 +30,7 @@ import {
   expectNear,
   openNewPage,
   openPageMap,
+  recordPickup,
   rowFor,
 } from "./helpers.ts";
 
@@ -63,32 +59,6 @@ interface ArrivalWindow extends Window {
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-async function recordPickup(
-  page: Page,
-  served: Awaited<ReturnType<ServeFixture>>,
-  eventIds: readonly string[],
-): Promise<void> {
-  const response = await page.request.get(
-    `${new URL(served.baseUrl).origin}/api/state`,
-  );
-  try {
-    const state = (await response.json()) as {
-      claim_session: string | null;
-      turn: string | null;
-    };
-    served.appendEvent({
-      kind: "pickup",
-      author: "page",
-      events: [...eventIds],
-      phase: "opened",
-      session: state.claim_session,
-      turn: state.turn,
-    });
-  } finally {
-    await response.dispose();
-  }
-}
 
 function watchArrivals(page: Page): Promise<void> {
   return page.evaluate(() => {
@@ -182,7 +152,7 @@ test("margin entry tone stays distinct from control and agent state", async ({
       };
     });
   const readAll = () => Promise.all(buttons.map(readButton));
-  const assertIconOnly = (rs: Awaited<ReturnType<typeof readAll>>) => {
+  const assertSymbolOnly = (rs: Awaited<ReturnType<typeof readAll>>) => {
     expect([rs[0]!.shell, rs[0]!.mark]).toEqual([rs[1]!.shell, rs[1]!.mark]);
     expect([rs[1]!.shell, rs[1]!.mark]).toEqual([rs[2]!.shell, rs[2]!.mark]);
     expect(new Set(rs.map((r) => r.icon)).size).toBe(3);
@@ -207,7 +177,7 @@ test("margin entry tone stays distinct from control and agent state", async ({
         );
         const anim = state === "busy" ? "lf-runtime-4f3c2a8d-working" : "none";
         expect(readings.every((r) => r.animation === anim)).toBe(true);
-        assertIconOnly(readings);
+        assertSymbolOnly(readings);
       }
 
       await marginStatus.call("setToneState", page, "busy");
@@ -248,8 +218,8 @@ test("margin entry tone stays distinct from control and agent state", async ({
         expect(await button.evaluate((n) => n.matches(":focus-visible"))).toBe(true);
         focused.push(await readButton(button));
       }
-      assertIconOnly(hovered);
-      assertIconOnly(focused);
+      assertSymbolOnly(hovered);
+      assertSymbolOnly(focused);
     });
   }
 });
@@ -296,7 +266,7 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
             border: s.borderTopColor,
             background: s.backgroundColor,
             icon: getComputedStyle(
-              node.querySelector(":scope > .lf-margin-entry-icon")!,
+              node.querySelector(":scope > .lf-margin-entry-symbol")!,
             ).color,
           };
         });
@@ -318,8 +288,8 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
       await expect(marker).toHaveAttribute("data-lf-agent-workflow", "working");
       expect(await readMarker()).toEqual({ ...initial, icon: accent });
       await expect(marker).toHaveAttribute("data-identity-probe", "retained");
-      await expect(marker.locator(".lf-margin-entry-icon")).toHaveAttribute(
-        "data-lf-icon",
+      await expect(marker.locator(".lf-margin-entry-symbol")).toHaveAttribute(
+        "data-lf-symbol",
         "comment",
       );
       await expect(cluster.locator(".lf-margin-entry:visible")).toHaveCount(1);
@@ -372,13 +342,13 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
       await expect(
         dialog
           .locator(".lf-page-map-action")
-          .filter({ has: page.locator('[data-lf-icon="comment"]') }),
+          .filter({ has: page.locator('[data-lf-symbol="comment"]') }),
       ).toHaveCount(2);
       await expect(dialog.locator('[data-lf-map-item^="activity:"]')).toHaveCount(0);
       const workingRow = dialog.locator('[data-lf-agent-workflow="working"]');
       await expect(workingRow).toHaveCount(1);
       await expect(workingRow.locator(".lf-margin-kind")).toHaveAttribute(
-        "data-lf-icon",
+        "data-lf-symbol",
         "comment",
       );
       await expect(workingRow.locator(".lf-margin-kind")).toHaveCSS("color", accent);
@@ -528,7 +498,7 @@ test("unread dots wear the user's green only on threads waiting on the user", as
   const askingMarker = markerOf("asking");
   const fyiMarker = markerOf("fyi");
   const workingMarker = markerOf("working");
-  const leafDot = page.locator(".lf-fp-leaf .lf-fp-news-dot");
+  const iconDot = page.locator(".lf-fp-icon .lf-fp-news-dot");
 
   const inBothSchemes = async (
     check: (green: string, blue: string) => Promise<void>,
@@ -552,7 +522,7 @@ test("unread dots wear the user's green only on threads waiting on the user", as
       blue,
     );
     await expect(workingMarker.locator(".lf-unread-dot")).toHaveCount(0);
-    await expect(leafDot).toHaveCSS("background-color", green);
+    await expect(iconDot).toHaveCSS("background-color", green);
   });
 
   await openThreads(page);
@@ -596,7 +566,7 @@ test("unread dots wear the user's green only on threads waiting on the user", as
   await expect(askingMarker.locator(".lf-unread-dot")).toHaveCount(0);
   await expect(askingMarker).toHaveAttribute("data-lf-turn", "user");
   await inBothSchemes(async (_g, blue) => {
-    await expect(leafDot).toHaveCSS("background-color", blue);
+    await expect(iconDot).toHaveCSS("background-color", blue);
   });
 
   served.appendEvent({
@@ -614,7 +584,7 @@ test("unread dots wear the user's green only on threads waiting on the user", as
       "background-color",
       blue,
     );
-    await expect(leafDot).toHaveCSS("background-color", blue);
+    await expect(iconDot).toHaveCSS("background-color", blue);
   });
 
   await resized(page, 390, 760);

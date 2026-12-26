@@ -17,10 +17,10 @@ from render_harness import (
     open_page,
     panel_control,
     put_preview_away,
+    rendered,
     told,
 )
 
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 BOXES = """() => [...document.querySelectorAll(

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { embedParentOrigin, notifyParent } from "/runtime/base/embed-host.js";
+import { frameVisibility } from "/runtime/base/frame-visibility.js";
 import { PageKeys } from "/runtime/panel/page-keys/page.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
 
@@ -120,6 +121,31 @@ test("embedParentOrigin and notifyParent require a trusted hello handshake and r
   }
 });
 
+test("a page reads and wears whether its connected host shows it", (t) => {
+  const parent = { postMessage() {} };
+  const origin = "https://leaf.test:4000";
+  mockEmbed(t, {
+    url: "https://leaf.test:4001/page",
+    parent,
+    ancestorOrigins: [origin],
+  });
+  const root = document.documentElement;
+  const say = (shown, from = origin) =>
+    sendHello({
+      origin: from,
+      source: parent,
+      data: { type: "leaf-embed", kind: "shown", shown },
+    });
+  sendHello({ origin, source: parent });
+  say(false, "https://evil.example");
+  assert.equal(frameVisibility(), null);
+  for (const shown of [false, true]) {
+    say(shown);
+    assert.deepEqual(frameVisibility(), { visible: shown });
+    assert.equal(root.hasAttribute("data-lf-unshown"), !shown);
+  }
+});
+
 test("PageKeys binds floor Escape to navigation.return only after parent hello", async (t) => {
   const posted = [];
   const fakeParent = {
@@ -149,6 +175,8 @@ test("PageKeys binds floor Escape to navigation.return only after parent hello",
   sendHello({ origin: "http://127.0.0.1:4002", source: fakeParent });
   await settled();
   assert.equal(escapeBinding(), "navigation.return");
+  // Android's back takes no step here, since it would move only focus.
+  assert.equal(reading()?.closes, null);
   document.body.dispatchEvent(
     new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
   );

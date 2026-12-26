@@ -27,6 +27,7 @@ import {
   openPage,
   panelControl,
   panelSettled,
+  panelTab,
   pressVisible,
   rendered,
   resized,
@@ -986,7 +987,7 @@ test("the g chord opens an empty page map", async ({ page, serve }) => {
 
   const header = sheet.locator(".lf-dialog-head");
   const close = header.getByRole("button", { name: "Close Page Map", exact: true });
-  const cross = close.locator('svg[data-lf-icon="cross"]');
+  const cross = close.locator('svg[data-lf-symbol="cross"]');
   await expect(cross).toHaveCount(1);
   const headerBox = (await header.boundingBox())!;
   const inkEnd = await cross.evaluate((svg) => {
@@ -1621,6 +1622,7 @@ test("go to hints the comment field and panel reply field", async ({ page, serve
   await page.keyboard.type("Card note");
   await expect(cardReply).toHaveJSProperty("value", "Card note");
   await page.keyboard.press("Escape");
+  await rendered(page);
   await page.keyboard.press("Escape");
 
   await openPanelThread(page, root);
@@ -1641,6 +1643,7 @@ test("go to hints the comment field and panel reply field", async ({ page, serve
   await expect(panelReply).toHaveJSProperty("value", "Card noteFits the cache");
 
   await page.keyboard.press("Escape");
+  await rendered(page);
   await page.keyboard.press("Escape");
   await page.keyboard.press("w");
   await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
@@ -2234,12 +2237,45 @@ test(
     const letters = page.locator(`${CHIPS}:visible`);
     await page.keyboard.press("g");
     await expect(letters).not.toHaveCount(0);
-    await page.locator(".lf-fp-leaf").click();
+    await page.locator(".lf-fp-icon").click();
     await page.locator(".lf-fp-tab", { hasText: "Menu" }).click();
     await page.locator(".lf-fp-tab", { hasText: "Threads" }).click();
     await panelSettled(page, true, "threads");
     await expect(page.locator(".lf-fp-view").getByText("Which shop?")).toBeVisible();
     await rendered(page);
+    const settled = (await letters.allTextContents()).sort();
+    await page.evaluate(() => dispatchEvent(new Event("resize")));
+    await rendered(page);
+    expect(settled).toEqual((await letters.allTextContents()).sort());
+  },
+);
+
+test(
+  "the letters name a view that fades in at the last view's height",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(PANEL_PAGE, {
+      events: Array.from({ length: 8 }, (_, at) =>
+        commentOn("how-store", `Question ${at}`),
+      ),
+    });
+    // Short enough that both views stand at the height the window leaves them.
+    await page.setViewportSize({ width: 1200, height: 360 });
+    await openPage(page, served.url);
+    await page.locator(".lf-fp-icon").click();
+    const view = page.locator(".lf-fp-view");
+    const height = async () => (await view.boundingBox())?.height;
+    const letters = page.locator(`${CHIPS}:visible`);
+    await (await panelTab(page, "Menu")).click();
+    await panelSettled(page, true, "menu");
+    const menu = await height();
+    await page.keyboard.press("g");
+    await expect(letters).not.toHaveCount(0);
+    await page.locator(".lf-fp-tab", { hasText: "Threads" }).click();
+    await panelSettled(page, true, "threads");
+    await expect(view.getByText("Question 7")).toBeVisible();
+    await rendered(page);
+    expect(await height()).toBe(menu);
     const settled = (await letters.allTextContents()).sort();
     await page.evaluate(() => dispatchEvent(new Event("resize")));
     await rendered(page);
@@ -2338,13 +2374,20 @@ test(
     const served = await serve(PANEL_PAGE);
     await openPage(page, served.url);
     await openQuestions(page);
-    await page.keyboard.press("g");
-    await expect(page.locator(CHIPS).first()).toBeVisible();
-    await page.locator(".lf-fp-field .lf-compose-press").click();
-    await expect(armed(page)).toHaveCount(0);
-    await rendered(page);
-    await expect(page.locator(FIELD)).not.toBeFocused();
-    await expect(page.locator(".lf-fp-view")).toBeVisible();
+    for (const from of ["view", "page"]) {
+      if (from === "page") {
+        await page.keyboard.press("g");
+        await page.keyboard.press("p");
+        await expect(page.locator("body")).toBeFocused();
+      }
+      await page.keyboard.press("g");
+      await expect(page.locator(CHIPS).first()).toBeVisible();
+      await page.locator(".lf-fp-field .lf-compose-press").click();
+      await expect(armed(page)).toHaveCount(0);
+      await rendered(page);
+      await expect(page.locator(FIELD)).not.toBeFocused();
+      await expect(page.locator(".lf-fp-view")).toBeVisible();
+    }
   },
 );
 

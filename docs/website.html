@@ -71,8 +71,9 @@ sequenceDiagram
             <summary>Session identity cookie and 12-digit support reference</summary>
             <p id="edge-identity">
               The first HTML response sets an HTTP-only cookie holding a random 128-bit
-              id, which ends with the browser session until the visitor has a copy of a
-              page. The 12-digit session reference copied by
+              id. The cookie ends with the browser session until the visitor changes a
+              page; from then it lasts seven days after their last visit to a page they
+              changed. The 12-digit session reference copied by
               <em>About this page</em> is derived from it for support only; no endpoint
               accepts it as identity.
             </p>

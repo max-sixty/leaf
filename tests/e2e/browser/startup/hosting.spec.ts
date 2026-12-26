@@ -41,7 +41,7 @@ async function startNearWorkProbe(page: Page): Promise<void> {
 }
 
 async function aboutThisPage(page: Page): Promise<Locator> {
-  await (await panelControl(page, "inspection")).click();
+  await (await panelControl(page, "about")).click();
   const about = page.getByRole("dialog", { name: "About this page", exact: true });
   await expect(about).toBeVisible();
   return about;
@@ -198,9 +198,9 @@ test("a website example shows its public session reference and keeps it across f
     served.nudge();
     await expect(panelField(page)).not.toHaveAttribute("placeholder", /239383829012/);
     const about = await aboutThisPage(page);
-    await expect(about.getByLabel("Session reference", { exact: true })).toHaveText(
-      "239383829012",
-    );
+    await expect(
+      about.locator("dt:text-is('Session reference') + dd > span"),
+    ).toHaveText("239383829012");
     expect(
       await copiedText(
         about.getByRole("button", { name: "Copy Session reference", exact: true }),
@@ -216,7 +216,9 @@ test("a website example shows its public session reference and keeps it across f
       served.nudge();
       await expect(panelField(page)).toHaveAttribute("placeholder", statusWords);
       await expect(
-        (await aboutThisPage(page)).getByLabel("Session reference", { exact: true }),
+        (await aboutThisPage(page)).locator(
+          "dt:text-is('Session reference') + dd > span",
+        ),
       ).toHaveText(ref);
       await page.keyboard.press("Escape");
     }

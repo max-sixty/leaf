@@ -26,33 +26,29 @@ import {
 } from "../records/activation";
 import type { WorkState } from "../records/activity";
 import type { EventRecord } from "../records/events";
-import type { EventRefusedError } from "../records/findings";
-import { loggedWords, pageReading } from "../records/projection";
+import { elementAt } from "../records/findings";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkedText } from "../records/source-checks";
 import { answerRef } from "../records/tasks-workflows";
 import {
   activeSummaries,
   isAnswer,
-  loggedFragment,
   threadNames,
   threadStructure,
   turnMessage,
   withdrawnIds,
 } from "../records/threads";
 import {
-  type DuplicateEventIdError,
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
 import { type SourceDocument } from "../source/html";
-import { collapse, drawnMarkup, pagePassages } from "../source/passages";
+import { collapse, drawnMarkup } from "../source/passages";
 import { type ComposedRegistry, kindsDeclaring } from "../source/registry";
 import {
   type LoadedRevision,
   type RevisionCache,
-  loadRevision,
   requireRevision,
 } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
@@ -74,7 +70,6 @@ import {
   newestInputPlace,
   pageSubject,
   parseAnswerRef,
-  passagesLines,
   refusedFromFindings,
   startEvent,
   threadMessage,
@@ -149,20 +144,11 @@ export const threadQuestions = (
       asked.set(`message:${messageId}`, false);
     }
   }
-  for (const ev of events) {
-    if (names.get(ev.id) !== threadId) continue;
-    if (asked.has(`message:${ev.id}`)) continue;
-    if (widgetAsks(loggedFragment(ev), registry)) {
-      asked.set(`message:${ev.id}`, false);
-    }
-  }
   return asked;
 };
 
 type ThreadError =
   | RefusedError
-  | EventRefusedError
-  | DuplicateEventIdError
   | DeliveryRefusedError
   | OwedAnswerError
   | RecordCorruptError
@@ -187,11 +173,7 @@ export interface ThreadService {
     },
   ) => Effect.Effect<
     readonly [EventRecord, ReadonlyArray<StructuredFinding>],
-    | RefusedError
-    | EventRefusedError
-    | DuplicateEventIdError
-    | RecordCorruptError
-    | PlatformError.PlatformError
+    RefusedError | RecordCorruptError | PlatformError.PlatformError
   >;
   readonly cmdComment: (
     pageDir: string,
@@ -305,41 +287,12 @@ const answeredWidgetsAdvice = (
   }
   const out: Array<StructuredFinding> = [];
   for (const [widget, ids] of rests) {
-    const rec = drawn.byId.get(widget);
-    const at = rec !== undefined ? `<${rec.tag} id="${widget}">` : `#${widget}`;
+    const at = elementAt(drawn.byId.get(widget)!.tag, widget);
     const allKept = [...ids].every((id) => rewritten.ids.has(id));
     out.push(agentFindings.editAnsweredWidget(at, message, allKept));
   }
   return out;
 };
-
-const gainedLinesSince = Effect.fn("Thread.gainedLinesSince")(function* (
-  pageDir: string,
-  events: ReadonlyArray<EventRecord>,
-  since: number,
-  revision: number,
-): Effect.fn.Return<
-  ReadonlyArray<string>,
-  never,
-  FileSystem.FileSystem | Path.Path | RevisionCache
-> {
-  const readLines = (rev: number) =>
-    loadRevision(pageDir, rev, events).pipe(
-      Effect.map((loaded) => {
-        const page = pageReading(loaded.reading, events, rev);
-        const words = loggedWords(page.projection);
-        return passagesLines(
-          pagePassages(loaded.reading.document, loaded.reading.registry, words),
-        ).split("\n");
-      }),
-      Effect.orElseSucceed((): ReadonlyArray<string> => []),
-    );
-  const [before, now] = yield* Effect.all([readLines(since), readLines(revision)]);
-  const kept = new Set(before);
-  return now
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !kept.has(line));
-});
 
 export class Thread extends Context.Service<Thread, ThreadService>()(
   "leaf/server/agents/Thread",
@@ -636,8 +589,10 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
           const post = (txn: PageTransactionHandle, checked: SourceCheck | null) =>
             Effect.gen(function* () {
-              const holder = yield* claims.holder(txn.pageDir);
-              const owner = holder?.claim.id ?? null;
+              // The last logical owner, even after session end or process restart;
+              // another session's claim supersedes delivered references, liveness does not.
+              const recorded = yield* claims.read(txn.pageDir);
+              const owner = recorded?.claim.id ?? null;
 
               if (address.ref !== undefined) {
                 const respondsId = address.responds ?? "";
@@ -902,7 +857,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               );
             }
             if (outcome.checked !== null) {
-              const rev = outcome.checked.revision.candidate;
               let last = 0;
               for (const ev of outcome.beforeEvents) {
                 if (
@@ -927,29 +881,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                   }),
                 ).pipe(Effect.orElseSucceed(() => []))),
               );
-              if (rev > last && typeof outcome.record["responds"] === "string") {
-                const askedEv = outcome.beforeEvents.find(
-                  (e) => e.id === outcome.record["responds"],
-                );
-                const askedRev =
-                  askedEv !== undefined && typeof askedEv.revision === "number"
-                    ? askedEv.revision
-                    : 0;
-                const since = Math.max(last, askedRev);
-                if (askedRev > 0 && since < rev) {
-                  const gained = yield* provide(
-                    gainedLinesSince(
-                      outcome.canonicalDir,
-                      [...outcome.beforeEvents, outcome.record],
-                      since,
-                      rev,
-                    ),
-                  );
-                  if (gained.length > 0) {
-                    notes.push(agentFindings.newWords(gained));
-                  }
-                }
-              }
             }
             yield* noteFindings(...notes);
           }
@@ -1080,26 +1011,30 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                   txn.events,
                 );
                 if (text !== undefined) {
-                  const target = txn.events.find((e) => e.id === message);
-                  if (target === undefined) {
-                    return yield* refusedFromFindings([
-                      agentFindings.unknownComment(
-                        message,
-                        yield* provide(loggedHere(txn.pageDir, work, message)),
-                        messageIdsOf(txn.events),
-                      ),
-                    ]);
+                  const { structure, threadByName } = work.durable.thread;
+                  // Admission says why any other message can't be edited.
+                  if (structure.wordedBy.has(message)) {
+                    const checked = yield* provide(
+                      checkMessageMarkup(txn.pageDir, "edit", text, txn.events, {
+                        threadId: threadByName.get(message),
+                        replacing: message,
+                        active,
+                      }),
+                    );
+                    const target = txn.events.find((e) => e.id === message);
+                    if (
+                      target?.kind === "reply" &&
+                      target.ephemeral &&
+                      checked.hasLfElement
+                    ) {
+                      return yield* refusedFromFindings([
+                        agentFindings.ephemeralContent(),
+                      ]);
+                    }
+                    notes.push(
+                      ...answeredWidgetsAdvice(txn.events, message, checked.fragment),
+                    );
                   }
-                  const checked = yield* provide(
-                    checkMessageMarkup(txn.pageDir, "edit", text, txn.events, {
-                      threadId: work.durable.thread.threadByName.get(message),
-                      replacing: message,
-                      active,
-                    }),
-                  );
-                  notes.push(
-                    ...answeredWidgetsAdvice(txn.events, message, checked.fragment),
-                  );
                   for (const summaries of activeSummaries(
                     txn.events,
                     work.durable.threads,

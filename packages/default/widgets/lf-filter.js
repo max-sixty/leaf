@@ -43,7 +43,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
   ANY,
   bare,
@@ -311,7 +311,7 @@ function renderFacetMenu(h             , facet           ) {
           h.span
             .attr("data-lf-room", `${facet.label} (${facet.options.length})`)
             .children(h.span.children(text)),
-          iconSvg(h, "down", "lf-filter-chev"),
+          symbolSvg(h, "down", "lf-filter-chev"),
         ]),
       h.div
         .key(popId)

@@ -9,10 +9,12 @@ import {
   copiedText,
   marginsLaidOut,
   openPage,
+  panelMenu,
   resized,
   told,
 } from "../harness/waits.ts";
 import { dispatchTouch, openDevtools, selectWords } from "../harness/actions.ts";
+import { expectPanelSays } from "./drafts/helpers.ts";
 
 const CHROME_ROOT = "body > div.lf-chrome";
 const LINK = ".lf-chrome .lf-heading-link";
@@ -98,6 +100,25 @@ test("a heading copies the link to the section it opens", async ({ page, serve }
   await page.locator("h2").first().hover();
   await expect(page.locator(LINK)).toHaveCount(0);
 });
+
+test(
+  "a refused copy says so in passing and leaves no error",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(SOURCE);
+    await page.addInitScript(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new Error("refused"));
+    });
+    await openPage(page, served.baseUrl);
+    await page.locator("section[id] > h2").hover();
+    await page.locator(LINK).click();
+    await expectPanelSays(page, "Unable to copy link");
+    await expectPanelSays(page, "Unable to copy link", false);
+    await expect((await panelMenu(page)).locator('[data-lf-row="errors"]')).toHaveCount(
+      0,
+    );
+  },
+);
 
 test("a tap shows a heading's link and a second tap copies it", async ({
   browser,

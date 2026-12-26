@@ -758,21 +758,6 @@ def export(
     return cmd_export(page_dir, out, version, draft=draft, runtime=runtime)
 
 
-@page.command(short_help="Picture a drawing comment as the user saw it.")
-@page_argument(renew=False)
-@click.argument("message", metavar="MESSAGE")
-def picture(page_dir: Path, message: str) -> dict:
-    """Draw the drawing in comment MESSAGE over the page as the user saw it, and print
-    the PNG's path as `file`.
-
-    The page is drawn in the host's browser as it stood at the comment, cropped to the
-    drawing. Its bound data is as it stands now, and fonts may differ from the user's.
-    """
-    from leaf.pages.render_check.command import cmd_picture
-
-    return cmd_picture(page_dir, message)
-
-
 @page.command(
     short_help="Report a state change onto a page widget, as a worker.",
 )

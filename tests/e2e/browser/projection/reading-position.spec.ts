@@ -27,6 +27,7 @@ import {
   resized,
   roundTrip,
   scrollSettled,
+  sending,
   told,
   waitForRevision,
   waitUntilReady,
@@ -342,6 +343,58 @@ test(
   },
 );
 
+// WebKit's scroll anchoring stands still as a page holding a box CSS anchors to another
+// grows, so there only Leaf's own place holds the reader. A section's top is no place for
+// a reader whose line below it changed.
+const berths = (n: number) => `<p>Berth ${n} is ready.</p>`;
+const harbour = "The harbour master opens it at the turn of the tide. ".repeat(12);
+for (const [change, line, revised, held, left] of [
+  ["removes", berths(20), "", "Berth 21 ", "Berth 21 "],
+  ["rewrites", berths(20), `<p>${harbour}</p>`, "Berth 20 ", "The harbour"],
+  [
+    "makes a list of",
+    '<p id="line">Berth 20 is ready.</p>',
+    `<ul id="line"><li>${harbour}</li><li>Shut</li></ul>`,
+    "Berth 20 ",
+    "The harbour",
+  ],
+] as const)
+  for (const [where, open, close] of [
+    [
+      "beside a box CSS anchors",
+      "<style>#held { anchor-name: --held; } #rider { position: absolute; position-anchor: --held; top: anchor(top); }</style>" +
+        '<h1 id="held">Berths</h1><span id="rider">Open</span>',
+      "",
+    ],
+    ["in a section", '<h1>Berths</h1><section id="log">', "</section>"],
+  ] as const)
+    test(
+      `a revision that ${change} the paragraph at the edge leaves the reader there (${where})`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const source = (title: string, at20: string, above = "") => {
+          const lines = Array.from({ length: 60 }, (_, n) =>
+            n === 20 ? at20 : berths(n),
+          );
+          return leafPage(title, open + above + lines.join("") + close);
+        };
+        const top = (words: string) =>
+          page.getByText(words).evaluate((node) => node.getBoundingClientRect().top);
+        const served = await serve(source("Berths", line));
+        await openPage(page, served.baseUrl);
+        await page.getByText("Berth 20 ").evaluate((node) => {
+          node.scrollIntoView({ block: "start", behavior: "instant" });
+        });
+        await scrollSettled(page);
+        const before = await top(held);
+        const above = "<p>A berth opened above.</p>".repeat(3);
+        await saveSource(served, page, source("Revised", revised, above));
+        await expect(page).toHaveTitle("Revised");
+        await rendered(page);
+        expect(Math.abs((await top(left)) - before)).toBeLessThanOrEqual(1);
+      },
+    );
+
 for (const [label, head, carded] of [
   ["script-head", "written-by-a-script", false],
   ["script-head-with-card", "written-by-a-script", true],
@@ -499,14 +552,11 @@ test(
     const links = page.locator('link[href$="/page/style.css"]');
     const waiting = page.locator('link[media="not all"]');
 
+    const colored = (red: number) => `${ICON_SIZE} p { color: rgb(${red}, 0, 0); }`;
     const writeColor = async (red: number) => {
       const before =
         (await waiting.count()) > 0 ? ((await waiting.getAttribute("href")) ?? "") : "";
-      fs.writeFileSync(
-        stylePath,
-        `${ICON_SIZE} p { color: rgb(${red}, 0, 0); }`,
-        "utf8",
-      );
+      fs.writeFileSync(stylePath, colored(red), "utf8");
       await expect(waiting).not.toHaveAttribute("href", before);
       await expect(links).toHaveCount(2);
     };
@@ -531,22 +581,22 @@ test(
       await told(page);
       await expect(links).toHaveCount(1);
       expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)"]);
-
-      await writeColor(4);
-      await writeColor(5);
     } finally {
-      // WebKit answers a restyled link from the cache that any route turns off.
       await page.unrouteAll();
       for (const route of heldRoutes.splice(0)) {
         await route.continue().catch(() => {});
       }
     }
 
+    // WebKit asks again for a sheet as its `media` changes, and its cache answers. A route
+    // turns the cache off, and `unrouteAll` lets the held sheets load before the cache is
+    // back, so one drawn then would flash. The sheet drawn here is written after.
+    fs.writeFileSync(stylePath, colored(4), "utf8");
     await told(page);
-    await expect(page.locator("#line-12")).toHaveCSS("color", "rgb(5, 0, 0)");
+    await expect(page.locator("#line-12")).toHaveCSS("color", "rgb(4, 0, 0)");
     await expect(links).toHaveCount(1);
     expect(await links.getAttribute("media")).toBeNull();
-    expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)", "rgb(5, 0, 0)"]);
+    expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)", "rgb(4, 0, 0)"]);
   },
 );
 
@@ -1421,13 +1471,18 @@ for (const aim of ["meal-1", "berth-2"]) {
     { tag: ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
       const served = await serve(twoQuestions());
+      await page.clock.install();
       await openPage(page, served.baseUrl);
+      // The pointer has only just moved, however long the version takes to arrive.
+      await page.clock.pauseAt(Date.now() + 1000);
       await page.locator(`#${aim}`).hover();
       await served.publish(2, twoQuestions({ settled: true }), "file the berth");
       await told(page);
       await page.mouse.down();
-      await page.mouse.up();
-      await roundTrip(page);
+      await sending(page, "the pick", async () => {
+        await page.mouse.up();
+        await page.clock.resume();
+      });
       await expectPicked(served, aim);
       await waitForRevision(page, 2);
     },
@@ -1529,12 +1584,55 @@ for (const place of ["page", "Questions"] as const) {
       );
       await waitForRevision(page, 2);
       await page.mouse.down();
-      await page.mouse.up();
-      await roundTrip(page);
+      await sending(page, "the pick", () => page.mouse.up());
       await expectPicked(served, "berth-3");
     },
   );
 }
+
+test(
+  "a press as a version swaps the answer under the pointer picks neither",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const option = (answer: string) =>
+      `<lf-option id="${answer}" label="${answer}"><strong>${answer}</strong></lf-option>`;
+    const review = (...answers: string[]) =>
+      leafPage(
+        "Review",
+        "<style>#verdict { display: grid; grid-template-columns: 1fr 1fr; }</style>" +
+          '<lf-group id="ask-verdict" label="Ready?"><lf-options id="verdict">' +
+          `${answers.map(option).join("")}</lf-options></lf-group>`,
+      );
+    const served = await serve(review("approve", "change"));
+    await openPage(page, served.baseUrl);
+    const [approve, change] = [page.locator("#approve"), page.locator("#change")];
+    const left = (await approve.boundingBox())!.x;
+    await approve.hover();
+    await served.publish(2, review("change", "approve"), "swap the answers");
+    await waitForRevision(page, 2);
+    await page.mouse.down();
+    await page.mouse.up();
+    expect(Math.abs((await change.boundingBox())!.x - left)).toBeLessThanOrEqual(1);
+    await told(page);
+    expect((await served.readEvents()).filter(({ kind }) => kind === "action")).toEqual(
+      [],
+    );
+
+    await approve.hover();
+    await page.mouse.down();
+    await sending(page, "the pick", () => page.mouse.up());
+    await expectPicked(served, "approve");
+
+    await approve.hover();
+    await served.publish(3, review("approve", "change"), "swap them back");
+    await waitForRevision(page, 3);
+    await approve.hover();
+    await change.hover();
+    await page.mouse.down();
+    await sending(page, "a pick gone back to", () => page.mouse.up());
+    await expect(change.locator(".lf-pick")).toHaveAttribute("aria-checked", "true");
+  },
+);
 
 test(
   "a version keeps the answer under a resting pointer",

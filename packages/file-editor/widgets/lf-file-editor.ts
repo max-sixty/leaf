@@ -118,7 +118,7 @@ import { boundFile, focusDestination, onCurrentLocation } from "/runtime/widget-
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import { createEditor, followKept, mergeFileText, type KeptFile } from "./editor.js";
 
 // Typing and the text reading both wait for this pause.
@@ -1209,7 +1209,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
                     .on("focusout", Msg.LeftStatus())
                     .children(
                       failure ? "Not saved" : "Changed on disk",
-                      iconSvg(h, "down", "lf-file-editor-icon"),
+                      symbolSvg(h, "down", "lf-file-editor-symbol"),
                     ),
               ),
             ),

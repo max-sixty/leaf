@@ -61,9 +61,6 @@
                 "required": ["id", "minutes"],
                 "additionalProperties": false
               }
-            },
-            "rev": {
-              "type": "integer"
             }
           },
           "required": ["says", "items"]

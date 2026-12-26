@@ -24,12 +24,12 @@
    there (`away`, `errorFace`); the Errors list keeps its own words. The floating panel's field
    also says an error about nothing, in its status's place while it is empty, until the
    user's first edit there (panel/field.js, `bind`). An error no field stands for, or one the user has
-   passed, waits in the Errors list in the Leaf menu, with a dot on the Leaf icon, the
+   passed, waits in the Errors list in the Leaf menu, with a dot on the icon, the
    Menu tab and the menu's Errors until the user opens the list (`seeErrors`), so the
    dots lead from the icon to the row. The user chose this over
    errors riding the passing notice, which fades after four seconds, gives way to
    whatever comes next, and goes unseen while the user types; and chose
-   the cover at a passage's comment box over the error showing only as the Leaf icon's
+   the cover at a passage's comment box over the error showing only as the icon's
    dot, which leaves nothing saying a refused send's words have come back.
 
    An error about no text field may offer the one press that recovers from it
@@ -43,18 +43,12 @@
    it aloud, as panel/page-status.js does a change of status. News and acknowledgements stay
    notices (notifications.js); an error is never one.
 
-   Each error keeps the revision the page showed and the stack it was raised from
-   (`revision`, `stack`), so whoever is handed a copy of it starts from the source and
-   the code that raised it, however the page has moved on since (panel/errors-list.js,
-   `report`).
-   The tab's trace records it among the gestures that led to it (interaction-log.js). */
+   The tab's trace records each error, with the stack it was raised from, among the
+   gestures that led to it (interaction-log.js). */
 import { Context, Effect, Layer } from "/vendor/effect-ui.js";
 import {                createStateAtom } from "../base/state-atom.js";
-import { runtime } from "../state/context.js";
 import { InteractionLog } from "./interaction-log.js";
 import { Notifications } from "./notifications.js";
-
-
 
 
 
@@ -166,10 +160,7 @@ function createErrorsService({
       unsaid = [];
     }
     if (say) unsaid.push(message);
-    // Firefox ends a stack with a line break, which would open a blank line after it
-    // wherever the stack is joined to other text, as a copied error is.
-    const stack = (new Error(message).stack ?? "").trimEnd();
-    record("error", { message, stack });
+    record("error", { message, stack: new Error(message).stack ?? "" });
     publish([
       Object.freeze({
         id,
@@ -180,14 +171,12 @@ function createErrorsService({
         press,
         line,
         at: Date.now(),
-        revision: runtime.currentRevision ?? null,
-        stack,
         passed: false,
         seen: false,
       }),
       ...errors.peek().filter((entry) => entry.id !== replaced),
     ]);
-    // An error about no field is the panel's to say, and its Leaf icon shakes at it.
+    // An error about no field is the panel's to say, and its icon shakes at it.
     if (!subject && !draft) beat("error");
     return Object.freeze({ id, clear: () => dismissErrorFn(id) });
   }

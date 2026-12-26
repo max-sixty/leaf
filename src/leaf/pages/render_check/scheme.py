@@ -2,10 +2,8 @@
 unmigrated Python browser tests."""
 
 import re
-from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from leaf.base.files import version_num
 from leaf.base.findings import Finding
 from leaf.source.render_probes import SERVED_TIMEOUT_MS
 
@@ -14,19 +12,6 @@ def served(page, url: str, path: str, timeout_ms: int | None = None):
     """A document this page's own server holds, read through `page.request`."""
     timeout_ms = SERVED_TIMEOUT_MS if timeout_ms is None else timeout_ms
     return page.request.get(urljoin(url, path), timeout=timeout_ms)
-
-
-def rendered_revision(url: str, state: dict) -> int:
-    """Resolve the immutable revision shown at ``url`` from the public state."""
-    path = urlsplit(url).path
-    if path.endswith("/"):
-        return state["active"]["revision"]
-    version = version_num(Path(path).name)
-    return next(
-        stamped["revision"]
-        for stamped in state["versions"]
-        if stamped["version"] == version
-    )
 
 
 _FORCED_LAYOUT = (

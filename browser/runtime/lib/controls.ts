@@ -26,7 +26,7 @@ import { RadioGroup, type Html } from "/vendor/effect-ui.js";
 import { keeps } from "./keeps.js";
 import { composingKey } from "./keys.js";
 import { actionClass } from "./control-faces.js";
-import { actionIcon, actionName, iconSvg } from "./icon-paths.js";
+import { actionSymbol, actionName, symbolSvg } from "./symbols.js";
 import { tooltip, type TooltipOptions } from "./tooltip.js";
 
 // Native controls are the ordinary case. A widget gets their activation, disabled state,
@@ -236,7 +236,7 @@ export function radioGroup<Msg, T, R = never>(
 // options, draw)`. `draw` takes the button wearing the role's face and gives it back
 // with the view's attributes and handlers, and, for a role that says its label, its
 // words. `className` places the control and never restyles its face. A symbol or a mark
-// shows `action`'s symbol (icon-paths.js, `ACTIONS`) and says the action's name unless
+// shows `action`'s symbol (symbols.js, `ACTIONS`) and says the action's name unless
 // `label` says more, so what the press shows and what it says can't drift apart. Whether
 // a page's own press is a word or a symbol stays its author's call, so a page's "Done"
 // may stay a word.
@@ -280,10 +280,10 @@ export function actionPress<Msg, R = never>(
       : button
           .attr("aria-label", label ?? actionName(action))
           .children(
-            iconSvg(
+            symbolSvg(
               h,
-              actionIcon(action),
-              role === "mark" ? "lf-mark-icon" : "lf-action-icon",
+              actionSymbol(action),
+              role === "mark" ? "lf-mark-symbol" : "lf-action-symbol",
             ),
           ),
   );

@@ -46,19 +46,12 @@ widget, the line is the task's status, set in the same command as the work:
 leaf task status <page> <id> running --text "reading the reconnect traces" && <command>
 ```
 
-Write a new line whenever your phase changes, such as from reading to testing, in words
-the user uses ("checking the fix in Firefox"). If an update interrupted other work,
-start that work's line again afterwards.
+Write it in words the user uses ("checking the fix in Firefox"). If an update interrupted
+other work, start that work's line again afterwards.
 
-Open a task for work that runs past the current turn, whether asked in chat or begun on
-your own. Work that finishes inside the turn needs none unless an answer already promised
-it, and nor does housekeeping such as packages, restarts or merges. End each task when
-its work ends:
-
-```bash
-leaf task create <page> page --title "Add a glossary" --status running --text "drafting the glossary entries"
-leaf task status <page> <task> done --text "<where the result is>"
-```
+`SKILL.md`, "Author the page", opens and ends a task. Work that finishes inside the turn
+needs none unless an answer already promised it, and nor does housekeeping such as
+packages, restarts or merges.
 
 When work takes several steps and runs past the current turn, especially where steps
 wait on the user, open a task for the whole of it before you start, and one for each

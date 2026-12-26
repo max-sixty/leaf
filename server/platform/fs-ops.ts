@@ -6,6 +6,7 @@
  */
 import {
   Bytes,
+  Clock,
   Effect,
   PlatformError,
   Predicate,
@@ -14,6 +15,7 @@ import {
   type Stdio,
 } from "effect";
 import * as fs from "node:fs";
+import * as fsPromises from "node:fs/promises";
 import * as net from "node:net";
 import * as os from "node:os";
 import * as tty from "node:tty";
@@ -36,7 +38,7 @@ export const errorCode = (cause: unknown): string | undefined =>
 
 const toPlatformError = (
   method: string,
-  pathOrDescriptor: string,
+  pathOrDescriptor: string | number,
   cause: unknown,
 ): PlatformError.PlatformError => {
   const code = errorCode(cause);
@@ -63,7 +65,7 @@ const fdSystemError = (
   method: string,
   fd: number,
   cause: unknown,
-): PlatformError.PlatformError => toPlatformError(method, `fd:${fd}`, cause);
+): PlatformError.PlatformError => toPlatformError(method, fd, cause);
 
 const errorErrno = (cause: unknown): number | undefined => {
   if (!Predicate.isObject(cause)) return undefined;
@@ -101,7 +103,7 @@ export const systemErrorMessage = (cause: unknown): string => {
   return (
     (tag !== undefined ? PLATFORM_REASON_MESSAGES[tag] : undefined) ??
     errorCode(cause) ??
-    "filesystem operation failed"
+    (cause instanceof Error ? cause.message : "filesystem operation failed")
   );
 };
 
@@ -322,52 +324,6 @@ export const lowerProcessPriority = (niceness: number): Effect.Effect<void> =>
     }
   });
 
-/** Read a freshly opened, locked descriptor from its start. */
-export const readFdAll = (
-  fd: number,
-): Effect.Effect<Uint8Array, PlatformError.PlatformError> =>
-  Effect.try({
-    try: () => fs.readFileSync(fd),
-    catch: (cause) => fdSystemError("read", fd, cause),
-  });
-
-/** Positional read of `length` bytes at `offset` from an already-open descriptor. */
-export const preadFdRange = (
-  fd: number,
-  offset: number,
-  length: number,
-): Effect.Effect<Uint8Array, PlatformError.PlatformError> =>
-  length <= 0
-    ? Effect.succeed(new Uint8Array(0))
-    : Effect.try({
-        try: () => {
-          const buffer = new Uint8Array(length);
-          let total = 0;
-          while (total < length) {
-            const n = fs.readSync(fd, buffer, total, length - total, offset + total);
-            if (n <= 0) break;
-            total += n;
-          }
-          return total === length ? buffer : buffer.subarray(0, total);
-        },
-        catch: (cause) => fdSystemError("pread", fd, cause),
-      });
-
-/** `fstat` inode and byte size on an already-open descriptor. */
-export const fstatFdIdentity = (
-  fd: number,
-): Effect.Effect<
-  { readonly ino: bigint; readonly size: number },
-  PlatformError.PlatformError
-> =>
-  Effect.try({
-    try: () => {
-      const st = fs.fstatSync(fd, { bigint: true });
-      return { ino: st.ino, size: Number(st.size) };
-    },
-    catch: (cause) => fdSystemError("fstat", fd, cause),
-  });
-
 /**
  * Append `bytes` at `offset` on an already-locked descriptor via positional
  * `pwrite` + async `fsync`, rolling back via `ftruncate(fd, offset)` on failure.
@@ -470,16 +426,34 @@ export const sendUnixSocket = (
     });
   });
 
-/** Return a regular file's inode change time (`ctimeMs`), or `undefined` if absent. */
-export const fileCtimeMs = (filePath: string): Effect.Effect<number | undefined> =>
-  Effect.sync(() => {
+/**
+ * How long after its last write a file's stamp can still miss the next one. The kernel
+ * may date files by its tick, 10 ms at the longest, and ext4 gives a replacement the
+ * inode just freed, so two replacements within a tick can leave the first one's stamp.
+ */
+const STAMP_SETTLES_MS = 100;
+
+/**
+ * What changes whenever `filePath` is written or replaced, or undefined where it can't be
+ * read or was written too recently for that to hold.
+ */
+export const settledFileStamp = (filePath: string): Effect.Effect<string | undefined> =>
+  Effect.map(Clock.currentTimeMillis, (now) => {
     try {
-      const st = fs.statSync(filePath);
-      return st.isFile() ? st.ctimeMs : undefined;
+      const info = fs.statSync(filePath, { bigint: true });
+      if (now - Number(info.mtimeMs) < STAMP_SETTLES_MS) return undefined;
+      return `${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
     } catch {
       return undefined;
     }
   });
+
+/** Return a regular file's inode change time (`ctimeMs`) asynchronously, or `undefined` if absent. */
+export const fileCtimeMs = (filePath: string): Effect.Effect<number | undefined> =>
+  Effect.tryPromise(() => fsPromises.stat(filePath)).pipe(
+    Effect.map((st) => (st.isFile() ? st.ctimeMs : undefined)),
+    Effect.orElseSucceed(() => undefined),
+  );
 
 export interface NoFollowFileStat {
   readonly ino: bigint;

@@ -2,12 +2,13 @@
  * `KeyValueStore` that its own `Atom.runtime` acquires: the tab's (`sessionStorage`) and
  * the page's (`localStorage`), scoped to the page, and the user's preferences
  * (a cookie each), which are theirs on every page of the host. `unsentStore` is a layer
- * that records/drafts.js reads and writes itself, and `browserStore` one that
+ * that records/drafts.js reads and writes itself, and `unsentActStore` one that
  * records/undo.js does. An entry of the three is an atom
  * (`tabEntry` or `tabValue`, `pageEntry`, `preference`) whose backing is chosen as its
  * store is acquired: memory where the browser refuses the store, so a refusal costs the
  * user the keeping and never the page, and in a live sample, whose state stays in its
  * disposable realm and apart from the reader's even in a tab of its own. */
+import { randomId, tabId } from "../base/ids.js";
 import {
   AsyncResult,
   Atom,
@@ -91,9 +92,22 @@ const pageStore = webStorage(() => localStorage, PAGE_SCOPE);
 /** The unsent words this browser keeps for the page, an entry for each attempt
  *  (records/drafts.js, `keepUnsent`). */
 export const unsentStore = scoped(() => localStorage, `${PAGE_SCOPE}lf-unsent:`);
-/** The page's own part of this browser's store, for a write that must be in it at once, as
- *  one a closing page makes (records/undo.js): an entry's reaches the store a little later. */
-export const browserStore = scoped(() => localStorage, PAGE_SCOPE);
+/** The acts this browser keeps for the page until the log answers for them, an entry for
+ *  each attempt (records/undo.js). */
+export const unsentActStore = scoped(() => localStorage, `${PAGE_SCOPE}lf-unsent-act:`);
+const browserId = (own        )         => {
+  try {
+    return (localStorage[`${PAGE_SCOPE}lf-browser`] ||= own);
+  } catch {
+    return "";
+  }
+};
+const loadedId = browserId(tabId);
+/** This browser's id for the page, if it keeps one, then the gesture's own. Read each
+ *  time, so tabs open across a clearing of the store agree. */
+export const newAttempt = () => browserId(loadedId) + randomId();
+/** Whether this browser minted `attempt`, which one that keeps no id can't tell. */
+export const ownAttempt = (attempt        ) => attempt.startsWith(browserId(loadedId));
 
 // The user's store keeps each choice in a cookie, which belongs to the host on every port,
 // where web storage belongs to one origin and `leaf server start` serves each page on a
@@ -265,7 +279,7 @@ export const annotationsHiddenAtom = pageEntry({
 
 // The floating panel's resting size (`row` or `mark`). Only reading-column pages
 // (`layout-column`, without `layout-workspace`) start as the row; workspaces and
-// custom-layout pages start folded to the Leaf icon so the panel clears full-viewport panes
+// custom-layout pages start folded to the icon so the panel clears full-viewport panes
 // and custom arrangements.
 const CHROME_RESTS = ["row", "mark"]         ;
 

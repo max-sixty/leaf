@@ -28,7 +28,6 @@ from datetime import datetime, timedelta
 
 from playwright.sync_api import Locator, Page, expect
 
-from leaf.source.render_probes import SERVED_TIMEOUT_MS, rendered, wait_until_ready
 from leaf_dev.browser import (
     PANEL,
     WINDOWS,
@@ -46,6 +45,8 @@ from leaf_dev.browser import (
 )
 from leaf_dev.example_data import authored_sources
 from leaf_dev.in_page import raised_errors, state_drives, threads_in_panel
+from leaf_dev.page_io import hold_wait_lease
+from leaf_dev.render_probes import SERVED_TIMEOUT_MS, rendered, wait_until_ready
 from leaf_dev.serving import PageClient, served_page
 
 # A thread the user opens stands where the window has room for it: a margin card beside
@@ -404,8 +405,8 @@ def panel_open_corner_hover(page: Page) -> None:
 
 
 def share_link(page: Page) -> None:
-    """The page's link, focused by keyboard as read-only text in About this page,
-    which the menu's Copy link opens when the clipboard refuses the copy."""
+    """The page's link in About this page, with keyboard focus on its copy, which the
+    menu's Copy link opens when the clipboard refuses the copy."""
     page.evaluate(
         "() => { Clipboard.prototype.writeText ="
         " () => Promise.reject(new Error('refused')); }"
@@ -413,8 +414,8 @@ def share_link(page: Page) -> None:
     open_menu(page)
     page.locator('.lf-fp-item[data-lf-row="share"]').click()
     about = page.get_by_role("dialog", name="About this page", exact=True)
-    expect(about).to_contain_text(re.compile(r"Source captured for r\d+"))
-    link = about.get_by_label("Link", exact=True)
+    link = about.get_by_role("button", name="Copy Link", exact=True)
+    about.locator(".lf-dialog-title").hover()
     page.keyboard.press("Shift")  # keyboard modality, so focus is drawn
     link.focus()
     expect(link).to_be_focused()
@@ -477,25 +478,23 @@ def playground_text(page: Page) -> None:
 
 
 def page_about(page: Page) -> None:
-    """The page's identity and captured diagnostics in the menu's inspection dialog."""
+    """The report of the page and what names it, in the dialog the menu opens."""
     open_menu(page)
-    page.locator('.lf-fp-item[data-lf-row="inspection"]').click()
-    expect(page.locator(".lf-inspection-dialog")).to_contain_text(
-        re.compile(r"Source captured for r\d+")
-    )
+    page.locator('.lf-fp-item[data-lf-row="about"]').click()
+    page.locator(".lf-about-dialog .lf-dialog-title").hover()
 
 
-def panel_leaf(page: Page) -> None:
-    """The floating panel's Leaf icon, which opens Threads, with its keyboard focus
+def panel_icon(page: Page) -> None:
+    """The floating panel's icon, which opens Threads, with its keyboard focus
     paint."""
     keyboard_modality(page)
-    page.locator(".lf-fp-leaf").focus()
+    page.locator(".lf-fp-icon").focus()
 
 
 def panel_status_hover(page: Page) -> None:
-    """The expanded panel while the pointer rests over the Leaf icon, whose preview
+    """The expanded panel while the pointer rests over the icon, whose preview
     says what waits on the user."""
-    page.locator(".lf-fp-leaf").hover()
+    page.locator(".lf-fp-icon").hover()
     rest_past_dwell(page)
 
 
@@ -543,11 +542,11 @@ def panel_status_cut(page: Page) -> None:
 
 
 def panel_errors(page: Page) -> None:
-    """Threads as the Leaf icon opens it, whose Menu tab wears the error dot for an
+    """Threads as the icon opens it, whose Menu tab wears the error dot for an
     error the user edited past in the field, so it waits unseen in the Errors list."""
     raised_errors.raise_passed(page, "Draft kept; can't be edited here")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
     page.locator(".lf-fp-controls").wait_for()
 
 
@@ -611,7 +610,7 @@ def panel_unreachable(page: Page) -> None:
     without_news(page)
     wait_until_ready(page, state)
     page.route("**/api/**", lambda route: route.abort())
-    expect(page.locator('.lf-fp-leaf[data-lf-tone="blocked"]')).to_be_visible()
+    expect(page.locator('.lf-fp-icon[data-lf-tone="blocked"]')).to_be_visible()
 
 
 def panel_unsent(page: Page) -> None:
@@ -1874,8 +1873,8 @@ def walked_to_draft(page: Page) -> None:
 
 
 def leaf_draft_kept(page: Page) -> None:
-    """The panel folded to the Leaf icon while a comment the user put away waits unsent
-    and no thread has news, so the Leaf icon wears the dot for a kept draft."""
+    """The panel folded to the icon while a comment the user put away waits unsent
+    and no thread has news, so the icon wears the dot for a kept draft."""
     panel_draft_kept(page)
     page.locator("body").focus()
     page.keyboard.press(".")
@@ -1887,8 +1886,8 @@ def leaf_draft_kept(page: Page) -> None:
 
 
 def leaf_folded(page: Page) -> None:
-    """The panel folded to the Leaf icon while something waits on the user and a thread
-    has news, so the Leaf icon wears its count and its news dot."""
+    """The panel folded to the icon while something waits on the user and a thread
+    has news, so the icon wears its count and its news dot."""
     page.locator("body").focus()
     page.keyboard.press(".")
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
@@ -2115,14 +2114,8 @@ def watched() -> PageClient:
     """The served page, held by this process's wait lease. Only a page something holds
     reads a start as standing (`activity.canonical_activity`), and the served page has
     no session."""
-    from leaf.base.leases import take_wait_lease, waiter_lease_path
-
     served = served_page.get()
-    lease_path = waiter_lease_path(served.directory, None)
-    assert lease_path is not None
-    lease = take_wait_lease(lease_path)
-    assert lease
-    _watching.append(lease)
+    _watching.append(hold_wait_lease(served.directory))
     return PageClient(served.address)
 
 
@@ -3198,7 +3191,7 @@ def diff_line_comment(page: Page) -> None:
     under the card."""
     diff_line_threads(page)
     # Clear of the panel at the window's foot, which would keep the box from a seat
-    # under it (annotations/composing/box-acts.js, `admits`).
+    # under it (annotations/composing/box.js, `admits`).
     page.locator("#dfg-lines .lf-page-thread", has_text="nothing caps it").evaluate(
         "thread => scrollBy(0, thread.getBoundingClientRect().top - 120)"
     )
@@ -3830,7 +3823,8 @@ def playground_option_tip(page: Page) -> None:
 
 
 def playground_sent(page: Page) -> None:
-    """A playground's form sent, its button and instruction in the look of a choice.
+    """A playground's form sent, its button and instruction in the look of a choice,
+    and the server's count of questions on Leaf's icon.
 
     The mouse presses the button where it stands: Playwright's own click first scrolls
     the form, by a distance that differs between two WebKit builds."""
@@ -3840,6 +3834,7 @@ def playground_sent(page: Page) -> None:
     expect(page.locator("lf-playground")).to_have_attribute(
         "data-lf-playground-chosen", re.compile(".")
     )
+    expect(page.locator(".lf-fp-badge[data-lf-shown]")).to_be_visible()
 
 
 def playground_tall_stage(page: Page) -> None:
@@ -4313,7 +4308,7 @@ STATES = (
     State(
         "failed-widget-draft", "edit-a-draft", failed_widget_draft, region="#ed-opening"
     ),
-    State("page-about", "review-a-plan", page_about, region=".lf-inspection-dialog"),
+    State("page-about", "review-a-plan", page_about, region=".lf-about-dialog"),
     State(
         "authored-timeline-keyboard",
         "lost-update",
@@ -4389,8 +4384,8 @@ STATES = (
     State(
         "panel-leaf",
         "feature-gallery",
-        panel_leaf,
-        region=".lf-fp-leaf",
+        panel_icon,
+        region=".lf-fp-icon",
     ),
     State("panel-status-hover", "review-a-plan", panel_status_hover),
     State("panel-tab-hover", "ship-review", panel_tab_hover),
@@ -4447,7 +4442,7 @@ STATES = (
         region=PANEL,
     ),
     State("panel-draft-kept", "lost-update", panel_draft_kept, region=".lf-fp-row"),
-    State("leaf-draft-kept", "lost-update", leaf_draft_kept, region=".lf-fp-leaf"),
+    State("leaf-draft-kept", "lost-update", leaf_draft_kept, region=".lf-fp-icon"),
     State("leaf-folded", "review-a-plan", leaf_folded, region=PANEL),
     State("walked-to-draft", "lost-update", walked_to_draft),
     State("panel-draw-mode", "review-a-plan", panel_draw_mode, region=".lf-fp-row"),
@@ -4556,7 +4551,7 @@ STATES = (
         "share-link",
         "feature-gallery",
         share_link,
-        region='.lf-inspection-dialog [aria-label="Page details"]',
+        region=".lf-about-dialog",
     ),
     State(
         "diff-filter",

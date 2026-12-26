@@ -106,7 +106,7 @@ for (const provided of ["ledger_id,amount\n7,42", "\nledger_id,amount\n7,42  \n"
     await pressDraftControl(page, "save", "ledger-cargo");
     await roundTrip(page);
     await expectQuestionsAnswered(page, "1/5");
-    await expect(page.locator(".lf-fp-leaf")).toHaveAttribute(
+    await expect(page.locator(".lf-fp-icon")).toHaveAttribute(
       "aria-label",
       /^Threads · [1-9]\d* questions?/,
     );
@@ -129,7 +129,7 @@ for (const provided of ["ledger_id,amount\n7,42", "\nledger_id,amount\n7,42  \n"
     await waitForRevision(page, 2);
 
     await expectQuestionsAnswered(page, "1/5");
-    await expect(page.locator(".lf-fp-leaf")).toHaveAttribute(
+    await expect(page.locator(".lf-fp-icon")).toHaveAttribute(
       "aria-label",
       /^Threads · [1-9]\d* questions?/,
     );

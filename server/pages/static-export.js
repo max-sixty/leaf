@@ -1,5 +1,5 @@
 /* The page an export's document draws, as one HTML file that runs no script
-   (`exporting.py`, `static_document`). Playwright adds this before the page's own
+   (`exporting.ts`). Playwright adds this before the page's own
    scripts, so it hears each shadow root the page attaches, closed ones included. Each
    step below runs once the page says it is ready, and the page is ready again before
    the next: `unfold`, until it finds no fold left, then `refold`, then `document`,
@@ -120,9 +120,9 @@
     await nextRendering();
     return opened;
   }
-  // What stands in the page and only a script can work: the Leaf icon's seat, and what a
+  // What stands in the page and only a script can work: the icon's seat, and what a
   // view holder draws to open one of its views.
-  const IDLE = "lf-leaf-icon, [data-lf-views] > [data-lf-offer]";
+  const IDLE = "lf-icon, [data-lf-views] > [data-lf-offer]";
   async function refold() {
     for (const [fold, { open, hidden }] of folds) {
       if (fold instanceof HTMLDetailsElement) fold.open = open;
@@ -139,7 +139,7 @@
     await nextRendering();
   }
 
-  // `DRAWING_EMBEDDED` (exporting.py), or an object URL.
+  // `DRAWING_EMBEDDED` (exporting.ts), or an object URL.
   const EMBEDDED_URL = /(?:blob:|https:\/\/leaf\.invalid\/embedded\/)[^\s"'()<>,#]+/g;
   const STATE = /:state\(\s*([\w-]+)\s*\)/g;
   /** @param {string} css */

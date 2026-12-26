@@ -20,7 +20,6 @@ import {
 import { RefusedError } from "../platform/refusals";
 import { randomHex } from "../platform/util";
 import { activateSource } from "../records/activation";
-import { refusingWrites } from "../records/transaction";
 import type { EventRecord } from "../records/events";
 import { initialSampleEvents } from "../records/source-checks";
 import { threadStructure } from "../records/threads";
@@ -165,12 +164,6 @@ export const makeSampleRegistry = Effect.fn("samples.makeSampleRegistry")(functi
                 : ""),
           });
         }
-        const contracts = new Map<string, string>();
-        for (const [name, entry] of Object.entries(data.sources)) {
-          if (typeof entry.contract === "string") {
-            contracts.set(name, entry.contract);
-          }
-        }
         const seedResult = yield* initialSampleEvents({
           pageDir: parentDir,
           parent: executing.document,
@@ -178,7 +171,7 @@ export const makeSampleRegistry = Effect.fn("samples.makeSampleRegistry")(functi
           holder,
           template: matched,
           registry: executing.registry,
-          contracts,
+          supplied: new Set(Object.keys(data.sources)),
         }).pipe(
           Effect.catchTag("CheckRejectedError", (err) =>
             Effect.fail(
@@ -271,7 +264,7 @@ export const makeSampleRegistry = Effect.fn("samples.makeSampleRegistry")(functi
         );
         yield* startLog(canonicalChild, seeded);
 
-        const activated = yield* activateSource(canonicalChild).pipe(refusingWrites);
+        const activated = yield* activateSource(canonicalChild);
         if (activated.error !== null) {
           return yield* new RefusedError({
             reason: `invalid sample: ${activated.error}`,

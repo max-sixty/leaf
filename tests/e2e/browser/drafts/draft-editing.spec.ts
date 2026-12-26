@@ -1949,7 +1949,7 @@ test("switching tabs while typing leaves the toolbar away", async ({
   );
 });
 
-test("typing puts the toolbar away until the pointer comes to it", async ({
+test("typing puts the toolbar away until the pointer moves over the draft", async ({
   page,
   serve,
 }) => {
@@ -1973,13 +1973,11 @@ test("typing puts the toolbar away until the pointer comes to it", async ({
   await expect(editor).toBeFocused();
   await expectVal(editor, "Keep this source editable. Now");
 
-  const words = await boxOf(page.locator("#note"));
-  await page.mouse.move(words.x + 30, words.y + words.height / 2);
-  expect(await tools.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
   await rendered(page);
   await page.clock.install();
   await page.clock.pauseAt(Date.now() + 1000);
-  await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2);
+  const words = await boxOf(page.locator("#note"));
+  await page.mouse.move(words.x + 30, words.y + words.height / 2);
   await page.clock.runFor(50);
   expect(await tools.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
   expect(await tools.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe("none");
@@ -2288,7 +2286,7 @@ test(
     );
     await expect(draftControl(page, "cancel", "first-draft")).toBeVisible();
     expect(await boxOf(page.locator("#following"))).toEqual(before);
-    await expectErrorWaitsInMenu(page, "Update not saved — refused first edit");
+    await expectErrorWaitsInMenu(page, "Not saved — refused first edit");
     await consumeBrowserErrors(page, httpErrorConsole(400));
   },
 );
@@ -2853,9 +2851,9 @@ test(
     await served.publish(3, emailPage("Open Wednesday."), "Wednesday");
     await waitForRevision(page, 3);
     await pressDraftControl(page, "save", "email");
-    await expect(shown).toHaveText("Open Tuesday. Bring a coat.");
+    await expect(shown).toHaveText("Open Wednesday. Bring a coat.");
     await roundTrip(page);
-    expect(await actionValues(served)).toEqual(["Open Tuesday. Bring a coat."]);
+    expect(await actionValues(served)).toEqual(["Open Wednesday. Bring a coat."]);
   },
 );
 

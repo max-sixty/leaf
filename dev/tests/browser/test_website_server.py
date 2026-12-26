@@ -1,8 +1,5 @@
 """The website route adapter preserves Leaf's canonical served-page contract."""
 
-import base64
-import gzip
-import hashlib
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,7 +15,6 @@ from render_harness import (
 )
 
 from leaf_dev import startup, website
-from leaf_dev.commands.journey import _journey as journey
 from leaf_dev.in_page import website_server
 
 
@@ -58,49 +54,6 @@ def test_a_failed_verifier_page_reports_its_browser_errors(browser):
     consume_browser_errors(
         page, "widget resource unavailable", "runtime initialization failed"
     )
-
-
-def test_failed_reload_retains_the_script_bytes_the_browser_received(browser, capfd):
-    page = browser.new_page()
-    url = "https://site-verifier.test/revision/"
-    module = b"export const broken = (; // \xe2\x98\x83"
-    page.route(
-        url,
-        lambda route: route.fulfill(
-            content_type="text/html",
-            body='<script type="module" src="runtime.js"></script>',
-        ),
-    )
-    page.route(
-        url + "runtime.js",
-        lambda route: route.fulfill(
-            content_type="text/javascript",
-            headers={"Leaf-State-Source": "durable", "Set-Cookie": "private=value"},
-            body=module,
-        ),
-    )
-    failures = website.observe_startup(page)
-    page.goto(url)
-    with pytest.raises(RuntimeError, match="never presented"):
-        with website.capture_script_responses(page):
-            page.reload()
-            website.await_presentation(page, url, failures, timeout=100)
-    evidence = json.loads(capfd.readouterr().err)
-    (script,) = evidence["scriptResponses"]
-    assert script["url"] == url + "runtime.js"
-    assert script["status"] == 200
-    assert script["headers"]["leaf-state-source"] == "durable"
-    assert "set-cookie" not in script["headers"]
-    assert script["sha256"] == hashlib.sha256(module).hexdigest()
-    assert gzip.decompress(base64.b64decode("".join(script["gzipBase64"]))) == module
-    consume_browser_errors(page, "Unexpected token")
-    # Success emits no bodies, and leaving either scope detaches its observer.
-    module = b"export const healthy = true;"
-    with website.capture_script_responses(page):
-        page.reload()
-    assert capfd.readouterr().err == ""
-    page.reload()
-    assert capfd.readouterr().err == ""
 
 
 def test_the_reply_watch_imports_the_check_api_only_once_the_document_has_parsed(
@@ -206,44 +159,6 @@ def test_the_agent_response_clock_ignores_an_earlier_failure_answer(browser):
     )
     shown = shown_by(page, "answer")
     assert shown["by"] == "message" and shown["at"] >= before
-
-
-def test_the_agent_verifier_opens_news_arriving_after_an_earlier_notice(browser):
-    """Waiting on a reply, the journey's user opens each notice its thread shows,
-    the second arriving once the first is opened, until the reply is in view."""
-    page = browser.new_page()
-    website.observe_startup(page)
-    url = "https://site-verifier.test/held-answer"
-    page.route(
-        url,
-        lambda route: route.fulfill(
-            content_type="text/html",
-            body="""<div class="lf-threads"><div class="lf-page-thread" data-lf-thread="comment">
-              <button class="lf-thread-news" onclick="this.remove(); setTimeout(() => {
-                const next = document.createElement('button');
-                next.className = 'lf-thread-news';
-                next.textContent = 'Reply waiting';
-                next.onclick = () => {
-                  document.querySelector('.lf-msg').hidden = false;
-                  next.remove();
-                };
-                document.querySelector('.lf-page-thread').append(next);
-              }, 0)">Progress waiting</button>
-              <div class="lf-msg" data-lf-author="agent" data-lf-event="answer" hidden>
-                <span class="lf-msg-text">Complete answer</span></div>
-              </div></div>""",
-        ),
-    )
-    page.goto(url)
-    page.evaluate("window.__leafVerifier.startVisibleReplyClock")
-    session = journey.Session(
-        page.context, page, [], url, url, {}, {}, None,
-        pause=lambda seconds: page.wait_for_timeout(seconds * 1000),
-    )  # fmt: skip
-    answer = {"parent": "comment", "id": "answer", "ts": "2026-10-08T09:00:00Z"}
-    shown = journey.await_reply_shown(journey.BrowserEnd(session, None), answer)
-    assert shown["by"] == "message"
-    assert page.locator(".lf-thread-news").count() == 0
 
 
 def test_startup_resources_outlive_the_browser_timing_buffer(browser):

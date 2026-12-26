@@ -22,11 +22,11 @@ from render_harness import (
     open_page,
     place_step_matches,
     refuse,
+    rendered,
     resized,
     take_browser_errors,
 )
 
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import ticked
 
 PAINTED = """() => new Promise((done) => requestAnimationFrame(() =>

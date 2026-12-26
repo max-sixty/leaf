@@ -2,9 +2,9 @@
 
 import pytest
 from browser.threads import open_panel_thread
-from click.testing import CliRunner
 from in_page import controls_live_samples
 from interact_support import response_reference
+from leaf_support import read_events, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment
 from render_harness import (
@@ -18,8 +18,6 @@ from render_harness import (
 )
 
 from journeys.controls import LIVE_SAMPLES_PAGE
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
 from leaf_dev.rings import current_location_ring
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -191,18 +189,14 @@ def test_an_agent_reply_runs_its_live_sample_in_the_thread(browser, serve):
     thread: its template is the message's, and its gestures reach only its own log."""
     url = serve(leaf_page("Reply host", '<h1 id="host">Session store</h1>'))
     question = panel_comment(serve.page_dir, "What would the alternative look like?")
-    replied = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(serve.page_dir, question),
-            "--text",
-            "Try it here:" + "\n\n" + (REPLY_SAMPLE),
-        ],
+    run_leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(serve.page_dir, question),
+        "--text",
+        "Try it here:" + "\n\n" + (REPLY_SAMPLE),
     )
-    assert replied.exit_code == 0, replied.output
     page = open_page(browser, url)
     sample = open_panel_thread(page, question).locator("#reply-practice")
     expect(sample.frame_locator("iframe").locator("body")).to_have_attribute(
@@ -217,8 +211,6 @@ def test_an_agent_reply_runs_its_live_sample_in_the_thread(browser, serve):
         "aria-checked", "true"
     )
     assert not [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "action"
+        event for event in read_events(serve.page_dir) if event["kind"] == "action"
     ]
     assert take_browser_errors(page) == []

@@ -20,7 +20,7 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
   clockOf,
   dateOf,
@@ -627,7 +627,7 @@ function answer(h, model, scene, keys) {
           .on("click", Msg.Stepped({ by })),
         id,
       )
-      .children(iconSvg(h, icon, "arrow-mark"));
+      .children(symbolSvg(h, icon, "arrow-mark"));
   return h.header
     .key("answer")
     .class("answer")

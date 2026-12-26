@@ -100,8 +100,11 @@ gh workflow run verify-website --ref YOUR_BRANCH
 
 Read the run's `website` job and confirm its head SHA matches the intended revision.
 The `website-verification-<run>-<attempt>` artifact retains the Worker/container log
-and any completed startup profile. The ordinary PR gate still runs the verifier;
-this dispatch supplies the same check when a reproduction needs its own runner.
+and any completed startup profile.
+
+A pull request's CI doesn't build the website, and a change that breaks it is fixed after
+it lands: `publish-site` fails before deploying, and the live site stays as it was. Run
+`verify-website` first where a change seems likely to break the build or the Worker.
 
 For a quicker check of the agent alone, `uv run leaf-dev journey run website-adapter` runs
 one real agent turn against the adapter on this machine, without the Worker, container
@@ -414,4 +417,4 @@ the `rate_limited` failure answer and an over-limit model call a `429`, and neit
 reaches OpenAI. There is no site-wide quota. When the OpenAI account's own limit runs
 out, the Worker answers Codex with a `429` whose `retry-after` spreads the visitors out
 (`retrySeconds` in `worker/src/model-proxy.ts`), and each comment the turn holds says that its
-answer will take longer (`HostedTurn.observe`).
+answer will take longer (`observe` in `followHostedTurn`, `worker/server/agent.ts`).

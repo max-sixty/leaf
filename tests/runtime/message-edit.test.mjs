@@ -160,20 +160,20 @@ test("⌘Z takes a discard back while it is the newest gesture", async (t) => {
   await discard("last", "  The last discarded rewrite\nwith its spacing.  ");
   const ctx = rewriteContext("last");
   assert.equal(takes().message, "Edit discarded");
-  assert.equal(takes().press?.command, "history.undo");
+  assert.equal(takes().press?.command(readAtom), "history.undo");
 
   // An older gesture taken back by another route leaves the discard the newest.
   applicationState.adopt(reading([]));
-  assert.equal(takes().press?.command, "history.undo");
+  assert.equal(takes().press?.command(readAtom), "history.undo");
 
   // A newer gesture, here another tab's, takes ⌘Z from it, and the notice keeps its
   // words without a press. Once that gesture is taken back, the discard is the newest
   // again.
   applicationState.adopt(reading(["newer"]));
   assert.equal(takes().message, "Edit discarded");
-  assert.equal(takes().press?.command, null);
+  assert.equal(takes().press?.command(readAtom), null);
   applicationState.adopt(reading([]));
-  assert.equal(takes().press?.command, "history.undo");
+  assert.equal(takes().press?.command(readAtom), "history.undo");
 
   // Words written since stay, after the ones coming back.
   saveDraft(ctx, "A newer draft");
@@ -205,9 +205,9 @@ test("a discard made while no undo list is held is ordered once the list arrives
   applicationState.identify(2);
   await discard("between", "Discarded between versions");
   applicationState.identify(1);
-  assert.equal(takes().press?.command, "history.undo");
+  assert.equal(takes().press?.command(readAtom), "history.undo");
   applicationState.adopt(reading(["later", "older"]));
-  assert.equal(takes().press?.command, null);
+  assert.equal(takes().press?.command(readAtom), null);
   applicationState.adopt(reading(["older"]));
   await undo.undoLast();
   clearDraft(rewriteContext("between"));

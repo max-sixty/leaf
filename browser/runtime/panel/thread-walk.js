@@ -1,5 +1,5 @@
 /* Compiled from thread-walk.ts by build/typescript.mjs; edit that file. */ /* The thread walk, `t` and Shift+`t`: every thread standing on the page and every draft
-   that lights the Leaf icon's dot, in page order, those with no place on the page last. A
+   that lights the icon's dot, in page order, those with no place on the page last. A
    reply or a rewrite is its thread's while that lives, whose stop opens the thread.
 
    A thread's stop opens the thread where it is read. A draft's opens where the draft is

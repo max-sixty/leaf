@@ -14,7 +14,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { PANEL_PAGE } from "../../harness/pages.ts";
+import { PANEL_PAGE, TARGETS_PAGE } from "../../harness/pages.ts";
 import { ringFaults, ringsDrawn } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
@@ -47,7 +47,6 @@ import {
   INLINE_PAGE,
   showDone,
   SQUEEZED_BOARD_PAGE,
-  TARGETS_PAGE,
   WHERE_I_STAND_PAGE,
 } from "./helpers.ts";
 
@@ -223,7 +222,7 @@ test("reactionless other responses can turn the compact field into a suggestion"
   const send = page.locator(
     ".lf-anchored-comment-box-draft leaf-composition-field > .lf-compose-field > .lf-compose-submit",
   );
-  await expect(send.locator('svg[data-lf-icon="send"]')).toHaveCount(1);
+  await expect(send.locator('svg[data-lf-symbol="send"]')).toHaveCount(1);
   const fieldBox = (await box.boundingBox())!;
   const action = page
     .locator(".lf-compose-field")
@@ -253,7 +252,7 @@ test("reactionless other responses can turn the compact field into a suggestion"
 
   await page.keyboard.press("Tab");
   await expect(suggest).toBeFocused();
-  await expect(suggest.locator('svg[data-lf-icon="comment"]')).toBeVisible();
+  await expect(suggest.locator('svg[data-lf-symbol="comment"]')).toBeVisible();
   await expect(suggest).toHaveAttribute("aria-label", "Comment");
 });
 
@@ -409,6 +408,50 @@ test("leaving a passage's field for another target or its holding element drops 
     await expect(field).not.toHaveAttribute("aria-label", passage);
   });
 });
+
+test(
+  "a passage's box stands when the browser tells of its field's focus after the user has left",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await page.addInitScript(() => {
+      let held: number | null = null;
+      addEventListener(
+        "selectionchange",
+        (event) => {
+          if (held === null || !event.isTrusted) return;
+          held += 1;
+          event.stopImmediatePropagation();
+        },
+        true,
+      );
+      addEventListener("test:hold-selection", () => (held = 0));
+      addEventListener("test:tell-selection", () => {
+        document.body.dataset["told"] = String(held);
+        held = null;
+        document.dispatchEvent(new Event("selectionchange"));
+      });
+    });
+    const html = TARGETS_PAGE.replace(
+      "</main>",
+      '<p><a id="later" href="#t">Later</a></p></main>',
+    );
+    await openPage(page, (await serve(html)).url);
+    const field = page.locator(".lf-response-control");
+    await selectProse(page);
+    await expect(field).toHaveAttribute("placeholder", "Comment… c");
+    await page.evaluate(() => dispatchEvent(new Event("test:hold-selection")));
+    await page.keyboard.press("c");
+    await expect(field).toBeFocused();
+    await rendered(page);
+    await page.keyboard.press("Shift+Tab");
+    await expect(field).not.toBeFocused();
+    await page.evaluate(() => dispatchEvent(new Event("test:tell-selection")));
+    await expect(page.locator("body")).not.toHaveAttribute("data-told", "0");
+    await rendered(page);
+    await expect(field).toHaveAttribute("aria-label", /A paragraph/);
+    await expect(field).toHaveAttribute("placeholder", "Comment…");
+  },
+);
 
 test("pointer presses and drags while selecting words take c from stale boxes", async ({
   page,

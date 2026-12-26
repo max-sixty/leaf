@@ -7,10 +7,12 @@ from types import SimpleNamespace
 
 import pytest
 from interact_support import (
+    CHROME,
     PAGE,
     append_command,
     fresh_process,
     model_layer,
+    reader_snapshot,
     stamp_version,
 )
 
@@ -27,7 +29,6 @@ from leaf.pages.render_check.command import (
     WidgetQuality,
     desktop_viewport,
     message_check,
-    starting_render_check,
     user_engine,
     user_scheme,
 )
@@ -36,7 +37,6 @@ from leaf.serving.served_state.service import PageStateService
 from leaf.source import render_probes, revision_artifact
 from leaf.source.browser_judged import places_judged_widget
 from leaf.source.structure import SourceDocument
-from model.test_reader import CHROME, snapshot
 
 
 @pytest.mark.parametrize(
@@ -179,27 +179,6 @@ def test_page_check_json_names_only_the_gates_that_read_the_page():
     assert (quality.status, quality.json()["ran"]) == (0, [])
 
 
-def test_a_crashed_render_check_subprocess_raises_instead_of_passing(
-    tmp_path, monkeypatch
-):
-    """A non-zero exit from `bin/leaf page _render-check` is a subprocess crash,
-    not `no-browser` advice with exit status 0 (R2)."""
-    failing = tmp_path / "failing-leaf"
-    failing.write_text("#!/bin/sh\necho 'bun segfaulted' >&2\nexit 139\n")
-    failing.chmod(0o755)
-    monkeypatch.setattr(render_check_command, "launcher", lambda: failing)
-
-    with pytest.raises(RuntimeError, match=r"exit 139.*bun segfaulted"):
-        with starting_render_check("chromium") as run:
-            run(
-                {
-                    "mode": "drawn-visuals",
-                    "url": "http://127.0.0.1:1/",
-                    "viewport": {"width": 1280, "height": 720},
-                }
-            )
-
-
 def test_a_render_checks_capture_holds_the_page_lease_only_to_read_the_log(
     page_dir, monkeypatch
 ):
@@ -320,8 +299,8 @@ def test_the_render_check_reads_the_desktop_in_the_last_reported_window(
     assert (unviewed["width"], unviewed["height"]) == (1280, 720)
     assert unviewed["from"].startswith("fixed, since no browser")
 
-    reader.observe_reader(tmp_path, snapshot(width=900, height=700))
-    reader.observe_reader(tmp_path, snapshot(width=1728, height=999))
+    reader.observe_reader(tmp_path, reader_snapshot(width=900, height=700))
+    reader.observe_reader(tmp_path, reader_snapshot(width=1728, height=999))
     assert read() == {"width": 1728, "height": 999, "from": "the user's window"}
 
     monkeypatch.setenv(PIN_VARIABLE, "fixed")
@@ -354,9 +333,9 @@ def test_the_render_check_draws_in_the_engine_of_the_last_reported_browser(
         CHROME: "chromium",
     }
     for agent, engine in agents.items():
-        reader.observe_reader(tmp_path, snapshot(user_agent=agent))
+        reader.observe_reader(tmp_path, reader_snapshot(user_agent=agent))
         assert user_engine(tmp_path) == engine, agent
-    reader.observe_reader(tmp_path, snapshot(user_agent=next(iter(agents))))
+    reader.observe_reader(tmp_path, reader_snapshot(user_agent=next(iter(agents))))
     assert user_engine(tmp_path) == "firefox"
     monkeypatch.setenv(PIN_VARIABLE, "fixed")
     assert user_engine(tmp_path) == "chromium"
@@ -370,7 +349,7 @@ def test_the_render_check_draws_in_the_scheme_of_the_last_reported_browser(
     and when the caller pins the check."""
     monkeypatch.delenv(PIN_VARIABLE)
     assert user_scheme(tmp_path) == "light"
-    reader.observe_reader(tmp_path, snapshot(color_scheme="dark"))
+    reader.observe_reader(tmp_path, reader_snapshot(color_scheme="dark"))
     assert user_scheme(tmp_path) == "dark"
     monkeypatch.setenv(PIN_VARIABLE, "fixed")
     assert user_scheme(tmp_path) == "light"

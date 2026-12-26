@@ -17,7 +17,7 @@ import {
 import { closePanel, openPanel } from "./panel-nav.js";
 import { growView, heldHeight } from "./box-motion.js";
 
-import { Atom, Option } from "/vendor/effect-ui.js";
+import { Atom,               Option } from "/vendor/effect-ui.js";
 import { PanelAct, tellView } from "./panel-events.js";
 import {                readAtom } from "../base/state-atom.js";
 import { agentSays, runOf,               } from "../base/voice.js";
@@ -27,7 +27,7 @@ import { pressLed } from "../dom/focus.js";
 
 import { inlineText, joinInline,             } from "../lib/inline.js";
 import { capitalized } from "../lib/words.js";
-import { commentOnTarget } from "../annotations/composing/box-acts.js";
+
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { elementById } from "../readings/passages.js";
@@ -133,7 +133,7 @@ const planFace = ({ outcome, lead }          ) =>
 // A stalled, on-hold, deferred, or reason-bearing step (terminal dialog, handed back)
 // says so in the word its record says on every other surface, and one waiting on the
 // user says that.
-const planWord = (step          ) => {
+const planWord = (step          , agent        ) => {
   const face = planFace(step);
   if (
     step.outcome === null &&
@@ -142,7 +142,7 @@ const planWord = (step          ) => {
       face === "later" ||
       step.lead.reason !== null)
   )
-    return ownTaskWord(step.lead).text;
+    return ownTaskWord(step.lead, agent).text;
   return face === "waiting" && step.lead.next_actor === "user"
     ? "Waiting on me"
     : PLAN_STATES[face                            ];
@@ -168,7 +168,7 @@ function planStepProps(step          , get          )                {
   return {
     key: record.id,
     face,
-    word: planWord(step),
+    word: planWord(step, get(agentAtom)),
     mark: PLAN_MARKS[face],
     title: workListTitleWith(get, record),
     onUser,
@@ -180,7 +180,7 @@ function planStepProps(step          , get          )                {
       : record.end?.detail
         ? [agentSays(record.end.detail)]
         : record.state === "on_hold"
-          ? runOf(ownTaskWord(record))
+          ? runOf(ownTaskWord(record, get(agentAtom)))
           : null,
     steps: steps.map((child) => planStepProps(child, get)),
   };
@@ -269,10 +269,12 @@ const walkedStop = (get           = readAtom) => {
 };
 
 export function createWorkLists({
+  commentOn,
   workListActions,
   withdraw,
   hasPrimaryReader,
 }
+
 
 
 
@@ -842,7 +844,7 @@ export function createWorkLists({
       const node = elementById(target);
       const at = node ? aimTargetAt(node) : null;
       closePanel();
-      if (at) commentOnTarget(at);
+      if (at) commentOn(at);
     });
   const show = (key        ) => arrive(key, closePanel);
   function undo(key        ) {

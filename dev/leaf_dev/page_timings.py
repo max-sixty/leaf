@@ -54,7 +54,7 @@ Code session's transcript still in this machine's Claude Code projects
 (`transcript_of`), which times no request or first output, so the
 model's time stays unsplit; other harnesses' inputs carry no breakdown, and the
 summary's reply rows count them missing. `leaf-dev journey run` reads the record of the
-session it runs instead, on any harness (`_journey.User.sample`).
+session it runs instead, on any harness (`dev/ts/commands/_journey/shared.ts`: `User.sample`).
 
 Each input whose opening session's record can be read also carries what its pickup
 waited on (`pickup`, `reply_phases.pickup_wait`), and the `response-times` summary's `opened_*` rows

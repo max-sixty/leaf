@@ -8,6 +8,7 @@ import {
   Context,
   Duration,
   Effect,
+  Equal,
   FileSystem,
   Layer,
   Path,
@@ -16,7 +17,7 @@ import {
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
-import { RefusedError, type SourceFinding } from "../platform/refusals";
+import { RefusedError, type SourceFinding, errorMessage } from "../platform/refusals";
 import { writeRefusal } from "../records/admission";
 import { readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
@@ -40,17 +41,6 @@ const CONFIRM_WITHIN_MS = (HOOK_TIMEOUT_SECONDS / 2) * 1000;
 
 const remainingFrom = (startedMs: number, nowMs: number): Duration.Duration =>
   Duration.millis(Math.max(0, startedMs + CONFIRM_WITHIN_MS - nowMs));
-
-const makeFinding = (
-  code: string,
-  values: Readonly<Record<string, unknown>>,
-  text: string,
-): SourceFinding => ({
-  code,
-  severity: "advice",
-  values,
-  text,
-});
 
 export interface ReconnectService {
   readonly toServe: (harness: HarnessInstance) => Effect.Effect<ReadonlyArray<string>>;
@@ -280,13 +270,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
       )(function* (harness, startedMs, directory) {
         const found: Array<SourceFinding> = [];
         const addRefused = (pageDir: string, reason: string) => {
-          found.push(
-            makeFinding(
-              "revive-refused",
-              { page: pageDir, error: reason },
-              `${pageDir}: server was down and did not start again: ${reason}`,
-            ),
-          );
+          found.push(agentFindings.reviveRefused(pageDir, reason));
         };
 
         const claimed: Array<string> = [];
@@ -318,7 +302,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
               },
             }),
             Effect.catch((err) => {
-              addRefused(pageDir, String(err));
+              addRefused(pageDir, errorMessage(err));
               return Effect.succeed(false as const);
             }),
           );
@@ -418,23 +402,17 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
         const record = yield* sessions
           .readLifecycle(harness.session)
           .pipe(Effect.orElseSucceed(() => null));
-        if (record !== null) {
-          const alive = yield* harnesses.ownerLives(
-            record.owner,
-            record,
-            harness.session,
-          );
-          // A prompt that came first may have begun a generation nothing owns yet.
-          const unowned = record.owner.kind === "unowned" && isSessionLive(record);
-          if (!alive && !unowned) {
-            const owner = yield* harnesses
-              .owner(harness)
-              .pipe(Effect.orElseSucceed(() => undefined));
-            if (owner !== undefined) {
-              yield* sessions.takeUp(record, owner).pipe(Effect.ignore);
-              if (record.providerNamedTurns) {
-                yield* sessions.recordHookSeen(harness.session).pipe(Effect.ignore);
-              }
+        const holder = isSessionLive(record) ? record.owner : undefined;
+        // A prompt that came first may have begun a generation nothing owns yet.
+        if (record !== null && holder?.kind !== "unowned") {
+          const owner = yield* harnesses
+            .owner(harness)
+            .pipe(Effect.orElseSucceed(() => undefined));
+          // Compares owners, since another program can now have the old one's pid.
+          if (owner !== undefined && !Equal.equals(holder, owner)) {
+            yield* sessions.takeUp(record, owner).pipe(Effect.ignore);
+            if (record.providerNamedTurns) {
+              yield* sessions.recordHookSeen(harness.session).pipe(Effect.ignore);
             }
           }
         }

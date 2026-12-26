@@ -6,13 +6,13 @@
  *   `threadOutlet`, all-digit ID order preservation
  * - `projection.ts`: `translatedRanks` across revisions, numeric card/column ID order,
  *   `id="constructor"` safety, `canonicalReports`, `onceAsked`, `replacedBindings`
- * - `questions.ts`: `applyTaskGates`
+ * - `questions.ts`: `discussedBy`, `heldBy`
  * - `tasks-workflows.ts`: `TaskReading`, `goalSteps`, `goalLeads`,
  *   `waitsOnStep`, `answerRef`, `ownTaskIds`, `WorkReading.viewing`
  * - `activity.ts`: `claimantTurn`, `takesInput`, `nudgeDue`, `sourceHandedOver`,
  *   `canonicalActivity`, `workLists`, `viewThreadLeading`, `progressEnds`, `goneElement`
  * - `facts.ts`: `widgetFacts` (`diffArrays` + `\x1c`–`\x1f` whitespace), `actionSummary`,
- *   `anchorContext`, `constructedContent`
+ *   `anchorContext`
  */
 import { Result } from "effect";
 import { describe, expect, test } from "vitest";
@@ -27,7 +27,6 @@ import {
   type ComposedRegistry,
   EMPTY_COMPOSED_REGISTRY,
   type RegistryObject,
-  elementDeclaration,
   stateDefinition,
 } from "../source/registry";
 import {
@@ -76,10 +75,7 @@ import {
   actionSummary,
   anchorContext,
   anchoredElement,
-  constructedContent,
   eventFacts,
-  eventOrigin,
-  inputReadings,
   widgetFacts,
 } from "./facts";
 import {
@@ -90,9 +86,12 @@ import {
   pageReading,
   replacedBindings,
   stateProjection,
+  threadMarkupReading,
   translatedRanks,
 } from "./projection";
+import { discussedBy, heldBy, threadQuestionReadings } from "./questions";
 import {
+  type WorkRecord,
   answered,
   collection,
   ended,
@@ -111,9 +110,11 @@ import {
   goalSteps,
   ownTaskIds,
   pageWork,
+  unreadContent,
   waitsOnStep,
 } from "./tasks-workflows";
 import {
+  InForce,
   UndoReading,
   activeSummaries,
   buildThreads,
@@ -123,6 +124,7 @@ import {
   settle,
   threadNames,
   threadOutlet,
+  threadStructure,
 } from "./threads";
 
 const NOW = "2026-12-24T12:00:00.000+00:00";
@@ -350,9 +352,34 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         session: "s",
       }),
     ];
-    const threads = buildThreads(events, new Map());
+    const threads = buildThreads(events, { within: new Map() });
     const sums = activeSummaries(events, threads).get("m1")!;
     expect(sums.map((s) => s.id)).toEqual(["s2", "s3"]);
+  });
+
+  test("the user's reply reads what came before it, and their edit reads nothing", () => {
+    const thread = [
+      { id: "c1", kind: "comment", author: "user", text: "Which first?" },
+      { id: "a1", kind: "reply", author: "agent", parent: "c1", text: "The mounts." },
+      { id: "r1", kind: "reply", author: "user", parent: "a1", text: "Thanks." },
+      { id: "a2", kind: "reply", author: "agent", parent: "r1", text: "Done." },
+    ];
+    const unread = (log: ReadonlyArray<Record<string, unknown>>) => {
+      const events = log.map((record, at) =>
+        ev({ seq: at + 1, revision: 1, ...record }),
+      );
+      const structure = threadStructure(events);
+      const threads = buildThreads(events, { within: new Map() }, structure);
+      const reading = threadMarkupReading(events, EMPTY_COMPOSED_REGISTRY, structure);
+      return Object.fromEntries(unreadContent(events, threads, reading).get("c1")!);
+    };
+    expect(unread(thread)).toEqual({ a2: "a2" });
+    const edit = { kind: "edit", author: "user", base: "r1", text: "Thank you." };
+    expect(unread([...thread, { ...edit, id: "e1", message: "r1" }])).toEqual({
+      a2: "a2",
+    });
+    const resolve = { id: "s1", kind: "resolve", author: "user", thread: "c1" };
+    expect(unread([...thread, resolve])).toEqual({});
   });
 
   test("preserves exact log insertion order for all-digit 8-hex thread IDs", () => {
@@ -394,7 +421,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         text: "Single digit",
       }),
     ];
-    const threads = buildThreads(events, new Map());
+    const threads = buildThreads(events, { within: new Map() });
     expect([...threads.keys()]).toEqual(["abcdef01", "12345678", "00000001", "9"]);
     expect([...threadNames(events).keys()]).toEqual([
       "abcdef01",
@@ -440,7 +467,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         text: "Fixed!",
       }),
     ];
-    const threads = buildThreads(events, new Map());
+    const threads = buildThreads(events, { within: new Map() });
     const t = threads.get("c1")!;
     expect(progressCompletions(t).get("p1")?.id).toBe("a1");
     expect(settle(t).waiting).toHaveLength(0);
@@ -453,6 +480,104 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     expect(
       sampleEvents(sampleDoc, events, new Set(["c1"])).map((e) => e["id"]),
     ).toEqual(["c1", "p1", "a1"]);
+  });
+});
+
+describe("a comment the agent posted a progress line under", () => {
+  const said = (
+    kind: string,
+    id: string,
+    seq: number,
+    author: string,
+    rest: Record<string, unknown>,
+  ) => ev({ kind, id, seq, ts: NOW, author, revision: 1, ...rest });
+  const comment = said("comment", "c1", 1, "user", {
+    text: "Which one?",
+    attention: true,
+  });
+  const line = said("reply", "p1", 2, "agent", {
+    parent: "c1",
+    text: "Looking",
+    ephemeral: true,
+    session: "s1",
+    turn: "t1",
+  });
+  const undo = said("undo", "u1", 9, "user", { undoes: "c1" });
+  const present: PresenceReading = {
+    session_alive: true,
+    listening: false,
+    turn_takes_input: true,
+    input_wakes: false,
+    claim_session: "s1",
+    claimed_at: "2026-12-24T11:00:00.000+00:00",
+    session_began: "2026-12-24T11:00:00.000+00:00",
+    turn: "t1",
+    turn_opened: "2026-12-24T11:55:00.000+00:00",
+    turn_closed: null,
+    handover: {},
+    unanswered_wake: null,
+    live_turn: { state: "busy", since: "2026-12-24T11:58:00.000+00:00" },
+    cursor: 10,
+  };
+  const source = createSourceReading(
+    parseSourceDocument("<main><p>Words</p></main>"),
+    BOARD_AND_DRAFT_REG,
+  );
+  const pickup = said("pickup", "k1", 1.5, "page", {
+    phase: "opened",
+    events: ["c1"],
+    session: "s1",
+    turn: "t1",
+  });
+  const messages = (events: ReadonlyArray<EventRecord>) =>
+    buildThreads(events, { within: new Map() })
+      .get("c1")
+      ?.msgs.map((message) => [message.id, message.withdrawn !== undefined]);
+
+  test("taken back, the line doesn't hold the thread, and leaves the agent no work there", () => {
+    expect(messages([comment, line])).toEqual([
+      ["c1", false],
+      ["p1", false],
+    ]);
+    expect(messages([comment, line, undo])).toBeUndefined();
+
+    const work = (events: ReadonlyArray<EventRecord>) =>
+      workState("/tmp/p", events, source, 1, present, NOW);
+    expect(work([comment, pickup, line]).answers.map((item) => item.input)).toEqual([
+      "c1",
+    ]);
+    const after = work([comment, pickup, line, undo]);
+    expect(after.answers).toEqual([]);
+    expect(after.workflows).toEqual([]);
+  });
+
+  test("an update under the line waits on a dialog the claimant's terminal shows", () => {
+    const standing = (state: "busy" | "terminal") =>
+      workState(
+        "/tmp/p",
+        [comment, pickup, line],
+        source,
+        1,
+        { ...present, live_turn: { ...present.live_turn!, state } },
+        NOW,
+      ).workflows.map((item) => [item.state, item.reason]);
+    expect(standing("busy")).toEqual([["running", null]]);
+    expect(standing("terminal")).toEqual([["running", "terminal"]]);
+  });
+
+  test("a real reply holds the thread, and so does the user's reply to the line", () => {
+    const answer = said("reply", "a1", 3, "agent", { parent: "c1", text: "This one." });
+    expect(messages([comment, line, answer, undo])).toEqual([
+      ["c1", true],
+      ["p1", false],
+      ["a1", false],
+    ]);
+    const more = said("reply", "r1", 3, "user", { parent: "p1", text: "The blue one" });
+    expect(messages([comment, line, more, undo])).toEqual([
+      ["c1", true],
+      ["p1", false],
+      ["r1", false],
+    ]);
   });
 });
 
@@ -802,7 +927,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(viewed.log).toBe(work.log);
   });
 
-  test("widgetFacts computes paragraph diffs via diffArrays (including \\x1c-\\x1f whitespace), plus actionSummary, anchorContext, constructedContent", () => {
+  test("widgetFacts computes paragraph diffs via diffArrays (including \\x1c-\\x1f whitespace), plus actionSummary, anchorContext", () => {
     const doc = parseSourceDocument(
       `<main><section id="sec"><h2>Draft</h2><lf-draft id="d1" label="Memo"><pre>Paragraph one.\n\nParagraph two.\n\nParagraph three.</pre></lf-draft></section></main>`,
     );
@@ -845,39 +970,10 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     const directFacts = widgetFacts(ed1, reading, page.projection, 0);
     expect((directFacts["names"] as Record<string, string>)["d1"]).toBe("Memo");
     expect(actionSummary(ed1)).toEqual({ form: "edit" });
-    const threads = buildThreads(events, reading.within);
+    const threads = buildThreads(events, reading);
     expect(anchorContext(threads.get("c1")!)).toBeNull();
 
-    const constructed = constructedContent({
-      document: doc,
-      projection: page.projection,
-      spoken: reading.spoken,
-      registry: BOARD_AND_DRAFT_REG,
-      stored: { sources: {} },
-      pageDir: "/tmp/p",
-      files: {},
-      outcomes: new Map(),
-      retired: new Set(),
-      thread: "c1",
-    });
-    expect(Array.isArray(constructed)).toBe(true);
     expect(anchoredElement({ element: "d1" })).toBe("d1");
-    expect(eventOrigin(ed1)).toEqual({
-      kind: "action",
-      event: "ed1",
-      seq: 1,
-      author: "user",
-      revision: 1,
-    });
-    expect(
-      inputReadings(
-        doc.byId.get("d1")!.attrs,
-        elementDeclaration(BOARD_AND_DRAFT_REG, "lf-draft"),
-        { sources: {} },
-        "/tmp/p",
-        {},
-      ),
-    ).toEqual({});
   });
 
   test("revisions, source reading groups, UndoReading, and activity predicates", () => {
@@ -1172,6 +1268,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
           verb: "done",
           detail: {},
           answered: true,
+          says: "Marked answered",
         },
         {
           kind: "undo",
@@ -1207,7 +1304,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(withdrawn["id"]).toBe("done-empty");
     expect(withdrawn["kind"]).toBe("action");
     expect(withdrawn["widget"]).toBe("cl");
-    for (const kept of ["attempt", "attention", "facts", "meaning"]) {
+    for (const kept of ["attempt", "attention", "facts", "meaning", "says"]) {
       expect(Object.hasOwn(withdrawn, kept)).toBe(false);
     }
   });
@@ -1240,8 +1337,8 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     );
     const view = createMemoryPageView({
       revisions: new Map([
-        [1, { document: doc, registry: r1Reg }],
-        [2, { document: doc, registry: r2Reg }],
+        [1, createSourceReading(doc, r1Reg)],
+        [2, createSourceReading(doc, r2Reg)],
       ]),
     });
     const admitted = admitEvents(
@@ -1311,8 +1408,8 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     );
     const view = createMemoryPageView({
       revisions: new Map([
-        [1, { document: doc, registry: reg }],
-        [2, { document: doc, registry: reg }],
+        [1, createSourceReading(doc, reg)],
+        [2, createSourceReading(doc, reg)],
       ]),
     });
     const admitted = admitEvents(
@@ -1360,3 +1457,189 @@ describe("tasks, goals, workflows, activity, and facts", () => {
 
 void AuthoredOrders;
 void WorkReading;
+
+describe("pageWork", () => {
+  test("reads a log's own last event, not one another log held in its place under the same id", () => {
+    const reading = createSourceReading(
+      parseSourceDocument("<main><p>Words</p></main>"),
+      BOARD_AND_DRAFT_REG,
+    );
+    const root = { kind: "comment", id: "c1", seq: 1, author: "user", revision: 1 };
+    const said = (text: string) =>
+      pageWork([ev({ ...root, text })], reading, 1).threads.get("c1")?.root.text;
+    expect(said("Refused")).toBe("Refused");
+    expect(said("Admitted")).toBe("Admitted");
+  });
+});
+
+describe("a question answered unit by unit", () => {
+  test("keeps the answer on a unit named __proto__", () => {
+    const registry: ComposedRegistry = {
+      ...EMPTY_COMPOSED_REGISTRY,
+      "lf-checklist": {
+        content: "empty",
+        attributes: { type: "object", properties: { id: { type: "string" } } },
+        awaits: { value: "check" },
+        verbs: {
+          check: {
+            unit: "step",
+            detail: {
+              type: "object",
+              properties: { step: { type: "string" }, ok: { type: "boolean" } },
+              required: ["step", "ok"],
+              additionalProperties: false,
+            },
+          },
+        },
+      },
+    };
+    const reading = createSourceReading(
+      parseSourceDocument('<main><lf-checklist id="chk"></lf-checklist></main>'),
+      registry,
+    );
+    const detail = { step: "__proto__", ok: true };
+    const check = {
+      kind: "action",
+      id: "a1",
+      author: "user",
+      revision: 1,
+      widget: "chk",
+      verb: "check",
+      detail,
+      answered: true,
+      attempt: "attempt-000000000001",
+    };
+    const view = createMemoryPageView({ revisions: new Map([[1, reading]]) });
+    const admitted = Result.getOrThrow(admitEvents(view, [], [check], { now: NOW }));
+    const [question] = pageWork(admitted, reading, 1).questions.all;
+    expect(Object.entries(question?.answer?.value ?? {})).toEqual([
+      ["__proto__", detail],
+    ]);
+  });
+});
+
+describe("questions a thread holds", () => {
+  const within = new Map([
+    ["tabs", ["tabs"]],
+    ["case", ["tabs", "case"]],
+    ["choice", ["tabs", "case", "choice"]],
+    ["option", ["tabs", "case", "choice", "option"]],
+    ["chart", ["tabs", "case", "chart"]],
+  ]);
+  const choice: WorkRecord = {
+    id: "widget:choice",
+    source: { kind: "widget", id: "choice", tag: "lf-options" },
+    thread: null,
+    message: null,
+    prompt: { text: "Which?", target: "case" },
+    answer: null,
+    end: null,
+    ...on("user"),
+  };
+
+  // Each row of a table has an answer of its own, and the options of a choice share one.
+  const registry = {
+    "lf-options": { verbs: { choose: { unit: "widget" } } },
+    "lf-table": { verbs: { answer: { unit: "row" }, done: { unit: "widget" } } },
+  } as unknown as Parameters<typeof heldBy>[2];
+
+  test.each([
+    { tag: "lf-options", element: "option", holds: true },
+    { tag: "lf-table", element: "option", holds: false },
+    { tag: "lf-table", element: "choice", holds: true },
+    { tag: "lf-table", element: "case", holds: true },
+  ])(
+    "a thread on $element of $tag holds the question: $holds",
+    ({ tag, element, holds }) => {
+      const asked = { ...choice, source: { ...choice.source, tag } } as WorkRecord;
+      expect(heldBy([asked], within, registry)({ element })).toEqual(
+        holds ? [asked] : [],
+      );
+    },
+  );
+
+  test.each([
+    {
+      at: "a row the asking widget draws",
+      element: "choice",
+      datum: "1",
+      holds: false,
+    },
+    {
+      at: "a part the asking widget draws",
+      element: "choice",
+      part: "1",
+      holds: false,
+    },
+    { at: "words in the asking widget", element: "choice", quote: "Two", holds: true },
+    { at: "a row in one of its options", element: "option", datum: "1", holds: true },
+    {
+      at: "a row of the evidence beside it",
+      element: "chart",
+      datum: "1",
+      holds: true,
+    },
+  ])("a thread on $at holds the question: $holds", ({ at: _, holds, ...anchor }) => {
+    expect(heldBy([choice], within, registry)(anchor)).toEqual(holds ? [choice] : []);
+    expect(discussedBy([choice], within)(anchor)).toEqual([choice]);
+  });
+
+  test("a thread on something around the question leaves it with the user", () => {
+    expect(discussedBy([choice], within)({ element: "case" })).toEqual([choice]);
+    expect(discussedBy([choice], within)({ element: "tabs" })).toEqual([]);
+  });
+});
+
+describe("what an undo or a later message leaves standing", () => {
+  const base = { ts: NOW, author: "user", revision: 1 };
+  const pick = (id: string, seq: number) =>
+    ev({
+      ...base,
+      kind: "action",
+      id,
+      seq,
+      widget: "o1",
+      verb: "choose",
+      detail: { value: [] },
+      meaning: { scope: "page", unit: "o1", depends: ["o1"], answer: "c1" },
+    });
+  const undo = (undoes: string, seq: number) =>
+    ev({ ...base, kind: "undo", id: `u-${undoes}`, seq, undoes });
+  const comment = ev({ ...base, kind: "comment", id: "c1", seq: 1, text: "Which?" });
+  const reply = (id: string, seq: number, more: Record<string, unknown> = {}) =>
+    ev({ ...base, kind: "reply", id, seq, parent: "c1", text: id, ...more });
+
+  test("undoing the newest pick uncovers the newest still standing", () => {
+    const walk = new InForce(new Map());
+    for (const event of [pick("a1", 1), pick("a2", 2), pick("a3", 3), undo("a2", 4)]) {
+      walk.step(event);
+    }
+    expect(walk.step(undo("a3", 5)).map(({ after }) => after?.id)).toEqual(["a1"]);
+  });
+
+  test("an answer an undo restores takes its own place in the thread", () => {
+    const events = [
+      comment,
+      pick("a1", 2),
+      reply("r1", 3),
+      pick("a2", 4),
+      undo("a2", 5),
+    ];
+    const thread = buildThreads(events, { within: new Map() }).get("c1")!;
+    expect(thread.resolved).toBeNull();
+    expect(thread.closings.map(({ id }) => id)).toEqual(["a1"]);
+  });
+
+  test("the user's first words after a question answer it", () => {
+    const asks = { author: "agent", agent: "Codex", question: true };
+    const events = [comment, reply("q", 2, asks), reply("r1", 3), reply("r2", 4)];
+    const structure = threadStructure(events);
+    const [question] = threadQuestionReadings(
+      events,
+      EMPTY_COMPOSED_REGISTRY,
+      buildThreads(events, { within: new Map() }, structure),
+      threadMarkupReading(events, EMPTY_COMPOSED_REGISTRY, structure),
+    );
+    expect(question!.answer?.event?.id).toBe("r1");
+  });
+});

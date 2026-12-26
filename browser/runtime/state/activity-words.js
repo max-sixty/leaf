@@ -10,7 +10,7 @@ import { LOOPBACK } from "../base/embed-host.js";
 import { eventInvalidation,               } from "../base/state-atom.js";
 import { itemNoun } from "./work-lists.js";
 import { inSample } from "../base/sample-port.js";
-import { agentSays, leafSays, wordsText } from "../base/voice.js";
+import { agentSays, leafSays, waitsInAgent, wordsText } from "../base/voice.js";
 
 
 
@@ -46,10 +46,10 @@ import { isUnheld } from "./unheld.js";
 
 
 
-// The Leaf icon's tone for where the agent's side stands (`activity.py`): at work (including
-// while held by a dialog in its own window); there with nothing stalled; stalled,
-// between turns, or unheld with an update unanswered; and no tone where no session
-// holds the page otherwise.
+// The icon's tone for where the agent's side stands (server/records/activity.ts):
+// at work (including while held by a dialog in its own window); there with nothing
+// stalled; stalled, between turns, or unheld with an update unanswered; and no tone
+// where no session holds the page otherwise.
 const toneOf = ({
   presence,
   state,
@@ -67,9 +67,9 @@ const toneOf = ({
 // Every step the server may report (`ServedWorkKind`) has its words here, in Leaf's
 // voice, since the harness observed the step and the agent said none of them
 // (glossary.md, "Reader-facing words").
-const WORK_WORDS                                 = {
-  working: "Working",
-  terminal: "Waiting for you in the terminal",
+const WORK_WORDS                                                  = {
+  working: () => leafSays("Working"),
+  terminal: waitsInAgent,
 };
 // What the status reads off one page's server-owned `activity` before wording it:
 //
@@ -79,8 +79,9 @@ const WORK_WORDS                                 = {
 //   `silentSince` dates the silence by the reading's own `ts`, which the server
 //   already sets to that ending.
 // - `work` names the step, which for a dialog in the agent's own window says the user
-//   answers it in the terminal, since nothing on the page does.
-// - `waiting` phrases updates no turn has taken in yet (`activity.py`), or `""` when none.
+//   answers it there, since nothing on the page does.
+// - `waiting` phrases updates no turn has taken in yet (server/records/activity.ts), or
+//   `""` when none.
 //   It gives no number, since the server counts the answers owed, and one answer can
 //   serve several updates.
 function activityFacts(
@@ -93,7 +94,7 @@ function activityFacts(
     tone: toneOf(activity),
     working: activity.state === "running",
     waits,
-    work: leafSays(WORK_WORDS[activity.observed_kind ?? "working"]),
+    work: WORK_WORDS[activity.observed_kind ?? "working"](agent),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
     waiting: counts.undelivered ? `Answers and comments are queued for ${agent}` : "",
@@ -151,6 +152,7 @@ const appendParts = (parts        , more                 ) => {
 // words ask the user to act (`pageStatus`, `asks`), which only a wording that asks
 // sets. Only the agent's `detail` is in its voice; the rest is Leaf's.
 function statusWords({
+  agent,
   dated,
   detail,
   detailSource,
@@ -163,6 +165,7 @@ function statusWords({
   waits,
   work,
 }
+
 
 
 
@@ -197,7 +200,7 @@ function statusWords({
   // comment", "Working on it"), which puts Leaf's words in the agent's mouth.
   if (working) {
     const sentence = detail ? [agentLine(detail, detailSource)] : [];
-    // A wait the user answers in the terminal leads, ahead of the sentence it
+    // A wait the user answers in the agent's window leads, ahead of the sentence it
     // interrupts, since it is the one thing on the line the user must act on.
     if (waits) {
       const said = [work, ...(detail ? [" — ", ...sentence] : [])];
@@ -222,13 +225,13 @@ function statusWords({
       ],
     ];
   // Away is only worth a nudge once an update's task is stranded, which makes the
-  // page's next move the user's (`activity.py`): the session's next turn picks up
-  // whatever it finds, and Leaf messages a harness it can reach once it has seen the
-  // turn end.
+  // page's next move the user's (server/records/activity.ts): the session's next turn
+  // picks up whatever it finds, and Leaf messages a harness it can reach once it has
+  // seen the turn end.
   return nudge
     ? [
-        "Not answering — comment again or ask in the terminal",
-        `${dated}. ${saved} Comment again or ask in the terminal.`,
+        `Not answering — comment again or ask in ${agent}`,
+        `${dated}. ${saved} Comment again or ask in ${agent}.`,
         `${dated}. ${saved}`,
         true,
       ]
@@ -304,20 +307,26 @@ export function pageStatus(
   // itself that it is waiting. Unless the browser says it has no network (`cutOff`), a tab
   // can't tell a session that ended while the tab was hidden from a dropped network, so a
   // local page's words are true of both. No session of the user's can bring back a hosted
-  // copy (`publication`). The Leaf icon turns red and the words stay a report
+  // copy (`publication`). The icon turns red and the words stay a report
   // (floating-panel.css), except where the last reading had already said that no session
   // holds the page.
   if (reach !== "reached") {
-    const local = state && !state.publication;
     const agent = state?.agent ?? "the agent";
-    const [summary, adds] = !local
-      ? ["Lost the connection — reconnecting", ""]
-      : cutOff(get)
-        ? ["You’re offline", "This page catches up once you’re back online."]
-        : [
-            `Page offline — ask ${agent} for it`,
-            `If ${agent} has quit, start it and ask for this page.`,
-          ];
+    // A tab that has read no state draws the page as its author wrote it, as one the
+    // browser restored from its own copy does, without anything the user did there.
+    const [summary, adds] = !state
+      ? [
+          "Not up to date — reconnecting",
+          "What Leaf saved is kept, and shows once the page is back.",
+        ]
+      : state.publication
+        ? ["Lost the connection — reconnecting", ""]
+        : cutOff(get)
+          ? ["You’re offline", "This page catches up once you’re back online."]
+          : [
+              `Page offline — ask ${agent} for it`,
+              `If ${agent} has quit, start it and ask for this page.`,
+            ];
     return {
       kind: "unreachable",
       tone: isUnheld(state) ? "" : "blocked",
@@ -349,6 +358,7 @@ export function pageStatus(
   const ended = `Stopped${facts.silentSince ? " " + facts.silentSince : ""}`;
   const age = facts.working && activity.ts ? ago(get, activity.ts) : "";
   const [summaryWords, explanationWords, beyond, asked = false] = statusWords({
+    agent,
     dated: facts.left ? ended : checkedIn,
     detail,
     detailSource: activity.detail_source,
@@ -435,8 +445,8 @@ function workListKinds(items                         ) {
     const count = counted(size, nouns[0], nouns[1]);
     if (nouns !== TASK) return [leafSays(count)];
     // A task the agent opened itself outlasts the turns and the thread that opened it
-    // (`tasks.py`), so each open one is named, including one on a thread the user has
-    // resolved.
+    // (server/records/tasks-workflows.ts), so each open one is named, including one on
+    // a thread the user has resolved.
     return [leafSays(`${count} (`), ...titles, leafSays(")")];
   });
 }
@@ -482,7 +492,7 @@ const statusKind = (
         : "away";
 
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
-// beside the page's work lists (`workListsAtom`) and the `agent` they wait on: the Leaf
+// beside the page's work lists (`workListsAtom`) and the `agent` they wait on: the
 // icon's `tone`, the row's `summary`, the `explanation` and what it `adds` to the
 // summary, and whether the status `asks` the user to act. The explanation names each open
 // task the agent opened itself, so it is joined only when a seat reads it: most reads of

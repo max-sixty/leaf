@@ -45,14 +45,13 @@ from leaf_dev.browser import (
     playwright_disabled_features,
     shell_executable,
 )
-from leaf_dev.page_fixtures import leaf_in_process, package_selection_args
+from leaf_dev.page_fixtures import leaf_subprocess, package_selection_args
 
 __all__ = ["LEAF_COMMAND"]
 
-# The canonical subprocess command: this checkout, on this environment's
-# interpreter. A subprocess test invokes leaf through it, and `bin/leaf` only where
-# the launcher itself is the subject, as a test of a particular installed harness
-# invokes that payload's own.
+# This checkout's Bun launcher (`bin/leaf`), shared by subprocess tests and
+# `leaf_dev` tooling; installed-harness tests invoke their target payload's own
+# `bin/leaf`.
 LEAF_COMMAND = list(SOURCE_LEAF_COMMAND)
 
 # A `claude`, a `codex`, a `pi` and an `agy` that fail at once. Page servers ask the claimant's
@@ -91,7 +90,12 @@ def pytest_configure(config):
     """
     run = pytest.MonkeyPatch()
     config.add_cleanup(run.undo)
-    run.setenv("PATH", f"{FAILING_HARNESS_PROGRAMS}{os.pathsep}{os.environ['PATH']}")
+    path_entries = [str(FAILING_HARNESS_PROGRAMS), os.environ["PATH"]]
+    # Preserve the host's bun install directory across tests that monkeypatch HOME.
+    bun_bin = Path.home() / ".bun" / "bin"
+    if bun_bin.is_dir() and str(bun_bin) not in os.environ["PATH"].split(os.pathsep):
+        path_entries.append(str(bun_bin))
+    run.setenv("PATH", os.pathsep.join(path_entries))
     run.setenv(browser_model.VARIABLE, shell_executable(installed=False))
     for name, value in linux_font_environment().items():
         run.setenv(name, value)
@@ -209,7 +213,7 @@ def initialized_page(_page_templates, tmp_path):
         key, step = prepared or (None, None)
 
         def initialize(target):
-            leaf_in_process(
+            leaf_subprocess(
                 "page", "init", *package_selection_args(packages), str(target)
             )
             if step:
@@ -237,7 +241,7 @@ def pytest_addoption(parser):
         "--run-main",
         action="store_true",
         default=False,
-        help="Also run the `main` tier, as a push to main does",
+        help="Also run the `main` tier, as `main-suite` does every three hours",
     )
     parser.addoption(
         "--run-nightly",
@@ -328,9 +332,9 @@ def pytest_runtest_call(item):
 
 # A test's directory under `tests/` is its tier, which says when CI runs it. The
 # first tier, None, runs in every selection: a pull request, `wt merge`, and broad
-# discovery. A `main` test can land without running and runs on each push to main
-# (`--run-main`); a `nightly` one runs only in the daily schedule and a manual
-# dispatch (`--run-nightly`), which run every tier. `leaf_dev.commands.suite.profile.BUDGETS`
+# discovery. A `main` test can land without running and runs every three hours on
+# main (`--run-main`); a `nightly` one runs only in the daily schedule and a manual
+# dispatch (`--run-nightly`), which run every tier. `BUDGETS` in `dev/ts/commands/_suite/profile.ts`
 # holds what a test in each directory may cost.
 TESTS = Path(__file__).parent
 TIERS = {
@@ -386,7 +390,7 @@ def pytest_collection_modifyitems(config, items):
     Accounting for these precisely would need dependency tracking (fixture graphs, call
     graphs, data references). A coarser rule, such as running every test in a changed
     module, would catch some of them at the price of selecting far more, and every miss
-    still runs once the change lands, in the push run or the daily one. The user judged
+    still runs once the change lands, in main's next run or the daily one. The user judged
     that catching these before landing is not worth that complication."""
     if config.getoption("--browser") == "firefox":
         _deselect(config, items, _firefox_adds(items))

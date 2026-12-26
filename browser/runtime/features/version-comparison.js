@@ -40,7 +40,7 @@ import {
 } from "../state/page-source.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { builtIn, byRenderedOrder } from "../lib/shadow-tree.js";
-import { alignInlineText } from "../lib/text-alignment.js";
+import { alignInlineText, mostKept } from "../lib/text-alignment.js";
 
 import { DRAWING } from "../lib/shown-box.js";
 import { counted } from "../lib/words.js";
@@ -111,6 +111,10 @@ export const revisionBase = ({ revision, version, url, visit }              ) =>
 
 
 
+/** What the comparison holds of a marked block: what it said at the base and says now, or
+ * for one the page draws from its source, how that source differs (`sourceEdit`). */
+
+
 
 
 
@@ -144,11 +148,67 @@ const diffOpaqueSel = () =>
     `:is(${DRAWING}):not(svg:not(:has(> :not(defs, symbol, style))))`,
   ].join(",");
 
+const REVISION_ADDRESS = /\/revisions\/\w+(?=\/)/g;
+
 // What the author wrote for an opaque element, however it is spaced, since a formatter
 // respaces a chart's code or a drawing's markup more often than a space alone changes what
 // a reader sees, and whichever revision's address its files are served at.
 const sourceKey = (element         ) =>
-  element.outerHTML.replace(/\s+/g, "").replace(/\/revisions\/\w+(?=\/)/g, "");
+  element.outerHTML.replace(/\s+/g, "").replace(REVISION_ADDRESS, "");
+
+// How two sources of an opaque element differ, as its change's card reads it: a line for
+// each attribute that differs, and each line of its contents that does. The card can't
+// draw how the element looked, so it says what the author changed.
+function sourceEdit(was         , is         )            {
+  const lines              = [];
+  for (const name of new Set([...is.getAttributeNames(), ...was.getAttributeNames()])) {
+    const [before, after] = [was, is].map((element) =>
+      element.getAttribute(name)?.replace(REVISION_ADDRESS, ""),
+    );
+    if (before === after) continue;
+    const line            = [
+      { kind: "same", text: `${name}: ` },
+      { kind: "delete", text: before ?? "" },
+      { kind: "insert", text: after ?? "" },
+    ];
+    // An attribute written without a value, as `open` is, reads as its name alone.
+    lines.push(
+      before || after
+        ? line.filter(({ text }) => text)
+        : [{ kind: after === undefined ? "delete" : "insert", text: name }],
+    );
+  }
+  if (sourceKey(was) !== sourceKey(is)) {
+    const read = was.textContent === is.textContent ? "innerHTML" : "textContent";
+    const [before, after] = [was, is].map((element) =>
+      element[read]
+        .replace(REVISION_ADDRESS, "")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean),
+    )                        ;
+    let gone = "";
+    for (const part of diffArrays(before, after, {
+      maxEditLength: MAX_BLOCK_EDITS,
+    }) ?? [
+      { value: before, removed: true, added: false },
+      { value: after, removed: false, added: true },
+    ]) {
+      const text = part.value.join("\n");
+      if (part.removed) {
+        gone = text;
+        continue;
+      }
+      if (part.added) lines.push(alignInlineText(gone, text));
+      else if (gone) lines.push([{ kind: "delete", text: gone }]);
+      gone = "";
+    }
+    if (gone) lines.push([{ kind: "delete", text: gone }]);
+  }
+  return lines.flatMap((line, i) =>
+    i ? [{ kind: "same", text: "\n" }         , ...line] : line,
+  );
+}
 
 // A containing prose block owns its words, not an opaque child's rendered data.
 // Use the same boundary for comparison keys, stored words and inline ranges.
@@ -669,6 +729,33 @@ function changeRuns(
   });
 }
 
+// A change whose blocks have each taken the base block they edit, where no id says which
+// that is: a block of the same tag that keeps most of its words, so a paragraph the author
+// gave no id reads as edited rather than as struck whole and written again. Blocks pair in
+// order from the change's start until one doesn't, then from its end, so what a revision
+// put in or took out between two edited blocks stands apart. A pair goes into `paired` and
+// `words`, for this comparison's reading alone: a block's identity is still its id.
+function pairByWords(
+  change        ,
+  paired                             ,
+  words                               ,
+)         {
+  const blocks = change.blocks.filter((block) => !paired.has(block));
+  const removed = [...change.removed];
+  const pair = (block                     , record                     ) => {
+    if (!block || !record || block.localName !== record.tag) return false;
+    if (record.id && builtIn(block, "id")) return false;
+    const [was, is] = [record.words, ownWords(block)];
+    if (!was || !is || !mostKept(alignInlineText(was, is), was, is)) return false;
+    paired.set(block, record.stood);
+    words.set(block, { was, is });
+    return true;
+  };
+  while (pair(blocks[0], removed[0])) (blocks.shift(), removed.shift());
+  while (pair(blocks.at(-1), removed.at(-1))) (blocks.pop(), removed.pop());
+  return Object.freeze({ ...change, removed: Object.freeze(removed) });
+}
+
 // What changed since a base, read from its document and the server's reading of it
 // (`loadBase`) without touching the page: the blocks a comparison marks, the earlier
 // readings its cards show, and its changes. A count of the changes reads the same
@@ -770,14 +857,20 @@ export function diffWith(
   // the two sources are in hand, and holding them open for a press that may never come
   // would keep two more documents alive for the life of the comparison.
   const opaque = diffOpaqueSel();
+  const own = ownMarks().join(",") || ":not(*)";
   const paired = new Map                        ();
   const words                                = new Map();
   for (const block of marked) {
     const id = builtIn(block, "id");
     const pair = id ? base.doc.getElementById(id) : null;
     if (pair) paired.set(block, order.get(pair) ?? null);
-    if (!block.matches(ADDRESSABLE) || block.closest(opaque)) continue;
+    if (!block.matches(ADDRESSABLE)) continue;
     const [was, is] = [base, current].map(({ doc }) => doc.getElementById(id));
+    if (block.closest(opaque)) {
+      const source = was && is && !block.matches(own) ? sourceEdit(was, is) : [];
+      if (source.length) words.set(block, { source });
+      continue;
+    }
     words.set(block, {
       was: was ? ownWords(was, opaque) : null,
       is: is ? ownWords(is, opaque) : null,
@@ -802,7 +895,7 @@ export function diffWith(
     gapBefore: read(gapBefore),
     gapAfter: read(gapAfter),
     gapIn: read(gapIn),
-  });
+  }).map((change) => pairByWords(change, paired, words));
   return { marked, paired, words, changes };
 }
 
@@ -840,7 +933,7 @@ function blockWords(
   diffWordsOf                                       ,
 ) {
   const words = diffWordsOf.get(target);
-  return words && words.is === ownWords(target) ? words : null;
+  return words && "is" in words && words.is === ownWords(target) ? words : null;
 }
 
 // One word for a set of blocks: theirs where they share one, else "block".
@@ -885,13 +978,15 @@ export function formatChangeAccount(
     .join(", ");
 }
 
-// Whether a change has words to show: a block it took out, or one whose words it edited.
+// Whether a change has words to show: a block it took out, or one whose words or source it
+// edited.
 export const hasChangeWords = (
   { blocks, removed }        ,
   diffWordsOf                                       ,
 ) =>
   removed.length > 0 ||
   blocks.some((block) => {
+    if ("source" in (diffWordsOf.get(block) ?? {})) return true;
     const words = blockWords(block, diffWordsOf);
     return words && words.was !== words.is;
   });
@@ -901,13 +996,16 @@ const kindOf = (tag        ) =>
   /^h[1-6]$/.test(tag) ? "heading" : tag === "pre" ? "code" : "text";
 
 /** What a block of a change reads on its card: the word diff of its two versions where it
- * kept its id and changed its words; inserted where the base had no element of its id;
+ * is an edit of one and changed its words; how its source differs where the page draws it
+ * from that; inserted where the base had no element of its id;
  * and otherwise as the page shows it. */
 function redlineOf(
   block         ,
   diffPaired                                     ,
   diffWordsOf                                       ,
 )               {
+  const held = diffWordsOf.get(block);
+  if (held && "source" in held) return { kind: "code", runs: held.source };
   const kind = kindOf(block.localName);
   const words = blockWords(block, diffWordsOf);
   if (words?.was != null && words.is != null && words.was !== words.is)

@@ -141,20 +141,22 @@ main { background: image-set("./a.png" 1x, url(./b.png) 2x); }
     ]);
   });
 
-  it("preserves comment separation where stripping would merge adjacent CSS tokens and closes nested EOF blocks", () => {
-    const serialized = readPackageCss(
-      'p{margin:1/**/2px;grid-area:a/**/b;width:1/**/%;grid:a/**/(1)}@media/**/all{a[href^="x"]{color:red}}',
-      "s.css",
-    );
-    assert.deepStrictEqual(serialized.syntaxErrors, []);
+  it("empties a package sheet's comments without joining the tokens round them, and ends what it leaves open", () => {
+    const textOf = (css: string) => {
+      const { syntaxErrors, parts } = readPackageCss(css, "s");
+      assert.deepStrictEqual(syntaxErrors, []);
+      return parts.join("");
+    };
     assert.strictEqual(
-      serialized.parts.join(""),
-      'p{margin:1/**/2px;grid-area:a/**/b;width:1/**/%;grid:a/**/(1)}@media/**/all{a[href^="x"]{color:red}}',
+      textOf("p{margin:1/* px */2px}@media/* wide */all{a{b:c}}"),
+      "p{margin:1/**/2px}@media/**/all{a{b:c}}",
     );
-
-    const truncated = readPackageCss("a { b { c { color: rgb(1, 2", "trunc.css");
-    assert.deepStrictEqual(truncated.syntaxErrors, []);
-    assert.strictEqual(truncated.parts.join(""), "a { b { c { color: rgb(1, 2)}}}");
+    assert.strictEqual(
+      textOf("a { b { c: rgb(1, 2 /* end"),
+      "a { b { c: rgb(1, 2 /**/)}}",
+    );
+    assert.strictEqual(textOf("@layer one, two"), "@layer one, two;");
+    assert.strictEqual(textOf("@layer one;\n"), "@layer one;\n");
   });
 
   it("parses package @import rules with optional layer() and restyles chrome.css", () => {
@@ -170,24 +172,53 @@ main { background: image-set("./a.png" 1x, url(./b.png) 2x); }
       Result.succeed({ target: "./tokens.css", layer: "tokens" }),
     );
 
-    const restyled = restyleChromeCss(
-      '@media (prefers-color-scheme: dark) { [part~="panel"] { color: white; } }',
-      "chrome.css",
-    );
+    const scoped = (rule: string) =>
+      `@scope (.lf-chrome) { :scope:not(#\\#):not(#\\#) { ${rule} } }`;
+    assert.deepStrictEqual(restyleChromeCss("", "chrome.css"), Result.succeed(""));
+    const chromeInput = [
+      '[part~="panel"] { animation: turn 1s; }',
+      "@keyframes turn { to { rotate: 1turn; } }",
+      "@layer one { .a { color: blue; } }",
+      "@layer two, one;",
+      '@media screen { @font-face { font-family: X; src: local(Y); } [part~="card"] { display: none; } }',
+      '@media print { [part~="card"] { color: red }; }',
+      "@supports (display: grid) { color: red; }",
+      '@media screen { color: red; [part~="card"] { color: blue; } }',
+      'a { color: red; }; [part~="card"] { color: blue; }',
+      "",
+    ].join("\n");
+    const stripWs = (css: string) => css.replace(/\s+/g, "");
+    const restyled = restyleChromeCss(chromeInput, "chrome.css");
     assert.isTrue(Result.isSuccess(restyled));
     if (Result.isSuccess(restyled)) {
-      assert.include(restyled.success, "@scope (.lf-chrome)");
-      assert.include(restyled.success, "@media (prefers-color-scheme: dark)");
-      assert.include(restyled.success, '[part~="panel"]');
+      assert.strictEqual(
+        stripWs(restyled.success),
+        stripWs(
+          [
+            scoped('[part~="panel"] { animation: turn 1s; }'),
+            "@keyframes turn { to { rotate: 1turn; } }",
+            `@layer one { ${scoped(".a { color: blue; }")} }`,
+            "@layer two, one;",
+            `@media screen { @font-face { font-family: X; src: local(Y); } ${scoped('[part~="card"] { display: none; }')} }`,
+            `@media print { ${scoped('[part~="card"] { color: red }')}}`,
+            "@supports (display: grid) {}",
+            "@media screen {}",
+            scoped("a { color: red; }"),
+          ].join(""),
+        ),
+      );
     }
 
-    const withScope = restyleChromeCss(
-      "@scope (.x) { p { color: red; } }",
-      "chrome.css",
-    );
-    assert.isTrue(Result.isFailure(withScope));
-    if (Result.isFailure(withScope)) {
-      assert.include(withScope.failure, "@scope");
+    for (const badScope of [
+      "@scope (body) { #outside { color: red; } }",
+      "@media screen { @scope (body) { p { color: red; } } }",
+      '[part~="card"] { @scope (&) { :scope > p { color: red; } } }',
+    ]) {
+      const refused = restyleChromeCss(badScope, "chrome.css");
+      assert.isTrue(Result.isFailure(refused), badScope);
+      if (Result.isFailure(refused)) {
+        assert.match(refused.failure, /chrome\.css holds @scope/);
+      }
     }
   });
 });

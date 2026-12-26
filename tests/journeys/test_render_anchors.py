@@ -6,9 +6,9 @@ from html import escape
 from pathlib import Path
 
 import pytest
-from click.testing import CliRunner
 from in_page import focus, page_words, render_anchors, thread_reading
 from interact_support import append_carried_log_record, record_claim
+from leaf_support import read_events, run_leaf, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import (
     live_url,
@@ -35,26 +35,18 @@ from render_harness import (
     panel_field,
     panel_menu,
     panel_settled,
+    rendered,
     resized,
     scroll_settled,
     selection_field,
     sending,
     told,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
 from journeys import detached_threads, listed_threads
-from leaf.agents import delivery as delivery_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
-from leaf.records import transaction as transaction_model
-from leaf.source import anchor_capture as anchor_capture_model
-from leaf.source import passages as passages_model
-from leaf.source import structure as structure_model
-from leaf.source.render_probes import rendered, wait_until_ready
-from leaf.source.vocabulary import read_page_registry
 from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source, patch_manifest
 from leaf_dev.in_page import layout_passes, threads_in_panel
@@ -199,7 +191,7 @@ def selected_comment_marks_chosen_start(page, chosen):
 
 
 @pytest.mark.parametrize("source", PASSAGE_SOURCES, ids=lambda source: source.stem)
-def test_real_page_passages_can_be_quoted(browser, serve, source):
+def test_real_page_passages_can_be_quoted(browser, serve, source, _bun_leaf_host):
     """Passages in four unlike authored pages are quotable.
 
     A passage's shape is what has made selection and search come apart: its block,
@@ -232,18 +224,25 @@ def test_real_page_passages_can_be_quoted(browser, serve, source):
     result = render_anchors.drag_each_join(page)
     # Refusing a highlight needs evidence independent of browser resolution. A
     # regression that detaches prose the file's reading says once must fail this sweep.
-    passages = passages_model.page_passages(
-        structure_model.SourceDocument((serve.page_dir / "index.html").read_text()),
-        read_page_registry(serve.page_dir).registry,
-    )
+    page.close()
     for passage in result["nonexact"]:
         assert passage["quote"], passage
-        found = anchor_capture_model.copies(
-            passages, passage["quote"], passage["element"]
+        opened = json.loads(
+            _bun_leaf_host.run(
+                "thread",
+                "create",
+                serve.page_dir,
+                "--title",
+                "Quoted",
+                "--text",
+                "Quoted.",
+                f"--quote={passage['quote']}",
+                *([f"--element={passage['element']}"] if passage["element"] else []),
+            )
         )
-        assert len(found) != 1, (
-            f"{source.stem}: browser detached a passage the file says once: {passage}"
-        )
+        assert "unplaced-quote" in {
+            finding["code"] for finding in opened.get("findings", ())
+        }, f"{source.stem}: browser detached a passage the file says once: {passage}"
     assert result["attempted"] > 0, f"{source.stem}: the passage sweep found nothing"
     assert result["missed"] == [], (
         f"{len(result['missed'])} passages in {source.stem} quote text the page "
@@ -668,7 +667,7 @@ def test_the_menu_runs_in_descending_number_order_past_v9(browser, serve):
     expect(presses.first).to_have_attribute(
         "aria-label", re.compile(r"\bCompare with v9\b")
     )
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
     compare_with(page)
     expect(page.locator(".lf-fp-row")).to_contain_text("since v9")
     # Nothing is newer than v10, so nothing offers one.
@@ -713,7 +712,7 @@ diff --git a/README.md b/README.md
 -Routes by legacy key.
 +Routes by token.
 """
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
+    set_data(serve.page_dir, "review-patch", patch)
     page = open_page(browser, url)
     page.wait_for_function(
         "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
@@ -744,7 +743,7 @@ diff --git a/README.md b/README.md
     details.evaluate(
         "element => { element.open = false; window.__lfDiffDetails = element; }"
     )
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
+    set_data(serve.page_dir, "review-patch", patch)
     told(page)
     assert details.evaluate("element => element === window.__lfDiffDetails")
     expect(details).not_to_have_attribute("open", "")
@@ -944,15 +943,17 @@ diff --git a/README.md b/README.md
     with sending(page, "the comment on the selected expression"):
         page.keyboard.press("ControlOrMeta+Enter")
     comments = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
     assert [comment["anchor"] for comment in comments] == [
         {
             "element": "patch",
             "datum": new_key,
             "source": "review-patch",
+            "shown": {
+                "label": "app.py · new line 2",
+                "says": 'return f"tok:{request.token.id}"',
+            },
         },
         {
             "element": "patch",
@@ -961,6 +962,7 @@ diff --git a/README.md b/README.md
             "quote": "request.token.id",
             "prefix": 'return f"tok:{',
             "suffix": '}"',
+            "shown": {"label": "app.py · new line 2"},
         },
     ]
     second = open_panel_thread(page, comments[1]["id"])
@@ -969,7 +971,7 @@ diff --git a/README.md b/README.md
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
 
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         """diff --git a/app.py b/app.py
@@ -994,7 +996,9 @@ diff --git a/README.md b/README.md
         )
 
 
-def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serve):
+def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(
+    browser, serve, _bun_leaf_host
+):
     """The diff owns only the row. Core's shared Thread view keeps replies,
     reactions, settlement, and resolved-thread rendering working inside it.
 
@@ -1006,7 +1010,7 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
         "</lf-diff>",
     )
     url = serve(authored)
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         """diff --git a/app.py b/app.py
@@ -1051,8 +1055,7 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
     expect(panel_status).to_have_text(re.compile(r"^Queued for "))
     inline_status.evaluate("node => { node.dataset.identityProbe = 'inline'; }")
     panel_status.evaluate("node => { node.dataset.identityProbe = 'panel'; }")
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        delivery_model.record_pickup(transaction, [root])
+    _bun_leaf_host.pick_up(serve.page_dir, root["id"])
     told(page)
     expect(inline_status).to_have_text("Delivered")
     expect(panel_status).to_have_text("Delivered")
@@ -1118,19 +1121,15 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
         },
     )
     told(page)
-    claimed = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "task",
-            "status",
-            str(serve.page_dir),
-            question["id"],
-            "running",
-            "--text",
-            "checking the inline placement",
-        ],
+    run_leaf(
+        "task",
+        "status",
+        serve.page_dir,
+        question["id"],
+        "running",
+        "--text",
+        "checking the inline placement",
     )
-    assert claimed.exit_code == 0, claimed.output
     told(page)
     followup = append_carried_log_record(
         serve.page_dir,
@@ -1165,7 +1164,7 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
     thread.locator(f'.lf-msg[data-lf-event="{reply["id"]}"] .lf-react-trigger').click()
     with sending(page, "the inline reaction"):
         strip.locator('.lf-react[data-lf-emoji="❌"]').click()
-    reacted = events_model.read_events(serve.page_dir)[-1]
+    reacted = read_events(serve.page_dir)[-1]
     assert (reacted["kind"], reacted["parent"], reacted["emoji"]) == (
         "reply",
         reply["id"],
@@ -1194,7 +1193,7 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     """`diff_patch_cases.json` states what lf-diff can present, which it alone
     judges. The widget draws each accepted patch, under the row's paths, as inline
     text and as the manifest `patch_manifest.ts` builds from it (whose paths
-    `test_interact_document.py` checks), and refuses each row with a `widget` message
+    `server/pages/diff-manifest.test.ts` checks), and refuses each row with a `widget` message
     without hiding evidence: inline, quoting the patch it could not draw, and in a
     stored manifest, in the file it cannot draw. Every refusal reaches the author.
     The same page draws the samples above, which the table's rows do not reach."""
@@ -1228,10 +1227,8 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     )
     url = serve(leaf_page("diff patch table", f'<h1 id="cases">Cases</h1>{markup}'))
     for case in [*accepted, *stored]:
-        page_data_model.cmd_data_set(
-            serve.page_dir, f"files-{case['id']}", patch_manifest(case["patch"])
-        )
-    page_data_model.cmd_data_set(serve.page_dir, "files-empty", {"files": []})
+        set_data(serve.page_dir, f"files-{case['id']}", patch_manifest(case["patch"]))
+    set_data(serve.page_dir, "files-empty", {"files": []})
     page = open_page(browser, url)
     rendered(page)
     expect(page.locator("#files-empty")).to_have_text("No changes.")
@@ -1654,7 +1651,7 @@ def test_a_change_opens_what_it_replaced_in_a_card_over_it(browser, serve):
     expect(
         page.locator('[data-lf-margin-for="ret-cost-keep"] [data-lf-kinds~="change"]')
     ).to_have_count(0)
-    expect_panel_says(page, "1 paragraph edited, 1 added since v1 · showing the change")
+    expect_panel_says(page, "Change shown")
 
     # One card at a time: a list item's change takes its place.
     step = page.locator(
@@ -1705,7 +1702,7 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
         versions.locator(".lf-fp-version[data-lf-current] .lf-fp-item")
     ).to_contain_text("v2")
     expect(versions.locator(".lf-fp-version")).to_have_count(2)
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
 
     compare_with(page, 1)
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(5)
@@ -1719,14 +1716,12 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
         "ret-steps-carve",
         "ret-title",
     ], marked
-    # A Change margin entry's press says what it reached, in the notice slot: its target is
-    # usually on screen already, so the scroll moves nothing and a press that only spoke
-    # to the live region was, to a sighted user, a press that did nothing. What the
-    # press also discloses is the next test's; this one holds it to naming its target.
+    # A Change margin entry's press says what it did, in the notice slot, and its card names
+    # the change (the next test's).
     page.locator(
-        '.lf-margin-entry:has(svg[data-lf-icon="change"]):visible'
+        '.lf-margin-entry:has(svg[data-lf-symbol="change"]):visible'
     ).first.click()
-    expect_panel_says(page, "2 blocks edited since v1")
+    expect_panel_says(page, "Change shown")
 
     # The threads the log opened, both still on their passages: one on a block the
     # revision rewrote, one on a block it never touched.
@@ -1760,7 +1755,7 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
             ".lf-fp-version[data-lf-current] .lf-fp-item"
         )
     ).to_contain_text("v1")
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
     expect(page.locator("#ret-cost-keep")).to_have_count(0)
 
 
@@ -1791,9 +1786,8 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
     page = str(serve.page_dir)
 
     def leaf(*args: str) -> dict:
-        result = CliRunner().invoke(cli_model.cli, [*args])
-        assert result.exit_code == 0, result.output
-        return json.loads(result.output)
+        result = run_leaf(*args)
+        return json.loads(result.stdout)
 
     leaf("page", "state", page, "flow")
     flow_thread = None
@@ -1813,23 +1807,21 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
         )
         if section == "flow":
             flow_thread = thread
-            refused = CliRunner().invoke(
-                cli_model.cli,
-                [
-                    "thread",
-                    "reply",
-                    page,
-                    thread["id"],
-                    "--element",
-                    "flow",
-                    "--part",
-                    "node:nope",
-                    "--text",
-                    "Moved it here.",
-                ],
+            refused = run_leaf(
+                "thread",
+                "reply",
+                page,
+                thread["id"],
+                "--element",
+                "flow",
+                "--part",
+                "node:nope",
+                "--text",
+                "Moved it here.",
+                check=False,
             )
-            assert refused.exit_code != 0
-            assert "#flow drew no part 'node:nope'" in refused.output
+            assert refused.returncode != 0
+            assert "#flow drew no part 'node:nope'" in (refused.stdout + refused.stderr)
 
     # Removing `build` from the diagram leaves `flow_thread` standing on an undrawn part.
     assert flow_thread is not None
@@ -1837,7 +1829,7 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
         DRAWN_PARTS_PAGE.replace("build[Build] --&gt; ", ""),
         encoding="utf-8",
     )
-    checked = CliRunner().invoke(cli_model.cli, ["page", "check", page, "--render"])
+    checked = run_leaf("page", "check", page, "--render", check=False)
     undrawn = [
         found["text"]
         for found in json.loads(checked.stdout)["findings"]

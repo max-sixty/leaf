@@ -97,7 +97,7 @@ import { dressEach } from "../../readings/code-dressing.js";
 import { asReadingRegion } from "../../readings/reading-regions.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
 import { actionPress } from "../../lib/controls.js";
-import { iconSvg } from "../../lib/icon-paths.js";
+import { symbolSvg } from "../../lib/symbols.js";
 import { escapeMarkup, renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
 import { facePlaces, summaryRanges } from "./summary-ranges.js";
@@ -136,6 +136,7 @@ import { newsNoticeView, ShowHeld } from "./held-news.js";
 import {
   DELETED,
   arrivalTint,
+  restSheenOutOfView,
   authoredMessage,
   drawWords,
   editedWords,
@@ -437,7 +438,7 @@ function holdStepRoom(face: HTMLElement) {
 }
 
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
-// already drawn, and holds its room (`holdStepRoom`).
+// already drawn, holds its room (`holdStepRoom`), and rests its sheen out of view.
 const FaceArrival = Mount.make(
   "ThreadMessages.face",
   { args: { tint: Schema.Boolean } },
@@ -446,11 +447,13 @@ const FaceArrival = Mount.make(
       Effect.sync(() => ({
         played: tint ? arrivalTint(face) : null,
         letGo: holdStepRoom(face),
+        unwatch: restSheenOutOfView(face),
       })),
-      ({ played, letGo }) =>
+      ({ played, letGo, unwatch }) =>
         Effect.sync(() => {
           played?.cancel();
           letGo();
+          unwatch();
         }),
     ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );
@@ -1209,6 +1212,13 @@ function wordsView(h: MessageH, message: MessageReading, missing: readonly strin
   ];
 }
 
+const drawingView = (h: MessageH, link: MessageReading["drawing"]) =>
+  link &&
+  h.div
+    .key("drawing")
+    .class("lf-drawing-reference")
+    .children(h.a.attr("href", link.href).children(link.words));
+
 const RewriteDrafts = UiAtom.family(draftAtom, { name: "ThreadMessage.rewrite" });
 const editSelectKey = (
   _model: { surface: string; entering: { walked: boolean } | null },
@@ -1507,12 +1517,7 @@ const ThreadMessageNoDeps = Html.component({
                     slots: { trailing: h.span.class("lf-msg-edit-foot") },
                   }),
                 ),
-              message.body.drawing
-                ? h.span
-                    .key("drawing")
-                    .class("lf-drawing-reference")
-                    .children("Drawing comment")
-                : null,
+              drawingView(h, message.drawing),
             ]
           : [
               ...(authoredNodes
@@ -1530,12 +1535,7 @@ const ThreadMessageNoDeps = Html.component({
                     }),
                   ]
                 : wordsView(h, message, h.reads.missing)),
-              message.body.drawing && !authoredNodes
-                ? h.span
-                    .key("drawing")
-                    .class("lf-drawing-reference")
-                    .children("Drawing comment")
-                : null,
+              drawingView(h, message.drawing),
             ],
       );
     return h.div
@@ -1907,7 +1907,7 @@ export const ThreadMessages = Html.component({
                   press
                     .attr("data-lf-news", "")
                     .on("click", ThreadMessagesMessage.ClickedNewReply())
-                    .children(iconSvg(h, "down", "lf-action-icon"), "New reply"),
+                    .children(symbolSvg(h, "down", "lf-action-symbol"), "New reply"),
               ),
             )
         : null,

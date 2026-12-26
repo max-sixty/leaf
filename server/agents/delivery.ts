@@ -21,20 +21,17 @@ import {
   Schema,
 } from "effect";
 import { actingOn, noteFindings } from "../platform/command-result";
-import {
-  FileLock,
-  type FileLockError,
-  type LockTimeoutError,
-} from "../platform/file-lock";
+import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
 import { Leases } from "../platform/leases";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import { type WorkState, answerCommand } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import {
   type EventRecord,
   type FoldedMessage,
   type PageLog,
+  getOrInsert,
   requiresAgentAttention,
   unacknowledged,
 } from "../records/events";
@@ -45,15 +42,16 @@ import {
   ownWords,
   rewrite,
 } from "../records/facts";
-import type { EventRefusedError } from "../records/findings";
 import type { ThreadMarkupReading } from "../records/projection";
 import {
   type QuestionRecord,
   answeredInWords,
+  discussedBy,
+  heldBy,
   threadTopics,
 } from "../records/questions";
 import { answered, isOpen } from "../records/standing";
-import { agentInputs, answerRef } from "../records/tasks-workflows";
+import { agentInputs, answerRef, startedItem } from "../records/tasks-workflows";
 import {
   ACTION_FIELDS,
   type ActiveSummary,
@@ -69,14 +67,17 @@ import {
   withdrawnIds,
 } from "../records/threads";
 import {
-  type DuplicateEventIdError,
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
 import { asksAgent } from "../source/registry";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
-import { pageStands, type RecordCorruptError } from "../storage/records";
+import {
+  type LockedRecordError,
+  pageStands,
+  type RecordCorruptError,
+} from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
@@ -105,10 +106,19 @@ import { Sessions, isTurnClosed, turnIdOf } from "./sessions";
 const BLOCK_OPEN = "```json\n";
 const BLOCK_CLOSE = "\n```";
 
-/** Inline JSON serialization without escaping non-ASCII (`json_block.json_value`). */
+/** Inline JSON serialization without escaping non-ASCII. */
 export const jsonValue = (value: unknown): string => JSON.stringify(value);
 
-/** Fenced JSON block indented 1 space (`json_block.json_block`). */
+/**
+ * JSON data in text a model reads, fenced and indented one space. The maintainer chose
+ * this form: the fence sets the value apart from the instructions around it, and the
+ * indent shows its nesting. Compact JSON would fit more deliveries within a hook's
+ * context limit, but it reads as one more line of prose, and a wider indent costs bytes
+ * on every line against that limit and shows no more of the structure.
+ *
+ * The maintainer also asked for a blank line before every code block in Leaf's prompts.
+ * The text that holds the block writes that line.
+ */
 export const jsonBlock = (value: unknown): string =>
   `${BLOCK_OPEN}${JSON.stringify(value, null, 1)}${BLOCK_CLOSE}`;
 
@@ -143,7 +153,7 @@ export const readJsonBlock = (text: string): readonly [unknown, string] | undefi
 const DELIVERY_ID_RE = /^[0-9a-f]{16}$/;
 const DELIVERY_POINTER_RE = /<leaf-delivery id="([0-9a-f]{16})"/;
 
-const INLINE_OPENING =
+export const INLINE_OPENING =
   "Leaf has new input for your turn. Read this complete delivery before answering.";
 
 export const CUT_SHORT =
@@ -195,7 +205,7 @@ export interface PresentedDelivery {
   readonly batches: ReadonlyArray<Readonly<Record<string, unknown>>>;
 }
 
-/** Fenced `<leaf-delivery>` pointer block (`delivery.delivery_pointer_xml`). */
+/** Fenced `<leaf-delivery>` pointer block. */
 export const deliveryPointerXml = (deliveryId: string): string =>
   `\`\`\`xml\n<leaf-delivery id="${deliveryId}" operation="delivery read" />\n\`\`\``;
 
@@ -205,7 +215,7 @@ export const pointedDeliveryId = (text: string): string | undefined => {
   return match !== null ? match[1] : undefined;
 };
 
-/** Build pointer-mode hook context (`delivery.pointer_context`). */
+/** Build pointer-mode hook context. */
 export const pointerContext = (delivery: {
   readonly id: string;
   readonly batches: ReadonlyArray<{
@@ -222,7 +232,7 @@ export const pointerContext = (delivery: {
   return `${opening}\n\n${deliveryPointerXml(delivery.id)}`;
 };
 
-/** Wrap a delivery payload as an agent-facing object (`delivery.presented`). */
+/** Wrap a delivery payload as an agent-facing object. */
 export const presented = (
   delivery: {
     readonly id: string;
@@ -238,13 +248,13 @@ export const presented = (
   batches: delivery.batches,
 });
 
-/** Build inline hook context (`delivery.inline_context`). */
+/** Build inline hook context. */
 export const inlineContext = (delivery: {
   readonly id: string;
   readonly batches: ReadonlyArray<Readonly<Record<string, unknown>>>;
 }): string => `${INLINE_OPENING}\n\n${jsonBlock(presented(delivery))}`;
 
-/** Parse an inline delivery back out of model context (`delivery.inline_delivery`). */
+/** Parse an inline delivery back out of model context. */
 export const inlineDelivery = (
   context: string,
 ): readonly [Readonly<Record<string, unknown>>, string] | undefined => {
@@ -300,21 +310,9 @@ const handedIntoTurn = (
   return out;
 };
 
-/** Start reading for `start` events and `reply.start` objects. */
-const startItemOf = (event: EventRecord): string | undefined => {
-  if (event.kind === "start" && typeof event["item"] === "string") {
-    return event["item"];
-  }
-  if (event.kind === "reply" && Predicate.isObject(event["start"])) {
-    const item = (event["start"] as { item?: unknown }).item;
-    if (typeof item === "string") return item;
-  }
-  return undefined;
-};
-
 /**
  * Whether `session` has been reminded of an item in `items` since the item last
- * moved (`delivery.reminded`).
+ * moved.
  */
 export const reminded = (
   events: ReadonlyArray<EventRecord>,
@@ -345,7 +343,7 @@ export const reminded = (
     } else if (event.kind === "handover") {
       running = false;
     } else {
-      const started = startItemOf(event);
+      const started = startedItem(event);
       if (started !== undefined && items.has(started) && !running) {
         moved = event.seq;
         running = true;
@@ -360,7 +358,7 @@ const formatQuotedWords = (words: ReadonlyArray<string>): string =>
 
 /**
  * Quote what the user wrote, chose, sent, or took back in standing `inputs`
- * for wake/nudge messages (`delivery.quoted_input`), using canonical
+ * for wake/nudge messages, using canonical
  * `actionSummary`, `rewrite`, and `ownWords` from `server/records/facts.ts`.
  */
 export const quotedInput = (
@@ -462,9 +460,8 @@ export const wakeInputs = (
 };
 
 /**
- * Read what stands in place of `named` events in `events` right now
- * (`delivery.as_they_stand`), keyed by `eventCoordinate` / `InForce` for
- * actions and `turnMessage` for thread messages.
+ * Read what stands in place of `named` events in `events` right now, keyed by
+ * `eventCoordinate` / `InForce` for actions and `turnMessage` for thread messages.
  */
 const asTheyStand = (
   events: ReadonlyArray<EventRecord>,
@@ -489,10 +486,14 @@ const asTheyStand = (
     return set;
   };
 
-  const { actions, unsent } = actionsInForce(events, work.durable.within);
+  const { actions, unsent } = actionsInForce(
+    events,
+    work.durable.within,
+    work.durable.registry,
+  );
   const standing = new Map<string, EventRecord>();
   for (const [coord, action] of actions) {
-    if (!unsent.has(action.widget) || ids.has(action.id)) {
+    if (!unsent.has(action.id) || ids.has(action.id)) {
       standing.set(`action:${coord}`, action);
     }
   }
@@ -550,7 +551,7 @@ const goesAlong = (
 };
 
 // ============================================================================
-// Thread digests (`thread_context.batch_threads`) & question cross-references
+// Thread digests & question cross-references
 // ============================================================================
 
 const SHOWN_MESSAGES = 8;
@@ -669,7 +670,7 @@ const waitingAboutWidget = (
     const t = threads.get(r.thread!);
     if (t !== undefined) threadSubset.set(r.thread!, t);
   }
-  const topics = threadTopics(threadSubset, pageQuestions, within);
+  const topics = threadTopics(threadSubset, discussedBy(pageQuestions, within));
   const byWidget = new Map<
     string,
     Array<{ readonly id: string; readonly text: string | null }>
@@ -718,15 +719,7 @@ const waitingInThread = (
     const message = msgs.get(record.message);
     if (message === undefined) continue;
     const list = asked.get(record.thread) ?? [];
-    list.push([
-      message.seq,
-      {
-        id: record.id,
-        text:
-          record.prompt.text ||
-          (typeof message.text === "string" ? message.text : null),
-      },
-    ]);
+    list.push([message.seq, { id: record.id, text: record.prompt.text }]);
     asked.set(record.thread, list);
   }
   return (thread, beforeSeq) =>
@@ -745,7 +738,7 @@ const buildBatchThreads = (
 ): ReadonlyArray<Readonly<Record<string, unknown>>> => {
   const structure = markup.structure;
   const widgets = markup.threadByWidget;
-  const named = new Set<string>();
+  const capturedByThread = new Map<string, Array<Readonly<Record<string, unknown>>>>();
   const actedIn = new Map<string, Set<string>>();
   const deliveredSeqs = new Set<number>();
 
@@ -754,7 +747,7 @@ const buildBatchThreads = (
     const tids = Array.isArray(event["threads"])
       ? (event["threads"] as ReadonlyArray<string>)
       : [];
-    for (const tid of tids) named.add(tid);
+    for (const tid of tids) getOrInsert(capturedByThread, tid, () => []).push(event);
     if (event["kind"] === "action" && typeof event["widget"] === "string") {
       const tid = widgets.get(event["widget"]);
       if (tid !== undefined) {
@@ -791,16 +784,12 @@ const buildBatchThreads = (
   const besideLine = options.besideLine ?? false;
   const carried: Array<Readonly<Record<string, unknown>>> = [];
 
-  for (const tid of named) {
+  for (const [tid, inThread] of capturedByThread) {
     const thread = threads.get(tid);
     if (thread === undefined) continue;
     let summaries = summariesFor.get(tid) ?? [];
     const prior = thread.msgs.filter((m) => !deliveredSeqs.has(m.seq));
-    const inThread = captured.filter(
-      (ev) => Array.isArray(ev["threads"]) && ev["threads"].includes(tid),
-    );
-    const resolveOnly =
-      !whole && inThread.length > 0 && inThread.every((ev) => ev["kind"] === "resolve");
+    const resolveOnly = !whole && inThread.every((ev) => ev["kind"] === "resolve");
 
     const allActions = actionsByThread.get(tid) ?? [];
     let acted = allActions;
@@ -884,10 +873,10 @@ const buildBatchThreads = (
   return carried;
 };
 
-const applyHandlingClauses = (
+export const applyHandlingClauses = (
   batch: {
     readonly page: string;
-    readonly on_hold?: ReadonlyArray<Readonly<Record<string, unknown>>>;
+    readonly on_hold?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
     readonly threads: ReadonlyArray<Readonly<Record<string, unknown>>>;
     readonly events: ReadonlyArray<Readonly<Record<string, unknown>>>;
   },
@@ -935,17 +924,7 @@ const applyHandlingClauses = (
 // Delivery Service (`Context.Service`)
 // ============================================================================
 
-export type DeliveryInfraError =
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError;
-
-export type DeliveryWriteError =
-  | DeliveryInfraError
-  | EventRefusedError
-  | DuplicateEventIdError
-  | RefusedError;
+export type DeliveryWriteError = LockedRecordError | RefusedError;
 
 export interface DeliveryService {
   readonly batchData: (
@@ -991,7 +970,7 @@ export interface DeliveryService {
   >;
   readonly readDelivery: (
     deliveryId: string,
-  ) => Effect.Effect<DeliveryPayload, RefusedError | DeliveryInfraError>;
+  ) => Effect.Effect<DeliveryPayload, RefusedError | LockedRecordError>;
   readonly recordPickup: (
     txn: PageTransactionHandle,
     events: ReadonlyArray<EventRecord>,
@@ -1036,7 +1015,7 @@ export interface DeliveryService {
   readonly confirmEntered: (
     harness: HarnessInstance,
     payload: HookPayload,
-  ) => Effect.Effect<void, DeliveryInfraError>;
+  ) => Effect.Effect<void, LockedRecordError>;
   readonly receiveBatch: <A, E, R>(
     txn: PageTransactionHandle,
     batch: {
@@ -1071,14 +1050,15 @@ export interface DeliveryService {
     },
   ) => Effect.Effect<
     ReadonlyArray<DeliveryBatch | DeliveryBatchRecord>,
-    PartlyReceivedError | DeliveryRefusedError | RefusedError | DeliveryInfraError
+    PartlyReceivedError | DeliveryRefusedError | RefusedError | LockedRecordError
   >;
   readonly receiveHeld: (
     payload: DeliveryPayload,
     sessionId: string,
     expected: SessionLifecycle | null,
     options?: {
-      readonly deadline?: Duration.Input | undefined;
+      /** What is left of the caller's time, read again for each page. */
+      readonly remaining?: Effect.Effect<Duration.Duration> | undefined;
       readonly confirm?: boolean | undefined;
     },
   ) => Effect.Effect<ReadonlyArray<DeliveryBatch>>;
@@ -1087,20 +1067,20 @@ export interface DeliveryService {
     options?: { readonly reads?: boolean | undefined },
   ) => Effect.Effect<
     ReadonlyArray<DeliveryBatch | DeliveryBatchRecord>,
-    PartlyReceivedError | DeliveryRefusedError | RefusedError | DeliveryInfraError
+    PartlyReceivedError | DeliveryRefusedError | RefusedError | LockedRecordError
   >;
   readonly cmdDeliveryRead: (
     deliveryId: string,
     options?: { readonly noAck?: boolean | undefined },
   ) => Effect.Effect<
     PresentedDelivery,
-    RefusedError | DeliveryRefusedError | DeliveryInfraError
+    RefusedError | DeliveryRefusedError | LockedRecordError
   >;
   readonly cmdDeliveryAck: (
     deliveryId: string,
   ) => Effect.Effect<
     { readonly id: string; readonly ack: "confirmed" },
-    RefusedError | DeliveryRefusedError | PartlyReceivedError | DeliveryInfraError
+    RefusedError | DeliveryRefusedError | PartlyReceivedError | LockedRecordError
   >;
 }
 
@@ -1183,7 +1163,10 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             }
           }
           const pageQuestions = questions.filter((q) => q.thread === null);
-          const topics = threadTopics(speakingThreads, pageQuestions, durable.within);
+          const topics = threadTopics(
+            speakingThreads,
+            heldBy(pageQuestions, durable.within, durable.registry),
+          );
 
           const captured: Array<Readonly<Record<string, unknown>>> = [];
           const commandIds = new Set<string>();
@@ -1193,9 +1176,13 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             const tids = Array.isArray(known["threads"])
               ? (known["threads"] as ReadonlyArray<string>)
               : [];
-            const entry: Record<string, unknown> = { ...event, ...known };
+            // An action's `says` names it for Undo; the agent's is the words of each
+            // element the action names (`eventFacts`).
+            const entry: Record<string, unknown> = { ...event };
             delete entry["attempt"];
             delete entry["facts"];
+            delete entry["says"];
+            Object.assign(entry, known);
 
             if (asksAgent(registry, event)) commandIds.add(event.id);
             if (Predicate.isObject(event["meaning"])) {
@@ -1421,7 +1408,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             ),
             Effect.catchIf(isAbsentError, (err) =>
               noteFindings(
-                agentFindings.deliveryPageUnread(batch.page, err.message),
+                agentFindings.deliveryPageUnread(batch.page, errorMessage(err)),
               ).pipe(Effect.as(undefined)),
             ),
           );
@@ -1516,10 +1503,11 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         "Delivery.receivePassed",
       )(function* (txn, passed) {
         let through = txn.cursor;
+        const pending = new Set(unacknowledged(txn.events, through).map((e) => e.id));
         for (const event of txn.events) {
           if (passed.has(event.id)) {
             through = Math.max(through, event.seq);
-          } else if (event.seq > txn.cursor && requiresAgentAttention(event)) {
+          } else if (pending.has(event.id)) {
             break;
           }
         }
@@ -1708,8 +1696,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           ).pipe(
             Effect.catchTags({
               RefusedError: () => Effect.void,
-              EventRefusedError: () => Effect.void,
-              DuplicateEventIdError: () => Effect.void,
             }),
             Effect.catchIf(isAbsentError, () => Effect.void),
           );
@@ -1922,13 +1908,9 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   Effect.succeed({ ok: false as const, error: e.reason }),
                 RefusedError: (e) =>
                   Effect.succeed({ ok: false as const, error: e.reason }),
-                EventRefusedError: (e) =>
-                  Effect.succeed({ ok: false as const, error: e.message }),
-                DuplicateEventIdError: (e) =>
-                  Effect.succeed({ ok: false as const, error: e.message }),
               }),
               Effect.catchIf(isAbsentError, (e) =>
-                Effect.succeed({ ok: false as const, error: e.message }),
+                Effect.succeed({ ok: false as const, error: errorMessage(e) }),
               ),
             );
             if (outcome.ok) {
@@ -1961,12 +1943,13 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       )(function* (payload, sessionId, expected, options) {
         const recorded: Array<DeliveryBatch> = [];
         for (const batch of payload.batches) {
+          const deadline = yield* options?.remaining ?? Effect.undefined;
           const ok = yield* withFsPathLock(
-            withPageTransaction(batch.page, { deadline: options?.deadline }, (txn) =>
+            withPageTransaction(batch.page, { deadline }, (txn) =>
               receiveOne(txn, batch, sessionId, {
                 expected,
                 confirm: options?.confirm ?? true,
-                deadline: options?.deadline,
+                deadline,
               }),
             ),
           ).pipe(

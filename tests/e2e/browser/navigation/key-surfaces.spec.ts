@@ -86,7 +86,7 @@ test("overlapping identical live announcements are fresh changes", async ({
 }) => {
   const served = await serve(NOTED_PAGE);
   await openPage(page, served.url);
-  await page.locator(".lf-fp-leaf").focus();
+  await page.locator(".lf-fp-icon").focus();
   await navigationKeySurfaces.call("hearLiveRegion", page);
   await navigationKeySurfaces.call("announce", page, "Same update", 2);
   await navigationKeySurfaces.waitFor("arrived", page, ["Same update", 2]);

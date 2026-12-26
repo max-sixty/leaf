@@ -2,13 +2,12 @@
  * Canonical Effect `Schema` types and `@<since>` record definitions for
  * sessions, claims, deliveries, completions, and the sandbox bridge.
  *
- * Shared state-home records (`SESSION_LIFECYCLE@69`, `PAGE_CLAIM@68`,
- * `SESSION_CHANGES@1`, `DELIVERY@83`, `COMPLETION@43`, `ANTIGRAVITY_APP@67`) keep their existing
- * wire formats and paths so mixed Python and Bun Leaf sessions interoperate
- * seamlessly. Per-session operational state (`SESSION_STATE`) lives at
- * `session-state@1`. Timestamps decode directly to `DateTime.Utc`.
+ * State-home records (`SESSION_LIFECYCLE@70`, `PAGE_CLAIM@68`,
+ * `SESSION_CHANGES@1`, `DELIVERY@83`, `COMPLETION@43`, `ANTIGRAVITY_APP@67`)
+ * and per-session operational state (`SESSION_STATE@1`) decode timestamps
+ * directly to `DateTime.Utc`.
  */
-import { DateTime, Option, Schema, SchemaGetter } from "effect";
+import { DateTime, Option, Schema } from "effect";
 import { defineRecord } from "../storage/records";
 
 export const LIFECYCLE_SUFFIX = "lifecycle";
@@ -50,149 +49,34 @@ const TurnStateSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("open"),
     id: Schema.NonEmptyString,
-    openedAt: Schema.DateTimeUtc,
+    openedAt: AwareDateTimeUtc,
   }),
   Schema.Struct({
     kind: Schema.Literal("closed"),
     id: Schema.NullOr(Schema.String),
-    openedAt: Schema.NullOr(Schema.DateTimeUtc),
-    closedAt: Schema.DateTimeUtc,
+    openedAt: Schema.NullOr(AwareDateTimeUtc),
+    closedAt: AwareDateTimeUtc,
   }),
 ]);
 export type TurnState = typeof TurnStateSchema.Type;
 
-const SessionOwnerWireSchema = Schema.Union([
-  Schema.Struct({ pid: Schema.Int }),
-  Schema.Struct({ antigravity: Schema.Int }),
-  Schema.Struct({ app_server: Schema.Int }),
-  Schema.Struct({ job: Schema.NonEmptyString }),
-  Schema.Struct({ app: Schema.NonEmptyString }),
-  Schema.Struct({ chat: Schema.Literal(true) }),
-  Schema.Record(Schema.String, Schema.Never),
-]);
-
-const SessionLifecycleWireSchema = Schema.Struct({
+/**
+ * Canonical session lifecycle record (`sessions/<key>@70.lifecycle`).
+ *
+ * Compare-and-swap transitions check `(generation, revision)` via
+ * `sameSessionStamp`, never whole-object equality.
+ */
+const SessionLifecycleSchema = Schema.Struct({
   id: Schema.NonEmptyString,
   generation: Schema.NonEmptyString,
   revision: PositiveInt,
-  began: AwareDateTimeUtc,
-  ended: Schema.NullOr(AwareDateTimeUtc),
-  provider: Schema.Boolean,
-  turn: Schema.NullOr(Schema.String),
-  turn_opened: Schema.NullOr(AwareDateTimeUtc),
-  turn_closed: Schema.NullOr(AwareDateTimeUtc),
-  owner: SessionOwnerWireSchema,
-  transcript_path: Schema.optionalKey(Schema.String),
-});
-
-const SessionLifecycleDomainSchema = Schema.Struct({
-  id: Schema.NonEmptyString,
-  generation: Schema.NonEmptyString,
-  revision: PositiveInt,
-  beganAt: Schema.DateTimeUtc,
-  endedAt: Schema.NullOr(Schema.DateTimeUtc),
+  beganAt: AwareDateTimeUtc,
+  endedAt: Schema.NullOr(AwareDateTimeUtc),
   providerNamedTurns: Schema.Boolean,
   owner: SessionOwnerSchema,
   turn: TurnStateSchema,
   transcriptPath: Schema.optionalKey(Schema.String),
 });
-
-const decodeWireOwner = (wire: typeof SessionOwnerWireSchema.Type): SessionOwner => {
-  if ("pid" in wire && typeof wire.pid === "number") {
-    return { kind: "pid", pid: wire.pid };
-  }
-  if ("antigravity" in wire && typeof wire.antigravity === "number") {
-    return { kind: "antigravity", pid: wire.antigravity };
-  }
-  if ("app_server" in wire && typeof wire.app_server === "number") {
-    return { kind: "app-server", pid: wire.app_server };
-  }
-  if ("job" in wire && typeof wire.job === "string") {
-    return { kind: "job", dir: wire.job };
-  }
-  if ("app" in wire && typeof wire.app === "string") {
-    return { kind: "app", recordPath: wire.app };
-  }
-  if ("chat" in wire && wire.chat === true) {
-    return { kind: "codex-chat" };
-  }
-  return { kind: "unowned" };
-};
-
-const encodeWireOwner = (owner: SessionOwner): typeof SessionOwnerWireSchema.Type => {
-  switch (owner.kind) {
-    case "unowned":
-      return {};
-    case "pid":
-      return { pid: owner.pid };
-    case "antigravity":
-      return { antigravity: owner.pid };
-    case "app-server":
-      return { app_server: owner.pid };
-    case "job":
-      return { job: owner.dir };
-    case "app":
-      return { app: owner.recordPath };
-    case "codex-chat":
-      return { chat: true };
-  }
-};
-
-const decodeWireTurn = (wire: typeof SessionLifecycleWireSchema.Type): TurnState => {
-  if (wire.turn_closed !== null) {
-    return {
-      kind: "closed",
-      id: wire.turn,
-      openedAt: wire.turn_opened,
-      closedAt: wire.turn_closed,
-    };
-  }
-  if (wire.turn !== null && wire.turn.length > 0 && wire.turn_opened !== null) {
-    return { kind: "open", id: wire.turn, openedAt: wire.turn_opened };
-  }
-  return { kind: "unstarted" };
-};
-
-/**
- * Canonical session lifecycle record (`sessions/<key>@69.lifecycle`).
- *
- * Bidirectional codec between the algebraic in-memory `SessionLifecycle`
- * domain type and the `@69` wire JSON shape (`src/leaf/base/sessions.py`).
- * Compare-and-swap transitions check `(generation, revision)` via
- * `sameSessionStamp`, never whole-object equality.
- */
-const SessionLifecycleSchema = SessionLifecycleWireSchema.pipe(
-  Schema.decodeTo(SessionLifecycleDomainSchema, {
-    decode: SchemaGetter.transform((wire) => ({
-      id: wire.id,
-      generation: wire.generation,
-      revision: wire.revision,
-      beganAt: wire.began,
-      endedAt: wire.ended,
-      providerNamedTurns: wire.provider,
-      owner: decodeWireOwner(wire.owner),
-      turn: decodeWireTurn(wire),
-      ...(wire.transcript_path !== undefined
-        ? { transcriptPath: wire.transcript_path }
-        : {}),
-    })),
-    encode: SchemaGetter.transform((domain) => ({
-      id: domain.id,
-      generation: domain.generation,
-      revision: domain.revision,
-      began: domain.beganAt,
-      ended: domain.endedAt,
-      provider: domain.providerNamedTurns,
-      turn: domain.turn.kind === "unstarted" ? null : domain.turn.id,
-      turn_opened: domain.turn.kind === "unstarted" ? null : domain.turn.openedAt,
-      turn_closed: domain.turn.kind === "closed" ? domain.turn.closedAt : null,
-      owner: encodeWireOwner(domain.owner),
-      ...(domain.transcriptPath !== undefined
-        ? { transcript_path: domain.transcriptPath }
-        : {}),
-    })),
-  }),
-);
 export type SessionLifecycle = typeof SessionLifecycleSchema.Type;
 
 export interface SessionStamp {
@@ -213,7 +97,7 @@ export const sameSessionStamp = (
 
 export const SESSION_LIFECYCLE = defineRecord({
   kind: "session",
-  since: 69,
+  since: 70,
   schema: SessionLifecycleSchema,
 });
 
@@ -270,20 +154,6 @@ const AntigravityEndpointSchema = Schema.Struct({
   appData: Schema.optionalKey(Schema.String),
 });
 export type AntigravityEndpoint = typeof AntigravityEndpointSchema.Type;
-
-/** Where the Python Leaf kept a session's endpoint (`sessions/<key>@66.antigravity`). */
-export const ANTIGRAVITY_ENDPOINT = defineRecord({
-  kind: "antigravity",
-  since: 66,
-  schema: Schema.Struct({
-    address: Schema.NonEmptyString,
-    token: Schema.String,
-    pid: Schema.Int,
-    exe: Schema.optionalKey(Schema.String),
-    app_data: Schema.optionalKey(Schema.String),
-  }),
-  mode: 0o600,
-});
 
 /**
  * Unified per-session operational state (`sessions/<key>.state@1.json`, mode

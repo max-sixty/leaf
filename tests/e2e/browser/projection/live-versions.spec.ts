@@ -199,7 +199,7 @@ test("stamped live draft and its unstamped view keep distinct menu rows", async 
   await told(page);
   await expect(page).toHaveTitle("Live second");
 
-  await page.locator(".lf-fp-leaf").focus();
+  await page.locator(".lf-fp-icon").focus();
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+V");
   await expect(page.locator(".lf-floating-panel")).toHaveAttribute(
@@ -700,7 +700,7 @@ test("folded panel announces a waiting revision and keeps words when clicked", a
   ).toBe("one");
 
   const reloaded = page.waitForEvent("load");
-  await page.locator(".lf-fp-leaf").click();
+  await page.locator(".lf-fp-icon").click();
   await reloaded;
   await waitUntilReady(page);
   expect(

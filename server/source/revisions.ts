@@ -17,11 +17,12 @@ import {
   Schema,
 } from "effect";
 import type { ServedRevision } from "../../browser/types/contract";
-import { fsyncDirectories } from "../platform/fs-ops";
+import { fsyncDirectories, systemErrorMessage } from "../platform/fs-ops";
 import {
   RefusedError,
   type StructuredFinding,
   formatFindingText,
+  toStructuredFinding,
 } from "../platform/refusals";
 import { type EventRecord, parseEvents } from "../records/events";
 import {
@@ -48,14 +49,16 @@ import {
 } from "./html";
 import {
   type ComposedPage,
+  HTML_NAME_RE,
   LAYER_FILE,
   composePageFromSnapshots,
+  orLayerUnavailable,
   packageStamp,
   readLayerPackages,
 } from "./layer";
-import type { LayerFileResource } from "./layer-sheets";
+import { layerServedPaths, readPublicModules } from "./layer-sheets";
 import { type SourceReading, createSourceReading } from "./reading";
-import { type ComposedRegistry, isElementName } from "./registry";
+import { isElementName } from "./registry";
 import {
   CAPTURED_KEEPS,
   MEDIA_DIR,
@@ -70,8 +73,8 @@ import {
   resourceType,
 } from "./urls";
 
-export const PAGE_DECLARATIONS = "/page/registry.json";
-export const PAGE_WIDGET_LOGICAL_RE = /^\/page\/widgets\/lf-[^/]*\.js$/;
+const PAGE_DECLARATIONS = "/page/registry.json";
+const PAGE_WIDGET_LOGICAL_RE = /^\/page\/widgets\/lf-[^/]*\.js$/;
 
 const textEncoder = new TextEncoder();
 
@@ -118,7 +121,7 @@ export interface LoadedRevision {
   readonly reading: SourceReading;
 }
 
-// --- Pure log-based revision & version descriptors (`src/leaf/base/files.py`) ---
+// --- Pure log-based revision & version descriptors ---
 
 /** Map revision number -> the event that activated it, in log order. */
 export const revisionEvents = (
@@ -205,7 +208,7 @@ export const versionDescriptors = (
 
 /**
  * Label each revision by its own stamp or the newest stamp on an earlier
- * revision (`files.revision_labels`).
+ * revision.
  */
 export const revisionLabels = (
   events: ReadonlyArray<EventRecord>,
@@ -411,13 +414,7 @@ export const captureLocalResource = Effect.fn("revisions.captureLocalResource")(
 
     const readResult = yield* fs.readFile(source).pipe(
       Effect.map(Result.succeed),
-      Effect.catch((err) =>
-        Effect.succeed(
-          Result.fail(
-            err.reason._tag === "NotFound" ? "No such file or directory" : err.message,
-          ),
-        ),
-      ),
+      Effect.catch((err) => Effect.succeed(Result.fail(systemErrorMessage(err)))),
     );
     if (Result.isFailure(readResult)) {
       return Result.fail([
@@ -475,20 +472,22 @@ const scriptModules = (
 
 /**
  * Capture a candidate page's complete local resource graph without executing
- * authored code (`revision_artifact.capture_artifact`).
+ * authored code.
  */
 export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArtifact")(
   function* (
     pageDir: string,
     document: SourceDocument,
-    registry: ComposedRegistry,
-    layerFiles: ReadonlySet<string> | ReadonlyMap<string, LayerFileResource>,
-    publicModules: ReadonlySet<string>,
+    { packages: selected, registry }: Pick<ComposedPage, "packages" | "registry">,
   ): Effect.fn.Return<
     RevisionArtifact,
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
+    const [layerPaths, publicModules] = yield* Effect.all(
+      [layerServedPaths(selected), readPublicModules()],
+      { concurrency: "unbounded" },
+    );
     const resources = new Map<string, CapturedResource>();
     const visited = new Set<string>();
     const refused: Array<StructuredFinding> = [];
@@ -567,7 +566,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
         if (
           !target.startsWith("/page/") &&
           !target.startsWith(`/${MEDIA_DIR}/`) &&
-          layerFiles.has(target)
+          layerPaths.has(target)
         ) {
           continue;
         }
@@ -632,17 +631,37 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
   },
 );
 
+// What an element or a stylesheet draws from a file, so its new bytes reach an open page
+// by its address. Only a script reads any other type.
+const DRAWN_TYPES = [
+  "text/html",
+  "text/css",
+  "image/",
+  "audio/",
+  "video/",
+  "font/",
+  "application/pdf",
+];
+
 /**
- * Digest of inputs an open document cannot patch in place
- * (`revision_artifact.executable_identity`).
+ * Digest of inputs an open document cannot patch in place: among them, on a page with a
+ * script, each file the script may read, such as JSON or CSV, since nothing tells it to
+ * read the file again.
  */
 export const executableIdentity = (
   document: SourceDocument,
   artifact: Pick<RevisionArtifact, "packages" | "hasLayerPackages" | "resources">,
 ): string => {
+  const scripted = [...document.inlineScripts, ...document.externalScripts].some(
+    ({ attrs }) => ["module", "classic"].includes(scriptKind(attrs)),
+  );
   const modules: Record<string, string> = {};
   for (const [logical, resource] of artifact.resources) {
-    if (resourceType(logical) === "application/javascript") {
+    const type = resourceType(logical);
+    const data =
+      logical.startsWith("/page/") &&
+      !DRAWN_TYPES.some((drawn) => type.startsWith(drawn));
+    if (type === "application/javascript" || (scripted && data)) {
       modules[logical] = resource.digest;
     }
   }
@@ -725,7 +744,6 @@ export const revisionWritten = Effect.fn("revisions.revisionWritten")(function* 
   yield* notePath(pathService.join(pageDir, LAYER_FILE));
   const pageFiles = yield* walkDirectoryFiles(pathService.join(pageDir, "page"), {
     includeDotfiles: false,
-    regularFilesOnly: true,
   }).pipe(Effect.orElseSucceed(() => [] as const));
   for (const entry of pageFiles) {
     yield* notePath(entry.fullPath);
@@ -735,8 +753,7 @@ export const revisionWritten = Effect.fn("revisions.revisionWritten")(function* 
 
 /**
  * Durably write missing content-addressed files and the manifest for `name`
- * under `<pageDir>/revisions/` before its activation event lands in the log
- * (`revision_artifact.store_artifact`).
+ * under `<pageDir>/revisions/` before its activation event lands in the log.
  */
 export const storeArtifact = Effect.fn("revisions.storeArtifact")(function* (
   pageDir: string,
@@ -803,7 +820,7 @@ export const readRevisionManifestDigest = Effect.fn(
   return sha256Digest(manifestBytes);
 });
 
-/** Unserved or missing `/media/...` references (`revision_artifact.unanswered_media`). */
+/** Unserved or missing `/media/...` references. */
 export const unansweredMedia = Effect.fn("revisions.unansweredMedia")(function* (
   refs: Iterable<string>,
   pageDir: string,
@@ -829,7 +846,7 @@ export const unansweredMedia = Effect.fn("revisions.unansweredMedia")(function* 
   return errors;
 });
 
-/** CSS syntax + unanswered media errors for uncaptured message markup (`revision_artifact.uncaptured_errors`). */
+/** CSS syntax + unanswered media errors for uncaptured message markup. */
 export const uncapturedErrors = Effect.fn("revisions.uncapturedErrors")(function* (
   document: SourceDocument,
   pageDir: string,
@@ -861,6 +878,25 @@ export const uncapturedErrors = Effect.fn("revisions.uncapturedErrors")(function
   refused.push(...(yield* unansweredMedia(media, pageDir)));
   return refused;
 });
+
+/**
+ * `css-dropped` advice across `sheets`, excluding any sheet refused for a syntax
+ * error whose later rules the parser misreads.
+ */
+export const sheetDrops = (
+  sheets: Iterable<{
+    readonly css: string;
+    readonly sheet: string;
+    readonly declarations: boolean;
+  }>,
+): Array<StructuredFinding> => {
+  const found: Array<StructuredFinding> = [];
+  for (const { css, sheet, declarations } of sheets) {
+    const { syntaxErrors, drops } = analyzeCss(css, sheet, declarations);
+    if (syntaxErrors.length === 0) found.push(...drops.map(toStructuredFinding));
+  }
+  return found;
+};
 
 const storedPath = (
   pathService: Path.Path,
@@ -938,6 +974,21 @@ const readStoredManifest = Effect.fnUntraced(function* (
   return { manifestRecord: decodedManifest.success, manifestBytes };
 });
 
+/** The HTML of the revision `events` activated last, or null where they activated none.
+ *  Reads neither the files the revision captured nor its packages. */
+export const readLatestHtml = Effect.fn("revisions.readLatestHtml")(function* (
+  pageDir: string,
+  events: ReadonlyArray<EventRecord>,
+) {
+  const pathService = yield* Path.Path;
+  const revision = latestRevision(events);
+  if (revision === null) return null;
+  const activation = revisionEvents(events).get(revision)!.activation!;
+  const { manifestRecord } = yield* readStoredManifest(pageDir, activation);
+  const file = storedPath(pathService, pageDir, manifestRecord.html, "index.html");
+  return new TextDecoder().decode(yield* readStoredBytes(pageDir, activation, file));
+});
+
 const readRevisionArtifactByActivation = Effect.fnUntraced(function* (
   pageDir: string,
   activationName: string,
@@ -984,39 +1035,6 @@ const readRevisionArtifactByActivation = Effect.fnUntraced(function* (
     digest: sha256Digest(manifestBytes),
   };
 });
-
-/**
- * Read a stored immutable revision artifact by number from `events` (or
- * `events.jsonl` when omitted) and `revisions/`.
- */
-export const readRevisionArtifact = Effect.fn("revisions.readRevisionArtifact")(
-  function* (
-    pageDir: string,
-    revision: number,
-    preloadedEvents?: ReadonlyArray<EventRecord>,
-  ): Effect.fn.Return<
-    RevisionArtifact,
-    RefusedError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const events =
-      preloadedEvents ??
-      parseEvents(
-        yield* fs
-          .readFile(pathService.join(pageDir, EVENTS_FILE))
-          .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed(new Uint8Array(0)))),
-      );
-
-    const revEvent = revisionEvents(events).get(revision);
-    const activationName = revEvent?.activation;
-    if (activationName === undefined) {
-      return yield* new RefusedError({ reason: `unknown revision r${revision}` });
-    }
-    return yield* readRevisionArtifactByActivation(pageDir, activationName);
-  },
-);
 
 /** Build one revision's public `ServedRevision` descriptor. */
 export const revisionDescriptor = (
@@ -1066,8 +1084,39 @@ const loadRevisionByActivation = Effect.fn("revisions.loadRevisionByActivation")
   },
 );
 
+/** Decode an artifact's captured `page/registry.json` and sorted `page/widgets/*.js` paths. */
+export const artifactVocabularyInputs = (
+  artifact: RevisionArtifact,
+  pageDir: string,
+): Effect.Effect<
+  {
+    readonly declarations: string | undefined;
+    readonly widgets: ReadonlyArray<string>;
+  },
+  RefusedError
+> =>
+  Effect.gen(function* () {
+    const declared = artifact.resources.get(PAGE_DECLARATIONS)?.data;
+    const declarations =
+      declared === undefined ? Result.succeed(undefined) : decodeUtf8Strict(declared);
+    if (Result.isFailure(declarations)) {
+      return yield* pageUnreadable(
+        `page/registry.json is not UTF-8: ${declarations.failure}`,
+        pageDir,
+      );
+    }
+    return {
+      declarations: declarations.success,
+      widgets: [...artifact.resources.keys()]
+        .filter((p) => PAGE_WIDGET_LOGICAL_RE.test(p))
+        .map((p) => p.slice(1))
+        .sort(),
+    };
+  });
+
 class VocabularyKey extends Data.Class<{
-  readonly pageDir: string;
+  /** Where a package chosen by path is found, or null where each is chosen by name. */
+  readonly pageDir: string | null;
   readonly pkgStamp: string;
   readonly packages: string;
   readonly declarations: string | undefined;
@@ -1077,16 +1126,15 @@ class VocabularyKey extends Data.Class<{
 const composeVocabulary = Effect.fn("revisions.composeVocabulary")(function* (
   key: VocabularyKey,
 ) {
-  const pathService = yield* Path.Path;
   const packageNames = JSON.parse(key.packages) as ReadonlyArray<string>;
   return yield* composePageFromSnapshots({
-    packages: yield* readLayerPackages({ packages: packageNames }, key.pageDir),
+    packages: yield* readLayerPackages({ packages: packageNames }, key.pageDir ?? ""),
     packageNames,
     rawPageRegistry: key.declarations,
     pageRegistryPath: "page/registry.json",
     pageWidgets: JSON.parse(key.widgets) as ReadonlyArray<string>,
-    layerPath: pathService.join(key.pageDir, LAYER_FILE),
-  });
+    layerPath: LAYER_FILE,
+  }).pipe(orLayerUnavailable);
 });
 
 class RevisionCacheKey extends Data.Class<{
@@ -1120,6 +1168,34 @@ export interface RevisionCacheService {
 }
 
 /**
+ * Look up `key` in `cache`, invalidating failed entries. On `RefusedError`
+ * (e.g. a package removed under a running server), return the last cached entry
+ * matching `sameTarget(cachedKey, key)` so open tabs stay readable and writable
+ * while valid package replacements still refresh immediately.
+ */
+export const cacheGetOrLast = <K, A, E, R>(
+  cache: Cache.Cache<K, A, E, R>,
+  key: K,
+  sameTarget: (cachedKey: K, requestedKey: K) => boolean,
+): Effect.Effect<A, E, R> =>
+  Cache.get(cache, key).pipe(
+    Effect.tapError(() => Cache.invalidate(cache, key)),
+    Effect.catchIf(
+      (err): err is Extract<E, RefusedError> => err instanceof RefusedError,
+      (err) =>
+        Cache.entries(cache).pipe(
+          Effect.flatMap((entries) => {
+            let match: A | undefined;
+            for (const [cachedKey, value] of entries) {
+              if (sameTarget(cachedKey, key)) match = value;
+            }
+            return match !== undefined ? Effect.succeed(match) : Effect.fail(err);
+          }),
+        ),
+    ),
+  );
+
+/**
  * Scoped Effect `Cache` for parsed revisions and their composed vocabularies,
  * keyed structurally by `(pageDir, revision, activationName, activatedAt,
  * pkgStamp)` so any package file edit invalidates the cached composed registry
@@ -1145,31 +1221,27 @@ export class RevisionCache extends Context.Service<
       const vocabulary: RevisionCacheService["vocabulary"] = Effect.fn(
         "RevisionCache.vocabulary",
       )(function* (artifact, pageDir) {
-        const declared = artifact.resources.get(PAGE_DECLARATIONS)?.data;
-        const declarations =
-          declared === undefined
-            ? Result.succeed(undefined)
-            : decodeUtf8Strict(declared);
-        if (Result.isFailure(declarations)) {
-          return yield* pageUnreadable(
-            `page/registry.json is not UTF-8: ${declarations.failure}`,
-            pageDir,
-          );
-        }
-        const key = new VocabularyKey({
+        const { declarations, widgets } = yield* artifactVocabularyInputs(
+          artifact,
           pageDir,
+        );
+        const key = new VocabularyKey({
+          pageDir: artifact.packages.every((name) => HTML_NAME_RE.test(name))
+            ? null
+            : pageDir,
           pkgStamp: yield* packageStamp(artifact.packages, pageDir),
           packages: JSON.stringify(artifact.packages),
-          declarations: declarations.success,
-          widgets: JSON.stringify(
-            [...artifact.resources.keys()]
-              .filter((p) => PAGE_WIDGET_LOGICAL_RE.test(p))
-              .map((p) => p.slice(1))
-              .sort(),
-          ),
+          declarations,
+          widgets: JSON.stringify(widgets),
         });
-        return yield* Cache.get(vocabularies, key).pipe(
-          Effect.tapError(() => Cache.invalidate(vocabularies, key)),
+        return yield* cacheGetOrLast(
+          vocabularies,
+          key,
+          (a, b) =>
+            a.pageDir === b.pageDir &&
+            a.packages === b.packages &&
+            a.declarations === b.declarations &&
+            a.widgets === b.widgets,
         );
       });
 

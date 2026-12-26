@@ -2,7 +2,7 @@
  * Shared manifest schema, public route resolution, social link-card metadata,
  * and structured `leaf-agent` logging for the hosted website server.
  */
-import { Clock, Context, Effect, FileSystem, Path, Predicate, Schema } from "effect";
+import { Context, Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import { writeFdLine } from "../../server/platform/fs-ops";
 import { RefusedError } from "../../server/platform/refusals";
 import { runtimeElement } from "../../server/serving/delivery";
@@ -270,9 +270,3 @@ export const logAgent = (
     const sink = yield* AgentLog;
     yield* sink.emit(event, fields);
   });
-
-/** Whole milliseconds elapsed since a `Clock.currentTimeMillis` reading. */
-export const elapsedMs = (startedMs: number): Effect.Effect<number> =>
-  Clock.currentTimeMillis.pipe(
-    Effect.map((now) => Math.max(0, Math.round(now - startedMs))),
-  );

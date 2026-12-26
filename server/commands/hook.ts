@@ -1,9 +1,9 @@
 /** `leaf hook`, `leaf session-end`, and `leaf codex run` CLI commands. */
-import { DateTime, Effect, Option, Predicate } from "effect";
+import { DateTime, Effect, Layer, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import { runAdapter } from "../agents/codex-adapter";
-import { parseHarnessArg } from "../agents/harnesses/index";
-import type { HookPayload } from "../agents/harnesses/types";
+import { parseHarnessArg, updatesInPlace } from "../agents/harnesses/index";
+import { decodeHookPayloadJson } from "../agents/harnesses/types";
 import { Hooks } from "../agents/hooks";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { Sessions } from "../agents/sessions";
@@ -16,6 +16,7 @@ import {
 import { withAnswering } from "../platform/detached";
 import { ExitStatusError, RefusedError, asRefusal } from "../platform/refusals";
 import { readStdin } from "../platform/util";
+import { LoadedCopyLayer } from "../storage/loaded-copy";
 
 const ENVIRONMENT_HARNESS_NAMES = [
   "claude-code",
@@ -24,26 +25,8 @@ const ENVIRONMENT_HARNESS_NAMES = [
   "antigravity",
 ] as const;
 
-const parseHookPayload = (raw: string): Effect.Effect<HookPayload, RefusedError> => {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Predicate.isObject(parsed) || Array.isArray(parsed)) {
-      return Effect.fail(
-        new RefusedError({
-          reason: "hook expects a JSON object payload on stdin",
-        }),
-      );
-    }
-    return Effect.succeed(parsed as HookPayload);
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    return Effect.fail(
-      new RefusedError({
-        reason: `hook expects the harness's JSON payload on stdin (${detail})`,
-      }),
-    );
-  }
-};
+/** For a process that may outlive its copy of Leaf. */
+const OutlivingLayer = LiveLayer.pipe(Layer.provideMerge(LoadedCopyLayer));
 
 /**
  * What starts a page's server, loaded as a process that may outlive its copy of Leaf
@@ -91,7 +74,7 @@ export const hookCommand = Command.make(
         });
       }
       const stdinText = yield* readStdin;
-      const payload = yield* parseHookPayload(stdinText);
+      const payload = yield* decodeHookPayloadJson(stdinText);
       const hooks = yield* Hooks;
       if (watch) yield* loadHosting;
       yield* hooks
@@ -101,7 +84,11 @@ export const hookCommand = Command.make(
             err instanceof ExitStatusError ? err : asRefusal(err),
           ),
         );
-    }).pipe(Effect.provide(LiveLayer)),
+    }).pipe(
+      Effect.provide(
+        (watch || pages) && updatesInPlace(harness) ? OutlivingLayer : LiveLayer,
+      ),
+    ),
 ).pipe(
   Command.unlisted,
   printsItself,
@@ -126,10 +113,9 @@ export const sessionEndCommand = Command.make(
   ({ endedAt }) =>
     Effect.gen(function* () {
       const stdinText = yield* readStdin;
-      const payload = yield* parseHookPayload(stdinText);
-      if (payload["hook_event_name"] !== "SessionEnd") return;
-      const sid =
-        typeof payload["session_id"] === "string" ? payload["session_id"] : "";
+      const payload = yield* decodeHookPayloadJson(stdinText);
+      if (payload.hook_event_name !== "SessionEnd") return;
+      const sid = payload.session_id ?? "";
       if (sid.length === 0) return;
       const sessions = yield* Sessions;
       yield* sessions
@@ -186,7 +172,7 @@ const codexRunCommand = Command.make(
       if (exitCode !== 0) {
         return yield* new ExitStatusError({ exitCode });
       }
-    }).pipe(Effect.provide(LiveLayer)),
+    }).pipe(Effect.provide(OutlivingLayer)),
 ).pipe(
   printsItself,
   multiValueFlags({ "--starter": 2 }),

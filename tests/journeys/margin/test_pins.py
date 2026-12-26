@@ -16,10 +16,10 @@ from render_harness import (
     painted_words,
     panel_field,
     press_visible,
+    rendered,
     resized,
 )
 
-from leaf.source.render_probes import rendered
 from leaf_dev.in_page import contributions
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -381,7 +381,9 @@ def test_a_pin_with_no_room_for_its_actions_stands_folded_and_unfolds_in_place(
     expect(row).to_have_attribute("data-lf-folded", "")
     toggle = row.locator(".lf-margin-more")
     expect(toggle).to_have_attribute("aria-expanded", "false")
-    expect(toggle.locator("[data-lf-icon]")).to_have_attribute("data-lf-icon", "change")
+    expect(toggle.locator("[data-lf-symbol]")).to_have_attribute(
+        "data-lf-symbol", "change"
+    )
     expect(toggle).to_have_attribute("aria-label", re.compile(r"^Change, rewrite"))
     reading = pin_reading(page, "s")
     # The toggle alone, over no word of the page.

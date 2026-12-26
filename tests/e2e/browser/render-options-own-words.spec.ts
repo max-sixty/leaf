@@ -182,7 +182,7 @@ test(
       await held;
       await expect(loading).toHaveCount(groupCount);
       // Open thread c1 directly while `lf-options.js` is held (`openPanelThread` waits on `rendered`).
-      await page.locator(".lf-fp-leaf").click();
+      await page.locator(".lf-fp-icon").click();
       await page.locator('.lf-fp-thread[data-lf-key="c1"]').click();
       await expect(
         page.locator('.lf-fp-view[data-lf-route="thread"][data-lf-thread="c1"]'),
@@ -770,7 +770,7 @@ test("the field says why it will not take a pasted image", async ({ page, serve 
 
   const cover = form.locator(".lf-compose-error");
   await expect(cover).toHaveText("Images can’t go in an answer");
-  await expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeHidden();
+  await expect(page.locator(".lf-fp-icon .lf-fp-error-dot")).toBeHidden();
   await dispatchPaste(field, SAMPLE_PNG);
   await expect(cover).toBeVisible();
   await expect(cover).toHaveText("Images can’t go in an answer");

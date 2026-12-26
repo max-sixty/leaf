@@ -93,10 +93,12 @@ export const submitBindings = () =>
 // and draws whenever this document holds keyboard focus. A reading follows the pointer
 // as it turns between a finger and a mouse (`pointerTurned`).
 const pointerTurned = eventInvalidation(coarsePointer, "change");
-export const advertisesKeys = (get          ) => {
+export const underFinger = (get          ) => {
   get(pointerTurned);
-  return !coarsePointer.matches && get(documentHoldsKeysAtom);
+  return coarsePointer.matches;
 };
+export const advertisesKeys = (get          ) =>
+  !underFinger(get) && get(documentHoldsKeysAtom);
 // Speech keeps every declared modifier explicit. A compact keycap may show Shift+t as T,
 // which is the keyboard's face, while a listener needs the physical press because many
 // speech configurations do not distinguish letter case. The maintainer chose to keep that

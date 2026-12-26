@@ -13,12 +13,11 @@ from render_harness import (
     leaf_page,
     open_page,
     panel_settled,
+    rendered,
     resized,
     round_trip,
     show_done,
 )
-
-from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -27,7 +26,7 @@ pytestmark = pytest.mark.shifts_unsurveyed
 def test_a_completed_question_stays_reachable_through_questions(browser, serve, width):
     """An answered question stays in Questions under Done, which closes and reopens
     through its routes, and finishing the page preserves the route back through the
-    answer. The answer that leaves nothing on the user confirms with the Leaf icon's
+    answer. The answer that leaves nothing on the user confirms with the icon's
     brief green check."""
     page = open_page(
         clocked(browser, native_frames=True),
@@ -71,10 +70,10 @@ def test_a_completed_question_stays_reachable_through_questions(browser, serve, 
     round_trip(page)
     expect_questions(page, 0)
     expect(page.locator(".lf-fp-peek")).to_be_hidden()
-    expect(page.locator(".lf-fp-leaf")).to_have_attribute("data-lf-cleared", "")
-    expect(page.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).to_be_visible()
+    expect(page.locator(".lf-fp-icon")).to_have_attribute("data-lf-cleared", "")
+    expect(page.locator('.lf-fp-badge > svg[data-lf-symbol="check"]')).to_be_visible()
     page.clock.run_for(1200)
-    expect(page.locator(".lf-fp-leaf")).not_to_have_attribute("data-lf-cleared", "")
+    expect(page.locator(".lf-fp-icon")).not_to_have_attribute("data-lf-cleared", "")
     # Advance past the answering-step hold so any queued empty notice would surface.
     page.clock.run_for(4000)
     expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(

@@ -8,7 +8,6 @@ Run from the repo root:
 import difflib
 import fcntl
 import functools
-import html
 import http.cookiejar
 import json
 import os
@@ -30,10 +29,8 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from copy import deepcopy
-from datetime import UTC, datetime
 from functools import cache
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from importlib.metadata import packages_distributions, requires
 from pathlib import Path
 
 import psutil
@@ -45,8 +42,28 @@ from conftest import (
     LEAF_COMMAND,
     collect_app_server_error,
 )
-from packaging.requirements import Requirement
-from packaging.utils import canonicalize_name
+from leaf_support import (
+    ASSETS,
+    BUNDLED_PACKAGES,
+    DEFAULT_PACKAGE,
+    DRAFTS_FILE,
+    EVENTS_FILE,
+    PREVIEW_FILE,
+    READER_FILE,
+    SERVICE_FILE,
+    flocked,
+    kernel_protocol,
+    latest_revision,
+    lock_is_held,
+    now_iso,
+    parse_events,
+    read_events,
+    read_json,
+    run_leaf,
+    session_file,
+    version_revisions,
+    write_json,
+)
 from pytest_regtest.snapshot_handler import (
     BaseSnapshotHandler,
     SnapshotHandlerRegistry,
@@ -58,21 +75,16 @@ from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents.presence import read_work
-from leaf.base import files as files_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import page_memory as page_memory_model
-from leaf.base import schema as schema_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
-from leaf.base import state as cleanup_model
-from leaf.base.event_reader import parse_events, read_events
 from leaf.base.findings import Finding
 from leaf.base.harness import session_harness
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
-from leaf.base.standing import collection
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hook_transport as hook_transport_model
@@ -89,7 +101,6 @@ from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
 from leaf.records.markup_checks import instances as instances_model
 from leaf.serving import page_listing_publisher as publisher_model
-from leaf.serving.http_assets import assets_path
 from leaf.serving.served_state import page as served_page
 from leaf.serving.served_state.context import read_page
 from leaf.source import data as data_model
@@ -100,8 +111,7 @@ from leaf.source import structure as structure_model
 from leaf.source.package import Package, read_package
 from leaf.source.registry.contract import RegistryError
 from leaf.source.registry.validation import incoming_registry
-from leaf.source.revision_artifact import active_enclosing, read_artifact
-from leaf.source.runtime_selection import execution_identity
+from leaf.source.revision_artifact import active_enclosing
 from leaf.source.vocabulary import load_registry, read_page_registry
 
 ROOT = Path(__file__).parent.parent
@@ -116,10 +126,10 @@ WIDGET_FIXTURES = ROOT / "tests" / "fixtures" / "widgets"
 # own packages stops covering the next one, and a widget that moves to another package
 # drops out of every sweep silently.
 SHIPPED_PACKAGES = [
-    schema_model.ASSETS,
-    schema_model.DEFAULT_PACKAGE,
+    ASSETS,
+    DEFAULT_PACKAGE,
     *(
-        schema_model.BUNDLED_PACKAGES / name
+        BUNDLED_PACKAGES / name
         for name in json.loads(
             (ROOT / "examples" / "layer.json").read_text(encoding="utf-8")
         )
@@ -128,14 +138,9 @@ SHIPPED_PACKAGES = [
 # The base layer (`browser/`) and every bundled package directory, each answering for
 # its own widgets as a package author's `package check --render` would.
 BUNDLED_PACKAGE_ROOTS = [
-    schema_model.ASSETS,
-    *sorted(path for path in schema_model.BUNDLED_PACKAGES.iterdir() if path.is_dir()),
+    ASSETS,
+    *sorted(path for path in BUNDLED_PACKAGES.iterdir() if path.is_dir()),
 ]
-COMMAND_SUBJECTS = (
-    '<lf-test-worker id="worker" state="waiting" target="goal"><strong>Worker</strong>'
-    '<lf-test-tree id="tree" source="project-worktrees"></lf-test-tree>'
-    "</lf-test-worker>"
-)
 
 # No path work: `leaf` is installed into the environment this interpreter runs
 # in, so a child of it imports the same modules the tests do.
@@ -160,19 +165,6 @@ def checked_package(root: Path) -> tuple[Package, layer_model.LayerComposition]:
     its render check."""
     package = read_package(root.expanduser().resolve()).sound()
     return package, layer_model.compose_layer(layer_model.package_layer(package))
-
-
-def run_leaf(*args: object, check: bool = True) -> subprocess.CompletedProcess[str]:
-    """Run Leaf through `bin/leaf` (Bun for ported commands, Python for the rest)."""
-    completed = subprocess.run(
-        [str(cleanup_model.launcher()), *(str(arg) for arg in args)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if check:
-        assert completed.returncode == 0, completed.stdout + completed.stderr
-    return completed
 
 
 def leaf(*args: object, **options) -> Result:
@@ -225,14 +217,14 @@ def response_reference(page_dir, event):
 
 def append_event(page_dir: Path, event: dict) -> dict:
     """Append `event` unadmitted, starting the page's log where it has none."""
-    log = page_dir / cleanup_model.EVENTS_FILE
+    log = page_dir / EVENTS_FILE
     log.touch()
-    with cleanup_model.flocked(log) as f:
+    with flocked(log) as f:
         f.seek(0)
         events = parse_events(f.read())
         if "id" not in event:
             event["id"] = events_model.new_event_id(events)
-        event.setdefault("ts", cleanup_model.now_iso())
+        event.setdefault("ts", now_iso())
         [record] = events_model.append_records_unlocked(
             f,
             [event],
@@ -264,12 +256,6 @@ def append_carried_log_record(page_dir, event):
         record.setdefault("facts", {"says": {}, "names": {}})
     record = over_current_words(read_events(page_dir), record)
     return append_event(page_dir, record)
-
-
-def revision_root(page_dir: Path, revision: int) -> str:
-    """Where a page's server answers revision `revision`'s resources
-    (`http_assets.assets_path`)."""
-    return assets_path(execution_identity(read_artifact(page_dir, revision)))
 
 
 def write_revision(page_dir: Path, revision: int, data: bytes) -> Path:
@@ -323,14 +309,6 @@ def model_layer(*packages: str) -> dict:
     is asking for the same registry. Nothing may mutate what this returns.
     """
     return incoming_registry(layer_model.layer_inputs(packages, base=ROOT))
-
-
-def queue_board_registry(registry: dict) -> dict:
-    """A page-owned queue that asks the user to move its cards, a question over
-    a position verb whose units are the cards it holds."""
-    registry = deepcopy(registry)
-    registry["lf-board"]["awaits"] = {"value": "move"}
-    return registry
 
 
 class ModelPage:
@@ -571,25 +549,6 @@ def js_facts(command: str, files) -> str:
     ).stdout
 
 
-def shipped_sheets() -> list[Path]:
-    """The core's stylesheets and the bundled packages', less what they vendor."""
-    return [
-        sheet
-        for root in (schema_model.ASSETS, schema_model.BUNDLED_PACKAGES)
-        for sheet in sorted(root.rglob("*.css"))
-        if "vendor" not in sheet.parts
-    ]
-
-
-def shipped_core_registry() -> dict:
-    """The kernel registry with the core layer's declarations beside it, the layer
-    facts `page init` starts every composition from, unstamped."""
-    return {
-        **cleanup_model.kernel_registry(),
-        **json.loads((schema_model.ASSETS / "registry.json").read_text()),
-    }
-
-
 def shipped_payload():
     """Tracked and unignored candidate files a completed change would ship."""
     listed = subprocess.run(
@@ -625,50 +584,6 @@ def install_payload(destination):
     return destination
 
 
-@contextmanager
-def playing_starter():
-    """Play a detached start's starter: yields where its answer is read, and the two
-    descriptors `--starter` takes (`detached.start_detached`), the lock being one nothing
-    else waits for."""
-    reader, writer = os.pipe()
-    with (
-        open(reader, "rb") as answer,
-        open(writer, "wb") as told,
-        tempfile.TemporaryFile() as lock,
-    ):
-        yield answer, (told.fileno(), lock.fileno())
-
-
-def vendored_at_another_protocol(page_dir: Path, *, newer: bool = False) -> int:
-    """Write the page's layer record at another page protocol's format, and return
-    that protocol.
-
-    The state a breaking Leaf update leaves a page in: an earlier `page init`
-    wrote an older format this Leaf no longer speaks, or with `newer`, a later
-    Leaf wrote a higher one.
-    """
-    from leaf.source.registry.storage import LAYER, layer_record
-
-    path = page_dir / schema_model.LAYER_FILE
-    record = layer_record(page_dir)
-    assert record is not None
-    foreign = LAYER.since + (1 if newer else -1)
-    cleanup_model.write_json(path, {"format": f"leaf-layer/{foreign}", **record})
-    return foreign
-
-
-def hooks_ran_another_leaf(session: str, root: Path, *, older: bool = True) -> None:
-    """Record that a hook of `session` ran a second copy of Leaf at `root`, which speaks
-    the page protocol before this one's, or this one's own where not `older`."""
-    registry = root / cleanup_model.KERNEL_REGISTRY.relative_to(
-        cleanup_model.PLUGIN_ROOT
-    )
-    registry.parent.mkdir(parents=True)
-    protocol = cleanup_model.kernel_protocol() - older
-    cleanup_model.write_json(registry, {"$events": {"protocol": protocol}})
-    sessions_model.record_hook_seen(session, root)
-
-
 def declare_on_page(page_dir: Path, mutate) -> None:
     """Apply `mutate` to the page's vocabulary as the page's own declarations.
 
@@ -678,8 +593,6 @@ def declare_on_page(page_dir: Path, mutate) -> None:
     fact by the members it changes, which merge over the layer's, a map member by
     merge-patch (`registry.layer.merge_layer_declarations`). `mutate` sees the
     declarations the page already makes."""
-    from copy import deepcopy
-
     from leaf.source.registry.layer import merge_layer_declarations
 
     path = page_dir / "page" / "registry.json"
@@ -749,10 +662,6 @@ PAGE = f"""<!doctype html>
 </body>
 </html>
 """
-# PAGE's Plan section stands in a named group, so a widget a test writes there asks a
-# question (`question_sources.widget_groups`); a test opening the section matches
-# this.
-PLAN_OPENING = '<section id="plan">'
 # A test about a data widget's body, its visual parts, or the section one supplies
 # starts from FLOW_PAGE, which closes the Plan section with a diagram.
 FLOW_PAGE = PAGE.replace(
@@ -763,15 +672,6 @@ graph LR
   </pre></lf-diagram>
 </section>""",
 )
-
-
-def bound_twice(source: str) -> str:
-    """Markup binding the data source `source` under two contracts, which no document
-    may do (`contract-conflict`)."""
-    return (
-        f'<lf-diff id="{source}-diff" source="{source}"></lf-diff>'
-        f'<lf-text-document id="{source}-text" source="{source}"></lf-text-document>'
-    )
 
 
 def package_path(path: Path) -> str:
@@ -824,12 +724,6 @@ def check_findings(d) -> tuple[int, list[Finding]]:
     return report["status"], [Finding.loads(found) for found in report["findings"]]
 
 
-def package_findings(package) -> tuple[int, list[Finding]]:
-    """`package check` via `bin/leaf`: its exit status and what it found, as records."""
-    report = json.loads(run_leaf("package", "check", package, check=False).stdout)
-    return report["status"], [Finding.loads(found) for found in report["findings"]]
-
-
 def found(findings, code: str, at: str | None = None, **values) -> list[Finding]:
     """The findings of `code`, about the element `at` names where given, whose values
     include each of `values`."""
@@ -874,7 +768,7 @@ def command_notes(*args) -> list[Finding]:
 def session_state(session: str) -> dict:
     """What the server's hooks keep of `session` (`SessionState` in
     server/agents/schemas.ts)."""
-    path = cleanup_model.session_file(session, "state@1.json")
+    path = session_file(session, "state@1.json")
     return json.loads(path.read_text()) if path.is_file() else {}
 
 
@@ -1027,14 +921,19 @@ def stamp(d, text="stamped"):
 
 @cache
 def _served_state_validator(against: tuple[str, ...]):
-    """`served_state/state.schema.json`, with the `leaf:` schemas it refers to
+    """`server/serving/state.schema.json`, with the `leaf:` schemas it refers to
     (`registry.schema.leaf_resources`), taking any of `against`: `answer`, a
     complete `/api/state` answer, `null`, or one of its definitions by name."""
     from leaf.source.registry.schema import json_validator, with_leaf_resources
 
     schema = with_leaf_resources(
         json.loads(
-            Path(served_page.__file__).with_name("state.schema.json").read_text()
+            (
+                Path(__file__).resolve().parents[1]
+                / "server"
+                / "serving"
+                / "state.schema.json"
+            ).read_text()
         )
     )
 
@@ -1092,7 +991,7 @@ def route_answer_error(url: str, body: bytes) -> str | None:
 
 
 def page_state(d):
-    events = events_model.read_events(d)
+    events = read_events(d)
     return served_page.read_served_page(
         read_page(d, events), include_history=True
     ).state
@@ -1119,41 +1018,11 @@ def claim_page(page):
         transaction.take_claim(session_harness())
 """
 
-# `leaf server start` without the adapter it would start.
-SERVE_WITHOUT_ADAPTER = """\
-import contextlib
-from leaf.base.harness import session_harness
-from leaf.base.service import prepare_claim
-from leaf.pages import hosting
-hosting.preparing_delivery = lambda _harness: contextlib.nullcontext()
-def serve_page(page):
-    claim = prepare_claim(session_harness(), page)
-    return hosting.start_page(page, alongside=True, claim=claim)
-"""
-
 
 def served_thread(browser: dict) -> dict:
     """The threads as the one view `browser` serves reads them."""
     [view] = browser["views"].values()
     return view["thread"]
-
-
-def served_questions(browser: dict, *, page: bool = False) -> dict:
-    """The questions the one view `browser` serves, by the selections
-    `standing.collection` makes: the threads' questions, or with `page` the document's.
-    The tasks the user's updates open are `served_updates`, and the agent's own
-    `served_own_tasks`."""
-    [view] = browser["views"].values()
-    return collection(
-        [item for item in view["questions"] if (item["thread"] is None) == page]
-    )
-
-
-def served_updates(browser: dict) -> list[dict]:
-    """The tasks the user's updates open (`workflows.handed_over`), in the one view
-    `browser` serves."""
-    [view] = browser["views"].values()
-    return [item for item in view["tasks"] if item["source"]["kind"] == "update"]
 
 
 def served_own_tasks(browser: dict) -> list[dict]:
@@ -1206,10 +1075,10 @@ def _page_records() -> dict:
     from leaf.serving.reader import READER
 
     return {
-        schema_model.SERVICE_FILE: server_model.SERVICE,
-        schema_model.PREVIEW_FILE: service_model.PREVIEW,
-        schema_model.READER_FILE: READER,
-        schema_model.DRAFTS_FILE: DRAFTS,
+        SERVICE_FILE: server_model.SERVICE,
+        PREVIEW_FILE: service_model.PREVIEW,
+        READER_FILE: READER,
+        DRAFTS_FILE: DRAFTS,
     }
 
 
@@ -1223,22 +1092,6 @@ def stored_file(path):
     (`state.Record.file`), or `path` itself for a file that is no record."""
     record = _page_records().get(path.name)
     return path if record is None else record.file(path)
-
-
-def acknowledged_through(page_dir):
-    """The page's acknowledgement cursor (`transaction.acknowledged`), read off its log."""
-    return transaction_model.acknowledged(events_model.read_events(page_dir))
-
-
-def acknowledge_through(page_dir, seq):
-    """Acknowledge the page's input through `seq`, as an ack does."""
-    with transaction_model.PageTransaction(page_dir) as page:
-        delivery_model.record_ack(page, seq)
-
-
-def read_record(path):
-    """A page's record as Leaf reads it, or None where Leaf reads none."""
-    return _page_record(path).read(path)
 
 
 def write_record(path, value):
@@ -1266,9 +1119,9 @@ def record_claim(page, /, harness="claude-code", **fields):
         "pid": os.getpid(),
         "agent": "Claude",
         "cwd": str(Path.cwd()),
-        "ts": cleanup_model.now_iso(),
+        "ts": now_iso(),
         "turn": observed["turn"] if observed else "turn-1",
-        "turn_opened": observed["turn_opened"] if observed else cleanup_model.now_iso(),
+        "turn_opened": observed["turn_opened"] if observed else now_iso(),
         "turn_closed": observed["turn_closed"] if observed else None,
         **fields,
     }
@@ -1285,51 +1138,6 @@ def record_claim(page, /, harness="claude-code", **fields):
     record["acquisition"] = fields.get("acquisition", secrets.token_hex(16))
     service_model.publish_claim(page, record)
     return service_model.page_claim(page)
-
-
-def bind_task_lifetime_to_worker(page):
-    """Keep a synthetic task running after its one-command harness exits.
-
-    The worker stands for the real harness process that survives tool calls. This
-    changes only that existing task's lifetime provenance, under its session
-    lock: its generation, turn, provider observation, and page acquisition stay
-    intact. Recording another claim would create a replacement generation and
-    briefly leave the already-running adapter with no pages to own.
-    """
-    claim = service_model.page_claim(page)
-    assert claim is not None
-    with cleanup_model.flocked(sessions_model.session_lock_path(claim["id"])):
-        record = sessions_model.session_record(claim["id"])
-        assert record is not None
-        assert record["generation"] == claim["generation"]
-        assert record["ended"] is None
-        sessions_model.write_session({**record, "owner": {"pid": os.getpid()}})
-
-
-def release_codex_command(page, host, finished):
-    """Complete a held command before its synthetic Codex harness can exit.
-
-    The command must finish its claim transaction while its ancestor is alive.
-    The canonical lifetime handoff then keeps that same task running for later
-    delivery, before the fixture releases the one-command harness.
-    """
-    wait_for(
-        finished.exists,
-        bool,
-        failure="the held Codex command did not finish",
-    )
-    bind_task_lifetime_to_worker(page)
-    release_held(host)
-
-
-def release_held(host):
-    """Let an `under_codex` harness held with `finished` exit, by giving its
-    shell the line it waits for. The pipe stays open for `communicate`."""
-    os.write(host.stdin.fileno(), b"\n")
-
-
-def live_versions(d):
-    return sorted(files_model.version_revisions(events_model.read_events(d)))
 
 
 def markup_findings(html, registry):
@@ -1362,43 +1170,13 @@ def decide(page_dir, outcome, widget="sug-refill"):
         {
             "kind": "action",
             "author": "user",
-            "revision": files_model.latest_revision(page_dir),
+            "revision": latest_revision(page_dir),
             "widget": widget,
             "verb": "decide",
             "detail": {"outcome": outcome},
             # A suggestion with a decision in force says its question is answered.
             "answered": True,
         },
-    )
-
-
-def _decided(page_dir, words):
-    """v1 carrying a draft the user has since rewritten, and the log that
-    says so. Whatever v2 does about it, `page check` is what has to notice."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "<h2>Plan</h2>",
-            f'<h2>Plan</h2><lf-draft id="d1"><pre>{words}</pre></lf-draft>',
-        )
-    )
-    stamp_version(page_dir)
-    append_command(
-        page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": files_model.latest_revision(page_dir),
-            "widget": "d1",
-            "verb": "edit",
-            "detail": {"value": "Cut the flag; backfill first."},
-            "answered": True,
-        },
-    )
-    return lambda words, attrs="": (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "<h2>Plan</h2>",
-            f'<h2>Plan</h2><lf-draft id="d1"{attrs}><pre>{words}</pre></lf-draft>',
-        )
     )
 
 
@@ -1436,8 +1214,6 @@ def _board(todo, done):
     )
 
 
-X = ("card-x", "", "Guard the delete")
-Y = ("card-y", "", "Wire the importer")
 OPTIONS = """<lf-group id="g1-decision" label="Which migration should lead?">
   <h3 id="g1-decision-h">Which migration should lead?</h3>
   <lf-options id="g1">
@@ -1451,7 +1227,7 @@ def thread_records(page_dir, name: str) -> list[str]:
     """The logged records that change the history of the thread `name` reaches, in
     log order: the join a delivery reads to say which threads an event lands in
     (`thread_context.thread_memberships`)."""
-    events = events_model.read_events(page_dir)
+    events = read_events(page_dir)
     names = thread_context_model.thread_names(events)
     memberships = thread_context_model.thread_memberships(
         events,
@@ -1506,23 +1282,6 @@ def owed(state):
         }
         for entry in state["activity"]["answers"]
     ]
-
-
-def activity_reading(page_dir, now: str | None = None) -> dict:
-    """The page's activity as the server folds it (`activity.canonical_activity`), each
-    answer owed (`answers`) whole: the workflow of its update with the task's id
-    and the answer, where the served state lists the task ids alone and `page state`
-    prints each id beside its answer."""
-    events = events_model.read_events(page_dir)
-    return read_page(page_dir, events, now=now).work.activity
-
-
-def owed_answers(page_dir):
-    """The answers the page's agent owes (`activity.answers`), as the hooks and
-    `leaf page close` read them: each the workflow of the input its task names, with
-    the task's id as `task` and the owed `answer`."""
-
-    return read_work(page_dir, events_model.read_events(page_dir)).answers
 
 
 # A question and the accept that answers it, written as a stored log holds them:
@@ -1580,7 +1339,7 @@ def assert_revendor_serializes_writer(page_dir, monkeypatch, kind, write):
     # The held writer keeps whichever page locks it took until it resumes, so a
     # re-vendor found waiting on one of them is waiting on the writer.
     waiting = lock_contention(
-        monkeypatch, page_dir, page_dir / cleanup_model.EVENTS_FILE, by="re-vendor_0"
+        monkeypatch, page_dir, page_dir / EVENTS_FILE, by="re-vendor_0"
     )
     with (
         ThreadPoolExecutor(max_workers=1) as writer,
@@ -1610,58 +1369,6 @@ def assert_revendor_serializes_writer(page_dir, monkeypatch, kind, write):
     assert not passed_writer, f"re-vendor passed a validated {kind} writer"
     assert refusal is None
     return written, refusal
-
-
-def _mutated_registry_check(page_dir, mutate):
-    declare_on_page(page_dir, mutate)
-    return check_findings(page_dir)
-
-
-def _report_body_record(registry):
-    registry["lf-test-task"]["verbs"]["status"]["record"] = {"kind": "body"}
-
-
-def _report_position_record(registry):
-    registry["lf-test-task"]["verbs"]["status"]["record"] = {
-        "kind": "position",
-        "within": "lf-column",
-    }
-
-
-def _report_no_record(registry):
-    del registry["lf-test-task"]["verbs"]["status"]["record"]
-
-
-def _report_undeclared_attr(registry):
-    registry["lf-test-task"]["verbs"]["status"]["record"]["attr"] = "phase"
-
-
-def _report_authored_detail(registry):
-    registry["lf-test-task"]["verbs"]["status"]["detail"] = {
-        "type": "object",
-        "additionalProperties": False,
-    }
-
-
-def _report_without_module(registry):
-    registry["lf-test-bare"] = {
-        **deepcopy(registry["lf-test-task"]),
-        "example": '<lf-test-bare id="bare"></lf-test-bare>',
-    }
-
-
-def _user_verb_text(registry):
-    registry["lf-options"]["verbs"]["choose"]["text"] = True
-
-
-def _agent_verb_answers(registry):
-    choose = registry["lf-options"]["verbs"]["choose"]
-    del choose["words"]
-    choose["writer"] = "agent"
-
-
-def _body_record_with_prose(registry):
-    registry["lf-draft"]["content"] = "markup"
 
 
 # A holder/slot family core has never heard of. <lf-trial> is decided by `adopt`,
@@ -1779,15 +1486,6 @@ def styled(css, body='<svg width="10" height="10"></svg>'):
 # The key is the machine's and minted on the first serve; fixed here so a test
 # can build a URL for a server it did not start.
 TOKEN = "test-page-key"
-
-
-def break_state(monkeypatch):
-    """Have the server fail to read any page's state, as where a fold of its log raises."""
-
-    def unreadable(*_args, **_kwargs):
-        raise RuntimeError("the page's state can't be read")
-
-    monkeypatch.setattr(served_page, "read_served_page", unreadable)
 
 
 @pytest.fixture
@@ -1911,8 +1609,8 @@ def fixture_service(
         "enabled": True,
         "lifetime": lifetime,
         "runtime": {
-            "path": str(cleanup_model.PLUGIN_ROOT),
-            "protocol": cleanup_model.kernel_protocol(),
+            "path": str(PLUGIN_ROOT),
+            "protocol": kernel_protocol(),
         }
         | layer_model.running_leaf(),
         "server_id": server_id,
@@ -1963,21 +1661,13 @@ def serve_held(directory, host: str | None = None) -> str:
     return url
 
 
-def clock_moves_on() -> None:
-    """Wait for Leaf's clock to pass the moment it reads now, so that what is stamped
-    next is later."""
-    now = cleanup_model.now_iso()
-    while cleanup_model.now_iso() == now:
-        time.sleep(0.001)
-
-
 def harness_says(status, *, pid=None, ago=0):
     """Write session `s1`'s record in Claude Code's own registry, as Claude Code does
     when its status moves to `status`, `ago` seconds before now."""
     pid = pid or os.getpid()
     registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
-    cleanup_model.write_json(
+    write_json(
         registry / f"{pid}.json",
         {
             "pid": pid,
@@ -2081,7 +1771,7 @@ def retire_bridge(lock):
     )
     record = wait_for(
         lambda: next(
-            (r for path in candidates if (r := files_model.read_json(path))),
+            (r for path in candidates if (r := read_json(path))),
             None,
         ),
         bool,
@@ -2089,7 +1779,7 @@ def retire_bridge(lock):
     )
     os.kill(record["pid"], signal.SIGTERM)
     wait_for(
-        lambda: leases_model.lock_is_held(lock),
+        lambda: lock_is_held(lock),
         lambda held: not held,
         failure="a bridge outlived its test",
     )
@@ -2129,12 +1819,12 @@ def retire_test_services(tmp_path, isolated_session):
         sessions_model.end_session(session_id)
     # A Claude Code hook leaves Leaf's bridge running while its session lives.
     for lock in (isolated_session / "bridge").glob("*.lock"):
-        if leases_model.lock_is_held(lock):
+        if lock_is_held(lock):
             retire_bridge(lock)
     for root in (tmp_path, isolated_session):
         for lease in root.rglob("server.lock"):
             if server_model.running_server(lease.parent) or any(
-                leases_model.lock_is_held(lease.with_name(name))
+                lock_is_held(lease.with_name(name))
                 for name in ("server.lock", "serving.lock")
             ):
                 hosting_model.cmd_stop(lease.parent)
@@ -2142,7 +1832,7 @@ def retire_test_services(tmp_path, isolated_session):
         lambda: [
             path.name
             for path in (isolated_session / "sessions").glob("*.adapter")
-            if leases_model.lock_is_held(path)
+            if lock_is_held(path)
         ],
         lambda held: not held,
         failure="a detached adapter outlived its test's ended sessions",
@@ -2221,19 +1911,11 @@ def write_handover(page_dir):
         return hand_over(page)
 
 
-def drop_claim(page_dir):
-    """Drop `page_dir`'s claim directly, past `leaf page close`'s refusal over
-    unanswered moves, for a test whose subject is what an unclaimed page does."""
-    from leaf.base.claims import claim_path, remove_claim
-
-    remove_claim(claim_path(page_dir))
-
-
 def handed_over(page_dir):
     """The agent's newest handover as the page's log holds it (`activity.handover`)."""
     from leaf.records.activity import handover
 
-    return handover(events_model.read_events(page_dir))
+    return handover(read_events(page_dir))
 
 
 def declare(page_dir, *, ts=None, **voice):
@@ -2264,9 +1946,7 @@ def declare_work(page_dir, line, *, item=None, ts=None, **voice):
             next(
                 (
                     task["id"]
-                    for task in TaskReading(
-                        events_model.read_events(page_dir)
-                    ).open_own_tasks
+                    for task in TaskReading(read_events(page_dir)).open_own_tasks
                     if task["source"]["subject"] == {"kind": "page"}
                 ),
                 None,
@@ -2293,7 +1973,7 @@ def end_work(page_dir):
     so nothing the agent opened for itself is in hand any more."""
     from leaf.records.tasks import TaskReading
 
-    for task in TaskReading(events_model.read_events(page_dir)).open_own_tasks:
+    for task in TaskReading(read_events(page_dir)).open_own_tasks:
         if task["source"]["subject"] == {"kind": "page"}:
             append_carried_log_record(
                 page_dir,
@@ -2311,22 +1991,11 @@ def end_work_on(page_dir, subject):
     from leaf.records.tasks import TaskReading
     from leaf.records.work import page_subject
 
-    named = page_subject(page_dir, events_model.read_events(page_dir), subject)
-    for task in TaskReading(events_model.read_events(page_dir)).open_own_tasks:
+    named = page_subject(page_dir, read_events(page_dir), subject)
+    for task in TaskReading(read_events(page_dir)).open_own_tasks:
         if task["source"]["subject"] == named:
             ended = leaf("task", "status", page_dir, task["id"], "done")
             assert ended.exit_code == 0, ended.output
-
-
-def newest_move(page_dir, widget):
-    """The id of the user's newest move on `widget`, the item a start on it names."""
-    return next(
-        event["id"]
-        for event in reversed(events_model.read_events(page_dir))
-        if event["kind"] == "action"
-        and event["author"] == "user"
-        and event["widget"] == widget
-    )
 
 
 def _start(page_dir, item, line):
@@ -2339,19 +2008,18 @@ def working(page_dir, line, subject="page"):
     thread or widget is named) and start it with `line`, as an agent does. Reuses the
     page's open task on that subject, so a test can say what it does next. Returns the
     start's record."""
-    from leaf.log import event_log as log_model
     from leaf.records.tasks import TaskReading
     from leaf.records.work import page_subject
 
     named = (
         {"kind": "page"}
         if subject == "page"
-        else page_subject(page_dir, log_model.read_events(page_dir), subject)
+        else page_subject(page_dir, read_events(page_dir), subject)
     )
     task = next(
         (
             task
-            for task in TaskReading(log_model.read_events(page_dir)).open_own_tasks
+            for task in TaskReading(read_events(page_dir)).open_own_tasks
             if task["source"]["subject"] == named
         ),
         None,
@@ -2363,43 +2031,6 @@ def working(page_dir, line, subject="page"):
     started = _start(page_dir, task["id"], line)
     assert started.exit_code == 0, started.output
     return json.loads(started.output.splitlines()[-1])
-
-
-@pytest.fixture
-def comment_once_served():
-    """Post a user comment as soon as a server answers for the page, so a wait
-    that had to revive one has something to return on: the revival is the fact
-    under test and the comment is only what ends the wait.
-
-    A wait ends on someone speaking or on the leaf ending, and this owes the test
-    one of the two. With neither, `cmd_wait` holds forever and the run has to be
-    killed — which is how a revived server got stranded, the kill reaching
-    neither the wait's own stop nor a page that had declined the claim."""
-    stopped = threading.Event()
-    posting = []
-
-    def watch(page_dir):
-        deadline = time.monotonic() + STATED_TIMEOUT
-
-        def post():
-            while not stopped.wait(POLL_INTERVAL):
-                if server_model.running_server(page_dir):
-                    append_carried_log_record(
-                        page_dir, {"kind": "comment", "author": "user", "text": "hi"}
-                    )
-                    return
-                if time.monotonic() > deadline:
-                    drop_claim(page_dir)
-                    return
-
-        thread = threading.Thread(target=post, daemon=True)
-        thread.start()
-        posting.append(thread)
-
-    yield watch
-    stopped.set()
-    for thread in posting:
-        thread.join(timeout=STATED_TIMEOUT)
 
 
 def entered_contexts(harness, event_ids) -> list[str]:
@@ -2424,7 +2055,6 @@ class ContextRecord:
 
     def entered(self, harness) -> set[str]:
         from leaf.agents.delivery import select_pickups
-        from leaf.base.event_reader import read_events
 
         return {
             event_id
@@ -2522,10 +2152,11 @@ def codex_queue(tmp_path):
     queued = tmp_path / "queued.json"
     executable.write_text(
         f"""#!{sys.executable}
+import json
 import os
 import sys
+import tempfile
 from pathlib import Path
-from leaf.base.state import write_json
 
 # The queue command is all this models; the App Server a page server starts to
 # name a thread is not here.
@@ -2535,7 +2166,11 @@ if os.environ.get("PREVIEW_QUEUE_AVAILABLE", "True") == "False":
     print("queue unsupported", file=sys.stderr)
     sys.exit(1)
 if sys.argv[1:] != ["queue", "--help"]:
-    write_json(Path(os.environ["PREVIEW_QUEUE_RECORD"]), sys.argv[1:])
+    target = Path(os.environ["PREVIEW_QUEUE_RECORD"])
+    fd, name = tempfile.mkstemp(prefix=".leaf-", suffix=".tmp", dir=target.parent)
+    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        stream.write(json.dumps(sys.argv[1:]) + "\\n")
+    os.replace(name, target)
 print("queued")
 """
     )
@@ -2544,169 +2179,6 @@ print("queued")
         "PATH": f"{executable.parent}{os.pathsep}{os.environ['PATH']}",
         "PREVIEW_QUEUE_RECORD": str(queued),
     }
-
-
-@pytest.fixture
-def under_codex(spawn, codex_program):
-    """A command run the way Codex runs one: a session process that stays for the
-    thread, and between it and the command a shell of the moment — which is what
-    a pipeline leaves there, and what Leaf must not mistake for the session.
-
-    `; exit` is what puts that shell there: a lone command is exec'd in place by
-    the shell wrapping it, which is why some command shapes would record the right
-    pid by accident. It also keeps the command's own status, where a `| cat`
-    would report the pipeline's last exit.
-    PYTHONHOME because a copied interpreter has no prefix beside it to find its
-    own standard library in. It is the copy's alone: the runner drops it before
-    the shell, so the command gets the environment the test gave it, and a
-    Python below it on another base, such as a prepared installation's, still
-    finds its own."""
-    runner = (
-        "import os, subprocess, sys; "
-        "os.environ.pop('PYTHONHOME'); "
-        "sys.exit(subprocess.run(['/bin/sh', '-c', sys.argv[-1]]).returncode)"
-    )
-
-    def start(
-        command, env, *, app_server=False, finished=None, **kwargs
-    ) -> subprocess.Popen:
-        # `app-server` is the whole difference between the app's shared harness and
-        # one session's own process — same program, same ancestry, one word in
-        # the argv — so it is the one factor this varies. The runner reads the
-        # last word either way, which is what keeps that the only difference.
-        hosting = ["app-server"] if app_server else []
-        shell_command = f"{command}; exit"
-        if finished is not None:
-            # Create `finished` once the command has, and keep the fake harness
-            # alive until a line or the end of its stdin. A test can then hand
-            # its lifetime to the worker before release (`release_held`); unlike
-            # a real task, this harness would otherwise die with its command. The
-            # worker holds the pipe's other end, so the harness also ends when the
-            # worker does, however it ends.
-            shell_command = (
-                f"{command}; result=$?; "
-                f"touch {shlex.quote(str(finished))}; "
-                "read -r released; "
-                "exit $result"
-            )
-            kwargs["stdin"] = subprocess.PIPE
-        return spawn(
-            [str(codex_program), "-c", runner, *hosting, shell_command],
-            env={**env, "PYTHONHOME": sys.base_prefix},
-            **kwargs,
-        )
-
-    return start
-
-
-@pytest.fixture
-def codex_claimed_page(tmp_path, under_codex, codex_env):
-    """A Codex-owned server before delivery starts, for adapter lifecycle tests.
-
-    Public handoff connects delivery too. These tests choose their own transport
-    or exercise a direct wait, so setup takes the lower-level claim and serve.
-    """
-    page = tmp_path / "codex-page"
-    env = codex_env | {"CODEX_THREAD_ID": "codex-thread"}
-
-    # Uncaptured, so `check=True` reports something: a CalledProcessError over
-    # captured streams names the command and the exit status and takes leaf's
-    # own message down with it, and nothing here reads either stream. Left to
-    # pytest, the message is in the failure it belongs to.
-    subprocess.run([*LEAF_COMMAND, "page", "init", page], env=env, check=True)
-    (page / "index.html").write_text(PAGE, encoding="utf-8")
-    # Under the fake codex so the service child's claim walk finds it. The chain
-    # from that claim up to the codex program is therefore intact.
-    # Captured because the URL is read back; the status is asserted here with
-    # both streams in the message, rather than left to a CalledProcessError
-    # that would take leaf's own account down with it.
-    program = (
-        SERVE_WITHOUT_ADAPTER
-        + """
-import json, sys
-from pathlib import Path
-print(json.dumps({"url": serve_page(Path(sys.argv[1]))}))
-"""
-    )
-    finished = tmp_path / "page-host-finished"
-    started = under_codex(
-        shlex.join([sys.executable, "-c", program, str(page)]),
-        env,
-        finished=finished,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    release_codex_command(page, started, finished)
-    out, err = started.communicate(timeout=STATED_TIMEOUT)
-    assert started.returncode == 0, f"{out}{err}"
-    assert json.loads(out)["url"].startswith("http://127.0.0.1:")
-    wait_for(
-        lambda: events_model.read_events(page),
-        bool,
-        failure="the server never recorded the page's first revision",
-    )
-    return page
-
-
-@pytest.fixture
-def session_process(spawn):
-    """A process for a session to be, so a test can end that session on purpose
-    without ending its own.
-
-    It reads a pipe this worker holds, and so ends when the worker does however
-    the worker ends: the write end closing is EOF, and a killed run would
-    otherwise leave both this and the server watching it running. The test releases
-    it by closing the pipe. A process that waits for a file the test has yet to
-    write, or polls in a loop, outlives a worker that dies or burns CPU while it
-    waits. To check a new held process, make the test fail right after starting it,
-    then confirm with `pgrep -fl <tmp_path>` that nothing it started still runs."""
-    return lambda: spawn(
-        [sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE
-    )
-
-
-@pytest.fixture
-def managed_server(spawn):
-    """A server whose lifetime is a session the test can end on purpose. Claude
-    Code's door, because that harness states its session's pid outright and the
-    test wants a process of its own in that role; which harness claimed the page is
-    nothing to the watcher that reads the claim."""
-
-    def start(page_dir, session_id, session_pid):
-        record_claim(page_dir, id=session_id, pid=session_pid)
-        process = spawn(
-            [
-                *LEAF_COMMAND,
-                "server",
-                "run",
-                str(page_dir),
-            ],
-            env=os.environ
-            | {
-                "CLAUDE_CODE_SESSION_ID": session_id,
-                "CLAUDE_PID": str(session_pid),
-            },
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        started = json.loads(process.stdout.readline())
-        assert started["url"].startswith("http://127.0.0.1:")
-        assert started["lifetime"] == "session"
-        return process
-
-    return start
-
-
-def server_processes(page_dir) -> list[psutil.Process]:
-    """The processes `hosting` started to serve the page, whether or not they serve yet.
-    None is a child of the process that started it (`detached.start_detached`)."""
-    return [
-        process
-        for process in psutil.process_iter(["cmdline"])
-        if {"_serve", str(page_dir.resolve())} <= set(process.info["cmdline"] or ())
-    ]
 
 
 def start_server_command(page_dir, *flags, session_id="starter"):
@@ -2780,17 +2252,9 @@ DRAFTED = PAGE.replace(
 )
 
 
-def drafted(page_dir):
-    """A stamped v1 carrying the note draft, its body still Claude's."""
-    (page_dir / "index.html").write_text(DRAFTED)
-    return stamped(page_dir)
-
-
 def edit(page_dir, text, widget="note", version=1):
-    events = events_model.read_events(page_dir)
-    revision = files_model.version_revisions(events).get(
-        version, files_model.latest_revision(page_dir)
-    )
+    events = read_events(page_dir)
+    revision = version_revisions(events).get(version, latest_revision(page_dir))
     append_command(
         page_dir,
         {
@@ -2804,15 +2268,6 @@ def edit(page_dir, text, widget="note", version=1):
             "answered": bool(text),
         },
     )
-
-
-SUGGESTED = before_choice(PAGE, SUGGESTION)
-
-
-def suggested(page_dir):
-    """A stamped v1 carrying the sug-refill suggestion, both slots pending."""
-    (page_dir / "index.html").write_text(SUGGESTED)
-    return stamped(page_dir)
 
 
 def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
@@ -2847,15 +2302,6 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
             (WIDGET_FIXTURES / "authored-wrapper.js").read_text()
         )
     return declaration
-
-
-def with_modules(registry: dict, *tags: str) -> dict:
-    """`registry` holding a module for each of `tags`, as composing a layer that holds
-    their `widgets/<tag>.js` writes it (`registry.contract.MODULES`)."""
-    registry.setdefault("$modules", {}).update(
-        {tag: f"widgets/{tag}.js" for tag in tags}
-    )
-    return registry
 
 
 def element_declaration(tag: str, *, upgrade: bool = False) -> dict:
@@ -3129,9 +2575,7 @@ def entered_wait(monkeypatch, page_dir: Path | None = None):
 
 def last_deliverable_seq(page_dir: Path) -> int:
     """The last event a wait can print, excluding page-owned pickup records."""
-    return transaction_model.unacknowledged(events_model.read_events(page_dir), 0)[-1][
-        "seq"
-    ]
+    return transaction_model.unacknowledged(read_events(page_dir), 0)[-1]["seq"]
 
 
 def delivered(capsys) -> tuple[dict, dict, list[dict]]:
@@ -3237,7 +2681,7 @@ def answer_refs(delivery: dict) -> list[str]:
 
 def delivery_through(page_dir: Path, seq: int) -> str:
     """Freeze the complete deliverable prefix used to arrange a received fixture."""
-    events = transaction_model.unacknowledged(events_model.read_events(page_dir), 0)
+    events = transaction_model.unacknowledged(read_events(page_dir), 0)
     return freeze_events(
         page_dir, [event for event in events if event["seq"] <= int(seq)]
     )["id"]
@@ -3257,7 +2701,7 @@ def receive_through(page_dir: Path, seq: int) -> None:
 
 def delivered_ref(page_dir: Path, input_id: str) -> str:
     """The `answer.ref` of a received input, checked to name that input."""
-    events = events_model.read_events(page_dir)
+    events = read_events(page_dir)
     ref = read_work(page_dir, events).answer_by_input[input_id]["ref"]
     named = tasks_model.ANSWER_REF.fullmatch(ref)
     assert named is not None and named[1] == input_id
@@ -3342,68 +2786,6 @@ def app_server_fixture():
     )
 
 
-class CodexRollout:
-    """A Codex task's transcript at `path`, in the records Codex writes. Each method
-    appends one, stamped now or at the datetime `at`, in UTC to the millisecond."""
-
-    def __init__(self, path: Path, session: str = "codex-thread"):
-        self.path = path
-        self.session = session
-        self.write("session_meta", id=session)
-
-    def write(self, kind: str, at: datetime | None = None, **payload) -> None:
-        written = (at or datetime.now(UTC)).astimezone(UTC)
-        stamp = written.isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        with self.path.open("a") as stream:
-            stream.write(
-                json.dumps({"timestamp": stamp, "type": kind, "payload": payload})
-                + "\n"
-            )
-
-    def started(self, turn: str, at: datetime | None = None) -> None:
-        self.write("event_msg", at=at, type="task_started", turn_id=turn)
-
-    def completed(self, turn: str) -> None:
-        self.write("event_msg", type="task_complete", turn_id=turn)
-
-    def aborted(self, turn: str) -> None:
-        self.write("event_msg", type="turn_aborted", turn_id=turn)
-
-    def hooked(self, output: str) -> None:
-        """What a hook printed, `output`, entering the model's context, in the records
-        Codex 0.177.4 wrote: a prompt or tool hook's context as a developer message, a
-        Stop hook's reason as a user message holding a `hook_prompt` element."""
-        answer = json.loads(output)
-        stopped = "decision" in answer
-        text = (
-            f'<hook_prompt hook_run_id="stop:0">{html.escape(answer["reason"])}</hook_prompt>'
-            if stopped
-            else answer["hookSpecificOutput"]["additionalContext"]
-        )
-        self.write(
-            "response_item",
-            type="message",
-            role="user" if stopped else "developer",
-            content=[{"type": "input_text", "text": text}],
-        )
-
-    def tool_output(self, turn: str, output: str) -> None:
-        """A `leaf_delivery` tool output starting `turn`, in the record Codex
-        wrote (`notes/codex-integration.md`)."""
-        self.write(
-            "event_msg",
-            type="item_completed",
-            thread_id=self.session,
-            turn_id=turn,
-            item={
-                "type": "FunctionCallOutput",
-                "id": f"fco_{turn}",
-                "name": "leaf_delivery",
-                "output": output,
-            },
-        )
-
-
 # A page whose suggestion answers c1, which is the one shipped shape where the
 # gesture that settles a thread is made on a widget standing outside it.
 SETTLING_PAGE = PAGE.replace(
@@ -3458,7 +2840,7 @@ PICKS_PAGE = PAGE.replace(PAGE_GROUP, PICKS_GROUP)
 
 def _interaction_prompt_evidence(page, value):
     """Keep complete output, replacing only run-specific identities and times."""
-    events = events_model.read_events(page)
+    events = read_events(page)
     identities = {event["id"]: f"event-{event['seq']}" for event in events}
 
     def stable(item):
@@ -3492,17 +2874,6 @@ def _interaction_prompt_evidence(page, value):
     return stable(value)
 
 
-def _watched(page_dir):
-    """A claimed page this session watches, so only its debts reach the hooks."""
-    session = service_model.page_claim(page_dir)
-    assert session is not None
-    lease_path = leases_model.waiter_lease_path(page_dir, session["id"])
-    assert lease_path is not None
-    lease = leases_model.take_wait_lease(lease_path)
-    assert lease
-    return lease
-
-
 @functools.cache
 def _this_leaf() -> dict:
     from leaf.source.layer import payload_provenance
@@ -3518,116 +2889,16 @@ def adapter_lease(session_id):
     return lease
 
 
-EVERY_TURN_DEPENDENCIES = frozenset({"click"})
-"""The runtime dependencies (`[project.dependencies]`) a Leaf process may load where a
-harness starts it at every turn of every session it is installed in: a hook in a
-session holding no page, and a tool hook with nothing new to deliver. Importing any
-other dependency costs each such process milliseconds to tens of milliseconds."""
-
-READING_DEPENDENCIES = EVERY_TURN_DEPENDENCIES | {
-    "linkify-it-py",
-    "markdown-it-py",
-    "mdit-py-plugins",
-    "psutil",
-    "pywhatwgurl",
-    "tinycss2",
-    "turbohtml",
-}
-"""What a hook that reads a page its session holds may load as well: the parsers of
-the page's markup, URLs, messages and sheets, and psutil, which reads the harness's
-processes.
-It loads no schema validator: `page init` validated the page's layer, and `page check`
-and serving validate it again (`layer-registry.md`)."""
-
-ADMITTING_DEPENDENCIES = READING_DEPENDENCIES | {"jsonschema", "referencing", "regress"}
-"""What a process that writes an event or delivers one to the agent may load as well:
-the schema validator, which admits each event (`event_contracts.append_admitted`) and
-picks the handling clauses whose `when` a delivered event matches
-(`registry.contract.event_clauses`)."""
-
-_IMPORTERS = """\
-import json, sys
-
-_importers = {}
+# A Chrome user agent, as `navigator.userAgent` reports it.
+CHROME = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+    " (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
+)
 
 
-class _Importers:
-    def find_spec(self, name, path=None, target=None):
-        if name in _importers:
-            return None
-        chain, frame = [], sys._getframe(1)
-        while frame:
-            _, leaf, source = frame.f_code.co_filename.rpartition("/src/leaf/")
-            if leaf:
-                chain.insert(0, f"leaf/{source}:{frame.f_lineno}")
-                if frame.f_code.co_name != "<module>":
-                    break
-            frame = frame.f_back
-        _importers[name] = " -> ".join(chain)
-
-
-sys.meta_path.insert(0, _Importers())
-"""
-
-_IMPORTED = """
-print("\\n" + json.dumps({name: _importers.get(name, "") for name in sys.modules}))
-"""
-
-
-def fresh_imports(program: str) -> tuple[str, dict[str, str]]:
-    """Run `program` in a fresh interpreter, whose `sys.modules` is the process's own,
-    and return what it printed and each module it imported, mapped to the Leaf lines
-    that first imported it: the innermost Leaf function on the stack, then each Leaf
-    module whose import led there (empty where no Leaf code did)."""
-    done = subprocess.run(
-        [sys.executable, "-c", _IMPORTERS + program + _IMPORTED],
-        capture_output=True,
-        text=True,
-        timeout=STATED_TIMEOUT,
-    )
-    assert done.returncode == 0, done.stdout + done.stderr
-    printed, _, imported = done.stdout.rstrip("\n").rpartition("\n")
-    return printed, json.loads(imported)
-
-
-def leaf_main(*args: str, stdin: str = "") -> str:
-    """A program for `fresh_imports` that runs `leaf *args` on `stdin`, as a harness
-    or an agent runs it, and fails on a nonzero exit."""
-    return f"""
-import io, runpy, sys
-sys.argv = ["leaf", *{list(args)!r}]
-sys.stdin = io.StringIO({stdin!r})
-try:
-    runpy.run_module("leaf", run_name="__main__")
-except SystemExit as error:
-    assert not error.code, error.code
-"""
-
-
-def unlisted_dependencies(
-    imported: dict[str, str], listed: frozenset[str]
-) -> dict[str, str]:
-    """Each runtime dependency (`[project.dependencies]`) among the modules
-    `fresh_imports` returned that `listed` doesn't name, with the Leaf lines that first
-    imported it."""
-    dependency_of = _runtime_dependency_of()
+def reader_snapshot(width=900, height=700, color_scheme="light", user_agent=CHROME):
     return {
-        dependency_of[module]: importer
-        for module, importer in imported.items()
-        if module in dependency_of and dependency_of[module] not in listed
-    }
-
-
-@cache
-def _runtime_dependency_of() -> dict[str, str]:
-    """Each top-level module of Leaf's runtime dependencies, mapped to the name its
-    distribution has in `[project.dependencies]`."""
-    runtime = {
-        canonicalize_name(Requirement(line).name) for line in requires("leaf") or ()
-    }
-    return {
-        module: canonicalize_name(name)
-        for module, names in packages_distributions().items()
-        for name in names
-        if canonicalize_name(name) in runtime
+        "viewport": {"width": width, "height": height},
+        "color_scheme": color_scheme,
+        "user_agent": user_agent,
     }

@@ -4,13 +4,11 @@
  * which is over half the time a short one takes.
  *
  * Bytecode serves only the Bun that made it (another reads the JavaScript instead), so
- * each copy builds its own. `bin/leaf` starts this in the background in a harness's cache,
- * where every version has a folder of its own, and leaf.page's image runs it as it is
- * made. Any other copy runs from source.
+ * each copy builds its own. `bin/leaf` starts this in the background from Claude Code's
+ * hooks, and leaf.page's image runs it as it is made. Any other copy runs from source.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { bunMeetsFloor } from "./fast-entry";
 import { LOCK_EX, LOCK_NB, openFlock } from "./flock";
 
 // Every write goes to this folder, even once an update has put another in its place.
@@ -22,7 +20,7 @@ const { flock } = openFlock(process.platform as "darwin" | "linux");
 // process ends.
 const first = flock(fs.openSync(".", "r"), LOCK_EX | LOCK_NB) === 0;
 
-if (first && bunMeetsFloor(Bun.version) && !fs.existsSync("start.js.jsc")) {
+if (first && !fs.existsSync("start.js.jsc")) {
   try {
     // Fails before the work where this copy can't be written.
     fs.writeFileSync("start.js.tmp", "");

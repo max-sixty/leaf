@@ -132,8 +132,9 @@ export const readState
               // recourse the user takes (`runtime.keyRefused`). A gateway answering for a server
               // behind it that isn't there, such as the website's edge while a container starts,
               // is no answer either. Any other failure is the live server's own, which names
-              // itself (http.py, `_answer`): the page says that fault rather than calling the
-              // server offline, and asks again as it would of an absent one.
+              // itself (server/serving/page-server.ts): the page says that fault rather
+              // than calling the server offline, and asks again as it would of an
+              // absent one.
               if (!res.ok) {
                 if (res.status === 401 || NO_SERVER_BEHIND.has(res.status))
                   return { kind: "done", value: NOTHING }         ;
@@ -381,10 +382,10 @@ export class StateFeed extends Context.Service                             ()(
         // The clock has no state to replay; time-dependent paints remember their own
         // displayed readings.
         async function tick() {
-          if (readAtom(stateApplying.atom)) return;
+          if (stateApplying.now) return;
           // A repaint through a reading paint has already reported its own failure.
           serverClock.tickClock(serverClient.reportCarried);
-          if (readAtom(stateApplying.atom)) return;
+          if (stateApplying.now) return;
           registry.update(ticksAtom, (n) => n + 1);
         }
 
@@ -429,7 +430,7 @@ export class StateFeed extends Context.Service                             ()(
           // The reading's own completions below ask less, since a newer read still in flight
           // would otherwise hold a return open for as long as that read takes.
           const feedQuiet = () =>
-            slot.phase === "idle" && !applyingReads && !readAtom(stateApplying.atom);
+            slot.phase === "idle" && !applyingReads && !stateApplying.now;
           const runReadLoop = () => {
             if (disposed) return;
             runReadHandle(
@@ -454,7 +455,7 @@ export class StateFeed extends Context.Service                             ()(
                         // An overtaken candidate may fulfill before the newer candidate
                         // finishes preparing or painting. Only the last applying read
                         // can restore protection; otherwise the news closes it.
-                        if (applyingReads === 1 && !readAtom(stateApplying.atom))
+                        if (applyingReads === 1 && !stateApplying.now)
                           completeReadingReturn(returned);
                       }, failed)
                       .finally(() => {
@@ -463,7 +464,7 @@ export class StateFeed extends Context.Service                             ()(
                   } else {
                     void readNothing(outcome.answer.fault)
                       .then(() => {
-                        if (!applyingReads && !readAtom(stateApplying.atom))
+                        if (!applyingReads && !stateApplying.now)
                           completeReadingReturn(returned);
                       })
                       .catch(failed);
@@ -485,18 +486,17 @@ export class StateFeed extends Context.Service                             ()(
             if (next.startRead) runReadLoop();
           };
           // Each visible document follows its news on one answer its server holds open
-          // (news.py), which the server writes to only when the page's reading or the
-          // user's drafts move, and, while a reader follows the machine's other live
-          // pages, when those do (host/live-pages.js). State still travels through the
-          // coalesced read above, and an unchanged reading does not replay or repaint
-          // the page. A hidden tab ends its stream and opens another once shown, since six
-          // streams leave a seventh tab of the page no connection to load over. Meanwhile
-          // it asks for state every `HIDDEN_LOOK_MS`, so that its title counts what comes
-          // to wait on the user. A page in a frame can't tell its frame is hidden
-          // (base/frame-visibility.js), so it keeps its stream, and reads each change
-          // while hidden. A sample holds none: it changes only through its own gestures,
-          // whose answers carry its state, and a stream in each would hold its host's
-          // connections.
+          // (server/serving/sse.ts), which the server writes to only when the page's
+          // reading or the user's drafts move, and, while a reader follows the
+          // machine's other live pages, when those do (host/live-pages.js). State still
+          // travels through the coalesced read above, and an unchanged reading does not
+          // replay or repaint the page. A hidden tab ends its stream and opens another
+          // once shown, since six streams leave a seventh tab of the page no connection
+          // to load over. Meanwhile it asks for state every `HIDDEN_LOOK_MS`, so that
+          // its title counts what comes to wait on the user. A page in a hidden frame keeps
+          // its stream, and reads each change while hidden, so its host shows it current. A
+          // sample holds none: it changes only through its own gestures, whose answers
+          // carry its state, and a stream in each would hold its host's connections.
           const pageIsVisible = () => document.visibilityState !== "hidden";
           let ear           = { phase: "booting" };
           const stopListening = () => {
@@ -756,9 +756,9 @@ const TICK_MS = 2000;
 const HIDDEN_LOOK_MS = 30_000;
 
 // How long the news stream may say nothing, not even the comment line its server says
-// at each look that finds nothing new, every two seconds (news.py), before the page
-// counts it lost. A dead server's connection ends at once; this catches a server that
-// hangs and a network that drops the connection without a word.
+// at each look that finds nothing new, every two seconds (server/serving/sse.ts),
+// before the page counts it lost. A dead server's connection ends at once; this catches
+// a server that hangs and a network that drops the connection without a word.
 const SILENCE_MS = 10_000;
 
 // A read nothing answered.

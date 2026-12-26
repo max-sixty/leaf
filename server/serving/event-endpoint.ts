@@ -14,11 +14,7 @@ import {
   localNowIso,
   toStructuredFinding,
 } from "../platform/refusals";
-import {
-  admittingRegistry,
-  browserCommandError,
-  loadPageSnapshotView,
-} from "../records/admission";
+import { browserCommandError } from "../records/admission";
 import { type EventRecord, requiresAgentAttention } from "../records/events";
 import { makeFinding, personWords } from "../records/findings";
 import { withPageTransaction } from "../records/transaction";
@@ -28,7 +24,7 @@ import {
   kernelEventOwnership,
   kindsDeclaring,
 } from "../source/registry";
-import type { RevisionCache } from "../source/revisions";
+import { type RevisionCache, loadRevision } from "../source/revisions";
 import { servedEvent } from "./served-page";
 import { WakeNotifier } from "./services";
 
@@ -148,7 +144,7 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
 
   const kind = rawEvent["kind"];
   if (!Predicate.isString(kind) || !browserKinds.includes(kind)) {
-    const finding = makeFinding("unknown-kind", { kinds: browserKinds });
+    const finding = makeFinding("unknown-kind", { kind, kinds: browserKinds });
     return eventRejection(rawEvent, {
       reason: finding.text,
       findings: [finding],
@@ -176,25 +172,20 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
   const outcome = yield* withPageTransaction(pageDir, {}, (tx) =>
     Effect.gen(function* () {
       const accepted = yield* tx.appendAdmitted(event);
-      const view = yield* loadPageSnapshotView(tx.pageDir, tx.events, [
-        accepted.record,
-      ]).pipe(Effect.orDie);
-      const registry = admittingRegistry(view, accepted.record);
-      return { ...accepted, asks: asksAgent(registry, accepted.record) };
+      const { record } = accepted;
+      if (record.kind !== "action") return { ...accepted, asks: false };
+      const loaded = yield* loadRevision(tx.pageDir, record.revision, tx.events).pipe(
+        Effect.orDie,
+      );
+      return { ...accepted, asks: asksAgent(loaded.reading.registry, record) };
     }),
   ).pipe(Effect.result);
 
   if (outcome._tag === "Failure") {
     const err = outcome.failure;
-    if (err._tag === "EventRefusedError") {
-      return eventRejection(
-        event,
-        { reason: err.message, findings: [err.finding] },
-        err.finding.code === "attempt-conflict" ? 409 : 400,
-      );
-    }
     if (err._tag === "RefusedError") {
-      return eventRejection(event, err, 400);
+      const conflicts = err.findings?.[0]?.code === "attempt-conflict";
+      return eventRejection(event, err, conflicts ? 409 : 400);
     }
     return yield* Effect.die(err);
   }

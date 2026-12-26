@@ -1,15 +1,14 @@
 """Developer tooling checks."""
 
 import html
-import subprocess
-from typing import cast
+import json
+import re
 
 import pytest
 
-from leaf.source.structure import SourceDocument
-from leaf_dev import docs, prompts
-from leaf_dev.commands.site._demo import DemoWaiter
+from leaf_dev import corpus, declared_records, docs, prompts
 from leaf_dev.example_data import catalog_sources, document_metadata, named_source
+from leaf_dev.html_source import SourceDocument
 
 
 def test_catalog_cards_name_the_packages_their_example_uses(tmp_path, monkeypatch):
@@ -98,21 +97,54 @@ def test_internals_shows_each_prompt_as_leaf_writes_it():
     assert shown == {name: render() for name, render in prompts.PROMPTS.items()}
 
 
-def test_demo_waiter_preserves_the_reason_a_wait_delivered_nothing():
-    class FailedWait:
-        returncode = 2
+def test_delivery_prompt_includes_kernel_handling_clauses_before_events():
+    """The internals delivery prompt derives real kernel handling clauses and orders
+    `handling` before `events`, matching `Delivery.batchData`."""
+    rendered = prompts.PROMPTS["delivery"]()
+    match = re.search(r"```json\n(.*?)\n```", rendered, re.DOTALL)
+    assert match is not None
+    payload = json.loads(match.group(1))
+    [batch] = payload["batches"]
+    assert isinstance(batch["handling"], dict)
+    assert "h1" in batch["handling"]
+    assert batch["events"]
+    for event in batch["events"]:
+        refs = event.get("handling") or []
+        assert refs
+        assert set(refs) <= set(batch["handling"])
+    keys = list(batch.keys())
+    assert keys.index("handling") < keys.index("events")
 
-        def communicate(self, *, timeout):
-            assert timeout == 10
-            return "", "the page closed while waiting\n"
 
-    waiter = object.__new__(DemoWaiter)
-    # The waiter only observes communicate and returncode in this failure path.
-    waiter.process = cast(subprocess.Popen[str], FailedWait())
+def test_data_structures_page_lists_every_declared_schema():
+    """Each served definition, event kind and record gets an entry, and every link
+    between entries lands on one."""
+    source = named_source("data-structures")
+    tree = SourceDocument(docs.compose(source, source.read_text())).tree
+    entries = {entry.attrs["id"] for entry in tree.select("section.schema-entry")}
+    registry = docs.read_json(docs.KERNEL_REGISTRY)["$events"]
+    expected = {
+        "served-state",
+        "event-envelope",
+        "interaction-batch",
+        "record-draft",
+        *(f"served-{name}" for name in docs.read_json(docs.SERVED_SCHEMA)["$defs"]),
+        *(f"event-{kind}" for kind in registry["kinds"]),
+        *(f"record-{kind}" for kind in declared_records()),
+    }
+    assert entries == expected
+    targets = set()
+    for link in tree.select('a[href^="#"]'):
+        href = link.attrs["href"]
+        assert isinstance(href, str)
+        targets.add(href[1:])
+    assert targets - entries <= {"events"}
 
-    with pytest.raises(
-        RuntimeError,
-        match="the demo waiter exited 2 without one batch of user events\\n"
-        "the page closed while waiting",
-    ):
-        waiter.receive()
+
+def test_every_example_keeps_its_own_names_in_the_corpus():
+    """The daily tests drive every example on one page. An id or a page file's name that
+    two examples share stops that page from building, so it fails here first, on the pull
+    request that adds it."""
+    inputs = corpus.sources()
+    corpus.build(inputs)
+    corpus.build_page(inputs)

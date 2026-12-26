@@ -19,7 +19,7 @@ from render_harness import (
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
-OFFLINE = re.compile(r"^(Lost the connection|Page offline)")
+OFFLINE = re.compile(r"^(Not up to date|Page offline)")
 
 COUNT_ASKS = """
 window.__lfAsked = {state: 0};

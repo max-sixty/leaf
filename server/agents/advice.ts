@@ -22,13 +22,12 @@ import { pageReading } from "../records/projection";
 import { type SourceCheck, revisionMoves } from "../records/source-checks";
 import { buildThreads, threadNames } from "../records/threads";
 import { PageServices } from "../serving/service-record";
-import { analyzeCss } from "../source/css";
 import { drawnReadings, readData } from "../source/data";
 import type { SourceDocument } from "../source/html";
 import { isRunningLeaf } from "../source/layer";
 import { collapse, valueCopies } from "../source/passages";
 import { declarationAdvice } from "../source/registry";
-import { type RevisionCache, loadRevision } from "../source/revisions";
+import { type RevisionCache, loadRevision, sheetDrops } from "../source/revisions";
 import { walkDirectoryFiles } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 
@@ -70,7 +69,7 @@ export const movedThreadEntries = Effect.fn("advice.movedThreadEntries")(functio
     checked.reading,
     checked.revision,
   );
-  const threads = buildThreads(events, new Map());
+  const threads = buildThreads(events, checked.reading);
   const combined = new Map<string, ServedAnchor | null>();
   for (const [tid, { event, anchor }] of placed) {
     const rev = event.revision ?? 0;
@@ -104,11 +103,13 @@ export const movedThreadEntries = Effect.fn("advice.movedThreadEntries")(functio
 const droppedQuotes = Effect.fnUntraced(function* (
   pageDir: string,
   events: ReadonlyArray<EventRecord>,
-  { reading: { document }, registry }: SourceCheck,
+  checked: SourceCheck,
 ) {
+  const { document } = checked.reading;
+  const { registry } = checked;
   if (registry === null) return [];
   const found: Array<StructuredFinding> = [];
-  for (const thread of buildThreads(events, new Map()).values()) {
+  for (const thread of buildThreads(events, checked.reading).values()) {
     const { quote, element, source, datum, detached, identity, source_revision } =
       thread.anchor ?? {};
     if (
@@ -202,13 +203,13 @@ const droppedCss = Effect.fnUntraced(function* (
     regularFilesOnly: true,
   })) {
     if (!file.relPath.endsWith(".css")) continue;
-    const css = yield* fs.readFileString(file.fullPath);
-    sheets.push({ css, sheet: `/page/${file.relPath}`, declarations: false });
+    sheets.push({
+      css: yield* fs.readFileString(file.fullPath),
+      sheet: `/page/${file.relPath}`,
+      declarations: false,
+    });
   }
-  return sheets.flatMap(({ css, sheet, declarations }) => {
-    const { syntaxErrors, drops } = analyzeCss(css, sheet, declarations);
-    return syntaxErrors.length > 0 ? [] : drops.map(toStructuredFinding);
-  });
+  return sheetDrops(sheets);
 });
 
 const otherServingLeaf = Effect.fnUntraced(function* (pageDir: string) {

@@ -2050,9 +2050,14 @@ const answering = ({ type, target }       ) => {
   if (stuck !== outlet || (type === "pointerdown" && !stuck?.matches(":focus-within")))
     stuck?.classList.remove("lf-diff-answering");
   const writing = target.closest("[data-lf-anchored-comment-box-row]");
-  if (type === "focusin" && outlet && writing)
-    if (outlet.getBoundingClientRect().top > innerHeight)
-      outlet.classList.add("lf-diff-answering");
+  if (type !== "focusin" || !outlet || !writing) return;
+  const { top } = outlet.getBoundingClientRect();
+  const name = outlet.parentElement?.querySelector(".lf-diff-head");
+  const lines = top - (name?.getBoundingClientRect().bottom ?? top);
+  // A finger's keyboard covers the window's lower half. The box lies over the file's
+  // lines, so a file with few of them in view keeps it after the last.
+  const foot = matchMedia("(pointer: coarse)").matches ? innerHeight / 2 : innerHeight;
+  if (top > foot && lines > innerHeight / 4) outlet.classList.add("lf-diff-answering");
 };
 
 // What the files' box hears for as long as it stands: find-in-page reveals, presses on a
@@ -2452,7 +2457,8 @@ const listed = (text        ) => (text ? text.split("\n") : []);
 // An expandable separator bar between or around hunks, drawn with Leaf's native inline
 // controls rather than Pierre's stripped icon divs.
 function separatorRow(h   , row              , path        ) {
-  const count = `${row.lines} unmodified line${row.lines === 1 ? "" : "s"}`;
+  // An excerpt of a patch leaves out hunks too, so nothing says these lines are unchanged.
+  const count = `${row.lines} more line${row.lines === 1 ? "" : "s"}`;
   const expand = (
     direction                     ,
     start        ,
@@ -2682,7 +2688,10 @@ function fileEntry(h   , props           ) {
   const body = textual
     ? fold
         .open(open)
-        .on("toggle", ({ open }) => DiffMessage.ToggledFile({ path, open }))
+        // The browser reports a fold the diff drew as it reports one the user pressed.
+        .on("toggle", ({ open: now }) =>
+          now === open ? undefined : DiffMessage.ToggledFile({ path, open: now }),
+        )
         .children(
           h.summary
             .key("head")
@@ -2786,7 +2795,7 @@ function fileEntry(h   , props           ) {
 // The place a walk stop in the file holds, without where in the file it stands.
 const placeOf = ({ key: _, heads: __, ...place }          ) => place;
 
-// The filter and its count, and Expand all after the count: a quiet icon, since
+// The filter and its count, and Expand all after the count: a quiet symbol, since
 // opening every file is rare beside opening one (styles/diff-drawn.css). Filtering changes
 // the count inside its room, never its containing field. With no query, Escape in the
 // box, its Expand all included, hands the user back to the patch: the box's own keys,

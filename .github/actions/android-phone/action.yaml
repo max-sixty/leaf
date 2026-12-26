@@ -1,0 +1,49 @@
+name: Start a simulated Android phone
+description: >-
+  Leave a Pixel 7 on this Linux machine, with Chrome, Android's own on-screen keyboard and
+  the phone's driver (agent-device, from an installed node_modules) ready.
+runs:
+  using: composite
+  steps:
+    - name: Set up the phone's driver
+      shell: bash
+      run: |
+        echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+        printf '%s\n' "$ANDROID_HOME"/{platform-tools,emulator,cmdline-tools/latest/bin} >> "$GITHUB_PATH"
+        echo AGENT_DEVICE_PLATFORM=android >> "$GITHUB_ENV"
+        echo AGENT_DEVICE_DAEMON_IDLE_TIMEOUT_MS=0 >> "$GITHUB_ENV"
+        # The driver otherwise swaps Android's keyboard for its own, which corrects nothing.
+        mkdir -p ~/.agent-device
+        echo '{"testIme": false}' > ~/.agent-device/config.json
+
+    - name: Start the Android phone
+      shell: bash
+      env:
+        # Google's image for 37 crashes with no graphics chip.
+        IMAGE: system-images;android-36;google_apis;x86_64
+        ANDROID_AVD_HOME: ${{ runner.temp }}/avd
+      run: |
+        cd "$RUNNER_TEMP"
+        sudo chmod 666 /dev/kvm
+        { yes || true; } | sdkmanager --licenses > /dev/null || true
+        sdkmanager --install emulator platform-tools "$IMAGE" > sdk.log 2>&1 || { tail -30 sdk.log; exit 1; }
+        mkdir -p "$ANDROID_AVD_HOME"
+        echo no | avdmanager create avd --name phone --package "$IMAGE" --device pixel_7
+        # With a hardware keyboard configured, Android keeps its on-screen one down.
+        printf 'hw.keyboard=no\nhw.ramSize=4096\n' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
+        nohup emulator -avd phone -no-window -gpu swiftshader_indirect -no-audio \
+          -no-boot-anim -no-snapshot -no-metrics > emulator.log 2>&1 &
+        until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
+          kill -0 $! || { tail -30 emulator.log; exit 1; }
+          sleep 1
+        done
+        adb shell settings put system screen_off_timeout 86400000
+        # Chrome otherwise opens on its first-run pages and asks about notifications.
+        adb shell pm grant com.android.chrome android.permission.POST_NOTIFICATIONS
+        adb shell 'echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line'
+        adb shell am set-debug-app --persistent com.android.chrome
+        # A phone still busy with its first start draws "Chrome isn't responding" over the
+        # page, which takes every touch.
+        adb shell am wait-for-broadcast-idle > /dev/null
+        until [ "$(adb shell cat /proc/loadavg | cut -d. -f1)" -lt 3 ]; do sleep 2; done
+        adb shell dumpsys package com.android.chrome | grep versionName | head -1

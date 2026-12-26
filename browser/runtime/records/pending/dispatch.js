@@ -10,7 +10,7 @@ import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
 import { createPendingLedger } from "./state.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
 
-import { randomId } from "../../base/ids.js";
+import { newAttempt } from "../../state/storage.js";
 import { unitOf } from "../../state/registry-contract.js";
 import { getService } from "../../base/document-context.js";
 import { ServerClock } from "../../state/clock.js";
@@ -89,7 +89,7 @@ const wordsIn = (act                                  ) =>
 export function createCommandLedger() {
   const submitted = new Set();
   return createPendingLedger({
-    newAttempt: randomId,
+    newAttempt,
     enqueue: (event) => {
       // Capture local Send before publication or a prior transport can delay it.
       // Retrying the same attempt does not begin another response-time interval.
@@ -136,7 +136,7 @@ export function createSender({
 
 export function createCommandDispatch({
   send,
-  named,
+  sent,
   withdraw,
 }
 
@@ -190,8 +190,7 @@ export function createCommandDispatch({
       const begun = loadDraft(field)?.text;
       saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
     }
-    const { says, wrote } = command;
-    if (says || wrote) named(entry, { ...(says && { says }), ...(wrote && { wrote }) });
+    sent(entry, command.wrote);
     return entry.answer;
   };
   const resolveActionDescriptor = (

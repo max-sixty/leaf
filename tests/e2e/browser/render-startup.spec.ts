@@ -81,7 +81,7 @@ test("a page hears again when its server comes back", async ({
   await claimPage(served.pageDir, isolatedSession.env);
   await openPage(page, served.url);
 
-  const status = page.locator(".lf-fp-leaf");
+  const status = page.locator(".lf-fp-icon");
   const offline = /Page offline/;
   const port = Number(new URL(served.baseUrl).port);
   await served.stop();
@@ -106,7 +106,7 @@ test("a page on another machine says when the tab itself is offline", async ({
   const { context, url } = await overPlainHttp(browser, served.url);
   try {
     const page = await openPage(await context.newPage(), url);
-    const status = page.locator(".lf-fp-leaf");
+    const status = page.locator(".lf-fp-icon");
     const port = Number(new URL(served.baseUrl).port);
     await context.setOffline(true);
     await served.stop();
@@ -187,7 +187,7 @@ test("a tab keeps its words from another page served at its address", async ({
       fs.readFileSync(f).includes(Buffer.from(words)),
     ),
   ).toEqual([]);
-  await expect(page.locator(".lf-fp-leaf")).toHaveAttribute(
+  await expect(page.locator(".lf-fp-icon")).toHaveAttribute(
     "aria-label",
     /Hit a problem/,
   );
@@ -239,8 +239,8 @@ for (const watched of [true, false] as const) {
       if (!watched) await setVisibility(page, "visible");
 
       const offline = /Page offline — ask Claude for it/;
-      const leaf = page.locator(".lf-fp-leaf");
-      await expect(leaf).toHaveAttribute("aria-label", offline);
+      const icon = page.locator(".lf-fp-icon");
+      await expect(icon).toHaveAttribute("aria-label", offline);
       await page.locator("#br-steel .lf-pick").click();
       await expectPanelSays(page, "Not sent yet");
       expect(
@@ -255,7 +255,7 @@ for (const watched of [true, false] as const) {
         "Not sent yet",
       );
       await expect(page.locator(".lf-thread-name-pending")).toHaveCount(0);
-      await expect(leaf).toHaveAttribute("aria-label", offline);
+      await expect(icon).toHaveAttribute("aria-label", offline);
       await expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).toHaveCount(0);
 
       await serve.restartAt(served.pageDir, port);
@@ -266,7 +266,7 @@ for (const watched of [true, false] as const) {
             .filter((k) => k === "action" || k === "comment"),
         )
         .toEqual(["action", "comment"]);
-      await expect(leaf).not.toHaveAttribute("aria-label", offline);
+      await expect(icon).not.toHaveAttribute("aria-label", offline);
       await consumeBrowserErrors(page, { chromiumOnly: true, text: "net::ERR" });
     } finally {
       dummy.kill("SIGKILL");
@@ -294,14 +294,14 @@ test("a page reopened from the browser's store waits for its server", async ({
   const port = Number(new URL(served.baseUrl).port);
   await served.stop();
   await page.goBack({ waitUntil: "load" });
-  const offline = /Lost the connection/;
-  const leaf = page.locator(".lf-fp-leaf");
-  await expect(leaf).toHaveAttribute("aria-label", offline);
+  const offline = /Not up to date/;
+  const icon = page.locator(".lf-fp-icon");
+  await expect(icon).toHaveAttribute("aria-label", offline);
   await page.locator("#br-cedar .lf-pick").dispatchEvent("click");
   await expect(page.locator('#bracket .lf-pick[aria-checked="true"]')).toHaveCount(0);
 
   await serve.restartAt(served.pageDir, port);
-  await expect(leaf).not.toHaveAttribute("aria-label", offline);
+  await expect(icon).not.toHaveAttribute("aria-label", offline);
   await expect(page.locator("#br-steel .lf-pick")).toHaveAttribute(
     "aria-checked",
     "true",

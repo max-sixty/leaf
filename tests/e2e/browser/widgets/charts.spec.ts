@@ -342,7 +342,8 @@ async function aimAt(page: Page, x: number, y: number): Promise<void> {
 const commentAnchors = async (served: ServedPage) =>
   (await served.readEvents())
     .filter((e) => e.kind === "comment")
-    .map((e) => e["anchor"]);
+    .map((e) => e["anchor"] as { element: string; part?: string })
+    .map(({ element, part }) => ({ element, ...(part && { part }) }));
 
 const scrollChartCenter = (chart: Locator) =>
   chart.evaluate((el) => {
@@ -377,6 +378,40 @@ async function expectStandsOnWeekThree(page: Page): Promise<void> {
   await page.keyboard.press("ArrowRight");
   expect((await said(page))?.[0]).toBe("week 3");
 }
+
+// A widget draws many alike from its data, so words over words in one of them are named
+// with the item's key, by which the author finds it, and once for each item.
+test("a covered words finding names the item a widget drew", async ({
+  page,
+  serve,
+}) => {
+  const note = (key: string, x: number) =>
+    `<g class="note" data-key="${key}"><text x="${x}" y="20">5</text>` +
+    `<text x="${x}" y="26">1</text></g>`;
+  const served = await serve(
+    leafPage(
+      "Score",
+      '<h1 id="t">Score</h1><figure id="score">' +
+        '<svg width="200" height="60" role="img" aria-label="Notes">' +
+        `${note("note:12.r3", 10)}${note("note:30.r2", 90)}${note("", 150)}</svg></figure>`,
+    ),
+  );
+  await openPage(page, served.url);
+  // The mark a widget's `datumMarks` draws on each item.
+  await page.locator(".note").evaluateAll((notes) => {
+    for (const each of notes)
+      each.setAttribute("data-lf-datum", each.getAttribute("data-key")!);
+  });
+  const covered = await evaluateProbe<{ at: string; under: string }[]>(
+    page,
+    "coveredWords",
+  );
+  expect(covered.map(({ at, under }) => [at, under])).toEqual(
+    [' in "note:12.r3"', ' in "note:30.r2"', ""].map((item) =>
+      Array(2).fill(`<text>${item} in <figure id=score>`),
+    ),
+  );
+});
 
 test("the covered words gate reads a chart's labels and what is shown", async ({
   page,
@@ -449,8 +484,14 @@ test("the covered words gate reads a chart's labels and what is shown", async ({
     });
     expect(moved).not.toBeNull();
     const expectedPair = new Set(moved!);
-    for (const scrolled of [false, true]) {
-      if (scrolled) await page.locator("#c-line").scrollIntoViewIfNeeded();
+    // Last, with the id on the chart's parent rather than on the chart.
+    for (const how of ["still", "scrolled", "wrapped"]) {
+      if (how === "scrolled") await page.locator("#c-line").scrollIntoViewIfNeeded();
+      if (how === "wrapped")
+        await page.locator("#c-line").evaluate((chart) => {
+          chart.removeAttribute("id");
+          chart.parentElement!.id = "wrap";
+        });
       const covered = await evaluateProbe<Record<string, unknown>[]>(
         page,
         "coveredWords",
@@ -461,7 +502,14 @@ test("the covered words gate reads a chart's labels and what is shown", async ({
           pair.size === expectedPair.size && [...expectedPair].every((w) => pair.has(w))
         );
       });
-      expect(matched.length, `scrolled=${scrolled}`).toBeGreaterThan(0);
+      expect(matched.length, how).toBeGreaterThan(0);
+      // By the part a comment on the label would name.
+      for (const { at, under } of matched)
+        expect([at, under]).toEqual(
+          Array(2).fill(
+            `<text> in "axis:y" in ${how === "wrapped" ? "<main id=wrap>" : "<lf-chart id=c-line>"}`,
+          ),
+        );
     }
   });
 });
@@ -1558,7 +1606,7 @@ test(
 );
 
 test(
-  "after a click on the chart the next point shows its preview",
+  "a click on a point keeps its preview, and the next point shows its own",
   { tag: "@firefox" },
   async ({ page, serve }) => {
     await openPage(page, (await serve(VALUES_PAGE)).url);
@@ -1570,10 +1618,12 @@ test(
     await page.mouse.move(...(await column(page, "hours", "w2", 0.2)));
     await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
     await expect(details).toHaveText(["hours 14", "week w2"]);
-    await page.mouse.down();
-    await page.mouse.up();
-    await expect(preview).toBeHidden();
+    await page.mouse.click(...(await column(page, "hours", "w2", 0.15)));
     await expect(chart).toBeFocused();
+    await expect(details).toHaveText(["hours 14", "week w2"]);
+    await page.mouse.move(...(await column(page, "hours", "w2", 0.17)));
+    await page.mouse.move(0, 0);
+    await expect(details).toHaveText(["hours 14", "week w2"]);
     await page.mouse.move(...(await column(page, "hours", "w1", 0.85)));
     await expect(details).toHaveText(["hours 21", "week w1"]);
   },
@@ -1720,7 +1770,7 @@ test("Alt takes the point under the pointer while the ring is on another", async
     [
       "p-line",
       ["ArrowRight", "ArrowDown"],
-      "week 2026-05-04",
+      "week 2026-05-18",
       "frontend, week 2026-05-11, hours 21",
     ],
   ] as const) {
@@ -1928,7 +1978,7 @@ test("c after a click on a point takes that point", async ({ page, serve }) => {
       await expect(page.locator(PREVIEW)).toBeVisible();
       const words = (await said(page))!.join(", ");
       await page.mouse.click(x, y);
-      await expect(page.locator(PREVIEW)).toBeHidden();
+      await expect(page.locator(PREVIEW)).toBeVisible();
       await page.keyboard.press("c");
       await expect(quote).toHaveText(`\u00a7 chart \u00b7 ${words}`);
       await page.keyboard.press("Escape");

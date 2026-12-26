@@ -1,0 +1,259 @@
+/**
+ * What Git says each of the sessions' worktrees and branches has changed, for
+ * `sessions.ts watch`.
+ *
+ * A place is a worktree's root, or a repository's Git directory with the name of a branch
+ * on `origin`. Its reading is an entry of a session's `changes` in the `fleet-sessions`
+ * contract. A place that Git can't read, such as a deleted worktree, a branch not fetched
+ * or a repository with no `origin/HEAD`, has none.
+ *
+ * It never fetches. Each pass reads the `origin` refs of each repository once, and a place
+ * again only where its session has acted or the refs it is read against have moved.
+ */
+import {
+  closeSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  readSync,
+  type PathLike,
+} from "node:fs";
+import { basename, dirname } from "node:path";
+import type { DataFleetSessions } from "../../../../browser/types/contract.js";
+import { isDirectory } from "./command.ts";
+
+export type Place = Readonly<{ directory: string; branch: string | null }>;
+export type Change = DataFleetSessions["sessions"][number]["changes"][number];
+
+export const placeKey = ({ directory, branch }: Place): string =>
+  `${directory}\0${branch ?? ""}`;
+
+/** A Git command that failed, or Git missing, where `status` is undefined. */
+class GitError extends Error {
+  constructor(readonly status?: number | null) {
+    super("git failed");
+  }
+}
+
+function gitBytes(directory: string, args: readonly string[]): Buffer {
+  let ran;
+  try {
+    // Reading a worktree writes nothing there and starts no daemon.
+    ran = Bun.spawnSync(
+      [
+        ...["git", "--no-optional-locks", "-c", "core.fsmonitor=false"],
+        ...["-C", directory, ...args],
+      ],
+      { stdin: "ignore", stderr: "ignore", env: process.env },
+    );
+  } catch {
+    throw new GitError();
+  }
+  if (ran.exitCode !== 0) throw new GitError(ran.exitCode);
+  return ran.stdout;
+}
+
+const git = (directory: string, ...args: readonly string[]): string =>
+  gitBytes(directory, args).toString();
+
+const gitLines = (directory: string, ...args: readonly string[]): string[] =>
+  git(directory, ...args)
+    .split("\n")
+    .slice(0, -1);
+
+/** The lines Git would count as added were the untracked file at `path` committed. */
+function linesIn(path: PathLike): number {
+  try {
+    if (lstatSync(path).isSymbolicLink()) return 1;
+    const file = openSync(path, "r");
+    try {
+      const head = Buffer.alloc(8000);
+      if (head.subarray(0, readSync(file, head)).includes(0)) return 0;
+    } finally {
+      closeSync(file);
+    }
+    const bytes = readFileSync(path);
+    let lines = bytes.length && bytes.at(-1) !== 10 ? 1 : 0;
+    for (let at = bytes.indexOf(10); at >= 0; at = bytes.indexOf(10, at + 1)) lines++;
+    return lines;
+  } catch {
+    return 0;
+  }
+}
+
+/** Whether merging `head` into `base` would change nothing. */
+function landsNothing(directory: string, base: string, head: string): boolean {
+  let merged: string;
+  try {
+    merged = git(directory, "merge-tree", "--write-tree", base, head);
+  } catch (error) {
+    // A conflict.
+    if (error instanceof GitError && error.status === 1) return false;
+    throw error;
+  }
+  return merged === git(directory, "rev-parse", `${base}^{tree}`);
+}
+
+/** The lines `head`, and the files of the worktree at `path` where there is one, add and
+ *  remove since `head` left `trunk`, and whether they have landed there, where `landed`
+ *  says that `head` had by an earlier reading. */
+function measured(
+  path: string | null,
+  directory: string,
+  trunk: string,
+  head: string,
+  landed: boolean,
+): Pick<Change, "added" | "removed" | "landed"> {
+  const base = git(directory, "merge-base", trunk, head).trim();
+  let added = 0;
+  let removed = 0;
+  // Without a second commit, Git compares the worktree's files.
+  for (const line of gitLines(
+    path ?? directory,
+    ...["diff", "--no-ext-diff", "--no-textconv", "--numstat", base],
+    ...(path ? [] : [head]),
+  )) {
+    const [plus, minus] = line.split("\t");
+    // Git gives a binary file no counts.
+    if (plus === "-") continue;
+    added += Number(plus);
+    removed += Number(minus);
+  }
+  let uncommitted = false;
+  if (path) {
+    // Latin-1 keeps each byte of a name that isn't UTF-8.
+    const entries = gitBytes(path, [
+      ...["status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"],
+    ]).toString("latin1");
+    for (const entry of entries.split("\0")) {
+      // An entry ending in a slash is another repository inside this one, such as a
+      // worktree.
+      if (!entry || entry.endsWith("/")) continue;
+      uncommitted = true;
+      if (entry.startsWith("?? "))
+        added += linesIn(
+          Buffer.concat([
+            Buffer.from(`${path}/`),
+            Buffer.from(entry.slice(3), "latin1"),
+          ]),
+        );
+    }
+  }
+  return {
+    added,
+    removed,
+    landed:
+      !uncommitted &&
+      head !== base &&
+      // Once later work on the default branch changes the same lines, merging `head`
+      // again would conflict.
+      (landed || landsNothing(directory, trunk, head)),
+  };
+}
+
+/** The commits of the default branch and of a place's own branch on `origin`. */
+type Refs = readonly [trunk: string | undefined, branch: string | undefined];
+type Reading = Readonly<{
+  repository: string | null;
+  refs: Refs;
+  head: string | undefined;
+  change: Change | null;
+}>;
+
+export class Changes {
+  private readings: ReadonlyMap<string, Reading> = new Map();
+  private origins = new Map<string, ReadonlyMap<string, string>>();
+
+  /** The change at each of `places` that has one, by `placeKey`, where `acted` holds the
+   *  keys of the places of the sessions that have acted since the last call. */
+  read(
+    places: Iterable<Place>,
+    acted: ReadonlySet<string>,
+  ): ReadonlyMap<string, Change> {
+    this.origins = new Map();
+    const kept = new Map<string, Reading>();
+    for (const place of places) {
+      const key = placeKey(place);
+      if (kept.has(key) || !isDirectory(place.directory)) continue;
+      const last = this.readings.get(key);
+      kept.set(
+        key,
+        // A branch's reading rests on its refs alone.
+        last && (place.branch || !acted.has(key)) && this.stands(last, place)
+          ? last
+          : this.reading(place, last),
+      );
+    }
+    this.readings = kept;
+    return new Map(
+      [...kept].flatMap(([key, { change }]) => (change ? [[key, change]] : [])),
+    );
+  }
+
+  private stands({ repository, refs }: Reading, { branch }: Place): boolean {
+    const [trunk, own] = this.refs(repository, branch);
+    return trunk === refs[0] && own === refs[1];
+  }
+
+  private refs(repository: string | null, branch: string | null): Refs {
+    if (repository === null) return [undefined, undefined];
+    let origin = this.origins.get(repository);
+    if (!origin) {
+      let listed: string[] = [];
+      try {
+        const form = "--format=%(refname) %(objectname)";
+        listed = gitLines(repository, "for-each-ref", form, "refs/remotes/origin");
+      } catch (error) {
+        if (!(error instanceof GitError)) throw error;
+      }
+      origin = new Map(listed.map((line) => line.split(" ") as [string, string]));
+      this.origins.set(repository, origin);
+    }
+    return [
+      origin.get("refs/remotes/origin/HEAD"),
+      branch ? origin.get(`refs/remotes/origin/${branch}`) : undefined,
+    ];
+  }
+
+  private reading({ directory, branch }: Place, last: Reading | undefined): Reading {
+    let repository: string | null = null;
+    let refs: Refs = [undefined, undefined];
+    let head: string | undefined;
+    let change: Change | null = null;
+    try {
+      let path: string | null = null;
+      let name = branch;
+      if (branch) {
+        repository = directory;
+        refs = this.refs(repository, branch);
+        head = refs[1];
+      } else {
+        const [root, shared, commit, ref] = gitLines(
+          directory,
+          ...["rev-parse", "--path-format=absolute", "--show-toplevel"],
+          ...["--git-common-dir", "HEAD", "--symbolic-full-name", "HEAD"],
+        ) as [string, string, string, string];
+        path = root;
+        repository = shared;
+        head = commit;
+        name = ref === "HEAD" ? null : ref.replace(/^refs\/heads\//, "");
+        refs = this.refs(repository, null);
+      }
+      const [trunk] = refs;
+      if (trunk && head) {
+        const before = last?.head === head && last.change?.landed === true;
+        change = {
+          path,
+          repository: basename(repository).startsWith(".")
+            ? basename(dirname(repository))
+            : basename(repository, ".git"),
+          branch: name,
+          ...measured(path, directory, trunk, head, before),
+        };
+      }
+    } catch (error) {
+      if (!(error instanceof GitError)) throw error;
+    }
+    return { repository, refs, head, change };
+  }
+}

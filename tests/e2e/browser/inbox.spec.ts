@@ -132,7 +132,7 @@ const INBOX_QUEUE_HTML = `<!doctype html>
   <body>
     <main class="layout-workspace">
       <lf-inbox id="inbox" layout="queue">
-        <lf-leaf-icon id="inbox-leaf-icon"></lf-leaf-icon>
+        <lf-icon id="inbox-icon"></lf-icon>
       </lf-inbox>
     </main>
   </body>

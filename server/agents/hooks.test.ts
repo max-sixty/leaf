@@ -2,109 +2,56 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
   Clock,
-  ConfigProvider,
   DateTime,
   Deferred,
   Duration,
   Effect,
   Fiber,
   FileSystem,
-  Layer,
+  Option,
   Path,
+  PubSub,
+  Stream,
 } from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
+import { TestClock } from "effect/testing";
+import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
-import { ProcessInfo } from "../platform/process-info";
+import { Leases, SERVING_LOCK } from "../platform/leases";
 import { withActivatedPage } from "../records/activation";
 import { withPageTransaction } from "../records/transaction";
 import { openWatchFeed } from "../serving/page-inputs";
 import { PageServices } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
-import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
+import {
+  canonicalPath,
+  EVENTS_FILE,
+  KERNEL_PROTOCOL,
+  OBSERVATIONS_FILE,
+} from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { queueAgentLines } from "./agent-queue";
-import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { needsTurn, recordTaken, waitingDelivery } from "./codex";
 import { runAdapter } from "./codex-adapter";
-import { Completions } from "./completions";
-import { Delivery, inlineDelivery, pointedDeliveryId } from "./delivery";
+import { Delivery, inlineContext, inlineDelivery, pointedDeliveryId } from "./delivery";
 import { Harnesses } from "./harnesses/index";
+import { decodeHookPayloadJson } from "./harnesses/types";
 import { HookTransport, stopContinues } from "./hook-transport";
 import { Hooks } from "./hooks";
+import { makeHooksLayer } from "./hooks-test-helpers";
 import { readEvents } from "../records/events";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
-import type { SessionLifecycle } from "./schemas";
-import { ServerControl } from "./server-control";
-import { isTurnClosed, Sessions } from "./sessions";
-import { Thread } from "./thread";
-import { Wake } from "./wake";
+import { LIFECYCLE_SUFFIX, SESSION_LIFECYCLE, type SessionLifecycle } from "./schemas";
+import { isTurnClosed, Sessions, SUCCESSOR_SECONDS } from "./sessions";
+import { claimPage, comment } from "./test-helpers";
 import {
+  checkServerState,
   laterTurnWakes,
+  REVIVAL_CHECK_INTERVAL,
   shouldWake,
-  SUCCESSOR_SECONDS,
+  watchBetweenTurns,
   type WatchGateConfig,
 } from "./watch";
-
-const NoopServerControlLayer = Layer.succeed(
-  ServerControl,
-  ServerControl.of({
-    revive: () => Effect.undefined,
-    moveServer: () => Effect.void,
-  }),
-);
-
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
-
-const makeHooksLayer = (env: Record<string, string | undefined>) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(envLayer)),
-    Layer.orDie(FileLock.layer),
-    ProcessInfo.layer,
-    RevisionCache.layer,
-    DeadHttpLayer,
-    envLayer,
-  );
-  const mid = Layer.mergeAll(
-    Leases.layerNoDeps,
-    NoopServerControlLayer,
-    Sessions.layer,
-    PageServices.layer,
-  ).pipe(Layer.provideMerge(infra));
-  const harnessesLayer = Harnesses.layer.pipe(Layer.provideMerge(mid));
-  const claimsEtc = Layer.mergeAll(
-    Claims.layer,
-    SandboxBridge.layer,
-    Completions.layer,
-  ).pipe(Layer.provideMerge(harnessesLayer));
-  const presenceLayer = Presence.layer.pipe(Layer.provideMerge(claimsEtc));
-  const deliveryLayer = Delivery.layer.pipe(Layer.provideMerge(presenceLayer));
-  const opsLayer = Layer.mergeAll(
-    Wake.layer,
-    Thread.layer,
-    Reconnect.layer,
-    HookTransport.layer,
-  ).pipe(Layer.provideMerge(deliveryLayer));
-  return Hooks.layer.pipe(
-    Layer.provideMerge(opsLayer),
-    Layer.provideMerge(BunServices.layer),
-  );
-};
 
 describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
   it("evaluates WatchGate (shouldWake, laterTurnWakes) and stopContinues accurately", () => {
@@ -227,7 +174,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-hooks-test-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-hooks-test-",
+        });
         const stateHome = pathService.join(dir, "state");
         const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
@@ -350,7 +299,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
               })
               .pipe(Effect.map((r) => r.record)),
           );
-          yield* queueAgentLines("sess-cc", ["Queued notice for next prompt"]);
+          yield* Sessions.use((s) =>
+            s.queueLines("sess-cc", ["Queued notice for next prompt"]),
+          );
 
           const emitted: Array<string> = [];
           yield* hooks.dispatchHook(
@@ -545,7 +496,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-holds-jkl-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-holds-jkl-",
+        });
         const stateHome = pathService.join(dir, "state");
         const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
@@ -687,13 +640,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
               },
             ),
           );
-          const adapterExit = yield* Fiber.join(adapterFiber).pipe(
-            Effect.timeoutOrElse({
-              duration: Duration.seconds(5),
-              orElse: () => Effect.succeed(-1),
-            }),
-          );
-          assert.strictEqual(adapterExit, 0);
+          assert.strictEqual(yield* Fiber.join(adapterFiber), 0);
 
           // An adapter with no page left lets its lease go before a claim can look.
           const fileLock = yield* FileLock;
@@ -786,11 +733,6 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             }),
           );
           const secondDo = yield* Deferred.await(gotReport).pipe(
-            Effect.timeoutOrElse({
-              duration: Duration.seconds(3),
-              orElse: () =>
-                Effect.succeed([] as ReadonlyArray<Record<string, unknown>>),
-            }),
             Effect.ensuring(Fiber.interrupt(pagesFiber)),
           );
           assert.isAtLeast(cacheFrames.length, 2);
@@ -801,12 +743,105 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.effect.each(["pages follower", "watch between turns"])(
+    "looks again when its own session's records change, and not for another session's: %s",
+    (name) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-heard-" });
+
+        yield* Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          const claims = yield* Claims;
+          const hooks = yield* Hooks;
+          const lifecycle = yield* sessions.ensure("sess-own", {
+            kind: "pid",
+            pid: process.pid,
+          });
+          const pageDir = pathService.join(dir, "page");
+          yield* cmdInit(pageDir, { selected: [] });
+          const page = yield* canonicalPath(pageDir);
+          yield* claims.publish(page, {
+            page,
+            ts: yield* DateTime.now,
+            id: "sess-own",
+            generation: lifecycle.generation,
+            acquisition: "acq-own",
+            harness: "antigravity",
+            agent: "Antigravity",
+            cwd: dir,
+          });
+
+          yield* PageServices.use((services) =>
+            services.writeService(page, {
+              host: "127.0.0.1",
+              bind: "127.0.0.1",
+              port: 9999,
+              enabled: true,
+              lifetime: "persistent",
+              runtime: {},
+              serverId: "srv",
+            }),
+          );
+
+          // The system's own watch can tell late, or not at all, on a busy machine.
+          const home = yield* StateHome;
+          const written = yield* PubSub.unbounded<string>();
+          const tellsAll = FileSystem.WatchBackend.of({
+            register: (watched, _info, options) =>
+              Option.some(
+                Stream.unwrap(
+                  Effect.gen(function* () {
+                    const heard = yield* PubSub.subscribe(written);
+                    options?.onReady?.();
+                    return Stream.fromSubscription(heard).pipe(
+                      Stream.filter((file) => pathService.dirname(file) === watched),
+                      Stream.map((path) => ({ _tag: "Update" as const, path })),
+                    );
+                  }),
+                ),
+              ),
+          });
+          const tenLooks = yield* Effect.forkChild(
+            name === "pages follower"
+              ? hooks.cmdPages({ session_id: "sess-own" }, "antigravity", {
+                  maxPasses: 10,
+                  emit: () => Effect.void,
+                })
+              : watchBetweenTurns(
+                  { name: "antigravity", session: "sess-own", agent: "Antigravity" },
+                  { hook_event_name: "Stop" },
+                  { maxPasses: 10 },
+                ),
+          ).pipe(Effect.provideService(FileSystem.WatchBackend, tellsAll));
+          // The clock stays short of the look each takes with nothing heard.
+          const promptUntilTheyEnd = (sessionId: string, prompts: number) =>
+            Effect.gen(function* () {
+              for (let prompt = 0; prompt < prompts; prompt += 1) {
+                if (tenLooks.pollUnsafe() !== undefined) return;
+                yield* sessions.promptTurn(sessionId, `p-${prompt}`);
+                yield* PubSub.publish(written, `${home.sessionFiles(sessionId)}.json`);
+                yield* TestClock.withLive(Effect.sleep("10 millis"));
+                yield* TestClock.adjust("1 millis");
+              }
+            });
+          yield* promptUntilTheyEnd("sess-other", 100);
+          assert.isUndefined(tenLooks.pollUnsafe());
+          yield* promptUntilTheyEnd("sess-own", 3_000);
+          assert.isDefined(tenLooks.pollUnsafe());
+        }).pipe(Effect.provide(makeHooksLayer({ XDG_STATE_HOME: dir })));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live(
     "leaves a turn open when its session's resume hook comes after its prompt",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const stateHome = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-resume-" });
+        const stateHome = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-resume-",
+        });
 
         yield* Effect.gen(function* () {
           const sessions = yield* Sessions;
@@ -830,6 +865,616 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
               CLAUDE_CODE_SESSION_ID: "sess-resumed",
               CLAUDE_PID: String(process.pid),
               LEAF_DELIVERS: String(process.pid),
+            }),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.effect("starts a dead server again though the clock was set back an hour", () =>
+    Effect.gen(function* () {
+      const service = {
+        host: "127.0.0.1",
+        bind: "127.0.0.1",
+        port: 8000,
+        enabled: true,
+        lifetime: "session" as const,
+        runtime: {},
+        serverId: "server-1",
+      };
+      let running: typeof service | undefined = service;
+      const pageServices = {
+        ...(yield* PageServices),
+        readService: () => Effect.succeed(service),
+        runningServer: () => Effect.sync(() => running),
+      };
+      const clock = yield* Clock.clockWith(Effect.succeed);
+      let wallMs = Date.UTC(2026, 6, 1);
+      let upMs = 1_000;
+      const servers = new Map();
+      const look = checkServerState("/page", servers, pageServices).pipe(
+        Effect.provideService(Clock.Clock, {
+          ...clock,
+          currentTimeMillisUnsafe: () => wallMs,
+          currentTimeMillis: Effect.sync(() => wallMs),
+          monotonicTimeNanosUnsafe: () => BigInt(upMs) * 1_000_000n,
+          monotonicTimeNanos: Effect.sync(() => BigInt(upMs) * 1_000_000n),
+        }),
+      );
+      assert.isFalse((yield* look).revive);
+
+      running = undefined;
+      wallMs -= 3_600_000;
+      upMs += 6_000;
+      assert.isTrue((yield* look).revive);
+    }).pipe(Effect.scoped, Effect.provide(makeHooksLayer({}))),
+  );
+
+  it.live("hands Codex a comment as the page moves, not at its next look", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-idle-" });
+      const page = yield* canonicalPath(pathService.join(dir, "page"));
+      yield* fs.makeDirectory(page);
+      yield* fs.writeFileString(pathService.join(page, EVENTS_FILE), "");
+      yield* fs.writeFileString(
+        pathService.join(page, "layer.json"),
+        JSON.stringify({
+          format: `leaf-layer/${KERNEL_PROTOCOL}`,
+          packages: ["default"],
+        }),
+      );
+      yield* fs.writeFileString(
+        pathService.join(page, "index.html"),
+        "<!doctype html><html><head><title>Feeder</title></head><body><p>Thistle</p></body></html>",
+      );
+      const codex = pathService.join(dir, "codex");
+      const queued = pathService.join(dir, "queued");
+      yield* fs.writeFileString(queued, "");
+      yield* fs.writeFileString(
+        codex,
+        `#!/bin/sh\n[ "$2" = --thread ] && echo "$3" >> "${queued}"\nexit 0\n`,
+        { mode: 0o755 },
+      );
+
+      yield* Effect.gen(function* () {
+        yield* withActivatedPage(page, () => Effect.void);
+        const session = yield* Sessions.use((sessions) =>
+          sessions.ensure("cx-idle", { kind: "pid", pid: process.pid }),
+        );
+        const claims = yield* Claims;
+        yield* claims.publish(page, {
+          page,
+          ts: yield* DateTime.now,
+          id: "cx-idle",
+          generation: session.generation,
+          acquisition: "acq-idle",
+          harness: "codex",
+          agent: "Codex",
+          cwd: dir,
+        });
+        yield* Sessions.use((sessions) => sessions.closeTurn("cx-idle"));
+
+        // Between turns the adapter waits for its next look, which never comes due here.
+        const looked = yield* Deferred.make<void>();
+        const clock = yield* Clock.clockWith(Effect.succeed);
+        const adapter = yield* runAdapter(
+          { name: "codex", session: "cx-idle", agent: "Codex" },
+          codex,
+        ).pipe(
+          Effect.provideService(Clock.Clock, {
+            ...clock,
+            currentTimeMillisUnsafe: () => clock.currentTimeMillisUnsafe(),
+            currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe(),
+            monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
+            sleep: (duration) =>
+              Duration.toSeconds(duration) < 1
+                ? clock.sleep(duration)
+                : (Duration.equals(duration, REVIVAL_CHECK_INTERVAL)
+                    ? Deferred.succeed(looked, undefined)
+                    : Effect.void
+                  ).pipe(Effect.andThen(Effect.never)),
+          }),
+          Effect.forkChild,
+        );
+        yield* Deferred.await(looked);
+
+        yield* withPageTransaction(page, {}, (txn) =>
+          txn.appendAdmitted({
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            text: "Why thistle?",
+          }),
+        );
+        while ((yield* fs.readFileString(queued)) === "")
+          yield* Effect.sleep("20 millis");
+        assert.strictEqual(yield* fs.readFileString(queued), "cx-idle\n");
+        yield* Fiber.interrupt(adapter);
+      }).pipe(
+        Effect.provide(
+          makeHooksLayer({
+            HOME: pathService.join(dir, "home"),
+            XDG_STATE_HOME: pathService.join(dir, "state"),
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "gives a resumed session to its new process while another has the old one's id",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const stateHome = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-resume-" });
+
+        yield* Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          const reconnect = yield* Reconnect;
+          const harness = {
+            name: "claude-code",
+            session: "sess-pid-reused",
+            agent: "Claude",
+          } as const;
+          const left = yield* sessions.ensure(harness.session, {
+            kind: "pid",
+            pid: process.ppid,
+          });
+
+          yield* reconnect.serveResumed(harness);
+          const resumed = yield* sessions.readLifecycle(harness.session);
+          assert.strictEqual(resumed?.generation, left.generation);
+          assert.deepStrictEqual(resumed?.owner, { kind: "pid", pid: process.pid });
+          assert.isTrue(isTurnClosed(resumed));
+
+          const prompted = yield* sessions.promptTurn(harness.session, "p-1");
+          yield* reconnect.serveResumed(harness);
+          assert.deepStrictEqual(
+            yield* sessions.readLifecycle(harness.session),
+            prompted,
+          );
+        }).pipe(
+          Effect.provide(
+            makeHooksLayer({
+              XDG_STATE_HOME: stateHome,
+              CLAUDE_CODE_SESSION_ID: "sess-pid-reused",
+              CLAUDE_PID: String(process.pid),
+              LEAF_DELIVERS: String(process.pid),
+            }),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("hands over a comment while something else holds the page's trace", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-trace-held-" });
+
+      yield* Effect.gen(function* () {
+        const harness = (yield* (yield* Harnesses).fromEnv)!;
+        const claims = yield* Claims;
+        const hooks = yield* Hooks;
+        const locks = yield* FileLock;
+        const pageDir = pathService.join(dir, "page");
+        yield* cmdInit(pageDir, { selected: [] });
+        const page = yield* canonicalPath(pageDir);
+        yield* claims.publish(page, yield* claims.prepare(harness, page, dir));
+        yield* fs.writeFileString(
+          pathService.join(page, "index.html"),
+          "<!doctype html><html><head><title>Birds</title></head><body><p>Seed</p></body></html>",
+        );
+        yield* withActivatedPage(page, () => Effect.void);
+        yield* withPageTransaction(page, {}, (txn) =>
+          txn.appendAdmitted({
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            text: "Feed the birds at noon",
+          }),
+        );
+
+        const said: Array<string> = [];
+        yield* locks.withLock(pathService.join(page, OBSERVATIONS_FILE), () =>
+          hooks.dispatchHook(
+            "claude-code",
+            {
+              session_id: harness.session,
+              hook_event_name: "UserPromptSubmit",
+              prompt_id: "p-1",
+              cwd: dir,
+            },
+            {
+              emitStdout: (line) =>
+                Effect.sync(() => {
+                  said.push(line);
+                }),
+            },
+          ),
+        );
+        assert.include(said.join("\n"), "Feed the birds at noon");
+      }).pipe(
+        Effect.provide(
+          makeHooksLayer({
+            XDG_STATE_HOME: pathService.join(dir, "state"),
+            CLAUDE_CODE_SESSION_ID: "sess-trace-held",
+            CLAUDE_PID: String(process.pid),
+            LEAF_DELIVERS: String(process.pid),
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("keeps the count in a session's name while its page's listing is out", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-uncounted-" });
+      yield* fs.makeDirectory(pathService.join(dir, "sessions"));
+      yield* fs.writeFileString(
+        pathService.join(dir, "sessions", `${process.pid}.json`),
+        JSON.stringify({ pid: process.pid, sessionId: "sess-count", name: "🍃1 Work" }),
+      );
+
+      yield* Effect.gen(function* () {
+        const harness = (yield* (yield* Harnesses).fromEnv)!;
+        const claims = yield* Claims;
+        const hooks = yield* Hooks;
+        const pageDir = pathService.join(dir, "page");
+        yield* cmdInit(pageDir, { selected: [] });
+        const page = yield* canonicalPath(pageDir);
+        yield* claims.publish(page, yield* claims.prepare(harness, page, dir));
+        yield* (yield* PageServices).writeService(page, {
+          host: "127.0.0.1",
+          bind: "127.0.0.1",
+          port: 1,
+          enabled: true,
+          lifetime: "session",
+          runtime: { path: dir, dirty: false },
+          serverId: "",
+        });
+        const title = Effect.gen(function* () {
+          const lines: Array<string> = [];
+          yield* hooks.cmdPages({ session_id: harness.session }, "claude-code", {
+            maxPasses: 1,
+            emit: (line) => Effect.sync(() => void lines.push(line)),
+          });
+          return (JSON.parse(lines[0]!) as Record<string, unknown>)["title"];
+        });
+
+        const starting = (yield* FileLock).withLock(
+          pathService.join(page, SERVING_LOCK),
+          () => title,
+        );
+        assert.isUndefined(yield* starting);
+        // With no server, the page asks nothing.
+        assert.strictEqual(yield* title, "Work");
+      }).pipe(
+        Effect.provide(
+          makeHooksLayer({
+            XDG_STATE_HOME: pathService.join(dir, "state"),
+            CLAUDE_CONFIG_DIR: dir,
+            CLAUDE_CODE_SESSION_ID: "sess-count",
+            CLAUDE_PID: String(process.pid),
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.effect(
+    "decodes HookPayload via Schema preserving extra harness keys and rejecting bad shapes",
+    () =>
+      Effect.gen(function* () {
+        const decoded = yield* decodeHookPayloadJson(
+          JSON.stringify({
+            session_id: "s-1",
+            hook_event_name: "PreToolUse",
+            cwd: null,
+            terminationReason: null,
+            tool_name: "Bash",
+            tool_input: { command: "ls" },
+            basis: { kind: "check", extra_basis: 42 },
+          }),
+        );
+        assert.strictEqual(decoded.session_id, "s-1");
+        assert.strictEqual(decoded.hook_event_name, "PreToolUse");
+        assert.isNull(decoded.cwd);
+        assert.isNull(decoded.terminationReason);
+        assert.strictEqual(decoded.basis?.kind, "check");
+        assert.strictEqual(decoded["tool_name"], "Bash");
+        assert.deepStrictEqual(decoded["tool_input"], { command: "ls" });
+
+        for (const bad of [
+          "{not json",
+          "[]",
+          "null",
+          '"string"',
+          JSON.stringify({ ended_at: "not-a-number" }),
+          JSON.stringify({ basis: "not-an-object" }),
+        ]) {
+          const failure = yield* decodeHookPayloadJson(bad).pipe(Effect.flip);
+          assert.strictEqual(failure._tag, "RefusedError");
+          assert.include(
+            failure.reason,
+            "hook expects the harness's JSON payload on stdin",
+          );
+        }
+      }),
+  );
+
+  it.live(
+    "surfaces RecordCorruptError on corrupt lifecycle while skipping unreadable page folders and closing Stop turns on unreadable page logs",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-hook-faults-" });
+        const pageDir = pathService.join(dir, "page");
+
+        const layer = makeHooksLayer({
+          XDG_STATE_HOME: pathService.join(dir, "state"),
+          CLAUDE_CODE_SESSION_ID: "sess-hook-faults",
+          CLAUDE_PID: String(process.pid),
+          LEAF_DELIVERS: String(process.pid),
+        });
+
+        yield* Effect.gen(function* () {
+          const hooks = yield* Hooks;
+          const home = yield* StateHome;
+          const claims = yield* Claims;
+          const harnesses = yield* Harnesses;
+          const sessions = yield* Sessions;
+
+          // 1. Corrupt lifecycle record surfaces RecordCorruptError on UserPromptSubmit.
+          yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
+          const corruptLifecyclePath = SESSION_LIFECYCLE.file(
+            home.sessionFile("sess-corrupt-lc", LIFECYCLE_SUFFIX),
+            pathService,
+          );
+          yield* fs.writeFileString(corruptLifecyclePath, "{corrupt lifecycle");
+          const lcErr = yield* hooks
+            .dispatchHook("claude-code", {
+              session_id: "sess-corrupt-lc",
+              hook_event_name: "UserPromptSubmit",
+            })
+            .pipe(Effect.flip);
+          assert.strictEqual(lcErr._tag, "RecordCorruptError");
+
+          // 2. Unreadable page log at Stop still closes the turn despite confirmEntered I/O error,
+          //    and an unreadable page folder pauses neither UserPromptSubmit nor cmdPages.
+          yield* cmdInit(pageDir, { selected: [] });
+          const page = yield* canonicalPath(pageDir);
+          yield* fs.writeFileString(
+            pathService.join(page, "index.html"),
+            "<!doctype html><html><head><title>F</title></head><body><p>Hi</p></body></html>",
+          );
+          const harness = (yield* harnesses.fromEnv)!;
+          yield* claims.publish(page, yield* claims.prepare(harness, page, dir));
+
+          const transcriptPath = pathService.join(dir, "transcript.jsonl");
+          yield* fs.writeFileString(
+            transcriptPath,
+            `${JSON.stringify({
+              type: "hook_additional_context",
+              attachment: {
+                content: [
+                  inlineContext({
+                    id: "0123456789abcdef",
+                    batches: [{ page, events: [{ id: "ev-1", seq: 1 }] }],
+                  }),
+                ],
+              },
+            })}\n`,
+          );
+
+          yield* hooks.dispatchHook("claude-code", {
+            session_id: harness.session,
+            hook_event_name: "UserPromptSubmit",
+            prompt_id: "p-open",
+            cwd: dir,
+          });
+          const eventsPath = pathService.join(page, EVENTS_FILE);
+          yield* Effect.ensuring(
+            Effect.gen(function* () {
+              yield* fs.chmod(eventsPath, 0o000);
+              yield* hooks.dispatchHook("claude-code", {
+                session_id: harness.session,
+                hook_event_name: "Stop",
+                transcript_path: transcriptPath,
+              });
+              assert.isTrue(
+                isTurnClosed(yield* sessions.readLifecycle(harness.session)),
+              );
+            }),
+            fs.chmod(eventsPath, 0o644).pipe(Effect.ignore),
+          );
+
+          // 3. Holding an unreadable page folder alongside a readable page still delivers
+          //    the readable page's comment on UserPromptSubmit and does not fail cmdPages.
+          const goodDir = pathService.join(dir, "good-page");
+          yield* cmdInit(goodDir, { selected: [] });
+          const goodPage = yield* canonicalPath(goodDir);
+          yield* fs.writeFileString(
+            pathService.join(goodPage, "index.html"),
+            "<!doctype html><html><head><title>Good</title></head><body><p>Ready</p></body></html>",
+          );
+          yield* claims.publish(
+            goodPage,
+            yield* claims.prepare(harness, goodPage, dir),
+          );
+          yield* withActivatedPage(goodPage, () => Effect.void);
+          yield* withPageTransaction(goodPage, {}, (txn) =>
+            txn.appendAdmitted({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text: "Still readable",
+            }),
+          );
+
+          yield* Effect.ensuring(
+            Effect.gen(function* () {
+              yield* fs.chmod(page, 0o000);
+              const said: Array<string> = [];
+              yield* hooks.dispatchHook(
+                "claude-code",
+                {
+                  session_id: harness.session,
+                  hook_event_name: "UserPromptSubmit",
+                  prompt_id: "p-unreadable-dir",
+                  cwd: dir,
+                },
+                {
+                  emitStdout: (line) =>
+                    Effect.sync(() => {
+                      said.push(line);
+                    }),
+                },
+              );
+              assert.include(said.join("\n"), "Still readable");
+              const lines: Array<string> = [];
+              yield* hooks.cmdPages({ session_id: harness.session }, "claude-code", {
+                maxPasses: 1,
+                emit: (line) =>
+                  Effect.sync(() => {
+                    lines.push(line);
+                  }),
+              });
+              assert.isAbove(lines.length, 0);
+            }),
+            fs.chmod(page, 0o700).pipe(Effect.ignore),
+          );
+        }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "records nothing when taking Codex input from a page vendored at another protocol",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-proto-" });
+
+        yield* Effect.gen(function* () {
+          const pageDir = pathService.join(dir, "page");
+          yield* cmdInit(pageDir, { selected: [] });
+          const page = yield* canonicalPath(pageDir);
+          yield* fs.writeFileString(
+            pathService.join(page, "index.html"),
+            "<!doctype html><html><head><title>Proto</title></head><body><p>Why?</p></body></html>",
+          );
+          yield* withActivatedPage(page, () => Effect.void);
+          yield* claimPage(page, "codex-proto", "codex", "Codex");
+          yield* comment(page, "Why?");
+
+          const payload = yield* waitingDelivery("codex-proto");
+          assert.isNotNull(payload);
+          const before = yield* readEvents(page);
+
+          // Simulate a page re-vendored at another protocol before recordTaken runs.
+          yield* fs.writeFileString(
+            pathService.join(page, "layer.json"),
+            JSON.stringify({
+              format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
+              packages: [],
+            }),
+          );
+          const taken = yield* recordTaken(payload!, "codex-proto", null);
+          assert.deepStrictEqual(taken, []);
+          assert.deepStrictEqual(yield* readEvents(page), before);
+        }).pipe(
+          Effect.provide(
+            makeHooksLayer({
+              HOME: pathService.join(dir, "home"),
+              XDG_STATE_HOME: pathService.join(dir, "state"),
+            }),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "survives an unforeseen delivery pass defect and resets the retry ladder after a clean offer",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-retry-" });
+        const codex = pathService.join(dir, "codex");
+        yield* fs.writeFileString(codex, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+
+        yield* Effect.gen(function* () {
+          const pageDir = pathService.join(dir, "page");
+          yield* cmdInit(pageDir, { selected: [] });
+          const page = yield* canonicalPath(pageDir);
+          yield* fs.writeFileString(
+            pathService.join(page, "index.html"),
+            "<!doctype html><html><head><title>Retry</title></head><body><p>Go</p></body></html>",
+          );
+          yield* withActivatedPage(page, () => Effect.void);
+          const claims = yield* Claims;
+          yield* claimPage(page, "cx-retry", "codex", "Codex");
+          yield* Sessions.use((s) => s.closeTurn("cx-retry"));
+          yield* comment(page, "Retry me");
+
+          const retrySleeps: Array<number> = [];
+          let passCount = 0;
+          let expectingRetry = false;
+          const clock = yield* Clock.clockWith(Effect.succeed);
+          const wrappedClaims = Claims.of({
+            ...claims,
+            held: (sessionId) =>
+              Effect.suspend(() => {
+                passCount += 1;
+                if (passCount === 1) {
+                  expectingRetry = true;
+                  return Effect.die(new Error("unforeseen delivery defect"));
+                }
+                if (passCount === 2 || passCount === 3) {
+                  return claims.held(sessionId);
+                }
+                if (passCount === 4) {
+                  expectingRetry = true;
+                  return Effect.die(new Error("second failure after clean offer"));
+                }
+                return Effect.succeed([]);
+              }),
+          });
+
+          const exitCode = yield* runAdapter(
+            { name: "codex", session: "cx-retry", agent: "Codex" },
+            codex,
+          ).pipe(
+            Effect.provideService(Claims, wrappedClaims),
+            Effect.provideService(Clock.Clock, {
+              ...clock,
+              currentTimeMillisUnsafe: () => clock.currentTimeMillisUnsafe(),
+              currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe(),
+              monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
+              sleep: (duration) => {
+                if (expectingRetry && Duration.toSeconds(duration) >= 1) {
+                  expectingRetry = false;
+                  retrySleeps.push(Duration.toSeconds(duration));
+                  return Effect.void;
+                }
+                return clock.sleep(duration);
+              },
+            }),
+          );
+
+          assert.strictEqual(exitCode, 0);
+          assert.deepStrictEqual(retrySleeps, [1, 1]);
+        }).pipe(
+          Effect.provide(
+            makeHooksLayer({
+              HOME: pathService.join(dir, "home"),
+              XDG_STATE_HOME: pathService.join(dir, "state"),
             }),
           ),
         );

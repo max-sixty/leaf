@@ -263,13 +263,19 @@ function isFalseSentinel(unit: OutputUnit): boolean {
   return unit.keyword === "false" && unit.keywordLocation === unit.instanceLocation;
 }
 
+/** Where a form of a `oneOf`/`anyOf` says which values name it, as `kind` does. */
+const NAMING_KEYWORD = /^\d+(?:\/\$ref)?\/properties\/[^/]+\/(?:const|enum)$/;
+
+/** A chosen unit; a failed `oneOf`/`anyOf` carries what each of its forms refused. */
+type ChosenUnit = OutputUnit & { readonly forms?: ReadonlyArray<ChosenUnit> };
+
 /**
- * Pick the first substantive validation unit from `@cfworker/json-schema`'s
- * trace: unwrap container keywords, collapse closing `false` sentinels, keep
- * `minContains` ahead of its non-matching `contains` items, and descend into a
- * `oneOf`/`anyOf` only when a single branch matches the instance's type.
+ * The substantive validation units of `@cfworker/json-schema`'s trace, in its order:
+ * unwrap container keywords, collapse closing `false` sentinels, name `minContains` or
+ * `contains` in place of its non-matching items, and descend into a `oneOf`/`anyOf`,
+ * taking the forms that match the instance's type before the rest.
  */
-function selectErrorUnit(units: ReadonlyArray<OutputUnit>): OutputUnit | null {
+function* refusedUnits(units: ReadonlyArray<OutputUnit>): Generator<ChosenUnit> {
   for (let i = 0; i < units.length; i++) {
     const unit = units[i]!;
     const next = units[i + 1];
@@ -280,7 +286,8 @@ function selectErrorUnit(units: ReadonlyArray<OutputUnit>): OutputUnit | null {
         isFalseSentinel(next) &&
         isChildLocation(unit.instanceLocation, next.instanceLocation)
       ) {
-        return unit;
+        yield unit;
+        i++;
       }
       continue;
     }
@@ -300,21 +307,19 @@ function selectErrorUnit(units: ReadonlyArray<OutputUnit>): OutputUnit | null {
         0,
         unit.keywordLocation.lastIndexOf("/contains/"),
       );
-      const summary =
-        units.find(
+      const summaryOf = (keyword: string): number =>
+        units.findIndex(
           (other, j) =>
             j > i &&
-            other.keyword === "minContains" &&
-            other.keywordLocation === `${base}/minContains`,
-        ) ??
-        units.find(
-          (other, j) =>
-            j > i &&
-            other.keyword === "contains" &&
-            other.keywordLocation === `${base}/contains`,
+            other.keyword === keyword &&
+            other.keywordLocation === `${base}/${keyword}`,
         );
-      if (summary !== undefined) {
-        return summary;
+      const least = summaryOf("minContains");
+      const summary = least >= 0 ? least : summaryOf("contains");
+      if (summary >= 0) {
+        yield units[summary]!;
+        i = summary;
+        continue;
       }
     }
 
@@ -334,15 +339,17 @@ function selectErrorUnit(units: ReadonlyArray<OutputUnit>): OutputUnit | null {
         }
         children.push(peek);
       }
-      const child = selectErrorUnit(children);
-      if (child === null) {
-        return unit;
+      i += children.length;
+      const child = firstRefused(children);
+      if (child === undefined) {
+        yield unit;
+        continue;
       }
       const keyMatch = /^Property name "([\s\S]*)" does not match schema\.$/.exec(
         unit.error,
       );
       const badKey = keyMatch?.[1];
-      return {
+      yield {
         ...child,
         instanceLocation: unit.instanceLocation,
         error:
@@ -350,17 +357,15 @@ function selectErrorUnit(units: ReadonlyArray<OutputUnit>): OutputUnit | null {
             ? `Property name ${JSON.stringify(badKey)}: ${child.error}`
             : child.error,
       };
+      continue;
     }
 
     if (unit.keyword === "anyOf" || unit.keyword === "oneOf") {
-      if (unit.keyword === "oneOf" && !unit.error.endsWith("(0 matches).")) {
-        return unit;
-      }
       const prefix = `${unit.keywordLocation}/`;
       const branches = new Map<string, Array<OutputUnit>>();
       let lastBranch: Array<OutputUnit> | undefined;
-      for (let j = i + 1; j < units.length; j++) {
-        const peek = units[j]!;
+      for (; i + 1 < units.length; i++) {
+        const peek = units[i + 1]!;
         if (!isSameOrChildLocation(unit.instanceLocation, peek.instanceLocation)) {
           break;
         }
@@ -377,11 +382,15 @@ function selectErrorUnit(units: ReadonlyArray<OutputUnit>): OutputUnit | null {
           if (lastBranch !== undefined) {
             lastBranch.push(peek);
           } else {
-            branches.set(`false:${j}`, [peek]);
+            branches.set(`false:${i}`, [peek]);
           }
         } else {
           break;
         }
+      }
+      if (unit.keyword === "oneOf" && !unit.error.endsWith("(0 matches).")) {
+        yield unit;
+        continue;
       }
       const typeMatched = [...branches.values()].filter(
         (branch) =>
@@ -391,21 +400,28 @@ function selectErrorUnit(units: ReadonlyArray<OutputUnit>): OutputUnit | null {
               entry.instanceLocation === unit.instanceLocation,
           ),
       );
-      if (typeMatched.length === 1) {
-        const inner = selectErrorUnit(typeMatched[0]!);
-        if (inner !== null) {
-          return inner;
-        }
-      }
-      return unit;
+      const forms = (
+        typeMatched.length > 0 ? typeMatched : [...branches.values()]
+      ).flatMap(
+        (branch) =>
+          branch.find((entry) =>
+            NAMING_KEYWORD.test(entry.keywordLocation.slice(prefix.length)),
+          ) ??
+          firstRefused(branch) ??
+          [],
+      );
+      yield forms.length === 1 ? forms[0]! : { ...unit, forms };
+      continue;
     }
 
-    return unit;
+    yield unit;
   }
-  return null;
 }
 
-const LEAF_RESOURCES: Readonly<Record<string, JsonSchemaObject>> = (() => {
+const firstRefused = (units: ReadonlyArray<OutputUnit>): ChosenUnit | undefined =>
+  refusedUnits(units).next().value ?? undefined;
+
+export const LEAF_RESOURCES: Readonly<Record<string, JsonSchemaObject>> = (() => {
   const events: Record<string, JsonSchemaObject> = {};
   for (const [kind, contract] of Object.entries(defaultKernelRegistry.$events.kinds)) {
     const openRecord: JsonSchemaObject = { $id: `leaf:event/${kind}` };
@@ -481,7 +497,7 @@ function valueAtPath(
 }
 
 function formatUnitMessage(
-  unit: OutputUnit,
+  unit: ChosenUnit,
   path: ReadonlyArray<SchemaPathSegment>,
   instance: unknown,
   schema: unknown,
@@ -505,6 +521,25 @@ function formatUnitMessage(
     }
     return `${rendered} is not one of ${allowed}`;
   }
+  if (unit.forms !== undefined && unit.forms.length > 0) {
+    const refusals = unit.forms.map((form) => {
+      const { field, error } = formatComplaint(
+        toValidationError(form, instance, schema),
+      );
+      return `${field} ${error.replace(/\.$/, "")}`.trim();
+    });
+    return `None of the allowed forms fits: ${[...new Set(refusals)].join("; or ")}.`;
+  }
+  if (unit.keyword === "not" || unit.keyword === "oneOf") {
+    const refused = valueAtPath(
+      schema,
+      decodeInstancePath(unit.keywordLocation, schema),
+    );
+    return refused === undefined
+      ? unit.error
+      : `${unit.error.slice(0, -1)}: ${JSON.stringify(refused)}`;
+  }
+  if (unit.keyword === "false") return "This field is not allowed here.";
   if (Predicate.isObject(value) || Array.isArray(value)) return unit.error;
   if (unit.keyword === "type") {
     const types = unit.error.slice(unit.error.indexOf("Expected ") + 9, -1);
@@ -521,7 +556,7 @@ function formatUnitMessage(
 }
 
 function toValidationError(
-  unit: OutputUnit,
+  unit: ChosenUnit,
   instance: unknown,
   schema: unknown,
 ): SchemaValidationError {
@@ -538,8 +573,30 @@ function firstValidationError(
   instance: unknown,
   schema: unknown,
 ): SchemaValidationError | null {
-  const chosen = selectErrorUnit(raw);
-  return chosen === null ? null : toValidationError(chosen, instance, schema);
+  const chosen = firstRefused(raw);
+  return chosen === undefined ? null : toValidationError(chosen, instance, schema);
+}
+
+/** Compile a cloned copy of `schema`; one that can't be resolved refuses every instance. */
+function compile(schema: JsonSchema): (instance: unknown) => ReadonlyArray<OutputUnit> {
+  try {
+    const cfValidator = new CfValidator(
+      structuredClone(schema) as CfSchema | boolean,
+      "2020-12",
+      false,
+    );
+    return (instance) => runValidate(() => cfValidator.validate(instance));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return () => [
+      {
+        keyword: "$ref",
+        keywordLocation: "#/$ref",
+        instanceLocation: "#",
+        error: message,
+      },
+    ];
+  }
 }
 
 /**
@@ -550,98 +607,20 @@ export function jsonValidationErrors(
   schema: JsonSchema,
   instance: unknown,
 ): ReadonlyArray<SchemaValidationError> {
-  const cloned = structuredClone(schema) as CfSchema | boolean;
-  let cfValidator: CfValidator;
-  try {
-    cfValidator = new CfValidator(cloned, "2020-12", false);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return [{ keyword: "$ref", path: [], message }];
-  }
-  const raw = runValidate(() => cfValidator.validate(instance));
-  if (raw.length === 0) return [];
-  const chosen: Array<SchemaValidationError> = [];
-  const seen = new Set<string>();
-  for (let i = 0; i < raw.length; i++) {
-    const unit = raw[i]!;
-    const next = raw[i + 1];
-    if (CLOSING_KEYWORDS.has(unit.keyword)) {
-      if (
-        next !== undefined &&
-        isFalseSentinel(next) &&
-        isChildLocation(unit.instanceLocation, next.instanceLocation)
-      ) {
-        const err = toValidationError(unit, instance, schema);
-        const key = `${err.keyword}\0${err.path.join("/")}\0${err.message}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          chosen.push(err);
-        }
-        i++;
-      }
-      continue;
-    }
-    if (
-      WRAPPER_KEYWORDS.has(unit.keyword) &&
-      !(
-        (unit.keyword === "$ref" || unit.keyword === "$dynamicRef") &&
-        unit.error !== "A subschema had errors."
-      )
-    ) {
-      continue;
-    }
-    if (unit.keyword === "anyOf" || unit.keyword === "oneOf") {
-      const picked = selectErrorUnit(raw.slice(i));
-      if (picked !== null) {
-        const err = toValidationError(picked, instance, schema);
-        const key = `${err.keyword}\0${err.path.join("/")}\0${err.message}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          chosen.push(err);
-        }
-      }
-      const prefix = `${unit.keywordLocation}/`;
-      while (
-        i + 1 < raw.length &&
-        (raw[i + 1]!.keywordLocation.startsWith(prefix) ||
-          (isFalseSentinel(raw[i + 1]!) &&
-            isSameOrChildLocation(unit.instanceLocation, raw[i + 1]!.instanceLocation)))
-      ) {
-        i++;
-      }
-      continue;
-    }
+  const found = new Map<string, SchemaValidationError>();
+  for (const unit of refusedUnits(compile(schema)(instance))) {
     const err = toValidationError(unit, instance, schema);
-    const key = `${err.keyword}\0${err.path.join("/")}\0${err.message}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      chosen.push(err);
-    }
+    found.set(`${err.keyword}\0${err.path.join("/")}\0${err.message}`, err);
   }
-  return chosen.sort((a, b) =>
+  return [...found.values()].sort((a, b) =>
     a.message < b.message ? -1 : a.message > b.message ? 1 : 0,
   );
 }
 
-/**
- * Build an offline Draft 2020-12 JSON Schema validator over a cloned copy of
- * `schema`, catching dereference/resolution errors cleanly at the schema boundary.
- */
+/** An offline Draft 2020-12 JSON Schema validator over a cloned copy of `schema`. */
 export function jsonValidator(schema: JsonSchema): JsonSchemaValidator {
-  const cloned = structuredClone(schema) as CfSchema | boolean;
-  let cfValidator: CfValidator;
-  try {
-    cfValidator = new CfValidator(cloned, "2020-12", false);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return () => ({ keyword: "$ref", path: [], message });
-  }
-  return (instance) =>
-    firstValidationError(
-      runValidate(() => cfValidator.validate(instance)),
-      instance,
-      schema,
-    );
+  const refused = compile(schema);
+  return (instance) => firstValidationError(refused(instance), instance, schema);
 }
 
 /**

@@ -400,10 +400,10 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
         "turn_takes_input": bool(
             (harness := claim_harness(active)) and harness.turn_takes_input()
         ),
-        # Where the claimant is working (`prepare_claim`), shown in About this page and in
-        # each entry `readLivePages` returns, so a widget can tell apart pages that share
-        # a title. It outlives the session that wrote it, as every other fact in this
-        # record does. None for a page nothing ever claimed.
+        # Where the claimant is working (`prepare_claim`), in each entry `readLivePages`
+        # returns, so a widget can tell apart pages that share a title. It outlives the
+        # session that wrote it, as every other fact in this record does. None for a page
+        # nothing ever claimed.
         "session_cwd": claim.get("cwd") if claim else None,
     }
     return reading

@@ -22,7 +22,7 @@
  * which the agent may have written since, stay in the open editor at a press away, for
  * Save to send. Words an undo took back wait for Resume writing, and Edit opens on what
  * the draft shows. Saving changed
- * words shows a brief green Save icon (`SAVED_MS`) in the corner — alone when the toolbar
+ * words shows a brief green Save symbol (`SAVED_MS`) in the corner — alone when the toolbar
  * is hidden, and inside `.lf-draft-tools` beside Edit and Copy while the toolbar shows
  * (Max's decision). Discard has no key, and ⌘Z takes a discard back (records/undo.js). An
  * editor opened again on the words the last one closed on, as after a save, goes on with
@@ -40,7 +40,8 @@
  * or hovers are Subscriptions. One cohesive Mount on `<lf-draft>` (`HostDraft`) watches
  * the draft store, listens for prose/frame/editor events, keeps the closed editor's undo
  * history locally for reopening on the same words, folds back after a pointer
- * discard, and arms the corner toolbar once the pointer rests on it after typing. A
+ * discard, and brings the corner toolbar back once the pointer moves over the draft
+ * after typing. A
  * ref stays only where a Command looks one up.
  *
  * Rejected simpler alternatives (maintainer decision):
@@ -49,8 +50,8 @@
  *   document/window subscriptions (`keydown`, `keyup`, `blur`, `visibilitychange`) are
  *   required until CSS exposes modifier state.
  * - Dropping toolbar rest-arming (`lib/rest-arming.js`) or the pointer Discard height
- *   fold (~25 LOC) was rejected: the sticky toolbar sits inside line 1's corner, so
- *   hover dwell prevents clicks aimed at covered words from hitting Discard. Revisit
+ *   fold (~25 LOC) was rejected: the sticky toolbar sits inside line 1's corner, so the
+ *   dwell keeps a press made as the pointer starts to move from hitting Discard. Revisit
  *   rest-arming only if the toolbar moves outside the text box. */
 import {
   Atom,
@@ -99,7 +100,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
   CODE_BLOCK_KEYS,
   COPY_KEY,
@@ -111,6 +112,7 @@ import { MAC, plainPress } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { inlineFromHtml, inlineText } from "/runtime/lib/inline.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
+import { sentenceUnits, textUnits } from "/runtime/lib/text-alignment.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import {
   markdownBodyFragment,
@@ -130,7 +132,7 @@ type Tool = typeof Tool.Type;
 // How long typing in the editor rests before the `text` output takes its words, in ms,
 // the pause a file editor waits before it saves.
 const PAUSE = 500;
-// How long the corner Save icon shows after a changed edit exits, in ms.
+// How long the corner Save symbol shows after a changed edit exits, in ms.
 const SAVED_MS = 1200;
 const EDIT_MOD_HINT = MAC ? "Or ⌘-click text" : "Or Ctrl-click text";
 const hasEditModifier = (event: {
@@ -357,8 +359,9 @@ const drawBody = (h: Html.H<DraftMsg>, { saved, nodes }: typeof DrawnWords.Type)
 //   any caret), while opening on other words starts afresh.
 // - A discard by pointer folds the draft back from its height with the editor (`fold`)
 //   to its height without it, measured as that draw commits (`beforeCommit`).
-// - While typing hides the toolbar, `restArming` reveals and arms it once the pointer
-//   rests on the corner, so clicks aimed at covered words reach the editor.
+// - Typing hides the toolbar, and `restArming` brings it back a moment after the pointer
+//   next moves over the draft, so a press where the pointer already stood, as over the
+//   mark that opened the editor, reaches the words.
 const HostDraft = Mount.makeStream(
   "HostDraft",
   {
@@ -387,10 +390,9 @@ const HostDraft = Mount.makeStream(
         const controller = new AbortController();
         const { signal } = controller;
         const bodyOf = () => host.querySelector<HTMLElement>(":scope > .lf-draft-body");
-        const arming = restArming(
-          () => host.querySelector(":scope > .lf-draft-tools"),
-          { arm: () => send(DraftMessage.KeptTools()) },
-        );
+        const arming = restArming(() => host, {
+          arm: () => send(DraftMessage.KeptTools()),
+        });
         const openAt = (
           event: MouseEvent,
           body: HTMLElement | null,
@@ -643,7 +645,7 @@ const HostDraft = Mount.makeStream(
 export const RestTyping = Command.make("RestDraftTyping", { mode: "switch" }, () =>
   Effect.sleep(PAUSE).pipe(Effect.as(DraftMessage.RestedTyping())),
 );
-// Clears the post-save corner icon after `SAVED_MS`; a newer save restarts the timer.
+// Clears the post-save corner symbol after `SAVED_MS`; a newer save restarts the timer.
 export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, () =>
   Effect.sleep(SAVED_MS).pipe(Effect.as(DraftMessage.ClearedSaved())),
 );
@@ -676,12 +678,11 @@ const keptEdit = (id: string, saved: string) => {
   return null;
 };
 
-/** `own`, which began as `was`, with the paragraphs `now` changed, except those `own`
- *  changed too, which stand as `own` has them. Where `now` holds each of those word for
- *  word, they stand where `now` moved them. */
-export function mergeParagraphs(was: string, own: string, now: string) {
-  const parts = (text: string) => text.split(/(\n\s*\n)/);
-  const [base, edited, current] = [parts(was), parts(own), parts(now)];
+/** `own`, which began as `was`, with what `now` changed in it, except where `own` changed
+ *  the same words. Where `now` holds each paragraph `own` changed word for word, they
+ *  stand where `now` moved them. */
+export function mergeEdits(was: string, own: string, now: string) {
+  const [base, edited, current] = [paragraphs(was), paragraphs(own), paragraphs(now)];
   const keptOnce = (paragraph: string) =>
     [base, current].every(
       (text) => text.filter((part) => part === paragraph).length === 1,
@@ -691,30 +692,108 @@ export function mergeParagraphs(was: string, own: string, now: string) {
     base.every((part, at) => part === edited[at] || keptOnce(part))
   )
     return current.map((part) => edited[base.indexOf(part)] ?? part).join("");
+  return mergeBy([paragraphs, sentences, words], was, own, now);
+}
+
+type Split = (text: string) => string[];
+const paragraphs: Split = (text) => text.split(/(\n\s*\n)/);
+// The space after a sentence is a part of its own, so a sentence keeps its words where
+// another comes after it.
+const sentences: Split = (text) =>
+  [...sentenceUnits.segment(text)].flatMap(({ segment }) =>
+    segment.split(/(\s+)$/).filter(Boolean),
+  );
+const words: Split = (text) =>
+  [...textUnits.segment(text)].map(({ segment }) => segment);
+
+// Parts of a text put in the place of those from `from` to `to`, or one that is `still`
+// the part it replaces, reworded.
+type Edit = { from: number; to: number; put: string[]; still?: true };
+
+// `edit` with each part it only reworded an edit of its own. Two parts are one reworded
+// where most of the shorter one's words stand in both, those that share the most first.
+function paired(base: string[], { from, to, put }: Edit): Edit[] {
+  const wordsIn = (part: string) => new Set(words(part).filter((word) => word.trim()));
+  const news = put.map(wordsIn);
+  const alike = base
+    .slice(from, to)
+    .map(wordsIn)
+    .flatMap((old, at) =>
+      news.map((now, i) => {
+        const shared = old.intersection(now).size;
+        const most = shared * 2 > Math.min(old.size, now.size);
+        return { at: from + at, i, shared: most ? shared : 0 };
+      }),
+    )
+    .sort((a, b) => b.shared - a.shared);
+  const pairs: typeof alike = [];
+  for (const pair of alike)
+    if (pair.shared && pairs.every(({ at, i }) => (pair.at - at) * (pair.i - i) > 0))
+      pairs.push(pair);
+  const edits: Edit[] = [];
+  let [start, next] = [from, 0];
+  for (const { at, i } of pairs.sort((a, b) => a.at - b.at)) {
+    edits.push(
+      { from: start, to: at, put: put.slice(next, i) },
+      { from: at, to: at + 1, put: [put[i]!], still: true },
+    );
+    [start, next] = [at + 1, i + 1];
+  }
+  return [...edits, { from: start, to, put: put.slice(next) }];
+}
+
+// The two edits of `was` together, part by part. A part both changed merges by its own
+// parts, down to the words of a sentence. Two rewrites of a sentence make no sense
+// interleaved, so one where both changed the same words, or words side by side, stays
+// the user's, as does a part that either of them took out or put another in place of.
+function mergeBy(
+  [split, ...finer]: Split[],
+  was: string,
+  own: string,
+  now: string,
+): string {
+  const base = split!(was);
   const editsIn = (text: string[]) => {
-    const edits: { from: number; to: number; put: string[] }[] = [];
+    const edits: Edit[] = [];
     let at = 0;
     for (const { added, removed, value } of diffArrays(base, text)) {
-      let edit = edits.at(-1);
-      if ((added || removed) && edit?.to !== at)
-        edits.push((edit = { from: at, to: at, put: [] }));
-      if (added) edit!.put = value;
-      else at += value.length;
-      if (removed) edit!.to = at;
+      if (added || removed) {
+        let edit = edits.at(-1);
+        const between = base.slice(edit?.to, at);
+        // Space both texts hold doesn't say that the parts beside it are the same ones.
+        if (!edit || (finer.length ? between.join("").trim() : between.length))
+          edits.push((edit = { from: at, to: at, put: [] }));
+        else edit.put.push(...between);
+        if (added) edit.put.push(...value);
+        edit.to = removed ? at + value.length : at;
+      }
+      if (!added) at += value.length;
     }
-    return edits;
+    if (!finer.length) return edits;
+    return edits
+      .flatMap((edit) => paired(base, edit))
+      .filter(({ from, to, put }) => put.join("") !== base.slice(from, to).join(""));
   };
-  const mine = editsIn(edited);
-  const theirs = editsIn(current).filter((edit) =>
-    mine.every(
-      ({ from, to, put }) =>
-        (to <= edit.from || edit.to <= from) &&
-        !(from === edit.from && to === edit.to && put.join() === edit.put.join()),
-    ),
-  );
-  for (const { from, to, put } of [...mine, ...theirs].sort(
-    (a, b) => b.from - a.from || b.to - a.to,
-  ))
+  const mine = editsIn(split!(own));
+  const edits = [...mine];
+  for (const edit of editsIn(split!(now))) {
+    const { from, to, put } = edit;
+    const same = mine.find((at) => at.from === from && at.to === to);
+    const apart = (end: number, start: number) =>
+      finer.length ? end <= start : end < start;
+    if (!same && mine.every((at) => apart(at.to, from) || apart(to, at.from)))
+      edits.push(edit);
+    else if (same?.put.join() === put.join()) continue;
+    else if (!finer.length) return own;
+    else if (same?.still && edit.still)
+      same.put = [mergeBy(finer, base[from]!, same.put[0]!, put[0]!)];
+    // Each part goes with the space beside it, and one both added stands once.
+    else if (same && from === to)
+      same.put = same.put.concat(
+        put.filter((part, at) => !same.put.includes(part.trim() ? part : put[at ^ 1]!)),
+      );
+  }
+  for (const { from, to, put } of edits.sort((a, b) => b.from - a.from || b.to - a.to))
     base.splice(from, to - from, ...put);
   return base.join("");
 }
@@ -723,7 +802,7 @@ export function mergeParagraphs(was: string, own: string, now: string) {
 // words since the ones the edit began from (`over`, kept beside it in the draft store).
 const wordsToSave = (id: string, saved: string) => {
   const kept = unsentEdit(id);
-  return kept ? mergeParagraphs(kept.over ?? saved, kept.text, saved) : saved;
+  return kept ? mergeEdits(kept.over ?? saved, kept.text, saved) : saved;
 };
 
 // Saves the open editor's words: words left as they were close it, keeping nothing.
@@ -1144,9 +1223,9 @@ export const Draft = Html.component({
     RestedTyping: ($) =>
       $.model.editing && $.model.typing ? $.evolve({ held: $.model.text }) : $,
     LeftEditor: ($) => ($.model.editing ? $.run(LeaveEditor.make()) : $),
-    // The tools appear and take presses once the user leaves the editor or rests the
-    // pointer on them, by which time the typing has rested, so Copy takes every word
-    // typed.
+    // The tools appear and take presses once the user leaves the editor or moves the
+    // pointer over the draft, by which time the typing has rested, so Copy takes every
+    // word typed.
     KeptTools: ($) =>
       $.model.typing
         ? $.evolve({
@@ -1241,7 +1320,7 @@ export const Draft = Html.component({
                       within ? undefined : DraftMessage.LeftEditor(),
                     )
                 : null,
-              // A refused save's status (and brief saved icon while the toolbar shows)
+              // A refused save's status (and brief saved symbol while the toolbar shows)
               // stands in the toolbar, before its marks, so saying it moves no words.
               // Stands before the lone corner chip so `.lf-draft-tools:focus-within + .lf-draft-saved`
               // keeps the two mutually exclusive without `:has()` reading focus.
@@ -1254,7 +1333,7 @@ export const Draft = Html.component({
                   confirming
                     ? h.span
                         .attrs(offerAttributes("span", "lf-draft-saved"))
-                        .children(iconSvg(h, "save", "lf-action-icon"))
+                        .children(symbolSvg(h, "save", "lf-action-symbol"))
                     : null,
                   h.span
                     .attrs(offerAttributes("span", "lf-draft-status"))
@@ -1313,7 +1392,7 @@ export const Draft = Html.component({
                 .attrs(offerAttributes("span", "lf-draft-saved lf-mark-bar"))
                 .attr("data-lf-runtime", "")
                 .attr("data-lf-shown", confirming ? "" : undefined)
-                .children(iconSvg(h, "save", "lf-action-icon")),
+                .children(symbolSvg(h, "save", "lf-action-symbol")),
             ),
         ),
       ),

@@ -37,7 +37,10 @@ import math
 import os
 import re
 import shutil
+import signal
 import subprocess
+import tempfile
+import threading
 import time
 import weakref
 from collections.abc import Callable, Iterable
@@ -51,7 +54,6 @@ from typing import Protocol, cast
 from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit
 
 import pytest
-from click.testing import CliRunner
 from in_page import (
     copy_outcomes,
     draft_drawing,
@@ -77,6 +79,15 @@ from interact_support import (
     wait_for,
     write_record,
 )
+from leaf_support import (
+    PREVIEW_FILE,
+    authored_digest,
+    authored_files,
+    list_revisions,
+    run_leaf,
+    state_home,
+    stop_page,
+)
 from model_folds import leaf_page
 from PIL import Image
 from playwright.sync_api import (
@@ -91,24 +102,26 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.agents import presence as presence_model
-from leaf.base import files as files_model
 from leaf.base import leases as leases_model
-from leaf.base import schema as schema_model
-from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding, placed
-from leaf.commands import cli as cli_model
-from leaf.pages import hosting as hosting_model
 from leaf.pages.render_check import scheme as render_check_model
-from leaf.records import stamping as stamping_model
 from leaf.source import render_probes as render_probes_model
-from leaf.source import structure as structure_model
-from leaf.source.render_probes import (
-    RENDER_VIEWPORT,
-    leaf_frame,
-    one_frame,
-    rendered,
-    wait_until_ready,
-)
+
+HANDOVER_DEADLINE_MS = render_probes_model.HANDOVER_DEADLINE_MS
+OUTSTANDING = render_probes_model.OUTSTANDING
+PROBE_POLL_MS = render_probes_model.PROBE_POLL_MS
+RENDER_VIEWPORT = render_probes_model.RENDER_VIEWPORT
+SERVED_TIMEOUT_MS = render_probes_model.SERVED_TIMEOUT_MS
+PageNotReady = render_probes_model.PageNotReady
+asked_again = render_probes_model.asked_again
+evaluate_probe = render_probes_model.evaluate_probe
+install_window_errors = render_probes_model.install_window_errors
+leaf_frame = render_probes_model.leaf_frame
+one_frame = render_probes_model.one_frame
+rendered = render_probes_model.rendered
+start_near_work = render_probes_model.start_near_work
+wait_for_probe = render_probes_model.wait_for_probe
+wait_until_ready = render_probes_model.wait_until_ready
 from leaf_dev import browser as dev_browser
 from leaf_dev import gallery
 from leaf_dev.browser import (
@@ -118,10 +131,12 @@ from leaf_dev.browser import (
     on_tab,
     open_menu,
     panel_view,
-    scroll_settled,
     slow_cpu,
     threads_tab,
     unfold_row,
+)
+from leaf_dev.browser import (
+    scroll_settled as scroll_settled,
 )
 from leaf_dev.example_data import WORKED_EXAMPLES, authored_sources, named_source
 from leaf_dev.in_page import (
@@ -132,12 +147,11 @@ from leaf_dev.in_page import (
 )
 from leaf_dev.page_fixtures import (
     example_media,
-    leaf_in_process,
+    leaf_subprocess,
     prepare_page,
     read_fixture,
     record_run_context,
 )
-from leaf_dev.panel_paint import ink_box
 
 ROOT = Path(__file__).parent.parent
 WRITE_WATCH_SOURCE = Path(__file__).with_name("write_watch.js")
@@ -193,9 +207,9 @@ def stamp_page(page_dir: Path, html: str, text: str) -> dict:
     so a separate write would let the tab activate the revision itself and add an
     `activation` event to the log.
     """
-    order = max(files_model.list_revisions(page_dir), default=0) + 1
+    order = max(list_revisions(page_dir), default=0) + 1
     source = html.replace("</body>", f"<!-- test revision {order} -->\n</body>")
-    previous = stamping_model.authored_files(page_dir / "index.html", page_dir / "page")
+    previous = authored_files(page_dir / "index.html", page_dir / "page")
     # The candidate sits beside the page, in the test's own directory, and goes
     # with the stamp.
     candidate = page_dir.with_name(f"{page_dir.name}.candidate-{order}")
@@ -205,24 +219,19 @@ def stamp_page(page_dir: Path, html: str, text: str) -> dict:
             (candidate / name).parent.mkdir(parents=True, exist_ok=True)
             (candidate / name).write_bytes(data)
         (candidate / "index.html").write_text(source, encoding="utf-8")
-        result = CliRunner().invoke(
-            cli_model.cli,
-            [
-                "page",
-                "stamp",
-                str(page_dir),
-                "--text",
-                text,
-                "--replace",
-                str(candidate),
-                stamping_model.authored_digest(previous),
-            ],
-            catch_exceptions=False,
+        result = run_leaf(
+            "page",
+            "stamp",
+            page_dir,
+            "--text",
+            text,
+            "--replace",
+            candidate,
+            authored_digest(previous),
         )
     finally:
         shutil.rmtree(candidate, ignore_errors=True)
-    assert result.exit_code == 0, result.output
-    return json.loads(result.output)
+    return json.loads(result.stdout)
 
 
 def wait_for_revision(page, revision: int) -> None:
@@ -365,14 +374,6 @@ CARRIED_DECISION = """<lf-sample id="carried-record" label="the decision on reco
   puts the id where every script can read it.</lf-option>
 </lf-options>
 </lf-sample>"""
-CARRIED_PAGE = leaf_page(
-    "carried",
-    f"""
-<h1 id="h">Session transport</h1>
-<p id="lede">Where the decision stands, for the record.</p>
-{CARRIED_DECISION}
-""",
-)
 
 
 # Short card titles, so the whole board fits in an expected ARIA snapshot and the
@@ -516,8 +517,195 @@ REPLAYED_PAGE = leaf_page(
 TOKEN = "test-page-key"
 
 
+@cache
+def _leaf_bun() -> str:
+    """The Bun executable `bin/leaf` selects (`>= 1.4.5`)."""
+    return subprocess.check_output(
+        [str(ROOT / "bin" / "leaf"), "--root"],
+        env={**os.environ, "BUN_OPTIONS": "--print process.execPath"},
+        text=True,
+        timeout=STATED_TIMEOUT,
+    ).strip()
+
+
+class _BunTemporaryPageServer:
+    """One temporary Bun page server hosted inside the worker's `leaf-host`."""
+
+    def __init__(self, host: "_BunLeafHost", url: str):
+        self._host = host
+        self.url = url
+        parts = urlsplit(url)
+        self.origin = f"{parts.scheme}://{parts.netloc}"
+
+    def close(self) -> None:
+        self._host.stop(self.url)
+
+
+class _BunLeafHost:
+    """Worker-shared Bun `tests/e2e/leaf-host/main.ts` client over stdin + reply pipe.
+
+    A dedicated reply fd keeps the NDJSON protocol immune to server logs on stdout or
+    stderr, and closing stdin (including if the pytest worker dies) ends the host cleanly.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._ids = itertools.count()
+        self._log = tempfile.TemporaryFile(mode="w+b")
+        reply_r, reply_w = os.pipe()
+        try:
+            self._process = subprocess.Popen(
+                [
+                    _leaf_bun(),
+                    "--no-install",
+                    "--no-env-file",
+                    "--config=/dev/null",
+                    str(ROOT / "tests" / "e2e" / "leaf-host" / "main.ts"),
+                    "--reply-fd",
+                    str(reply_w),
+                ],
+                cwd=ROOT,
+                stdin=subprocess.PIPE,
+                stdout=self._log,
+                stderr=subprocess.STDOUT,
+                pass_fds=(reply_w,),
+                start_new_session=True,
+            )
+        except BaseException:
+            os.close(reply_r)
+            os.close(reply_w)
+            self._log.close()
+            raise
+        os.close(reply_w)
+        self._replies = os.fdopen(reply_r, "r", encoding="utf-8")
+
+    def _log_tail(self) -> str:
+        self._log.flush()
+        self._log.seek(0)
+        return self._log.read().decode("utf-8", errors="replace")[-4000:]
+
+    def _ask(self, what: str, operation: dict) -> str:
+        with self._lock:
+            assert self._process.stdin is not None
+            req_id = next(self._ids)
+            payload = json.dumps({**operation, "id": req_id}) + "\n"
+            try:
+                self._process.stdin.write(payload.encode("utf-8"))
+                self._process.stdin.flush()
+            except BrokenPipeError as error:
+                raise RuntimeError(
+                    f"{what} failed: Bun leaf-host exited (code={self._process.poll()})\n"
+                    f"{self._log_tail()}"
+                ) from error
+            line = self._replies.readline()
+            if not line:
+                raise RuntimeError(
+                    f"{what} failed: Bun leaf-host closed reply pipe "
+                    f"(code={self._process.poll()})\n{self._log_tail()}"
+                )
+            answer = json.loads(line)
+            assert answer["id"] == req_id, (req_id, answer)
+            if "error" in answer:
+                raise RuntimeError(f"{what} failed:\n{answer['error']}")
+            return answer["value"]
+
+    def serve(
+        self,
+        page_dir: Path,
+        *,
+        token: str = TOKEN,
+        port: int = 0,
+        publication: dict | None = None,
+    ) -> _BunTemporaryPageServer:
+        operation: dict[str, object] = {
+            "op": "serve",
+            "pageDir": str(page_dir),
+            "env": dict(os.environ),
+            "token": token,
+            "port": port,
+        }
+        if publication is not None:
+            operation["publication"] = publication
+        url = self._ask(f"serving {page_dir}", operation)
+        return _BunTemporaryPageServer(self, url)
+
+    def stop(self, url: str) -> None:
+        self._ask(f"stopping {url}", {"op": "stop", "url": url})
+
+    def run(self, *args: object) -> str:
+        """What a `leaf page`, `leaf data` or `leaf thread` command prints."""
+        words = [str(arg) for arg in args]
+        return self._ask(
+            f"leaf {' '.join(words)}",
+            {"op": "run", "args": words, "env": dict(os.environ)},
+        )
+
+    def post_reply(self, page_dir: Path, address: dict, text: str, **options) -> dict:
+        """Post the agent's reply to `address` (`parent`, `responds`) and return its
+        record. `options` are `HostReplyOptions`' (tests/e2e/leaf-host/messages.ts)."""
+        return json.loads(
+            self._ask(
+                f"posting a reply on {page_dir}",
+                {
+                    "op": "postReply",
+                    "pageDir": str(page_dir),
+                    "address": address,
+                    "options": {**options, "text": text},
+                    "env": dict(os.environ),
+                },
+            )
+        )
+
+    def pick_up(self, page_dir: Path, *event_ids: str) -> None:
+        """Record that the updates reached the session holding the page."""
+        self._ask(
+            f"picking up {event_ids} on {page_dir}",
+            {
+                "op": "pickUp",
+                "pageDir": str(page_dir),
+                "eventIds": event_ids,
+                "env": dict(os.environ),
+            },
+        )
+
+    def set_clock(self, time_ms: int | None) -> None:
+        self._ask(f"setting clock to {time_ms}", {"op": "setClock", "timeMs": time_ms})
+
+    def close(self) -> None:
+        with suppress(OSError):
+            if self._process.stdin is not None:
+                self._process.stdin.close()
+        try:
+            self._process.wait(timeout=STATED_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            with suppress(ProcessLookupError, PermissionError):
+                os.killpg(self._process.pid, signal.SIGTERM)
+            with suppress(subprocess.TimeoutExpired):
+                self._process.wait(timeout=STATED_TIMEOUT)
+        with suppress(OSError):
+            self._replies.close()
+        with suppress(OSError):
+            self._log.close()
+
+
+_ACTIVE_LEAF_HOST: _BunLeafHost | None = None
+
+
+@pytest.fixture(scope="session")
+def _bun_leaf_host():
+    """One shared Bun `leaf-host` process per pytest worker for `serve`."""
+    global _ACTIVE_LEAF_HOST
+    host = _BunLeafHost()
+    _ACTIVE_LEAF_HOST = host
+    try:
+        yield host
+    finally:
+        _ACTIVE_LEAF_HOST = None
+        host.close()
+
+
 @pytest.fixture
-def serve(tmp_path, monkeypatch, initialized_page, request):
+def serve(tmp_path, monkeypatch, initialized_page, request, _bun_leaf_host):
     """Publish HTML as the newest version of a fresh page directory and serve it,
     as the real server does — vendoring included, so the assets under test are this
     repo's. Markup is one version; an example is every version it ships, stamped
@@ -549,7 +737,6 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
     which reads as a page rather than failing."""
 
     class Serving(Protocol):
-        httpd: object
         servers: list
         page_dir: Path
 
@@ -611,7 +798,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
             prepare_page(
                 target,
                 fixture,
-                leaf_in_process,
+                leaf_subprocess,
                 initialize=False,
                 seed_log=seed_log,
                 current_note="t",
@@ -649,8 +836,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
         if not fixture:
             html = source
             (d / "index.html").write_text(html)
-            references = structure_model.SourceDocument(html).authoring.media_refs
-            for reference in references:
+            for reference in set(re.findall(r"/media/[A-Za-z0-9._-]+", html)):
                 fixture_media = example_media() / reference.removeprefix("/media/")
                 if fixture_media.is_file():
                     (d / "media").mkdir(exist_ok=True)
@@ -696,14 +882,13 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
                 },
             )
         if preview is not None:
-            write_record(d / schema_model.PREVIEW_FILE, preview)
-        server = hosting_model.TemporaryPageServer(
+            write_record(d / PREVIEW_FILE, preview)
+        server = _bun_leaf_host.serve(
             d,
             token=token,
-            page_options={"publication": website_publication},
-        ).start()
+            publication=website_publication,
+        )
         servers.append(server)
-        serving.httpd = server.httpd
         serving.servers = servers
         serving.page_dir = d  # for tests that publish a v2 or read the event log
         # The key rides in the URL exactly as it does in a handover, so the first
@@ -714,9 +899,14 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
 
     serving = cast(Serving, go)
     servers = []
-    yield serving
-    for server in servers:
-        server.close()
+    try:
+        yield serving
+    finally:
+        try:
+            for server in servers:
+                server.close()
+        finally:
+            _bun_leaf_host.set_clock(None)
 
 
 def page_registry(page):
@@ -1897,8 +2087,7 @@ def restarting(page):
 
     WebKit reports even a caught fetch rejection from the departing document as a
     native page exception while its replacement is loading, and Firefox warns of each
-    module load the departing document still had running, such as the view checks a
-    page imports after it presents. A stopped server answers no fetch, and the words the
+    module load the departing document still had running. A stopped server answers no fetch, and the words the
     failure arrives in depend on which fetch was in flight when it stopped: a bare
     `Failed to fetch`, a named module, a stack through the icon load, one of several
     `net::` codes. A reading written over
@@ -2234,7 +2423,7 @@ def field_press(page):
 
 
 def mode_exit(page):
-    """The ✕ in the panel's row, before the Leaf icon, that ends the mode standing, such
+    """The ✕ in the panel's row, before the icon, that ends the mode standing, such
     as Draw mode or Select mode, named by its `aria-label`, beside the mode chip that
     names the mode (panel/panel.js, `fieldExit`)."""
     return page.locator(".lf-fp-row > .lf-fp-exit")
@@ -2365,7 +2554,7 @@ def expect_open_threads(page, count):
     """Wait until the page's reading holds `count` open threads
     (`thread_reading.open_thread_count`).
 
-    The count stands on the Threads tab, behind a press on the Leaf icon, so this
+    The count stands on the Threads tab, behind a press on the icon, so this
     reads it without one, leaving focus, the open view and any card as they are; where
     the tab itself is the subject, read `threads_tab`'s `.lf-fp-count`."""
     try:
@@ -2378,7 +2567,7 @@ def expect_open_threads(page, count):
 
 
 def expect_questions(page, count):
-    """Wait until the panel counts `count` items waiting on the user. The Leaf icon's
+    """Wait until the panel counts `count` items waiting on the user. The icon's
     badge carries the count its row's count does, whatever view stands open and whatever
     news its name goes on to say."""
     expect(page.locator(".lf-fp-badge")).to_have_text(str(count) if count else "")
@@ -2390,7 +2579,7 @@ def panel_menu(page, at=None, *, touch=False):
     mouse's, or a finger's with `touch`.
 
     The menu is the tabbed view's first tab (panel/panel.js, `VIEWS.menu`), which
-    `leaf_dev.browser.open_menu` reaches by the Leaf icon and the Menu tab; a list the
+    `leaf_dev.browser.open_menu` reaches by the icon and the Menu tab; a list the
     menu leads to opens as a view over it, whose way back returns to the menu. A row's
     `data-lf-row` is its key among the page's control rows (base/page-controls.js). The menu
     holds the rows it opened with while it stands (panel/menu.ts, `seatsAtom`), a row
@@ -2398,7 +2587,7 @@ def panel_menu(page, at=None, *, touch=False):
     so a reading of it is a reading of the moment it opened."""
 
     def press(control):
-        # A view the Leaf icon opened stands still before its tab is aimed at.
+        # A view the icon opened stands still before its tab is aimed at.
         if page.locator(PANEL).get_attribute("data-lf-open"):
             panel_settled(page)
             # In a 320px window the tabs overflow, and the current one, Threads, scrolls
@@ -2419,9 +2608,9 @@ def panel_menu(page, at=None, *, touch=False):
 
 
 def close_panel_menu(page):
-    """Put the Leaf menu away, and any list standing over it, by pressing the Leaf icon
+    """Put the Leaf menu away, and any list standing over it, by pressing the icon
     again, as a user does, and wait until no view stands."""
-    press_visible(page, page.locator(".lf-fp-leaf"))
+    press_visible(page, page.locator(".lf-fp-icon"))
     panel_settled(page, open=False)
 
 
@@ -2430,7 +2619,7 @@ def panel_control(page, key, at=None):
     menu and the list `at` names (`panel_menu`), where the row stands there.
 
     Questions (`work-list`) and Threads (`threads`) are tabs at the foot of the tabbed view the
-    Leaf icon opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its
+    icon opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its
     key: `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
     `command:history.undo` or `command:draw.mode.enter` (under `annotate`). The way out
     of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
@@ -2472,7 +2661,7 @@ def page_comment(page):
     The field writes a page comment while no view stands open over it
     (panel/field.ts, `face`); a send opens the new thread's view there, the
     field becoming its reply, so this puts an open view away first, and unfolds a panel
-    folded to the Leaf icon."""
+    folded to the icon."""
     unfold_row(page)
     panel_settled(page, open=False)
     box = page.locator('.lf-fp-field leaf-text[name="comment"]')
@@ -3027,14 +3216,20 @@ def clocked(browser, *, native_frames=False):
     return SimpleNamespace(new_page=new_page, version=getattr(browser, "version", ""))
 
 
-def hold_time_at(clock, monkeypatch, moment):
+def hold_server_time(moment):
+    """Hold the Bun page server's clock at `moment` (a timezone-aware datetime),
+    leaving timers and sleeps on real time."""
+    assert _ACTIVE_LEAF_HOST is not None, "hold_server_time requires the serve fixture"
+    _ACTIVE_LEAF_HOST.set_clock(int(moment.timestamp() * 1000))
+
+
+def hold_time_at(clock, _monkeypatch, moment):
     """Hold the browser's time and the page server's at `moment` (a timezone-aware
     datetime), with the page's timers left on real time. The page's clock follows the
     server's time, which each state reading carries (runtime/state/clock.ts), so a
     test that moved only the browser's time would have the next reading set the
     page's clock back. `clock` is a page's or a context's."""
-    now = moment.isoformat(timespec="milliseconds")
-    monkeypatch.setattr("leaf.serving.served_state.context.now_iso", lambda: now)
+    hold_server_time(moment)
     clock.set_fixed_time(moment)
 
 
@@ -3093,9 +3288,8 @@ def live_page(tmp_path, monkeypatch):
     waiters = []
 
     def go(name, title, *, host: str | None = None):
-        d = cleanup_model.state_home() / "pages" / name
-        result = CliRunner().invoke(cli_model.cli, ["page", "init", str(d)])
-        assert result.exit_code == 0, result.output
+        d = state_home() / "pages" / name
+        run_leaf("page", "init", d)
         stamp_page(
             d,
             LONG_PAGE.replace("<title>long</title>", f"<title>{title}</title>"),
@@ -3127,7 +3321,7 @@ def live_page(tmp_path, monkeypatch):
 
     yield go
     for directory in served:
-        hosting_model.cmd_stop(directory)
+        stop_page(directory)
     for waiter in waiters:
         leases_model.release_lease(waiter)
 
@@ -3419,19 +3613,6 @@ def command_reference_rows(page, heading):
     return page.locator(f'[role=group][aria-labelledby="{heading_id}"]')
 
 
-# The page shell's box on screen: where the document's room starts and ends. The runtime
-# reads the same edge as `shellRight` (dom/geometry.js). This is the suite's one spelling of it, read off the DOM
-# rather than through that function, so a test comparing it with a region's box compares
-# two independent readings. An expression, so a larger evaluate can embed it and take it in
-# the same pass as what it is compared against.
-SHELL_BOX = """(() => {
-  const b = document.body;
-  const left = b.getBoundingClientRect().left;
-  return { left, right: left + b.clientWidth, width: b.clientWidth,
-           centre: left + b.clientWidth / 2 };
-})()"""
-
-
 # A Range over `words` in an element's text, which may stand in several text nodes, as a
 # code block's boxed lines and colour tokens hold it: the first run, or the last where
 # `last` is true. A function, so a larger evaluate can embed it as `(WORDS_RANGE)(el, w)`.
@@ -3650,43 +3831,6 @@ def resized(page, width, height):
     one_frame(page)
 
 
-@contextmanager
-def compositor_trace(page, categories=()):
-    """Record the frames Chrome's compositor draws while the block runs.
-
-    Yields the trace's event list, complete once the block exits; its `Screenshot`
-    events are the frames the window showed. Reading rectangles after a scroll forces
-    layout and conceals a frame painted out of step, so a claim about what a scroll
-    paints reads these frames instead. Waiting for the trace pumps CDP delivery
-    without reading the page or forcing its layout."""
-    cdp = devtools(page)
-    events, complete = [], []
-    cdp.on("Tracing.dataCollected", lambda data: events.extend(data["value"]))
-    cdp.on("Tracing.tracingComplete", lambda _: complete.append(True))
-    # Only the named categories: Chrome otherwise adds its default ones, whose forced
-    # layout events alone, from the suite's own watchers, can outlast the wait.
-    cdp.send(
-        "Tracing.start",
-        {
-            "traceConfig": {
-                "includedCategories": [
-                    "disabled-by-default-devtools.screenshot",
-                    *categories,
-                ],
-                "excludedCategories": ["*"],
-            },
-            "transferMode": "ReportEvents",
-        },
-    )
-    yield events
-    cdp.send("Tracing.end")
-    wait_for(
-        lambda: (cdp.send("Tracing.getCategories"), bool(complete))[1],
-        bool,
-        failure="Chrome never completed the compositor screenshot trace",
-    )
-
-
 def restyle_counts(page, act) -> list[int]:
     """The elements each style pass restyled while `act` ran (`render_passes`), so a
     test bounds a change's restyle by its reach rather than its time."""
@@ -3703,80 +3847,6 @@ def rgb_pixels(image: Image.Image) -> Iterable[tuple[int, int, int]]:
     """Read an RGB image's pixels with its mode reflected in their channel type."""
     assert image.mode == "RGB"
     return cast(Iterable[tuple[int, int, int]], image.get_flattened_data())
-
-
-def frame_image(event):
-    """A compositor `Screenshot` trace event's frame, as an RGB image."""
-    return Image.open(io.BytesIO(base64.b64decode(event["args"]["snapshot"]))).convert(
-        "RGB"
-    )
-
-
-# A frame test paints its subject in this red and the surface that must follow it in
-# this green, colours nothing else on the page uses.
-SUBJECT_MARK = "#ff0044"
-FOLLOWER_MARK = "#00cc44"
-
-
-def marked_tops(image):
-    """The topmost rows of `image` painted in `SUBJECT_MARK` and in `FOLLOWER_MARK`,
-    each None where the frame shows none. Downsampled frames blend the marks' edges,
-    so each matches a wide window of channels around its colour (`ink_box`)."""
-    windows = (((180, 256), (-1, 60), (-1, 130)), ((-1, 60), (130, 256), (-1, 130)))
-    boxes = [ink_box(image, window) for window in windows]
-    return tuple(None if box is None else box[1] for box in boxes)
-
-
-def assert_follows_in_every_frame(page, scroller):
-    """Wheel `scroller` down and back, under the pointer, and require every frame the
-    compositor draws meanwhile to show the follower (`FOLLOWER_MARK`) at one offset from
-    its subject (`SUBJECT_MARK`).
-
-    A box the browser carries through the scroll paints in step with it. A scroll-driven
-    layer carries the same motion but has painted a frame early or late on Linux under
-    load, and reading rectangles after the scroll forces layout and hides that frame,
-    so this reads the compositor's own frames."""
-    width = page.viewport_size["width"]
-    with compositor_trace(page) as events:
-        for delta in (40, 40, -40, -40):
-            page.mouse.wheel(0, delta)
-            scroll_settled(page, scroller)
-    readings, frames = [], []
-    for event in events:
-        if event["name"] != "Screenshot":
-            continue
-        image = frame_image(event)
-        scale = width / image.width
-        subject, follower = marked_tops(image)
-        assert subject is not None and follower is not None, (
-            saved_frame(image, len(frames)),
-            readings,
-        )
-        readings.append((subject * scale, follower * scale, scale))
-        frames.append(image)
-    assert len({subject for subject, _, _ in readings}) >= 3, (
-        "the scroller never scrolled",
-        readings,
-    )
-    offset = readings[0][1] - readings[0][0]
-    # Chrome downsamples trace frames, so two samples allow the blended edges.
-    stray = [
-        n
-        for n, (subject, follower, scale) in enumerate(readings)
-        if abs(follower - subject - offset) > 2 * scale
-    ]
-    assert not stray, (saved_frame(frames[stray[0]], stray[0]), readings)
-
-
-def saved_frame(image, n: int) -> str:
-    """Save frame `n` of a compositor trace, which a check rejected, beside the failing
-    test's pictures (`_picture_pages`), and return where. The picture taken as the test
-    fails shows the window after the trace, not the frame the check read."""
-    test = os.environ["PYTEST_CURRENT_TEST"].rsplit(" ", 1)[0]
-    path = ROOT / ".tmp/test-results/screens" / f"{_picture_name(test)}-frame-{n}.png"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    image.save(path)
-    return f"frame {n}: {path.relative_to(ROOT)}"
 
 
 def root_overflow(page) -> float:
@@ -3910,10 +3980,12 @@ def write(box, text):
     composition has ended, where no watch can tie it to the input. So in Firefox the
     words the box holds go first, by Delete, and the new words go into the empty box as
     one input: two edits, each saved as a draft of its own.
+    Nobody types before the frame that shows them the box focused, so one passes first.
     Read the words back with `to_have_js_property("value", ...)`."""
     expect(box).to_be_visible()
     box.focus()
     box.evaluate("box => box.select()")
+    one_frame(box.page)
     keyed = not text or box.page.context.browser.browser_type.name == "firefox"
     if keyed and box.evaluate("box => box.value"):
         box.page.keyboard.press("Delete")
@@ -3923,7 +3995,7 @@ def write(box, text):
 
 def go_to_versions(page):
     """Open Versions by its door, `g V`, and return its view. It opens over a page mode,
-    a comparison included, which a press on the Leaf icon ends."""
+    a comparison included, which a press on the icon ends."""
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
     panel_settled(page, view="versions")
@@ -4092,8 +4164,8 @@ def left_alone(page):
     released and the pointer off its controls, and arrival notices retired. Advance its
     controlled timer clock through every due callback while Date.now stays fixed.
 
-    The Leaf icon's peek also shows while the pointer rests on the Leaf icon or the
-    panel's field, or the focus on the Leaf icon, as after a press on the panel, so
+    The icon's peek also shows while the pointer rests on the icon or the
+    panel's field, or the focus on the icon, as after a press on the panel, so
     both leave before the notices are waited out.
     """
 
@@ -4113,7 +4185,7 @@ def left_alone(page):
     focus.release_focus(page)
     page.mouse.move(2, 300)
     deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
-    # A passing notice stands in the panel's empty field or in the Leaf icon's peek
+    # A passing notice stands in the panel's empty field or in the icon's peek
     # (transport/notifications.js).
     notice = (
         ".lf-floating-panel :is([data-lf-says='notice'], .lf-fp-peek[data-lf-shown])"

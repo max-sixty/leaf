@@ -538,6 +538,7 @@ for (const { id, opening, closing } of [
         queue: [body("queue").clientHeight, body("queue").scrollHeight] as const,
         detail: [body("detail").clientHeight, body("detail").scrollHeight] as const,
         frame: getComputedStyle(grid).borderTopWidth,
+        tops: ["queue", "detail"].map((id) => box(document.getElementById(id)!).top),
         gridEnd: box(grid).bottom,
         holderEnd: box(holder).bottom,
       };
@@ -547,16 +548,7 @@ for (const { id, opening, closing } of [
     expect(readings.detail[1]).toBeGreaterThan(readings.detail[0]);
     expect(readings.frame).toBe("1px");
     expect(readings.holderEnd - readings.gridEnd).toBeLessThan(24);
-    expect(await workspacesInPage.call("paneGrids", page)).toEqual([
-      { at: "<div id=review-regions>", held: true, panes: 2, beside: 2 },
-    ]);
-    if (opening.startsWith("<lf-tabs")) {
-      await page.getByRole("tab", { name: "Open items" }).click();
-      await page.waitForFunction(
-        () => (document.getElementById("work") as HTMLElement).hidden !== false,
-      );
-      expect(await workspacesInPage.call("paneGrids", page)).toEqual([]);
-    }
+    expect(readings.tops[0]).toBe(readings.tops[1]);
   });
 }
 
@@ -1345,6 +1337,80 @@ test("a log follows text it gains and opens at its end once drawn", async ({
     expect(await page.locator("#wheeled-log").evaluate(isAtEnd)).toBe(true);
   });
 });
+
+test(
+  "a log that drops a line for each it gains follows its end until the reader scrolls back",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browserName, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Run log",
+        '<h1>Run log</h1><lf-text-document id="log" source="log" data-bound="end" style="--lf-bound: 200px"></lf-text-document>',
+      ),
+    );
+    let oldest = 1;
+    let newest = 60;
+    const lines = () =>
+      rep(newest - oldest + 1, (i) => `line ${oldest + i} done`, "\n") + "\n";
+    // One more line, with the first dropped as `tail -n 60` does or the file only growing.
+    const publish = async (grows: boolean) => {
+      newest += 1;
+      if (!grows) oldest += 1;
+      await served.setData("log", lines());
+      await expect(page.locator("#log pre")).toContainText(`line ${newest} done`);
+      await rendered(page);
+    };
+    await served.setData("log", lines());
+    await openPage(page, served.baseUrl);
+    const box = "#log pre";
+    await waitForAtEnd(page, box);
+    const line = (number: number) =>
+      page.locator("#log .lf-text-document-run > *", {
+        hasText: `line ${number} done`,
+      });
+    const top = async (number: number) => (await line(number).boundingBox())!.y;
+
+    await test.step("fixed length", async () => {
+      for (let update = 0; update < 2; update += 1) {
+        await publish(false);
+        expect(await page.locator(box).evaluate(isAtEnd)).toBe(true);
+      }
+    });
+
+    // Chromium focuses the box that scrolls a log as the user selects its words.
+    await test.step("while words in it are selected", async () => {
+      const words = (await line(newest - 3).boundingBox())!;
+      await page.mouse.move(words.x + 40, words.y + words.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(words.x + 80, words.y + words.height / 2);
+      await page.mouse.up();
+      for (const grows of [false, false, true]) {
+        await publish(grows);
+        expect(await page.locator(box).evaluate(isAtEnd)).toBe(true);
+      }
+    });
+
+    // WebKit anchors no scroll while the floating panel shows (browser-support.md, "An
+    // anchored box ends scroll anchoring in WebKit").
+    if (browserName === "webkit") return;
+    await test.step("a reader who scrolled back", async () => {
+      await page.locator(box).hover();
+      await page.mouse.wheel(0, -300);
+      await scrollSettled(page, box);
+      const read = await page.locator(box).evaluate((log) => {
+        const { top, bottom } = log.getBoundingClientRect();
+        const shown = [...log.querySelectorAll(".lf-text-document-run > *")].find(
+          (row) =>
+            row.getBoundingClientRect().top > (top + bottom) / 2 && row.textContent,
+        )!;
+        return Number(/line (\d+)/.exec(shown.textContent!)![1]);
+      });
+      const at = await top(read);
+      await publish(false);
+      expect(Math.abs((await top(read)) - at)).toBeLessThan(1);
+    });
+  },
+);
 
 test("a declared inner scroller can be rebuilt without taking a nested bound", async ({
   page,

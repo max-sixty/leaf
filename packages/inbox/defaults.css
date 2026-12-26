@@ -66,7 +66,7 @@ lf-inbox {
     background: var(--lf-field);
   }
 
-  /* The Leaf icon stands in this corner over whichever bar is at the top. */
+  /* The icon stands in this corner over whichever bar is at the top. */
   .lf-inbox-seat {
     position: absolute;
     inset-block-start: 0;
@@ -74,7 +74,7 @@ lf-inbox {
     display: inline-flex;
   }
 
-  .lf-inbox-seat > lf-leaf-icon {
+  .lf-inbox-seat > lf-icon {
     inline-size: 2.75rem;
     block-size: 2.75rem;
   }

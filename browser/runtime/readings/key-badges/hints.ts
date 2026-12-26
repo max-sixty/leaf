@@ -5,7 +5,7 @@
    scene, gives each member an opaque prefix-free code, and paints a chip on it. Typed
    letters narrow the map, Tab walks it aloud, Enter takes the one just heard, and
    Escape gives a letter back. A letter that names nothing is spoken, shown as a
-   transient panel notice paired with the Leaf icon's shake until the next valid step or
+   transient panel notice paired with the icon's shake until the next valid step or
    exit, and leaves the current map alone, because a mistyped route should not cost the
    user the letters they had right. A scroll holds the map as it stands, each chip
    riding with what it names, and the map is read and seated again once the scroll
@@ -960,7 +960,8 @@ export const hintWalkRows =
    redraws the two chips it moves between and a typed letter those whose codes start
    with it, however many the map holds. The map is read and seated again once a scroll
    settles, on a resize, when the chrome comes to cover other boxes, as a panel view the user
-   opens does, when a member leaves the document, and when the caller invalidates it. A
+   opens does, when a member leaves the document, when the caller invalidates it, and once
+   more if the scene was still arriving then (`arriving`). A
    member's code stays its own until the map is disarmed, in view or not (`HeldCodes`), so
    neither a new version nor a scroll changes what a key the user has read takes.
    Between readings a chip rides its target by its anchor (chip-seats.js), so a
@@ -1262,8 +1263,10 @@ export function createHintSession<C extends { code: string }>(
       !moving &&
       !typed.peek() &&
       (stale.peek() || covered || detached || !candidates.length)
-    )
+    ) {
       readAgain();
+      arrived(() => armed)?.then(moved);
+    }
     // A scroll holds the seats: their covers stay those measured at rest.
     const plans =
       seen.members === candidates

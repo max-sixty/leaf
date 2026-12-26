@@ -17,8 +17,7 @@
 import { programmaticSelection, selectEnds } from "/runtime/dom/native-selection.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import v8 from "node:v8";
-import vm from "node:vm";
+import { gc } from "bun";
 
 import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
@@ -397,15 +396,13 @@ test("a reply's changes leave the page's reading as it was", () => {
 // nothing of it: a session that reads its page again and again would otherwise keep
 // every reading it forgot.
 test("a forgotten reading is held by nothing the walk keeps", async () => {
-  v8.setFlagsFromString("--expose-gc");
-  const collect = vm.runInNewContext("gc");
   document.body.innerHTML = '<main><p id="kept">Alpha</p><p id="other">Beta</p></main>';
   const forgotten = new WeakRef(pageText());
   assert.equal(says(document.getElementById("kept")), "Alpha");
   /** @type {HTMLElement} */ (document.getElementById("other")).textContent = "Gamma";
   assert.match(pageText().raw, /Gamma/);
   await new Promise((done) => setTimeout(done));
-  collect();
+  gc(true);
   assert.equal(forgotten.deref(), undefined);
 });
 
@@ -438,6 +435,26 @@ test("startup refuses bare text staged inside another widget's root", () => {
   assert.match(reasons[0], /<lf-staged id="inner"> staged bare text/);
   assert.equal(declaredRoot(outer.host), outer, "the outer stage holds an element");
   assert.equal(declaredRoot(inner), null, "the inner stage is refused for good");
+});
+
+test("a refused root is told to the page's readers", () => {
+  Object.assign(registry, {
+    "lf-staged": {
+      shadow: true,
+    },
+    $layer: { identity: "passage-told-refusal" },
+  });
+  document.body.innerHTML = "<main><p>Alpha</p><lf-staged id=told></lf-staged></main>";
+  pageText();
+  trackQuotes(["Alpha"]);
+  const heard = hearQuotes();
+  shadowStage(document.getElementById("told"), [document.createTextNode("Told words")]);
+  // The root joining the page is told too, before anything reads it.
+  heard.take();
+  pageText();
+  assert.deepEqual(heard.take(), ["Alpha"]);
+  heard.close();
+  trackQuotes([]);
 });
 
 // The sweep runs before every page upgrades, so it asks each stage once rather than

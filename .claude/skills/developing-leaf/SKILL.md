@@ -6,12 +6,12 @@ description: Develops Leaf itself from the current checkout, including its runti
 # Develop Leaf from this checkout
 
 Follow the sections for the tasks your work includes and skip the rest: a fix to the
-server's Python may need only "Read the owning contract" and "Land a change". `<root>`
+server may need only "Read the owning contract" and "Land a change". `<root>`
 is the repository root, three directories above this `SKILL.md`.
 
 ## Run `leaf`
 
-A command goes to the Leaf that owns what it acts on (`src/leaf/session-lifetime.md`,
+A command goes to the Leaf that owns what it acts on (`server/agents/session-lifetime.md`,
 "Which Leaf runs a session"):
 
 - **A page the session holds**, such as the page it talks to the user on, even when
@@ -26,11 +26,11 @@ A command goes to the Leaf that owns what it acts on (`src/leaf/session-lifetime
 
 ## Read the owning contract
 
-A contract shared across modules or runtimes lives in a reference beside the Python
-code that owns it; `<root>/src/AGENTS.md` lists them under "Protocol
-references". To check what the code does, call it: `leaf` and `leaf_dev` are installed
-editable, so `uv run python -c 'from leaf... import ...'` works as is. A tag's schema
-is in the registry of the package that ships it:
+A contract shared across modules or runtimes lives in a reference beside the code that
+owns it; `<root>/server/AGENTS.md` lists them under "Protocol references". To check
+what the server does, run `<root>/bin/leaf` on a page in a temporary folder, with
+`XDG_STATE_HOME` set to another, or call its module from a small vitest case. A tag's
+schema is in the registry of the package that ships it:
 
 ```bash
 jq 'select(has("lf-shot"))."lf-shot"' \
@@ -73,8 +73,9 @@ disclosure open doesn't show that the user can finish the task. Check:
   item under the pointer, an item targeted from the keyboard, a focus ring that layout
   might cover, a drag before release, the page before its modules draw, the printed
   page, the other color scheme, and a phone (`--viewport phone`; `browser/AGENTS.md`,
-  "Leaf's interface"). Where the on-screen keyboard, a scrolling finger or Safari's own
-  bars decide what the user sees, try it on a simulated iPhone (`leaf-dev phone`).
+  "Leaf's interface"). Where the on-screen keyboard, a scrolling finger or the browser's
+  own bars decide what the user sees, try it on a simulated iPhone or Android phone
+  (`leaf-dev phone`).
 - **What the reader needs in view** before and after each input. Reach each control with
   a Playwright hover or click, which refuses a control that something paints over, and
   check in the source that aligned positions come from a layout constraint or one shared

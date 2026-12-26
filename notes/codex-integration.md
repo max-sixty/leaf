@@ -3,7 +3,7 @@
 What running each route into the Codex desktop app showed, how to try them again, and
 the MCP designs that nobody is building. The adapter's own header
 (`src/leaf/agents/codex_adapter.py`) holds how the route Leaf uses, `codex queue`, works,
-[Session lifetime, “Watchers”](../src/leaf/session-lifetime.md#watchers) today's
+[Session lifetime, “Watchers”](../server/agents/session-lifetime.md#watchers) today's
 delivery, and [#4051](https://github.com/max-sixty/leaf/issues/4051) what the app would
 have to change.
 

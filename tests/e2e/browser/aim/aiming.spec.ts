@@ -140,6 +140,7 @@ test("the armed page promises only what a press would take", async ({
         clientX: box.left + box.width / 2,
         clientY: box.top + box.height / 2,
         altKey: true,
+        isPrimary: true,
       };
       target.dispatchEvent(new PointerEvent("pointerdown", init));
       target.dispatchEvent(new MouseEvent("mousedown", init));
@@ -219,7 +220,7 @@ test("the armed page promises only what a press would take", async ({
 
   // Last, since it leaves the panel open.
   await test.step("the chrome keeps its presses", async () => {
-    await aimAndPress(page, ".lf-fp-leaf");
+    await aimAndPress(page, ".lf-fp-icon");
     await panelSettled(page);
     await expect(page.locator(DRAFT)).toBeHidden();
   });

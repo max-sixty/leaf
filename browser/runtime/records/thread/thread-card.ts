@@ -92,6 +92,7 @@ import {
   threadName,
   threadPassage,
 } from "./messages.js";
+import { drawingLink } from "./message-links.js";
 import { changeResolution } from "./folding.js";
 import { answeredInWords } from "../questions/model.js";
 import {
@@ -235,16 +236,16 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
 
 // The thread's working message: what the agent is doing about the work it has in hand
 // here, while no answer has come. Its words are the line the agent last gave for that
-// work, which is the request's state (a start, `tasks.py`), so they agree with the
-// page's status and the Tasks count. The work is read from the thread's workflows
-// and the agent's own tasks, not from whose turn the thread is, since the agent can be
-// working on one message while a question in the same thread waits on the user. A
-// message's work speaks before an own task's, and a proactive progress message, which
-// takes no request in hand, gives its own words.
-// `live` while the work runs; work whose turn ended or went stale without an answer
-// says so beside its last line. It stands where those words were said, at `position`,
-// the original log position (`facePlaces`): as the face of the step there, or as a
-// face of its own (transcript.js).
+// work, which is the request's state (a start, server/records/tasks-workflows.ts), so
+// they agree with the page's status and the Tasks count. The work is read from the
+// thread's workflows and the agent's own tasks, not from whose turn the thread is,
+// since the agent can be working on one message while a question in the same thread
+// waits on the user. A message's work speaks before an own task's, and a proactive
+// progress message, which takes no request in hand, gives its own words.
+// `live` while the work runs, and not while it waits on a dialog in the agent's window.
+// Work whose turn ended or went stale without an answer says so beside its last line. It
+// stands where those words were said, at `position`, the original log position
+// (`facePlaces`): as the face of the step there, or as a face of its own (transcript.js).
 const STOPPED = new Set(["stopped", "quiet"]);
 function workingMessage(
   thread: ThreadRecord,
@@ -267,7 +268,8 @@ function workingMessage(
   // The line of the start on a task the agent opened itself on the thread: one running,
   // else one that stopped or went quiet, which keeps the line it last said.
   const ownTasks = thread.tasks.filter((item) => item.source.kind === "task");
-  const ownStart = ownTasks.find(inHand)?.start ?? null;
+  const ownRunning = ownTasks.find(inHand);
+  const ownStart = ownRunning?.start ?? null;
   const stoppedOwnTask =
     ownTasks.find((item) => item.state === "stalled" && item.start) ?? null;
   type Step = {
@@ -281,7 +283,7 @@ function workingMessage(
     ? {
         words: lastProgress.body.plainText,
         position: lastProgress.sequence,
-        live: Boolean(running),
+        live: running?.reason === null,
         condition: null,
         agent: running?.agent,
       }
@@ -290,7 +292,7 @@ function workingMessage(
     ? {
         words: runningLine.detail,
         position: runningLine.detail_seq,
-        live: true,
+        live: runningLine.reason === null,
         condition: null,
         agent: runningLine.agent,
       }
@@ -300,7 +302,7 @@ function workingMessage(
         ? {
             words: ownStart.text,
             position: ownStart.seq,
-            live: true,
+            live: ownRunning?.reason === null,
             condition: null,
             agent: null,
           }
@@ -317,12 +319,11 @@ function workingMessage(
                 words: stoppedOwnTask.start.text,
                 position: stoppedOwnTask.start.seq,
                 live: false,
-                condition: ownTaskWord(stoppedOwnTask),
+                condition: ownTaskWord(stoppedOwnTask, agent),
                 agent: null,
               }
             : progressStep;
-  if (!step || !step.words || (!pending.length && !step.live && !step.condition))
-    return null;
+  if (!step?.words) return null;
   const { words, position, live, condition, agent: speaker } = step;
   const agentMessage = messages.findLast((message) => message.author === "agent");
   // A workflow's detail is explicit agent work text linked to its exact input. An own
@@ -399,7 +400,7 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
     const task = message.task ? openOwnTasks.get(message.id) : undefined;
     if (!task) return null;
     const listed = task.state !== "waiting" || !task.leading;
-    return { word: ownTaskWord(task), task: listed ? task.id : null };
+    return { word: ownTaskWord(task, agent), task: listed ? task.id : null };
   };
   // What ended a step comes from the server (`completed_by`). A held reading keeps a
   // step until the message that ended it is among the messages shown; one its turn
@@ -417,6 +418,7 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
         workflows: message.workflows,
         leaves: leaves(message),
         userTurn: leading?.turn === "user",
+        drawing: message === thread.root ? drawingLink(thread) : null,
       }),
     );
   return Object.freeze({

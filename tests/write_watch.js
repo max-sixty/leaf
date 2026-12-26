@@ -480,9 +480,11 @@
     );
   };
   const putBack = ({ record, through }) =>
-    (record.attributeName === "tabindex" &&
-      record.oldValue === null &&
-      through.every((value) => value === "-1")) ||
+    (record.oldValue === null &&
+      ((record.attributeName === "tabindex" &&
+        through.every((value) => value === "0")) ||
+        (record.attributeName === "data-lf-lent-reach-stop" &&
+          through.every((value) => value === "")))) ||
     (record.attributeName === "class" &&
       record.target.matches(".lf-margin-cluster") &&
       through.every((value) => sameTokens(tokens(value), tokens(record.oldValue)))) ||

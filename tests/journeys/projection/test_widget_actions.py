@@ -11,6 +11,7 @@ from interact_support import (
     append_command,
     trial_family,
 )
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import TWO_HOLDER_PAGE
 from render_cases_navigation import painted
@@ -22,8 +23,6 @@ from render_harness import (
     told,
 )
 
-from leaf.log import event_log as events_model
-
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
@@ -34,7 +33,7 @@ def thread_head(page, page_dir, skipping=None):
     round_trip(page)
     thread = next(
         event["id"]
-        for event in events_model.read_events(page_dir)
+        for event in read_events(page_dir)
         if event["kind"] == "comment" and event["id"] != skipping
     )
     return open_panel_thread(page, thread).locator(".lf-thread-quote-head")

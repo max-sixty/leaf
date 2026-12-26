@@ -19,12 +19,7 @@ import { RevisionCache } from "../source/revisions";
 import type { PresenceReading } from "../records/activity";
 import { canonicalPath, EVENTS_FILE, startLog } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import {
-  markAgentLinesHeard,
-  queueAgentLines,
-  queuedAgentLines,
-  tellAgent,
-} from "./agent-queue";
+import { queuedAgentLines, tellAgent } from "./agent-queue";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import {
@@ -180,12 +175,15 @@ describe("agents/presence, agent-queue, session-changes", () => {
           const sessions = yield* Sessions;
           yield* sessions.endSession(harness!.session);
 
-          // Within TTL (1s < 2s), cached fingerprint still returns prior value.
+          // Within TTL (1s < 2s), cached fingerprint still returns prior value for unchanged filesStamp,
+          // while a changed filesStamp refreshes immediately without waiting out TTL.
           yield* TestClock.adjust(Duration.seconds(1));
           const withinTtl = yield* presence.presenceReading(pageDir, "stamp-1");
           assert.strictEqual(withinTtl, first);
+          const movedFiles = yield* presence.presenceReading(pageDir, "stamp-2");
+          assert.notStrictEqual(movedFiles, first);
 
-          // After TTL expires (> 2s), cache refreshes and sees session_alive === false!
+          // After TTL expires (> 2s), original key refreshes and sees session_alive === false!
           yield* TestClock.adjust(PRESENCE_CACHE_TTL);
           const refreshed = yield* presence.presenceReading(pageDir, "stamp-1");
           assert.notStrictEqual(refreshed, first);
@@ -364,11 +362,11 @@ describe("agents/presence, agent-queue, session-changes", () => {
             pid: process.pid,
           });
 
-          yield* queueAgentLines("sess-queue", ["Line one", "Line two"]);
+          yield* sessions.queueLines("sess-queue", ["Line one", "Line two"]);
           const queued = yield* queuedAgentLines("sess-queue");
           assert.deepStrictEqual(queued, ["Line one", "Line two"]);
 
-          yield* markAgentLinesHeard("sess-queue", ["Line one"]);
+          yield* sessions.takeQueuedLines("sess-queue", ["Line one"]);
           const remaining = yield* queuedAgentLines("sess-queue");
           assert.deepStrictEqual(remaining, ["Line two"]);
 
@@ -415,6 +413,36 @@ describe("agents/presence, agent-queue, session-changes", () => {
             (yield* queuedAgentLines("sess-queue")).join("\n"),
             "Leaf's note on `leaf thread create` (m1): anchor adjusted",
           );
+
+          // Replacing one listing beside a removed placeholder in page-listings/ is discovered immediately.
+          const home = yield* StateHome;
+          const presenceSvc = yield* Presence;
+          const listingsDir = home.pageListingsDir;
+          yield* fs.makeDirectory(listingsDir, { recursive: true });
+          const writeListing = (name: string, target: string) =>
+            fs.writeFileString(
+              pathService.join(listingsDir, name),
+              JSON.stringify({
+                page: target,
+                server_id: "srv-x",
+                url: "http://127.0.0.1:1/",
+                title: name,
+              }),
+            );
+          const firstTarget = yield* canonicalPath(pathService.join(dir, "n-first"));
+          const secondTarget = yield* canonicalPath(pathService.join(dir, "n-second"));
+          yield* writeListing("first.json", firstTarget);
+          yield* fs.writeFileString(pathService.join(listingsDir, "placeholder"), "");
+          const beforeCandidates = (yield* presenceSvc.neighborCandidates).map(
+            (c) => c.page,
+          );
+          assert.isFalse(beforeCandidates.includes(secondTarget));
+          yield* fs.remove(pathService.join(listingsDir, "placeholder"));
+          yield* writeListing("second.json", secondTarget);
+          const afterCandidates = (yield* presenceSvc.neighborCandidates).map(
+            (c) => c.page,
+          );
+          assert.isTrue(afterCandidates.includes(secondTarget));
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

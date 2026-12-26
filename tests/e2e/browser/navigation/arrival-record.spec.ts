@@ -1,9 +1,6 @@
 /** An entry's record across reloads, live version reloads, and cross-document returns:
  *  panel views, card transcript scroll, carets, selections, drafts, margin controls,
  *  tab panels, panes, and focus-visible rings when the window is away. */
-import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import { chromium, type Locator, type Page } from "playwright/test";
 import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
 import type * as Checkpoint from "../../../in_page/checkpoint.ts";
@@ -19,9 +16,14 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { HELD_WIDGET, HELD_WIDGET_MODULE, QUESTION_PAGE } from "../../harness/pages.ts";
+import {
+  HELD_WIDGET,
+  HELD_WIDGET_MODULE,
+  QUESTION_PAGE,
+  RELEASE_NOTES_FILES,
+  RELEASE_NOTES_HTML,
+} from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   holdRoutes,
   openPage,
@@ -94,21 +96,6 @@ const MARGIN_PAGE = leafPage(
   "Margin controls",
   `<h1 id="h">Feeder notes</h1><button id="top-stop">Top</button>${Array.from({ length: 30 }, (_, n) => `<p>Earlier note ${n}.</p>`).join("")}<p id="lead">The camera survey found two dead zones. ${SUGGESTED}</p><p id="fence">The north fence holds the feeders, and the south fence the baths.</p><button id="next-stop">Next</button>${FILLER}`,
 );
-
-const BEFORE_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500"><rect width="900" height="500" fill="#d2dceb"/></svg>';
-const AFTER_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500"><rect width="900" height="500" fill="#ebd7cd"/></svg>';
-const svgPath = (svg: string) =>
-  `/media/${crypto.createHash("sha256").update(svg).digest("hex").slice(0, 16)}.svg`;
-const [RELEASE_BEFORE_PATH, RELEASE_AFTER_PATH] = [
-  svgPath(BEFORE_SVG),
-  svgPath(AFTER_SVG),
-];
-const RELEASE_NOTES_HTML = fs
-  .readFileSync(path.join(REPO_ROOT, "examples", "release-notes.html"), "utf8")
-  .replace("/media/051bee487bfb5d13.png", RELEASE_BEFORE_PATH)
-  .replace("/media/a99a1b63048502d0.png", RELEASE_AFTER_PATH);
 
 const heldBack = (source: string) => source.replace("</main>", `${HELD_WIDGET}</main>`);
 
@@ -204,11 +191,12 @@ async function revise(
   mark: string,
 ): Promise<void> {
   const birth = await page.evaluate(() => performance.timeOrigin);
+  const reloaded = page.waitForFunction((was) => performance.timeOrigin !== was, birth);
   await served.publish(version, executableRevision(source, mark), `Revise: ${mark}`);
   await told(page);
-  if ((await page.evaluate(() => performance.timeOrigin)) === birth) {
-    await versionPicker.call("openLatest", page);
-  }
+  // The page may reload by itself as this asks it to, which ends the asking.
+  await Promise.any([reloaded, versionPicker.call("openLatest", page)]);
+  await reloaded;
 }
 
 test("a reload keeps a thread in the reader it showed", async ({ page, serve }) => {
@@ -611,7 +599,7 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const served = await serve(RELEASE_NOTES_HTML, {
-      files: { [RELEASE_BEFORE_PATH]: BEFORE_SVG, [RELEASE_AFTER_PATH]: AFTER_SVG },
+      files: RELEASE_NOTES_FILES,
     });
     await openPage(page, served.url);
     await page.evaluate(() => scrollTo({ top: 300, behavior: "instant" }));
@@ -1341,5 +1329,26 @@ test(
     await scrollSettled(page);
     expect(await page.evaluate(() => scrollY)).toBeLessThan(100);
     await expect(page.locator("#first")).not.toBeFocused();
+  },
+);
+
+test(
+  "a step Back and Forward gives back the words selected with focus on the page",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openPage(page, (await serve(LONG_PAGE)).url);
+    const chosen = () => page.evaluate(() => String(getSelection()));
+    await selectWords(page, "#p2");
+    const left = await chosen();
+    expect(left).not.toBe("");
+    await page.evaluate(() => history.pushState(null, "", "#p3"));
+    await selectWords(page, "#p3");
+    const next = await chosen();
+    expect(next).not.toBe(left);
+    expect(await page.evaluate(() => document.activeElement?.localName)).toBe("body");
+    await page.goBack();
+    await expect.poll(chosen).toBe(left);
+    await page.goForward();
+    await expect.poll(chosen).toBe(next);
   },
 );

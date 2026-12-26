@@ -1,9 +1,9 @@
 # What a whole session costs with Leaf and without
 
-Measured on 24 December 2026. Over 24 sessions, an agent with Leaf worked 1.3 to 1.7 times
-as long as the same agent asked for a plain HTML page, and cost 1.6 to 2.3 times as much.
-That is eight sessions for each of three requests, with Claude Opus 5.6 as both agents and
-as the person.
+Measured on 24 and 25 December 2026. Over 32 sessions, an agent with Leaf worked 1.3 to 2.1
+times as long as the same agent asked for a plain HTML page, and cost 1.6 to 2.7 times as
+much. That is eight sessions for each of three requests, and eight more for the request that
+came out dearest, with Claude Opus 5.6 as both agents and as the person.
 
 ## What ran
 
@@ -22,27 +22,35 @@ The requests:
   a shopping list, for a phone and a laptop.
 - **Patch**: review a change to an upload's retries and choose whether to ship it.
 
-Half of each request's sessions ran on Leaf's `main` at 4847c25aa3, and half on 842135a028,
-where Leaf's server runs on Bun. In half of each, the agent with Leaf went first.
+On 24 December, half of each request's sessions ran on Leaf's `main` at 4847c25aa3, and half
+on 842135a028, where Leaf's server runs on Bun. On 25 December, with the Bun server merged,
+Services ran eight more times on 8a8312a752. In half of each, the agent with Leaf went first.
 
 ## What each request came to
 
-The mean of its eight sessions, Leaf / without. Minutes count only the agent's work, over
+The mean of eight sessions, Leaf / without. Minutes count only the agent's work, over
 the whole session. Dollars are at list prices and include the model calls Leaf makes itself.
 
-| Request  | Minutes   | Times as long | Dollars     | Times the cost |
-| -------- | --------- | ------------- | ----------- | -------------- |
-| Services | 3.0 / 1.8 | 1.7           | 1.34 / 0.57 | 2.3            |
-| Dinners  | 7.1 / 5.1 | 1.4           | 2.27 / 1.25 | 1.8            |
-| Patch    | 6.8 / 5.2 | 1.3           | 2.47 / 1.55 | 1.6            |
+| Request          | Minutes   | Times as long | Dollars     | Times the cost |
+| ---------------- | --------- | ------------- | ----------- | -------------- |
+| Services, 24 Dec | 3.0 / 1.8 | 1.7           | 1.34 / 0.57 | 2.3            |
+| Services, 25 Dec | 3.3 / 1.6 | 2.1           | 1.37 / 0.52 | 2.7            |
+| Dinners          | 7.1 / 5.1 | 1.4           | 2.27 / 1.25 | 1.8            |
+| Patch            | 6.8 / 5.2 | 1.3           | 2.47 / 1.55 | 1.6            |
 
-The two versions can't be told apart on twelve pairs each: `main` alone came to 1.2 to 1.7
-times as long and 1.6 to 2.5 times the cost, and Bun to 1.4 to 1.7 and 1.6 to 2.2.
+From one day to the next, Services with Leaf cost 2% more and the plain sessions 10% less.
+Against the plain sessions of 24 December, Leaf's of the 25th come to 1.9 times as long and
+2.4 times the cost. One setting changed for both agents: on the 25th Claude Code ran without
+its artifacts. Whether that made the plain sessions cheaper is untested.
+
+The two versions of 24 December can't be told apart on twelve pairs each: `main` alone came
+to 1.2 to 1.7 times as long and 1.6 to 2.5 times the cost, and Bun to 1.4 to 1.7 and 1.6 to
+2.2.
 
 Now and then an agent's own test script, on either side, hung for 30 to 99 seconds. Those
 minutes are left in. Without them each request moves by 0.1 or less.
 
-## The 24 pairs
+## The 32 pairs
 
 | Request  | Version | Went first | Minutes   | Times as long | Dollars     | Times the cost |
 | -------- | ------- | ---------- | --------- | ------------- | ----------- | -------------- |
@@ -54,6 +62,14 @@ minutes are left in. Without them each request moves by 0.1 or less.
 | Services | Bun     | Leaf       | 3.2 / 2.0 | 1.6           | 1.37 / 0.63 | 2.2            |
 | Services | Bun     | plain      | 3.2 / 1.9 | 1.7           | 1.34 / 0.63 | 2.1            |
 | Services | Bun     | plain      | 3.7 / 1.8 | 2.1           | 1.45 / 0.60 | 2.4            |
+| Services | 25 Dec  | Leaf       | 3.3 / 1.5 | 2.2           | 1.28 / 0.48 | 2.7            |
+| Services | 25 Dec  | Leaf       | 3.8 / 1.5 | 2.5           | 1.52 / 0.46 | 3.3            |
+| Services | 25 Dec  | Leaf       | 2.9 / 1.8 | 1.6           | 1.31 / 0.54 | 2.4            |
+| Services | 25 Dec  | Leaf       | 3.4 / 1.5 | 2.3           | 1.49 / 0.47 | 3.2            |
+| Services | 25 Dec  | plain      | 3.1 / 1.7 | 1.8           | 1.33 / 0.55 | 2.4            |
+| Services | 25 Dec  | plain      | 3.5 / 1.6 | 2.2           | 1.36 / 0.55 | 2.5            |
+| Services | 25 Dec  | plain      | 3.3 / 1.7 | 1.9           | 1.34 / 0.56 | 2.4            |
+| Services | 25 Dec  | plain      | 3.3 / 1.5 | 2.2           | 1.30 / 0.51 | 2.5            |
 | Dinners  | `main`  | Leaf       | 7.0 / 5.9 | 1.2           | 2.57 / 1.44 | 1.8            |
 | Dinners  | `main`  | Leaf       | 7.3 / 5.8 | 1.3           | 2.29 / 1.48 | 1.5            |
 | Dinners  | `main`  | plain      | 8.7 / 4.9 | 1.8           | 2.47 / 1.20 | 2.1            |
@@ -73,17 +89,19 @@ minutes are left in. Without them each request moves by 0.1 or less.
 
 ## What the person preferred
 
-Leaf in 21 of 24, clearly in eight, and the plain page in three, each time slightly. For
-asking about a sentence where it stands they preferred Leaf in all 24. For the first page
-alone they preferred the plain one in eleven and Leaf in five, with eight ties.
+Leaf in 28 of 32, clearly in twelve, and the plain page in four, each time slightly. For
+asking about a sentence where it stands they preferred Leaf in 31. In the other, they typed
+before opening the comment box, so the first letters ran as Leaf's keyboard shortcuts and the
+comment landed on the wrong sentence. For the first page alone they preferred Leaf in twelve
+and the plain one in eleven, with nine ties.
 
-Every decision, condition and change was kept in all 24 Leaf sessions. In four of the eight
+Every decision, condition and change was kept in all 32 Leaf sessions. In four of the eight
 patch reviews, though, the Leaf page still marked the old answer as the chosen one after the
 person changed it, with a note beside it.
 
 ## What to distrust
 
-- Single pairs run from 0.9 to 2.1 times as long and 1.4 to 2.8 times the cost, so one
+- Single pairs run from 0.9 to 2.5 times as long and 1.4 to 3.3 times the cost, so one
   session can fall outside the range above.
 - Both agents made a page. Answering in the terminal takes less writing than either, so
   Leaf costs more against that than these figures show. How much more wasn't measured.
@@ -94,8 +112,9 @@ person changed it, with a note beside it.
   counted. Up to four sessions shared it.
 
 The runner, the full requests and every session's chat are in `dev/real-job/`, one commit
-for each request:
+for each set:
 [services](https://github.com/max-sixty/leaf/tree/d4b53da289a5c7f0ca16f066bb157cace30eda31/dev/real-job/results-11-compare-options),
+[services again](https://github.com/max-sixty/leaf/tree/4f2f9da107b035bfeb3bffc76a593e890a151f39/dev/real-job/results-12-compare-options),
 [dinners](https://github.com/max-sixty/leaf/tree/cff3e6d47b8fd2a16f01bb682a285e56443072b7/dev/real-job/results-11-plan-meals)
 and
 [patch](https://github.com/max-sixty/leaf/tree/757cc5a18c74023817732d1ebe9693bb8c4fc317/dev/real-job/results-11-patch-review).

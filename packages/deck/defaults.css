@@ -163,9 +163,13 @@ lf-deck {
   gap: 2px var(--lf-sp-3);
   padding-block: var(--lf-sp-1);
 }
-/* The link's box, and so its focus ring, holds its words rather than the column. */
+/* A page's link, in Leaf's own box, which the theme's links leave alone. Its box, and so
+   its focus ring, holds its words rather than the column. */
 .lf-deck-recap > li > a {
   justify-self: start;
+  color: var(--lf-accent);
+  text-underline-offset: var(--lf-link-underline-offset);
+  text-decoration-color: var(--lf-link-underline);
 }
 .lf-deck-recap > li > span:not([data-lf-voice]) {
   color: var(--lf-ink-2);

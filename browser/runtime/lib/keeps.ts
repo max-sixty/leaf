@@ -33,7 +33,7 @@
    property keeps its text verbatim instead, so the same drift there is a write of
    different text; a measured length written to one goes through `layoutPx` too. */
 
-import { builtIn, holdingElement } from "./shadow-tree.js";
+import { builtIn } from "./shadow-tree.js";
 
 // Set attribute `name` on `node` to `value` as a string, or remove it for null or
 // undefined, writing only where the attribute would read back differently. Pass a
@@ -94,39 +94,6 @@ export function keepsOnEach(name: string) {
     for (const [element, value] of next) keeps(element, name, value);
     on = next;
   };
-}
-
-// A flag worn by every element holding the ends of CSS highlight ranges (`marks.css`),
-// so each highlight rule can name the elements it paints without a universal selector.
-// `add` marks each range's holding element (`holdingElement`); `replace` runs `fill`
-// against a fresh held set and removes the flag from elements `fill` didn't keep,
-// avoiding remove-and-readd churn on elements that stay marked; `clear` removes the
-// flag from every held element.
-export function holdWords(name: string) {
-  let held = new Set<Element>();
-  const add = (ranges: Iterable<AbstractRange>) => {
-    for (const range of ranges)
-      for (const node of [range.startContainer, range.endContainer]) {
-        const element = holdingElement(node);
-        if (!element || held.has(element)) continue;
-        held.add(element);
-        if (!element.hasAttribute(name)) element.setAttribute(name, "");
-      }
-  };
-  const replace = (fill: () => void) => {
-    const before = held;
-    held = new Set();
-    fill();
-    for (const element of before)
-      if (!held.has(element) && element.hasAttribute(name))
-        element.removeAttribute(name);
-  };
-  const clear = () => {
-    for (const element of held)
-      if (element.hasAttribute(name)) element.removeAttribute(name);
-    held.clear();
-  };
-  return { add, replace, clear };
 }
 
 let unit: number | undefined;

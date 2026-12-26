@@ -1,0 +1,179 @@
+/** The room a box that scrolls sideways keeps under its last line for its scrollbar. An
+ *  overlay scrollbar widens to a 15px track over the box's block end under the pointer. */
+import type { Page } from "playwright/test";
+import { expect, test } from "../../harness/fixtures.ts";
+import { leafPage } from "../../harness/serve.ts";
+import { openPage } from "../../harness/waits.ts";
+import { expectDiagramClearOfTrack, WIDE_TABLE_PAGE } from "./helpers.ts";
+
+test.use({ watchShifts: false });
+
+/** Whether a box scrolls sideways, and how far its last line of text stands from the
+ *  inside of its lower border. */
+const lastLine = (page: Page, selector: string) =>
+  page.locator(selector).evaluate((box) => {
+    const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    let last = -Infinity;
+    for (let node; (node = walk.nextNode() as Text | null);) {
+      if (!node.data.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const r of range.getClientRects()) last = Math.max(last, r.bottom);
+    }
+    const s = getComputedStyle(box);
+    return {
+      scrolls: box.scrollWidth > box.clientWidth,
+      clear: Math.round(
+        box.getBoundingClientRect().bottom - parseFloat(s.borderBottomWidth) - last,
+      ),
+      pad: parseFloat(s.paddingBottom),
+    };
+  });
+
+async function expectScrollsClear(page: Page, selector: string): Promise<void> {
+  const reading = await lastLine(page, selector);
+  expect(reading.scrolls, `${selector} fits, so it proves nothing`).toBe(true);
+  expect(reading.clear, selector).toBeGreaterThanOrEqual(15);
+}
+
+test("text that scrolls sideways leaves its last line clear of the bar", async ({
+  page,
+  serve,
+}) => {
+  const wide = "word ".repeat(60);
+  const served = await serve(
+    WIDE_TABLE_PAGE.replace(
+      "</table>",
+      `</table>
+<pre id="keeps" style="white-space: pre"><code>${wide}\n${wide}</code></pre>
+<pre id="fits"><code>short</code></pre>`,
+    ),
+  );
+  await openPage(page, served.url);
+  await expectScrollsClear(page, "#sessions");
+  await expectScrollsClear(page, "#keeps");
+
+  // A box that fits keeps the same room, so becoming scrollable moves nothing below it.
+  const fits = await lastLine(page, "#fits");
+  expect(fits.scrolls).toBe(false);
+  expect(fits.clear).toBeGreaterThanOrEqual(fits.pad + 8);
+  expect(fits.clear).toBeLessThanOrEqual(fits.pad + 11);
+
+  // A block child holding the room would drop the block's inline-end padding from what
+  // it scrolls, enough to stop a block that overflowed by less than that, and loop.
+  const widths = await page.locator("#keeps").evaluate((box) => {
+    const width = box.scrollWidth;
+    const bare = document.createElement("style");
+    bare.textContent = "pre::after { display: none !important }";
+    document.head.append(bare);
+    const without = box.scrollWidth;
+    bare.remove();
+    return { width, without };
+  });
+  expect(widths.width).toBe(widths.without);
+});
+
+test("a box keeps its height and what follows it as it starts to scroll", async ({
+  page,
+  serve,
+}) => {
+  const words = "0123456789".repeat(6);
+  const boxes = {
+    code: `<pre style="white-space: pre">${words}</pre>`,
+    table: `<table><tr><td>${words}</td></tr></table>`,
+    widget: `<div style="overflow:auto hidden;white-space:pre">${words}</div>`,
+  };
+  const served = await serve(
+    leafPage(
+      "Stable scrollbar clearance",
+      // Each box stands in a plain wrapper, since in a flow a block may grow into the
+      // wide room rather than overflow.
+      Object.entries(boxes)
+        .map(
+          ([name, box]) =>
+            `<div id="${name}" style="width:1000px">${box}<button>Following control</button></div>`,
+        )
+        .join(""),
+    ),
+  );
+  await openPage(page, served.url);
+  await page
+    .locator("#widget > div")
+    .evaluate((element) => element.classList.add("lf-text-scroller"));
+  for (const name of Object.keys(boxes)) {
+    await test.step(name, async () => {
+      const [wide, ...narrow] = await page
+        .locator(`#${name}`)
+        .evaluate(async (section: HTMLElement) => {
+          const box = section.firstElementChild!;
+          const following = section.lastElementChild!;
+          const read = () => ({
+            height: box.getBoundingClientRect().height,
+            following: following.getBoundingClientRect().top,
+            scrolls: box.scrollWidth > box.clientWidth,
+          });
+          const readings = [read()];
+          section.style.width = "200px";
+          readings.push(read());
+          for (let i = 0; i < 3; i++) {
+            await new Promise(requestAnimationFrame);
+            readings.push(read());
+          }
+          return readings;
+        });
+      expect(wide!.scrolls).toBe(false);
+      expect(narrow).toEqual(Array(4).fill({ ...wide!, scrolls: true }));
+    });
+  }
+});
+
+test("a drawn diagram keeps clear of its overlay scrollbar", async ({
+  page,
+  serve,
+}) => {
+  await expectDiagramClearOfTrack(page, serve, 0);
+});
+
+test("a call tree and a diff's file that scroll leave their last line clear of the bar", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Wide calls",
+      '<h1 id="t">Call change</h1>' +
+        '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>' +
+        '<lf-diff id="patch" source="patch-data"></lf-diff>',
+    ),
+    { packages: ["diff"] },
+  );
+  const node = (label: string, line: number, status: string, children: object[]) => ({
+    key: label,
+    label,
+    status,
+    kind: "call",
+    children,
+    file: "app.py",
+    line,
+  });
+  // A call's name wraps, so only calls nested past the tree's width make it scroll.
+  let calls = node("last()", 2, "added", []);
+  for (let depth = 0; depth < 60; depth++)
+    calls = node(`call_${depth}()`, 1, "same", [calls]);
+  await served.setData("calls-data", {
+    mode: "diff",
+    from: "main",
+    to: "feature",
+    trees: [{ entry: calls.key, tree: calls }],
+  });
+  await served.setData(
+    "patch-data",
+    "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n" +
+      `@@ -1 +1,2 @@\n changed()\n+${Array(40).fill("argument").join("_")}()\n`,
+  );
+  await openPage(page, served.url);
+  await expect(page.locator("#calls .lf-call-group")).toHaveAttribute("open", "");
+  await expect(page.locator("#patch[data-lf-rendered]")).toBeAttached();
+  await expectScrollsClear(page, "#calls .lf-call-group-body");
+  await expectScrollsClear(page, "#patch code[data-code]");
+});

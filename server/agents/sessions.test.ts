@@ -23,7 +23,6 @@ import {
   isTurnClosed,
   isTurnOpen,
   pointedPages,
-  sessionPhase,
   Sessions,
   unansweredWake,
 } from "./sessions";
@@ -60,21 +59,21 @@ const writeClaim = Effect.fnUntraced(function* (claim: PageClaim) {
 });
 
 describe("agents/sessions", () => {
-  it("computes pure phase, wake, pointed-pages, and CAS stamp", () => {
-    assert.isUndefined(sessionPhase(null));
-    assert.strictEqual(
-      sessionPhase({
-        id: "s1",
-        generation: "g1",
-        revision: 1,
-        beganAt: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
-        endedAt: null,
-        providerNamedTurns: false,
-        owner: { kind: "pid", pid: 1 },
-        turn: { kind: "unstarted" },
-      }),
-      "unstarted",
-    );
+  it("computes pure liveness, turn state, wake, pointed-pages, and CAS stamp", () => {
+    assert.isFalse(isSessionLive(null));
+    const unstartedSession = {
+      id: "s1",
+      generation: "g1",
+      revision: 1,
+      beganAt: DateTime.makeUnsafe("2026-12-24T00:00:00Z"),
+      endedAt: null,
+      providerNamedTurns: false,
+      owner: { kind: "pid" as const, pid: 1 },
+      turn: { kind: "unstarted" as const },
+    };
+    assert.isTrue(isSessionLive(unstartedSession));
+    assert.isFalse(isTurnOpen(unstartedSession));
+    assert.isFalse(isTurnClosed(unstartedSession));
     assert.isTrue(
       sameSessionStamp(
         { generation: "g1", revision: 2 },
@@ -103,7 +102,7 @@ describe("agents/sessions", () => {
         openedAt: DateTime.makeUnsafe("2026-12-24T00:01:00Z"),
       },
     };
-    assert.strictEqual(sessionPhase(openedSession), "open");
+    assert.isTrue(isSessionLive(openedSession));
     assert.isTrue(isTurnOpen(openedSession, "t1"));
     assert.isFalse(isTurnClosed(openedSession));
 
@@ -174,7 +173,7 @@ describe("agents/sessions", () => {
           // Note pointed pages, then stepTurn: pointed.openedAt tracks renewed turn!
           if (adopted.turn.kind !== "open") assert.fail("expected open turn");
           assert.isTrue(
-            yield* sessions.notePointed("s1", adopted.turn.id, adopted.turn.openedAt, {
+            yield* sessions.notePointed("s1", adopted, {
               "/page-a": 10,
             }),
           );
@@ -261,7 +260,8 @@ describe("agents/sessions", () => {
           yield* sessions.endSession("s1");
           const ended = yield* sessions.readLifecycle("s1");
           assert.isNotNull(ended);
-          assert.strictEqual(sessionPhase(ended), "ended");
+          assert.isFalse(isSessionLive(ended));
+          assert.isTrue(isTurnClosed(ended));
           assert.isNull(yield* sessions.actingTurn("s1"));
 
           const afterEndState = yield* sessions.readState("s1");
@@ -280,7 +280,7 @@ describe("agents/sessions", () => {
           });
           assert.isNotNull(taken);
           assert.strictEqual(taken!.generation, ended!.generation);
-          assert.strictEqual(sessionPhase(taken), "closed");
+          assert.isTrue(isTurnClosed(taken));
           assert.isTrue(isSessionLive(taken));
           assert.deepStrictEqual(yield* sessions.takeQueuedLines("s1"), [
             "queued-before-end",
@@ -299,7 +299,7 @@ describe("agents/sessions", () => {
           });
           assert.isNotNull(carried);
           assert.strictEqual(carried!.providerNamedTurns, true);
-          assert.strictEqual(sessionPhase(carried), "closed");
+          assert.isTrue(isTurnClosed(carried));
           // carryOn is idempotent when target already exists.
           assert.isNull(
             yield* sessions.carryOn(taken!, "s2", { kind: "job", dir: "/tmp/job" }),
@@ -393,7 +393,7 @@ describe("agents/sessions", () => {
           yield* sessions.endHarnessInstance("s-job");
           const afterEndJob = yield* sessions.readLifecycle("s-job");
           assert.isNotNull(afterEndJob);
-          assert.strictEqual(sessionPhase(afterEndJob), "closed");
+          assert.isTrue(isTurnClosed(afterEndJob));
           const afterEndJobState = yield* sessions.readState("s-job");
           assert.isNotNull(afterEndJobState);
           assert.isDefined(afterEndJobState!.hookRoot);
@@ -404,10 +404,7 @@ describe("agents/sessions", () => {
           // endHarnessInstance ignores app-server owned sessions.
           yield* sessions.ensure("s-embed", { kind: "app-server", pid: process.pid });
           yield* sessions.endHarnessInstance("s-embed");
-          assert.strictEqual(
-            sessionPhase(yield* sessions.readLifecycle("s-embed")),
-            "open",
-          );
+          assert.isTrue(isTurnOpen(yield* sessions.readLifecycle("s-embed")));
 
           // endSession on unclaimed session leaves a held wait lease intact on disk!
           yield* sessions.ensure("s-ephem", { kind: "pid", pid: process.pid });
@@ -473,7 +470,6 @@ describe("agents/sessions", () => {
           const synced = yield* sessions.syncTranscriptTurn("cx-sync", rolloutPath);
           assert.isNotNull(synced);
           assert.strictEqual(synced!.transcriptPath, rolloutPath);
-          assert.strictEqual(sessionPhase(synced), "closed");
           assert.isTrue(isTurnClosed(synced, "t-a"));
 
           // Antigravity app record stays at @67 for sidecar compatibility.
@@ -590,7 +586,7 @@ describe("agents/sessions", () => {
   );
 
   it.live(
-    "interoperates cleanly with Python-shaped @69 lifecycle, @83 delivery, and @43 completion records",
+    "round-trips @70 lifecycle domain records, ignores legacy @69 lifecycles, and decodes @83 delivery and @43 completion records",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -601,78 +597,77 @@ describe("agents/sessions", () => {
           const home = yield* StateHome;
           const sessions = yield* Sessions;
 
-          // All 7 Python owner variants + unstarted/open/closed turns + optional transcript_path.
+          // All 7 SessionOwner variants + unstarted/open/closed turns + optional transcriptPath.
           const cases: ReadonlyArray<{
             readonly sid: string;
-            readonly wireOwner: Record<string, unknown>;
-            readonly expectedOwner: Record<string, unknown>;
-            readonly turn: string | null;
-            readonly turnOpened: string | null;
-            readonly turnClosed: string | null;
+            readonly owner: Record<string, unknown>;
+            readonly turn: Record<string, unknown>;
             readonly expectedTurnKind: "unstarted" | "open" | "closed";
             readonly transcriptPath?: string;
           }> = [
             {
               sid: "wire-unowned",
-              wireOwner: {},
-              expectedOwner: { kind: "unowned" },
-              turn: null,
-              turnOpened: null,
-              turnClosed: null,
+              owner: { kind: "unowned" },
+              turn: { kind: "unstarted" },
               expectedTurnKind: "unstarted",
             },
             {
               sid: "wire-pid",
-              wireOwner: { pid: 4242 },
-              expectedOwner: { kind: "pid", pid: 4242 },
-              turn: "turn-1",
-              turnOpened: "2026-12-24T12:00:00+00:00",
-              turnClosed: null,
+              owner: { kind: "pid", pid: 4242 },
+              turn: {
+                kind: "open",
+                id: "turn-1",
+                openedAt: "2026-12-24T12:00:00+00:00",
+              },
               expectedTurnKind: "open",
             },
             {
               sid: "wire-ag",
-              wireOwner: { antigravity: 4343 },
-              expectedOwner: { kind: "antigravity", pid: 4343 },
-              turn: "turn-2",
-              turnOpened: "2026-12-24T12:00:00+00:00",
-              turnClosed: "2026-12-24T12:01:00+00:00",
+              owner: { kind: "antigravity", pid: 4343 },
+              turn: {
+                kind: "closed",
+                id: "turn-2",
+                openedAt: "2026-12-24T12:00:00+00:00",
+                closedAt: "2026-12-24T12:01:00+00:00",
+              },
               expectedTurnKind: "closed",
             },
             {
               sid: "wire-app-server",
-              wireOwner: { app_server: 4444 },
-              expectedOwner: { kind: "app-server", pid: 4444 },
-              turn: null,
-              turnOpened: null,
-              turnClosed: "2026-12-24T12:02:00+00:00",
+              owner: { kind: "app-server", pid: 4444 },
+              turn: {
+                kind: "closed",
+                id: null,
+                openedAt: null,
+                closedAt: "2026-12-24T12:02:00+00:00",
+              },
               expectedTurnKind: "closed",
             },
             {
               sid: "wire-job",
-              wireOwner: { job: "/tmp/jobs/j1" },
-              expectedOwner: { kind: "job", dir: "/tmp/jobs/j1" },
-              turn: "turn-3",
-              turnOpened: "2026-12-24T12:00:00-08:00",
-              turnClosed: null,
+              owner: { kind: "job", dir: "/tmp/jobs/j1" },
+              turn: {
+                kind: "open",
+                id: "turn-3",
+                openedAt: "2026-12-24T12:00:00-08:00",
+              },
               expectedTurnKind: "open",
             },
             {
               sid: "wire-app",
-              wireOwner: { app: "/tmp/claude/desktop.json" },
-              expectedOwner: { kind: "app", recordPath: "/tmp/claude/desktop.json" },
-              turn: null,
-              turnOpened: null,
-              turnClosed: null,
+              owner: { kind: "app", recordPath: "/tmp/claude/desktop.json" },
+              turn: { kind: "unstarted" },
               expectedTurnKind: "unstarted",
             },
             {
               sid: "wire-chat",
-              wireOwner: { chat: true },
-              expectedOwner: { kind: "codex-chat" },
-              turn: "turn-4",
-              turnOpened: "2026-12-24T12:00:00Z",
-              turnClosed: "2026-12-24T12:03:00Z",
+              owner: { kind: "codex-chat" },
+              turn: {
+                kind: "closed",
+                id: "turn-4",
+                openedAt: "2026-12-24T12:00:00Z",
+                closedAt: "2026-12-24T12:03:00Z",
+              },
               expectedTurnKind: "closed",
               transcriptPath: "/tmp/codex/rollout.jsonl",
             },
@@ -682,59 +677,61 @@ describe("agents/sessions", () => {
             const basePath = home.sessionFile(c.sid, LIFECYCLE_SUFFIX);
             const diskPath = SESSION_LIFECYCLE.file(basePath, pathService);
             assert.isTrue(
-              diskPath.endsWith("@69.lifecycle"),
-              `expected @69.lifecycle suffix, got ${diskPath}`,
+              diskPath.endsWith("@70.lifecycle"),
+              `expected @70.lifecycle suffix, got ${diskPath}`,
             );
             yield* fs.makeDirectory(pathService.dirname(diskPath), { recursive: true });
-            const wireJson = {
-              format: "leaf-session/69",
+            const recordJson = {
+              format: "leaf-session/70",
               id: c.sid,
               generation: `gen-${c.sid}`,
               revision: 3,
-              began: "2026-12-24T11:00:00+00:00",
-              ended: null,
-              provider: true,
+              beganAt: "2026-12-24T11:00:00+00:00",
+              endedAt: null,
+              providerNamedTurns: true,
+              owner: c.owner,
               turn: c.turn,
-              turn_opened: c.turnOpened,
-              turn_closed: c.turnClosed,
-              owner: c.wireOwner,
               ...(c.transcriptPath !== undefined
-                ? { transcript_path: c.transcriptPath }
+                ? { transcriptPath: c.transcriptPath }
                 : {}),
             };
-            yield* fs.writeFileString(diskPath, `${JSON.stringify(wireJson)}\n`);
+            yield* fs.writeFileString(diskPath, `${JSON.stringify(recordJson)}\n`);
 
             const decoded = yield* sessions.readLifecycle(c.sid);
             assert.isNotNull(decoded);
             assert.strictEqual(decoded!.generation, `gen-${c.sid}`);
             assert.strictEqual(decoded!.providerNamedTurns, true);
-            assert.deepStrictEqual(decoded!.owner, c.expectedOwner);
+            assert.deepStrictEqual(decoded!.owner, c.owner);
             assert.strictEqual(decoded!.turn.kind, c.expectedTurnKind);
             assert.strictEqual(decoded!.transcriptPath, c.transcriptPath);
 
-            // Round-trip encode back to exact Python `@69` wire JSON shape.
+            // Round-trip encode directly in `@70` domain JSON shape.
             const reencoded = JSON.parse(
               new TextDecoder().decode(yield* SESSION_LIFECYCLE.encode(decoded!)),
             ) as Record<string, unknown>;
-            assert.strictEqual(reencoded["format"], "leaf-session/69");
+            assert.strictEqual(reencoded["format"], "leaf-session/70");
             assert.strictEqual(reencoded["id"], c.sid);
-            assert.strictEqual(reencoded["provider"], true);
-            assert.deepStrictEqual(reencoded["owner"], c.wireOwner);
-            assert.strictEqual(reencoded["turn"], c.turn);
-            assert.strictEqual(reencoded["transcript_path"], c.transcriptPath);
-            assert.isUndefined(reencoded["beganAt"]);
-            assert.isUndefined(reencoded["providerNamedTurns"]);
+            assert.strictEqual(reencoded["providerNamedTurns"], true);
+            assert.deepStrictEqual(reencoded["owner"], c.owner);
+            assert.strictEqual(
+              (reencoded["turn"] as Record<string, unknown>)["kind"],
+              c.expectedTurnKind,
+            );
+            assert.strictEqual(reencoded["transcriptPath"], c.transcriptPath);
           }
 
-          // Unknown wire owner keys are rejected as corrupt rather than silently decoding as unowned.
-          const badBase = home.sessionFile("wire-bad-owner", LIFECYCLE_SUFFIX);
-          const badDisk = SESSION_LIFECYCLE.file(badBase, pathService);
+          // Legacy `@69.lifecycle` files on disk are cleanly ignored.
+          const legacyBase = home.sessionFile("legacy-69", LIFECYCLE_SUFFIX);
+          const legacyDisk = SESSION_LIFECYCLE.file(legacyBase, pathService).replace(
+            "@70.lifecycle",
+            "@69.lifecycle",
+          );
           yield* fs.writeFileString(
-            badDisk,
+            legacyDisk,
             `${JSON.stringify({
               format: "leaf-session/69",
-              id: "wire-bad-owner",
-              generation: "g-bad",
+              id: "legacy-69",
+              generation: "g-69",
               revision: 1,
               began: "2026-12-24T11:00:00Z",
               ended: null,
@@ -742,7 +739,26 @@ describe("agents/sessions", () => {
               turn: null,
               turn_opened: null,
               turn_closed: null,
-              owner: { unknown_key: 1 },
+              owner: { pid: process.pid },
+            })}\n`,
+          );
+          assert.isNull(yield* sessions.readLifecycle("legacy-69"));
+
+          // Unknown owner shapes are rejected as corrupt.
+          const badBase = home.sessionFile("wire-bad-owner", LIFECYCLE_SUFFIX);
+          const badDisk = SESSION_LIFECYCLE.file(badBase, pathService);
+          yield* fs.writeFileString(
+            badDisk,
+            `${JSON.stringify({
+              format: "leaf-session/70",
+              id: "wire-bad-owner",
+              generation: "g-bad",
+              revision: 1,
+              beganAt: "2026-12-24T11:00:00Z",
+              endedAt: null,
+              providerNamedTurns: false,
+              owner: { kind: "unknown" },
+              turn: { kind: "unstarted" },
             })}\n`,
           );
           const badResult = yield* SESSION_LIFECYCLE.read(badBase).pipe(Effect.flip);

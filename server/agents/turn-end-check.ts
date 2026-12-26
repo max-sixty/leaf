@@ -1,33 +1,107 @@
 /**
- * Turn-end check: forks the session at turn end to compare held pages against
- * the conversation, drafts asks via a completion writer, applies safe fixes or
- * spawns repair forks, and queues findings for the agent.
+ * The turn-end check: a fork of the agent's conversation, made as each of its turns
+ * ends, that compares the pages the session holds with the conversation. Late in a long
+ * session an agent leaves decisions for the user only in its chat replies, and its
+ * pages go out of date. Rewording the skill doesn't reliably change that, so Leaf asks
+ * a fork, which has read everything the agent said. The maintainer chose this over a
+ * digest of the final reply and over an advisor that prompts the agent. The check is
+ * experimental and runs only in Claude Code.
+ *
+ * One check runs like this, each step an instruction that Claude Code's hooks module
+ * carries (`instructions.ts`):
+ *
+ * - `turnEnded` asks for the fork. Its question (`forkPrompt`) holds the check's rules
+ *   (`turn-end-check.md`), the agent's own guidance on what goes in Questions
+ *   (`GUIDANCE`) and what each page shows (`pageFacts`).
+ * - `checked` reads the answer. It has asks, which the agent left to the user and no
+ *   item in Questions holds, and findings of the kinds in `FOUND`.
+ * - Where there are asks, a completion writes their threads from the fork's notes
+ *   (`writerInstruction`), and `written` takes them.
+ * - `applyAnswer` posts each ask as the agent's own thread, fixes or repairs each stale
+ *   passage (`page-repair.ts`), and queues a line for the agent about each of these and
+ *   each other finding (`agent-queue.ts`).
+ * - `repaired` takes the end of a repair fork.
+ *
+ * Leaf posts and repairs only while no turn has opened since the fork read the
+ * conversation (`turnBasis`), since whoever opened one has the newer reading. A finding
+ * still reaches the agent then, naming the turn it came from.
+ *
+ * The maintainer set the check's limits:
+ *
+ * - It looks after the agent's records and does none of the user's work. Leaf writes
+ *   only what the fork's answer settles, and passes the rest to the agent. It never
+ *   opens a task on the agent's list, which holds work the user wants done.
+ * - The user never meets it. What it writes is the agent's, with no mark such as "added
+ *   by Leaf", and the agent hears of each record so that it can change or withdraw it.
+ *   The one exception is the repair fork, whose row shows under the prompt. It starts
+ *   only in the permission modes that keep its calls from asking the user
+ *   (`UNASKED_MODES` in `hooks/claude-code.ts`), and in any other the agent gets each
+ *   stale passage as a finding.
+ * - It answers from the conversation and the page facts alone, so ask it only what
+ *   those settle. What the page state settles by itself, such as input not yet
+ *   delivered, is for code to report.
+ *
+ * They also made these choices:
+ *
+ * - The fork judges asks by the guidance the agent follows, rather than by rules of its
+ *   own, so a change to that guidance changes both.
+ * - The fork gives notes, and a completion that sees only the notes writes the thread.
+ *   A fork made late in a session writes as the session's replies do, even with the
+ *   guidance in its prompt. The completion follows the agent's guidance on threads
+ *   (`WRITING`).
+ * - An ask is always a thread, never a task on the user, so that they answer it where
+ *   it is asked.
+ * - An ask that repeats an earlier question goes to that question's thread, under its
+ *   id (`Thread.askAgain`). So the fork is shown the questions that have ended and
+ *   those waiting on the agent, besides the Questions list. Without them it opens a
+ *   second thread on the same subject. An ask whose title matches an old one's is still
+ *   posted, since dropping it could silently lose a new question.
+ * - For a thread the user would misread (`overtaken`), the fork says what is misread,
+ *   and the agent chooses whether to edit, reply or fold. When the fork named the
+ *   remedy instead, the agent folded away the reply that its open question rested on.
+ *   The line quotes the agent's guidance for the choice, which compaction has often
+ *   dropped by then.
+ * - A new kind of finding is kept only if replays show that it catches the turns it is
+ *   for, stays quiet on ordinary ones, and doesn't slow the fork. Left out so far:
+ *   stale status lines, missed page steps, whether the agent followed its instructions
+ *   (mostly noise), and a page section that reports a finding without the evidence
+ *   behind it (which misses the case it is for and fires on others).
+ *
+ * Each page records its part of the check in its diagnostics, as `turn_end_check` and
+ * `page_repair` observations. Claude Code keeps no copy of a fork's exchange, so these
+ * are what a later replay scores.
+ *
+ * `leaf-dev eval run 'turn-end-check*' --harness claude-code --base` scores a change to
+ * what the fork is asked or how Leaf takes its answer (`dev/leaf_dev/fork_eval.py`).
  */
 import { DateTime, Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
-import { RefusedError, type StructuredFinding } from "../platform/refusals";
+import {
+  RefusedError,
+  type StructuredFinding,
+  errorMessage,
+} from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
 import type { EventRecord } from "../records/events";
 import { noteObservation } from "../records/observations";
+import { pageReading } from "../records/projection";
 import { type QuestionRecord, questionIds } from "../records/questions";
 import { withPageTransaction } from "../records/transaction";
-import { collapse, pagePassages } from "../source/passages";
+import { collapse } from "../source/passages";
 import { type RevisionCache, loadRevision, requireRevision } from "../source/revisions";
 import { isAbsentError, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { queueAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
 import type { DeliveryWriteError } from "./delivery";
 import {
   type ForkInstruction,
-  WordsSchema,
+  Words,
   completeInstruction,
   guidance,
   lightFork,
   readAnswer,
-  readAnswerSchema,
   referenceParagraph,
   runFacts,
   spawnFork,
@@ -39,7 +113,7 @@ import {
   passagesLines,
 } from "./page-ops";
 import {
-  REPAIRED_SCHEMA,
+  RepairAnswer,
   type RepairFindingItem,
   type WordChange,
   activatedLine,
@@ -55,12 +129,12 @@ const OPENING = "<leaf-fork-check>";
 const WRITER_MODEL = "opus";
 export const PAGE_TEXT_CHARS = 300_000;
 
-const GUIDANCE = [
+export const GUIDANCE = [
   ["conversation-loop.md", "The user's **Questions** list holds"],
   ["conversation-loop.md", "For an action you take once the user agrees"],
 ] as const;
 
-const WRITING = [
+export const WRITING = [
   ["threads.md", "Threads lists each thread by its title"],
   ["conversation-loop.md", "For an action you take once the user agrees"],
   ["authoring-questions.md", "Each option is a result the user can pick"],
@@ -83,7 +157,7 @@ const WRITER =
   "agent's guidance for asking and for threads follows; write each thread as it says " +
   "the agent writes one.";
 
-const FOUND = {
+export const FOUND = {
   stale: "the page holding what no longer fits the work",
   settled: "a question already settled",
   unshown: "work no page shows",
@@ -116,8 +190,8 @@ export interface PageFacts {
 
 const CheckAskItemSchema = Schema.Struct({
   page: Schema.NonEmptyString,
-  title: WordsSchema,
-  text: WordsSchema,
+  title: Words,
+  text: Words,
   passage: Schema.String,
   again: Schema.String,
   quote: Schema.String,
@@ -133,12 +207,12 @@ const CheckAskItemSchema = Schema.Struct({
 const CheckFindingItemSchema = Schema.Struct({
   kind: Schema.Literals(["stale", "settled", "unshown", "overtaken"]),
   page: Schema.NonEmptyString,
-  summary: WordsSchema,
+  summary: Words,
   quote: Schema.String,
   edit: Schema.optional(
     Schema.NullOr(
       Schema.Struct({
-        words: WordsSchema,
+        words: Words,
         replacement: Schema.String,
       }),
     ),
@@ -164,7 +238,7 @@ export interface CheckAnswer {
 
 const decodeCheckAnswer = Schema.decodeUnknownEffect(CheckAnswerSchema);
 
-/** Cap page passages text at `PAGE_TEXT_CHARS` on a line boundary (`turn_end_check.page_text`). */
+/** Cap page passages text at `PAGE_TEXT_CHARS` on a line boundary. */
 export const pageText = (text: string): string => {
   if (text.length <= PAGE_TEXT_CHARS) return text;
   const nl = text.lastIndexOf("\n", PAGE_TEXT_CHARS);
@@ -191,11 +265,8 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
   const edited = editedTexts(reading.events);
 
   const questionWords = (q: QuestionRecord): string => {
-    const msgText = q.message !== null ? edited.get(q.message) : undefined;
-    const promptText = q.prompt.text;
-    const raw =
-      q.source.kind === "message" ? msgText || promptText : promptText || msgText;
-    return collapse(raw ?? "").slice(0, 300);
+    const said = q.source.kind === "message" ? edited.get(q.message!) : undefined;
+    return [...collapse(said || (q.prompt.text ?? ""))].slice(0, 300).join("");
   };
 
   const describeQuestion = (q: QuestionRecord): string => {
@@ -288,7 +359,7 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
   };
 });
 
-const answerForm = (): string =>
+export const answerForm = (): string =>
   "Reply with only this JSON object, no code fence, with empty lists where there " +
   "is nothing, and each title short plain text:\n" +
   '{"asks": [{"page": "<page path>", "title": "<title>", "text": ' +
@@ -302,7 +373,7 @@ const answerForm = (): string =>
   'rests on>", "edit": {"words": "<the page\'s words>", "replacement": "<the ' +
   'new words>"} or null}]}';
 
-const formatPageBlock = (facts: PageFacts): string => {
+export const formatPageBlock = (facts: PageFacts): string => {
   const bullets = (items: ReadonlyArray<string>) =>
     items.length > 0 ? items.map((i) => `- ${i}`).join("\n") : "(none)";
 
@@ -359,7 +430,7 @@ export const forkPrompt = Effect.fn("turnEndCheck.forkPrompt")(function* (
   return `${OPENING}\n${reference}\n\n## Leaf's guidance for asking\n\n${rules}\n\n## Page state\n\n${blocks}\n\n${answerForm()}\n</leaf-fork-check>`;
 });
 
-/** Read the session's current turn basis (`turn_end_check.basis`). */
+/** Read the session's current turn basis. */
 const turnBasis = Effect.fn("turnEndCheck.basis")(function* (
   sessionId: string,
 ): Effect.fn.Return<TurnBasis | null, never, Sessions> {
@@ -383,8 +454,8 @@ const turnBasis = Effect.fn("turnEndCheck.basis")(function* (
 const sameBasis = (a: TurnBasis | null, b: TurnBasis | null): boolean =>
   a !== null && b !== null && a.turn === b.turn && a.opened === b.opened;
 
-/** Build the completion instruction that drafts thread messages from fork notes (`turn_end_check.writer`). */
-const writerInstruction = Effect.fn("turnEndCheck.writer")(function* (
+/** Build the completion instruction that drafts thread messages from fork notes. */
+export const writerInstruction = Effect.fn("turnEndCheck.writer")(function* (
   answer: CheckAnswer,
   asked: TurnBasis | null,
   run: Readonly<Record<string, unknown>>,
@@ -421,7 +492,7 @@ const writerInstruction = Effect.fn("turnEndCheck.writer")(function* (
   );
 });
 
-/** Build the fork instruction to run as a main-loop turn ends (`turn_end_check.turn_ended`). */
+/** Build the fork instruction to run as a main-loop turn ends. */
 export const turnEnded = Effect.fn("turnEndCheck.turnEnded")(function* (
   sessionId: string,
   pages: ReadonlyArray<PageFacts>,
@@ -443,7 +514,7 @@ export const turnEnded = Effect.fn("turnEndCheck.turnEnded")(function* (
   };
 });
 
-/** Build a repair fork instruction (`turn_end_check.repair`). */
+/** Build a repair fork instruction. */
 const repairInstruction = (
   pageDir: string,
   items: ReadonlyArray<CheckFindingItem>,
@@ -458,7 +529,7 @@ const repairInstruction = (
     revision,
   });
 
-const unaskedLine = (
+export const unaskedLine = (
   pagePath: string,
   title: string,
   text: string,
@@ -479,7 +550,7 @@ const unaskedLine = (
   );
 };
 
-const owedLine = (
+export const owedLine = (
   pagePath: string,
   title: string,
   again: string,
@@ -494,7 +565,7 @@ const owedLine = (
   );
 };
 
-const toldAskLine = (
+export const toldAskLine = (
   pagePath: string,
   title: string,
   text: string,
@@ -531,7 +602,7 @@ const toldAskLine = (
   );
 };
 
-const foundLine = Effect.fn("turnEndCheck.foundLine")(function* (
+export const foundLine = Effect.fn("turnEndCheck.foundLine")(function* (
   pagePath: string,
   item: CheckFindingItem,
   sessionId: string,
@@ -630,6 +701,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
   const fileLock = yield* FileLock;
   const home = yield* StateHome;
   const claims = yield* Claims;
+  const sessions = yield* Sessions;
   const threadService = yield* Thread;
 
   const held = yield* claims.held(sessionId).pipe(Effect.orElseSucceed(() => []));
@@ -726,7 +798,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
                         Effect.succeed({
                           ok: false as const,
                           owed: false as const,
-                          reason: err instanceof Error ? err.message : String(err),
+                          reason: errorMessage(err),
                         }),
                       ),
                     );
@@ -804,7 +876,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
           return Effect.void;
         }),
         Effect.catch((err) => {
-          hereError = err instanceof Error ? err.message : String(err);
+          hereError = errorMessage(err);
           lastError = hereError;
           return Effect.void;
         }),
@@ -813,7 +885,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
     if (skippedMissing) continue;
 
     if (lines.length > 0) {
-      yield* queueAgentLines(sessionId, lines).pipe(Effect.ignore);
+      yield* sessions.queueLines(sessionId, lines).pipe(Effect.ignore);
       told.push(...lines);
     }
     yield* noteCheck(pageDir, sessionId, asked, {
@@ -839,7 +911,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
   };
 });
 
-/** Parse and take a turn-end-check fork answer (`turn_end_check.take_answer`). */
+/** Parse and take a turn-end-check fork answer. */
 const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
   sessionId: string,
   text: string | null,
@@ -879,7 +951,7 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
     return { wrote: [], changed: [], told: [] };
   }
 
-  const answer: CheckAnswer = yield* readAnswerSchema(text, CheckAnswerSchema).pipe(
+  const answer: CheckAnswer = yield* readAnswer(text, CheckAnswerSchema).pipe(
     Effect.tapError((error) =>
       noteAll({ ...run, refused: error.reason, answer: text }),
     ),
@@ -906,7 +978,7 @@ const parseBasisFromPayload = (
       }
     : null;
 
-/** Handle the hooks module's check-fork report (`turn_end_check.checked`). */
+/** Handle the hooks module's check-fork report. */
 export const checked = Effect.fn("turnEndCheck.checked")(function* (
   sessionId: string,
   payload: Readonly<Record<string, unknown>>,
@@ -1009,7 +1081,7 @@ export const parseWrittenThreads = (
   return unique;
 };
 
-/** Handle the writer completion report (`turn_end_check.written`). */
+/** Handle the writer completion report. */
 export const written = Effect.fn("turnEndCheck.written")(function* (
   sessionId: string,
   payload: Readonly<Record<string, unknown>>,
@@ -1092,6 +1164,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
   DeliveryWriteError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Sessions
 > {
+  const sessions = yield* Sessions;
   const held = Predicate.isObject(payload["basis"])
     ? (payload["basis"] as Readonly<Record<string, unknown>>)
     : {};
@@ -1126,7 +1199,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
       `Leaf's turn-end check started a fork to repair ${pageDir}/index.html at ` +
       `revision ${startRevision} and couldn't read what came of it ` +
       `(${String(payload["failed"] ?? "")}). The page may hold edits Leaf hasn't activated${compare}`;
-    yield* queueAgentLines(sessionId, [line]).pipe(Effect.ignore);
+    yield* sessions.queueLines(sessionId, [line]).pipe(Effect.ignore);
     return { changed: [], told: [line], log: `the page repair: ${failed}` };
   }
 
@@ -1138,8 +1211,8 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
     why = stopped;
     left = `\n${stopped} Check what it left undone.`;
   } else {
-    const parsedUndone = yield* readAnswer(answer, REPAIRED_SCHEMA).pipe(
-      Effect.map((obj) => (typeof obj["undone"] === "string" ? obj["undone"] : null)),
+    const parsedUndone = yield* readAnswer(answer, RepairAnswer).pipe(
+      Effect.map(({ undone }) => undone),
       Effect.orElseSucceed(() => answer),
     );
     const account = parsedUndone || "it said nothing was left undone";
@@ -1155,25 +1228,23 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
     .withLock(
       pageDir,
       () =>
-        withActivatedPage(pageDir, ({ activation, activeReading }) =>
+        withActivatedPage(pageDir, ({ tx, activation, activeReading }) =>
           Effect.gen(function* () {
             const current = sameBasis(yield* turnBasis(sessionId), asked);
             if (activation.error !== null) {
               why = `${pageDir}/index.html doesn't pass its check now, so Leaf activated nothing the repair fork saved: ${activation.error}`;
             } else {
-              const { reading: before } = yield* loadRevision(pageDir, startRevision);
-              const beforeText = passagesLines(
-                pagePassages(before.document, before.registry),
-              );
-              const afterText =
-                activeReading !== null
-                  ? passagesLines(
-                      pagePassages(
-                        activeReading.reading.document,
-                        activeReading.reading.registry,
-                      ),
-                    )
-                  : "";
+              const before = yield* loadRevision(pageDir, startRevision);
+              const textAt = (r: {
+                readonly reading: typeof before.reading;
+                readonly revision: number;
+              }) =>
+                passagesLines(pageReading(r.reading, tx.events, r.revision).passages());
+              const beforeText = textAt({
+                reading: before.reading,
+                revision: startRevision,
+              });
+              const afterText = activeReading !== null ? textAt(activeReading) : "";
               changes = diffChanges(beforeText, afterText);
             }
             if (changes.length > 0) {
@@ -1193,7 +1264,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
     .pipe(Effect.catchIf(isAbsentError, () => Effect.void));
 
   if (lines.length > 0) {
-    yield* queueAgentLines(sessionId, lines).pipe(Effect.ignore);
+    yield* sessions.queueLines(sessionId, lines).pipe(Effect.ignore);
   }
 
   const ended =

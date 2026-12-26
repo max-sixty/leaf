@@ -429,8 +429,8 @@ test("accepting a suggestion settles it and reaches Claude", async ({
       el.offsetHeight,
     ]);
   const before = await offsetBox(accept);
-  await expect(accept.locator(".lf-margin-entry-icon")).toHaveAttribute(
-    "data-lf-icon",
+  await expect(accept.locator(".lf-margin-entry-symbol")).toHaveAttribute(
+    "data-lf-symbol",
     "check",
   );
   expect(await page.locator("#sug-refill lf-old").ariaSnapshot()).toContain("deletion");
@@ -446,8 +446,8 @@ test("accepting a suggestion settles it and reaches Claude", async ({
   await expect(accept).toHaveCount(0);
 
   const undoButton = row.getByRole("button", { name: /^Undo accepting/ });
-  await expect(undoButton.locator(".lf-margin-entry-icon")).toHaveAttribute(
-    "data-lf-icon",
+  await expect(undoButton.locator(".lf-margin-entry-symbol")).toHaveAttribute(
+    "data-lf-symbol",
     "undo",
   );
   await expect(row.locator(".lf-margin-receipt")).toHaveCount(0);
@@ -1028,7 +1028,7 @@ test("a refused decision returns to pending", async ({ page, serve }) => {
   await expect(marginBtn(page, "sug-refill", "accept")).toBeVisible();
   await expect(page.locator("#sug-refill")).not.toHaveAttribute("aria-busy", "true");
   await expectAcceptAll(page, 3);
-  await expect(panelField(page)).toHaveAttribute("placeholder", /Update not saved/);
+  await expect(panelField(page)).toHaveAttribute("placeholder", /Not saved —/);
   expect(await readDecisions(served)).toEqual([]);
 
   await marginBtn(page, "sug-refill", "accept").click();

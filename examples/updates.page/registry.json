@@ -1,8 +1,12 @@
 {
   "lf-updates": {
-    "description": "Every package a codebase is behind on, against the codebase itself, from a `tried-updates` source. Each line of the code is drawn, and a thread runs from a package to the lines that one of its changes lands on. The person puts each package in one of three places: in the batch that goes in now, on its own with a fix, or waiting, with a reason and a day to look again. Packages that must move together share a place. They can also say that a change doesn’t touch their code, or that one the agent passed over does. The foot adds up the batch and hands it over as a written order. `page/updates.js` works the figures out. A comment names a package’s group as its `datum`, such as `floating-ui`, a change `<package>/<change>`, or a line of code `<file>:<line>`; a link to `#<id>:<datum>` opens it. What the element holds is its heading.",
+    "description": "Every package a codebase is behind on, against the codebase itself, from a `tried-updates` source. Each line of the code is drawn, and a thread runs from a package to the lines that one of its changes lands on. The person puts each package in one of four places: in the batch that goes in now, on its own with a fix, dropped instead of updated, or waiting, with a reason and a day to look again. Packages that must move together share a place. They can also say that a change doesn’t touch their code, or that one the agent passed over does. The foot adds up the batch and hands it over as a written order. `page/updates.js` works the figures out. A comment names a package’s group as its `datum`, such as `floating-ui`, a change `<package>/<change>`, a detail `<group>/size`, or a line of code `<file>:<line>`; a link to `#<id>:<datum>` opens it. What the element holds is its heading.",
     "attributes": {
-      "properties": { "source": { "type": "string" } },
+      "properties": {
+        "source": {
+          "type": "string"
+        }
+      },
       "required": ["id", "source"]
     },
     "content": "markup",
@@ -24,15 +28,23 @@
               "additionalProperties": {
                 "type": "object",
                 "properties": {
-                  "where": { "enum": ["now", "fix", "wait"] },
-                  "until": { "type": ["string", "null"] },
-                  "reason": { "type": "string" }
+                  "where": {
+                    "enum": ["now", "fix", "wait", "drop"]
+                  },
+                  "until": {
+                    "type": ["string", "null"]
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
                 },
                 "required": ["where"],
                 "additionalProperties": false
               }
             },
-            "says": { "type": "string" }
+            "says": {
+              "type": "string"
+            }
           },
           "required": ["places", "says"]
         }
@@ -44,9 +56,13 @@
             "entries": {
               "description": "Changes the person has read differently: false for one that doesn’t touch their code after all, true for one that does.",
               "type": "object",
-              "additionalProperties": { "type": "boolean" }
+              "additionalProperties": {
+                "type": "boolean"
+              }
             },
-            "says": { "type": "string" }
+            "says": {
+              "type": "string"
+            }
           },
           "required": ["entries", "says"]
         }
@@ -55,28 +71,56 @@
         "attention": true,
         "detail": {
           "properties": {
-            "text": { "type": "string", "minLength": 1 },
-            "now": { "type": "array", "items": { "type": "string" } },
-            "fix": { "type": "array", "items": { "type": "string" } },
-            "wait": { "type": "array", "items": { "type": "string" } },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "now": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "fix": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "wait": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "drop": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "fixes": {
               "description": "The diff of each fix the order asks for.",
               "type": "array",
               "items": {
                 "type": "object",
                 "properties": {
-                  "group": { "type": "string" },
-                  "diff": { "type": "string" }
+                  "group": {
+                    "type": "string"
+                  },
+                  "diff": {
+                    "type": "string"
+                  }
                 },
                 "required": ["group", "diff"]
               }
             }
           },
-          "required": ["text", "now", "fix", "wait", "fixes"]
+          "required": ["text", "now", "fix", "wait", "drop", "fixes"]
         }
       }
     },
-    "instructions": "`hand` is the request to act on: `detail.text` is the order as the person read it, `now`, `fix` and `wait` hold the group ids, and `fixes` the diffs. Run the batch together before opening its pull request. When a pull request lands or is put back, add it to `last`, drop what’s done from `packages` and `groups`, and replace the source with `leaf data set`, keeping only what’s new and what’s due. `place` and `read` say what the person has settled so far; `says` puts the latest in words. Base a package’s `breaks` on having tried it, and quote its changelog exactly.",
+    "instructions": "`hand` is the request to act on: `detail.text` is the order as the person read it, `now`, `fix`, `drop` and `wait` hold the group ids, and `fixes` the diffs. Run the batch together before opening its pull request. When a pull request lands or is put back, add it to `last`, drop what’s done from `packages` and `groups`, and replace the source with `leaf data set`, keeping only what’s new and what’s due. `place` and `read` say what the person has settled so far; `says` puts the latest in words. Base a package’s `breaks` on having tried it, and quote its changelog exactly.",
     "example": "<lf-updates id=\"updates\" source=\"updates\"><h1>What breaks if we update</h1></lf-updates>"
   },
   "$data": {
@@ -86,14 +130,31 @@
         "schema": {
           "type": "object",
           "properties": {
-            "code": { "type": "object" },
-            "read": { "type": "string", "format": "date" },
-            "packages": { "type": "array" },
-            "groups": { "type": "array" },
-            "spots": { "type": "object" },
-            "runs": { "type": "array" },
-            "base": { "type": "object" },
-            "last": { "type": "object" }
+            "code": {
+              "type": "object"
+            },
+            "read": {
+              "type": "string",
+              "format": "date"
+            },
+            "packages": {
+              "type": "array"
+            },
+            "groups": {
+              "type": "array"
+            },
+            "spots": {
+              "type": "object"
+            },
+            "runs": {
+              "type": "array"
+            },
+            "base": {
+              "type": "object"
+            },
+            "last": {
+              "type": "object"
+            }
           },
           "required": [
             "code",

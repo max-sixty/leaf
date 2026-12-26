@@ -5,6 +5,7 @@ from collections import defaultdict
 import pytest
 from browser.threads import seated_reply
 from interact_support import append_carried_log_record
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import SEATED_QUESTION_PAGE
 from render_harness import (
@@ -21,9 +22,6 @@ from render_harness import (
     told,
     write,
 )
-
-from leaf.log import event_log as events_model
-from leaf.serving.drafts import DRAFTS
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -173,7 +171,8 @@ def test_words_typed_on_a_reload_stand_over_a_resend_landing_after_a_rewrite(
     )
     holding(page, says["resent Kept"], 1, "the resend")
     refuse(sends[0])
-    DRAFTS.file(serve.page_dir / "drafts.json").unlink()
+    [stored] = serve.page_dir.glob("drafts@*.json")
+    stored.unlink()
     page.unroute("**/api/drafts")
     for route in reads:
         route.continue_()
@@ -240,11 +239,7 @@ def test_a_closed_sender_cannot_append_its_accepted_attempt_twice(
     first.close()
     second_held.restore()
     told(second)
-    roots = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "reply"
-    ]
+    roots = [event for event in read_events(serve.page_dir) if event["kind"] == "reply"]
     assert len(roots) == 1
     assert roots[0]["text"] == raw
     assert roots[0]["attempt"]

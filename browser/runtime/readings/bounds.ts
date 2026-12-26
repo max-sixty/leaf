@@ -24,6 +24,11 @@
    revision that restores places leaves it following rather than on the line that was
    at its top.
 
+   A log that drops its first line for each one it gains keeps its height, so its end
+   asks for no scroll, but the browser's scroll anchoring would hold the line at its top
+   and carry the reader back a line each time. So the box takes no anchoring while the
+   reader stands at its end (`anchor`). Away from it, anchoring is what keeps their line.
+
    The box that scrolls is the bounded element, unless a descendant wears
    `data-lf-bound-box` — a captured document scrolls its listing under a caption that
    stays put, and a feed scrolls its list under its toggle. The first matching box outside
@@ -50,7 +55,7 @@
    opens on its newest entry. */
 import { skipped } from "../lib/shadow-tree.js";
 import { sizeObserver } from "../lib/frame-pass.js";
-import { keeps } from "../lib/keeps.js";
+import { inlineStyle, keeps } from "../lib/keeps.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { followEnd, scrollToEnd } from "../dom/scrolling.js";
 import { marks } from "../state/kernel-facts.js";
@@ -91,9 +96,15 @@ export function holdBound(
 ) {
   const held: Held = { bounded, box: null, follow: null };
   let stopRegion: (() => void) | null = null;
+  const anchor = () => {
+    if (held.box)
+      inlineStyle(held.box).overflowAnchor = held.follow?.standsAtEnd() ? "none" : "";
+  };
   const stopFollowing = () => {
     held.follow?.stop();
     held.follow = null;
+    held.box?.removeEventListener("scroll", anchor);
+    anchor();
   };
   const letGo = () => {
     stopFollowing();
@@ -126,12 +137,17 @@ export function holdBound(
     }
     if (bound !== "end") return;
     // What the log holds changed, or its size: the keeper reads it at once.
-    if (held.follow) return held.follow.check();
+    if (held.follow) {
+      held.follow.check();
+      return anchor();
+    }
     // A box under a `display: none` ancestor has no end to open at, so it opens once
     // drawn, when its size observation next asks.
     if (!box.checkVisibility()) return;
     scrollToEnd(box);
     held.follow = followEnd(box);
+    box.addEventListener("scroll", anchor, { passive: true });
+    anchor();
   };
   const resize = sizeObserver(() => sync(true));
   resize.observe(bounded);

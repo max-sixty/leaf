@@ -2,6 +2,7 @@ import { BunHttpClient, BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
   ConfigProvider,
+  DateTime,
   Deferred,
   Effect,
   Exit,
@@ -14,13 +15,21 @@ import {
   Scope,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { TestClock } from "effect/testing";
+import { runMainCli } from "../commands/cli-test-helpers";
 import { startDetached } from "../platform/detached";
 import { FileLock } from "../platform/file-lock";
+import { openFileDescriptor } from "../platform/fs-ops";
 import { ProcessInfo } from "../platform/process-info";
+import { launcher } from "../storage/files";
+import { RecordCorruptError } from "../storage/records";
+import { inDirectory } from "../serving/serving-test-helpers";
 import { StateHome } from "../storage/state-home";
-import { BridgeError, SandboxBridge } from "./bridge";
+import { BridgeError, runBridgeClient, runBridgeServe, SandboxBridge } from "./bridge";
 import { Harnesses } from "./harnesses/index";
-import { BRIDGE_ADDRESS } from "./schemas";
+import { Hooks } from "./hooks";
+import { makeHooksLayer } from "./hooks-test-helpers";
+import { BRIDGE_ADDRESS, BRIDGE_SESSION, SESSION_LIFECYCLE } from "./schemas";
 import { Sessions } from "./sessions";
 
 const makeLayer = (env: Record<string, string | undefined>) => {
@@ -55,6 +64,17 @@ const waitUntil = (
       orElse: () => Effect.die(`timed out waiting for ${description}`),
     }),
   );
+
+/** Run `work` as the test clock passes, since its files and processes take real time. */
+const asTimePasses = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+  TestClock.adjust("1 second").pipe(
+    Effect.andThen(TestClock.withLive(Effect.sleep("1 millis"))),
+    Effect.forever,
+    Effect.raceFirst(work),
+  );
+
+const key = "claude-code";
+const here = { kind: "pid", pid: process.pid } as const;
 
 describe("agents/bridge", () => {
   it.live(
@@ -548,5 +568,243 @@ await Effect.runPromise(
           assert.isFalse(yield* proc.pidAlive(proxiedChildPid));
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a background job keeps the bridge while the job stands", () =>
+    inDirectory(
+      (env) =>
+        makeLayer({
+          ...env,
+          CLAUDE_CODE_SESSION_ID: "bg-job",
+          CLAUDE_PID: "999999999",
+          CLAUDE_JOB_DIR: `${env.XDG_STATE_HOME}/job`,
+        }),
+      (_dir, env) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const harnesses = yield* Harnesses;
+          const bridge = yield* SandboxBridge;
+          const job = `${env.XDG_STATE_HOME}/job`;
+          yield* fs.makeDirectory(job);
+          yield* fs.writeFileString(`${job}/state.json`, '{"sessionId": "bg-job"}');
+          const owner = yield* harnesses.owner((yield* harnesses.fromEnv)!);
+          assert.deepStrictEqual(owner, { kind: "job", dir: job });
+          yield* bridge.ensureSession(key, "bg-job", owner);
+          assert.isTrue(yield* bridge.hasLiveSessions(key));
+          yield* fs.remove(`${job}/state.json`);
+          assert.isFalse(yield* bridge.hasLiveSessions(key));
+        }),
+    ),
+  );
+
+  it.live("each process of a session keeps the bridge, until the session ends", () =>
+    inDirectory(makeLayer, () =>
+      Effect.gen(function* () {
+        const home = yield* StateHome;
+        const sessions = yield* Sessions;
+        const bridge = yield* SandboxBridge;
+        const register = Effect.gen(function* () {
+          yield* bridge.ensureSession(key, "resumed", here);
+          yield* bridge.ensureSession(key, "resumed", {
+            kind: "pid",
+            pid: 999_999_999,
+          });
+          return yield* sessions.ensure("resumed", here);
+        });
+
+        const started = yield* register;
+        assert.isTrue(yield* bridge.hasLiveSessions(key));
+        yield* SESSION_LIFECYCLE.write(home.sessionFile("resumed", "lifecycle"), {
+          ...started,
+          endedAt: yield* DateTime.now,
+        });
+        assert.isFalse(yield* bridge.hasLiveSessions(key));
+
+        yield* register;
+        yield* sessions.endSession("resumed");
+        assert.isFalse(yield* bridge.hasLiveSessions(key));
+        assert.deepStrictEqual(yield* BRIDGE_SESSION.glob(home.sessionsDir), []);
+      }),
+    ),
+  );
+
+  it.live("a session that runs no leaf command starts no bridge", () =>
+    inDirectory(
+      (env) => makeHooksLayer({ ...env, CLAUDE_PID: String(process.pid) }),
+      () =>
+        Effect.gen(function* () {
+          const hooks = yield* Hooks;
+          for (const payload of [
+            { hook_event_name: "SessionStart", source: "resume" },
+            { hook_event_name: "UserPromptSubmit", turn_id: "t1", prompt: "hi" },
+          ]) {
+            const session = { session_id: "unbridged", ...payload };
+            yield* hooks.dispatchHook("claude-code", session);
+          }
+          const home = yield* StateHome;
+          const fs = yield* FileSystem.FileSystem;
+          assert.isFalse(yield* fs.exists(home.bridgePath(key, "lock")));
+        }),
+    ),
+  );
+
+  it.live("a bridged command fails at once where no bridge holds the lease", () =>
+    inDirectory(makeLayer, (_dir, env) =>
+      Effect.gen(function* () {
+        const home = yield* StateHome;
+        // The port of a bridge since gone may now be another listener's.
+        let contacted = false;
+        const other = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.serve({
+              hostname: "127.0.0.1",
+              port: 0,
+              fetch() {
+                contacted = true;
+                return new Response();
+              },
+            }),
+          ),
+          (server) => Effect.promise(() => server.stop(true)),
+        );
+        for (const address of [undefined, { port: other.port!, token: "t", pid: 1 }]) {
+          if (address !== undefined) {
+            yield* BRIDGE_ADDRESS.write(home.bridgePath(key, "json"), address);
+          }
+          const ran = yield* runMainCli(["_bridge-run", "--version"], {
+            env: { ...env, HTTP_PROXY: undefined, http_proxy: undefined },
+          });
+          assert.strictEqual(ran.exitCode, 1);
+          assert.include(ran.stderr, "no Leaf bridge is running");
+          assert.notInclude(ran.stderr, "127.0.0.1");
+        }
+        assert.isFalse(contacted);
+      }),
+    ),
+  );
+
+  it.effect("waits for a slow bridge, then sends its arguments verbatim", () =>
+    inDirectory(makeLayer, () =>
+      Effect.gen(function* () {
+        const home = yield* StateHome;
+        const fileLock = yield* FileLock;
+        const bridge = yield* SandboxBridge;
+        const files = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+        const lock = home.bridgePath(key, "lock");
+        const leaf = yield* launcher();
+        yield* bridge.ensureSession(key, "slow", here);
+
+        let polls = 0;
+        const sent: Array<ReadonlyArray<string>> = [];
+        const run = (args: ReadonlyArray<string>) =>
+          runBridgeClient(args, key).pipe(
+            Effect.provideService(FileLock, {
+              ...fileLock,
+              probeHeld: Effect.fnUntraced(function* (path) {
+                polls += 1;
+                // The bridge publishes its address after more polls than refusals allow.
+                if (polls === 52) {
+                  const address = { port: 1, token: "slow", pid: process.pid };
+                  yield* BRIDGE_ADDRESS.write(
+                    home.bridgePath(key, "json"),
+                    address,
+                  ).pipe(Effect.provideContext(files), Effect.orDie);
+                }
+                return yield* fileLock.probeHeld(path);
+              }),
+            }),
+            Effect.provideService(SandboxBridge, {
+              ...bridge,
+              run: ({ request }) => {
+                sent.push([request.executable, ...request.args]);
+                return Effect.succeed(7);
+              },
+            }),
+            asTimePasses,
+          );
+        assert.isTrue(yield* fileLock.probeHeld(lock));
+        for (const args of [["--version"], ["--help"], ["--root", "--", "x"]]) {
+          assert.strictEqual(yield* run(args), 7);
+          const [executable, ...rest] = sent.pop()!;
+          assert.strictEqual(executable, process.execPath);
+          assert.isTrue(
+            rest.some((arg) => arg.startsWith(leaf.replace("/bin/leaf", "/server"))),
+          );
+          assert.deepStrictEqual(rest.slice(-args.length), args);
+        }
+        assert.isAbove(polls, 51);
+      }),
+    ),
+  );
+
+  /** Serve with `sweep` in place of the sweep for live sessions, until the bridge ends. */
+  const serve = Effect.fn("test.serve")(function* (
+    dir: string,
+    sweep: SandboxBridge["Service"]["hasLiveSessions"],
+  ) {
+    const lease = yield* (yield* SandboxBridge).ensureSession(key, "first", here);
+    const answer = yield* openFileDescriptor(`${dir}/answer`, "write");
+    const fds = [answer, Option.getOrThrow(lease).fd];
+    yield* (yield* Sessions).endSession("first");
+    return yield* runBridgeServe([
+      key,
+      ...fds.flatMap((fd) => ["--starter", `${fd}`]),
+    ]).pipe(
+      Effect.updateService(SandboxBridge, (bridge) => ({
+        ...bridge,
+        hasLiveSessions: sweep,
+      })),
+      asTimePasses,
+      Effect.exit,
+    );
+  });
+
+  it.effect("a session registered as the bridge retires keeps its lease held", () =>
+    inDirectory(makeLayer, (dir) =>
+      Effect.gen(function* () {
+        const { bridgePath } = yield* StateHome;
+        const bridge = yield* SandboxBridge;
+        const sessions = yield* Sessions;
+        const leased = (yield* FileLock).probeHeld(bridgePath(key, "lock"));
+        let sweeps = 0;
+        const served = yield* serve(
+          dir,
+          Effect.fnUntraced(function* () {
+            sweeps += 1;
+            const live = yield* bridge.hasLiveSessions(key);
+            if (sweeps === 1) {
+              assert.isFalse(live);
+              // A hook registers its session before the bridge acts on that sweep.
+              yield* Effect.scoped(bridge.ensureSession(key, "late", here)).pipe(
+                Effect.orDie,
+              );
+            }
+            if (sweeps === 3) {
+              assert.isTrue(live && (yield* leased));
+              yield* sessions.endSession("late").pipe(Effect.orDie);
+            }
+            return live;
+          }),
+        );
+        assert.isTrue(Exit.isSuccess(served));
+        assert.isAbove(sweeps, 3);
+        assert.isFalse(yield* leased);
+      }),
+    ),
+  );
+
+  it.effect("a bridge ends once its sweep fails", () =>
+    inDirectory(makeLayer, (dir) =>
+      Effect.gen(function* () {
+        const lock = (yield* StateHome).bridgePath(key, "lock");
+        const broken = new RecordCorruptError({
+          path: lock,
+          message: "the sweep broke",
+        });
+        const served = yield* serve(dir, () => Effect.fail(broken));
+        assert.isTrue(Exit.isFailure(served));
+        assert.isFalse(yield* (yield* FileLock).probeHeld(lock));
+      }),
+    ),
   );
 });

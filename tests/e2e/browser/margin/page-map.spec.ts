@@ -235,7 +235,7 @@ test("current question marks its margin reading and chrome names it by its headi
     await expect(group).toHaveCount(1);
     await expect(group.locator(".lf-page-map-action")).toHaveText(["Waiting on me"]);
     await expect(group.locator(".lf-page-map-action .lf-margin-kind")).toHaveAttribute(
-      "data-lf-icon",
+      "data-lf-symbol",
       "inbox",
     );
   });
@@ -1031,7 +1031,7 @@ test("the small-screen map is a complete accessible sheet", async ({
 
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
-      if (opener === "finger") await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+      if (opener === "finger") await expect(page.locator(".lf-fp-icon")).toBeFocused();
       else
         expect(
           await page.evaluate(() => document.activeElement === document.body),

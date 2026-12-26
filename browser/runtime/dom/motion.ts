@@ -19,7 +19,7 @@
 // test a change to arrival or container motion on every surface: the `-k new_reply`
 // cases in tests/browser/test_render_floating_panel.py,
 // tests/journeys/test_render_floating_panel.py,
-// tests/browser/margin/test_card_reply.py and tests/journeys/margin/test_card_reply.py
+// tests/e2e/browser/margin/card-reply.spec.ts and tests/journeys/margin/test_card_reply.py
 // for the panel and margin card; and the `-g arriving` cases in
 // tests/e2e/browser/threads/seated-threads.spec.ts, the `-g "seated boxes"` case in
 // tests/e2e/browser/threads/composing.spec.ts and the `-k reply-above` cases in
@@ -38,7 +38,6 @@ import { elementBorderFrame } from "./element-axes.js";
 // CSS handles its own motion preference. Scripted animations check it here.
 const preference = matchMedia("(prefers-reduced-motion: reduce)");
 const active = new Set<Animation>();
-export const reducedMotion = () => preference.matches;
 preference.addEventListener("change", (event) => {
   // Preference changes apply to motion already under the user as well as the next
   // gesture. Finishing reaches each caller's ordinary cleanup path; cancelling here
@@ -56,7 +55,7 @@ preference.addEventListener("change", (event) => {
 // curve and a NaN duration. A caller that must choose before it animates, such as one
 // keeping an old view drawn only while it fades, asks this too.
 export const motionPlays = () =>
-  !reducedMotion() && pagePresented() && document.documentElement.checkVisibility();
+  !preference.matches && pagePresented() && document.documentElement.checkVisibility();
 
 // Web-Animations motion goes through here, so a user who asked for stillness is
 // answered in one place rather than by each widget remembering the check: null under

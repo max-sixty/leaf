@@ -47,6 +47,7 @@ import { Delivery } from "./host/delivery.js";
 import { StateApplication } from "./host/state-application.js";
 import { StateFeed } from "./host/state-feed.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
+import { sayLeftDraft } from "./panel/left-drafts.js";
 import { refuseData, seatLayer } from "./host/widget-seat.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { projectionStamp } from "./records/projection/presentation.js";
@@ -104,9 +105,13 @@ import {
 import { RevisionHost, Versions,                      } from "./features/version.js";
 import { holdFailedSave } from "./features/version-picker.js";
 import { midComposition } from "./annotations/composing/engagement.js";
-import { boxAnchor, commentSeatAtom } from "./annotations/composing/box.js";
-import { commentOnTarget, standDownBox } from "./annotations/composing/box-acts.js";
-import { boxActsLayer } from "./annotations/composing/box-view.js";
+import {
+  boxAnchor,
+  boxDraftOnPage,
+  CommentBox,
+  commentSeatAtom,
+} from "./annotations/composing/box.js";
+import { BoxAct } from "./annotations/composing/box-view.js";
 import { restoreSelectionLayer } from "./annotations/composing/capture.js";
 import {
   commentBox,
@@ -115,16 +120,16 @@ import {
   showWhereCommentGoes,
 } from "./annotations/composing/comment-destination.js";
 import { selectionLayer } from "./annotations/composing/page-selection.js";
-import { drawingLayer } from "./annotations/composing/drawing.js";
+import { Draw } from "./annotations/composing/drawing.js";
 import { designModeLayer } from "./annotations/design.js";
 import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
-import { aimLayer } from "./annotations/composing/aim.js";
+import { Aim } from "./annotations/composing/aim.js";
 import {
-  matchPressLayer,
-  PageSearchAsks,
+  PageFinder,
   pickerLayer,
-  searchLayer,
-} from "./annotations/composing/select-mode.js";
+  searchMarksLayer,
+} from "./annotations/composing/page-search.js";
+import { SelectMode } from "./annotations/composing/select-mode.js";
 import {
   marginReactionsLayer,
   putAwayReactions,
@@ -140,7 +145,7 @@ import {
 } from "./annotations/page-geometry.js";
 import {                    noMarginChrome } from "./annotations/margin-chrome.js";
 import { Margin } from "./annotations/overlay.js";
-import { hiddenLeafIconLayer } from "./readings/authored-tree.js";
+import { hiddenIconLayer } from "./readings/authored-tree.js";
 
 import { createPanel } from "./panel/panel.js";
 import { PanelActs, viewChannel } from "./panel/panel-events.js";
@@ -159,7 +164,8 @@ import { elementById } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
 import { declareReading } from "./dom/focus-layers.js";
 import { landingPlace } from "./readings/reading-place.js";
-import { PageModeSurfaces } from "./dom/page-modes.js";
+import { PageModes } from "./dom/page-modes.js";
+import { registered } from "./lib/effect-helpers.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { readPageSourceIndex } from "./state/widget-output.js";
 import { sourceParentsOf,                    } from "./state/page-source.js";
@@ -222,7 +228,7 @@ const readActiveComposition = (
   get          ,
   region               ,
 )                           => {
-  const anchor = boxAnchor(get);
+  const anchor = boxDraftOnPage(get)?.anchor;
   if (!anchor) return null;
   const seat = get(commentSeatAtom);
   const pending = pendingPlacement(get);
@@ -311,11 +317,6 @@ const trafficWatchLayer = Layer.effectDiscard(
 );
 // The gestures this tab has sent that the log hasn't answered, read through `get`.
 const pendingEntries = (get          ) => get(runtimeAtoms.unresolved);
-const composition = {
-  open: commentOnTarget,
-  // The outlet the open box stands in, by the id its element wears.
-  outlet: (get          ) => get(commentSeatAtom)?.outlet ?? null,
-};
 // A gesture the log has answered, by logging or refusing it, keeps its thread gestured
 // until the page has drawn the answer, so no place of the thread takes the gesture's
 // own logged words for news to hold back (records/thread/held-news.js). Every surface
@@ -401,7 +402,9 @@ export function applicationLayer({
       const { receiveState } = yield* StateApplication;
       const notifications = yield* Notifications;
       const pageMap = yield* PageMapDoor;
+      const comment = yield* CommentBox;
       const serverClient = yield* ServerClient;
+      const modes = yield* PageModes;
       const { arrive, moveThread, openPageThread, showElement } = travel;
 
       // Where a landing in the document goes, which is version continuity's reading of
@@ -418,7 +421,10 @@ export function applicationLayer({
           window.addEventListener(aim, shutUnanswered);
       }
 
-      const writingResume = createWritingResume({ arriveEditor: travel.arriveEditor });
+      const writingResume = createWritingResume({
+        modes,
+        arriveEditor: travel.arriveEditor,
+      });
       const threadWalk = createThreadWalk({
         openPageThread,
         threadAtCurrentLocation: threadDestinations.threadAtCurrentLocation,
@@ -442,6 +448,7 @@ export function applicationLayer({
       // A press on an item of the inventory, in the margin or the Page Map, runs the act
       // it carries through the owners that do it.
       const actOn = createItemActs({
+        modes,
         openThread: openPageThread,
         goToQuestion: questionWalk.goToQuestion,
         resumeDraft: writingResume.resumeDraft,
@@ -491,9 +498,9 @@ export function applicationLayer({
         // A widget's gesture is announced by the name the widget gave it, the name its
         // undo is announced by too. The live region alone says it: the pick is drawn
         // where the user made it.
-        named: (entry, facts) => {
-          const { says } = facts;
-          undo.retainGesture(entry.event.attempt, facts);
+        sent: (entry, wrote) => {
+          if (wrote) undo.retainGesture(entry.event.attempt, { wrote });
+          const says = entry.event.kind === "action" && entry.event.says;
           if (!says) return;
           void entry.answer.then((admitted) => {
             if (admitted) notifications.announce(says);
@@ -503,6 +510,7 @@ export function applicationLayer({
       });
 
       const read = createReadTracking({
+        modes,
         // The one bookkeeping door (delivery.js): the page draws the versions read as it
         // sends them, and they stand read or unread again by whatever the answer says.
         markRead: async (messages                  ) => {
@@ -530,8 +538,17 @@ export function applicationLayer({
         read,
         openThread: openPageThread,
       };
-      const threadPresenter = createThreadPresentation({ composition, attachPrimary });
+      const threadPresenter = createThreadPresentation({
+        composition: {
+          open: comment.commentOn,
+          // The outlet the open box stands in, by the id its element wears.
+          outlet: (get          ) => get(commentSeatAtom)?.outlet ?? null,
+        },
+        attachPrimary,
+      });
       const floatingPanel = createPanel({
+        comment,
+        modes,
         read,
         threadActions,
         registerChromeThreadPresentation:
@@ -566,16 +583,19 @@ export function applicationLayer({
         Layer.succeed(ThreadActions, {
           readThreads: readThreadsWithComposing,
           composeThread: (caller, datum) =>
-            composeThreadAt(caller, datum, commentOnTarget),
+            composeThreadAt(caller, datum, comment.commentOn),
           pressMark: margin.pressMark,
           registerThreadPresentation: threadPresenter.registerThreadPresentation,
           // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the
           // user on the thread it starts as a send from Leaf's own comment box does
-          // (annotations/composing/box-acts.js), with the page left where it stands, and
+          // (annotations/composing/box.js), with the page left where it stands, and
           // only while the user hasn't moved on.
           startThread: (command               ) => {
             const intent = retainUserIntent();
-            const started = threadActions.create(command);
+            const started = threadActions.create({
+              ...command,
+              ...(command.anchor && { anchor: comment.shown(command.anchor) }),
+            });
             if (started)
               void threadActions.open(started.key, {
                 part: "thread",
@@ -613,6 +633,11 @@ export function applicationLayer({
           },
         }),
         Layer.succeed(CommandDispatch, commandDispatch),
+        Draw.layer,
+        Layer.mergeAll(PageFinder.layer, Aim.layer).pipe(
+          Layer.provideMerge(SelectMode.layer),
+          Layer.provide(Layer.succeed(Margin, margin)),
+        ),
       );
       const heard = Layer.mergeAll(
         // What the owners hear on every page, the keys they offer among it, in the order
@@ -626,9 +651,8 @@ export function applicationLayer({
         restoreSelectionLayer,
         commentLayer,
         threadKeysLayer,
-        boxActsLayer,
+        BoxAct.layer,
         reactionsLayer,
-        drawingLayer,
         writingResume.layer,
         trafficWatchLayer,
         revealOnShrink,
@@ -664,26 +688,28 @@ export function applicationLayer({
           markSeen: (revision) =>
             delivery.deliverBookkeeping({ kind: "seen", revision }, receiveState),
           versionsShown: (get) => panelShows("versions", get),
+          sayLeftDraft: sayLeftDraft(modes, writingResume.resumeDraft),
         }),
         openThreadLayer,
         pressMapItemLayer(actOn),
-        visualActionsLayer(commentOnTarget),
+        visualActionsLayer(comment.commentOn),
         walkKeysLayer(threadWalk, questionWalk.walk),
         pickerLayer,
-        searchLayer,
-        // The surfaces that give way to page modes, each by its own close
-        // (dom/page-modes.js).
-        Layer.succeed(PageModeSurfaces, {
-          putViewsAway: () => {
-            floatingPanel.yieldToMode();
-            margin.closeCard();
-          },
-          standDownCommentBoxes: () => {
-            standDownBox();
-            putAwayReactions(true);
-          },
-        }),
-        // The page's pointer while Draw mode or Capture area stands.
+        searchMarksLayer,
+        // The surfaces that give way to page modes, each by its own close.
+        Layer.effectDiscard(
+          registered(() =>
+            modes.onYield(({ views }) => {
+              if (views) {
+                floatingPanel.yieldToMode();
+                margin.closeCard();
+              }
+              comment.standDown();
+              putAwayReactions(true);
+            }),
+          ),
+        ),
+        // The presses Leaf takes from the page.
         pointerClaimLayer,
         designModeLayer,
         // The reactions standing in the margin.
@@ -695,8 +721,6 @@ export function applicationLayer({
           : [
               holdFailedSave,
               selectionLayer,
-              matchPressLayer,
-              aimLayer,
               pageGeometryLayer,
               overlay?.following ?? Layer.empty,
               read.watching,
@@ -720,11 +744,11 @@ export function applicationLayer({
         overlay ? overlay.chrome : noMarginChrome
       )                                                    ;
       // An export has no panel for Leaf's icon to open, so it draws the icon hidden; else
-      // the icon draws the panel's reading and presses the panel's Leaf icon
+      // the seat draws the panel's reading and presses its icon
       // (panel/panel.js, `features`).
       const icon = (
-        offlineInteractive ? hiddenLeafIconLayer : floatingPanel.features.icon
-      )                                                       ;
+        offlineInteractive ? hiddenIconLayer : floatingPanel.features.icon
+      )                                                   ;
       // The views the root draws from Features: the widgets' seats, the margin's chrome,
       // the floating panel and Leaf's icon, which draw threads, the comment box and
       // widgets, and so need the owners above. A Feature's Subscriptions, Mounts and
@@ -751,8 +775,7 @@ export function applicationLayer({
         // What reaches the floating panel's view from outside it, which its tellers and
         // the view share (panel/panel-events.js, `viewChannel`).
         viewChannel(PanelActs),
-        viewChannel(PageSearchAsks),
-      ),
+      ).pipe(Layer.provideMerge(PageModes.layer)),
     ),
   );
 }

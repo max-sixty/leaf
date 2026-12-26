@@ -107,10 +107,18 @@ Newest first within each part. Each command runs from the root of this branch;
   or Firefox, and also so on 9537fda3a7. Play it with
   `python dev/history_fuzz/reader.py --replay dev/history_fuzz/cases/fail-1101110006.json`.
 
+## Not judged
+
+- **A version that holds no one save.** On 8ee276d821 the saved histories 5100781 and
+  5101530 each stopped once with `version-holds-what-was-saved`, among four at once. 5100781
+  then stopped in 1 of 9 more plays and 5101530 in none of 3. Both held on 6867695ba. The player saves
+  several files with the server stopped by a signal, which can catch Leaf halfway through
+  reading them, so this may be the player's doing. It is on the agent's side.
+
 ## What ran
 
 982 new histories of 6,541 steps, on nine commits of `main` from 6867695ba to 761ade26c0,
-besides the 127 saved ones. 882 played a person in a browser: 457 in Chromium, 228 in
+besides the 127 saved ones, played whole on 6867695ba and 91 of them again on 8ee276d821. 882 played a person in a browser: 457 in Chromium, 228 in
 Firefox and 197 in WebKit, 299 of them in a 390 px window with touch. The other 100 were
 `driver.py`'s. Some near the end ran on an overloaded machine, and their stops (a server
 that didn't start, a page that didn't open in 30 s) aren't counted as faults.

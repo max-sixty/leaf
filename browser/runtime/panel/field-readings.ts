@@ -254,13 +254,12 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
   // with the turn left to the thread's messages, and the agent's words in a lane of
   // their own before the seat. Reply takes the one dim face the user chose for every
   // comment box's word. To a finger, which is shown no keys and so no Reply at the end,
-  // the field says Reply as its own words instead (the header). While a mode stands
-  // the box takes no reply, so it says nothing and its end offers the mode's Close
-  // (`still`).
+  // the field says Reply as its own words instead (the header). While a mode stands its
+  // end offers the mode's Close, where Escape would end it (`still`).
   {
     says: "turn",
     field: "thread",
-    claims: (f) => (f.keys || f.still ? [] : f.destination()),
+    claims: (f) => (f.keys ? [] : f.destination()),
     end: "moment",
     offers: true,
   },
@@ -337,7 +336,8 @@ function endOf(
     const walk = stands(f.walkPress());
     if (walk) return walk;
   }
-  if (f.still) return stands(f.close());
+  const close = f.still && stands(f.close());
+  if (close) return close;
   if (kind === "key") return "";
   if (f.thread) {
     const reopen = f.threadPress?.();
@@ -346,7 +346,7 @@ function endOf(
   }
   // A notice passes in a moment, and under a finger keeps the whole line.
   const says = wordsText(words) && (f.keys || reading.says === "status");
-  return stands(f.pagePress()) ?? (says ? COMMENT_HINT : "");
+  return (!f.still && stands(f.pagePress())) || (says ? COMMENT_HINT : "");
 }
 
 /** A press that stands at the field's end (the header): one a key of its would make from

@@ -52,7 +52,6 @@ import { focusOutOfSight, focusPlace } from "../../readings/user-place.js";
 import {
   holdsDraft,
   publishInputHint,
-  takesNoWords,
 } from "../../records/comment-field.js";
 import { heldQuestion } from "../../records/current-target.js";
 import { findDraftHost } from "../../records/draft-editors.js";
@@ -250,12 +249,11 @@ export const commentBox = (get: AtomRead, here: Here) => get(reachFrom(here)).bo
 // with the panel standing open the key that promised "comment" answered "close". The row
 // names the destination in front of the user rather than the capability. A selection made
 // before the anchor pass has run can't be quoted yet, and commenting on the page instead
-// is not what the user asked for, so the press waits. A box that takes no words now, as
-// the panel's field while a mode stands, is no place for c to write; words selected on the
-// page still are.
+// is not what the user asked for, so the press waits. While a page mode stands, writing in
+// the panel's field ends it.
 const pageKeysFrom = weakFamily((here: Here) =>
   Atom.make((get): readonly KeyScope[] => {
-    const { title, box } = get(reachFrom(here));
+    const { title } = get(reachFrom(here));
     return [
       {
         scope: "page",
@@ -270,9 +268,7 @@ const pageKeysFrom = weakFamily((here: Here) =>
             does:
               !anchoringIsReady(get) && selectsPageWords(get)
                 ? "pending"
-                : holdsSelectedWords(get) || !takesNoWords(get, box)
-                  ? "runs"
-                  : "unavailable",
+                : "runs",
           },
           {
             command: "comment.page",

@@ -22,6 +22,7 @@
 import { fitsWhole, scrollIntoView } from "../../readings/landing-scroll.js";
 import { seenRect } from "../../dom/geometry.js";
 import { focusDestination, focused } from "../../dom/focus.js";
+import { PageModes } from "../../dom/page-modes.js";
 
 import { blurFocused } from "../../dom/focus-targets.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
@@ -107,6 +108,8 @@ export function landSent(node         ) {
 // (selectors.js, `threadPart`), so landing in one asks for the box alone.
 export function landInThread(box                ) {
   if (!box) return false;
+  // The panel's box takes no words while a page mode stands, which going to write ends.
+  if ("readOnly" in box && box.readOnly) getService(PageModes).leaveAll();
   // Entering a reply is a focus move, not a navigation step to its thread or passage.
   // Reveal only the writing area: a nearest landing leaves a box already shown where
   // the reader put it (readings/landing-scroll.js, `alreadyShown`), the transcript inside a

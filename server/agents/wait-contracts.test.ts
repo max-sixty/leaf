@@ -895,6 +895,7 @@ describe("agents/wait contracts", () => {
             `${watchPage} has new input, which arrives with this message. The user wrote “after”`,
           );
 
+          yield* s.promptTurn("s1");
           yield* s.closeTurn("s1");
           yield* appendComment(watchPage, "orphaned");
           alive = false;

@@ -1129,8 +1129,7 @@ def served_thread(browser: dict) -> dict:
 def served_questions(browser: dict, *, page: bool = False) -> dict:
     """The questions the one view `browser` serves, by the selections
     `standing.collection` makes: the threads' questions, or with `page` the document's.
-    The tasks the user's updates open are `served_updates`, and the agent's own
-    `served_own_tasks`."""
+    The tasks the user's updates open are `served_updates`."""
     [view] = browser["views"].values()
     return collection(
         [item for item in view["questions"] if (item["thread"] is None) == page]

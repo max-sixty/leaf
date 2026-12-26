@@ -112,11 +112,12 @@ function follow(
       about instanceof Element
         ? about.getBoundingClientRect().top - shownWindow({ item: about }).top
         : Infinity;
-    // A question too long to show whole stands best with its head just clear of the box.
-    // Landing it again would put the head back under, and the scroll that made would have
-    // this judged again on every frame.
-    const placed = Math.abs(clear() - room()) < 1;
-    let lands = about && !placed && !alreadyShown(about);
+    // A question too long to show whole stands best with its head just clear of the box over
+    // it. Landing it again would put the head back under, and the scroll that made would
+    // have this judged again on every frame. The box follows a scroll a frame late, so it
+    // is left to come to its place.
+    if (room() > 0 && Math.abs(clear() - room()) < 1) return;
+    let lands = about && !alreadyShown(about);
     if (lands) landTarget(about, { block: "nearest", sideways: false });
     if (about instanceof Element)
       for (const carrier of carriersOf(about)) {

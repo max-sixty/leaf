@@ -924,6 +924,9 @@ export const PanelSearchField = Mount.makeStream(
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         asSearchField(input);
+        // Kept here because the property reads null once the row has left the page, while
+        // the attribute still names it.
+        let named: Element | null = null;
         // The option the field names and the list it controls, as each draw tells it.
         const describe = (next: SearchFacts) =>
           Effect.gen(function* () {
@@ -933,8 +936,7 @@ export const PanelSearchField = Mount.makeStream(
                     yield* refs.lookup(PanelRowAnyRef.at(next.activeKey)),
                   )
                 : null;
-            if (input.ariaActiveDescendantElement !== row)
-              input.ariaActiveDescendantElement = row;
+            if (named !== row) input.ariaActiveDescendantElement = named = row;
             const controls = isListSearch(next.searchMode)
               ? Option.getOrNull(yield* refs.lookup(ListboxRef))
               : null;
@@ -945,8 +947,7 @@ export const PanelSearchField = Mount.makeStream(
           Stream.tap(describe),
           Stream.ensuring(
             Effect.sync(() => {
-              if (input.ariaActiveDescendantElement !== null)
-                input.ariaActiveDescendantElement = null;
+              if (named !== null) input.ariaActiveDescendantElement = null;
               if (input.ariaControlsElements !== null)
                 input.ariaControlsElements = null;
             }),

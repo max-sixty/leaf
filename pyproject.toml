@@ -186,7 +186,7 @@ extra-paths = ["tests"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
-addopts = "-n 2 --dist loadgroup --regtest-consider-line-endings -p leaf_dev.commands.suite.profile -p leaf_dev.commands.suite._whole_run"
+addopts = "-n 2 --dist loadgroup --regtest-consider-line-endings -p leaf_dev.suite_profile -p leaf_dev.suite_whole_run"
 markers = [
   "network: requires external network access after development setup",
   "shifts_unsurveyed: its browser tests await a shift survey, so they do not reject unsolicited layout shifts",
@@ -199,7 +199,7 @@ markers = [
 # greenlet's stack, since Playwright's sync API waits in its event loop's thread while
 # the test's own stack, which names the call that blocked, sits in a greenlet. xdist
 # reports the test as crashed and starts another worker for the rest
-# (`leaf_dev.commands.suite._whole_run`). Without the timeout, a call with no
+# (`leaf_dev.suite_whole_run`). Without the timeout, a call with no
 # deadline of its own (`page.evaluate`, a new page, a lock) holds its worker until the
 # CI job's six-hour limit. Pytest cancels this timer when a test reports a failure,
 # so it does not bound that test's cleanup. CI also bounds the whole Python/profile

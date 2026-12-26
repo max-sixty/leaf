@@ -12,8 +12,9 @@ import { fieldEditor, inPanel, panelNodes, type PanelNodes } from "./panel-nodes
 import { currentLocationIn, focusDestination } from "../dom/focus.js";
 import { clearPanelRow, putAwayThen } from "./panel-nav.js";
 import { boxPointedAtom, sendShows } from "./box-motion.js";
-import { Atom, Component, Effect, Mount } from "/vendor/effect-ui.js";
+import { Atom, Component, type Context, Effect, Mount } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
+import type { CommentBox } from "../annotations/composing/box.js";
 import {
   commentOnWords,
   offeredWords,
@@ -280,11 +281,13 @@ const whereTo = (thread: { resolved: unknown } | null) =>
   leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
 export function createField({
+  comment,
   modes,
   threadActions,
   resumeDraft,
   showThread,
 }: {
+  comment: Context.Service.Shape<typeof CommentBox>;
   modes: PageModesService;
   threadActions: ThreadActions;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
@@ -796,7 +799,7 @@ export function createField({
       if (!pressedEditor(event, PAGE_BOX)) return;
       const { says, opens } = readAtom(reading);
       const quoted = says === "selection" ? readAtom(offeredWords) : null;
-      if (quoted) taken = () => commentOnWords(quoted);
+      if (quoted) taken = () => commentOnWords(comment, quoted);
       else if (says === "notice") taken = opens;
     };
     const holdWords = (event: MouseEvent) => {

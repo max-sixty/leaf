@@ -1866,7 +1866,7 @@ test(
         '<h1>Firing</h1><div style="height: 1000px"></div>' +
           glazes("tall", ["Celadon", "Tenmoku", "Shino", "Ash"]) +
           glazes("short", ["Celadon", "Tenmoku"]) +
-          `<div style="height: 330px; overflow: auto">${glazes("boxed", ["Shino", "Ash"])}</div>` +
+          `<div style="height: 330px; overflow: auto">${glazes("boxed", ["Celadon", "Shino", "Ash"])}</div>` +
           '<div style="height: 3000px"></div>',
       ),
     );
@@ -2224,6 +2224,10 @@ test(
     await page.evaluate(() => (window as ChromeTestWindow).__pinch!(1.7));
     await rendered(page);
     await standsOn(384);
+    await cover(230);
+    await standsOn(384);
+    expect(await chromeContracts.call("heightShown", page)).toBeCloseTo(384 / 1.7, 0);
+    await cover(330);
     await cover(385);
     await standsOn(329);
     await cover(330);

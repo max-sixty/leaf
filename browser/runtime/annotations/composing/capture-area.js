@@ -45,7 +45,7 @@ import { Errors } from "../../transport/errors.js";
 import { Notifications } from "../../transport/notifications.js";
 import { PointerClaim } from "./pointer-claim.js";
 
-import { openWithMedia } from "./box-acts.js";
+import { CommentBox } from "./box.js";
 import { nearestTarget } from "./select-mode.js";
 
 const MIN_SIZE = 8;
@@ -111,6 +111,7 @@ export const captureAreaCommands = Layer.mergeAll(
   Attach.toLayer(
     Effect.gen(function* () {
       const modes = yield* PageModes;
+      const comment = yield* CommentBox;
       const errors = yield* Errors;
       const notifications = yield* Notifications;
       return ({ box }) =>
@@ -122,7 +123,7 @@ export const captureAreaCommands = Layer.mergeAll(
             try: () => pageImage({ ...box, x: box.x + scrollX, y: box.y + scrollY }),
             catch: (failure) => failure,
           });
-          const adding = openWithMedia(target?.anchor ?? null, [blob]);
+          const adding = comment.openWithMedia(target?.anchor ?? null, [blob]);
           modes.leave("capture-area");
           if (warnings.length)
             void Promise.resolve(adding).then(() =>

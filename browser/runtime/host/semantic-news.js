@@ -84,14 +84,13 @@ function unreadContent(threadView                       ) {
     .filter(({ message }) => !("failure" in message && message.failure));
 }
 
-// What the page asks of the user, each question by its key with the agent message that
-// holds it, if any. An update handed back to them is a task, news through its failed
-// response (`responseFailures`).
+// What the page asks of the user, each question by its key. An update handed back to them
+// is a task, news through its failed response (`responseFailures`).
 function userQuestions(items                          ) {
-  const held                             = new Map();
+  const held                                                = new Map();
   for (const item of items)
     if (item.next_actor === "user")
-      held.set(JSON.stringify([item.thread, item.id]), item.message);
+      held.set(JSON.stringify([item.thread, item.id]), item);
   return held;
 }
 
@@ -103,7 +102,14 @@ const responseFailures = (workflows                          ) =>
     ),
   );
 
-export function observeSemanticNews(prior                     , reading             ) {
+// `drawn` is Questions as the reading found it. A question already there, as one the
+// user's own undo brought back in the press, is no news.
+export function observeSemanticNews(
+  prior                     ,
+  reading             ,
+  drawn                                        = [],
+) {
+  const asked = new Set(drawn.map(({ record }) => record.id));
   const content = unreadContent(reading.thread);
   const questions = userQuestions(reading.questions);
   const failures = responseFailures(reading.workflows);
@@ -129,8 +135,8 @@ export function observeSemanticNews(prior                     , reading         
     if (prior && !prior.failures.has(key)) news.push({ kind: "response_failure" });
     observed.failures.add(key);
   }
-  for (const [key, message] of questions)
-    if (prior && !prior.questions.has(key))
+  for (const [key, { id, message }] of questions)
+    if (prior && !prior.questions.has(key) && !asked.has(id))
       news.push({ kind: "user_question", message });
   if (prior && prior.waiting > 0 && reading.waiting === 0)
     news.push({ kind: "questions_empty" });

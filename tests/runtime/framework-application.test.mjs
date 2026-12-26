@@ -1701,6 +1701,26 @@ test("a revision preserves pending delivery while replacing incompatible specula
   assert.equal(app.peek().unresolved.length, 3);
 });
 
+test("a gesture taken back leaves Questions where its task came to need the user", () => {
+  const app = setup();
+  const { localId } = app.enqueue(
+    { kind: "comment", text: "Why seven?", revision: 1, attempt: "late" },
+    "now",
+  );
+  app.enqueue({ kind: "undo", undoes: localId, attempt: "undo" }, "now");
+  // The reading that logs the comment, before the log has its undo.
+  const reading = servedReading("work lists on both sides");
+  const { work_lists } = reading.browser.views["1"];
+  assert.ok(work_lists.questions.some(({ id }) => id === "e8"));
+  reading.events.find(({ id }) => id === "e8").attempt = "late";
+  assert.equal(app.adopt(reading), true);
+  const { questions } = app.peek().effective.work_lists;
+  assert.deepEqual(
+    questions.map(({ id }) => id),
+    work_lists.questions.map(({ id }) => id).filter((id) => id !== "e8"),
+  );
+});
+
 test("a pending undo keeps withdrawing its target once the log admits it under a revision", () => {
   const app = setup();
   const pending = app.enqueue(action("decided"), "now");

@@ -128,13 +128,7 @@
           "text": "Yes."
         }
       ],
-      "gesture": { "kind": "undo", "undoes": "e1" },
-      "differs": [
-        {
-          "reason": "Whether a message taken back keeps its place, Deleted, or leaves with its thread depends on what else the log holds on it (`events.standing_withdrawn`), so the browser draws it dimmed in place, as it stood, until the reading decides (`foldThreads`).",
-          "paths": ["threads.e1.messages.0.text", "threads.e1.messages.0.withdrawn"]
-        }
-      ]
+      "gesture": { "kind": "undo", "undoes": "e1" }
     },
     {
       "id": "a resolve",
@@ -249,13 +243,7 @@
           "answered": true
         }
       ],
-      "gesture": { "kind": "undo", "undoes": "e1", "answered": false },
-      "differs": [
-        {
-          "reason": "An unresolved gesture never changes where a workflow stands (browser/runtime/AGENTS.md, \"One writer for each fact\"), so the answer the pick was owed stays in Tasks until the log reads the undo.",
-          "paths": ["work.e1", "work_lists.tasks.e1"]
-        }
-      ]
+      "gesture": { "kind": "undo", "undoes": "e1", "answered": false }
     },
     {
       "id": "a pick on options the agent sent in a thread",

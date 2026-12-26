@@ -202,9 +202,9 @@ def test_bare_z_takes_nothing_back_and_undo_still_does(browser, serve):
     assert _undos(serve.page_dir) == [picked["id"]]
 
 
-def test_undo_waits_for_an_unanswered_thread_resolution(browser, serve):
-    """Resolve and reopen are undoable gestures too. While a second resolve is in
-    the outbox, undo cannot name the older resolve still visible in the log."""
+def test_undo_takes_a_thread_resolution_still_being_sent(browser, serve):
+    """Resolve and reopen are undoable gestures too. Undo pressed while a second resolve
+    is in the outbox takes that one, not the older resolve still visible in the log."""
     page = open_page(browser, serve(LONG_PAGE, comments=3))
     comment_ids = [
         event["id"]
@@ -225,19 +225,18 @@ def test_undo_waits_for_an_unanswered_thread_resolution(browser, serve):
     )
     page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)").click()
     holding(page, held, 1, "the second resolution")
-    undo_offered(page, offered=False)
+    undo_offered(page)
     page.keyboard.press("ControlOrMeta+z")
+    expect(page.locator(".lf-fp-thread-controls .lf-resolve")).to_be_visible()
     assert _traffic(page).sends == sent + 1
 
-    held[0].continue_()
     page.unroute("**/api/event")
-    round_trip(page)
-    undo(page)
-    assert [
-        event["kind"]
-        for event in read_events(serve.page_dir)
-        if event["kind"] in {"resolve", "undo"} and event["author"] == "user"
-    ] == ["resolve", "resolve", "undo"]
+    with sending(page, "the withdrawal"):
+        held[0].continue_()
+    events = read_events(serve.page_dir)
+    resolves = [event["id"] for event in events if event["kind"] == "resolve"]
+    assert len(resolves) == 2
+    assert _undos(serve.page_dir) == [resolves[1]]
 
 
 def test_undo_takes_back_a_reply_the_user_sent(browser, serve):
@@ -670,28 +669,27 @@ def test_undo_as_escape_closes_a_view_over_the_choice_takes_it_where_it_stands(
     assert page.evaluate("() => [scrollY, location.hash]") == [0, ""]
 
 
-def test_a_second_undo_while_the_first_is_on_its_way_takes_nothing_more(browser, serve):
-    """Two quick presses of ⌘Z take back one gesture: the second finds the first's
-    withdrawal still on its way, so the list's head is still the gesture the first
-    took, and it waits rather than take the one before it, which the user hasn't seen
-    the first press's result to judge."""
+def test_a_second_undo_while_the_first_is_on_its_way_takes_the_gesture_before(
+    browser, serve
+):
+    """Two quick presses of ⌘Z take back two gestures, newest first, each drawn before
+    the log answers for either."""
     url = serve(NEAR_CHOICE_PAGE)
-    _choose(serve.page_dir, "opt-a")
+    older = _choose(serve.page_dir, "opt-a")
     newer = _choose(serve.page_dir, "opt-b")
     page = open_page(browser, url)
     undo_offered(page)
     held = []
-
-    def hold(route):
-        held.append(route)
-
-    page.route("**/api/event", hold)
+    page.route("**/api/event", lambda route: held.append(route))
     page.keyboard.press("ControlOrMeta+z")
     holding(page, held, 1, "the first withdrawal")
+    expect(page.locator("#opt-a")).to_have_attribute("selected", "")
     page.keyboard.press("ControlOrMeta+z")
-    held[0].continue_()
-    round_trip(page)
-    assert _undos(serve.page_dir) == [newer["id"]]
+    expect(page.locator("#opt-a")).not_to_have_attribute("selected", "")
+    page.unroute("**/api/event")
+    with sending(page, "the second withdrawal"):
+        held[0].continue_()
+    assert _undos(serve.page_dir) == [newer["id"], older["id"]]
 
 
 def test_undo_takes_a_comment_back_without_opening_its_thread(browser, serve):
@@ -2784,18 +2782,15 @@ def _serve_holding_data(serve):
     return url
 
 
-def test_undo_waits_while_the_candidate_is_applying_then_reads_accepted_truth(
-    browser, serve
-):
-    """Undo waits while a reading is applied, its data still being delivered to the
-    widgets that draw it, then reads accepted truth after a fault in its readiness
-    stamp."""
+def test_undo_takes_the_newest_gesture_of_a_reading_still_being_applied(browser, serve):
+    """Undo takes the newest gesture as soon as the page holds the reading with it, while
+    the reading's data is still being delivered to the widgets that draw it, and a fault
+    in the reading's readiness stamp leaves the undo standing."""
     url = _serve_holding_data(serve)
     page = open_page(browser, url)
     expect(page.locator("#feed output")).to_contain_text("Ready")
     suggestion_control(page, "sug-refill", "accept").click()
     round_trip(page)
-    before = page.locator("body").get_attribute("data-lf-reading")
     held_states = []
     page.route("**/api/state*", lambda route: held_states.append(route))
     drawings = []
@@ -2829,8 +2824,9 @@ def test_undo_waits_while_the_candidate_is_applying_then_reads_accepted_truth(
     holding(page, drawings, 1, "the feed's drawing of the new data")
     focus.release_focus(page)
     page.keyboard.press("ControlOrMeta+z")
-    page.title()
-    assert not [event for event in posts if event.get("kind") == "undo"]
+    expect(page.locator("#sug-thistle")).not_to_have_attribute(
+        "data-lf-state", "accept"
+    )
 
     # Fail the candidate's readiness stamp once. This is a required DOM write after
     # the data's delivery, so accepted truth is already published even though the
@@ -2840,11 +2836,7 @@ def test_undo_waits_while_the_candidate_is_applying_then_reads_accepted_truth(
         lambda message: "injected candidate commit fault" in message.text
     ):
         drawings[0].fulfill(status=204)
-    expect(page.locator("body")).to_have_attribute("data-lf-reading", before)
-    expect(page.locator("#sug-thistle")).to_have_attribute("data-lf-state", "accept")
-    assert not [event for event in posts if event.get("kind") == "undo"]
-
-    undo(page)
+    rendered(page)
     expect(page.locator("#sug-thistle")).not_to_have_attribute(
         "data-lf-state", "accept"
     )

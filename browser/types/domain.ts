@@ -92,16 +92,11 @@ export type LocalEdit = Extract<Command, { kind: "edit" }> & {
   plainText?: string;
 };
 /** What the ledger hands `foldThreads`: each message or rewrite as the thread draws it,
- * each resolution, and each undo. */
-export type ThreadGesture =
-  | LocalMessage
-  | LocalEdit
-  | Resolution
-  | Extract<Command, { kind: "undo" }>;
+ * and each resolution. */
+export type ThreadGesture = LocalMessage | LocalEdit | Resolution;
 /** A message as a served thread holds it (`Message` in `state.schema.json`): a logged
  * comment or reply naming its current content version. Its `edited` joins a rewrite
- * this tab has not sent yet, which has no `seq`, and `withdrawing` marks one this tab
- * is taking back, or whose rewrite it is taking back, until the log answers. */
+ * this tab has not sent yet, which has no `seq`. */
 type ServedMessage = Without<
   NonNullable<
     ServedState["browser"]
@@ -116,7 +111,6 @@ export type Message = Without<
   agent?: string | null;
   pending?: boolean;
   edited?: { id: string; seq?: number; ts: string; was: string; pending?: true };
-  withdrawing?: boolean;
   plainText?: string;
 };
 /** The id of the question or task that speaks for a thread (`standing.leading`), or
@@ -163,7 +157,6 @@ type LocalAction = Extract<Command, { kind: "action" }> & {
 };
 export interface ProjectionEntry {
   coordinate: string;
-  kind?: never;
   e: WidgetEvent | LocalAction;
   unit: string;
   spec: ActionSpec;
@@ -175,15 +168,6 @@ export interface ProjectionEntry {
   terminal?: boolean;
   localOrder?: number;
 }
-export type PendingProjection =
-  | ProjectionEntry
-  | {
-      kind: "undo";
-      target: ProjectionEntry;
-      targetId?: string | null;
-      coordinate: string;
-      localOrder: number;
-    };
 // A widget event or undo in the log, at the coordinate its view classifies it at, an
 // undo at its target's, or null (`logCoverage` in `state/semantic-application.js`).
 export interface Coverage {
@@ -195,7 +179,8 @@ export interface ProjectionInput {
   actionIds?: string[];
   desiredIds?: string[];
   coverage?: readonly Coverage[];
-  pendingEntries?: readonly PendingProjection[];
+  pendingEntries?: readonly ProjectionEntry[];
+  undone?: ReadonlyMap<string, unknown>;
 }
 interface ActionValue<
   Value = unknown,
@@ -270,5 +255,5 @@ export interface Projection {
   actions: ReadonlyMap<string, ProjectionEntry>;
   desired: ReadonlyMap<string, ProjectionEntry>;
   classified: ReadonlyMap<string, ClassifiedEntry>;
-  pendingWithdrawals: ReadonlyMap<string, ClassifiedEntry>;
+  pendingWithdrawals: ReadonlyMap<string, ProjectionEntry>;
 }

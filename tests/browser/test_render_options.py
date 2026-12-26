@@ -3737,20 +3737,20 @@ def test_a_dragged_double_press_picks_nothing_while_an_earlier_pick_is_on_its_wa
     assert user_actions(serve)[-1] == "undo"
 
 
-def test_undo_waits_while_an_older_pick_is_on_its_way(browser, serve):
-    """⌘Z takes nothing while an older pick than the newest is still on its way to the
-    log, since that pick may change which gesture is the user's newest."""
+def test_undo_takes_the_newest_pick_while_an_older_is_on_its_way(browser, serve):
+    """⌘Z takes the newest pick back at once while an older one is still on its way."""
     page = open_page(browser, serve(TWO_QUESTIONS_PAGE))
     with hold_routes(page, "**/api/event") as held:
         page.locator("#first-b > [part~=mark]").click()
         holding(page, held, 1, "the older pick")
         page.locator("#later-a > [part~=mark]").click()
         page.keyboard.press("ControlOrMeta+z")
-        assert picked_options(page, "later") == "a"
+        expect(page.locator("#later-a")).not_to_have_attribute("selected", "")
+        assert picked_options(page, "first") == "b"
     round_trip(page)
     assert picked_options(page, "first") == "b"
-    assert picked_options(page, "later") == "a"
-    assert "undo" not in user_actions(serve)
+    expect(page.locator("#later-a")).not_to_have_attribute("selected", "")
+    assert user_actions(serve).count("undo") == 1
 
 
 def test_a_double_click_on_a_shown_pick_leaves_its_question_asked(browser, serve):

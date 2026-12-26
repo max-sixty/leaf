@@ -294,7 +294,10 @@ export function giveBackWords(
   // Giving back nothing, as a reaction with no reply begun under it does, leaves the
   // draft and Resume writing as they stand.
   if (!text && !reply?.text && !draftDrawing(payload)) return;
-  const words = [text, reply?.text, own?.text].filter(Boolean).join("\n\n");
+  const back = [text, reply?.text].filter(Boolean).join("\n\n");
+  // Another tab that took the same gesture back has given these words already.
+  const given = own && `${own.text}\n\n`.startsWith(`${back}\n\n`);
+  const words = given ? own.text : [back, own?.text].filter(Boolean).join("\n\n");
   const kept = joinedDraftPayload(own?.payload, payload);
   // The box the user writes in takes the words in ahead of its own (`ahead`).
   const ahead = own?.text ? words.slice(0, words.length - own.text.length) : undefined;

@@ -648,7 +648,12 @@ class Hurried:
         group = group or p.of(["opt", "how", "optm"])
         option = option or p.of(self.source.options[group])
         _, _, held, own = self.value(group)
+        # A second press at once is a double click, which counts as the one press.
+        last, at = getattr(tab, "picked", ("", 0))
+        if last == option:
+            self.pump(max(0, 700 - (time.monotonic() - at) * 1000))
         tab.press(f"#{option}", meets=option)
+        tab.picked = (option, time.monotonic())
         if group == "optm":
             value = tuple(sorted({*held} ^ {option}))
         else:
@@ -1113,6 +1118,7 @@ class Hurried:
             self.act(tab, p)
             self.pump(p.of([0, 100, 700]))
         self.check()
+        known = {e["id"] for e in self.events}
         how = p.of(["reload", "reload", "new tab", "stay"])
         self.say("then", how)
         if how == "reload":
@@ -1122,6 +1128,13 @@ class Hurried:
             tab.page.close()
             tab.open()
         self.settle()
+        # histories.md, 1: a setting that was undone, recorded again by the reload. An undo
+        # now takes that back first.
+        self.read_log()
+        for e in self.standing():
+            if e["id"] not in known and e.get("widget") == "play" and any(x.get("detail") == e["detail"] for x in self.events if x["id"] in known):
+                self.really["KNOWN an undone setting recorded again"] += 1
+                self.stack.append({"sign": self.sign(e), "id": e["id"], "old": True})
         tab.js("() => { fz.said.length = 0; fz.pressed.length = 0; }")
         if p.chance(30):
             p.of([self.act_reply, self.act_own, self.act_comment])(tab, p, send=False)

@@ -359,7 +359,7 @@ lf-option > [part~="press"] {
 lf-option:not([selected]):has(> [part~="press"]:focus) {
   --lf-ground: color-mix(in srgb, var(--lf-card) 94%, var(--lf-ink));
 }
-lf-option[selected] {
+lf-option[selected]:where(:not(:has(> [part~="kept"]))) {
   --lf-ground: var(--lf-ok-wash);
   border-color: var(--lf-ok);
 }
@@ -371,6 +371,7 @@ lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
 }
 @media (hover: hover) {
   lf-option:not([selected]):has(> [part~="press"][aria-disabled="false"]):hover,
+  lf-option:has(> [part~="kept"][aria-disabled="false"]):hover,
   lf-options[multiple]:not(:has(> lf-option[label]))
     > lf-option[selected]:not([data-lf-gen]):has(
       > [part~="press"][aria-disabled="false"]
@@ -384,7 +385,7 @@ lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
 }
 /* The pick fills the mark and cuts the layer's check out of it (`check`,
  * runtime/lib/symbols.js), so the option's ground shows through. */
-lf-option[selected] > [part~="mark"]::before {
+lf-option[selected] > [part~="mark"]:where(:not([part~="kept"]))::before {
   border-color: var(--lf-ok);
   background: var(--lf-ok);
   mask:
@@ -399,6 +400,13 @@ lf-option[selected] > [part~="mark"]::before {
     background: CanvasText;
   }
 }
+/* A pick the question still asks for, as when a version asks it again, is drawn as a
+ * table draws a proposal (packages/table/defaults.css): a dashed ring, on its mark or the
+ * digit in the mark's place, and no answer's green until a press makes it one. */
+lf-option > [part~="kept"]::before,
+lf-option:has(> [part~="kept"]) > [part~="key"] {
+  border: 2px dashed var(--lf-accent);
+}
 /* The agent has the answer: a messenger's second tick (`pickup`, symbols.js), larger
  * and thinner than the first tick alone, so the two stay apart at 19px. */
 lf-option[selected] > [part~="delivered"]::before {
@@ -408,7 +416,7 @@ lf-option[selected] > [part~="delivered"]::before {
   mask-size: 88%, auto;
 }
 /* The digit that stands in a picked mark's place shows the pick too. */
-lf-option[selected] > [part~="key"] {
+lf-option[selected]:where(:not(:has(> [part~="kept"]))) > [part~="key"] {
   border-color: var(--lf-ok);
   background: var(--lf-ok);
   color: var(--lf-card);

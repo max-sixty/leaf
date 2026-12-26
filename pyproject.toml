@@ -96,8 +96,6 @@ dev = [
   # Reads bundled package scripts' declared dependencies, to hold them to the
   # dependency policy (`test_interact_layer.py`).
   "packaging>=22",
-  # Reads the example review's captured patch by line (`test_product_page.py`).
-  "unidiff>=1",
   # The developer tooling package in `dev/`.
   "leaf-dev",
   "ty>=0.0.94",
@@ -297,6 +295,8 @@ seeked = "seeked"
 clonable = "clonable"
 # A simulator's device id, as `simctl` and safaridriver name it (leaf_dev/ios_safari.py).
 udid = "udid"
+# Chrome's first-run experience, as its `--disable-fre` switch names it.
+fre = "fre"
 # A variable in Pele's minified bundle that an edit in build/vendor.mjs names.
 ue = "ue"
 # markdown-it's table row token, which an edit in build/vendor.mjs names.

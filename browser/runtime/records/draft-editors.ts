@@ -301,7 +301,7 @@ export function registerDraftHost(prefix: string, host: DraftHost) {
 }
 
 // Fallback destination for a listed draft whose owner holds no box on the page
-// (panel/threads.ts, `listedDestination`), stored under `LISTED_HOST` so `findDraftHost`
+// (registered by panel/threads.ts), stored under `LISTED_HOST` so `findDraftHost`
 // skips it and Resume writing still relocates boxless drafts into the page comment box.
 export const registerListedDraftDestination = (
   destination: (ctx: string) => EditorDestination | null,

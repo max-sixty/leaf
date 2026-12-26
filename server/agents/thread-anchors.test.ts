@@ -428,7 +428,7 @@ describe("agents/thread: capture & quoting", () => {
         original.replace(`${repeated}${repeated}${unique}`, `${repeated}${unique}`),
       );
       yield* p.stamp("second");
-      const threads = buildThreads(yield* p.readLog(), new Map());
+      const threads = buildThreads(yield* p.readLog(), { within: new Map() });
       expect(threads.get(detached.id)?.anchor).toEqual(detachedAnchor);
       expect(threads.get(exact.id)?.anchor).toEqual(exact.anchor);
     },
@@ -1049,7 +1049,9 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
       });
       yield* p.writeHtml(original.replaceAll("MARK", "TERM"));
       expect((yield* p.activate()).created).toBe(true);
-      expect(buildThreads(yield* p.readLog(), new Map()).get(root.id)?.anchor).toEqual({
+      expect(
+        buildThreads(yield* p.readLog(), { within: new Map() }).get(root.id)?.anchor,
+      ).toEqual({
         element: "labels",
       });
 
@@ -1066,9 +1068,9 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
       yield* pSug.user({ kind: "undo", undoes: accepted.id, answered: false });
       const sugEvents = yield* pSug.readLog();
       expect(movedThreads(sugEvents)).toEqual([]);
-      expect(buildThreads(sugEvents, new Map()).get(sugRoot.id)?.anchor).toEqual(
-        sugRoot.anchor,
-      );
+      expect(
+        buildThreads(sugEvents, { within: new Map() }).get(sugRoot.id)?.anchor,
+      ).toEqual(sugRoot.anchor);
 
       const pAbout = yield* makeTestPage();
       const aboutRoot = yield* pAbout.user({
@@ -1163,7 +1165,9 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
           text: "Monday.",
         }))[1],
       ).toEqual([]);
-      const outThread = buildThreads(yield* pOut.readLog(), new Map()).get(outRoot.id);
+      const outThread = buildThreads(yield* pOut.readLog(), { within: new Map() }).get(
+        outRoot.id,
+      );
       expect([outThread?.anchor?.element, outThread?.anchor?.quote]).toEqual([
         null,
         "Ships on Monday.",
@@ -1210,14 +1214,15 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
 
       const [, placed1] = yield* p.reply(r1.id, { quote: "Delta", text: "Done." });
       expect(placed1.map((f) => f.code)).toEqual(["owed-response"]);
-      const threads = buildThreads(yield* p.readLog(), new Map());
+      const threads = buildThreads(yield* p.readLog(), { within: new Map() });
       expect(threads.get(r1.id)?.anchor?.quote).toBe("Delta");
       expect(threads.get(r0.id)?.anchor).toEqual({ element: "wording" });
 
       yield* p.writeHtml(original);
       yield* p.reply(r0.id, { quote: "Alpha", text: "Restored it." });
       expect(
-        buildThreads(yield* p.readLog(), new Map()).get(r0.id)?.anchor?.quote,
+        buildThreads(yield* p.readLog(), { within: new Map() }).get(r0.id)?.anchor
+          ?.quote,
       ).toBe("Alpha");
     },
   );
@@ -1237,7 +1242,7 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
           yield* p.stamp("Proposal");
           yield* p.decide("accept");
           expect(
-            buildThreads(yield* p.readLog(), new Map()).get(r.id)?.resolved,
+            buildThreads(yield* p.readLog(), { within: new Map() }).get(r.id)?.resolved,
           ).not.toBeNull();
           const before = yield* p.readLog();
           yield* p.writeHtml(
@@ -1256,7 +1261,7 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
           const ev = yield* p.readLog();
           expect(latestRevision(ev)).toBe(3);
           expect(ev.slice(0, before.length)).toEqual(before);
-          const t = buildThreads(ev, new Map()).get(r.id);
+          const t = buildThreads(ev, { within: new Map() }).get(r.id);
           expect([t?.resolved, t?.anchor]).toEqual([null, expectedAnchor]);
           expect(ev.at(-1)?.moved).toBeTruthy();
           expect(ev.at(-1)?.revision).toBe(3);
@@ -1380,7 +1385,8 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
       yield* pDet.writeHtml(origHtml.replace('<p id="wording">Alpha</p>', ""));
       yield* pDet.activate();
       expect(
-        buildThreads(yield* pDet.readLog(), new Map()).get(userRoot.id)?.anchor,
+        buildThreads(yield* pDet.readLog(), { within: new Map() }).get(userRoot.id)
+          ?.anchor,
       ).toBeNull();
       yield* pDet.answer(pDet.responseRef(userRoot.id), {
         done: true,
@@ -1388,7 +1394,8 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
         text: "Removed this.",
       });
       expect(
-        buildThreads(yield* pDet.readLog(), new Map()).get(userRoot.id)?.anchor,
+        buildThreads(yield* pDet.readLog(), { within: new Map() }).get(userRoot.id)
+          ?.anchor,
       ).toBeNull();
     },
   );

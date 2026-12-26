@@ -69,7 +69,7 @@ export const movedThreadEntries = Effect.fn("advice.movedThreadEntries")(functio
     checked.reading,
     checked.revision,
   );
-  const threads = buildThreads(events, new Map());
+  const threads = buildThreads(events, checked.reading);
   const combined = new Map<string, ServedAnchor | null>();
   for (const [tid, { event, anchor }] of placed) {
     const rev = event.revision ?? 0;
@@ -103,11 +103,13 @@ export const movedThreadEntries = Effect.fn("advice.movedThreadEntries")(functio
 const droppedQuotes = Effect.fnUntraced(function* (
   pageDir: string,
   events: ReadonlyArray<EventRecord>,
-  { reading: { document }, registry }: SourceCheck,
+  checked: SourceCheck,
 ) {
+  const { document } = checked.reading;
+  const { registry } = checked;
   if (registry === null) return [];
   const found: Array<StructuredFinding> = [];
-  for (const thread of buildThreads(events, new Map()).values()) {
+  for (const thread of buildThreads(events, checked.reading).values()) {
     const { quote, element, source, datum, detached, identity, source_revision } =
       thread.anchor ?? {};
     if (

@@ -135,7 +135,7 @@ describe("source/passages and source/anchor-capture", () => {
           const events = parseEvents(yield* fs.readFile(jsonlPath)).filter(
             (ev) => ev.kind !== "action",
           );
-          const threads = buildThreads(events, new Map());
+          const threads = buildThreads(events, { within: new Map() });
 
           for (const [threadId, thread] of threads) {
             const anchor = thread.anchor;

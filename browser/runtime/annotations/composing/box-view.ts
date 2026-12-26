@@ -636,7 +636,10 @@ export const AnchoredCommentBox = Html.component({
           align: "end",
           sideOffset: 4,
           collisionPadding: 8,
-          positionMethod: "fixed",
+          // Drawn in the floating box, the box's own CSS anchor carries them. From the top
+          // layer they would be placed by script at each scroll, which reads the box where
+          // it stood before the scroll, and stay off it by a version's whole scroll.
+          ...(floating ? { topLayer: false } : { positionMethod: "fixed" }),
         },
         onEmit: {
           RequestedOpen: () => undefined,

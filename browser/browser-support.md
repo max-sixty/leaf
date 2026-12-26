@@ -247,8 +247,8 @@ removing the transition and pointing at two options of an exported page in turn.
 Safari on an iPhone cuts off a fixed box that hangs out of an ancestor with
 `overflow: clip` and `isolation: isolate`, where the box's containing block is a box
 around that ancestor: it draws the box only as far as the ancestor's shadow reaches. A
-draft's pictures hang out of the floating panel's card this way, from a panel seated by a
-Leaf icon, whose `contain: layout` makes it their containing block, so a pasted
+draft's pictures hang out of the floating panel's card this way, from a panel that the
+page seats, whose `contain: layout` makes it their containing block, so a pasted
 screenshot showed only its top 20 px. The pictures have a layer of their own
 (`will-change: transform`, `floating-panel.css`), which Safari draws whole. Seen on an
 iPhone and in the iOS 26.1 simulator; Playwright's WebKit 26.4 (build 2272) and 27.2
@@ -264,7 +264,7 @@ draws whole.
 A fixed box anchored to an element inside another fixed box ignores its anchor in Safari
 26 when the window is its containing block, and stands where its flow left it. A draft's
 pictures hang outside the floating panel's card this way, anchored to the panel's row, so
-in the panel at a page's foot they stand over the words. A panel seated by a Leaf icon
+in the panel at a page's foot they stand over the words. A panel that the page seats
 contains its layout (`floating-panel.css`), which makes it the pictures' containing
 block, and there Safari 26 places them by their anchors. Leaf leaves the panel at a
 page's foot as it is. Containing that panel's layout would also move its resting outline

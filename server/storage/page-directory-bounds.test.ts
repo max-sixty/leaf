@@ -18,8 +18,9 @@ import {
 } from "../records/contract-test-helpers";
 import { FILE_BINDINGS_RECORD, bindFile } from "../source/file-bindings";
 import {
+  RevisionCache,
+  loadRevision,
   manifestPath,
-  readRevisionArtifact,
   revisionEvents,
 } from "../source/revisions";
 import {
@@ -187,9 +188,13 @@ describe("storage/page-directory-bounds", () => {
           assert.strictEqual(read.active.revision, 1);
           assert.strictEqual(read.files.notes.path, yield* fs.realPath(notes));
 
-          const artifact = yield* readRevisionArtifact(page, 1);
+          const { artifact } = yield* loadRevision(page, 1);
           assert.strictEqual(new TextDecoder().decode(artifact.html), SIMPLE_PAGE);
-        }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(RevisionCache.layer),
+          Effect.provide(BunServices.layer),
+        ),
     );
   }
 
@@ -243,7 +248,7 @@ describe("storage/page-directory-bounds", () => {
             yield* fs.writeFileString(stored, JSON.stringify(manifest));
           }
 
-          const err = yield* Effect.flip(readRevisionArtifact(pageDir, 1));
+          const err = yield* Effect.flip(loadRevision(pageDir, 1));
           assert.instanceOf(err, RefusedError);
           assert.include(err.reason, "leads out of its `revisions/`");
         }),
@@ -288,7 +293,7 @@ describe("storage/page-directory-bounds", () => {
               stored,
               JSON.stringify({ ...manifest, resources: { [named]: digest } }),
             );
-            const err = yield* Effect.flip(readRevisionArtifact(pageDir, 1));
+            const err = yield* Effect.flip(loadRevision(pageDir, 1));
             assert.instanceOf(err, RefusedError);
             assert.include(err.reason, "outside the page");
           }

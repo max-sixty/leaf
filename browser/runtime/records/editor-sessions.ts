@@ -233,9 +233,13 @@ export type EditorSessionsService = Readonly<{
   /** Hold the session for as long as the caller's scope stands, as an owner that draws
    *  its box afresh keeps the session from one box to the next. */
   keep: (key: SessionKey) => Effect.Effect<void, never, Scope.Scope>;
-  /** Upload `images` and land them in the field presenting the session once they have
-   *  all arrived; the promise says whether they landed. */
-  upload: (key: SessionKey, images: readonly Blob[]) => Promise<boolean>;
+  /** Upload the images `making` gives and land them in the field presenting the session
+   *  once they have all arrived; the promise says whether they landed. A failure to make
+   *  them is said over the session's box in its own words. */
+  upload: (
+    key: SessionKey,
+    making: Effect.Effect<readonly Blob[], string>,
+  ) => Promise<boolean>;
   /** Keep a press of Send until the upload running in the session lands, by whether the
    *  second send made it, or with null take one back. */
   keepSend: (key: SessionKey, send: boolean | null) => void;
@@ -529,23 +533,14 @@ export class EditorSessions extends Context.Service<
           ),
           (pictures) => Effect.sync(() => void nextRender(() => pictures)),
         );
-      const upload = (key: SessionKey, images: readonly Blob[]) =>
+      const upload = (
+        key: SessionKey,
+        making: Effect.Effect<readonly Blob[], string>,
+      ) =>
         runUpload(
           holding(key, (session) =>
             Effect.gen(function* () {
-              // The picture in the shelf is the act's result, so only a listener is told
-              // the upload began.
-              notifications.announce(
-                images.length === 1
-                  ? "Adding image…"
-                  : `Adding ${images.length} images…`,
-              );
               yield* rendering;
-              const files = yield* Effect.acquireRelease(
-                Effect.sync(() => images.map((image) => URL.createObjectURL(image))),
-                (urls) =>
-                  Effect.sync(() => urls.forEach((url) => URL.revokeObjectURL(url))),
-              );
               const pending: NonNullable<Session["upload"]> = {
                 pictures: [],
                 send: null,
@@ -569,6 +564,19 @@ export class EditorSessions extends Context.Service<
               yield* Effect.acquireRelease(
                 Effect.sync(() => registry.subscribe(generation, takeBack)),
                 (stop) => Effect.sync(stop),
+              );
+              const images = yield* making;
+              // The picture in the shelf is the act's result, so only a listener is told
+              // the upload began.
+              notifications.announce(
+                images.length === 1
+                  ? "Adding image…"
+                  : `Adding ${images.length} images…`,
+              );
+              const files = yield* Effect.acquireRelease(
+                Effect.sync(() => images.map((image) => URL.createObjectURL(image))),
+                (urls) =>
+                  Effect.sync(() => urls.forEach((url) => URL.revokeObjectURL(url))),
               );
               const show = Effect.scoped(
                 Effect.gen(function* () {
@@ -624,7 +632,14 @@ export class EditorSessions extends Context.Service<
                 paths.length === 1 ? "Image added" : `${paths.length} images added`,
               );
               return true;
-            }),
+            }).pipe(
+              Effect.catch((failure) =>
+                Effect.sync(() => {
+                  errors.raiseError(failure, { subject: key });
+                  return false;
+                }),
+              ),
+            ),
           ),
         );
       const keepSend = (key: SessionKey, send: boolean | null) => {

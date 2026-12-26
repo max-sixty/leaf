@@ -95,6 +95,7 @@ import { SettledRow } from "./lf-options-settled.js";
 // The offer, and how many of the group it takes.
 const OPEN = { one: "choose one", any: "choose any" };
 const SELECTED = "selected";
+const KEPT = "to confirm";
 const ELSE = "Something else";
 
 function choiceIds(value         )                    {
@@ -724,9 +725,9 @@ export const Options = Html.component({
       if (!option) return $.model;
       const was = pickedIds($.props, options);
       const next = config.multiple ? was.filter((picked) => picked !== id) : [];
-      // While a single choice's question is asked, a press on the pick it shows answers
-      // with that pick rather than taking it back: a revision that asks again keeps the
-      // user's pick, as an authored default is shown picked.
+      // While a single choice's question is asked, a press on the pick it keeps answers
+      // with that pick rather than taking it back: the user's own, where a revision asks
+      // again, or one the author marked. The view draws it as not yet the answer (`kept`).
       const dropped = was.includes(id) && (config.multiple || !$.reads.facts.asking);
       if (!dropped) next.push(id);
       const says = !next.length
@@ -798,7 +799,7 @@ export const Options = Html.component({
     const config = groupConfig(props);
     const { state } = props;
     const { id: groupId, multiple, settled, choosable, offered } = config;
-    const { changes, delivered } = h.reads.facts;
+    const { asking, changes, delivered } = h.reads.facts;
     const filter = h.reads.filter;
     const visibleKeys =
       filter !== null && filter !== undefined ? new Set(filter) : null;
@@ -811,14 +812,16 @@ export const Options = Html.component({
     const done = doneStands(state);
     const canChoose = available(state, "choose");
     const drawnOptions                = options.map((option, index) => {
-      const checked = picked.has(option.id);
-      const word = checked ? SELECTED : OPEN[multiple ? "any" : "one"];
+      const kept = asking && picked.has(option.id);
+      const checked = picked.has(option.id) && !kept;
+      const word = checked ? SELECTED : kept ? KEPT : OPEN[multiple ? "any" : "one"];
       return {
         option,
         filteredOut: visibleKeys !== null && !visibleKeys.has(option.node.key),
         face: {
           mark: choosable ? "press" : checked ? "image" : "none",
           checked,
+          kept,
           delivered: checked && delivered,
           name: choosable
             ? `${word}: ${option.name}, ${index + 1} of ${options.length}`
@@ -875,9 +878,10 @@ export const Options = Html.component({
                   words,
                   face: {
                     mark: offered ? "press" : "image",
-                    checked: true,
-                    delivered,
-                    name: `${SELECTED}: ${inlineText(name)}`,
+                    checked: !asking,
+                    kept: asking,
+                    delivered: delivered && !asking,
+                    name: `${asking ? KEPT : SELECTED}: ${inlineText(name)}`,
                     available: canChoose,
                     ref: null,
                   },

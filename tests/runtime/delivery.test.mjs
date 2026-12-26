@@ -22,6 +22,7 @@ document.head.append(canonical);
 
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { runtime } = await import("/runtime/state/context.js");
@@ -208,6 +209,92 @@ test("transient network and 503 failures hold an error and retry on TestClock un
     "held retry error must clear once delivery settles",
   );
   assert.equal((await handle.answer).attempt, handle.event.attempt);
+});
+
+test("a send the server answers without taking reads as unsent until it gets through", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  applicationState.setReach({ reach: "reached" });
+  let taking = false;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    return taking
+      ? accepts(JSON.parse(String(init?.body)).attempt)
+      : Response.json({ ok: false, error: "No space left" }, { status: 500 });
+  });
+  const unsent = () =>
+    applicationState
+      .peek()
+      .effective.workflows.filter(({ local }) => local)
+      .map((workflow) => workflow.unsent);
+
+  const handles = ["one", "two"].map((text) =>
+    ledger.enqueue({ kind: "comment", text }),
+  );
+  assert.deepEqual(unsent(), [false, false]);
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      yield* Effect.promise(() => setImmediate());
+      assert.deepEqual(unsent(), [true, true]);
+      taking = true;
+      yield* TestClock.adjust(2000);
+      yield* Fiber.join(fiber);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+  assert.ok(await handles[1].answer);
+  assert.ok(!unsent().includes(true));
+});
+
+test("a send behind a refused one stays unsent until its own try gets through", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  applicationState.setReach({ reach: "reached" });
+  const failure = () => Response.json({ ok: false, error: "Full" }, { status: 500 });
+  const second = Promise.withResolvers();
+  let tries = 0;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    const { attempt } = JSON.parse(String(init?.body));
+    tries += 1;
+    if (tries === 1) return failure();
+    if (tries === 2)
+      return Response.json(
+        { ok: false, error: "refused", final: true, attempt },
+        { status: 409 },
+      );
+    if (tries === 3) return second.promise;
+    return accepts(attempt);
+  });
+  let waits;
+  const said = [];
+  const stop = documentRuntime.registry.subscribe(
+    applicationState.atom,
+    ({ effective }) => {
+      const send = effective.workflows.find(({ id }) => id === `pending:${waits}`);
+      if (send && send.unsent !== said.at(-1)) said.push(send.unsent);
+    },
+  );
+  t.after(stop);
+
+  ledger.enqueue({ kind: "comment", text: "one" });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      yield* Effect.promise(() => setImmediate());
+      waits = ledger.enqueue({ kind: "comment", text: "two" }).event.attempt;
+      yield* TestClock.adjust(2000);
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(tries, 3);
+      second.resolve(failure());
+      yield* Effect.promise(() => setImmediate());
+      assert.deepEqual(said, [true]);
+      yield* TestClock.adjust(2000);
+      yield* Fiber.join(fiber);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+  // Nothing waits now, so the next send starts afresh.
+  assert.equal(applicationState.peek().missed, false);
 });
 
 test("retry errors name a reaction, lost access and an undo", async (t) => {

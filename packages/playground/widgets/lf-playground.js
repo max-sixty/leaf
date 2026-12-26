@@ -1566,10 +1566,15 @@ export const Playground = Html.component({
       // The presets tried one after another replace the same thing: what stood before them.
       const last = justReplaced(model);
       const earlier = last?.preset != null ? last : null;
-      // Pressed again, it gives that back. The second press of a double one doesn't.
+      // Pressed again, it gives that back in the fields it sets. The second press of a
+      // double one doesn't.
       if (same(mine, model.mine)) {
         if (!earlier || time - earlier.preset  < DOUBLE_MS) return $;
-        const [next, commands] = press(props, model, putBack(model.mine, earlier));
+        const names = earlier.names.filter((name) => name in settings);
+        if (!names.length) return $;
+        const had = pick(earlier.had, names);
+        const back = putBack(model.mine, { ...earlier, names, had });
+        const [next, commands] = press(props, model, back);
         return $.set({ ...next, replaced: null }).run(...commands);
       }
       const names = [...new Set([...(earlier?.names ?? []), ...Object.keys(settings)])];

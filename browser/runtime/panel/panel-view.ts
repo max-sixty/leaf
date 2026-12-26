@@ -2237,6 +2237,7 @@ export const FloatingPanelView = (
           "data-lf-yields": props.yields ? "" : undefined,
           [KEY_SCOPE]: "panel",
           "aria-keyshortcuts": ariaKeys(Object.values(h.reads.panelKeys).flat()),
+          style: props.reach && `--lf-thread-reach: ${props.reach}`,
         })
         .onMount(PanelFocus({}))
         .children(
@@ -2419,7 +2420,7 @@ export const FloatingPanelView = (
             h,
             "mark",
             "lf-fp-minimize",
-            "Fold to the Leaf icon",
+            "Fold to the icon",
             {
               action: "minimize",
               key: "minimize",

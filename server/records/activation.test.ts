@@ -387,7 +387,12 @@ describe("records/activation", () => {
         expect(first.held).not.toBeNull();
         expect(first.held!.activation.revision).toBe(1);
 
-        // 2. Repeated call with matching `held` skips checkSource completely (`checked === null`).
+        // 2. Repeated call with matching `held` skips checkSource completely (`checked === null`),
+        //    including after writing session/drafts files (`waiter.lock`, `drafts@73.json`).
+        const stampBeforeSession = yield* sourceStamp(pageDir);
+        yield* fs.writeFileString(pathService.join(pageDir, "waiter.lock"), "");
+        yield* fs.writeFileString(pathService.join(pageDir, "drafts@73.json"), "{}");
+        expect(yield* sourceStamp(pageDir)).toBe(stampBeforeSession);
         const hit = yield* withActivatedPage(
           pageDir,
           ({ checked, activation }) =>
@@ -714,7 +719,7 @@ describe("records/activation", () => {
         expect(yield* fs.readFileString(pathService.join(pageDir, htmlRelPath))).toBe(
           BASE_PLAN_PAGE,
         );
-        const threads = buildThreads(removed.events, new Map());
+        const threads = buildThreads(removed.events, { within: new Map() });
         expect(threads.get("c1")?.anchor).toBeNull();
         expect(threads.get("c1")?.root.anchor).toEqual({ element: "flow" });
 

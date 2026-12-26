@@ -1,0 +1,27 @@
+id,task,owner,due,state,blocked_by
+NB-1,List every plan and price on the old system,Grace,2026-11-27,Done,
+NB-2,Choose which old plans we retire,Nadia,2026-12-02,Done,
+NB-3,Set up the staging account on the new system,Tom,2026-12-01,Done,
+NB-4,Set up the production account,Tom,2026-12-09,Done,
+NB-5,Map customer fields from old to new,Priya,2026-12-04,Done,
+NB-6,Write the customer import,Priya,2026-12-11,Done,
+NB-7,Trial import of 500 customers,Priya,2026-12-16,Done,
+NB-8,Full rehearsal of the import (all customers),Priya,2026-12-22,In progress,
+NB-9,Move saved cards across,Luis,2026-12-23,Blocked,Corvid Pay (card transfer)
+NB-10,Payment notifications from Corvid Pay,Luis,2026-12-21,Blocked,Corvid Pay (signing keys)
+NB-11,"Tax rules for UK, Ireland and Germany",Ben,2026-12-18,Done,
+NB-12,Invoice template with the new logo,Grace,2026-12-15,Done,
+NB-13,Credit notes and refunds,Ben,2026-12-30,To do,
+NB-14,Compare November's invoices old against new,Grace,2026-12-29,Blocked,NB-8
+NB-15,Failed-payment emails,Luis,2026-12-28,In progress,
+NB-16,Finance sign-off on how revenue is recorded,Nadia,2026-12-17,Blocked,Helen Marsh (Finance)
+NB-17,Export to the accounts package,Ben,2026-12-30,Blocked,NB-16
+NB-18,Help-centre articles,Sofia,2026-12-29,In progress,
+NB-19,Email telling customers about the new invoices,Sofia,2026-12-22,Blocked,Marcus Bell (Legal)
+NB-20,Train the support team,Sofia,2026-12-29,To do,
+NB-21,Permissions for support staff,Tom,2026-12-18,Done,
+NB-22,Alerts when an invoice run fails,Tom,2026-12-23,In progress,
+NB-23,Load test of a month-end invoice run,Tom,2026-12-28,To do,
+NB-24,Rollback plan,Nadia,2026-12-23,Done,
+NB-25,Go or no-go meeting,Nadia,2026-12-30,To do,
+NB-26,Switch over to the new system,Tom,2026-12-31,To do,

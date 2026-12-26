@@ -1,0 +1,16 @@
+Billing move, standup, Mon 21 Dec, 9.30
+Nadia, Tom, Priya, Luis, Grace, Ben, Sofia
+
+Priya - trial import was fine last week, all 500 in. Starting the full rehearsal today, wants it finished tomorrow.
+
+Tom - support permissions are the last bit from last week, will close them this afternoon. Then the alerts for failed invoice runs, on track for Wednesday. Hopes to get the load test in on Wednesday as well if alerts go quickly.
+
+Luis - Corvid Pay still haven't sent the signing keys, so the payment notifications can't be tested. Asked them for the card transfer on Friday too, they said three working days. Meanwhile writing the failed-payment emails.
+
+Ben - tax rules closed on Friday, UK, Ireland and Germany. Looking at the accounts export but it can't go anywhere until Finance agree how revenue is recorded.
+
+Grace - invoice template done. Waiting for Priya's full import before she can compare November old against new.
+
+Sofia - customer email has been with Marcus in Legal since Thursday, no word. Three help articles of eight written.
+
+Nadia - Helen in Finance wants to go through the revenue mapping before she signs, seeing her tomorrow. Still writing the rollback plan. Switch-over is the 31st, we decide go or no-go on the 30th.

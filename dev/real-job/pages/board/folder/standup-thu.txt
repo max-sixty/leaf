@@ -1,0 +1,18 @@
+Billing move, standup, Thu 24 Dec, 9.30
+Nadia, Tom, Priya, Luis, Grace, Ben, Sofia (by phone)
+
+Nadia - exported the task list last night for the steering group, shout if yours is wrong. Rollback plan finished on Tuesday, Tom has read it. Saw Helen on Tuesday, she wants deferred revenue shown separately. Sent her the new version yesterday, waiting for her yes.
+
+Priya - full rehearsal ran on Tuesday. 13,888 of 14,200 customers went in, 312 failed, nearly all with no postcode on the old system. Fixing that, will run it again on Monday. Not calling it done till it's clean.
+
+Grace - so the November comparison waits for Monday too. If Priya's run is clean on Monday she can still make Tuesday.
+
+Luis - the signing keys came last night, so payment notifications aren't stuck any more, he's on it today and thinks two days' work. Card transfer: still nothing from Corvid Pay, he's gone to their account manager. No cards, no switch-over. Failed-payment emails about half done.
+
+Ben - has to take back what he said on Monday. Tax isn't done. German business customers are being charged VAT when they shouldn't be. Reopened it, wants until Tuesday. Hasn't started credit notes.
+
+Tom - permissions closed on Monday. Alerts are taking longer, Monday now. Load test after that, also Monday.
+
+Sofia - Marcus is off until Monday and nobody else in Legal will look at the customer email. Five articles of eight. Support training is booked for Tuesday at 2.
+
+Nadia - still aiming for the 31st. Go or no-go on the 30th as planned.

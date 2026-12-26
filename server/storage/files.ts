@@ -525,7 +525,6 @@ export interface MetadataStampTarget {
     | ReadonlyArray<{
         readonly prefix: string;
         readonly path: string;
-        readonly regularFilesOnly?: boolean | undefined;
       }>
     | undefined;
 }
@@ -558,7 +557,6 @@ export const metadataStamp = Effect.fn("files.metadataStamp")(function* (
   const walk = Effect.fnUntraced(function* (
     dirPath: string,
     prefix: string,
-    regularFilesOnly: boolean,
   ): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
     const entries = yield* fs.readDirectoryEntries(dirPath).pipe(
       Effect.map((list) =>
@@ -570,29 +568,16 @@ export const metadataStamp = Effect.fn("files.metadataStamp")(function* (
       const fullPath = pathService.join(dirPath, entry.name);
       const label = `${prefix}/${entry.name}`;
       if (entry.type === "Directory") {
-        yield* walk(fullPath, label, regularFilesOnly);
+        yield* walk(fullPath, label);
         continue;
       }
-      if (regularFilesOnly) {
-        if (entry.type !== "File") continue;
-        const info = yield* lstatIfExists(fullPath).pipe(
-          Effect.orElseSucceed(() => undefined),
-        );
-        if (info !== undefined) parts.push(`${label}:${formatFileInfoStamp(info)}`);
-        continue;
-      }
-      if (entry.type !== "File" && entry.type !== "SymbolicLink") continue;
-      const info = yield* statIfExists(fullPath).pipe(
-        Effect.orElseSucceed(() => undefined),
-      );
-      if (info?.type === "File") {
-        parts.push(`${label}:${formatFileInfoStamp(info)}`);
-      }
+      // The entry's own type tells a file from a link to where that file was moved.
+      parts.push(`${label}:${entry.type}:${yield* fileStamp(fullPath)}`);
     }
   });
 
   for (const dir of target.dirs ?? []) {
-    yield* walk(dir.path, dir.prefix, dir.regularFilesOnly === true);
+    yield* walk(dir.path, dir.prefix);
   }
   return parts.join("|");
 });

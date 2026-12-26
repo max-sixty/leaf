@@ -742,7 +742,6 @@ export const revisionWritten = Effect.fn("revisions.revisionWritten")(function* 
   yield* notePath(pathService.join(pageDir, LAYER_FILE));
   const pageFiles = yield* walkDirectoryFiles(pathService.join(pageDir, "page"), {
     includeDotfiles: false,
-    regularFilesOnly: true,
   }).pipe(Effect.orElseSucceed(() => [] as const));
   for (const entry of pageFiles) {
     yield* notePath(entry.fullPath);

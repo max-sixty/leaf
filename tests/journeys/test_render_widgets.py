@@ -7,11 +7,7 @@ from itertools import combinations
 import pytest
 import turbohtml
 from in_page import reading_regions
-from interact_support import (
-    _start,
-    record_claim,
-)
-from leaf_support import read_events, run_leaf, set_data
+from leaf_support import claim_page, read_events, run_leaf, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import (
     SUGGESTION_PAGE,
@@ -44,9 +40,6 @@ from render_harness import (
 
 from browser.widgets import PLAYGROUND_PAGE, expect_accept_all
 from journeys import _field_values, first_thread_head
-from leaf.agents import delivery as delivery_model
-from leaf.agents import thread as thread_model
-from leaf.records import transaction as transaction_model
 from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 
@@ -763,14 +756,21 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
 ):
     """The example's instruction is a complete task through Leaf's existing loop.
 
-    A playground action enters the ordinary event log, pickup and a work claim use the
-    same delivery projection as an agent in a harness, and the agent writes a real local file.
+    A playground action enters the ordinary event log, the agent waits for it,
+    acknowledges its delivery and starts on it, and writes a real local file.
     The page exposes that file through data, then a user comment changes the file and
     remains anchored on the revised result.
     """
     source_path = named_source("notification-playground")
     source = source_path.read_text(encoding="utf-8")
     page = open_page(browser, live_url(serve(source_path)))
+    claim_page(serve.page_dir)
+
+    def receive(event):
+        delivery = json.loads(run_leaf("wait", serve.page_dir).stdout)
+        assert event["id"] in json.dumps(delivery)
+        run_leaf("delivery", "ack", delivery["id"])
+
     playground = page.locator("#notification-playground")
 
     playground.get_by_role("button", name="Needs attention").click()
@@ -812,30 +812,16 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
         "test it in a browser with 4 releases at once, then show me the source here."
     )
 
-    logged_action = next(
-        event for event in read_events(serve.page_dir) if event["id"] == action["id"]
+    receive(action)
+    run_leaf(
+        "task",
+        "status",
+        serve.page_dir,
+        action["id"],
+        "running",
+        "--text",
+        "creating deployment-notification.html",
     )
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        delivery_model.record_pickup(
-            transaction,
-            [logged_action],
-            session="notification-agent",
-            turn="create-artifact",
-        )
-    record_claim(serve.page_dir, id="notification-agent", turn="create-artifact")
-    with (
-        transaction_model.PageTransaction(serve.page_dir) as ack_page,
-        delivery_model.receive_batch(
-            ack_page,
-            {"events": [{"seq": logged_action["seq"], "id": logged_action["id"]}]},
-            session_id="notification-agent",
-        ),
-    ):
-        pass
-    started = _start(
-        serve.page_dir, logged_action["id"], "creating deployment-notification.html"
-    )
-    assert started.exit_code == 0, started.output
     told(page)
     # The workspace leaves no rail, so the playground's activity row, a status-only
     # row, is withheld rather than pinned over the configuration; the icon
@@ -910,7 +896,7 @@ body { font-family: system-ui, sans-serif; }
     wait_for_revision(page, first_result["revision"])
     # A revision alone leaves the configuration owed; the agent settles it by name.
     expect(icon).to_have_attribute("aria-label", creating)
-    run_leaf("task", "status", serve.page_dir, logged_action["id"], "done")
+    run_leaf("task", "status", serve.page_dir, action["id"], "done")
     told(page)
 
     source_widget = page.locator("#notification-artifact-source")
@@ -954,26 +940,7 @@ body { font-family: system-ui, sans-serif; }
     # The receipt stands in a card the page's script drew, which carries an id.
     assert comment["anchor"]["element"] == "format-banner-1"
     assert comment["anchor"]["quote"] == ("Version 2.8.0 passed all 18 release checks.")
-    logged_comment = next(
-        event for event in read_events(serve.page_dir) if event["id"] == comment["id"]
-    )
-
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        delivery_model.record_pickup(
-            transaction,
-            [logged_comment],
-            session="notification-agent",
-            turn="refine-artifact",
-        )
-    with (
-        transaction_model.PageTransaction(serve.page_dir) as ack_page,
-        delivery_model.receive_batch(
-            ack_page,
-            {"events": [{"seq": logged_comment["seq"], "id": logged_comment["id"]}]},
-            session_id="notification-agent",
-        ),
-    ):
-        pass
+    receive(comment)
     second_artifact = first_artifact.replace(
         "</article>",
         '  <footer><a href="/deployments/2.8.0">Open deployment run</a></footer>\n'
@@ -989,9 +956,12 @@ body { font-family: system-ui, sans-serif; }
         "<h1>Review the deployment notification</h1>",
         "<h1>Deployment notification revised</h1>",
     )
-    thread_model.post_reply(
+    run_leaf(
+        "thread",
+        "reply",
         serve.page_dir,
-        {"responds": comment["id"]},
+        comment["id"],
+        "--text",
         "Added the deployment-run link to the artifact.",
     )
     refined = stamp_page(

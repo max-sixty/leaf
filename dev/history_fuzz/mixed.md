@@ -28,7 +28,20 @@ is `[name, numbers]` and plays the same whichever others are left out.
   back while the person types in that thing on the other.
 - `asleep` takes one device's signal away as the other answers and the agent writes a
   version, brings both to it at once, and goes on there.
+- `dropped` takes the signal away, goes on, and has the browser drop the tab and load it
+  again, or end altogether and open the page from its link once the signal is back.
+- `refused` writes something as saves fail, and goes on in the same place once they work.
+- `undone` takes back a press made with no signal. Another device may press something
+  meanwhile, and the browser may end.
+- `aimed` presses where a control stood, as another device answers before the press lands.
+- `clash` has the agent and the person write on one line of the open file, mostly with
+  another change to it, and makes each choice of the menu that opens.
+- `keys` goes through questions the agent asked in threads by Leaf's keys (`q`, `c`, `r`) at a
+  typist's pace. `digits` answers a deck's cards one after another by theirs.
 - `agent`, `undo`, `trouble` and `reload` do that alone. `rest` lets everything land and looks.
+
+A press on a control is a quick double one 45 times in 100. A version can join, split, swap
+or move a letter's sentences, and the person goes on with, or writes over, the last one.
 
 ## What it holds Leaf to
 
@@ -36,10 +49,39 @@ At each rest, `mixed_play.py` checks that every word typed is in the log in forc
 in a box or in the file; that no message is sent twice, or is both sent and unsent; that
 nothing is in the log that nobody did, or on another thing than it was done to; that a comment
 still quotes its words; that each answer given is shown on every device; that a waiting agent
-has heard each act once, with its words; and that every page has come to the server's version.
+has heard each act once, with its words; that a letter still says, once, each sentence that
+stood in its box and that no version took out; that the file still holds what the agent
+wrote and nobody chose against; and that every page has come to the server's version.
 It doesn't look at movement, focus or what is in view.
 
 `mixed_known.py` holds what it passes by. Each is counted in the table as `KNOWN`.
+
+## Which known causes it meets
+
+Each count is of histories, played at random with nothing arranged, that met the cause.
+
+| known cause | first draw: 300 on 8fdb491b5 |
+| --- | --- |
+| 1. A save refused on one device loses its words (#12030) | 10 |
+| 2. Ctrl+Z outside a box empties what was just typed, a file's words included (#12030) | 7 |
+| 3. WebKit: keys pressed after leaving a box change its draft (#12038) | 6 |
+| 4. A thread is resolved as its reply or edit box opens (#12041) | 3 |
+| 5. Another device undoes an edit to the letter being typed (#12047) | 0 |
+| 6. Firefox: a comment on words dragged past a diff's thread loses its quote (#12056) | 0 |
+| 7. An answer from another device deals a deck's card away under typing (#12039) | 5 |
+| 8. A form's setting made with no signal replaces what another device typed (#12043) | 4 |
+| 9. A version takes out or settles a question as its own box is typed in (#12054) | 1 |
+| 10. Done or a table's mark is taken back by a double click (#12045) | 2 |
+| 11. iPhone: a double tap records nothing (#12055) | not on this commit |
+| 12. The file editor stops saving after a failed save (#12053) | 1 |
+| 13. A letter's box is closed by a save on another device (#12048) | 1 |
+| 14. A version takes the keyboard off a page's own field (#12054) | not drawn |
+| 15. A device wakes to another's setting and a version at once (#12058) | 0 |
+| 16. A form's words go as the browser ends with no signal | not drawn |
+| 17. A letter's words kept over a reload aren't saved as the person clicks away | not drawn |
+| 18. A version joins or splits sentences as one is typed in (#12065) | not drawn |
+| 19. Save draft writes over the rest of a file that changed (#12062) | not drawn |
+| 20. Another device sends the comment being typed (#12064) | 1 |
 
 ## What a program can read
 

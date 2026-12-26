@@ -779,9 +779,10 @@ class History(Races, Hands):
             hold(q["answered"] == stands, rule, [q, stands])
             held = page.standing.winners().get((w, w, "answer" if w == "optm" else "choose"))
             marked = [o for o in source.options[w] if o in source.chosen]
-            if marked and not page.standing.at.get((w, w, "choose")):
-                # What the agent marked as chosen in chat shows, though Done sent no pick.
-                hold(q["answer"] and q["answer"].get("value") == marked, rule, [q, "marked", marked])
+            if (marked or w == "optm" and held) and not page.standing.at.get((w, w, "choose")):
+                # What the agent marked as chosen in chat shows, though Done sent no pick, or
+                # one the user has since taken back from under it.
+                hold(((q["answer"] or {}).get("value") or []) == marked, rule, [q, "marked", marked])
             elif stands and held and held["value"] is not None:
                 hold(q["answer"] and sorted(q["answer"].get("value") or []) == sorted(held["value"])
                      and q["answer"].get("words", []) == held["words"], rule, [q, held])

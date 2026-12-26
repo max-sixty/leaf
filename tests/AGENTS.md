@@ -84,8 +84,7 @@ for this public repository, and leaves the host free. `pnpm run check` runs the 
 pre-commit and pytest don't: the `worker/src/` and `browser/types/` type checks and the
 bundle lock check. The website's delivery checks (the site build and
 `leaf-dev site verify website-worker`) run only in `publish-site`, which deploys nothing
-they fail. A change to the site build or the Worker can run them on its branch with the
-`verify-website` workflow (`worker/README.md`, "Local development").
+they fail (`worker/README.md`, "Local development").
 
 A change lands through a gate that runs the broad selection: a pull request's `test`
 job or `wt merge`'s pre-merge. Fix a failure there that the change causes. One it

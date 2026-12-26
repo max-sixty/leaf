@@ -3,6 +3,7 @@
     uv run --frozen python dev/real-job/data.py story RUN_DIRECTORY
     uv run --frozen python dev/real-job/data.py steps RUN_DIRECTORY...
     uv run --frozen python dev/real-job/data.py keep RUN_DIRECTORY...
+    uv run --frozen python dev/real-job/data.py counts RUN_DIRECTORY...
     uv run --frozen python dev/real-job/data.py spent
 
 `story` puts everything that happened to the person in one list, in seconds after each
@@ -10,20 +11,24 @@ side's request: what they did, what the agent said when the terminal showed it, 
 time a page's own words changed. `steps` writes `<side>-steps.md`, every step each session
 took with its seconds and dollars (`steps.py` names them). `keep` copies a run's evidence
 to `data/<job>/`, with a page's source as it stood when the first turn ended and at the end,
-and pictures of the page and the terminal at both. `spent` adds up every session of every
+and pictures of the page and the terminal at both. `counts` prints each side's words and
+dollars: `arrived` is what the first turn put in front of the person, in the chat and shown
+on the page as they opened it. `spent` adds up every session of every
 run here at list prices: the agents, Leaf's own calls, the person, and the readers that
 `claims.py` starts.
 """
 
+import json
 import shutil
 import sys
+from collections import Counter
 from pathlib import Path
 
 from keep import clean
 from keep import keep as copy
 from review import began, revisions, spoken, terminal
 from run import HERE, SCRATCH
-from score import at, leaf_calls, lines, model_calls, spent
+from score import at, leaf_calls, lines, model_calls, spent, words
 from steps import main_steps, own_calls
 from waits import seen_words
 
@@ -100,6 +105,7 @@ def first_turn(run: Path, label: str) -> float:
 def keep(run: Path) -> None:
     results = HERE / "data" / run.name.split("-")[0]
     steps(run)
+    counts(run)
     if (run / "used.jsonl").exists():
         copy(run, results)
     out = results / run.name
@@ -147,6 +153,40 @@ def keep(run: Path) -> None:
     print(out)
 
 
+def counts(run: Path) -> None:
+    found = {}
+    for label, kind in sides(run).items():
+        ended, until = first_turn(run, label), float("inf")
+        said = [e for e in spoken(run, label) if e["from"] == "agent"]
+        windows = [w for w in lines(run / "windows.jsonl") if w["label"] == label]
+        held, shown = Counter(), Counter()
+        for window in windows:
+            held |= Counter(window["all"].split())
+            shown |= Counter(window["shown"].split())
+        opened = windows[0] if windows else {"shown": "", "all": ""}
+        chat = [words(e["text"]) for e in said if at(e["at"]) <= ended + 1]
+        in_chat = sum(words(e["text"]) for e in said)
+        found[kind] = {
+            "first_turn_seconds": round(ended - began(run, label), 1),
+            "arrived_chat": sum(chat),
+            "arrived_page_shown": words(opened["shown"]),
+            "arrived_page_held": words(opened["all"]),
+            "all_chat": in_chat,
+            "all_page_shown": shown.total(),
+            "all_page_held": held.total(),
+            "approvals": len(lines(run / label / "desk/approved.jsonl")),
+            "dollars": round(
+                sum(
+                    spent(calls(run / label, until))["dollars"]
+                    for calls in (model_calls, leaf_calls)
+                ),
+                2,
+            ),
+        }
+    (run / "counts.json").write_text(json.dumps(found, indent=1))
+    print(run.name, json.dumps(found, indent=1))
+
+
 def person(run: Path) -> float:
     calls = {}
     for record in lines(run / "person.jsonl"):
@@ -179,6 +219,6 @@ if __name__ == "__main__":
         total()
     else:
         for each in sys.argv[2:]:
-            {"story": story, "steps": steps, "keep": keep}[sys.argv[1]](
-                Path(each).resolve()
-            )
+            {"story": story, "steps": steps, "keep": keep, "counts": counts}[
+                sys.argv[1]
+            ](Path(each).resolve())

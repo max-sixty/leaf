@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Hotel cancellations</title>
+<meta name="description" content="Why 37% of bookings at the two hotels are cancelled, and what to change first.">
+<style>
+:root{color-scheme:light dark;
+--lf-paper:light-dark(#fff,#16191b);--lf-ink:light-dark(#1b2226,#e8ecee);--lf-accent:light-dark(#1f66b8,#6fb0f5);
+--soft:light-dark(#5a666d,#a0abb1);--rule:light-dark(#d9dfe2,#363d41);
+--c1:light-dark(#257de0,#338ced);--c2:light-dark(#f47230,#e76624);--c3:light-dark(#00b894,#00a888);--grey:light-dark(#98a4ab,#6d797f)}
+body{background:var(--lf-paper);color:var(--lf-ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+h1{font-size:1.95rem;line-height:1.2;letter-spacing:-.015em;margin:1.2rem 0 .7rem;text-wrap:balance}
+h2{font-size:1.3rem;line-height:1.3;margin:2.6rem 0 .5rem}
+h3{font-size:1rem;margin:0 0 .3rem}
+p{margin:.6rem 0}small,.note{color:var(--soft);font-size:.86rem}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums;margin:1.2rem 0 .6rem}
+th,td{text-align:left;padding:.5rem .7rem .5rem 0;border-bottom:1px solid var(--rule);vertical-align:middle;font-weight:400}
+thead th{color:var(--soft);font-size:.82rem;vertical-align:bottom}
+tbody th{font-weight:600}tbody th small{display:block;font-weight:400}
+.n{text-align:right;white-space:nowrap}.rate{font-weight:650}
+#where{width:100%}.share{width:34%;padding-left:.8rem;white-space:nowrap}
+.share i{display:inline-block;height:14px;background:var(--grey);border-radius:0 4px 4px 0;vertical-align:-2px;margin-right:.4rem}
+.share i.ag{background:var(--c1)}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1.2rem;margin:1rem 0 .4rem}
+.key{display:flex;flex-wrap:wrap;gap:.3rem 1.2rem;font-size:.88rem;padding:0;margin:.9rem 0 0;list-style:none}
+.key i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:.4rem;vertical-align:.25em}
+summary{cursor:pointer;color:var(--soft);font-size:.92rem}
+li{margin:.35rem 0}
+@media(max-width:44rem){#where .bk,#where td:nth-child(2),.share i{display:none}.share{width:auto;white-space:normal;text-align:right}}
+</style></head>
+<body><main class="layout-column">
+<h1>Two agencies and a stack of group holds make up three-quarters of your cancellations</h1>
+<p>Of 119,390 bookings, 44,224 (37%) were cancelled or never turned up. Take out the three groups at the top of this table and the rate for everyone else is 19%. <strong>Start with agency 9 at the City Hotel:</strong> trial a deposit on the bookings it sends more than 30 days ahead.</p>
+<table id="where"><thead><tr><th>Who booked</th><th class="n bk">Bookings</th><th class="n">Cancelled</th><th class="n">Rate</th><th class="share">Share of all cancellations</th></tr></thead><tbody><tr><th scope=row>Marked “Non Refund”<small>Mostly group and travel-agent blocks</small></th><td class=n>14,587</td><td class=n>14,494</td><td class="n rate">99%</td><td class=share><i class="hold" style="width:59.0%"></i><span>33%</span></td></tr><tr><th scope=row>Agency 9, City Hotel<small>Online travel agency</small></th><td class=n>31,950</td><td class=n>13,261</td><td class="n rate">42%</td><td class=share><i class="ag" style="width:54.0%"></i><span>30%</span></td></tr><tr><th scope=row>Agency 240, Resort Hotel<small>Online travel agency</small></th><td class=n>13,848</td><td class=n>5,448</td><td class="n rate">39%</td><td class=share><i class="ag" style="width:22.2%"></i><span>12%</span></td></tr><tr><th scope=row>Everyone else<small>Direct, corporate, other agencies and groups</small></th><td class=n>59,005</td><td class=n>11,021</td><td class="n rate">19%</td><td class=share><i class="" style="width:44.9%"></i><span>25%</span></td></tr></tbody></table>
+<p class="note">Arrivals July 2015 to August 2017. Your file identifies agencies only by number, so you’ll need to look up the names. No-shows (1,207) count as cancelled.</p>
+
+<section id="agencies"><h2>Guests who book early through these two agencies cancel about half the time</h2>
+<p>Someone booking direct two months ahead cancels about one time in five. Through agency 9 or 240 it’s closer to one in two. Other online agencies look like direct bookings, so selling online isn’t the cause in itself.</p>
+<ul class="key"><li><i style="background:var(--c1)"></i>Agency 9 / agency 240</li><li><i style="background:var(--c2)"></i>Other online agencies</li><li><i style="background:var(--c3)"></i>Booked direct</li></ul>
+<div class="pair"><div id="city"><h3>City Hotel</h3><lf-chart id="city-chart" data-height="260"><script type="text/plain">
+{
+  ariaLabel: "City Hotel: share cancelled by how early guests booked. Agency 9 climbs from 12.7% to 56.0%; other online agencies and direct bookings stay far lower.",
+  x: {type: "point", domain: ["0–7", "8–30", "31–60", "61–90", "91–180", "181+"], label: "days between booking and arrival", tickSize: 0},
+  y: {domain: [0, 70], ticks: [0, 20, 40, 60], grid: true, label: "% cancelled", tickSize: 0},
+  color: {domain: ["Agency 9", "Other online agencies", "Booked direct"], range: ["var(--c1)", "var(--c2)", "var(--c3)"]},
+  marks: [
+    Plot.ruleY([0], {stroke: "var(--rule)"}),
+    Plot.lineY([{"lead": "0–7", "who": "Agency 9", "pct": 12.7, "n": 3785}, {"lead": "8–30", "who": "Agency 9", "pct": 39.0, "n": 6122}, {"lead": "31–60", "who": "Agency 9", "pct": 44.5, "n": 5584}, {"lead": "61–90", "who": "Agency 9", "pct": 42.8, "n": 4114}, {"lead": "91–180", "who": "Agency 9", "pct": 46.6, "n": 8094}, {"lead": "181+", "who": "Agency 9", "pct": 56.0, "n": 4251}, {"lead": "0–7", "who": "Other online agencies", "pct": 7.4, "n": 1186}, {"lead": "8–30", "who": "Other online agencies", "pct": 16.4, "n": 1557}, {"lead": "31–60", "who": "Other online agencies", "pct": 19.7, "n": 1267}, {"lead": "61–90", "who": "Other online agencies", "pct": 22.1, "n": 805}, {"lead": "91–180", "who": "Other online agencies", "pct": 21.6, "n": 1328}, {"lead": "181+", "who": "Other online agencies", "pct": 23.5, "n": 629}, {"lead": "0–7", "who": "Booked direct", "pct": 10.8, "n": 2289}, {"lead": "8–30", "who": "Booked direct", "pct": 20.4, "n": 1194}, {"lead": "31–60", "who": "Booked direct", "pct": 24.0, "n": 713}, {"lead": "61–90", "who": "Booked direct", "pct": 19.9, "n": 518}, {"lead": "91–180", "who": "Booked direct", "pct": 18.5, "n": 997}, {"lead": "181+", "who": "Booked direct", "pct": 24.7, "n": 364}], {x: "lead", y: "pct", stroke: "who", strokeWidth: 2, marker: "dot", channels: {bookings: "n"}}),
+  ],
+}
+</script></lf-chart></div><div id="resort"><h3>Resort Hotel</h3><lf-chart id="resort-chart" data-height="260"><script type="text/plain">
+{
+  ariaLabel: "Resort Hotel: share cancelled by how early guests booked. Agency 240 climbs from 5.8% to 61.8%; other online agencies and direct bookings stay far lower.",
+  x: {type: "point", domain: ["0–7", "8–30", "31–60", "61–90", "91–180", "181+"], label: "days between booking and arrival", tickSize: 0},
+  y: {domain: [0, 70], ticks: [0, 20, 40, 60], grid: true, label: "% cancelled", tickSize: 0},
+  color: {domain: ["Agency 240", "Other online agencies", "Booked direct"], range: ["var(--c1)", "var(--c2)", "var(--c3)"]},
+  marks: [
+    Plot.ruleY([0], {stroke: "var(--rule)"}),
+    Plot.lineY([{"lead": "0–7", "who": "Agency 240", "pct": 5.8, "n": 2622}, {"lead": "8–30", "who": "Agency 240", "pct": 29.3, "n": 2528}, {"lead": "31–60", "who": "Agency 240", "pct": 44.8, "n": 2109}, {"lead": "61–90", "who": "Agency 240", "pct": 46.5, "n": 1488}, {"lead": "91–180", "who": "Agency 240", "pct": 54.0, "n": 2986}, {"lead": "181+", "who": "Agency 240", "pct": 61.8, "n": 2115}, {"lead": "0–7", "who": "Other online agencies", "pct": 6.5, "n": 723}, {"lead": "8–30", "who": "Other online agencies", "pct": 15.9, "n": 719}, {"lead": "31–60", "who": "Other online agencies", "pct": 19.6, "n": 617}, {"lead": "61–90", "who": "Other online agencies", "pct": 20.3, "n": 473}, {"lead": "91–180", "who": "Other online agencies", "pct": 27.2, "n": 832}, {"lead": "181+", "who": "Other online agencies", "pct": 34.3, "n": 487}, {"lead": "0–7", "who": "Booked direct", "pct": 5.8, "n": 2967}, {"lead": "8–30", "who": "Booked direct", "pct": 17.9, "n": 1098}, {"lead": "31–60", "who": "Booked direct", "pct": 19.4, "n": 675}, {"lead": "61–90", "who": "Booked direct", "pct": 18.3, "n": 469}, {"lead": "91–180", "who": "Booked direct", "pct": 19.5, "n": 811}, {"lead": "181+", "who": "Booked direct", "pct": 27.4, "n": 492}], {x: "lead", y: "pct", stroke: "who", strokeWidth: 2, marker: "dot", channels: {bookings: "n"}}),
+  ],
+}
+</script></lf-chart></div></div>
+<details id="lead-table"><summary>The same figures as a table</summary><table><thead><tr><th>Hotel</th><th>Booked through</th><th class=n>0–7</th><th class=n>8–30</th><th class=n>31–60</th><th class=n>61–90</th><th class=n>91–180</th><th class=n>181+</th></tr></thead><tbody><tr><td>City Hotel</td><td>Agency 9</td><td class=n>13% <small>of 3,785</small></td><td class=n>39% <small>of 6,122</small></td><td class=n>44% <small>of 5,584</small></td><td class=n>43% <small>of 4,114</small></td><td class=n>47% <small>of 8,094</small></td><td class=n>56% <small>of 4,251</small></td></tr><tr><td>City Hotel</td><td>Other online agencies</td><td class=n>7% <small>of 1,186</small></td><td class=n>16% <small>of 1,557</small></td><td class=n>20% <small>of 1,267</small></td><td class=n>22% <small>of 805</small></td><td class=n>22% <small>of 1,328</small></td><td class=n>24% <small>of 629</small></td></tr><tr><td>City Hotel</td><td>Booked direct</td><td class=n>11% <small>of 2,289</small></td><td class=n>20% <small>of 1,194</small></td><td class=n>24% <small>of 713</small></td><td class=n>20% <small>of 518</small></td><td class=n>18% <small>of 997</small></td><td class=n>25% <small>of 364</small></td></tr><tr><td>Resort Hotel</td><td>Agency 240</td><td class=n>6% <small>of 2,622</small></td><td class=n>29% <small>of 2,528</small></td><td class=n>45% <small>of 2,109</small></td><td class=n>47% <small>of 1,488</small></td><td class=n>54% <small>of 2,986</small></td><td class=n>62% <small>of 2,115</small></td></tr><tr><td>Resort Hotel</td><td>Other online agencies</td><td class=n>7% <small>of 723</small></td><td class=n>16% <small>of 719</small></td><td class=n>20% <small>of 617</small></td><td class=n>20% <small>of 473</small></td><td class=n>27% <small>of 832</small></td><td class=n>34% <small>of 487</small></td></tr><tr><td>Resort Hotel</td><td>Booked direct</td><td class=n>6% <small>of 2,967</small></td><td class=n>18% <small>of 1,098</small></td><td class=n>19% <small>of 675</small></td><td class=n>18% <small>of 469</small></td><td class=n>19% <small>of 811</small></td><td class=n>27% <small>of 492</small></td></tr></tbody></table></details>
+<p>It is getting worse. For July and August arrivals, agency 9’s rate went from 35% in 2015 to 38% in 2016 and 46% in 2017. Agency 240’s went from 35% to 49% to 54%.</p>
+<p><strong>What it’s worth:</strong> if early bookings from both agencies cancelled at the direct rate, there would have been about 8,400 fewer cancellations over the 26 months, 5,700 of them from agency 9. Treat that as a ceiling. These may simply be guests who shop around more, and no change of terms would fix all of that.</p></section>
+
+<lf-group id="first-q"><h2>What should we trial first?</h2>
+<p>Once you pick, I’ll write the trial plan here, with the message to the agency and the numbers to watch. I won’t contact anyone.</p>
+<lf-options id="first">
+<lf-option id="first-deposit" label="A deposit on agency 9’s early bookings" recommended><strong>A deposit on agency 9’s early bookings</strong>
+<p>Applies to bookings made more than 30 days ahead: 22,043 of them, 47% cancelled. It asks guests to commit when they book, not weeks later. The cost is that some will book elsewhere. If cancellations fell to the direct rate of 21%, you could lose up to a third of these bookings and still host as many stays.</p></lf-option>
+<lf-option id="first-deadline" label="A 14-day cancellation deadline with agency 9"><strong>A 14-day cancellation deadline with agency 9</strong>
+<p>Easier to agree and less likely to put guests off. But only 15% of its early-booking cancellations come in the last 14 days (1,526 of 10,392), so most would carry on as now. It protects the rooms that are hardest to resell.</p></lf-option>
+<lf-option id="first-groups" label="Stricter rules for group holds"><strong>Stricter rules for group holds</strong>
+<p>Release unconfirmed blocks by a set date. This would cut the headline rate most, but may bring in little extra revenue if these rooms were never truly sold. Check the point below first.</p></lf-option>
+</lf-options></lf-group>
+
+<section id="holds"><h2>The “Non Refund” bookings look like room holds, not guests changing their minds</h2>
+<p>A non-refundable booking should rarely be cancelled. Here 14,494 of 14,587 were (99%). They come in blocks: the rows fall into just 957 distinct combinations of hotel, arrival date, lead time, agent, company, nights, price and booking channel. One City Hotel block for 7 November 2016 holds 180 matching bookings. On 21 October 2015, 1,357 were cancelled in a single day.</p>
+<p><strong>Ask your finance team whether the money was kept.</strong> If it was, these cost you far less than the count suggests. If not, “Non Refund” is a label nobody enforces. Either way, report them separately, because without them your cancellation rate is 28%, not 37%.</p></section>
+
+<section id="limits"><h2>What this can’t tell you</h2><ul>
+<li><strong>Whether a deposit works here.</strong> Only 162 bookings had a refundable deposit, and the non-refundable ones are the odd blocks above. That is why I suggest a trial. Judge it on completed stays, not on the cancellation rate alone.</li>
+<li><strong>Why these two agencies differ.</strong> The file doesn’t record their cancellation terms. Compare their contracts with those of agencies 7 and 241, which cancel at about 14%.</li>
+<li><strong>What cancellations cost.</strong> It doesn’t show which rooms were resold. Most early cancellations leave time to do so: 72% of those on agency 9’s early bookings came more than 30 days before arrival.</li>
+<li><strong>Whether repeated rows are real.</strong> 31,994 rows exactly repeat another, mostly group and travel-agent bookings. I kept them. Removing them moves the online agencies’ overall rate only from 37% to 35%.</li>
+</ul></section>
+</main></body></html>

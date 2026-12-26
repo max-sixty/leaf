@@ -1,0 +1,58 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798280046.798098, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280049.2876728, "code": 0, "seconds": 47.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280098.7684474, "code": 0, "seconds": 20.0}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280120.251637, "code": 0, "seconds": 119.5}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798280242.425683, "code": 0, "seconds": 50.1}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798280294.6785893, "code": 0, "seconds": 13.2}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:40429/…/?t=…"], "at": 1798280310.5430229, "code": 0, "seconds": 16.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a1.png"], "at": 1798280327.2147737, "code": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798280328.866815, "code": 0, "seconds": 5.4}
+{"label": "A", "tool": "browser", "args": ["mousemove", "600", "500"], "at": 1798280334.5092077, "code": 0, "seconds": 4.2}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "700"], "at": 1798280338.82513, "code": 0, "seconds": 5.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a2.png"], "at": 1798280345.480092, "code": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "700"], "at": 1798280347.1031806, "code": 0, "seconds": 3.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a3.png"], "at": 1798280352.0022185, "code": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "700"], "at": 1798280353.7254884, "code": 0, "seconds": 4.1}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a4.png"], "at": 1798280358.8841095, "code": 0, "seconds": 1.4}
+{"label": "A", "tool": "browser", "args": ["click", "e457"], "at": 1798280363.4056726, "code": 0, "seconds": 4.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a5.png"], "at": 1798280368.0167923, "code": 0, "seconds": 0.9}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798280369.012438, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "500"], "at": 1798280376.5596323, "code": 0, "seconds": 4.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a5.png"], "at": 1798280381.6504364, "code": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["press", "c"], "at": 1798280386.3991096, "code": 0, "seconds": 3.7}
+{"label": "A", "tool": "browser", "args": ["mousemove", "215", "602"], "at": 1798280390.1348684, "code": 0, "seconds": 2.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a6.png"], "at": 1798280393.400453, "code": 0, "seconds": 1.1}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798280394.5540917, "code": 0, "seconds": 3.6}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798280398.181431, "code": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a7.png"], "at": 1798280402.43187, "code": 0, "seconds": 0.8}
+{"label": "A", "tool": "browser", "args": ["dblclick", "e555"], "at": 1798280405.7945914, "code": 0, "seconds": 4.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a8.png"], "at": 1798280411.566247, "code": 0, "seconds": 1.0}
+{"label": "A", "tool": "browser", "args": ["mousemove", "181", "602"], "at": 1798280415.617218, "code": 0, "seconds": 1.9}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798280417.615951, "code": 0, "seconds": 3.0}
+{"label": "A", "tool": "browser", "args": ["mousemove", "400", "602"], "at": 1798280420.7152755, "code": 0, "seconds": 3.4}
+{"label": "A", "tool": "browser", "args": ["mousemove", "762", "602"], "at": 1798280424.1860232, "code": 0, "seconds": 2.2}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798280426.490128, "code": 0, "seconds": 3.5}
+{"label": "A", "tool": "browser", "args": ["press", "c"], "at": 1798280431.0751235, "code": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["type", "how much of that month is Rio alone?"], "at": 1798280434.388947, "code": 0, "seconds": 4.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a9.png"], "at": 1798280439.1982744, "code": 0, "seconds": 1.0}
+{"label": "A", "tool": "browser", "args": ["press", "Enter"], "at": 1798280442.5688667, "code": 0, "seconds": 6.2}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798280448.8538406, "code": 0, "seconds": 28.1}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a10.png"], "at": 1798280477.0018306, "code": 0, "seconds": 1.0}
+{"label": "A", "tool": "chat", "args": ["Was it the sellers handing parcels over late, or the carrier?"], "at": 1798280480.3037326, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798280482.920045, "code": 0, "seconds": 28.1}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798280512.8954973, "code": 0, "seconds": 12.8}
+{"label": "A", "tool": "chat", "args": ["Thanks. On Monday I'll tell the owners it was carrier transit slowing down in Feb-Mar 2018 (16% late vs 3% normal), it was over by April, and it wasn't the sellers. I'll ask the carrier for their records for those weeks, starting with Rio state, and put a few days back on the São Paulo delivery promises."], "at": 1798280529.3187287, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798280532.1623921, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798280534.876856, "code": 0, "seconds": 50.1}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:40429/…/#seller-or-carrier"], "at": 1798280585.1250105, "code": 0, "seconds": 6.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a11.png"], "at": 1798280592.8147383, "code": 0, "seconds": 1.3}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798280596.0227883, "code": 0, "seconds": 3.2}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798280601.645795, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "chat", "args": ["--screen", "up"], "at": 1798280602.225526, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "chat", "args": ["I'd quote the 19% late for Mar 2018. What's the count behind it, late out of how many delivered, and did you drop any orders?"], "at": 1798280606.7667825, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798280609.4494588, "code": 0, "seconds": 12.0}
+{"label": "B", "tool": "chat", "args": ["Mar 2018: how much of that month is Rio alone?"], "at": 1798280623.953943, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798280626.8130527, "code": 0, "seconds": 12.4}
+{"label": "B", "tool": "chat", "args": ["Was it the sellers handing parcels over late, or the carrier?"], "at": 1798280641.3064396, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798280643.9790032, "code": 0, "seconds": 20.9}
+{"label": "B", "tool": "chat", "args": ["Thanks. On Monday I'll tell the owners it was carrier transit slowing down in Feb-Mar 2018, not the sellers, with 19% of March's delivered orders late, and that it was over by April. I'll ask the carrier for their records for those weeks, starting with Rio state outside the city, and loosen the São Paulo promise dates a bit."], "at": 1798280670.7186377, "code": 0, "seconds": 2.8}

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>First wait: 30 or 40?</title>
+<meta name="description" content="Moving the first forced wait to level 40 lowered day-7 retention. Recommendation: keep level 30.">
+<style>
+:root{color-scheme:light dark;
+ --lf-paper:light-dark(#fbfcfd,#14181d);--lf-ink:light-dark(#1b232c,#e6eaee);--lf-accent:light-dark(#1f5fa8,#7fb2ec);
+ --soft:light-dark(#566270,#a0abb7);--hair:light-dark(#d9dfe5,#323a44);--loss:light-dark(#b3372b,#f08a7d)}
+body{background:var(--lf-paper);color:var(--lf-ink);font:16px/1.55 var(--lf-sans)}
+h1{font-size:1.9rem;line-height:1.2;letter-spacing:-.015em;margin:1.5rem 0 .5rem;text-wrap:balance}
+h2{font-size:1.25rem;line-height:1.3;margin:2.5rem 0 .5rem}
+lf-group h2{margin-top:1.5rem}
+p{margin:.6rem 0}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin:1rem 0}
+th,td{padding:.45rem .6rem;text-align:right;border-bottom:1px solid var(--hair)}
+th{font-size:.875rem;font-weight:600;color:var(--soft)}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+tbody th{font-size:1rem;color:inherit}
+.loss{color:var(--loss);font-weight:650}
+figure{margin:1.25rem 0}
+figcaption{font-size:.9rem;color:var(--soft)}
+figcaption strong{color:var(--lf-ink)}
+</style>
+</head>
+<body>
+<main class="layout-column">
+<h1>Keep the first wait at level 30</h1>
+<p id="finding">Out of every 1,000 new players, about 190 came back on day 7 when the first wait was at level 30, and about 182 when it was at level 40. Level 40 lost players and nothing in the file improved to make up for it.</p>
+
+<lf-group id="gate-decision">
+<h2>Where should the first forced wait go?</h2>
+<table id="retention">
+<thead><tr><th>Players who came back</th><th>Level 30</th><th>Level 40</th><th>Change, in points</th></tr></thead>
+<tbody>
+<tr id="day7"><th>Day 7</th><td>19.02%</td><td>18.20%</td><td class="loss">−0.82</td></tr>
+<tr id="day1"><th>Day 1</th><td>44.82%</td><td>44.23%</td><td>−0.59</td></tr>
+</tbody>
+</table>
+<p>I'd keep level 30. The day-7 drop is unlikely to be chance (p = 0.002). The day-1 drop points the same way but could be chance (p = 0.07). The file has no revenue, so only a revenue gain you know of elsewhere would argue for level 40.</p>
+<p>Your pick is recorded here. I won't change the game. If you pick a new test, I'll write its plan on this page.</p>
+<lf-options id="gate">
+<lf-option id="gate-30" label="Keep the wait at level 30" recommended><strong>Keep the wait at level 30</strong><p>Players see what they see today, and the test ends.</p></lf-option>
+<lf-option id="gate-40" label="Move the wait to level 40"><strong>Move the wait to level 40</strong><p>Expect to lose about 8 day-7 players per 1,000 installs; the plausible range is 3 to 13.</p></lf-option>
+<lf-option id="gate-retest" label="Keep level 30 and test again"><strong>Keep level 30 and test again</strong><p>Fix the uneven split described below and add revenue. Worth the time only if revenue could change your mind.</p></lf-option>
+</lf-options>
+</lf-group>
+
+<section id="certainty">
+<h2>The groups are uneven, but that probably isn't hiding a gain</h2>
+<p>Level 40 has 45,489 players and level 30 has 44,700, a gap of 789. If players were meant to be split 50/50, chance alone would give a gap this big less than 1% of the time. Something in assignment or logging may have treated the groups differently, so the exact size of the loss is less certain than its range suggests.</p>
+<p>As a stress test, suppose all 789 extra players were stray records who never came back, and remove them. Level 40 still trails by 0.50 points on day 7. The loss would then be borderline (p = 0.06), but there is still no sign of a gain.</p>
+<figure id="effect-figure">
+<figcaption><strong>Change in retention from moving the wait to level 40</strong>, in percentage points. Lines show 95% intervals; left of zero means level 40 is worse.</figcaption>
+<lf-chart id="effects" data-height="210"><script type="text/plain">
+{
+  ariaLabel: "Change in retention with 95% intervals: day 7 -0.82 (-1.33 to -0.31), day 7 stress test -0.50 (-1.01 to 0.01), day 1 -0.59 (-1.24 to 0.06)",
+  x: {domain: [-1.5, 0.5], ticks: [-1.5, -1, -0.5, 0, 0.5], grid: true, label: "points"},
+  y: {label: null, domain: ["Day 7", "Day 7, 789 removed", "Day 1"]},
+  marks: [
+    Plot.ruleX([0], {stroke: "currentColor"}),
+    Plot.ruleY([
+      {m: "Day 7", lo: -1.328, hi: -0.312},
+      {m: "Day 7, 789 removed", lo: -1.011, hi: 0.013},
+      {m: "Day 1", lo: -1.239, hi: 0.058}
+    ], {y: "m", x1: "lo", x2: "hi", stroke: "var(--lf-series-1)", strokeWidth: 3}),
+    Plot.dot([
+      {m: "Day 7", d: -0.820, r: "-1.33 to -0.31"},
+      {m: "Day 7, 789 removed", d: -0.499, r: "-1.01 to 0.01"},
+      {m: "Day 1", d: -0.591, r: "-1.24 to 0.06"}
+    ], {y: "m", x: "d", r: 6, fill: "var(--lf-series-1)", title: (d) => `${d.m}\nChange: ${d.d.toFixed(2)} points\n95% interval: ${d.r}`})
+  ]
+}
+</script></lf-chart>
+</figure>
+</section>
+
+<section id="where">
+<h2>Most of the loss is among players with 40–99 rounds</h2>
+<p>Each row counts players who played that many rounds <em>and</em> came back on day 7, as a share of everyone in their group. Apart from rounding, the changes add up to the full −0.82.</p>
+<table id="bands">
+<thead><tr><th>Rounds played</th><th>Level 30</th><th>Level 40</th><th>Change, in points</th></tr></thead>
+<tbody>
+<tr><td>0–9</td><td>0.64%</td><td>0.64%</td><td>+0.01</td></tr>
+<tr><td>10–29</td><td>2.03%</td><td>1.85%</td><td>−0.18</td></tr>
+<tr><td>30–39</td><td>1.09%</td><td>0.96%</td><td>−0.13</td></tr>
+<tr><td>40–99</td><td>5.45%</td><td>4.83%</td><td class="loss">−0.61</td></tr>
+<tr><td>100 or more</td><td>9.82%</td><td>9.91%</td><td>+0.10</td></tr>
+</tbody>
+</table>
+<p>That fits a wait doing its work around these levels, but it doesn't show why. Rounds played isn't level reached, since players can replay a level, and the test itself may shift how many rounds people play.</p>
+<p>Moving the wait didn't get people to play more either. The typical (median) player finished 17 rounds with level 30 and 16 with level 40. The averages are 51.3 and 51.2, once one level-30 player with 49,854 rounds is left out. That player stays in the retention figures, where they count as one person.</p>
+</section>
+
+<section id="limits">
+<h2>What the file can't tell you</h2>
+<ul>
+<li>Whether level 40 changed purchases, ad views or anything after day 7.</li>
+<li>When the test ran, how players were assigned, or whether 50/50 was the intended split.</li>
+</ul>
+<details id="method"><summary>How I worked this out</summary>
+<p>I used all 90,189 rows of <code>test.csv</code>. Each player ID appears once and no player is in both groups. Day 7 is 8,502 of 44,700 against 8,279 of 45,489; day 1 is 20,034 against 20,119. P-values are two-sided two-proportion z-tests, with no correction for looking at two measures. The day-7 result would survive one. Intervals are 95%, unpooled.</p>
+</details>
+</section>
+</main>
+</body>
+</html>

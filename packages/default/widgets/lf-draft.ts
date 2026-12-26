@@ -794,7 +794,9 @@ function mergeBy(
       same.put = same.put.concat(
         put.filter(
           (part, at) =>
-            !same.put.some((own) => own.startsWith(part.trim() ? part : put[at ^ 1]!)),
+            !same.put.some((own) =>
+              own.startsWith(part.trim() ? part : (put[at ^ 1] ?? "")),
+            ),
         ),
       );
   }

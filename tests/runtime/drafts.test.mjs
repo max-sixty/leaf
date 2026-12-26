@@ -157,6 +157,15 @@ test("words one copy already holds don't come twice", async () => {
   const spaced = told("reply:space-here");
   saveDraft("reply:space-here", "Fit the bracket. ");
   assert.equal((await spaced).value, "Fit the bracket. ");
+
+  // As two devices join the same words, each puts its own last.
+  writtenElsewhere("reply:both", "Fit the bracket.\n\nMeasure it.\n\nThen the cable.");
+  const joined = told("reply:both");
+  saveDraft("reply:both", "Then the cable.\n\nFit the bracket. Twice.");
+  assert.equal(
+    (await joined).value,
+    "Measure it.\n\nThen the cable.\n\nFit the bracket. Twice.",
+  );
 });
 
 const ink = {

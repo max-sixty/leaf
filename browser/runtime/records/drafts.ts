@@ -373,13 +373,15 @@ const recordOf = (
 };
 // Two copies of a draft's words as one: the longer, where one holds the other once
 // both are trimmed, or this document's where only the space around them differs, as after
-// a space just typed; else the server's, a blank line, then this document's.
-const bothWords = (theirs: string = "", mine: string = "") =>
-  mine.trim().includes(theirs.trim())
-    ? mine
-    : theirs.trim().includes(mine.trim())
-      ? theirs
-      : `${theirs}\n\n${mine}`;
+// a space just typed; else the paragraphs of the server's that this document's lacks, a
+// blank line, then this document's.
+const bothWords = (theirs: string = "", mine: string = "") => {
+  if (mine.trim().includes(theirs.trim())) return mine;
+  if (theirs.trim().includes(mine.trim())) return theirs;
+  const own = mine.split("\n\n");
+  const lacks = (part: string) => !own.some((each) => each.startsWith(part.trim()));
+  return [...theirs.split("\n\n").filter(lacks), mine].join("\n\n");
+};
 export const draftDrawing = (payload?: DraftPayload) =>
   isAnchoredCommentBoxDraft(payload) ? payload.drawing : null;
 const replacing = (record?: DraftRecord | null) => ({

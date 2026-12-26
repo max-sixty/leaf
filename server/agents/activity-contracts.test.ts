@@ -420,7 +420,7 @@ const testCoordinationFlows = Effect.fnUntraced(function* ({
   yield* claimSession(pD, { id: "s1" });
   yield* declareWork(pD, "an old task", { ts: "2020-01-01T00:00:00+00:00" });
   const cD = yield* appendComment(pD, "new input");
-  const waited = yield* cmdWait(pD, { emit: () => Effect.void });
+  const waited = yield* cmdWait(pD);
   assert.strictEqual(waited.exitCode, 0);
   yield* delivery.cmdDeliveryAck(String((waited.delivery as { id: string }).id));
   const aD = yield* actOf(pD);

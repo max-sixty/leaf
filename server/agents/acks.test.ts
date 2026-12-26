@@ -347,9 +347,7 @@ describe("agents/acks", () => {
           const first = yield* appendComment(p1, "one", "c1");
           yield* delivery.cmdDeliveryAck((yield* freezeEvents(p1, [first])).id);
 
-          const w1 = yield* Effect.forkChild(
-            cmdWait(undefined, { emit: () => Effect.void }),
-          );
+          const w1 = yield* Effect.forkChild(cmdWait(undefined));
           while (
             !(yield* leases.leaseSpeaksHere(waitLease)) ||
             !(yield* readEvents(p1)).some((e) => e.kind === "handover")
@@ -409,9 +407,7 @@ describe("agents/acks", () => {
 
           const hold = yield* holdLock(p2Events);
           spy.arm(p2Events);
-          const w2 = yield* Effect.forkChild(
-            cmdWait(undefined, { emit: () => Effect.void }),
-          );
+          const w2 = yield* Effect.forkChild(cmdWait(undefined));
           yield* Deferred.await(spy.entered);
           spy.arm(null);
           assert.isTrue(yield* leases.leaseSpeaksHere(waitLease));
@@ -462,7 +458,7 @@ describe("agents/acks", () => {
           yield* sessions.closeTurn("s1", { turnId: "provider-turn" });
           const ended = yield* sessions.readLifecycle("s1");
           yield* appendComment(pProv, "Later input");
-          const waited = yield* cmdWait(pProv, { emit: () => Effect.void });
+          const waited = yield* cmdWait(pProv);
           assert.strictEqual(waited.exitCode, 0);
           const err = yield* delivery
             .cmdDeliveryAck(String((waited.delivery as { id: string }).id))
@@ -641,7 +637,7 @@ describe("agents/acks", () => {
         yield* Effect.gen(function* () {
           const spaceWait = yield* initPage(path.join(dir, "leaf page"));
           yield* appendComment(spaceWait, "Hi");
-          const res = yield* cmdWait(spaceWait, { emit: () => Effect.void });
+          const res = yield* cmdWait(spaceWait);
           assert.strictEqual(res.exitCode, 0);
           const deliv = res.delivery as { id: string; acknowledge: string };
           assert.include(deliv.acknowledge, `leaf delivery ack ${deliv.id}`);

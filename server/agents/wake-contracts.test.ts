@@ -933,10 +933,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           assert.strictEqual(nudged2.length, 1);
 
           yield* appendComment(page, "Next for wait.");
-          assert.strictEqual(
-            (yield* cmdWait(page, { emit: () => Effect.void })).exitCode,
-            0,
-          );
+          assert.strictEqual((yield* cmdWait(page)).exitCode, 0);
           assert.isFalse(yield* wake.wakePendingPage(page));
           assert.strictEqual(nudged2.length, 1);
         }).pipe(

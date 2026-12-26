@@ -1011,7 +1011,7 @@ describe("agents/stop-guard", () => {
             [p],
           );
 
-          const waited = yield* cmdWait(p, { emit: () => Effect.void });
+          const waited = yield* cmdWait(p);
           assert.strictEqual(waited.exitCode, 0);
           assert.isDefined(waited.delivery);
           yield* sessions.promptTurn("s1");

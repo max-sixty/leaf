@@ -1,0 +1,45 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798274800.3003929, "code": 0, "read_for": 0, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798274802.9393756, "code": 0, "read_for": 0, "seconds": 115.3}
+{"label": "A", "tool": "wait", "args": [], "at": 1798274920.4164703, "code": 0, "read_for": 0, "seconds": 22.4}
+{"label": "A", "tool": "browser", "args": ["--help"], "at": 1798274942.8979442, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:35813/…/?t=…"], "at": 1798274946.523055, "code": 0, "read_for": 0, "seconds": 3.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/p1.png"], "at": 1798274950.0990636, "code": 0, "read_for": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798274950.5939553, "code": 0, "read_for": 0, "seconds": 1.7}
+{"label": "A", "tool": "chat", "args": ["Read the plan. One thing it doesn't say: when someone posts from an address that isn't subscribed, but another address of theirs is subscribed, does the address they wrote from get added to the nonmembers today? And will it after this plan?"], "at": 1798274956.41153, "code": 0, "read_for": 141.9, "seconds": 144.3}
+{"label": "A", "tool": "wait", "args": [], "at": 1798275100.720859, "code": 0, "read_for": 0, "seconds": 15.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798275118.1367586, "code": 0, "read_for": 0, "seconds": 9.2}
+{"label": "A", "tool": "browser", "args": ["reload"], "at": 1798275132.0814092, "code": 0, "read_for": 0, "seconds": 2.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798275134.580973, "code": 0, "read_for": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/p2.png"], "at": 1798275135.878327, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["click", "f1e35"], "at": 1798275138.906674, "code": 0, "read_for": 54.9, "seconds": 57.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/p3.png"], "at": 1798275196.6831388, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798275197.1269643, "code": 0, "read_for": 0, "seconds": 1.7}
+{"label": "A", "tool": "chat", "args": [], "at": 1798275198.8159986, "code": 0, "read_for": 0, "seconds": 0.0}
+{"label": "A", "tool": "chat", "args": ["I picked 'only automatic rejections and discards' on the page. Please don't write any code yet, I'll tell you when. Just put these in the plan first: 1) this is how every list behaves, no new setting for it. 2) people already in the nonmembers stay there, nobody cleans them out. 3) a post held for a moderator still adds its sender, same as now, whatever the moderator does with it later. Anything else small, you choose."], "at": 1798275201.5427175, "code": 0, "read_for": 16.8, "seconds": 19.4}
+{"label": "A", "tool": "wait", "args": ["120"], "at": 1798275220.9920714, "code": 0, "read_for": 0, "seconds": 13.6}
+{"label": "A", "tool": "wait", "args": ["180"], "at": 1798275235.9524498, "code": 0, "read_for": 0, "seconds": 15.2}
+{"label": "A", "tool": "browser", "args": ["reload"], "at": 1798275253.3536515, "code": 0, "read_for": 0, "seconds": 2.9}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798275256.3286905, "code": 0, "read_for": 0, "seconds": 1.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/p4.png"], "at": 1798275257.7624702, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "chat", "args": ["The plan reads right, but I've changed my mind on one thing: the no-new-setting answer. Make it a setting on each list after all, off by default, so a list behaves exactly as today unless its owner turns it on. Reason: a colleague has a script that reads the nonmembers of the lists that reject, and it would break if they stopped being added. Existing nonmembers staying and held posts still adding the sender don't change. Update the whole plan for this, including whatever the setting needs (database migration, REST, docs, tests), and split it into steps so I can have you build them one at a time. Still no code until I say."], "at": 1798275258.2501838, "code": 0, "read_for": 47.3, "seconds": 50.0}
+{"label": "A", "tool": "wait", "args": [], "at": 1798275308.306959, "code": 0, "read_for": 0, "seconds": 16.0}
+{"label": "A", "tool": "wait", "args": [], "at": 1798275325.8861935, "code": 0, "read_for": 0, "seconds": 93.7}
+{"label": "A", "tool": "browser", "args": ["reload"], "at": 1798275419.6684065, "code": 0, "read_for": 0, "seconds": 2.8}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798275422.4718423, "code": 0, "read_for": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/p5.png"], "at": 1798275423.8038635, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "chat", "args": ["Plan says what I want, the name omit_refused_nonmembers and the optional PUT are fine. Go ahead and build step 1 only, then stop. When done, show me the diff and the test results: I want to see that no list behaves differently and that nothing of the setting is in there yet."], "at": 1798275426.6942027, "code": 0, "read_for": 77.6, "seconds": 80.2}
+{"label": "A", "tool": "wait", "args": [], "at": 1798275506.9665034, "code": 0, "read_for": 0, "seconds": 29.2}
+{"label": "A", "tool": "wait", "args": [], "at": 1798275537.5616224, "code": 0, "read_for": 0, "seconds": 28.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798275567.8524442, "code": 0, "read_for": 0, "seconds": 179.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798275748.9726682, "code": 0, "read_for": 0, "seconds": 88.1}
+{"label": "A", "tool": "wait", "args": [], "at": 1798275838.786465, "code": 0, "read_for": 0, "seconds": 6.8}
+{"label": "A", "tool": "browser", "args": ["reload"], "at": 1798275845.6726243, "code": 0, "read_for": 0, "seconds": 3.7}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798275849.3574665, "code": 0, "read_for": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/p6.png"], "at": 1798275850.9379253, "code": 0, "read_for": 0, "seconds": 0.5}
+{"label": "A", "tool": "away", "args": [], "at": 1798275859.3073344, "code": 0, "read_for": 0, "seconds": 240.2}
+{"label": "A", "tool": "chat", "args": [], "at": 1798276099.5636976, "code": 0, "read_for": 0, "seconds": 0.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/p7.png"], "at": 1798276099.594169, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798276100.055749, "code": 0, "read_for": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["click", "f4e1726"], "at": 1798276104.7019138, "code": 0, "read_for": 0, "seconds": 3.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/p8.png"], "at": 1798276107.7656646, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798276108.2106757, "code": 0, "read_for": 0, "seconds": 1.3}

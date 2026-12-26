@@ -1,5 +1,5 @@
 /** Someone writing to the agent. */
-import { type CDPSession, expect, type Page } from "playwright/test";
+import { expect, type Page } from "playwright/test";
 import { enterDesignMode } from "../../browser/aim/helpers.ts";
 import {
   BOX,
@@ -23,8 +23,9 @@ import {
 } from "../../harness/actions.ts";
 import type { ServedPage } from "../../harness/serve.ts";
 import { compose, holdMatching, sending, told } from "../../harness/waits.ts";
-import { BEFORE, type Block, type Place, type Rig, type Subject } from "../matrix.ts";
+import type { Block, Place, Rig, Subject } from "../matrix.ts";
 import { question } from "./answers.ts";
+import { byMethod, method } from "./input-method.ts";
 
 const paragraph: Block = {
   id: "plan",
@@ -65,7 +66,7 @@ async function thread(served: ServedPage): Promise<Subject> {
   const said = appendAgentReply(served, root, "Two days. Is that enough?", {
     responds: root,
   }).id;
-  return { thread: root, message: root, said };
+  return { thread: root, message: root, said, draft: `reply:${root}` };
 }
 
 /** The same thread several turns on. `message` is the last of theirs. */
@@ -98,52 +99,6 @@ async function replyInPanel({ page, subject }: Rig): Promise<void> {
 }
 
 const uploads = new WeakMap<Page, Awaited<ReturnType<typeof holdMatching>>>();
-const methods = new WeakMap<Page, CDPSession>();
-
-/** Chromium's input method, from before the box opens, noting whether the page's box is
- *  still composing: the system ends a composition itself when its box goes. */
-async function method({ page }: Rig): Promise<void> {
-  methods.set(page, await page.context().newCDPSession(page));
-  await page.evaluate(() => {
-    const win = window as { lfPairComposing?: EventTarget | null };
-    addEventListener(
-      "compositionstart",
-      (event) => (win.lfPairComposing = event.composedPath()[0] ?? null),
-      true,
-    );
-    addEventListener("compositionend", () => (win.lfPairComposing = null), true);
-  });
-}
-
-async function byMethod({ page }: Rig, words: string, standing: boolean) {
-  const ime = methods.get(page)!;
-  const composing = (text: string) =>
-    ime.send("Input.imeSetComposition", {
-      text,
-      selectionStart: text.length,
-      selectionEnd: text.length,
-    });
-  if (standing) return void (await composing(words));
-  const still = await page.evaluate(() => {
-    const at = (window as { lfPairComposing?: Element | null }).lfPairComposing;
-    return Boolean(at?.isConnected);
-  });
-  if (still) await ime.send("Input.insertText", { text: BEFORE });
-  for (const part of words.match(/ *[^ ]+/g)!) {
-    const box = await page.evaluate(
-      () => document.activeElement?.matches("leaf-text, textarea, input") ?? false,
-    );
-    // Outside a box the system sends the keys themselves.
-    if (!box) await page.keyboard.type(part, { delay: 25 });
-    else {
-      await composing(part);
-      // A word finished within the frame that began it isn't one anyone typed.
-      await page.waitForTimeout(40);
-      await ime.send("Input.insertText", { text: part });
-      await page.waitForTimeout(40);
-    }
-  }
-}
 
 export const TALK: readonly Place[] = [
   {
@@ -154,6 +109,7 @@ export const TALK: readonly Place[] = [
   {
     name: "comment on the page",
     block: paragraph,
+    subject: { draft: "general" },
     enter: async ({ page }) => void (await pageComment(page)),
   },
   {
@@ -192,7 +148,10 @@ export const TALK: readonly Place[] = [
   {
     name: "editing a comment",
     block: paragraph,
-    seed: thread,
+    async seed(served) {
+      const { draft: _, ...subject } = await thread(served);
+      return subject;
+    },
     async enter(rig) {
       await openPanelThread(rig.page, rig.subject.thread!);
       await edit(rig);

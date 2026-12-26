@@ -14,7 +14,7 @@ import {
   type EventRecord,
   readEvents,
 } from "../../server/records/events";
-import { requests } from "../../server/records/tasks-workflows";
+import { requests } from "../../server/records/workflows";
 import { withdrawnIds } from "../../server/records/threads";
 import { spliceText } from "../../server/serving/delivery";
 import {

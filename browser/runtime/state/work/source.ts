@@ -13,7 +13,7 @@ import type {
  * (server/records/questions.ts). */
 export type Question = ServedQuestion;
 /** A task on the agent, which an update opened or the agent opened itself
- * (server/records/tasks-workflows.ts). */
+ * (server/records/tasks.ts). */
 export type Task = ServedTask;
 
 /** Whether a record is a task, on the agent's side, rather than a question

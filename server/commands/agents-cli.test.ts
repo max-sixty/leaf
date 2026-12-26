@@ -17,7 +17,7 @@ import { queuedAgentLines } from "../agents/agent-queue";
 import { Sessions } from "../agents/sessions";
 import { type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
-import { answerRef } from "../records/tasks-workflows";
+import { answerRef } from "../records/tasks";
 import { buildThreads, updatesToAnswer } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/types";

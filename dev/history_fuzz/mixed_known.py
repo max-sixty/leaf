@@ -29,6 +29,8 @@ def excused(h, rule, what):
         # Resolve sends what the box holds, which on a device away from the network is the
         # other's words as far as they had come.
         return "words half typed on one device, sent by Resolve on the other"
+    if rule == "a message sent twice" and len({e["text"] for e in what[3]}) > 1:
+        return "one draft sent from both devices, one of which had an earlier copy of it"
     if rule == "a message sent and still in a box as unsent" and h.undos and len(h.devices) > 1:
         return "words an undo put back in the box, which another device sent or keeps sent"
     return None
@@ -45,11 +47,13 @@ def lost(h, word, entry):
     events = h.events()
     gone = {e["undoes"] for e in events if e["kind"] == "undo"}
     undone = any(e["id"] in gone and f" {word}" in str(e.get("detail")) for e in events)
-    later = any(int(w[1:]) > int(word[1:]) and x["kind"] == entry["kind"] for w, x in h.typed.items())
+    later = any((int(w[1:]) > int(word[1:]) or x["device"] != entry["device"]) and x["kind"] == entry["kind"] for w, x in h.typed.items())
     if undone and entry["kind"] == "field":
         return "a form's field taken back by an undo"
     if undone and entry["kind"] == "letter" and later:
         return "an undone edit of the letter, with a later edit in its place"
+    if entry["kind"] == "field" and any(x["kind"] == "field" and x["name"] == entry["name"] and x["device"] != entry["device"] for x in h.typed.values()):
+        return "a form's field typed in on both devices, where the later stands"
     return None
 
 

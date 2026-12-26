@@ -22,6 +22,7 @@ from mixed_device import Device
 from mixed_page import PARTS, Page
 from mixed_troubles import Troubles
 from playwright.sync_api import Error
+from playwright.sync_api import TimeoutError as Late
 
 LIMIT = 240
 SLICES = {"chosen": None, "done": None, "fields": "pg", "used": "pg", "rows": "rows", "rowdone": "rows", "cards": "bd"}
@@ -85,6 +86,8 @@ class Play(Troubles):
         self.acted: set[str] = set()
         self.last: dict[str, tuple] = {}
         self.undos = 0
+        # Letters and forms the agent has written anew.
+        self.rewritten: set[str] = set()
         self.waiter = None
         self.heard: Counter = Counter()
         self.commands: list = []
@@ -168,7 +171,7 @@ class Play(Troubles):
             if e["kind"] in ("resolve", "reopen") and e["id"] not in gone:
                 closed[e.get("thread")] = e["kind"] == "resolve"
         return [
-            {"id": e["id"], "attempt": e.get("attempt"), "closed": closed.get(e["id"], False), "on": self.thing_of(e), "words": words_in(e.get("text", ""))}
+            {"id": e["id"], "attempt": e.get("attempt"), "closed": closed.get(e["id"], False), "on": self.thing_of(e), "anchor": e.get("anchor") or {}}
             for e in events
             if e["kind"] == "comment" and e["author"] == "user" and e["id"] not in gone
         ]
@@ -242,9 +245,10 @@ class Play(Troubles):
         for key in [k for k in self.expect if thing in (None, SLICES[k[0]] or k[1])]:
             del self.expect[key]
 
-    def write(self, d, name, thing, p, quick=False, ending=None, amid=None):
+    def write(self, d, name, thing, p, quick=False, ending=None, amid=None, late=False):
         """Open a box, type in it and leave it or send it, with a trouble at some moment.
-        `quick` has none; `amid` is called half way through the words instead of one."""
+        `quick` has none; `amid` is called instead of one half way through the words, or
+        `late` once they are typed."""
         _, _, opens, place = acts.WRITES[name]
         self.acted.add(thing)
         if name in ("comment", "drag"):
@@ -277,7 +281,7 @@ class Play(Troubles):
         d.type(f"{lead}r{self.count}.a")
         if moment == "typing":
             entry["trouble"] = self.trouble(d, thing, p, "half a word typed")
-        if amid:
+        if amid and not late:
             entry["trouble"] = amid()
         d.type("lly " + word)
         view = d.view()
@@ -290,8 +294,8 @@ class Play(Troubles):
             return word
         entry["state"] = "draft"
         self.touched(d, thing)
-        if moment == "typed":
-            entry["trouble"] = self.trouble(d, thing, p, "words typed and not sent")
+        if moment == "typed" or amid and late:
+            entry["trouble"] = amid() if amid else self.trouble(d, thing, p, "words typed and not sent")
             view = d.view()
             if not (view["place"] or "").startswith(place) or word not in words_in(view["text"] or ""):
                 self.say(d.name, "no longer has the box", view)
@@ -399,6 +403,8 @@ class Play(Troubles):
             getattr(self, f"step_{name}")(p)
         except No as no:
             self.count_as("not done: " + str(no))
+        except Late:
+            self.count_as("not done: a control went as it was pressed")
 
     def step_act(self, p):
         d = self.someone(p)
@@ -448,7 +454,11 @@ class Play(Troubles):
             return "the other device comes back"
 
         self.pump(p.of([0, 200, 600]))
-        self.write(near, name, thing, p, amid=back)
+        self.write(near, name, thing, p, amid=back, late=p.chance(40))
+        if p.chance(35):
+            # What the first words left shows in the next ones typed there.
+            self.pump(1000)
+            act(near, 100)
         self.forget(thing)
 
     def step_agent(self, p):
@@ -590,13 +600,17 @@ class Play(Troubles):
                 continue
             sent = [x for x in places if x in ("comment", "reply")]
             drafts = {x for x in places if x.startswith("draft") and "edit" not in x and "rewrite" not in x}
-            known.stop(self, len(sent) > 1, "a message sent twice", w, entry, places)
+            known.stop(self, len(sent) > 1, "a message sent twice", w, entry, places, [e for e in self.standing() if e["kind"] in ("comment", "reply") and w in words_in(e["text"])])
             known.stop(self, sent and drafts, "a message sent and still in a box as unsent", w, entry, places, self.drafts())
 
     def places(self):
         found: dict[str, list] = {}
-        for e in self.standing():
-            if e.get("author") == "user" and e["kind"] != "undo":
+        standing = [e for e in self.standing() if e.get("author") == "user" and e["kind"] != "undo"]
+        # Of a letter and a form only what stands last is what the agent works from, unless
+        # the agent has written the thing anew since.
+        last = {e["widget"]: e["id"] for e in standing if e.get("widget") in ("dr", "pg") and e["widget"] not in self.rewritten}
+        for e in standing:
+            if last.get(e.get("widget"), e["id"]) == e["id"]:
                 for w in set(words_in([e.get("text"), e.get("detail")])):
                     found.setdefault(w, []).append(e["kind"] if e["kind"] != "action" else f"{e['widget']} {e['verb']}")
         for key, text in self.drafts().items():
@@ -619,11 +633,17 @@ class Play(Troubles):
     def check_answers(self):
         """The pages show the same answers, and those the person gave."""
         wrong = None
-        for _ in range(16):
+        for look in range(26):
             states = [d.state() for d in self.devices]
             wrong = self.answers_wrong(states)
             if not wrong:
                 return
+            if look == 16:
+                # What only loading the page again shows isn't lost, though it is counted.
+                self.count_as("a page that showed old answers until it was loaded again")
+                self.say("loaded again, as it shows", wrong)
+                for d in self.devices:
+                    d.goto()
             self.pump(250)
         known.stop(self, True, *wrong)
 

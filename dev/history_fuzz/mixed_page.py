@@ -114,6 +114,7 @@ class Page:
         elif at in self.questions:
             self.question_changes(p, at, kind)
         elif kind.startswith("letter"):
+            self.touched.add(at)
             block = p.of(list(self.letter))
             if kind == "letter reword":
                 self.letter[block] = f"{block}: {self.words(4)}."
@@ -122,6 +123,7 @@ class Page:
             else:
                 self.letter[f"n{self.count}"] = f"n{self.count}: {self.words(3)}."
         elif kind == "form start":
+            self.touched.add(at)
             self.start[p.of(["title", "note"])] = self.words(2)
         elif kind == "form label":
             self.label += 1

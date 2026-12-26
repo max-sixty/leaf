@@ -65,20 +65,22 @@ class Troubles:
         near = thread["on"] if thread else thing
         what = self.source.change(p, near)
         self.save()
-        for at in self.source.touched:
-            self.forget(at)
-        self.source.touched.clear()
+        self.rewrote()
         if p.chance(20):
             what += ", and " + self.source.change(p, near)
             self.pump(p.of([50, 400]))
             self.save()
-            for at in self.source.touched:
-                self.forget(at)
-            self.source.touched.clear()
+            self.rewrote()
         self.say("  the agent writes:", what)
-        self.taken = [*getattr(self, "taken", []), *[x[9:] for x in what.split(", and ") if x.startswith("take out ")]]
         # Its first words say what kind it was, and the rest which thing.
         return "the agent writes: " + ", and ".join(" ".join(x.split()[:-1]) for x in what.split(", and "))
+
+    def rewrote(self):
+        """What the page owed of a thing the agent has written anew can't be told."""
+        for at in self.source.touched:
+            self.forget(at)
+        self.rewritten |= self.source.touched
+        self.source.touched.clear()
 
     # The other device
 

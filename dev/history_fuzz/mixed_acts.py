@@ -124,6 +124,8 @@ def open_drag(h, d, thing, p):
     part = next((q for q in page.parts if thing in (DRAWN.get(q), *[x for x, y in PLACE.items() if y == q]) or (thing, q) in WIDGETS), None)
     if part is None:
         raise No("no drag here")
+    if part == "diff" and p.chance(70):
+        return drag_lines(h, d, p)
     ids = list(page.paras)
     n = page.parts.index(part)
     first, last = ids[n], ids[n + 1]
@@ -144,12 +146,40 @@ def open_drag(h, d, thing, p):
     d.page.mouse.move(to[0] + to[2] - 1, to[1] + to[3] / 2, steps=8)
     d.page.mouse.up()
     h.pump(60)
-    chosen = d.js("String(getSelection())")
-    if a not in chosen or b not in chosen:
-        raise No("the drag selected something else")
+    if [d.js(box, [first, a]), d.js(box, [last, b])] != [from_, to]:
+        raise No("the page moved under the drag")
+    h.say("the drag selected", repr(d.js("String(getSelection())")[:300]))
     d.key("c")
     h.count_as(f"words dragged over {part}, in {d.engine}")
     return {"at": thing, "quote": a, "also": b}
+
+
+def drag_lines(h, d, p):
+    """A comment on three lines of the diff, dragged upwards over a thread on the middle one."""
+    lines = [x.split()[0] for x in h.source.items]
+    held = [t["anchor"].get("quote") for t in h.threads() if t["on"] == "df"]
+    middle = next((n for n, x in enumerate(lines) if x in held and 0 < n < len(lines) - 1), 1 + p.below(len(lines) - 2))
+    top, bottom = lines[middle - 1], lines[middle + 1]
+    d.quiet()
+    d.js("() => document.getElementById('df').scrollIntoView({ block: 'center', behavior: 'instant' })")
+    h.pump(300)
+    where = lambda word: d.js("(b) => { const w = mx.words('df', b); return w && w.clear && [w.x, w.y, w.w, w.h]; }", word)
+    from_, to = where(bottom), where(top)
+    if not from_ or not to:
+        raise No("the lines are covered")
+    x, y, tx, ty = from_[0] + from_[2] - 1, from_[1] + from_[3] / 2, to[0] + 1, to[1] + to[3] / 2
+    d.page.mouse.move(x, y)
+    d.page.mouse.down()
+    for n in range(1, 25):
+        d.page.mouse.move(x + (tx - x) * n / 24, y + (ty - y) * n / 24)
+        h.pump(12)
+    d.page.mouse.up()
+    h.pump(200)
+    if [where(bottom), where(top)] != [from_, to]:
+        raise No("the page moved under the drag")
+    d.key("c")
+    h.count_as(f"lines dragged over {'a thread' if lines[middle] in held else 'a line'} in a diff, in {d.engine}")
+    return {"at": "df", "quote": top, "also": bottom}
 
 
 WIDGETS = {("dr", "letter"), ("pg", "form"), ("rows", "table"), ("bd", "board"), ("s1", "said"), ("ed", "file")}
@@ -161,9 +191,21 @@ def into_thread(h, d, thing):
     if thread is None:
         raise No("the thread is gone")
     keys = {thread["id"], thread.get("attempt")}
-    if keys & {*d.view()["threads"]}:
+    by_words = h.count % 2 == 1
+    if keys & {*d.view()["threads"]} and not by_words:
         return thread
     d.quiet()
+    anchor = thread["anchor"]
+    if by_words and d.hand != "keys" and not thread["closed"] and anchor.get("element") and anchor.get("quote"):
+        # A press on the words it is about, as most people open one.
+        at = d.js("([a, b]) => { const w = mx.words(a, b); return w && { ...w, range: null }; }", [anchor["element"], anchor["quote"].split()[0]])
+        if at and at["clear"]:
+            d.tap(at["x"] + min(8, at["w"] / 2), at["y"] + at["h"] / 2)
+            if waits(h, d, lambda: keys & {*d.view()["threads"]}):
+                h.count_as("a thread opened by a press on its words")
+                h.pump(120)
+                return thread
+            d.quiet()
     if d.hand == "touch":
         if not d.press(".lf-fp-icon"):
             raise No("no icon to press")
@@ -198,7 +240,9 @@ REPLY = '#lf-margin-preview [data-lf-thread] leaf-text:not(.lf-msg-editor *), .l
 
 def open_reply(h, d, thing, p):
     thread = into_thread(h, d, thing)
-    if d.sees(REPLY):
+    if waits(h, d, lambda: (d.view()["place"] or "").startswith("reply"), 5):
+        h.count_as("a reply box that opened with its thread")
+    elif d.sees(REPLY):
         d.press(REPLY)
     elif d.hand != "touch":
         d.key("r")
@@ -234,6 +278,11 @@ def open_letter(h, d, thing, p):
     if not d.sees("#dr leaf-text"):
         if d.hand != "keys" and p.chance(40):
             d.press("#dr", 30, 12)
+            h.pump(120)
+        if d.hand == "mouse":
+            # Edit shows itself under the mouse.
+            at = d.js("mx.spot('#dr', 30, 12)")
+            d.page.mouse.move(at["x"], at["y"]) if at else None
             h.pump(120)
         if not d.sees("#dr leaf-text") and d.hand == "keys":
             # Edit shows itself once the focus is on it.

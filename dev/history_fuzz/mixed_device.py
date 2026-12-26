@@ -128,13 +128,14 @@ class Device:
             self.goto()
 
     def goto(self):
-        for turn in range(5):
+        for turn in range(30):
+            # A server that is starting refuses for a while.
             try:
                 self.page.goto(self.h.leaf.url, timeout=30000)
                 self.page.wait_for_function("document.body?.hasAttribute('data-lf-presented')", timeout=30000)
                 return
             except Error:
-                if turn == 4:
+                if turn == 29:
                     raise
                 self.h.pump(500)
 

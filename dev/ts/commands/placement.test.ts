@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { Cause, Effect, Exit } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { WINDOWS } from "../lib/browser.ts";
 import { userError } from "../lib/cli.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import {
@@ -27,7 +28,6 @@ import {
   media,
   type PngEditor,
   shot,
-  WINDOWS,
 } from "./_placement/harness.ts";
 import {
   CASES as MARK_CASES,

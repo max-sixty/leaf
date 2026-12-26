@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { BunServices } from "@effect/platform-bun";
 import { Cause, Effect, Exit } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { census, checkEffectCensus } from "./effect-census.ts";
@@ -52,10 +53,13 @@ const MORE =
 const PUMP = "  documentRuntime.registry.subscribe(atom, () => current(atom));\n";
 const VARIABLE = "let seen = 0;\nexport const seenNow = () => seen;\n";
 
-const runCheck = (root: string) => Effect.runSyncExit(checkEffectCensus(root, "HEAD"));
+const runCheck = (root: string) =>
+  Effect.runPromiseExit(
+    checkEffectCensus(root, "HEAD").pipe(Effect.provide(BunServices.layer)),
+  );
 
 describe("effect-census", () => {
-  it("refuses growth and allows moves and equal trades against base", () => {
+  it("refuses growth and allows moves and equal trades against base", async () => {
     const root = makeTempDir();
     const modulePath = path.join(root, "browser/runtime/owner.ts");
     mkdirSync(path.dirname(modulePath), { recursive: true });
@@ -73,11 +77,11 @@ describe("effect-census", () => {
       "atom-pump\tbrowser/runtime/owner.ts\tshared": 1,
       "atom-read\tbrowser/runtime/owner.ts\tcreateOwner": 1,
     });
-    expect(Exit.isSuccess(runCheck(root))).toBe(true);
+    expect(Exit.isSuccess(await runCheck(root))).toBe(true);
 
     // Planting a new bridge site fails `--check` with the offending declaration.
     writeFileSync(modulePath, OWNER + MORE);
-    const added = runCheck(root);
+    const added = await runCheck(root);
     expect(Exit.isFailure(added)).toBe(true);
     if (Exit.isFailure(added)) {
       const error = Cause.squash(added.cause) as { readonly message?: string };
@@ -86,7 +90,7 @@ describe("effect-census", () => {
 
     // Renaming or moving an entry passes while listing the added declaration for review.
     writeFileSync(modulePath, OWNER.replace("createOwner", "makeOwner"));
-    const moved = runCheck(root);
+    const moved = await runCheck(root);
     expect(Exit.isSuccess(moved) && moved.value.split("\n")).toEqual([
       "Total: +0",
       "  atom-pump: +0",
@@ -98,7 +102,7 @@ describe("effect-census", () => {
     // One class may grow where the others fall by as much, and no further.
     const traded = OWNER.replace(PUMP, "") + VARIABLE;
     writeFileSync(modulePath, traded);
-    const even = runCheck(root);
+    const even = await runCheck(root);
     expect(Exit.isSuccess(even) && even.value.split("\n")).toEqual([
       "Total: +0",
       "  atom-pump: -1",
@@ -109,7 +113,7 @@ describe("effect-census", () => {
       "    browser/runtime/owner.ts\tseen\t+1",
     ]);
     writeFileSync(modulePath, `${traded}export const seenAgain = () => seen;\n`);
-    expect(Exit.isFailure(runCheck(root))).toBe(true);
+    expect(Exit.isFailure(await runCheck(root))).toBe(true);
   });
 
   it("counts bridges and anti-idioms only", () => {

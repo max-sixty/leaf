@@ -1497,7 +1497,7 @@
           }
         },
         "unread": {
-          "description": "The content version of each message the user hasn't read, by the message's id, in log order (`read_state.unread_content`).",
+          "description": "The content version of each message the user hasn't read, by the message's id (`read_state.unread_content`).",
           "type": "object",
           "additionalProperties": { "type": "string" }
         },

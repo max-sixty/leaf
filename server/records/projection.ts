@@ -730,12 +730,12 @@ export const questionValue = (
       const ub = b.coordinate[1];
       return ua < ub ? -1 : ua > ub ? 1 : 0;
     });
-    const map: Record<string, unknown> = {};
-    for (const held of sorted) {
-      map[held.coordinate[1]] =
-        record !== undefined ? foldedValue(held.event, held.spec) : held.event.detail;
-    }
-    value = map;
+    value = Object.fromEntries(
+      sorted.map((held) => [
+        held.coordinate[1],
+        record !== undefined ? foldedValue(held.event, held.spec) : held.event.detail,
+      ]),
+    );
   }
 
   const present =

@@ -568,6 +568,24 @@ describe("a comment taken back after the agent posted a progress line", () => {
       ["r1", false],
     ]);
   });
+
+  test("a widget edited into the line doesn't outlive the thread, and its HTML still draws", () => {
+    const page = createSourceReading(
+      parseSourceDocument("<main></main>"),
+      BOARD_AND_DRAFT_REG,
+    );
+    const edited = (text: string) =>
+      said("edit", "e1", 3, "agent", { message: "p1", text });
+    const options = edited(
+      '<lf-options id="o1"><lf-option id="a">A</lf-option></lf-options>',
+    );
+    const work = pageWork([comment, line, options, undo], page, 1);
+    expect([...work.threads.keys()]).toEqual([]);
+    expect(work.questions.all).toEqual([]);
+
+    const bold = threadStructure([comment, line, edited("<b>Looking</b>")]);
+    expect([...bold.fragments.keys()]).toEqual(["p1"]);
+  });
 });
 
 describe("projection: translatedRanks, numeric card/column IDs, constructor ID, canonicalReports", () => {
@@ -1486,6 +1504,52 @@ describe("pageWork", () => {
       pageWork([ev({ ...root, text })], reading, 1).threads.get("c1")?.root.text;
     expect(said("Refused")).toBe("Refused");
     expect(said("Admitted")).toBe("Admitted");
+  });
+});
+
+describe("a question answered unit by unit", () => {
+  test("keeps the answer on a unit named __proto__", () => {
+    const registry: ComposedRegistry = {
+      ...EMPTY_COMPOSED_REGISTRY,
+      "lf-checklist": {
+        content: "empty",
+        attributes: { type: "object", properties: { id: { type: "string" } } },
+        awaits: { value: "check" },
+        verbs: {
+          check: {
+            unit: "step",
+            detail: {
+              type: "object",
+              properties: { step: { type: "string" }, ok: { type: "boolean" } },
+              required: ["step", "ok"],
+              additionalProperties: false,
+            },
+          },
+        },
+      },
+    };
+    const reading = createSourceReading(
+      parseSourceDocument('<main><lf-checklist id="chk"></lf-checklist></main>'),
+      registry,
+    );
+    const detail = { step: "__proto__", ok: true };
+    const check = {
+      kind: "action",
+      id: "a1",
+      author: "user",
+      revision: 1,
+      widget: "chk",
+      verb: "check",
+      detail,
+      answered: true,
+      attempt: "attempt-000000000001",
+    };
+    const view = createMemoryPageView({ revisions: new Map([[1, reading]]) });
+    const admitted = Result.getOrThrow(admitEvents(view, [], [check], { now: NOW }));
+    const [question] = pageWork(admitted, reading, 1).questions.all;
+    expect(Object.entries(question?.answer?.value ?? {})).toEqual([
+      ["__proto__", detail],
+    ]);
   });
 });
 

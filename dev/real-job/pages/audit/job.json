@@ -1,0 +1,16 @@
+{
+ "kind": "page",
+ "window": "desktop",
+ "clone": {
+  "repository": "https://github.com/astral-sh/ruff",
+  "commit": "4372a5d3a0ed18e093119c4a67662abadf736b6a",
+  "paths": [".github/workflows"]
+ },
+ "request": "Audit these GitHub workflows: what can each one write to, and which actions aren't pinned to a commit? I'll work through them one by one.",
+ "why": "You look after the build and release of a Python linter, and have to go through its thirty GitHub workflows this afternoon, making each one safe in turn. You asked for this page to work from. You know GitHub Actions well.",
+ "wish": [
+  "Find the riskiest workflow, the one you would deal with first, and say why it is that one, from what the page tells you.",
+  "You have just heard that there may be a flaw in the action `astral-sh/github-actions/simple-token-service`. Find everything here that uses it: say which workflows, and how many.",
+  "You have dealt with three workflows this morning: `daily_fuzz.yaml`, `publish-docs.yml` and `build-docker.yml`. Mark those three as dealt with, so that you could come back tomorrow and see what is left."
+ ]
+}

@@ -705,7 +705,7 @@ class Play(Troubles):
         self.rest()
         self.net(d, "offline")
         self.forget()
-        want = {}
+        want, first = {}, d.state()
         if p.chance(65):
             key, value = self.press(d, name, thing, p, quick=True)
             want[key] = value
@@ -742,7 +742,7 @@ class Play(Troubles):
             wrong = [(x, k, v, s[k[0]].get(k[1])) for x, s in shown.items() for k, v in want.items() if k[1] in s[k[0]] and s[k[0]].get(k[1]) != v]
             if ended and thing != "pg":
                 # An answer that never went is lost with the browser, and the page says so.
-                wrong = [x for x in wrong if x[1] == key and x[3] == mistake]
+                wrong = [x for x in wrong if x[1] == key and x[3] == mistake and mistake != first[key[0]].get(key[1])]
             if not wrong:
                 break
         if wrong:

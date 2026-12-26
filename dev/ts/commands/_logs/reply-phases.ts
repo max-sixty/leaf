@@ -3,7 +3,7 @@
  * debug-log record extraction (`dev/leaf_dev/reply_phases.py`).
  */
 import { DateTime, Effect, FileSystem, Option, Predicate } from "effect";
-import { CliError, Flag } from "effect/cli";
+import { Flag } from "effect/cli";
 import hooksJson from "../../../../hooks/hooks.json";
 import { NUDGE_OPENING } from "../../../../server/agents/harnesses/types.ts";
 import { shellQuote } from "../../../../server/platform/util.ts";
@@ -13,6 +13,7 @@ import {
   observationTime,
   parseAwareInstant,
 } from "../../../../server/records/observations.ts";
+import { userError } from "../../lib/cli.ts";
 
 const CD_PREFIX = /^cd \S+ && /;
 const SHOWN = 200;
@@ -61,9 +62,6 @@ export interface PhaseRecord {
 
 type Span = readonly [since: number, until: number];
 type RawPhase = readonly [string, number, number, ReadonlyArray<string>];
-
-export const userError = (userMessage: string, cause?: unknown) =>
-  new CliError.UserError({ cause, userMessage });
 
 const OMITTED_SECONDS_RE = /^(\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2})([Zz]|[+-]\d{2}:\d{2})$/;
 

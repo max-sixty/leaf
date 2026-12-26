@@ -302,9 +302,7 @@ one-time verification rather than a standing CI test in `test:server`.
   `carry`, `demo`, `distribution`, `media`, `previews`), and `leaf_assets`, sharing
   `dev/ts/lib/{page-fixtures,browser,process}.ts` and `ExitStatusError`
   (`Runtime.errorExitCode` / `Runtime.errorReported = false`) for quiet child exits.
-- Most `dev/leaf_dev/`, evals, and `tests/smoke/` are decoupled from `src/leaf/`
-  (`dev/` imports `leaf_dev.render_probes` directly); `dev/leaf_dev/commands/eval/report.py`,
-  `dev/leaf_dev/page_timings.py`, and four `dev/tests/` files still import `leaf.*`.
+- `dev/`, `evals/` and `tests/` import nothing from `src/leaf/`.
 
 ### Remaining TypeScript -> Python calls
 
@@ -353,12 +351,9 @@ shares). Each remaining action deletes once its Python callers move:
    composable layer over `LiveLayer`, replace the 6 sleep-based tests with counted
    ticks / `Deferred`s, and carry `test_suite_source.py`'s no-sleep rule into the TS
    linter.
-4. **Retire `src/leaf/`:** Clear the remaining `leaf.*` imports in `tests/` (including
-   `#11965`, `tests/conftest.py`, and `tests/render_harness.py`),
-   `dev/leaf_dev/commands/eval/report.py`, `dev/leaf_dev/page_timings.py`, and the
-   remaining `dev/tests/` files, then delete `src/leaf/`, remove `import-linter` and
-   Python server runtime dependencies from `pyproject.toml`, and add
-   `/src export-ignore` to `.gitattributes`.
+4. **Retire `src/leaf/`:** Delete it, remove `import-linter` and the Python server's
+   runtime dependencies from `pyproject.toml`, and add `/src export-ignore` to
+   `.gitattributes`.
 
 ### Remaining `#10097` Playwright migration and `dev/leaf_dev/` cutover
 

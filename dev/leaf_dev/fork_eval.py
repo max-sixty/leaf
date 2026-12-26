@@ -132,7 +132,6 @@ from leaf_dev.page_io import (
     run_server_bridge,
     take_session_lane,
 )
-from leaf_dev.reply_phases import transcript_records
 from leaf_dev.serving import build_source
 from leaf_dev.sessions import claude_child
 from leaf_dev.traces import blocks, observed_sum, read_trace, trace_result
@@ -425,6 +424,12 @@ def live_prefix(run: Path) -> dict:
             pass
         candidate.unlink()
     return json.loads(pinned.read_text())
+
+
+def transcript_records(path: Path) -> list[dict]:
+    """The records of the Claude Code transcript at `path`, one JSON object a line."""
+    written, _, _ = path.read_bytes().rpartition(b"\n")
+    return [json.loads(line) for line in written.decode().split("\n") if line]
 
 
 def newest_snapshot() -> dict:

@@ -3,17 +3,17 @@
 import os
 import re
 import subprocess
-import sys
 import urllib.error
 import urllib.request
 import uuid
 
 import pytest
 from interact_support import STATED_TIMEOUT, wait_for
+from leaf_support import run_leaf
 
-from leaf.base.service import page_claim
 from leaf_dev import ROOT
 from leaf_dev.arms import environment
+from leaf_dev.page_io import page_claim
 
 
 @pytest.mark.parametrize(
@@ -90,12 +90,7 @@ def test_preview_base_follows_shared_source_and_stops_both_arms(
                 )
             else:
                 assert page_claim(head) is None
-            subprocess.run(
-                [sys.executable, "-m", "leaf", "server", "stop", str(base)],
-                env=env,
-                check=True,
-                capture_output=True,
-            )
+            run_leaf("server", "stop", base, env=env)
         else:
             process.terminate()
         process.wait(timeout=STATED_TIMEOUT)

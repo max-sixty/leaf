@@ -1099,7 +1099,7 @@ test.describe(
             await expect(page.locator("#june")).not.toHaveAttribute("selected", "");
             for (const option of ["south", "july", "train"]) await pick(page, option);
           });
-          const acts = await leftBehind(user, port, "Train", 3);
+          const acts = await leftBehind(user, port, "Train", 4);
           const south = acts.find(({ words }) => words.includes("South"));
           await postUserEvent(baseUrl(), {
             kind: "action",

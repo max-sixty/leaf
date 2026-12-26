@@ -215,7 +215,11 @@ describe("agents/thread", () => {
           "--text",
           "Updated.",
         );
-        assert.notStrictEqual(missingRef.exitCode, 0);
+        assert.strictEqual(missingRef.exitCode, 2);
+        assert.include(
+          JSON.parse(missingRef.stdout).error,
+          "Missing required argument: reference_or_page",
+        );
         assert.deepStrictEqual(listRevisions(yield* readEvents(multi.pageDir)), [1]);
 
         const selected = yield* multi.cli(

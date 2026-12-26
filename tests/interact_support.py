@@ -2740,15 +2740,6 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
     return declaration
 
 
-def with_modules(registry: dict, *tags: str) -> dict:
-    """`registry` holding a module for each of `tags`, as composing a layer that holds
-    their `widgets/<tag>.js` writes it (`registry.contract.MODULES`)."""
-    registry.setdefault("$modules", {}).update(
-        {tag: f"widgets/{tag}.js" for tag in tags}
-    )
-    return registry
-
-
 def element_declaration(tag: str, *, upgrade: bool = False) -> dict:
     """A wrapper's declaration for `tag` as a composed vocabulary holds it, its defaults
     written in: with `upgrade`, a block whose module keeps its authored words

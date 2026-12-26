@@ -1,5 +1,5 @@
 import { BunServices } from "@effect/platform-bun";
-import { assert, describe, it } from "@effect/vitest";
+import { assert, describe, it, vi } from "@effect/vitest";
 import { Bytes, Effect, FileSystem, Layer, Path } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { Presence } from "../agents/presence";
@@ -22,7 +22,9 @@ import { resourceResponse } from "../serving/assets";
 import { deliverResource } from "../serving/delivery";
 import { ServingRuntime } from "../serving/runtime";
 import { REVISIONS_DIR } from "../storage/files";
+import * as htmlModule from "./html";
 import { readPageCandidate } from "./layer";
+import * as passagesModule from "./passages";
 import {
   RevisionCache,
   listRevisions,
@@ -474,6 +476,8 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
         ).replaceAll("\n", "\r\n");
         const crlf = yield* makeTestPage({ prefix: "leaf-revisions-" });
         yield* crlf.write("index.html", utf8.encode(crlfHtml));
+        const parseSpy = vi.spyOn(htmlModule, "parseSourceDocument");
+        const walkSpy = vi.spyOn(passagesModule, "pagePassages");
         yield* withActivatedPage(
           crlf.pageDir,
           ({ activation, checked, activeReading }) =>
@@ -488,16 +492,23 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
                   .decode(activeReading!.reading.document.data)
                   .includes("\r\n"),
               );
-              assert.strictEqual(
-                activeReading!.reading.passages,
-                activeReading!.reading.passages,
-              );
-              assert.strictEqual(
-                activeReading!.reading.spoken,
-                activeReading!.reading.spoken,
-              );
+              assert.strictEqual(parseSpy.mock.calls.length, 1);
+              assert.isAbove(activeReading!.reading.spoken.size, 0);
+              assert.strictEqual(walkSpy.mock.calls.length, 1);
+              assert.isAbove(activeReading!.reading.spoken.size, 0);
+              assert.isAbove(activeReading!.reading.passages.text.length, 0);
+              assert.strictEqual(walkSpy.mock.calls.length, 1);
+              assert.strictEqual(parseSpy.mock.calls.length, 1);
             }),
-        ).pipe(Effect.provide(makeServingTestLayer(crlf.stateHome)));
+        ).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              parseSpy.mockRestore();
+              walkSpy.mockRestore();
+            }),
+          ),
+          Effect.provide(makeServingTestLayer(crlf.stateHome)),
+        );
 
         yield* Effect.gen(function* () {
           const events = yield* readEvents(crlf.pageDir);
@@ -506,13 +517,33 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
             [checked.revision.unchanged, checked.revision.candidate],
             [true, 1],
           );
-          const loaded1 = yield* loadRevision(crlf.pageDir, 1, events);
-          assert.strictEqual(yield* loadRevision(crlf.pageDir, 1, events), loaded1);
-          const rawDisk = yield* fs.readFile(
-            pathService.join(crlf.pageDir, "index.html"),
+          const coldParseSpy = vi.spyOn(htmlModule, "parseSourceDocument");
+          const coldWalkSpy = vi.spyOn(passagesModule, "pagePassages");
+          yield* Effect.gen(function* () {
+            const loaded1 = yield* loadRevision(crlf.pageDir, 1, events);
+            assert.isAbove(loaded1.reading.spoken.size, 0);
+            assert.strictEqual(coldParseSpy.mock.calls.length, 1);
+            assert.strictEqual(coldWalkSpy.mock.calls.length, 1);
+            coldParseSpy.mockClear();
+            coldWalkSpy.mockClear();
+            const loaded2 = yield* loadRevision(crlf.pageDir, 1, events);
+            assert.strictEqual(loaded2, loaded1);
+            assert.isAbove(loaded2.reading.spoken.size, 0);
+            assert.strictEqual(coldParseSpy.mock.calls.length, 0);
+            assert.strictEqual(coldWalkSpy.mock.calls.length, 0);
+            const rawDisk = yield* fs.readFile(
+              pathService.join(crlf.pageDir, "index.html"),
+            );
+            assert.isTrue(Bytes.Equivalence(loaded1.reading.document.data, rawDisk));
+            assert.isTrue(Bytes.Equivalence(loaded1.artifact.html, rawDisk));
+          }).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                coldParseSpy.mockRestore();
+                coldWalkSpy.mockRestore();
+              }),
+            ),
           );
-          assert.isTrue(Bytes.Equivalence(loaded1.reading.document.data, rawDisk));
-          assert.isTrue(Bytes.Equivalence(loaded1.artifact.html, rawDisk));
         }).pipe(Effect.provide(makeServingTestLayer(crlf.stateHome)));
 
         const cold = yield* makeTestPage({ prefix: "leaf-revisions-" });

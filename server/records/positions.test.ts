@@ -1,12 +1,15 @@
 import { BunServices } from "@effect/platform-bun";
-import { assert, describe, it } from "@effect/vitest";
+import { assert, describe, it, vi } from "@effect/vitest";
 import { Effect } from "effect";
 import { Thread } from "../agents/thread";
 import { type WholePageState, cmdPageState } from "../commands/page-state";
 import { pageLog } from "../pages/exporting";
-import { capturePageSnapshot } from "../pages/snapshot";
+import { cmdPageCheck } from "../pages/page-check";
+import * as pageServer from "../serving/page-server";
+import type { SnapshotSourceInput } from "../serving/page-source";
+import { parseSourceDocument } from "../source/html";
+import { createSourceReading } from "../source/reading";
 import { loadRevision } from "../source/revisions";
-import { prospectiveActivation } from "./activation";
 import {
   TEST_PAGE,
   appendEvent,
@@ -321,24 +324,37 @@ describe("records/projection — board position folds across revisions, undo, ch
         yield* withBoard(function* (fx) {
           yield* fx.dropXBetweenAAndB();
           yield* fx.writeBoard("naxbc");
-          const events = yield* readEvents(fx.pageDir);
-          const checked = yield* checkSource(fx.pageDir, events);
-          assert.deepStrictEqual(checked.errors, []);
-          const act = yield* prospectiveActivation(fx.pageDir, events, checked);
-          const snapshot = yield* capturePageSnapshot(
-            fx.pageDir,
-            checked.reading.document,
-            checked.revision.candidate,
-            {
-              url: "/",
-              artifact: checked.artifact!,
-              log: act ? [...events, act] : events,
-            },
+          class ServedSnapshot {
+            readonly _tag = "ServedSnapshot";
+            readonly snapshot: SnapshotSourceInput;
+            constructor(snapshot: SnapshotSourceInput) {
+              this.snapshot = snapshot;
+            }
+          }
+          const spy = vi
+            .spyOn(pageServer, "startPageServer")
+            .mockImplementation((options) =>
+              options.mode === "preview" && options.snapshot !== undefined
+                ? (Effect.fail(new ServedSnapshot(options.snapshot)) as never)
+                : pageServer.startPageServer(options),
+            );
+          const served = yield* cmdPageCheck(fx.pageDir, { render: true }).pipe(
+            Effect.flip,
+            Effect.ensuring(Effect.sync(() => spy.mockRestore())),
+          );
+          assert.instanceOf(served, ServedSnapshot);
+          const { snapshot } = served as ServedSnapshot;
+          assert.isNotNull(snapshot.activeRevision);
+          const snapReading = createSourceReading(
+            parseSourceDocument(
+              new TextDecoder().decode(snapshot.candidate.artifact.html),
+            ),
+            snapshot.candidate.registry,
           );
           const snapPage = pageReading(
-            checked.reading,
-            snapshot.sourceInput.events,
-            checked.revision.candidate,
+            snapReading,
+            snapshot.events,
+            snapshot.activeRevision!,
           );
           const shown = foldedPositions(
             "b1",

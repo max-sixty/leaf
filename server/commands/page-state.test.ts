@@ -1100,7 +1100,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           "choose",
         ]);
 
-        // Question region wrapper + markup selected vs settled
+        // Question region wrapper keeps answer state on the nested widget, and markup `selected` still asks until `settled`
         const regionOpts =
           '<lf-options id="g1"><lf-option id="o-shim" label="Shim it" selected><strong>Shim it</strong> s.</lf-option>' +
           '<lf-option id="o-stage" label="Migrate in stages"><strong>Migrate in stages</strong> t.</lf-option></lf-options>';
@@ -1112,14 +1112,24 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         );
         yield* reg.stamp("v1");
         expect(userQuestions(yield* reg.state())).toEqual([qEntry("g1")]);
-        yield* reg.write(
+        yield* reg.act("g1", "choose", { value: ["o-shim"] }, true);
+        const regAnswered = yield* reg.state();
+        expect(userQuestions(regAnswered)).toEqual([]);
+        expect(regAnswered.state[0]?.widget).toBe("g1");
+
+        const markupPick = yield* openPage(
+          TEST_PAGE.replace("<h2>Plan</h2>", `<h2>Plan</h2>${regionOpts}`),
+        );
+        yield* markupPick.stamp("v1");
+        expect(userQuestions(yield* markupPick.state())).toEqual([qEntry("g1")]);
+        yield* markupPick.write(
           TEST_PAGE.replace(
             "<h2>Plan</h2>",
-            `<section id="plan-decision"><h2>Plan</h2><p>Frame.</p>${regionOpts.replace('<lf-options id="g1"', '<lf-options id="g1" settled')}</section>`,
+            `<h2>Plan</h2>${regionOpts.replace('<lf-options id="g1"', '<lf-options id="g1" settled')}`,
           ),
         );
-        yield* reg.stamp("v2");
-        expect(userQuestions(yield* reg.state())).toEqual([]);
+        yield* markupPick.stamp("v2");
+        expect(userQuestions(yield* markupPick.state())).toEqual([]);
 
         // Flat threads + --after + suggestion across edit + thread multiple/until
         const th = yield* openPage(TEST_PAGE);

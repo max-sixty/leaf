@@ -553,8 +553,6 @@ const descriptor = (id, kind, awaits) => [
     tag: "lf-probe",
     document: kind === "page" ? { kind, revision: 1 } : { kind, thread: "t" },
     declaration: awaits ? { awaits: { value: "choose" } } : {},
-    parent: null,
-    ancestors: [],
     quoted: false,
   },
 ];

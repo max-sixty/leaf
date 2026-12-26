@@ -59,22 +59,16 @@ const compareProjected = (a: ProjectionEntry, b: ProjectionEntry) => {
    coordinate a local gesture reaches never holds an agent's report. */
 export function foldProjection({
   entries = [],
-  actionIds = [],
   desiredIds = [],
   pendingEntries = [],
   undone = new Map(),
 }: ProjectionInput = {}): Projection {
-  const actions: Map<string, ProjectionEntry> = new Map();
   const classified: Map<string, ProjectionEntry> = new Map();
   const desired: Map<string, ProjectionEntry> = new Map();
   const pendingWithdrawals: Map<string, ProjectionEntry> = new Map();
 
   for (const entry of entries) classified.set(entry.e.id, entry);
 
-  for (const id of actionIds) {
-    const entry = classified.get(id);
-    if (entry) actions.set(entry.coordinate, entry);
-  }
   for (const id of desiredIds) {
     const entry = classified.get(id);
     if (entry) desired.set(entry.coordinate, entry);
@@ -92,9 +86,8 @@ export function foldProjection({
       .sort(compareProjected)
       .at(-1);
     const action = local ?? durable;
-    for (const view of [actions, desired])
-      if (action) view.set(coordinate, action);
-      else view.delete(coordinate);
+    if (action) desired.set(coordinate, action);
+    else desired.delete(coordinate);
   };
 
   for (const entry of undone.size ? [...entries, ...pendingEntries] : [])
@@ -102,7 +95,7 @@ export function foldProjection({
   for (const { coordinate } of [...pendingEntries, ...pendingWithdrawals.values()])
     recompute(coordinate);
 
-  return { classified, actions, desired, pendingWithdrawals };
+  return { classified, desired, pendingWithdrawals };
 }
 
 const authoredValue = (

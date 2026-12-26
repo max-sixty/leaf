@@ -1,8 +1,7 @@
 /* Revision-bound widget identity captured before a content module upgrades the DOM.
 
    A controller receives no caller-supplied declaration or scope. Leaf records the
-   authored owner, its declared ancestors, and exhibit fence while the revision's
-   markup is still intact. Later physical reparenting is layout; semantic commands
+   authored owner and its exhibit fence while the revision's markup is still intact. Later physical reparenting is layout; semantic commands
    keep using this captured document coordinate.
 
    Each id's descriptor has one home, the application state's `document.descriptors`,
@@ -11,7 +10,6 @@
    before the thread mounts it, so a module connecting there finds its widget at once. */
 import { runtime } from "../state/context.js";
 import { declaredElements, exhibits } from "../state/registry.js";
-import { isElementName } from "../state/registry-contract.js";
 import { inPage } from "../readings/passages.js";
 import { selectPart } from "../state/semantic-state.js";
 import { readAtom } from "../base/state-atom.js";
@@ -19,18 +17,6 @@ import type { WidgetIdentity } from "../state/widget-output.js";
 import type { WidgetDescriptor } from "../state/semantic-application.js";
 
 const adoptedDescriptors = selectPart((root) => root.document.descriptors).atom;
-
-const declaredAncestors = (element: Element) => {
-  const ancestors = [];
-  for (let parent = element.parentElement; parent; parent = parent.parentElement)
-    if (
-      parent.id &&
-      isElementName(parent.localName) &&
-      runtime.registry[parent.localName]
-    )
-      ancestors.push({ id: parent.id, tag: parent.localName });
-  return ancestors;
-};
 
 // Whether an element stands strictly inside an `exhibit` widget in the authored
 // document, so what it holds is quoted material rather than controls (`quoted` below).
@@ -53,14 +39,11 @@ export function stageWidgetDescriptors(
   for (const element of declaredElements(root)) {
     if (!element.id) continue;
     const declaration = structuredClone(runtime.registry[element.localName]);
-    const ancestors = declaredAncestors(element);
     captured.set(element.id, {
       id: element.id,
       tag: element.localName,
       document: structuredClone(documentContext),
       declaration,
-      parent: ancestors[0] ?? null,
-      ancestors,
       quoted: quotedBy(element),
     });
   }

@@ -211,7 +211,6 @@ function pushWidgetState(updates) {
                   rank: null,
                   in_force: latestByWidget.get(widget) === event.id,
                 })),
-                actions: events.map((event) => event.id),
                 desired,
               },
             },

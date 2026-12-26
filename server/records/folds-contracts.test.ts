@@ -671,7 +671,6 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
     );
     const expected = [[], ["e1"], ["e2"], ["e3"], ["e2"], [], [], ["e2"]];
     expect(projs.map((p) => p.desired)).toEqual(expected);
-    expect(projs.map((p) => p.actions)).toEqual(expected);
     expect(
       Object.fromEntries(projs[4]!.entries.map((e) => [e.event.id, e.in_force])),
     ).toEqual({

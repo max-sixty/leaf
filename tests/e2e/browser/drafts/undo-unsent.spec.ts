@@ -679,6 +679,35 @@ test(
   },
 );
 
+// What stands on the comment, and the drafts its undo leaves.
+for (const [stands, drafts] of [
+  ["nothing", [`${ASKED}\n\nMake it five.`]],
+  ["the agent's progress", [`${ASKED}\n\nMake it five.`]],
+  ["the agent's answer", [ASKED, "Make it five."]],
+] as const)
+  test(`a comment taken back brings the words begun under it, unless its thread stays (${stands})`, async ({
+    page,
+    serve,
+  }) => {
+    const { served, root, thread, reply } = await openThreadOn(page, serve);
+    if (stands !== "nothing") {
+      appendAgentReply(served, root, "Reading the policy.", {
+        ephemeral: stands === "the agent's progress",
+      });
+      await expect(thread).toContainText("Reading the policy");
+    }
+    await writeField(reply, "Make it five.");
+    await press(page, "Escape");
+    const held = await holdSends(page);
+    await undo(page);
+    const kept = async () => (await draftTexts(page)).sort();
+    await expect.poll(kept).toEqual(drafts);
+    await held.release();
+    await answered(page, served, ["comment"]);
+    await expect(thread).toHaveCount(stands === "the agent's answer" ? 1 : 0);
+    expect(await kept()).toEqual(drafts);
+  });
+
 test(
   "a new version arriving while an undo is on its way brings nothing back",
   EVERY_ENGINE,

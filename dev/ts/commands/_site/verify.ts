@@ -474,6 +474,11 @@ const verifySavedState = Effect.fn("site.verify.savedState")(function* (
     }),
   ).pipe(Effect.mapError(asUserError));
 
+  // Docker may retain a stopped container's writable layer. Empty the fixture's
+  // saved source and log there so the next write must restore the external
+  // record, just as a replacement container must. Published baseline assets stay
+  // intact. The container stops first, since its server would publish the emptied
+  // files as the session's own change.
   const pagePath = yield* worker.python<string>(
     container,
     `${SAVED_STATE_PAGE}print(json.dumps(str(page)))\n`,
@@ -603,6 +608,8 @@ const verifySavedState = Effect.fn("site.verify.savedState")(function* (
         !Equal.equals(awake, asleep),
         "the mutation did not wake the container",
       );
+      // The last good revision outlives a source that fails its check, so the active
+      // revision alone can't show the source was restored.
       const wokenList = [...awake.difference(asleep)];
       yield* checkFlag(
         wokenList.length === 1,
@@ -614,6 +621,9 @@ const verifySavedState = Effect.fn("site.verify.savedState")(function* (
       );
       yield* checkFlag(sourceRestored, "the next write lost the private source");
 
+      // Opening the thread focuses its reply box, and a text box's focus starts the
+      // session's container (`prewarmContainer`), so it comes after the reads and
+      // the write above, which must each find the container stopped.
       yield* goToThreads(page);
       yield* tryPw(
         () =>

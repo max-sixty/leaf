@@ -358,8 +358,8 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
     tone: "blocked",
     summary: "Not up to date — reconnecting",
     explanation:
-      "Not up to date — reconnecting. What you saved or sent is kept, and shows once the page is back.",
-    adds: "What you saved or sent is kept, and shows once the page is back.",
+      "Not up to date — reconnecting. What Leaf saved is kept, and shows once the page is back.",
+    adds: "What Leaf saved is kept, and shows once the page is back.",
   });
   assert.deepEqual(pageStatus(readAtom, null, { reach: "refused" }), {
     kind: "refused",

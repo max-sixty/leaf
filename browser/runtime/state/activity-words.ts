@@ -316,7 +316,7 @@ export function pageStatus(
     const [summary, adds] = !state
       ? [
           "Not up to date — reconnecting",
-          "What you saved or sent is kept, and shows once the page is back.",
+          "What Leaf saved is kept, and shows once the page is back.",
         ]
       : state.publication
         ? ["Lost the connection — reconnecting", ""]

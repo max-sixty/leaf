@@ -762,6 +762,7 @@ export function createSemanticApplication({
 
 
 
+
   const inputs             = {
     document: {
       revision: null,
@@ -1160,6 +1161,10 @@ export function createSemanticApplication({
     });
     return { unresolved, left };
   };
+  // Whether what is left in the ledger still waits behind a miss. That one send was
+  // taken or refused says nothing of whether the next gets through.
+  const stillMissed = (unresolved                        ) =>
+    publisher.peek().missed && unresolved.some((item) => SENDING.has(item.state));
   // Each receipt among `events`, by the attempt it carries.
   const byAttempt = (events                  )                            =>
     new Map(
@@ -1406,11 +1411,12 @@ export function createSemanticApplication({
       const { unresolved, left } = transition("accept", new Map([[attempt, accepted]]));
       publishFold({
         unresolved,
-        missed: false,
+        missed: stillMissed(unresolved),
         ...(left.length && { settled: [...publisher.peek().settled, ...left] }),
       });
     },
-    // A POST came back with its gesture neither logged nor refused.
+    // A POST came back with its gesture neither logged nor refused, or hasn't come back
+    // for two seconds.
     miss() {
       publishFold({ missed: true });
     },
@@ -1443,8 +1449,7 @@ export function createSemanticApplication({
       const unresolved = ledger.filter((item) => !dropped.has(item.event.attempt));
       publishFold({
         unresolved,
-        // A refusal says nothing of whether the next send gets through.
-        missed: prior.missed && unresolved.some((item) => SENDING.has(item.state)),
+        missed: stillMissed(unresolved),
         settled: [...prior.settled, ...left],
       });
       return dependents;

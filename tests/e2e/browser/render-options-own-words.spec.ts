@@ -435,6 +435,29 @@ for (const [leave, keys] of [
   );
 }
 
+test(
+  "Escape leaves the field while words in it are selected, and coming back selects them",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openQ(page, serve);
+    const { field } = optGroup(page, "jobs");
+    await field.click();
+    await writeField(field, "Oil the gate");
+    for (const _ of "gate") await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press("Escape");
+    await rendered(page);
+    expect(await field.evaluate((el) => el === document.activeElement)).toBe(false);
+    await page.keyboard.press("Backspace");
+    await rendered(page);
+    expect(await field.evaluate((el: HTMLInputElement) => el.value)).toBe(
+      "Oil the gate",
+    );
+    await field.focus();
+    await page.keyboard.insertText("door");
+    await expect(field).toHaveJSProperty("value", "Oil the door");
+  },
+);
+
 test("Done takes along the words left in the field", async ({ page, serve }) => {
   const served = await openQ(page, serve);
   const { group, field, own } = optGroup(page, "jobs");

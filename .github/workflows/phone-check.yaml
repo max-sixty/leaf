@@ -9,7 +9,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        ios: ["", "27.2"]
+        ios: [""]
     runs-on: xcode-27
     timeout-minutes: 120
     env:
@@ -47,3 +47,23 @@ jobs:
         with:
           name: shots-${{ matrix.ios || 'newest' }}
           path: ~/shots
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: hc/back-from-home
+      - uses: pnpm/action-setup@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/android-phone
+      - run: pnpm run test:e2e --project=phones --reporter=list -g "leave the browser"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: .tmp/test-results/playwright

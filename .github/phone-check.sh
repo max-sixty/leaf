@@ -27,16 +27,15 @@ reply() { # NAME DIR
 new() { # NAME DIR
   page $2 review-a-plan || return
   d gesture pan 200 650 0 -360 300; d gesture pan 200 650 0 -360 300; sleep 1; shot $1-a-before
-  d press 140 738; sleep 2; d type "Check the logs too"; sleep 1; shot $1-b-typed
+  d press 140 777; sleep 2; d type "Check the logs too"; sleep 1; shot $1-b-typed
   d home; sleep 5; d press 152 805; sleep 3; shot $1-c-back
-  snapshot $1; d press 140 738; sleep 2; shot $1-d-tapped; d type " and more"; sleep 1; shot $1-e-more; d find "Done" --first; sleep 2; shot $1-f-done; stop
+  snapshot $1; d press 140 777; sleep 2; shot $1-d-tapped; d type " and more"; sleep 1; shot $1-e-more; d find "Done" --first; sleep 2; shot $1-f-done; stop
 }
-if [ -z "$IOS" ]; then
-  for n in 1 2 3; do reply mend-reply-$n $F; done
-  for n in 1 2; do new mend-new-$n $F; done
-  new main-new-1 $M "140 738"
-  for n in 1 2; do question q2-notification-$n notification-playground 363 86; question q6-catch-up-$n catch-up 325 168; done
-else
-  reply mend-reply-1 $F; new mend-new-1 $F; reply main-reply-1 $M "150 352"; reply mend-reply-2 $F; new mend-new-2 $F
-fi
+job() { # NAME DIR: the nightly job, from the mend's copy of its test
+  (cd "$2"; cp $F/tests/e2e/phones/jobs.spec.ts tests/e2e/phones/jobs.spec.ts
+   pnpm run test:e2e --project=phones --reporter=list -g "leave the browser" 2>&1 | tail -40; cp -r .tmp/test-results/playwright ~/shots/$1 2>/dev/null)
+}
+for n in 1 2 3; do new mend-new-$n $F; done
+for n in 1 2; do new main-new-$n $M; done
+job job-mend $F; job job-main $M; job job-mend-again $F
 echo finished

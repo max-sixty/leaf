@@ -1,8 +1,19 @@
 # Serving pages
 
-Serve and hand over a page as `handoff.md` says, keeping the exact keyed URL
-`leaf server start` prints. `leaf server start --help` and `leaf page export --help` give
+Serve and hand over a page as `SKILL.md`, "Hand over the page", says, keeping the exact
+keyed URL `leaf server start` prints. `leaf server start --help` and `leaf page export --help` give
 the flags; this reference says when to use them and what the user should know.
+
+## Copies
+
+`leaf page export <page> --draft -o <file>` makes a copy in one file, which doesn't follow
+the page, sends you nothing and locks its controls. For a copy the user will tick off or
+fill in as they go, add `--runtime` rather than writing a separate file: plain HTML
+controls then work while it stays open, and Leaf's own choices stay locked. An iPhone
+previews a file without running its scripts, and neither `<noscript>` nor
+`@media (scripting: none)` applies there. Images and widgets drop out, and a link to
+another part of the page asks to leave the preview. So use plain tick boxes, and keep what
+needs a script, such as a count, `hidden` until the script shows it.
 
 ## Exported files
 
@@ -15,7 +26,7 @@ sample cannot be exported.
 The default export has no script, so its controls don't respond, and it shows every tab,
 under its name, and every deck card one after another. Add `--runtime` (~5 MB) when the
 reader should operate the controls, such as a playground, and will open the file in a
-browser; `handoff.md`, "Hand over the page", says what an iPhone's preview leaves out.
+browser; "Copies" says what an iPhone's preview leaves out.
 Neither file records a new choice; that needs a served page.
 
 **Privacy boundary**: An export omits all conversation records on screen and in its
@@ -47,13 +58,18 @@ answer through as it arrives; nginx does.
 
 ## Unreachable URLs and `--host`
 
+A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
+needn't be told, and one on another address opens only where the network reaches it.
+
 Where a URL that doesn't load is on the address an SSH session arrived at, offer the user a
 forward to run on their own machine, with PORT and ADDRESS from the URL:
 `ssh -N -L 127.0.0.1:PORT:ADDRESS:PORT HOST`. While it runs, the URL opens there with
 `127.0.0.1` in place of its address.
 
-Or ask, as "Hand over the page" in `handoff.md` says, and restart with `--host` and a
-name their browser can reach: an overlay-network name works even where this machine
+Or restart with `leaf server start <page> --host <name>` and a name their browser can
+reach. That opens every Leaf page this computer serves to that network, where anyone who
+gets the link can read them all and act on them as the user, so ask first. An
+overlay-network name works even where this machine
 can't resolve it, and a container with a published port takes the name of the machine
 that runs it. Export the page if no route works.
 
@@ -102,6 +118,7 @@ serve the new one with the same lifetime, and close and stop the old one.
 1. Run `leaf page list` to find the page. It leaves out a page its session closed, whose
    directory is still there.
 2. Run `leaf server start <page>`, which serves the page and claims it. If another live
-   session holds it, see `handoff.md`, "Serve and claim".
+   session holds it, that is refused: once the user asks for the page here, take it over
+   with `leaf page claim <page>`.
 3. Read `leaf page state <page>` and the file `active.file` names
    (`authoring-revisions.md`, "Read before editing").

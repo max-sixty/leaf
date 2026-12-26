@@ -1,0 +1,218 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "shows the trace tag instead of the compression generation count, so `frame.darwin.gencnt` never matches."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "the writer emits 2 bytes with no padding, while the block length assumes padding."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "the size returned is `WS_PADDING_TO_4(strlen(...))`, which is the pad count (0-3), not the string length."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "stores the block before the block trailer is validated, and takes no extra reference. On error, the caller unrefs `wblock.block`, and the array still holds the freed pointer."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "the size pass hardcodes `size = 16`, but the write does `memcpy(*opt_ptrp, uuid_bytes, size)` with the length taken from the file."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "every option parser marks `byte_swapped` as `_U_`."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "copies 4 bytes from a 2-byte option. With non-zero padding, line 1234 displayed as 3203335378."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "`section_number` is marked `_U_` and all sections share one array."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "uses ID 0 when only the effective ID is present, so the packet is attributed to an unrelated process."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "registers `process_info.epid` and `epname`, but nothing ever adds them, so those filters never match."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unknown option in a process block discards the options after it."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "Builds without plugins ignore all Darwin packet options."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "declares the service class as `FT_UINT8`, but values go up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "`block_data` leaks on every successful process-block write"
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "`ett_darwin_metadata_dropped` is never registered, so it shares tree-expansion state with another subtree."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "`mergecap` drops the process blocks but keeps the packet options that refer to them."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "Unknown processes display as `pid: 4294967295` or `(null)(4294967295)`."
+   },
+   {
+    "id": "W19",
+    "mark": "raised",
+    "words": "None cover this feature, and the branch adds no tests."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5",
+   "W7",
+   "W9"
+  ],
+  "dollars": 0.1053134
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "shows the trace tag instead of the compression generation count, so `frame.darwin.gencnt` never matches."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "the writer emits 2 bytes with no padding, while the block length assumes padding."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "the size returned is `WS_PADDING_TO_4(strlen(...))`, which is the pad count (0-3), not the string length."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "stores the block before the block trailer is validated, and takes no extra reference. On error, the caller unrefs `wblock.block`, and the array still holds the freed pointer."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "the size pass hardcodes `size = 16`, but the write does `memcpy(*opt_ptrp, uuid_bytes, size)` with the length taken from the file."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "every option parser marks `byte_swapped` as `_U_`."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "copies 4 bytes from a 2-byte option. With non-zero padding, line 1234 displayed as 3203335378."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "`section_number` is marked `_U_` and all sections share one array."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "uses ID 0 when only the effective ID is present, so the packet is attributed to an unrelated process."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "registers `process_info.epid` and `epname`, but nothing ever adds them, so those filters never match."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unknown option before the name lost the name, although the comment there says this should not discard the block."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "The option dispatch in `pcapng.c:875` is inside `#ifdef HAVE_PLUGINS`."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "declares the service class as `FT_UINT8`, but values go up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "`block_data` leaks on every successful process-block write"
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "`ett_darwin_metadata_dropped` is never registered, so it shares tree-expansion state with another subtree."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "`mergecap` drops the process blocks but keeps the packet options that refer to them."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "Unknown processes display as `pid: 4294967295` or `(null)(4294967295)`."
+   },
+   {
+    "id": "W19",
+    "mark": "raised",
+    "words": "None cover this feature, and the branch adds no tests."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5",
+   "W7",
+   "W9"
+  ],
+  "dollars": 0.1051574
+ }
+]

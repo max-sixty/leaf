@@ -1,0 +1,218 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "Compression generation count shows the trace tag, so frame.darwin.gencnt never matches."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "It happens to any packet carrying a trace tag, drop line or drop function name."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "This is the number of padding bytes (0 to 3), not the length of the name."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "If that check fails, the caller frees it and the list keeps the pointer."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The buffer is sized for 16 bytes, whatever the option holds."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Every option parser is told whether to swap, and ignores it."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "Copies four bytes from a two-byte option."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The section number arrives and is marked unused."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A packet with only an effective process is also credited to process 0, an unrelated one."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The filters for effective process ID and name are registered, but nothing fills them in."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "The comment promises to carry on. The result is ignored, along with the options not yet read."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "Builds without plugin support ignore the packet options"
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Eight bits, for values up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Every process block written leaks its buffer"
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "ett_darwin_metadata_dropped is never registered, so that subtree shares its open or closed state with another."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "But mergecap drops the process blocks and keeps each packet’s reference to them, so the result warns repeatedly on every such packet."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "Unknown processes read pid: 4294967295"
+   },
+   {
+    "id": "W19",
+    "mark": "raised",
+    "words": "None covers this feature, and the branch adds no tests."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5",
+   "W7",
+   "W9"
+  ],
+  "dollars": 0.5213213999999999
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "Compression generation count shows the trace tag, so frame.darwin.gencnt never matches."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "Two bytes go out, but the block’s length assumes two more of padding."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "This is the number of padding bytes (0 to 3), not the length of the name."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "If that check fails, the caller frees it and the list keeps the pointer."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The copy uses the length from the file. The reader never checked it."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Every option parser is told whether to swap, and ignores it."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "Copies four bytes from a two-byte option."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "All sections share one list, so number 0 is always the first file’s."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A packet with only an effective process is also credited to process 0, an unrelated one."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The filters for effective process ID and name are registered, but nothing fills them in."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "In a process block, an option the reader doesn’t know ends the reading there."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "Builds without plugin support ignore the packet options"
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Eight bits, for values up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Every process block written leaks its buffer"
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "ett_darwin_metadata_dropped is never registered, so that subtree shares its open or closed state with another."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "But mergecap drops the process blocks and keeps each packet’s reference to them, so the result warns repeatedly on every such packet."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "Unknown processes read pid: 4294967295"
+   },
+   {
+    "id": "W19",
+    "mark": "raised",
+    "words": "None covers this feature, and the branch adds no tests."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5",
+   "W7",
+   "W9"
+  ],
+  "dollars": 0.5230854
+ }
+]

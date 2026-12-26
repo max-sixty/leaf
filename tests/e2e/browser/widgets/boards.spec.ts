@@ -10,6 +10,7 @@ import { samplePng } from "../../harness/rings.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   heldFrames,
+  observeLiveRegion,
   openPage,
   PREVIEW,
   putPreviewAway,
@@ -1442,11 +1443,12 @@ test("a section and a board answer one decision", async ({ page, serve }) => {
   ]);
 
   await page.locator("#rail-section").scrollIntoViewIfNeeded();
+  const said = await observeLiveRegion(page);
   await undo(page);
   await stands("col-next", "rail-next");
-  await expect(page.locator(".lf-live")).toHaveText(
-    "Undone: Moved “Keep the rail” to Undecided just now",
-  );
+  await expect
+    .poll(said)
+    .toContain("Undone: Moved “Keep the rail” to Undecided just now");
 
   await served.publish(
     2,

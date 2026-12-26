@@ -54,6 +54,7 @@ import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { Leases } from "../../../../server/platform/leases.ts";
 import {
   errorMessage,
+  ExitStatusError,
   findingToJson,
   type StructuredFinding,
 } from "../../../../server/platform/refusals.ts";
@@ -127,7 +128,11 @@ export const runLeaf = (
   runtime: string,
   args: ReadonlyArray<string>,
   inputText?: string,
-): Effect.Effect<string, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<
+  string,
+  CliError.UserError | ExitStatusError,
+  ChildProcessSpawner.ChildProcessSpawner
+> =>
   Effect.gen(function* () {
     const stateHome = yield* readEnv("XDG_STATE_HOME");
     const configHome = yield* readEnv("XDG_CONFIG_HOME");
@@ -143,7 +148,7 @@ export const runLeaf = (
     });
     if (exitCode !== 0) {
       if (stdout) process.stdout.write(stdout);
-      return yield* userError(`leaf ${args.slice(0, 2).join(" ")} exited ${exitCode}`);
+      return yield* new ExitStatusError({ exitCode });
     }
     return stdout;
   });
@@ -219,8 +224,9 @@ const sameClaim = (
 };
 
 const printRefused = (reason: unknown): false => {
+  const detail = reason instanceof ExitStatusError ? "" : `: ${errorMessage(reason)}`;
   process.stderr.write(
-    `Preview update refused: ${errorMessage(reason)}. Feedback is preserved; edit the inputs to retry.\n`,
+    `Preview update refused${detail}. Feedback is preserved; edit the inputs to retry.\n`,
   );
   return false;
 };
@@ -376,8 +382,10 @@ export class PreviewService {
         Effect.catch((error) =>
           Effect.sync(() => {
             self.refused = true;
+            const detail =
+              error instanceof ExitStatusError ? "" : `: ${errorMessage(error)}`;
             process.stderr.write(
-              `The preview's server is down: ${errorMessage(error)}. It is tried again after the next edit; restart this preview to try sooner.\n`,
+              `The preview's server is down${detail}. It is tried again after the next edit; restart this preview to try sooner.\n`,
             );
           }),
         ),
@@ -640,7 +648,7 @@ export const servePreview = (
   runtime: string,
   user: boolean,
   options: ServePreviewOptions = {},
-): Effect.Effect<void, CliError.UserError, PreviewServices> =>
+): Effect.Effect<void, CliError.UserError | ExitStatusError, PreviewServices> =>
   Effect.scoped(
     Effect.gen(function* () {
       const readWorker = options.readWorkerIdentity ?? workerIdentity;
@@ -831,7 +839,7 @@ export const runPreview = (
   runtime: string,
   user: boolean,
   options: ServePreviewOptions = {},
-): Effect.Effect<void, CliError.UserError, PreviewServices> =>
+): Effect.Effect<void, CliError.UserError | ExitStatusError, PreviewServices> =>
   Effect.scoped(
     Effect.gen(function* () {
       const fileLock = yield* FileLock;
@@ -859,7 +867,7 @@ export const exportPreview = (
   source: string,
   slot: string | undefined,
   tmpRoot: string = path.join(REPO_ROOT, ".tmp"),
-): Effect.Effect<string, CliError.UserError, PreviewServices> =>
+): Effect.Effect<string, CliError.UserError | ExitStatusError, PreviewServices> =>
   Effect.scoped(
     Effect.gen(function* () {
       const leafRunner: LeafRunner = (args, inputText) =>
@@ -956,7 +964,7 @@ export const serveVersions = (
   user: boolean,
 ): Effect.Effect<
   void,
-  CliError.UserError,
+  CliError.UserError | ExitStatusError,
   FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
@@ -1038,6 +1046,6 @@ export const serveVersions = (
       runArm("head", resolvedSource, REPO_ROOT),
     );
     if (firstCode !== 0) {
-      return yield* userError(`preview exited ${firstCode}`);
+      return yield* new ExitStatusError({ exitCode: firstCode });
     }
   });

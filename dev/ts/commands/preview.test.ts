@@ -170,6 +170,27 @@ describe("preview CLI validation", () => {
       `no authored source at ${path.join(tmp, "missing-tilde-page.html")}`,
     );
   });
+
+  it("exits with Leaf's diagnostic and no wrapper message when stamping fails", () => {
+    const tmp = makeTemp();
+    const invalid = write(
+      path.join(tmp, "invalid.html"),
+      "<p>outside the document</p>",
+    );
+    const res = spawnSync(
+      LAUNCHER,
+      ["preview", "--source", invalid, "--slot", "bad-stamp"],
+      {
+        cwd: REPO_ROOT,
+        env: { ...process.env, LEAF_PREVIEWS_ROOT: path.join(tmp, "previews") },
+        encoding: "utf8",
+      },
+    );
+    expect(res.status).toBe(1);
+    expect(res.stdout).toContain("refusing to stamp index.html:");
+    expect(`${res.stdout}${res.stderr}`).not.toContain("exited");
+    expect(`${res.stdout}${res.stderr}`).not.toContain("Traceback");
+  });
 });
 
 describe("preview fixtures, media, data, and export", () => {

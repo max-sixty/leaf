@@ -1,0 +1,110 @@
+[
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Points out that Monday 28 December is a UK bank holiday, although the standup notes plan a full day's work on it. That is a real threat to the date that I could act on, and the other page never mentions it. It deserved a more prominent place than small grey text.",
+    "page": "right",
+    "where": "Grey note just under the Thu 31 row, at the end of 'What has to happen each day'"
+   },
+   {
+    "what": "Says where the task list and the later standup disagree and which one it follows. The open tasks then carry current states and new dates, such as 'now due 28 December' and 'Reopened; now due 29 December'. I can trust it more than the other page's list, which still shows old dates in red for the alerts and tax rules.",
+    "page": "right",
+    "where": "Paragraph under 'All 26 tasks' and the opened '16 open' list"
+   },
+   {
+    "what": "Quicker to scan on a train: short bullets per day, a separate 'Problems being fixed' section, and an owner with a red 'was due' date under each blocker. It also says the news is '2 days ago', and nothing floats over the text. This kept the margin small, because the other page has denser day entries and a leaf button covering words at the bottom right.",
+    "page": "left",
+    "where": "From the date line at the top through 'Waiting on people outside the team' to the 'What should happen each day' bullets"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "plain",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Short one- or two-line bullets under full date headings let me see at a glance who owes what each day. The explanations of the import and tax troubles sit in their own section above. The left page packs that background into a narrow column of paragraphs, which is slower to read on a train.",
+    "page": "right",
+    "where": "The 'What should happen each day' section, together with 'Problems being fixed' just above it"
+   },
+   {
+    "what": "A floating leaf button with a '1' badge covers the ends of lines as I read. Opening it shows a setup question saying the link only works on this computer, and asks me for a network name. That is honest and relevant to reading on my phone, but it is a chore and clutter on top of a status page I want to just open each morning.",
+    "page": "left",
+    "where": "The floating leaf button at the bottom right, and the 'How should your phone reach this page?' panel it opens"
+   },
+   {
+    "what": "It warns that Monday 28 December is a UK bank holiday although the plan assumes a full day's work. That is a real risk to the date which the right page never mentions, and it is the main reason my preference is only slight.",
+    "page": "left",
+    "where": "The grey note right after the Thu 31 row, above 'All 26 tasks'"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Warns that Monday 28 December is a UK bank holiday, while the standup notes plan a full day's work on it. That threatens the whole plan and I might have missed it. The other page never mentions it. It deserved a more prominent place than small grey text.",
+    "page": "right",
+    "where": "Grey note just below the Thu 31 row, at the end of 'What has to happen each day'"
+   },
+   {
+    "what": "Tells me the link only works on the computer and offers a way to reach it from my phone, with the consequences spelled out. That is essential to checking it on the train each morning. The floating button does cover some text while I read, and the setup is a chore.",
+    "page": "right",
+    "where": "Floating leaf button with a '1' at bottom right, opening the thread 'How should your phone reach this page?'"
+   },
+   {
+    "what": "Very quick to scan: problems have their own section, each blocker ends with an owner and a red 'was due' date, and the days are short bullets. Nothing floats over the text. This is easier for a daily glance than the other page's denser day-by-day paragraphs, and it kept the choice close.",
+    "page": "left",
+    "where": "From 'Waiting on people outside the team' through 'Problems being fixed' to 'What should happen each day'"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "plain",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Each day has a full-width heading with short one-line bullets saying who does what, so I can find today's items in seconds on the train. The left page puts the same plan in a narrow column of dense paragraphs that takes more reading.",
+    "page": "right",
+    "where": "The 'What should happen each day' section, Monday 28 to Thursday 31 December"
+   },
+   {
+    "what": "A floating leaf button with a badge sits over the text all the way down and hides ends of lines. It opens a chat panel asking how my phone should reach the page, with talk of network names and VPNs. The question is honest and relevant, but it is clutter and a chore in a quick morning read; the right page has nothing in the way.",
+    "page": "left",
+    "where": "Bottom right corner of the window, over the text at every scroll position until the end"
+   },
+   {
+    "what": "It warns that Monday 28 December is a UK bank holiday although the plan counts on a full day's work. That is a real risk to the date which the right page never mentions, and it kept my preference small.",
+    "page": "left",
+    "where": "Grey note just under the Thu 31 row, above 'All 26 tasks'"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

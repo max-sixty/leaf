@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><title>Billing move status</title>
+<meta name="description" content="Where the move to the new billing system stands, as of the standup on Thursday 24 December.">
+<link rel="stylesheet" href="/page/styles.css"></head>
+<body><main>
+<header id="answer">
+<p class="asof">As of the standup on Thursday 24 December</p>
+<h1>The 31 December switch-over is at risk because the saved cards have no transfer date</h1>
+<p>Corvid Pay hasn’t said when it will transfer customers’ saved cards, and Luis says the switch-over can’t happen without them. The team is still aiming for the 31st and decides go or no-go on Wednesday 30 December.</p>
+<p>Of 26 tasks, 10 are done. Most of the rest are due between Monday and Wednesday, so a slip on Monday leaves little time to recover.</p>
+</header>
+
+<section id="waiting"><h2>Waiting on people outside the team</h2>
+<ul class="items">
+<li id="cards"><h3>Saved cards: <span class="risk">no date from Corvid Pay</span></h3>
+<p>Luis asked on Friday 18 December and was told three working days. That has passed, so he has gone to their account manager.</p></li>
+<li id="finance"><h3>Finance sign-off: waiting for Helen Marsh</h3>
+<p>She asked for deferred revenue to be shown separately. Nadia sent the new version on Wednesday. Ben’s export to the accounts package can’t go ahead until she agrees.</p></li>
+<li id="legal"><h3>Customer email: waiting for Marcus Bell in Legal</h3>
+<p>It tells customers about the new invoices and was due out on 22 December. Marcus is off until Monday and nobody else in Legal will look at it.</p></li>
+</ul></section>
+
+<section id="days"><h2>What has to happen each day</h2>
+<div class="day" id="mon"><h3>Mon 28</h3><ul>
+<li><strong>Priya repeats the full customer import.</strong> Tuesday’s rehearsal brought in 13,888 of 14,200 customers. The other 312 failed, nearly all because the old system has no postcode for them.</li>
+<li><strong>Tom finishes the failed-invoice alerts,</strong> then load-tests a month-end invoice run.</li>
+<li><strong>Luis finishes the failed-payment emails,</strong> about half done on Thursday. He is also on payment notifications, which he put at two days’ work from Thursday, now that Corvid Pay has sent the signing keys.</li></ul></div>
+<div class="day" id="tue"><h3>Tue 29</h3><ul>
+<li><strong>Ben fixes the tax rules.</strong> German business customers are being charged VAT when they shouldn’t be, so he has reopened this.</li>
+<li><strong>Grace compares November’s invoices,</strong> old system against new. She can only do it if Monday’s import is clean.</li>
+<li><strong>Sofia trains the support team</strong> at 2pm, and finishes the help articles. Five of eight are written.</li></ul></div>
+<div class="day" id="wed"><h3>Wed 30</h3><ul>
+<li><strong>Go or no-go meeting.</strong></li>
+<li><strong>Ben has two tasks due the same day:</strong> credit notes and refunds, not started, and the accounts export, which needs Helen’s sign-off. Tax may keep him busy until Tuesday.</li></ul></div>
+<div class="day" id="thu"><h3>Thu 31</h3><ul>
+<li><strong>Tom switches over to the new system.</strong> The rollback plan is written, and Tom has read it.</li></ul></div>
+<p class="soft" id="holiday">Monday 28 December is a bank holiday in the UK. The standup notes plan a full day’s work on it and don’t mention the holiday.</p>
+</section>
+
+<section id="tasks" class="all"><h2>All 26 tasks</h2>
+<p class="soft" id="differs">The task list was exported on Wednesday night. Where Thursday’s standup changed something, this page follows the standup: the tax rules are open again, payment notifications are no longer blocked, and the alerts have moved from 23 to 28 December.</p>
+<details id="open-tasks"><summary>16 open</summary><ul><li id="nb-8">Full rehearsal of the import (all customers)<span>NB-8 · Priya · 312 customers failed; repeat run Monday 28 December</span></li><li id="nb-9">Move saved cards across<span>NB-9 · Luis · Blocked by Corvid Pay; was due 23 December, no new date</span></li><li id="nb-10">Payment notifications from Corvid Pay<span>NB-10 · Luis · In progress; was due 21 December</span></li><li id="nb-11">Tax rules for UK, Ireland and Germany<span>NB-11 · Ben · Reopened; now due 29 December</span></li><li id="nb-13">Credit notes and refunds<span>NB-13 · Ben · Not started; due 30 December</span></li><li id="nb-14">Compare November&#x27;s invoices old against new<span>NB-14 · Grace · Waiting for a clean import; due 29 December</span></li><li id="nb-15">Failed-payment emails<span>NB-15 · Luis · About half done; due 28 December</span></li><li id="nb-16">Finance sign-off on how revenue is recorded<span>NB-16 · Nadia · Waiting for Helen Marsh; was due 17 December</span></li><li id="nb-17">Export to the accounts package<span>NB-17 · Ben · Waiting for Finance sign-off; due 30 December</span></li><li id="nb-18">Help-centre articles<span>NB-18 · Sofia · Five of eight written; due 29 December</span></li><li id="nb-19">Email telling customers about the new invoices<span>NB-19 · Sofia · Waiting for Marcus Bell; was due 22 December</span></li><li id="nb-20">Train the support team<span>NB-20 · Sofia · Booked for 29 December, 2pm</span></li><li id="nb-22">Alerts when an invoice run fails<span>NB-22 · Tom · In progress; now due 28 December</span></li><li id="nb-23">Load test of a month-end invoice run<span>NB-23 · Tom · Not started, follows the alerts; due 28 December</span></li><li id="nb-25">Go or no-go meeting<span>NB-25 · Nadia · 30 December</span></li><li id="nb-26">Switch over to the new system<span>NB-26 · Tom · 31 December</span></li></ul></details>
+<details id="done-tasks"><summary>10 done</summary><ul><li id="nb-1">List every plan and price on the old system<span>NB-1 · Grace</span></li><li id="nb-2">Choose which old plans we retire<span>NB-2 · Nadia</span></li><li id="nb-3">Set up the staging account on the new system<span>NB-3 · Tom</span></li><li id="nb-4">Set up the production account<span>NB-4 · Tom</span></li><li id="nb-5">Map customer fields from old to new<span>NB-5 · Priya</span></li><li id="nb-6">Write the customer import<span>NB-6 · Priya</span></li><li id="nb-7">Trial import of 500 customers<span>NB-7 · Priya</span></li><li id="nb-12">Invoice template with the new logo<span>NB-12 · Grace</span></li><li id="nb-21">Permissions for support staff<span>NB-21 · Tom</span></li><li id="nb-24">Rollback plan<span>NB-24 · Nadia</span></li></ul></details>
+</section>
+</main></body></html>

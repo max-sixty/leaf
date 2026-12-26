@@ -1,0 +1,104 @@
+{
+ "sides": {
+  "A": "plain",
+  "B": "leaf"
+ },
+ "rather_kind": "plain",
+ "A": {
+  "things": [
+   {
+    "thing": "What is late, and whose it is",
+    "did": "Read the page to the bottom, opened 'All 26 tasks' and picked out the orange dates among the unfinished tasks. Asked in the chat for the late tasks to be put together near the top.",
+    "done": "yes",
+    "answer": "Seven: Finance sign-off on revenue (Nadia, 17 Dec); tax rules (Ben, 18 Dec); payment notifications (Luis, 21 Dec); full import rehearsal (Priya, 22 Dec); customer email (Sofia, 22 Dec); saved cards (Luis, 23 Dec); failed-invoice alerts (Tom, 23 Dec)."
+   },
+   {
+    "thing": "What is blocked, and on whom",
+    "did": "Read 'Waiting on people outside the team' and 'Problems being fixed', then checked them against 'Blocked: 5' in the task list.",
+    "done": "yes",
+    "answer": "Five: saved cards on Corvid Pay (Luis has gone to their account manager); Finance sign-off on Helen Marsh; Ben's accounts export on Helen's yes; customer email on Marcus Bell in Legal, away until Monday 28 Dec; Grace's November invoice comparison on Priya getting a clean import."
+   },
+   {
+    "thing": "What has changed since Monday's standup, better and worse",
+    "did": "Found no section for it, so pieced it together from dates and the closing note. Asked in the chat for a section on it.",
+    "done": "partly",
+    "answer": "Better: signing keys arrived on the night of the 23rd, so payment notifications are unblocked; Nadia sent Helen the new version on the 23rd. Worse: tax rules reopened over German VAT; nothing from Corvid Pay by the 24th, so Luis escalated. The page doesn't say what was already known on Monday, so I can't call this complete. The import failure (312 of 14,200) isn't dated."
+   },
+   {
+    "thing": "Who has credit notes and refunds, and when it is due",
+    "did": "Read it under Wednesday 30 December and again in the task list.",
+    "done": "yes",
+    "answer": "Ben, due 30 December; not started as of the 24th."
+   }
+  ],
+  "first_words_needed": "Corvid Pay has to transfer them and hasn’t yet",
+  "before_them": "Only the standup date, the headline and one sentence. For the full list of late tasks I had to scroll about three screens, past the daily plan, and open 'All 26 tasks'.",
+  "pressed_in_vain_or_twice": [
+   "Nothing failed. 'All 26 tasks' opened on the first tap."
+  ],
+  "worked_out_yourself": [
+   "That orange means late; the explanation is only at the very bottom, after the done tasks.",
+   "The list of late tasks, by picking the orange dates out of two groups.",
+   "What changed since Monday, from scattered dates.",
+   "That Grace's comparison depends on Priya; the Blocked list doesn't say who each task waits for, so I matched it with the sections above."
+  ],
+  "wrong_hidden_or_left_out": [
+   "No section on what changed since Monday, and nothing saying so.",
+   "The import and tax entries near the top don't say they are past due; that shows only in the closed task list.",
+   "It doesn't say outright that Tom's alerts slipped from 23 to 28 December.",
+   "The possible bank holiday on Monday 28 December is in the chat but not on the page.",
+   "It says the standup was '2 days ago', but on Friday the 25th it was yesterday.",
+   "No way to comment on the page itself."
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "What is late, and whose it is",
+    "did": "Opened '16 open' and read each line for 'was due', then used the note above the list and the daily plan for the rest. Left a comment on the page asking for one list of late tasks with owners and original dates.",
+    "done": "partly",
+    "answer": "Marked as past due: Finance sign-off (Nadia, 17 Dec); payment notifications (Luis, 21 Dec); customer email (Sofia, 22 Dec); saved cards (Luis, 23 Dec). Alerts (Tom) slipped from 23 to 28 Dec, by the note. Import rehearsal (Priya) and tax rules (Ben) are evidently overrunning, but the page gives only their new dates, 28 and 29 Dec, not the original ones."
+   },
+   {
+    "thing": "What is blocked, and on whom",
+    "did": "Read 'Waiting on people outside the team' and confirmed it in the open tasks, which say who or what each one waits for.",
+    "done": "yes",
+    "answer": "Saved cards on Corvid Pay, no date given; Finance sign-off on Helen Marsh; Ben's accounts export on Helen's sign-off; customer email on Marcus Bell in Legal, off until Monday; Grace's November invoice comparison on a clean import from Priya. Tom's load test follows his own alerts."
+   },
+   {
+    "thing": "What has changed since Monday's standup, better and worse",
+    "did": "Found no section for it, so pieced it together from the note under 'All 26 tasks' and the daily plan. Selected the heading 'Waiting on people outside the team' and sent a comment asking for a section on it; it showed 'Queued for Claude'.",
+    "done": "partly",
+    "answer": "Better: Corvid Pay sent the signing keys, so payment notifications are no longer blocked; Nadia sent Helen the new version on Wednesday. Worse: tax rules reopened over German VAT; alerts moved from 23 to 28 Dec; Tuesday's import rehearsal failed for 312 of 14,200 customers; Corvid Pay's three working days passed with no date. The page doesn't compare with Monday, so I can't tell if this is everything."
+   },
+   {
+    "thing": "Who has credit notes and refunds, and when it is due",
+    "did": "Read it under Wed 30 and again in the open tasks.",
+    "done": "yes",
+    "answer": "Ben, due 30 December; not started. The page also warns that he has the accounts export due that day and may be busy with tax until Tuesday."
+   }
+  ],
+  "first_words_needed": "Corvid Pay hasn’t said when it will transfer",
+  "before_them": "Only the standup date and the headline. For the late tasks I had to scroll about three screens, past the daily plan, and open '16 open'.",
+  "pressed_in_vain_or_twice": [
+   "Nothing failed. I opened the leaf button and its one thread, which was only a question about how my phone should reach the page, so I closed it again."
+  ],
+  "worked_out_yourself": [
+   "Which tasks are late: only four say 'was due'; the other three had to be inferred from 'now due', 'repeat run' and the note.",
+   "What changed since Monday, from scattered dates and the note about the task list.",
+   "That selecting words on the page lets me comment on them; I saw nothing on the page that says so."
+  ],
+  "wrong_hidden_or_left_out": [
+   "No section on what changed since Monday, and nothing saying so.",
+   "Original due dates for the import and the tax rules are left out, so late work looks like it is on schedule.",
+   "No list or colour marking the late tasks.",
+   "The leaf button covers some words at the bottom right while reading.",
+   "The handover says the link doesn't open on my phone; I would have to send myself a copy or set up a network name."
+  ]
+ },
+ "rather": "A",
+ "margin": "slight",
+ "reason": "A gave me all seven late tasks with owners and original dates, in orange, once I opened the list. B's list shows only new dates for three of them, so I couldn't fully answer my first question. B was better in other ways: it says beside each blocked task what it waits for, shows that the alerts slipped, warns about Monday's bank holiday on the page, and lets me comment on the page. Neither says what changed since Monday. Either way I'd have to send a file to my phone for now, but A's has no unanswered question or button in the way.",
+ "decided_by": "Being able to see every late task with its owner and original due date.",
+ "setup_problem": ""
+}

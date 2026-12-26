@@ -221,7 +221,7 @@ export const pageTimings = Effect.fn("logs.pageTimings")(function* (
   const events = semantic.map((obs) => obs.event as unknown as EventRecord);
   const threads = threadNames(events);
   const structure = threadStructure(events);
-  const folded = buildThreads(events, new Map(), structure);
+  const folded = buildThreads(events, { within: new Map() }, structure);
 
   const settledBy = new Map<string, ReadonlyArray<string>>();
   const owed = new Set<string>();

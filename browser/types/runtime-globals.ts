@@ -55,12 +55,6 @@ interface Window {
   ) => void;
 }
 
-interface PerformanceResourceTiming {
-  /** How the browser came by the resource, which TypeScript's DOM types leave out:
-   *  "cache" from its own store, "" from the network. */
-  readonly deliveryType?: string;
-}
-
 interface HTMLElement {
   /** The exception behind the first startup fault, kept before modules load. */
   lfStartupException?: { name: string; message: string; stack?: string } | null;
@@ -167,14 +161,6 @@ interface DocumentEventMap {
    * (`lib/widget-events.js`, `HOLD`). */
   "lf-hold": Event & { complete?: PromiseLike<unknown> };
 }
-
-// TypeScript's DOM library lacks the platform's close watcher (HTML, "Close requests
-// and close watchers"), which `dom/keyboard/keyboard.ts` holds (`CloseRequests`); only
-// what it uses.
-interface CloseWatcher extends EventTarget {
-  destroy(): void;
-}
-declare var CloseWatcher: { prototype: CloseWatcher; new (): CloseWatcher };
 
 interface Window {
   SpeechRecognition?: new () => import("../runtime/records/dictation.js").Recognition;

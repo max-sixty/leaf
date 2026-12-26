@@ -330,7 +330,8 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
             yield* retireClaim(payloadPath, claim);
             continue;
           }
-          // An unreadable page folder pauses nothing (`session-lifetime.md`).
+          // Skip unreadable held page folders per claim so one PermissionDenied page
+          // never fails `list` or hides the session's other pages (`session-lifetime.md`).
           const canonical = yield* resolveCanonical(claim.page).pipe(
             Effect.catchIf(isPermissionDenied, () => Effect.undefined),
           );
@@ -358,6 +359,8 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
             Effect.flatMap((live) =>
               live
                 ? withFsPath(initialized(resolved.claim.page)).pipe(
+                    // Skip unreadable page folders per claim rather than failing `held`
+                    // for the session's other pages (`session-lifetime.md`).
                     Effect.catchIf(isPermissionDenied, () => Effect.succeed(false)),
                   )
                 : Effect.succeed(false),

@@ -3,7 +3,7 @@
  * offline/static exports.
  *
  * Returns a `SnapshotSourceInput` directly consumable by Leaf's ONE `PageServer`
- * (`mode: "preview"`) and `server/pages/exporting.ts`, freezing events, data,
+ * (via `{ snapshot }`) and `server/pages/exporting.ts`, freezing events, data,
  * data-referenced `/media/*` attachments, and presence under one page transaction.
  */
 import {

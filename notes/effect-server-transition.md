@@ -260,10 +260,7 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
     from `pyproject.toml`.
 - **Post-cutover Effect-idiom and porting cleanup backlog:**
   - Stop silently swallowing typed errors across the remaining `Effect.ignore` /
-    `orElseSucceed` sites outside `server/agents/hooks.ts` (completed with
-    `HookPayloadSchema` decode, per-claim `PermissionDenied` handling, and
-    `worker/server/agent.ts` `RcRef` + typed errors in Iteration 16/17 alongside the
-    quadratic loop fixes and `PageServer` / `http-policy` consolidation cuts).
+    `orElseSucceed` sites outside `server/agents/hooks.ts`.
   - Replace repeated inner `provide(...)` / `withFsPath(...)` wrappers (~200 sites)
     with `Effect.fn` trailing combinators.
   - Replace the `pendingArtifacts` side map in `server/serving/runtime.ts` (which
@@ -437,9 +434,9 @@ _(No open maintainer decisions.)_
 
 **Settled:**
 
-- **Port `dev/leaf_dev/` to TypeScript (`dev/ts/`):** decided and active per maintainer
-  direction — port `dev/leaf_dev/` incrementally to remove Python from the repository
-  rather than keeping standalone Python dev scripts.
+- **Port `dev/leaf_dev/` to TypeScript (`dev/ts/`):** active — migrate `dev/leaf_dev/`
+  incrementally where TypeScript brings value, retiring Python once the remaining
+  `dev/` commands move.
 
 - **Keep dual-stream CLI refusals:** preserve stdout refusal JSON (`#5964`) plus
   separate-stderr `leaf: <error>` (`#10526`, `fstat(1, 2)` / `LEAF_STDERR_APART`, ~40

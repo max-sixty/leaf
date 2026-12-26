@@ -529,7 +529,7 @@ describe("interaction trace, full_trace, and diagnostic resilience", () => {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const { pageDir } = yield* initPage();
-        const server = yield* startPageServer({ mode: "live", pageDir });
+        const server = yield* startPageServer({ pageDir });
         const c = makeClient(server);
         const tab = "1".repeat(32);
         const validPayload = {
@@ -705,7 +705,7 @@ describe("document delivery, caching, page files, and single-revision consistenc
         const { pageDir } = yield* initPage();
         yield* cmdStamp(pageDir, "v1");
 
-        const server = yield* startPageServer({ mode: "live", pageDir });
+        const server = yield* startPageServer({ pageDir });
         const c = makeClient(server);
         const own = computePageRoot(pageDir, server.token);
 
@@ -770,7 +770,7 @@ describe("document delivery, caching, page files, and single-revision consistenc
         const { pageDir: raceDir } = yield* initPage();
         yield* cmdStamp(raceDir, "v1");
         let stampedOnce = false;
-        const raceServer = yield* startPageServer({ mode: "live", pageDir: raceDir });
+        const raceServer = yield* startPageServer({ pageDir: raceDir });
         const rc = makeClient(raceServer);
         const origStateFor = raceServer.source.stateFor;
         Object.assign(raceServer.source, {
@@ -862,7 +862,7 @@ describe("document delivery, caching, page files, and single-revision consistenc
         );
         yield* cmdStamp(pageDir, "v1");
 
-        const server = yield* startPageServer({ mode: "live", pageDir });
+        const server = yield* startPageServer({ pageDir });
         const c = makeClient(server);
 
         const doc1Html = yield* c.text("/");
@@ -931,7 +931,7 @@ describe("document delivery, caching, page files, and single-revision consistenc
 
         yield* Effect.scoped(
           Effect.gen(function* () {
-            const fresh = makeClient(yield* startPageServer({ mode: "live", pageDir }));
+            const fresh = makeClient(yield* startPageServer({ pageDir }));
             expect(yield* fresh.text(`${root1}/page/app.js`)).toBe(
               `import "${chart}";\n`,
             );
@@ -1038,7 +1038,7 @@ describe("live samples, message samples, nested samples, fixtures, and preview s
         );
         yield* writeNeighborListing(pathService.join(tempRoot, "neighbor"), "Neighbor");
 
-        const server = yield* startPageServer({ mode: "live", pageDir });
+        const server = yield* startPageServer({ pageDir });
         const c = makeClient(server);
         const sampleLog = (childOriginUrl: string) =>
           Effect.promise(async () => {
@@ -1347,7 +1347,7 @@ describe("live samples, message samples, nested samples, fixtures, and preview s
             text: "Before allocation",
           }),
         );
-        const server = yield* startPageServer({ mode: "live", pageDir });
+        const server = yield* startPageServer({ pageDir });
         const c = makeClient(server);
         const bothAllocating = yield* Deferred.make<void>();
         const releaseAlloc = yield* Deferred.make<void>();
@@ -1432,7 +1432,6 @@ describe("live samples, message samples, nested samples, fixtures, and preview s
         const prevEventsBefore = yield* readEvents(prevDir);
 
         const preview = yield* startPageServer({
-          mode: "preview",
           snapshot: snap.sourceInput,
         });
         const pc = makeClient(preview);
@@ -1508,7 +1507,7 @@ describe("live samples, message samples, nested samples, fixtures, and preview s
           fixHtml.replace("Review the room", "Changed fixture"),
         );
 
-        const fixServer = yield* startPageServer({ mode: "live", pageDir: fixDir });
+        const fixServer = yield* startPageServer({ pageDir: fixDir });
         const fc = makeClient(fixServer);
         const allocFix = (parentUrl: string, template: string, pinRev?: string) =>
           Effect.promise(async () => {
@@ -1603,7 +1602,7 @@ describe("media chunked upload deduplication, boundary refusals, and CSP policie
         yield* fs.writeFile(webmSrc, Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3]));
         const [mediaSvg, mediaWebm] = yield* cmdMedia(pageDir, [svgSrc, webmSrc]);
 
-        const server = yield* startPageServer({ mode: "live", pageDir });
+        const server = yield* startPageServer({ pageDir });
         const c = makeClient(server);
 
         // 1. Fixed-length and chunked ReadableStream PNG uploads deduplicate to one file.
@@ -1671,7 +1670,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           pathService.join(pageDir, "index.html"),
           BASE_HTML.replace("</main>", "<lf-unknown-tag></lf-unknown-tag></main>"),
         );
-        const server = yield* startPageServer({ mode: "live", pageDir });
+        const server = yield* startPageServer({ pageDir });
         const c = makeClient(server);
 
         const [preSt, unrevised] = yield* c.getJson("/api/state");
@@ -1788,7 +1787,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         const realPresence = yield* Presence;
         yield* Effect.scoped(
           Effect.gen(function* () {
-            const iso = makeClient(yield* startPageServer({ mode: "live", pageDir }));
+            const iso = makeClient(yield* startPageServer({ pageDir }));
             const ev = {
               kind: "comment",
               revision: 1,
@@ -1835,7 +1834,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         yield* cmdDataSet(canonDir, "review-patch", "first patch");
 
         const runtime = yield* ServingRuntime;
-        const server = yield* startPageServer({ mode: "live", pageDir: canonDir });
+        const server = yield* startPageServer({ pageDir: canonDir });
         const c = makeClient(server);
         const r1Layer = (yield* c.json<{ layer: { identity: string } }>("/api/state"))
           .layer.identity;
@@ -1967,9 +1966,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           }
           yield* fs.writeFileString(pathService.join(delDir, "index.html"), BASE_HTML);
           yield* activateSource(delDir);
-          const dc = makeClient(
-            yield* startPageServer({ mode: "live", pageDir: delDir }),
-          );
+          const dc = makeClient(yield* startPageServer({ pageDir: delDir }));
           expect((yield* dc.get("/api/state")).status).toBe(200);
           yield* fs.remove(yield* canonicalPath(pkgToRemove), {
             recursive: true,
@@ -2000,7 +1997,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const { tempRoot, pageDir } = yield* initPage();
-        const server = yield* startPageServer({ mode: "live", pageDir });
+        const server = yield* startPageServer({ pageDir });
         const c = makeClient(server);
 
         // 1. Bad source save keeps r1 live, refuses stamp, reports source_error, recovers to r2.
@@ -2207,7 +2204,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         });
         yield* cmdStamp(pageDir, "v1");
 
-        const server = yield* startPageServer({ mode: "live", pageDir });
+        const server = yield* startPageServer({ pageDir });
         const c = makeClient(server);
         const postEv = (
           body: Record<string, unknown>,
@@ -2600,9 +2597,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
 
         const { pageDir: emptyDir } = yield* initPage({ activate: false });
         yield* fs.remove(pathService.join(emptyDir, "index.html"));
-        const ec = makeClient(
-          yield* startPageServer({ mode: "live", pageDir: emptyDir }),
-        );
+        const ec = makeClient(yield* startPageServer({ pageDir: emptyDir }));
         const [unpubSt, unpubBody] = yield* ec.getJson(
           "/api/view?revision=1&through_seq=0",
         );
@@ -2618,7 +2613,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
     await runIsolated(() =>
       Effect.gen(function* () {
         const { pageDir } = yield* initPage();
-        const server = yield* startPageServer({ mode: "live", pageDir });
+        const server = yield* startPageServer({ pageDir });
         const c = makeClient(server);
         const comment = {
           kind: "comment",
@@ -2776,7 +2771,7 @@ describe("live SSE news, neighbor listings, and page-listing publisher", () => {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const { tempRoot, pageDir } = yield* initPage();
-        const server = yield* startPageServer({ mode: "live", pageDir });
+        const server = yield* startPageServer({ pageDir });
         const c = makeClient(server);
 
         const sse = yield* openSseReader(`${c.base}/api/news?pages=1`, {
@@ -2907,7 +2902,6 @@ describe("live SSE news, neighbor listings, and page-listing publisher", () => {
         // Network-facing 0.0.0.0 bind ships live neighbor listings too.
         yield* fs.writeFileString(listingPath, `${JSON.stringify(payload)}\n`);
         const netServer = yield* startPageServer({
-          mode: "live",
           pageDir,
           bindHost: "0.0.0.0",
           host: "127.0.0.1",
@@ -3021,9 +3015,7 @@ describe("frozen page snapshots and non-blocking render check", () => {
         );
         yield* cmdStamp(pageDir, "v3");
 
-        const pc = makeClient(
-          yield* startPageServer({ mode: "preview", snapshot: snap.sourceInput }),
-        );
+        const pc = makeClient(yield* startPageServer({ snapshot: snap.sourceInput }));
         const mediaRes = yield* pc.get(m2!.path);
         expect([
           mediaRes.status,
@@ -3089,7 +3081,6 @@ describe("frozen page snapshots and non-blocking render check", () => {
           { url: "/", artifact: checked.artifact!, process: false },
         );
         const modPreview = yield* startPageServer({
-          mode: "preview",
           snapshot: modSnap.sourceInput,
         });
         const mc = makeClient(modPreview);
@@ -3184,7 +3175,7 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
         yield* cmdStamp(pageDir, "v1");
         const { pageDir: secondDir } = yield* initPage();
 
-        const server = yield* startPageServer({ mode: "live", pageDir });
+        const server = yield* startPageServer({ pageDir });
         const own = computePageRoot(pageDir, server.token);
         const another = computePageRoot(pathService.dirname(pageDir), server.token);
         const baseName = keyCookieName(server.token);
@@ -3394,7 +3385,6 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
 
         // 5. Shared host key authorizes second server; distinct keys keep distinct cookies.
         const shared2 = yield* startPageServer({
-          mode: "live",
           pageDir: secondDir,
           token: server.token,
         });
@@ -3408,7 +3398,6 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
         ).toBe(200);
 
         const otherKeySrv = yield* startPageServer({
-          mode: "live",
           pageDir: secondDir,
           token: "distinct-preview-key",
         });
@@ -3437,7 +3426,6 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
         yield* cmdDataSet(pageDir, "links", links);
 
         const server = yield* startPageServer({
-          mode: "live",
           pageDir,
           bindHost: "::",
           host: "127.0.0.1",
@@ -3552,7 +3540,7 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
         const activeScope = yield* Effect.acquireRelease(Scope.make(), (s) =>
           Scope.close(s, Exit.void),
         );
-        const activeSrv = yield* startPageServer({ mode: "live", pageDir }).pipe(
+        const activeSrv = yield* startPageServer({ pageDir }).pipe(
           Scope.provide(activeScope),
         );
         const origStateFor = activeSrv.source.stateFor;
@@ -3576,7 +3564,7 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
         const lifeScope = yield* Effect.acquireRelease(Scope.make(), (s) =>
           Scope.close(s, Exit.void),
         );
-        const lifeSrv = yield* startPageServer({ mode: "live", pageDir }).pipe(
+        const lifeSrv = yield* startPageServer({ pageDir }).pipe(
           Scope.provide(lifeScope),
         );
         const preconnected = yield* openRawTcp("127.0.0.1", lifeSrv.port);
@@ -3605,7 +3593,6 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
             (listener) => Effect.sync(() => listener.stop(true)),
           );
           const bindFail = yield* startPageServer({
-            mode: "live",
             pageDir,
             bindHost,
             host: "127.0.0.1",
@@ -3623,7 +3610,6 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
               Scope.close(s, Exit.void),
             );
             const s1 = yield* startPageServer({
-              mode: "live",
               pageDir,
               bindHost,
               host: "127.0.0.1",
@@ -3654,7 +3640,6 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
             yield* Effect.scoped(
               Effect.gen(function* () {
                 const s2 = yield* startPageServer({
-                  mode: "live",
                   pageDir,
                   bindHost,
                   host: "127.0.0.1",
@@ -3691,7 +3676,6 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
         }) as typeof Bun.serve);
         try {
           const literalErr = yield* startPageServer({
-            mode: "live",
             pageDir,
             bindHost: "fd7a:115c:a1e0::1",
             port: 0,
@@ -3702,7 +3686,6 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
           ]).toEqual(["ServeError", "EAFNOSUPPORT"]);
 
           const fallbackSrv = yield* startPageServer({
-            mode: "live",
             pageDir,
             bindHost: "::",
             host: "127.0.0.1",

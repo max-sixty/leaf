@@ -22,7 +22,6 @@ import {
 } from "../platform/file-lock";
 import {
   type NoFollowFileStat,
-  fileCtimeMs,
   readRegularFileNoFollow,
   systemErrorMessage,
 } from "../platform/fs-ops";
@@ -812,6 +811,5 @@ export const observedFile = Effect.fnUntraced(function* (
     Effect.orElseSucceed(() => false),
   );
   const stamp = yield* fileStamp(filePath);
-  const ctime = yield* fileCtimeMs(filePath);
-  return `${stamp ?? "-"}:${ctime ?? "-"}:${direct ? "1" : "0"}`;
+  return `${stamp ?? "-"}:${direct ? "1" : "0"}`;
 });

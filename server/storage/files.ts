@@ -13,7 +13,7 @@ import {
 } from "effect";
 import { actingOn } from "../platform/command-result";
 import { FileLockError } from "../platform/file-lock";
-import { errorCode, fsyncDirectories, homeDir } from "../platform/fs-ops";
+import { errorCode, fileCtimeMs, fsyncDirectories, homeDir } from "../platform/fs-ops";
 import { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { pluginRoot } from "./plugin-root";
@@ -508,7 +508,10 @@ const formatFileInfoStamp = (info: FileSystem.File.Info): string => {
 
 /**
  * Async metadata fingerprint of one path via Effect's `FileSystem`
- * (`kind:size:mtimeMs:ino:mode`), or `null` when absent.
+ * (`kind:size:mtimeMs:ino:mode:ctimeMs`), or `null` when absent. Includes
+ * `ctimeMs` (or `-` for non-regular files) so mtime-restored rewrites and
+ * sub-millisecond writes on kernels with sub-ms ctime granularity move the
+ * stamp (see #11790).
  */
 export const fileStamp = Effect.fnUntraced(function* (
   filePath: string,
@@ -516,7 +519,8 @@ export const fileStamp = Effect.fnUntraced(function* (
   const info = yield* statIfExists(filePath).pipe(
     Effect.orElseSucceed(() => undefined),
   );
-  return info !== undefined ? formatFileInfoStamp(info) : null;
+  if (info === undefined) return null;
+  return `${formatFileInfoStamp(info)}:${(yield* fileCtimeMs(filePath)) ?? "-"}`;
 });
 
 export interface MetadataStampTarget {
@@ -548,12 +552,7 @@ export const metadataStamp = Effect.fn("files.metadataStamp")(function* (
   const parts: Array<string> = [];
 
   for (const [label, fullPath] of target.files ?? []) {
-    const info = yield* statIfExists(fullPath).pipe(
-      Effect.orElseSucceed(() => undefined),
-    );
-    parts.push(
-      info !== undefined ? `${label}:${formatFileInfoStamp(info)}` : `${label}:-`,
-    );
+    parts.push(`${label}:${(yield* fileStamp(fullPath)) ?? "-"}`);
   }
 
   const walk = Effect.fnUntraced(function* (

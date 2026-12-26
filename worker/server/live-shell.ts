@@ -37,7 +37,6 @@ const textEncoder = new TextEncoder();
 const SOURCE_TEMPLATE_OPEN = '<template id="lf-source">';
 const SOURCE_TEMPLATE_CLOSE = "</template>";
 const NOSCRIPT_STRIPPED = new Set(["script", "template"]);
-const NOSCRIPT_RAWTEXT = new Set(["style", "iframe", "noembed", "noframes", "xmp"]);
 
 const stripNoscriptUnsafe = (
   nodes: Array<parse5.DefaultTreeAdapterTypes.ChildNode>,
@@ -52,18 +51,7 @@ const stripNoscriptUnsafe = (
         kept.push(...stripNoscriptUnsafe(node.childNodes));
         continue;
       }
-      if (Array.isArray(node.attrs)) {
-        node.attrs = node.attrs.filter((attr) => !/^on/i.test(attr.name));
-      }
-      if (NOSCRIPT_RAWTEXT.has(tag)) {
-        for (const child of node.childNodes) {
-          if ("value" in child && typeof child.value === "string") {
-            child.value = child.value.replace(/<\/(noscript|template)/gi, "<\\/$1");
-          }
-        }
-      } else if ("childNodes" in node && Array.isArray(node.childNodes)) {
-        node.childNodes = stripNoscriptUnsafe(node.childNodes);
-      }
+      node.childNodes = stripNoscriptUnsafe(node.childNodes);
     }
     kept.push(node);
   }
@@ -74,10 +62,9 @@ const stripNoscriptUnsafe = (
  * Derive a script-free `<noscript>` fallback from `composeDocument`'s rebased
  * `<template id="lf-source">` body so published pages remain readable without JS.
  * Unwraps author `<noscript>` elements to preserve their fallback HTML while
- * stripping `<script>`, `<template>`, inline `on*` event attributes, and comments,
- * and neutralizes closing tags in rawtext/attributes so the fallback neither ends
- * `<noscript>` early in scripting-enabled parsers nor moves `rawSourceTemplate`'s
- * final `</template>`.
+ * stripping `<script>`, `<template>`, and comments, and neutralizes closing tags
+ * so the fallback neither ends `<noscript>` early in scripting-enabled parsers
+ * nor moves `rawSourceTemplate`'s final `</template>`.
  */
 export const noscriptFallback = (composedHtml: string): string => {
   const start = composedHtml.indexOf(SOURCE_TEMPLATE_OPEN);

@@ -182,7 +182,6 @@ export const drawVisuals = Effect.fn("drawing.drawVisuals")(function* (
   const visuals = yield* Effect.scoped(
     Effect.gen(function* () {
       const preview = yield* startPageServer({
-        mode: "preview",
         snapshot: snapshot.sourceInput,
         host: "127.0.0.1",
         port: 0,

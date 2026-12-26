@@ -837,7 +837,7 @@ export interface SnapshotSourceInput {
 
 /**
  * Construct a read-only `PageSource` from a frozen `SnapshotSourceInput`
- * (used by `mode: "preview"`, `mode: "publication"`, and export snapshots).
+ * (used by preview, hosted publication, and export snapshots).
  */
 export const makeSnapshotPageSource = (snapshot: SnapshotSourceInput): PageSource => ({
   pageDir: snapshot.pageDir,

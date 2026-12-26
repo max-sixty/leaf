@@ -31,7 +31,6 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { fileCtimeMs } from "../platform/fs-ops";
 import { boundPaths, observedFile } from "../source/file-bindings";
 import {
   DATA_DIR,
@@ -269,7 +268,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
         .sort();
       const stamps: Array<readonly [string, string | null]> = [];
       for (const name of matched) {
-        stamps.push([name, yield* inputFileStamp(pathService.join(dir, name))]);
+        stamps.push([name, yield* fileStamp(pathService.join(dir, name))]);
       }
       prefixCache.set(prefix, { dirStamp, stamps });
       return stamps;
@@ -289,7 +288,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
       stamps.push([dir, yield* fileStamp(dir)]);
     }
     for (const file of trackedSpec.files) {
-      const exact = yield* inputFileStamp(file);
+      const exact = yield* fileStamp(file);
       stamps.push([file, exact ?? (yield* prefixStamps(file))]);
     }
     return hashStamps(stamps);
@@ -444,20 +443,6 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   };
 });
 
-/**
- * Stat fingerprint for a page or session input including sub-millisecond
- * `ctimeMs`, so a same-size in-place rewrite within one clock tick (or with
- * restored `mtime`) still moves the reading.
- */
-const inputFileStamp = Effect.fnUntraced(function* (
-  filePath: string,
-): Effect.fn.Return<string | null, never, FileSystem.FileSystem> {
-  const stamp = yield* fileStamp(filePath);
-  if (stamp === null) return null;
-  const ctime = yield* fileCtimeMs(filePath);
-  return ctime !== undefined ? `${stamp}:${ctime}` : stamp;
-});
-
 const hashStamps = (stamps: ReadonlyArray<readonly [string, unknown]>): string =>
   sha256Hex(JSON.stringify(stamps)).slice(0, 16);
 
@@ -487,7 +472,7 @@ const pageStamps = Effect.fn("pageInputs.pageStamps")(function* (
     const logical = recordName(entryName);
     if (UNWATCHED.has(logical)) continue;
     const full = pathService.join(pageDir, entryName);
-    stamps.push([logical, yield* inputFileStamp(full)]);
+    stamps.push([logical, yield* fileStamp(full)]);
   }
 
   for (const tree of TREES) {
@@ -498,7 +483,7 @@ const pageStamps = Effect.fn("pageInputs.pageStamps")(function* (
     }).pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
     for (const entry of treeEntries) {
       if (STAGED_NAME_RE.test(pathService.basename(entry.fullPath))) continue;
-      stamps.push([`${tree}/${entry.relPath}`, yield* inputFileStamp(entry.fullPath)]);
+      stamps.push([`${tree}/${entry.relPath}`, yield* fileStamp(entry.fullPath)]);
     }
   }
 
@@ -529,7 +514,7 @@ const outsideStamps = Effect.fnUntraced(function* (
   const claimBasePath = home.claimPath(canonicalDir);
   const claimFilePath = PAGE_CLAIM.file(claimBasePath, pathService);
   const files = [claimFilePath];
-  stamps.push(["$claim", yield* inputFileStamp(claimFilePath)]);
+  stamps.push(["$claim", yield* fileStamp(claimFilePath)]);
 
   const claimId = (yield* PAGE_CLAIM.read(claimBasePath))?.id;
   if (claimId !== undefined) {
@@ -538,7 +523,7 @@ const outsideStamps = Effect.fnUntraced(function* (
       pathService,
     );
     files.push(lifecycleFilePath);
-    stamps.push(["$session", yield* inputFileStamp(lifecycleFilePath)]);
+    stamps.push(["$session", yield* fileStamp(lifecycleFilePath)]);
   }
 
   const bindings = yield* boundPaths(canonicalDir).pipe(

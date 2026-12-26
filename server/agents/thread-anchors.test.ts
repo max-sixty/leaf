@@ -313,7 +313,7 @@ const makeTestPage = (options: TestPageOptions = {}) =>
       }).pipe(provide);
 
     const checkRelocated = () =>
-      Effect.gen(function* () {
+      Effect.suspend(() => {
         const spy = vi
           .spyOn(playwrightMod, "launchBrowser")
           .mockImplementation(() =>
@@ -321,14 +321,14 @@ const makeTestPage = (options: TestPageOptions = {}) =>
               new BrowserLaunchError({ message: "skipped in unit test", hint: "" }),
             ),
           );
-        try {
-          const report = yield* cmdPageCheck(pageDir);
-          return report.findings
-            .filter((f) => f.code === "relocated-anchor")
-            .map((f) => f.values);
-        } finally {
-          spy.mockRestore();
-        }
+        return cmdPageCheck(pageDir).pipe(
+          Effect.map((report) =>
+            report.findings
+              .filter((f) => f.code === "relocated-anchor")
+              .map((f) => f.values),
+          ),
+          Effect.ensuring(Effect.sync(() => spy.mockRestore())),
+        );
       }).pipe(
         Effect.provide(
           Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(

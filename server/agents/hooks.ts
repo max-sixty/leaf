@@ -631,10 +631,6 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                       pageServices.restartingService(page),
                     ]).pipe(
                       Effect.map((up) => up.some((service) => service !== undefined)),
-                      Effect.catchIf(
-                        (err) => isAbsentError(err) || isPermissionDenied(err),
-                        () => Effect.succeed(false),
-                      ),
                     ),
                 );
                 const listingObj = yield* formatPagesListing(

@@ -214,7 +214,6 @@ describe("packages/fleet/scripts/order.ts", () => {
         );
         const canonFleet = yield* canonicalPath(fleetDir);
         const fleetServer = yield* startPageServer({
-          mode: "live",
           pageDir: canonFleet,
         });
 

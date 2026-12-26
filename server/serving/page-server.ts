@@ -451,17 +451,11 @@ interface StartPageServerCommonOptions {
 export type StartPageServerOptions = StartPageServerCommonOptions &
   (
     | {
-        readonly mode?: "live" | undefined;
         readonly pageDir: string;
         readonly snapshot?: undefined;
         readonly preview?: PreviewRecord | undefined;
       }
-    | {
-        readonly mode?: "preview" | undefined;
-        readonly snapshot: SnapshotSourceInput;
-        readonly pageDir?: undefined;
-        readonly preview?: undefined;
-      }
+    | { readonly snapshot: SnapshotSourceInput }
   );
 
 export interface PageServerHandle {

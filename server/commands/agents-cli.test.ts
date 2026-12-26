@@ -16,7 +16,7 @@ import { readObservations } from "../records/observations";
 import { answerRef } from "../records/tasks-workflows";
 import { buildThreads, updatesToAnswer } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
-import { HARNESS_IDENTITY_ENV_VARS } from "../platform/env";
+import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/types";
 import { FileLock } from "../platform/file-lock";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
@@ -36,12 +36,8 @@ import {
 const SERVED_PAGE =
   '<!doctype html><html lang="en"><head><title>P</title></head><body><main class="layout-column"><h1 id="top">P</h1><p id="words">Some words.</p></main></body></html>';
 
-const SCRUBBED_HARNESS_ENV: Readonly<Record<string, undefined>> = Object.fromEntries(
-  HARNESS_IDENTITY_ENV_VARS.map((name) => [name, undefined]),
-);
-
 const sessionEnv = (stateHome: string, session: string | undefined) => ({
-  ...SCRUBBED_HARNESS_ENV,
+  ...SCRUBBED_IDENTITY_OVERLAY,
   XDG_STATE_HOME: stateHome,
   CLAUDE_CODE_SESSION_ID: session,
   CLAUDE_PID: session === undefined ? undefined : String(process.pid),
@@ -290,15 +286,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           '<!doctype html><html><head><title>CLI Test</title></head><body><p id="p1">Hello world</p></body></html>',
         );
 
-        const baseEnv: Record<string, string | undefined> = {
-          XDG_STATE_HOME: stateHome,
-          CLAUDE_CODE_SESSION_ID: "cli-sess-1",
-          CLAUDE_PID: String(process.pid),
-          LEAF_SESSION_ID: undefined,
-          CODEX_THREAD_ID: undefined,
-          PI_SESSION_ID: undefined,
-          ANTIGRAVITY_CONVERSATION_ID: undefined,
-        };
+        const baseEnv = sessionEnv(stateHome, "cli-sess-1");
 
         // 1. `--help` declares RESULT schemas on JSON commands.
         const sessionHelp = yield* runMainCli(["session", "list", "--help"], {
@@ -643,15 +631,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           '<!doctype html><html><head><title>CLI Holds</title></head><body><p id="p1">Hello world</p></body></html>',
         );
 
-        const baseEnv: Record<string, string | undefined> = {
-          XDG_STATE_HOME: stateHome,
-          CLAUDE_CODE_SESSION_ID: "cli-holds-1",
-          CLAUDE_PID: String(process.pid),
-          LEAF_SESSION_ID: undefined,
-          CODEX_THREAD_ID: undefined,
-          PI_SESSION_ID: undefined,
-          ANTIGRAVITY_CONVERSATION_ID: undefined,
-        };
+        const baseEnv = sessionEnv(stateHome, "cli-holds-1");
         const outsideEnv: Record<string, string | undefined> = {
           ...baseEnv,
           CLAUDE_CODE_SESSION_ID: undefined,

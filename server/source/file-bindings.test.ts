@@ -216,10 +216,14 @@ describe("source/file-bindings", () => {
 
         yield* fs.writeFileString(target, "omega\n");
         yield* fs.utimes(target, fixedMtime, fixedMtime);
+        const afterInfo = yield* fs.stat(target);
         const after = yield* observedFile(target);
         const afterStamp = yield* fileStamp(target);
 
-        expect(afterStamp).toBe(beforeStamp);
+        expect(
+          afterInfo.mtime._tag === "Some" ? afterInfo.mtime.value.getTime() : -1,
+        ).toBe(fixedMtime * 1000);
+        expect(afterStamp).not.toBe(beforeStamp);
         expect(after).not.toBe(before);
       }),
     );
@@ -235,6 +239,7 @@ describe("source/file-bindings", () => {
         );
         const target = pathService.join(root, "note.txt");
 
+        const mtimePart = (s: string | null) => s?.split(":").slice(0, 5).join(":");
         yield* fs.writeFileString(target, "v0000\n");
         let prevStamp = yield* fileStamp(target);
         let prevCtime = yield* fileCtimeMs(target);
@@ -248,7 +253,7 @@ describe("source/file-bindings", () => {
           const observed = yield* observedFile(target);
           if (ctime !== prevCtime) {
             expect(observed).not.toBe(prevObserved);
-            if (stamp === prevStamp) {
+            if (mtimePart(stamp) === mtimePart(prevStamp)) {
               caughtSameMs = true;
             }
           }
@@ -257,7 +262,7 @@ describe("source/file-bindings", () => {
           prevObserved = observed;
         }
 
-        expect(prevObserved).toBe(`${prevStamp}:${prevCtime}:1`);
+        expect(prevObserved).toBe(`${prevStamp}:1`);
       }),
     );
   });
@@ -281,11 +286,9 @@ describe("source/file-bindings", () => {
         yield* fs.symlink(target, link);
         yield* fs.makeDirectory(dir);
 
-        expect(yield* observedFile(missing)).toBe("-:-:0");
-        expect(yield* observedFile(link)).toBe(
-          `${yield* fileStamp(link)}:${yield* fileCtimeMs(link)}:0`,
-        );
-        expect(yield* observedFile(dir)).toBe(`${yield* fileStamp(dir)}:-:1`);
+        expect(yield* observedFile(missing)).toBe("-:0");
+        expect(yield* observedFile(link)).toBe(`${yield* fileStamp(link)}:0`);
+        expect(yield* observedFile(dir)).toBe(`${yield* fileStamp(dir)}:1`);
         expect(yield* observedFile(empty)).toMatch(/^F:0:\d+:\d+:\d+:\d+(?:\.\d+)?:1$/);
       }),
     );

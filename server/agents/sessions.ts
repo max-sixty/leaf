@@ -28,6 +28,7 @@ import {
   canonicalPath,
   installedProtocol,
   isAbsentError,
+  isPermissionDenied,
   KERNEL_PROTOCOL,
   pluginRoot,
 } from "../storage/files";
@@ -212,12 +213,7 @@ export const readClaims = Effect.fn("sessions.readClaims")(function* (
   const pathService = yield* Path.Path;
   const names = yield* PAGE_CLAIM.glob(
     sessionId === undefined ? home.claimsHome : home.sessionClaims(sessionId),
-  ).pipe(
-    Effect.catchIf(
-      (err) => err.reason._tag === "PermissionDenied",
-      () => Effect.succeed([]),
-    ),
-  );
+  ).pipe(Effect.catchIf(isPermissionDenied, () => Effect.succeed([])));
   const claims = yield* Effect.forEach(names, (name) => {
     const payloadPath = pathService.join(home.claimsHome, pathService.basename(name));
     return PAGE_CLAIM.read(payloadPath).pipe(

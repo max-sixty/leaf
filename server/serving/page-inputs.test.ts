@@ -26,6 +26,7 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vitest";
+import { LiveAgentsLayer } from "../agents/live-layer";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import { FileLock } from "../platform/file-lock";
@@ -38,12 +39,14 @@ import { FILE_BINDINGS_RECORD, hostBindingsPath } from "../source/file-bindings"
 import {
   EVENTS_FILE,
   FILE_BINDINGS_FILE,
+  KERNEL_PROTOCOL,
   canonicalPath,
-  fileStamp,
   pluginRoot,
   startLog,
   statIfExists,
 } from "../storage/files";
+import { makeLivePageSource } from "./page-source";
+import { ServingRuntime } from "./runtime";
 import { StateHome } from "../storage/state-home";
 import {
   WATCH_FALLBACK_INTERVAL,
@@ -890,62 +893,65 @@ await Effect.runPromise(
     );
   });
 
-  it("advances pageReading and sourceReading on a same-size in-place rewrite with unchanged mtime", async () => {
+  it("advances pageReading and live revision on a same-size mtime-restored rewrite", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
           const dir = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-reading-same-tick-",
+            prefix: "leaf-reading-ctime-",
           });
-          const stateLayer = Layer.mergeAll(
-            StateHome.layer.pipe(
-              Layer.provide(
-                ConfigProvider.layer(
-                  ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: dir }),
-                ),
+          const pageDir = pathService.join(dir, "page");
+          const indexPath = pathService.join(pageDir, "index.html");
+          const probePath = pathService.join(dir, "tick.tmp");
+          yield* fs.makeDirectory(pageDir, { recursive: true });
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "layer.json"),
+            JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: [] }),
+          );
+          yield* startLog(pageDir);
+          yield* fs.writeFileString(
+            indexPath,
+            "<!doctype html><html><head><title>T</title></head><body><main><p>Alpha</p></main></body></html>",
+          );
+          const fixedMtime = DateTime.toDate(DateTime.makeUnsafe(1_700_000_000_000));
+          yield* fs.utimes(indexPath, fixedMtime, fixedMtime);
+
+          const liveLayer = ServingRuntime.layer.pipe(
+            Layer.provideMerge(LiveAgentsLayer),
+            Layer.provideMerge(
+              ConfigProvider.layer(
+                ConfigProvider.fromEnvRecord({
+                  XDG_STATE_HOME: pathService.join(dir, "state"),
+                }),
               ),
             ),
-            FileLock.layer,
+            Layer.provideMerge(BunServices.layer),
           );
-
           yield* Effect.gen(function* () {
-            const pageDir = pathService.join(dir, "page");
-            const indexPath = pathService.join(pageDir, "index.html");
-            yield* fs.makeDirectory(pageDir, { recursive: true });
-            yield* fs.writeFileString(
-              indexPath,
-              "<!doctype html><html><head><title>T</title></head><body><main><p>Alpha</p></main></body></html>",
-            );
-            yield* startLog(pageDir);
+            const source = yield* makeLivePageSource(pageDir);
+            expect((yield* source.stateFor(undefined)).active?.revision).toBe(1);
+            const beforeReading = yield* pageReading(pageDir);
+            const beforeCtime = (yield* fileCtimeMs(indexPath))!;
 
-            const nowDate = DateTime.toDate(yield* DateTime.now);
-            const beforeInfo = yield* fs.stat(indexPath);
-            const atime = Option.getOrElse(beforeInfo.atime, () => nowDate);
-            const mtime = Option.getOrElse(beforeInfo.mtime, () => nowDate);
-            const beforeStamp = yield* fileStamp(indexPath);
-            const beforeCtime = yield* fileCtimeMs(indexPath);
-            const beforePage = yield* pageReading(pageDir);
-            const beforeSource = yield* sourceReading(pageDir);
-
-            // Rewrite in place with identical byte length and locked mtime, simulating a
-            // same-millisecond clock tick where only ctime advances.
-            for (let i = 0; i < 20; i++) {
-              yield* fs.writeFileString(
-                indexPath,
-                "<!doctype html><html><head><title>T</title></head><body><main><p>Bravo</p></main></body></html>",
-              );
-              yield* fs.utimes(indexPath, atime, mtime);
-              if ((yield* fileCtimeMs(indexPath)) !== beforeCtime) break;
-              yield* Effect.sleep(Duration.millis(1));
+            // Wait one filesystem tick so restoring mtime still advances ctimeMs.
+            let tick = beforeCtime;
+            while (tick <= beforeCtime) {
+              yield* fs.writeFileString(probePath, "x");
+              tick = (yield* fileCtimeMs(probePath)) ?? tick;
+              if (tick <= beforeCtime) yield* Effect.sleep(Duration.millis(2));
             }
 
-            expect(yield* fileStamp(indexPath)).toBe(beforeStamp);
-            expect(yield* fileCtimeMs(indexPath)).not.toBe(beforeCtime);
-            expect(yield* pageReading(pageDir)).not.toBe(beforePage);
-            expect(yield* sourceReading(pageDir)).not.toBe(beforeSource);
-          }).pipe(Effect.provide(stateLayer));
+            yield* fs.writeFileString(
+              indexPath,
+              "<!doctype html><html><head><title>T</title></head><body><main><p>Bravo</p></main></body></html>",
+            );
+            yield* fs.utimes(indexPath, fixedMtime, fixedMtime);
+
+            expect(yield* pageReading(pageDir)).not.toBe(beforeReading);
+            expect((yield* source.stateFor(undefined)).active?.revision).toBe(2);
+          }).pipe(Effect.provide(liveLayer));
         }),
       ).pipe(Effect.provide(BunServices.layer)),
     );

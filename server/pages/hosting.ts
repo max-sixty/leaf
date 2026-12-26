@@ -731,7 +731,6 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
 
     const listening = yield* Scope.fork(scope);
     const handle = yield* startPageServer({
-      mode: "live",
       pageDir: canonicalDir,
       host: serviceOptions.host,
       bindHost: serviceOptions.bind,
@@ -1287,7 +1286,6 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
     }
     const canonicalDir = yield* canonicalPath(pageDir);
     const handle = yield* startPageServer({
-      mode: "live",
       pageDir: canonicalDir,
       host: "127.0.0.1",
       bindHost: "127.0.0.1",

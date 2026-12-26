@@ -105,7 +105,12 @@ import {
 import { RevisionHost, Versions,                      } from "./features/version.js";
 import { holdFailedSave } from "./features/version-picker.js";
 import { midComposition } from "./annotations/composing/engagement.js";
-import { boxAnchor, CommentBox, commentSeatAtom } from "./annotations/composing/box.js";
+import {
+  boxAnchor,
+  boxDraftOnPage,
+  CommentBox,
+  commentSeatAtom,
+} from "./annotations/composing/box.js";
 import { BoxAct } from "./annotations/composing/box-view.js";
 import { restoreSelectionLayer } from "./annotations/composing/capture.js";
 import {
@@ -223,7 +228,7 @@ const readActiveComposition = (
   get          ,
   region               ,
 )                           => {
-  const anchor = boxAnchor(get);
+  const anchor = boxDraftOnPage(get)?.anchor;
   if (!anchor) return null;
   const seat = get(commentSeatAtom);
   const pending = pendingPlacement(get);

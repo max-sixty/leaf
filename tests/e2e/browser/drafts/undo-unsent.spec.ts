@@ -603,9 +603,15 @@ for (const logged of [false, true])
       const held = await holdSends(page);
       await sendReply(page, "Make it five.");
       await undo(page);
-      if (logged) await (await held.next()).fetch();
+      if (logged) {
+        await (await held.next()).continue();
+        await held.next();
+      }
       await restarting(page, () => page.reload());
-      await expect(page.locator(".lf-fp-error-line")).toHaveCount(0);
+      const said = page.locator(".lf-fp-error-line");
+      if (logged)
+        await expect(said).toContainText("Not undone: Replied “Make it five.”");
+      else await expect(said).toHaveCount(0);
       await openPanelThread(page, root);
       await expect(page.locator(PANEL_REPLY)).toHaveJSProperty(
         "value",
@@ -672,6 +678,35 @@ test(
     expect(await draftTexts(page)).toEqual([both]);
   },
 );
+
+// What stands on the comment, and the drafts its undo leaves.
+for (const [stands, drafts] of [
+  ["nothing", [`${ASKED}\n\nMake it five.`]],
+  ["the agent's progress", [`${ASKED}\n\nMake it five.`]],
+  ["the agent's answer", [ASKED, "Make it five."]],
+] as const)
+  test(`a comment taken back brings the words begun under it, unless its thread stays (${stands})`, async ({
+    page,
+    serve,
+  }) => {
+    const { served, root, thread, reply } = await openThreadOn(page, serve);
+    if (stands !== "nothing") {
+      appendAgentReply(served, root, "Reading the policy.", {
+        ephemeral: stands === "the agent's progress",
+      });
+      await expect(thread).toContainText("Reading the policy");
+    }
+    await writeField(reply, "Make it five.");
+    await press(page, "Escape");
+    const held = await holdSends(page);
+    await undo(page);
+    const kept = async () => (await draftTexts(page)).sort();
+    await expect.poll(kept).toEqual(drafts);
+    await held.release();
+    await answered(page, served, ["comment"]);
+    await expect(thread).toHaveCount(stands === "the agent's answer" ? 1 : 0);
+    expect(await kept()).toEqual(drafts);
+  });
 
 test(
   "a new version arriving while an undo is on its way brings nothing back",

@@ -5,7 +5,6 @@
  * loopback `PageServer`.
  */
 import {
-  Bytes,
   Config,
   Duration,
   Effect,
@@ -45,13 +44,13 @@ import { dedupeFindings, makeFinding, type RenderFinding } from "../render/findi
 import {
   formatRenderFinding,
   formatScreensJson,
-  normalizeDrawnVisuals,
   renderFindingToJson,
   renderFindingToSource,
   undrawnThreadFindings,
 } from "../render/format-finding";
 import { outputFindings } from "../render/output-findings";
 import { RENDER_VIEWPORT, type Viewport } from "../render/probes";
+import type { SavedScreens } from "../render/screens";
 import { runWidgetQuality } from "../render/widget-quality";
 import { DRAFTS_RECORD } from "../serving/drafts";
 import { startPageServer } from "../serving/page-server";
@@ -70,12 +69,7 @@ import {
 } from "../source/registry";
 import { parseSourceDocument, type SourceDocument } from "../source/html";
 import { readLayerPackages, readLayerRecord, readPageCandidate } from "../source/layer";
-import {
-  checkPackageLayer,
-  composeLayerFiles,
-  readPackageBytes,
-  readPublicModules,
-} from "../source/layer-sheets";
+import { checkPackageLayer, readPackageBytes } from "../source/layer-sheets";
 import {
   captureCandidateArtifact,
   latestRevision,
@@ -207,12 +201,9 @@ interface BrowserRunSummary {
   readonly render: {
     readonly findings: ReadonlyArray<RenderFinding>;
     readonly complete: boolean;
-    readonly visuals: Record<string, DrawnVisual>;
+    readonly visuals: Readonly<Record<string, DrawnVisual>>;
   } | null;
-  readonly screens: {
-    readonly directory: string;
-    readonly files: ReadonlyArray<readonly [string, string]>;
-  } | null;
+  readonly screens: SavedScreens | null;
 }
 
 const summarizeBrowserCheck = (
@@ -306,9 +297,7 @@ export const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowser
         const { browser, name } = launched.success;
         const raw = yield* runBrowserPageCheck(
           browser,
-          name,
           {
-            mode: "page",
             url: preview.url,
             pageDir,
             render: options.render,
@@ -327,13 +316,13 @@ export const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowser
                   ...outputFindings(raw.render.outputs, snapshot.candidate.registry),
                 ]),
                 complete: raw.render.complete,
-                visuals: normalizeDrawnVisuals(raw.render.visuals),
+                visuals: raw.render.visuals,
               };
         return {
           gates,
           desktop,
-          browser: raw.browser,
-          pageCode: raw.page_code,
+          browser: name,
+          pageCode: raw.pageCode,
           render,
           screens: raw.screens,
         } satisfies BrowserRunSummary;
@@ -350,7 +339,7 @@ interface PageCheckOutcome {
     readonly unread: boolean;
     readonly findings: ReadonlyArray<Record<string, unknown>>;
     readonly findingCodes: ReadonlyArray<string>;
-    readonly visuals: Record<string, DrawnVisual>;
+    readonly visuals: Readonly<Record<string, DrawnVisual>>;
   } | null;
 }
 
@@ -532,7 +521,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
   }
 
   if (browserRun.render !== null && Object.keys(browserRun.render.visuals).length > 0) {
-    const threads = [...buildThreads(events, new Map()).values()];
+    const threads = [...buildThreads(events, result.reading).values()];
     const undrawn = undrawnThreadFindings(threads, browserRun.render.visuals);
     if (undrawn.length > 0) {
       browserRun = {
@@ -663,7 +652,7 @@ export const InProcessHandoverRunnerLayer = Layer.effect(
     const provideDeps = Effect.provideContext(deps);
 
     const service: HandoverRunnerService = {
-      runRenderPass: (pageDir, _digest) =>
+      runRenderPass: (pageDir) =>
         checkPage(pageDir, { render: true, screens: false }).pipe(
           Effect.map(({ report, read }) => {
             if (read === null) {
@@ -686,6 +675,7 @@ export const InProcessHandoverRunnerLayer = Layer.effect(
             }
             return {
               outcome: "read" as const,
+              digest: read.digest,
               dataVersion: read.dataVersion,
               findings: read.findings,
               visuals: read.visuals,
@@ -721,7 +711,7 @@ export const HandoverRunnerLiveLayer = Layer.effect(
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
     const service: HandoverRunnerService = {
-      runRenderPass: (pageDir, _digest) =>
+      runRenderPass: (pageDir) =>
         Effect.scoped(
           Effect.gen(function* () {
             const rootDir = yield* pluginRoot();
@@ -772,59 +762,20 @@ const EXAMPLE_WRAPPERS: ReadonlyArray<
   ],
 ];
 
-const pngChunk = (kind: string, data: Uint8Array): Uint8Array => {
-  const out = new Uint8Array(12 + data.length);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, data.length, false);
-  for (let i = 0; i < 4; i++) out[4 + i] = kind.charCodeAt(i);
-  out.set(data, 8);
-  view.setUint32(
-    8 + data.length,
-    Bun.hash.crc32(out.subarray(4, 8 + data.length)),
-    false,
-  );
-  return out;
-};
+/** A 1200 by 750 PNG, all #ddd. */
+const BLANK_PNG = Uint8Array.fromBase64(
+  "iVBORw0KGgoAAAANSUhEUgAABLAAAALuAQMAAACEu30xAAAAA1BMVEXd3d3u346CAAAAhElEQVR4" +
+    "2u3BAQEAAACCIP+vbkhAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+    "AAAAAAAAAAAAAMCjAbpxAAH3nhEVAAAAAElFTkSuQmCC",
+);
 
-const blankStandInImage = (suffix: string): Uint8Array => {
-  const width = 1200;
-  const height = 750;
-  if (suffix === ".svg") {
-    return new TextEncoder().encode(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`,
-    );
-  }
-  const raw = new Uint8Array((width + 1) * height);
-  for (let y = 0; y < height; y++) {
-    const rowStart = y * (width + 1);
-    raw[rowStart] = 0;
-    raw.fill(0xdd, rowStart + 1, rowStart + 1 + width);
-  }
-  const deflated = Bun.deflateSync(raw);
-  const zlibData = new Uint8Array(2 + deflated.length + 4);
-  zlibData[0] = 0x78;
-  zlibData[1] = 0x9c;
-  zlibData.set(deflated, 2);
-  new DataView(zlibData.buffer).setUint32(
-    2 + deflated.length,
-    Bun.hash.adler32(raw),
-    false,
-  );
-
-  const ihdr = new Uint8Array(13);
-  const ihdrView = new DataView(ihdr.buffer);
-  ihdrView.setUint32(0, width, false);
-  ihdrView.setUint32(4, height, false);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 0; // grayscale
-  const sig = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  return Bytes.concat([
-    sig,
-    pngChunk("IHDR", ihdr),
-    pngChunk("IDAT", zlibData),
-    pngChunk("IEND", new Uint8Array(0)),
-  ]);
-};
+const blankStandInImage = (suffix: string): Uint8Array =>
+  suffix === ".svg"
+    ? new TextEncoder().encode(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750"/>',
+      )
+    : BLANK_PNG;
 
 const buildExamplePages = (
   registry: RegistryObject,
@@ -930,10 +881,6 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
               reason: `could not read throwaway layer in ${tmpPage}`,
             });
           }
-          const [layerFiles, publicModules] = yield* Effect.all(
-            [composeLayerFiles(candidate.packages), readPublicModules()],
-            { concurrency: "unbounded" },
-          );
           yield* fs.makeDirectory(pathService.join(tmpPage, MEDIA_DIR), {
             recursive: true,
           });
@@ -953,13 +900,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
                 blankStandInImage(pathService.extname(target)),
               );
             }
-            const artifact = yield* captureCandidateArtifact(
-              tmpPage,
-              doc,
-              candidate.registry,
-              layerFiles,
-              publicModules,
-            );
+            const artifact = yield* captureCandidateArtifact(tmpPage, doc, candidate);
             const snapshot = yield* capturePageSnapshot(tmpPage, doc, 1, {
               url: "/",
               artifact,
@@ -1047,13 +988,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           browser: name,
         };
         if (quality.screens !== undefined) {
-          browserJson["screens"] = formatScreensJson(
-            {
-              directory: quality.screens.directory,
-              files: quality.screens.files.map((f) => [f.file, f.label] as const),
-            },
-            pathService,
-          );
+          browserJson["screens"] = formatScreensJson(quality.screens, pathService);
         }
 
         return {

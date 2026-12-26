@@ -48,6 +48,8 @@ export const CODEX_CONFIG: Readonly<Record<string, unknown>> = {
   agents: { enabled: false },
   project_doc_max_bytes: 0,
   model_reasoning_effort: CODEX_EFFORT,
+  // The program the user has Codex run after each turn.
+  notify: [],
 };
 
 export const ANTIGRAVITY_MODEL = "gemini-helium-low";

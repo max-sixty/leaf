@@ -7,6 +7,7 @@ import shutil
 
 import pytest
 from interact_support import PAGE, fresh_process, leaf
+from leaf_support import run_leaf
 
 from leaf.base import files as files_model
 from leaf.base.refusals import PageUnreadable, Refused
@@ -176,6 +177,6 @@ def test_a_message_whose_id_is_a_path_has_no_picture(page_dir, tmp_path):
         },
     )
 
-    refused = leaf("page", "picture", page_dir, photo.with_suffix(""))
-    assert refused.exit_code != 0 and "has no message" in refused.output
+    refused = run_leaf("page", "picture", page_dir, photo.with_suffix(""), check=False)
+    assert refused.returncode != 0 and "has no message" in refused.stdout
     assert photo.read_bytes() == b"a photo"

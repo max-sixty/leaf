@@ -1,5 +1,5 @@
 /* Compiled from card_placement.ts by build/typescript.mjs; edit that file. */ /* Where `leaf-dev placement cards` aims in a case, and what the tab shows once the
-   case's card or comment box has opened (commands/placement/cards.py). */
+   case's card or comment box has opened (dev/ts/commands/_placement/cards.ts). */
 import {
   cardMeasure,
   cardMinimum,

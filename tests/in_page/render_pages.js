@@ -1,4 +1,4 @@
-/* Compiled from render_pages.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_render_pages.py does inside the page. */
+/* Compiled from render_pages.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/pages/ does inside the page. */
 import { stand } from "../../dev/leaf_dev/in_page/contributions.js";
 import {
   capturePlace,

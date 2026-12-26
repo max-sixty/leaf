@@ -208,7 +208,6 @@ test("a page scroll that moves a region's shown bounds keeps the side", () => {
 });
 
 test("beside, clearing a margin row never costs the card width", async () => {
-  const ui = await import("/vendor/floating-ui.esm.js");
   // A paragraph ending at 600, and a margin row 40px wide out past it.
   const clear = block(300, 300, 300, 500);
   const options = (rowRight) => {

@@ -16,7 +16,14 @@
 
    `GoToSequence` writes the state (go-to-state.ts); its keys and chips are views the
    chrome draws. */
-import { Atom, AtomRegistry, Context, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  AtomRegistry,
+  Context,
+  Effect,
+  Equal,
+  Layer,
+} from "/vendor/effect-ui.js";
 import { Margin } from "../../annotations/overlay.js";
 import { objectIds } from "../../base/ids.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";

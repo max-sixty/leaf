@@ -65,7 +65,16 @@ import { Notifications } from "../../transport/notifications.js";
 import type { Anchor as CommentAnchor, DraftDrawing } from "../../../types/domain.js";
 import { boxDraftAtom, CommentBox, draftDrawing } from "./box.js";
 import { nearestTarget } from "./select-mode.js";
-import { Atom, AtomRegistry, Command, Context, Effect, Equal, Layer, Schema } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  AtomRegistry,
+  Command,
+  Context,
+  Effect,
+  Equal,
+  Layer,
+  Schema,
+} from "/vendor/effect-ui.js";
 
 const MIN_DISTANCE = 2;
 const MIN_GESTURE = 4;

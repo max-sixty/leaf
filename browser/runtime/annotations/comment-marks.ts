@@ -34,7 +34,20 @@
  * thread the user is in, the draft) paint either way.
  */
 
-import { Atom, AtomRegistry, Context, Effect, Html, Layer, Schema, type Scope, Stream, Subscription, UiAtom, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  AtomRegistry,
+  Context,
+  Effect,
+  Html,
+  Layer,
+  Schema,
+  type Scope,
+  Stream,
+  Subscription,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { darkPreference, otherGround } from "../base/color-scheme.js";
 import { ringBox } from "../dom/focus-box.js";
 import {

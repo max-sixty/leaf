@@ -5,7 +5,15 @@
    Changes is a mode: its keys stand while the user compares, and wait for the marks to
    match the version they chose. A finger needs none of them, since each change is marked
    where it stands. */
-import { Atom, AtomRegistry, Command, Component, Effect, Equal, Schema } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  AtomRegistry,
+  Command,
+  Component,
+  Effect,
+  Equal,
+  Schema,
+} from "/vendor/effect-ui.js";
 import { registered } from "../lib/effect-helpers.js";
 
 import { GO_TO_OPEN, KeyScope,             } from "../dom/keyboard/key-reading.js";

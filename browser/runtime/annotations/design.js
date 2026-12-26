@@ -18,7 +18,19 @@ import { designName } from "../base/design-readings.js";
 import { reportedKeys } from "../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import { KeyScope } from "../dom/keyboard/key-reading.js";
-import { Atom, AtomRegistry, Command, Component, Effect, Equal, Html, Mount, Schema, Stream, UiAtom } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  AtomRegistry,
+  Command,
+  Component,
+  Effect,
+  Equal,
+  Html,
+  Mount,
+  Schema,
+  Stream,
+  UiAtom,
+} from "/vendor/effect-ui.js";
 import { Notifications } from "../transport/notifications.js";
 import { contents } from "../lib/effect-helpers.js";
 import { inChrome } from "../base/ui-marks.js";

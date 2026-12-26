@@ -644,6 +644,32 @@ test(
 );
 
 test(
+  "Enter held down a table's rows doesn't go on to press Done",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Rows",
+        '<lf-group id="ask"><h1>Which branches should I delete?</h1>' +
+          '<lf-table id="branches" answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead><tbody>' +
+          '<tr id="old" data-answer="Delete"><td>old</td></tr></tbody></table></lf-table></lf-group>',
+      ),
+      { packages: ["default", "table"] },
+    );
+    await openPage(page, served.url);
+    const done = page.getByRole("button", { name: "Done", exact: true });
+    await page.locator("#old").focus();
+    await page.keyboard.down("Enter");
+    await expect(done).toBeFocused();
+    for (let i = 0; i < 3; i++) await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(done).toHaveAttribute("aria-pressed", "false");
+    await page.keyboard.press("Enter");
+    await expect(done).toHaveAttribute("aria-pressed", "true");
+  },
+);
+
+test(
   "the second tap on a board's button leaves the card that comes under the finger",
   { tag: "@webkit" },
   async ({ browser, serve }) => {

@@ -389,7 +389,7 @@ lf-inbox {
      * click or tap on its row would answer a question the user has yet to read. It takes
      * no press for about as long as a double click lasts, by a delay, which reduced motion
      * leaves alone. */
-    animation: lf-inbox-arrive 0s calc(2 * var(--lf-motion-fold)) backwards;
+    animation: lf-inbox-arrive 0s 440ms backwards;
   }
 
   .lf-inbox-empty {

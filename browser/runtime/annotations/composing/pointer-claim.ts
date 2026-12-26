@@ -97,9 +97,11 @@ const placeOf = (event: Event) => {
   if (inChrome(at)) return press ?? "chrome";
   return press?.hasAttribute("data-lf-offer") ? press : "page";
 };
-// The second press of a double one would undo the first.
+// The second press of a double one would undo the first. A menu's button may be pressed
+// too, as a filter's is while it hides rows, and what its press turns on is the menu.
 const toggles = (on: Element | string) =>
-  on instanceof Element && on.matches("[aria-pressed], [aria-checked]");
+  on instanceof Element &&
+  on.matches("[aria-pressed]:not([popovertarget]), [aria-checked]");
 // A control its first press drew afresh is the same one by its key (records/carry.js), so
 // a second press on Next steps again. One that runs a command, as Resolve does, would
 // act on the thread that came into its place.

@@ -1629,8 +1629,9 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
               state: "done",
             });
             const editedRoot = yield* p.comment("Halve this", { revision: 2 });
-            yield* p.edit(editedRoot.id, "Double this");
+            const doubled = yield* p.edit(editedRoot.id, "Double this");
             assert.strictEqual(yield* p.wakingSuffix, " The user wrote “Double this”");
+            yield* p.undo(doubled.id);
             yield* p.undo(editedRoot.id);
             assert.strictEqual(yield* p.wakingSuffix, "");
 

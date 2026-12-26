@@ -9,6 +9,8 @@
  *   going, and brings back no decision the user had replaced;
  * - that version asks the question again, until the user's next gesture on it.
  *
+ * A pick leaves out an option a version removed, which asks nothing again.
+ *
  * Every reader of what stands agrees: the served projection the browser folds, the
  * question and the undo list.
  */
@@ -80,6 +82,8 @@ const picked = (
   ...(opts.revision !== undefined ? { revision: opts.revision } : {}),
   ...(opts.id !== undefined ? { id: opts.id } : {}),
 });
+
+const OWN_WORDS = { value: ["a", "b"], words: ["Slate"] };
 
 const DONE_PRESS: Readonly<Record<string, unknown>> = {
   kind: "action",
@@ -389,6 +393,50 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
     ]);
     expect(standing(state, CHOOSE)).toEqual(["a"]);
     expect(asks(state)).toBe(true);
+  });
+
+  test("a removed option leaves a multiple pick, and returns to it with the option", () => {
+    const documents = {
+      1: group("abc", { multiple: true }),
+      2: group("ac", { multiple: true }),
+    };
+    const events = [
+      picked(["a"], { answered: false }),
+      { ...picked(["a", "b"], { answered: false }), detail: OWN_WORDS },
+      DONE_PRESS,
+    ];
+    const state = reading(documents, events);
+    expect(standing(state, CHOOSE)).toEqual(["a"]);
+    const { entries } = projected(state, 2);
+    expect(entries.find(({ event }) => event.id === "e2")?.event.detail).toEqual({
+      value: ["a"],
+      words: ["Slate"],
+    });
+    expect(question(state).answer?.value).toEqual(["a"]);
+    expect(done(state)).toBe(true);
+    expect(answered(question(state))).toBe(true);
+
+    const back = { ...documents, 3: documents[1] };
+    expect(standing(reading(back, events), CHOOSE, 3)).toEqual(["a", "b"]);
+    const since = picked(["a", "c"], { answered: false, revision: 2 });
+    expect(standing(reading(back, [...events, since]), CHOOSE, 3)).toEqual(["a", "c"]);
+  });
+
+  test("removing the one option picked brings back no earlier pick until it is undone", () => {
+    const documents = { 1: group(), 2: group("ac") };
+    const events = [
+      picked(["a"], { answered: true }),
+      picked(["b"], { answered: true }),
+    ];
+    const state = reading(documents, events);
+    expect(standing(state, CHOOSE)).toEqual([]);
+    expect(answered(question(state))).toBe(true);
+
+    const undone = reading(documents, [
+      ...events,
+      { kind: "undo", undoes: "e2", answered: true },
+    ]);
+    expect(standing(undone, CHOOSE)).toEqual(["a"]);
   });
 
   test("undoing every pick since a question was asked again leaves it asked", () => {

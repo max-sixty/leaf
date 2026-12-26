@@ -6,6 +6,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { AtomRegistry, Component, Effect, Layer } from "/vendor/effect-ui.js";
 import { Announce, ReadFile, SaveFile } from "/runtime/effect-widget.js";
 import {
+  CloseChoices,
   FileEditor,
   FileEditorMessage as Msg,
   WaitForFile,
@@ -72,6 +73,93 @@ test("a lost receipt is settled by a read before sending later typing", () =>
       }),
       { other },
     );
+  }).pipe(Effect.scoped, Effect.runSync));
+
+for (const [name, end, left] of [
+  [
+    "a save that landed without its answer settles as the page hears of the file",
+    (story) => story.fail(SaveFile, new Error("The response was lost.")),
+    (text) => ({ ...base, revision: "written", text }),
+  ],
+  [
+    "a refused save is sent once more as the page hears of the file, then waits",
+    (story) => story.resolve(SaveFile, { refused: "The file is read-only." }),
+    () => base,
+  ],
+])
+  test(name, () =>
+    Effect.gen(function* () {
+      const props = {
+        bindings: [binding],
+        labels: { [binding]: base.label },
+        writable: true,
+      };
+      const story = yield* Story.make(FileEditor, props);
+      const text = "First draft\n";
+      story
+        .resolve(ReadFile, base)
+        .send(Msg.Typed({ binding, text }))
+        .send(Msg.Rested({ binding, generation: 1 }))
+        .keepPending(SaveFile)
+        .keepPending(WaitForFile)
+        .send(Msg.FileChanged({ binding }));
+      end(story).resolve(Announce, Component.noop);
+      story.expectHas(ReadFile.make({ binding })).resolve(ReadFile, left(text));
+      if (left(text) === base) end(story).resolve(Announce, Component.noop);
+      story.expectNone();
+      assert.equal(story.model.open.failure === null, left(text) !== base);
+      assert.equal(story.model.open.text, text);
+    }).pipe(Effect.scoped, Effect.runSync),
+  );
+
+test("Save draft sends the reader's line over the newest file, with every other line of it", () =>
+  Effect.gen(function* () {
+    const props = {
+      bindings: [binding],
+      labels: { [binding]: base.label },
+      writable: true,
+    };
+    const file = (revision, ...lines) => ({
+      ...base,
+      revision,
+      text: `${lines.join("\n")}\n`,
+    });
+    const mine = "pavement, kerb";
+    const story = yield* Story.make(FileEditor, props);
+    story
+      .resolve(ReadFile, file("first", "gate", "signs", "pavement", "pump"))
+      .send(Msg.Typed({ binding, text: file("", "gate", "signs", mine, "pump").text }))
+      .send(Msg.FileChanged({ binding }))
+      .resolve(ReadFile, file("second", "gate", "signs", "path", "pump on"))
+      .resolve(Announce, Component.noop);
+    // The other lines come in as the conflict stands, and so does a later tick.
+    assert.equal(
+      story.model.open.text,
+      file("", "gate", "signs", mine, "pump on").text,
+    );
+    assert.equal(story.model.open.latest?.revision, "second");
+    // A reload finds the same conflict from what the tab keeps.
+    const again = yield* Story.make(FileEditor, {
+      ...props,
+      kept: { drafts: draftsOf(story.model, props) },
+    });
+    again.resolve(ReadFile, file("second", "gate", "signs", "path", "pump on"));
+    again.resolve(Announce, Component.noop);
+    assert.equal(again.model.open.latest?.revision, "second");
+    assert.equal(again.model.open.text, story.model.open.text);
+
+    // Pressed while the file is being read again, it waits for that answer.
+    story
+      .send(Msg.FileChanged({ binding }))
+      .keepPending(ReadFile)
+      .send(Msg.SaveDraft())
+      .resolve(CloseChoices, Component.noop)
+      .resolve(ReadFile, file("third", "gate", "signs up", "path", "pump on"));
+    const { text } = file("", "gate", "signs up", mine, "pump on");
+    story
+      .expectHas(SaveFile.make({ binding, revision: "third", text }))
+      .resolve(SaveFile, { ...base, revision: "saved", text });
+    assert.equal(story.model.open.latest, null);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("an editor that may not write leaves the tab the drafts it kept", () =>

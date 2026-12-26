@@ -197,7 +197,8 @@ it:
 
 The user may withdraw any event of their own that they haven't withdrawn already and
 whose kind `$events.kinds` marks `undoable`, however far the agent has got with it. An
-undo can't be withdrawn.
+undo can't be withdrawn. A message with an edit in force is withdrawn only after the edit
+is, so a page that hadn't heard of the edit doesn't take its words away.
 
 `undo` names the event it withdraws, and both stay in the log. Every reading skips the
 withdrawn event, so the page shows what its remaining events and the revision's markup
@@ -349,10 +350,13 @@ the user's decisions:
    widget leaves the pick whole, along with whatever they have changed on it since they
    last sent it (`unsent`), which the revision's author was never told of. Any other
    decision resting on it stops applying. No decision the user had already replaced
-   comes back. An action from a tab still showing the old revision is read the same way
-   when it arrives. One that would stop applying at once is refused
-   (`staleDecisionError`), so the tab gives the user back what they did, and so is an
-   edit of a widget's words that the live revision no longer holds.
+   comes back. A pick also leaves out each member the page's markup no longer holds in
+   the widget, `restated` or not. That asks nothing again, a pick left with no members
+   still stands, and a member a later revision brings back is picked again unless the
+   user has picked since. An action from a tab still showing the old revision is read
+   the same way when it arrives. One that `restated` would stop applying at once is
+   refused (`staleDecisionError`), so the tab gives the user back what they did, and so
+   is an edit of a widget's words that the live revision no longer holds.
 3. **A restating revision asks again.** The question of a widget that is restated, or
    that holds a restated element, is open until an action made on that revision or a
    later one says it is answered. An action made on an earlier revision that arrives

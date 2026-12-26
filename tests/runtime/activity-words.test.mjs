@@ -16,10 +16,10 @@ import { ServerClock } from "/runtime/state/clock.js";
 import { getService } from "/runtime/base/document-context.js";
 import { servedActivity, servedReading } from "../served.mjs";
 
-// The fields of each reading the status tells apart (`activity.py`): the agent at
-// work, or held by a dialog in its own window; there and taking input; there with the
-// work it had in hand gone quiet, or stopped with its turn; away between turns, or away
-// with an update only the user's nudge moves; and no session holding the page.
+// The fields of each reading the status tells apart (`server/records/activity.ts`): the
+// agent at work, or held by a dialog in its own window; there and taking input; there
+// with the work it had in hand gone quiet, or stopped with its turn; away between turns,
+// or away with an update only the user's nudge moves; and no session holding the page.
 const WORKING = { state: "running" };
 const TERMINAL = { state: "running", intervention: "terminal" };
 const READY = { presence: "here", state: "waiting" };

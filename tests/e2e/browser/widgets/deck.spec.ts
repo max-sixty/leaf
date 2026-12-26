@@ -373,7 +373,7 @@ test("a revision that swaps cards keeps focus on the pip of the card it was on",
   await openCard(page, "beta-ask");
 });
 
-test("an answer from another window moves the card on here too", async ({
+test("an answer from another window shows on the card and leaves it open", async ({
   browser,
   page,
   serve,
@@ -384,7 +384,15 @@ test("an answer from another window moves the card on here too", async ({
 
   const answering = await openPage(await browser.newPage(), served.baseUrl);
   await answer(answering, "store-no");
+  await openCard(answering, "beta-ask");
+  await expect(page.locator("#store-no")).toHaveAttribute("selected", "");
+  await openCard(page, "store-ask");
+
+  // The press the user was about to make answers the question they were reading.
+  await answer(page, "store-yes");
   await openCard(page, "beta-ask");
+  const answers = (await served.readEvents()).filter(({ verb }) => verb === "choose");
+  expect(answers.map(({ widget }) => widget)).toEqual(["store-choice", "store-choice"]);
 });
 
 test("an answer from another window leaves the card the user is writing in", async ({

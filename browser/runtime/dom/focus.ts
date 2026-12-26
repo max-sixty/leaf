@@ -72,7 +72,7 @@ import {
 import { userScrolls } from "../lib/scroll-range.js";
 import type { Caret } from "../base/held-place.js";
 import { onPress, pressAtom, pressHeld } from "./press.js";
-import { handsBusy } from "./user-inputs.js";
+import { handsBusy, hearInputs } from "./user-inputs.js";
 import {
   boxless,
   canPlaceFocus,
@@ -690,6 +690,17 @@ export const currentLocationLayer = Layer.effectDiscard(
         },
         capture,
       );
+    // Words typed on a touch screen come from the screen's keyboard, so they leave the
+    // user a finger's. The edit says so, not the key: Android's Backspace and Enter can
+    // arrive as a real keyboard's do, and a key that edits nothing is a command.
+    hearInputs(
+      () => {
+        if (coarsePointer.matches && typesText(browserAt()))
+          latestInput.set(pressOn([]));
+      },
+      signal,
+      ["input"],
+    );
     window.addEventListener(
       "mousedown",
       (event) => {

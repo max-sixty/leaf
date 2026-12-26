@@ -1471,6 +1471,10 @@ const withdrawalError = (
   const err = undoError(event, readings.events);
   if (err !== null) return err;
   const target = readings.events.find((e) => e.id === event.undoes)!;
+  const revises = (e: EventRecord) => e.kind === "edit" && e.message === target.id;
+  if (readings.events.some((e) => revises(e) && !readings.withdrawn.has(e.id))) {
+    return makeFinding("edited-message", { message: target.id });
+  }
   if (target.kind !== "action") {
     return wordError(event, target.kind, EMPTY_COMPOSED_REGISTRY);
   }

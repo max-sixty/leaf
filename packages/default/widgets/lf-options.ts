@@ -124,24 +124,33 @@ const available = (
 ): boolean => Boolean(state?.[verb]?.available);
 
 /** Whether Done sent what the user's picks still say. Once they change one, the question
- * is open again until Done sends the new picks, as in `lf-table`. A refused pick changes
- * nothing they sent, so with no pick standing Done stands. */
-const doneStands = (state: WidgetState | undefined): boolean => {
+ * is open again until Done sends the new picks, as in `lf-table`. Neither a refused pick
+ * nor a version that removes a picked option changes what they sent, so with no pick
+ * standing Done stands, and an option no longer offered counts for nothing. */
+const doneStands = (
+  state: WidgetState | undefined,
+  authored: readonly SourceElement[],
+): boolean => {
   if (!acted(state, "answer")) return false;
   const sent = state?.answer?.detail;
   const now = acted(state, "choose") && state?.choose?.detail;
   if (!sent?.value || !now) return true;
   const picks = (detail: Readonly<Record<string, unknown>>) =>
     JSON.stringify([
-      [...choiceIds(detail.value)].sort(),
+      choiceIds(detail.value)
+        .filter((id) => authored.some((option) => option.attrs.id === id))
+        .sort(),
       (detail.words as readonly string[] | undefined) ?? [],
     ]);
   return picks(sent) === picks(now);
 };
 
-const doneAvailable = (state: WidgetState | undefined): boolean => {
+const doneAvailable = (
+  state: WidgetState | undefined,
+  authored: readonly SourceElement[],
+): boolean => {
   const answer = state?.answer;
-  return doneStands(state)
+  return doneStands(state, authored)
     ? Boolean(answer && "undoable" in answer && answer.undoable)
     : Boolean(answer?.available);
 };
@@ -579,9 +588,9 @@ const groupKeys = (
               contextKeys: digit("done"),
               decision: true,
               commits: true,
-              chosen: doneStands(state),
+              chosen: doneStands(state, config.authored),
               title: "Done",
-              when: doneAvailable(state),
+              when: doneAvailable(state, config.authored),
               message: OptionsMessage.PressedDone(),
             },
           ]
@@ -759,10 +768,11 @@ export const Options = Html.component({
     },
     PressedDone: ($) => {
       const state = $.props.state;
-      if (!doneAvailable(state)) return $.model;
-      return doneStands(state)
+      const { id, authored } = groupConfig($.props);
+      if (!doneAvailable(state, authored)) return $.model;
+      return doneStands(state, authored)
         ? $.run(TakeBack.make({ verb: "answer" }).pipe(Command.asNoop))
-        : $.run(ReadUnsent.make({ group: groupConfig($.props).id }));
+        : $.run(ReadUnsent.make({ group: id }));
     },
     Finished: ($, left) => {
       const { props } = $;
@@ -809,7 +819,7 @@ export const Options = Html.component({
     const own = ownWords(state).map((words) => ({ words, name: ownName(words) }));
     const { open } = model;
     const collapsed = settled && !open;
-    const done = doneStands(state);
+    const done = doneStands(state, config.authored);
     const canChoose = available(state, "choose");
     const drawnOptions: DrawnOption[] = options.map((option, index) => {
       const kept = asking && picked.has(option.id);
@@ -945,7 +955,9 @@ export const Options = Html.component({
                             .attr("aria-pressed", done ? "true" : "false")
                             .attr(
                               "aria-disabled",
-                              doneAvailable(state) ? undefined : "true",
+                              doneAvailable(state, config.authored)
+                                ? undefined
+                                : "true",
                             )
                             .on("click", OptionsMessage.PressedDone())
                             .children("Done", keys.badge(KeyBadge(h), "option.done")),
@@ -999,7 +1011,7 @@ const ShowChoice = Mount.makeStream(
           const aimed = aimedAt(event, option);
           const own = ownAnswers(host).indexOf(option);
           if (own >= 0) {
-            if (aimed !== mark || event.detail > 1) return;
+            if (aimed !== mark) return;
             event.preventDefault();
             say(OptionsMessage.PressedOwn({ index: own }));
             return;
@@ -1078,7 +1090,8 @@ export default defineWidget("lf-options", Options, {
   // where the group takes several options, otherwise a pick the user made.
   answered(state: WidgetState, source: unknown) {
     if (!isSourceElement(source)) return false;
-    if (Object.hasOwn(source.attrs, "multiple")) return doneStands(state);
+    if (Object.hasOwn(source.attrs, "multiple"))
+      return doneStands(state, authoredOptionsOf(source.children));
     const choose = state.choose;
     return Boolean(
       choose &&

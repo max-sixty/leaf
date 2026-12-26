@@ -30,8 +30,7 @@ export const DECK_PAGE = leafPage(
     "</lf-deck><p>After the deck.</p>",
 );
 
-export const SENTENCE =
-  "Each platform adds a day of smoke testing before the beta ships. ";
+const SENTENCE = "Each platform adds a day of smoke testing before the beta ships. ";
 
 export const TALL_CARD = card(
   "tall",

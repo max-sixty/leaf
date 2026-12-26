@@ -2,6 +2,7 @@
  *  including across live versions. */
 import fs from "node:fs";
 import path from "node:path";
+import axe from "axe-core";
 import type { Locator, Page } from "playwright/test";
 import type * as CommandsRan from "../../../in_page/commands_ran.ts";
 import type * as Focus from "../../../in_page/focus.ts";
@@ -16,6 +17,7 @@ import {
   regionsSideBySide,
   REPORT_PAGE,
 } from "../../harness/pages.ts";
+import { currentLocationRing } from "../../harness/rings.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import {
   addressCode,
@@ -41,7 +43,6 @@ import {
   claimPage,
   commentOn,
   contributions,
-  loadAxeSource,
   dispatchResizes,
   openNewPage,
   openPageMap,
@@ -131,7 +132,7 @@ async function openMapDialog(page: Page): Promise<Locator> {
 }
 
 async function runAxeSerious(page: Page): Promise<string[]> {
-  await page.evaluate(loadAxeSource());
+  await page.evaluate(axe.source);
   return page.evaluate(async () => {
     type AxeRun = (
       ctx: Document,
@@ -449,6 +450,21 @@ test("Enter in Page Map search says its row then runs the action", async ({
   expect(await marginPageMap.call("appliedPresses", page)).toEqual([
     ["probe.apply", false, "same task"],
   ]);
+});
+
+test("Down from words typed in Page Map search on a touch screen shows the action it lands on", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(DENSE_SUGGESTIONS_PAGE);
+  const context = await browser.newContext({ hasTouch: true });
+  const page = await openPage(await context.newPage(), served.url);
+  const dialog = await openMapDialog(page);
+  await mapSearch(dialog).tap();
+  await page.keyboard.type("t");
+  await page.keyboard.press("ArrowDown");
+  await expect(mapButton(dialog, /^Accept/).first()).toBeFocused();
+  expect(await currentLocationRing(page)).not.toBeNull();
 });
 
 test("Page Map keyed reconciliation preserves user current location", async ({

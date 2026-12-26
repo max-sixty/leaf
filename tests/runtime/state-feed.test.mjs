@@ -124,9 +124,10 @@ const state = (reading) => servedState({ taken: ++taken, reading });
 // The user's drafts, which no news here moves: a store that holds none.
 const DRAFTS = { store: "drafts-store", version: 0 };
 
-// The page's news as its server holds it (news.py): each `/api/news` request opens a
-// stream that says `current()` at once and stays open; `say` sends the newest stream
-// a reading, `sayPages` the other live pages, and `drop` loses its connection.
+// The page's news as its server holds it (`server/serving/sse.ts`): each `/api/news`
+// request opens a stream that says `current()` at once and stays open; `say` sends the
+// newest stream a reading, `sayPages` the other live pages, and `drop` loses its
+// connection.
 function newsServer(current) {
   const encoder = new window.TextEncoder();
   const streams = [];

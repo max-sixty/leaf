@@ -63,7 +63,7 @@
       "gesture": { "kind": "reply", "revision": 1, "parent": "e1", "text": "Weekly." },
       "differs": [
         {
-          "reason": "Which message of the user's answers the agent's question is the server's reading of the thread's order and closings (`questions.py`), so the question stays in Questions until the log answers (root AGENTS.md, \"Responsiveness\").",
+          "reason": "Which message of the user's answers the agent's question is the server's reading of the thread's order and closings (`server/records/questions.ts`), so the question stays in Questions until the log answers (root AGENTS.md, \"Responsiveness\").",
           "paths": [
             "work.message:e2.answer",
             "work.message:e2.answered",
@@ -195,7 +195,7 @@
           "paths": ["work.widget:pick.answer.event"]
         },
         {
-          "reason": "Whether a widget action opens a task the agent owes an answer is the server's reading (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
+          "reason": "Whether a widget action opens a task the agent owes an answer is the server's reading (`server/records/workflows.ts`), so the browser publishes none for a move in flight (`localWorkflow`).",
           "paths": ["work.e1", "work_lists.tasks.e1"]
         }
       ]
@@ -233,7 +233,7 @@
           "paths": ["work.widget:pick.answer.event"]
         },
         {
-          "reason": "Whether a widget action opens a task the agent owes an answer is the server's reading (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
+          "reason": "Whether a widget action opens a task the agent owes an answer is the server's reading (`server/records/workflows.ts`), so the browser publishes none for a move in flight (`localWorkflow`).",
           "paths": ["work.e2", "work_lists.tasks.e2"]
         }
       ]
@@ -284,7 +284,7 @@
           "paths": ["work.widget:way.answer.event"]
         },
         {
-          "reason": "Whether a widget action opens a task the agent owes an answer is the server's reading (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
+          "reason": "Whether a widget action opens a task the agent owes an answer is the server's reading (`server/records/workflows.ts`), so the browser publishes none for a move in flight (`localWorkflow`).",
           "paths": ["work.e3", "work_lists.tasks.e3"]
         }
       ]

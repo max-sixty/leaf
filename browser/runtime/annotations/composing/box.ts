@@ -612,7 +612,8 @@ const make = Effect.gen(function* () {
   };
   yield* registered(() =>
     registry.subscribe(heldDraft, (now) => {
-      if (now?.gone) standDown();
+      // The user may be typing here yet, whatever another device sent or discarded.
+      if (now?.gone && !(get(inField) && document.hasFocus())) standDown();
     }),
   );
 

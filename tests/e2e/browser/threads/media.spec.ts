@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import axe from "axe-core";
 import type { Browser, Locator, Page } from "playwright/test";
 import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_errors.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
@@ -18,7 +19,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
+import { exampleMediaDir } from "../../harness/session.ts";
 import {
   addressCode,
   holdRoutes,
@@ -102,19 +103,8 @@ interface AxeViolation {
   readonly nodes: readonly { readonly html?: string }[];
 }
 
-let axeScript: string | undefined;
-function getAxeScript(): string {
-  if (axeScript !== undefined) return axeScript;
-  const libDir = path.join(REPO_ROOT, ".venv", "lib");
-  for (const e of fs.readdirSync(libDir)) {
-    const p = path.join(libDir, e, "site-packages/axe_playwright_python/axe.min.js");
-    if (fs.existsSync(p)) return (axeScript = fs.readFileSync(p, "utf8"));
-  }
-  throw new Error(`axe.min.js not found under ${libDir}`);
-}
-
 async function seriousAxeViolations(page: Page): Promise<AxeViolation[]> {
-  await page.evaluate(getAxeScript());
+  await page.evaluate(axe.source);
   return page.evaluate(async () => {
     type AxeRun = (
       d: Document,
@@ -267,7 +257,7 @@ for (const editor of ["comment", "reply"] as const) {
       () => page.mouse.click(8, 400),
     ]) {
       await thumb.click();
-      await expect(viewer).toBeVisible();
+      await expect(viewer.locator("img.pswp__img")).toBeVisible();
       await dismiss();
       await expect(viewer).toBeHidden();
       await expect(thumb).toBeFocused();

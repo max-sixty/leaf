@@ -49,7 +49,7 @@ import { withPageTransaction } from "../records/transaction";
 import { judgePage, startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { PageServices } from "../serving/service-record";
-import { HandoverRunner, WakeNotifier } from "../serving/services";
+import { NoopWakeLayer, UnreadHandoverLayer } from "../serving/serving-test-helpers";
 import { parseSourceDocument } from "../source/html";
 import {
   LAYER_FILE,
@@ -90,25 +90,6 @@ import { cmdPageCheck } from "./page-check";
 import { capturePageSnapshot } from "./snapshot";
 import { pageUnreadable } from "../source/revisions";
 import { cmdInit, refuseUnreadable } from "./vendoring";
-
-const NoopWakeLayer = Layer.succeed(WakeNotifier, {
-  wakePage: () => Effect.void,
-  wakeInterrupted: () => Effect.void,
-  wakeRetryAt: () => Effect.succeed(null),
-  nameAdmittedThread: () => Effect.void,
-  titleUntitledThreads: () => Effect.succeed(false),
-});
-
-const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
-  runRenderPass: () =>
-    Effect.succeed({
-      outcome: "unread",
-      dataVersion: null,
-      findings: [],
-      visuals: {},
-      findingCodes: [],
-    }),
-});
 
 const UnavailableExportBrowserLayer = Layer.succeed(StaticExportBrowser, {
   renderStaticDocument: () =>

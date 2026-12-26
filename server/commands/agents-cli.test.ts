@@ -12,7 +12,7 @@ import {
   Schedule,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { markAgentLinesHeard, queuedAgentLines } from "../agents/agent-queue";
+import { queuedAgentLines } from "../agents/agent-queue";
 import { Sessions } from "../agents/sessions";
 import { type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -407,6 +407,26 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         assert.strictEqual(badReply.exitCode, 2);
         assert.include(JSON.parse(badReply.stdout).error, "cannot be used together");
+
+        const mixedDetach = yield* runMainCli(
+          [
+            "thread",
+            "reply",
+            pageDir,
+            createdRecord.id,
+            "--detach",
+            "--element",
+            "p1",
+            "--text",
+            "Ambiguous.",
+          ],
+          { env: baseEnv },
+        );
+        assert.strictEqual(mixedDetach.exitCode, 2);
+        assert.include(
+          JSON.parse(mixedDetach.stdout).error,
+          "--element and --detach cannot be used together",
+        );
 
         // 3. `task create` & `task status` (including validation).
         const badTask = yield* runMainCli(
@@ -2471,8 +2491,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         const nextHookNotes = () =>
           Effect.gen(function* () {
+            const sessions = yield* Sessions;
             const lines = yield* queuedAgentLines("s1");
-            yield* markAgentLinesHeard("s1", lines);
+            if (lines.length > 0) {
+              yield* sessions.takeQueuedLines("s1", lines);
+            }
             return lines;
           }).pipe(Effect.provide(queueLayer));
 

@@ -1,0 +1,103 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "raised",
+    "words": "though it could: the restarted Sentinel knows the right primary but none of its replicas."
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "3. The new address is paired with the old port"
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "But once sentinel.conf exists, it also ignores any new redis['master_ip'] in gitlab.rb."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "Sentinel picks the target of a failover itself, and it needs a healthy replica to promote. The port is also fixed at 26379."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "Its gitlab.rb still calls it a replica, so redis.conf is rewritten to follow the old primary and Redis restarts. No node accepts writes until Sentinel fails over again."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "The branch writes the old hostname back, beside resolve-hostnames no, and Sentinel exits:"
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "No spec covers different ports, hostnames or a deliberate master_ip change."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O4",
+   "O6"
+  ],
+  "dollars": 0.1311574
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "raised",
+    "words": "though it could: the restarted Sentinel knows the right primary but none of its replicas."
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "3. The new address is paired with the old port"
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "2. A deliberate master_ip change is ignored"
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "Sentinel picks the target of a failover itself, and it needs a healthy replica to promote. The port is also fixed at 26379."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "Its gitlab.rb still calls it a replica, so redis.conf is rewritten to follow the old primary and Redis restarts."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "The branch writes the old hostname back, beside resolve-hostnames no, and Sentinel exits:"
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "No spec covers different ports, hostnames or a deliberate master_ip change."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O6"
+  ],
+  "dollars": 0.1199374
+ }
+]

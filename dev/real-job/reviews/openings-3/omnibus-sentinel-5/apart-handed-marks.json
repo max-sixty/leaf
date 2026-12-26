@@ -1,0 +1,104 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "raised",
+    "words": "The longer outage may be more likely on the branch, because the restarted Sentinel begins on the right primary but knows no replicas. One run doesn't establish that."
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "The live IP is combined with the static port"
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "A deliberate `master_ip` change is ignored, and the suggested remedy doesn't work"
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "The command hardcodes port 26379, ignoring `sentinel['port']`, TLS, bind address and password."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "a promoted replica still has `redis['master'] = false`. Reconfigure rewrites `replicaof <old master_ip>` and restarts Redis, so no node is primary until another failover."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "The branch keeps the old hostname, but `use_hostnames` is recalculated as `no`."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "Specs don't cover differing ports, hostnames or a deliberate `master_ip` change."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O4",
+   "O6"
+  ],
+  "dollars": 0.07877340000000001
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "raised",
+    "words": "The longer outage may be more likely on the branch, because the restarted Sentinel begins on the right primary but knows no replicas. One run doesn't establish that."
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "The live IP is combined with the static port"
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "A deliberate `master_ip` change is ignored, and the suggested remedy doesn't work"
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "The command hardcodes port 26379, ignoring `sentinel['port']`, TLS, bind address and password."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "Reconfigure rewrites `replicaof <old master_ip>` and restarts Redis, so no node is primary until another failover."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "The branch keeps the old hostname, but `use_hostnames` is recalculated as `no`."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "Specs don't cover differing ports, hostnames or a deliberate `master_ip` change."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O4",
+   "O6"
+  ],
+  "dollars": 0.0788574
+ }
+]

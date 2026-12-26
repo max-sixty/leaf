@@ -1165,11 +1165,14 @@ class History(Races, Hands):
         self.ensure()
         layer = {"Leaf-Layer": self.layer()}
         old = p.of(self.sent)
-        answer = self.w.request("POST", "/api/event", old["command"], layer)
+        # A tab words its own acts (`says`), which the command noted here leaves out.
+        logged = next((e for e in self.events if e["id"] == old["id"]), {})
+        said = {"says": logged["says"]} if "says" in logged else {}
+        answer = self.w.request("POST", "/api/event", {**old["command"], **said}, layer)
         hold(
             answer and answer[1].get("ok") and answer[1]["event"]["id"] == old["id"],
             "a-retry-returns-the-first",
-            [old, answer and str(answer)[:800]],
+            [old, logged, answer and str(answer)[:300]],
         )
         hold(not self.explain((), activates=True), "a-retry-adds-nothing", old)
 
@@ -1347,7 +1350,7 @@ class History(Races, Hands):
         """The agent waits, takes what the user did, and may answer it."""
         if self.hooked:
             return self.step_turn(p)
-        heard = [e for e in self.events if e.get("attention")]
+        heard = [e for e in self.events if e.get("attention") and e["id"] not in self.taken_back()]
         cursor = self.cursor()
         due = [e["id"] for e in heard if e["seq"] > cursor]
         left = []
@@ -1389,6 +1392,11 @@ class History(Races, Hands):
         if p.chance(60):
             self.step_answer(p)
 
+    def taken_back(self):
+        """What the user took back, which the agent hears of in its undo alone where it
+        hadn't read the act (`unacknowledged`, server/records/events.ts)."""
+        return {e["undoes"] for e in self.events if e["kind"] == "undo"}
+
     def owed(self, page):
         """The newest update each thread owes an answer to."""
         return [
@@ -1403,7 +1411,7 @@ class History(Races, Hands):
         cursor = self.cursor()
         for e in self.events:
             if e.get("attention") and before < e["seq"] <= cursor:
-                if e["id"] in replaced:
+                if e["id"] in replaced or (e["id"] not in carried and e["id"] in self.taken_back()):
                     continue
                 hold(e["id"] in carried, "what-is-acked-was-handed-over", [e, carried])
                 self.tell(e)
@@ -1613,7 +1621,8 @@ class History(Races, Hands):
         for event in ("UserPromptSubmit", "Stop")[: 1 + p.chance(50)]:
             before = self.cursor()
             due = [
-                e["id"] for e in self.events if e.get("attention") and e["seq"] > before
+                e["id"] for e in self.events
+                if e.get("attention") and e["seq"] > before and e["id"] not in self.taken_back()
             ]
             payload = {
                 "hook_event_name": event,
@@ -1700,7 +1709,7 @@ class History(Races, Hands):
             return [
                 e["id"]
                 for e in self.events
-                if e.get("attention") and not self.delivered[e["id"]]
+                if e.get("attention") and not self.delivered[e["id"]] and e["id"] not in self.taken_back()
             ]
 
         due = untold()
@@ -2659,6 +2668,8 @@ class History(Races, Hands):
         got = {k: v for k, v in says.items() if k in want or k[0] in source.ids()}
         for key in want.keys() | got.keys():
             mine, theirs = want.get(key, "none"), got.get(key, "none")
+            if key[2] == "choose" and mine == [] and theirs == "none":
+                continue  # The one option it held was restated, so no answer stands.
             if key[2] == "choose" and "none" not in (mine, theirs):
                 mine, theirs = sorted(mine), sorted(theirs)
             elif key[2] in ("answer", "move") and "none" not in (mine, theirs):

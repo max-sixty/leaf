@@ -123,7 +123,7 @@ export const shouldWake = (
   );
 };
 
-const waitAcknowledgement = (
+export const waitAcknowledgement = (
   harness: HarnessInstance | null,
   pageDir: string,
   deliveryId: string,

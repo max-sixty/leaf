@@ -10,7 +10,7 @@ import {
   type ServeFixture,
 } from "../../harness/serve.ts";
 import type { IsolatedSession } from "../../harness/session.ts";
-import { evaluateProbe, openPage } from "../../harness/waits.ts";
+import { openPage } from "../../harness/waits.ts";
 
 interface Finding {
   readonly code: string;
@@ -143,13 +143,6 @@ export function replayThrowsPackages(session: IsolatedSession): string[] {
   });
   return [pkg];
 }
-
-/** The boxes whose sideways scrollbar would cover the content above it. */
-export const scrollbarClearance = (page: Page) =>
-  evaluateProbe<{ at: string; clear: number; required: number }[]>(
-    page,
-    "scrollbarClearance",
-  );
 
 /** Expect a diagram too wide for its box to scroll with its drawing clear of a scrollbar
  *  `track` px tall (0 for an overlay one). The drawing's own blank bottom padding holds

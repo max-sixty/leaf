@@ -1,0 +1,60 @@
+<?php
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Twig\Environment;
+use Twig\Loader\ArrayLoader;
+
+/**
+ * What a template prints, with PHP's warnings as failures.
+ */
+final class DecideTest extends TestCase
+{
+    /**
+     * @dataProvider templates
+     */
+    #[DataProvider('templates')]
+    public function testPrints(string $template, string $expected): void
+    {
+        foreach ([false, true] as $strict) {
+            $twig = new Environment(new ArrayLoader(['index' => $template]), ['strict_variables' => $strict]);
+            set_error_handler(static function (int $type, string $message): bool {
+                throw new \ErrorException($message, 0, $type);
+            }, E_WARNING | E_NOTICE);
+            try {
+                $printed = $twig->render('index', ['none' => [], 'one' => [1]]);
+            } finally {
+                restore_error_handler();
+            }
+            self::assertSame($expected, $printed);
+        }
+    }
+
+    public static function templates(): iterable
+    {
+        // the else clause
+        yield 'else value default' => ["{% for item in none %}x{% else %}{{ item|default('no') }}{% endfor %}", 'no'];
+        yield 'else value defined' => ["{% for item in none %}x{% else %}{{ item is defined ? 'yes' : 'no' }}{% endfor %}", 'no'];
+        yield 'else value coalesced' => ["{% for item in none %}x{% else %}{{ item ?? 'no' }}{% endfor %}", 'no'];
+        yield 'else key default' => ["{% for key, item in none %}x{% else %}{{ key|default('no') }}{% endfor %}", 'no'];
+        yield 'else inside another loop' => ["{% for a in one %}{% for b in none %}x{% else %}{{ a }}{{ b|default('no') }}{% endfor %}{% endfor %}", '1no'];
+        yield 'else inside a loop in an else' => ["{% for a in none %}x{% else %}{% for b in none %}x{% else %}{{ a|default('no') }}{{ b|default('no') }}{% endfor %}{% endfor %}", 'nono'];
+        yield 'loop in an else' => ["{% for a in none %}x{% else %}{% for b in one %}{{ b }}{{ a|default('no') }}{% endfor %}{% endfor %}", '1no'];
+
+        // a with tag that shuts out what is around it
+        yield 'with only value default' => ["{% for item in one %}{% with {foo: 'f'} only %}{{ foo }}{{ item|default('no') }}{% endwith %}{% endfor %}", 'fno'];
+        yield 'with only value defined' => ["{% for item in one %}{% with {foo: 'f'} only %}{{ item is defined ? 'yes' : 'no' }}{% endwith %}{% endfor %}", 'no'];
+        yield 'with only key default' => ["{% for key, item in one %}{% with {foo: 'f'} only %}{{ key|default('no') }}{% endwith %}{% endfor %}", 'no'];
+        yield 'with only in a with only' => ["{% for item in one %}{% with {foo: 'f'} only %}{% with {bar: item|default('no')} only %}{{ bar }}{% endwith %}{% endwith %}{% endfor %}", 'no'];
+        yield 'loop in a with only' => ["{% for item in one %}{% with {foo: 'f'} only %}{% for b in [2] %}{{ b }}{{ item|default('no') }}{% endfor %}{% endwith %}{% endfor %}", '2no'];
+
+        // what was right before
+        yield 'body value' => ["{% for key, item in one %}{{ key }}{{ item|default('no') }}{{ loop.index }}{% else %}x{% endfor %}", '011'];
+        yield 'else sees the outer loop of the same name' => ["{% for item in one %}{% for item in none %}x{% else %}{{ item }}{% endfor %}{% endfor %}", '1'];
+        yield 'else sees the outer loop' => ["{% for a in one %}{% for b in none %}x{% else %}{{ a|default('no') }}{{ loop.index }}{% endfor %}{% endfor %}", '11'];
+        yield 'body after an else' => ["{% for a in one %}{% for b in none %}x{% else %}y{% endfor %}{{ a|default('no') }}{{ loop.index }}{% endfor %}", 'y11'];
+        yield 'with sees the loop' => ["{% for item in one %}{% with {foo: 'f'} %}{{ foo }}{{ item|default('no') }}{{ loop.index }}{% endwith %}{% endfor %}", 'f11'];
+        yield 'after a with only' => ["{% for item in one %}{% with {foo: 'f'} only %}{{ foo }}{% endwith %}{{ item|default('no') }}{{ loop.index }}{% endfor %}", 'f11'];
+        yield 'with only is given the value' => ["{% for item in one %}{% with {foo: item} only %}{{ foo }}{% endwith %}{% endfor %}", '1'];
+    }
+}

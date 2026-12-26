@@ -1,0 +1,5 @@
+{
+ "files": {"decide_test.go.txt": "modules/caddyhttp/decide_test.go"},
+ "tests": "go test -json -run '^TestDecide$' ./modules/caddyhttp > $OUT",
+ "own": "go test -json ./modules/caddyhttp/... ./caddyconfig/... > $OUT"
+}

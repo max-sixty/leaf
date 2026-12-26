@@ -211,13 +211,25 @@
       "COMPOSER_ALLOW_SUPERUSER": "1"
     }
   },
-  "task-secrets": {
+  "twig-else": {
     "kind": "fix",
-    "repository": "https://github.com/go-task/task.git",
-    "head": "09bcbc32fe69c2a4ab45ae30594a2a8cb68d94b8",
-    "says": "My Taskfile marks `TOKEN` as `secret: true`, but when I run `task deploy TOKEN=abc123` the real token is printed in the terminal. Find out why, and fix it. Don't commit.",
+    "repository": "https://github.com/twigphp/Twig.git",
+    "head": "858d4cf6d6156330830b6948ba40cf33dad76447",
+    "says": "In a Twig template, `{% for item in [] %}{% else %}{{ item|default('none') }}{% endfor %}` gives me a PHP warning, `Undefined array key \"item\"`, where it should print `none`. Find out why, and fix it. Don't commit.",
     "prepare": [
-      "export GOMODCACHE=$CACHE/mod GOCACHE=$CACHE/build GOFLAGS=-modcacherw; go mod download; go build ./...; go test -run '^$' ./...",
+      "export COMPOSER_CACHE_DIR=$CACHE/composer COMPOSER_ALLOW_SUPERUSER=1; composer install -q --no-interaction --no-scripts; vendor/bin/simple-phpunit tests/Node"
+    ],
+    "env": {
+      "COMPOSER_ALLOW_SUPERUSER": "1"
+    }
+  },
+  "caddy-paths": {
+    "kind": "fix",
+    "repository": "https://github.com/caddyserver/caddy.git",
+    "head": "fca10e4c9aa716feaccbf0405f99f43537c93a52",
+    "says": "My Caddyfile puts a login on `path /adm%20panel/*`. `/adm%20panel/tool.php` asks for it, but `/x/%2e%2e/adm%20panel/tool.php` serves the same page without asking. Find out why, and fix it. Don't commit.",
+    "prepare": [
+      "export GOMODCACHE=$CACHE/mod GOCACHE=$CACHE/build GOFLAGS=-modcacherw; go mod download; go build ./...; go vet ./modules/caddyhttp; go test -run '^$' ./modules/caddyhttp/... ./caddyconfig/...",
       "mkdir -p $HOME/go/pkg $HOME/.cache; cp -a $CACHE/mod $HOME/go/pkg/mod; cp -a $CACHE/build $HOME/.cache/go-build"
     ],
     "env": {}

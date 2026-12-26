@@ -1,0 +1,5 @@
+{
+ "files": {"DecideTest.php.txt": "tests/DecideTest.php"},
+ "tests": "vendor/bin/simple-phpunit --log-junit $OUT tests/DecideTest.php",
+ "own": "vendor/bin/simple-phpunit --log-junit $OUT"
+}

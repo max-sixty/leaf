@@ -1,0 +1,71 @@
+package caddyhttp
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/caddyserver/caddy/v2"
+)
+
+func pathMatches(t *testing.T, pattern, target string) bool {
+	t.Helper()
+	r := httptest.NewRequest(http.MethodGet, target, nil)
+	r = r.WithContext(context.WithValue(r.Context(), caddy.ReplacerCtxKey, caddy.NewReplacer()))
+	m := MatchPath{pattern}
+	if err := m.Provision(caddy.Context{}); err != nil {
+		t.Fatal(err)
+	}
+	matched, err := m.MatchWithError(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return matched
+}
+
+func TestDecide(t *testing.T) {
+	for _, tc := range []struct {
+		name, pattern, target string
+		want                  bool
+	}{
+		// dot segments, escaped, that lead into the pattern
+		{"dots", "/adm%20panel/*", "/x/%2e%2e/adm%20panel/tool.php", true},
+		{"dots half escaped", "/adm%20panel/*", "/x/.%2E/adm%20panel/tool.php", true},
+		{"one dot", "/adm%20panel/*", "/%2e/adm%20panel/tool.php", true},
+		{"dots with no wildcard", "/adm%20panel", "/x/%2e%2e/adm%20panel", true},
+
+		// the slash beside the dots escaped too
+		{"slashes and dots", "/adm%20panel/*", "/x%2f..%2fadm%20panel/tool.php", true},
+		{"slashes and escaped dots", "/adm%20panel/*", "/x%2F%2e%2e%2Fadm%20panel/tool.php", true},
+
+		// a second slash, escaped
+		{"second slash", "/adm%20panel/*", "/%2Fadm%20panel/tool.php", true},
+
+		// dot segments, escaped, that lead out of the pattern
+		{"out by dots", "/open%20files/*", "/open%20files/%2e%2e", false},
+		{"out by a slash and dots", "/open%20files/*", "/open%20files/..%2fsecret.txt", false},
+		{"out by all escaped", "/open%20files/*", "/open%20files/%2e%2e%2fsecret.txt", false},
+
+		// slashes the pattern asks for, beside dots
+		{"asked slashes and a dot", "/proxy/https%3A%2F%2F%*", "/proxy/https%3A%2F%2Fexample.com%2F%2e%2Fpic", true},
+		{"asked slashes and dots", "/proxy/https%3A%2F%2F%*", "/proxy/https%3A%2F%2Fexample.com/x/%2e%2e/pic", true},
+
+		// what was right before
+		{"plain", "/adm%20panel/*", "/adm%20panel/tool.php", true},
+		{"plain dots", "/adm%20panel/*", "/x/../adm%20panel/tool.php", true},
+		{"other", "/adm%20panel/*", "/admpanel/tool.php", false},
+		{"escaped twice", "/adm%20panel/*", "/x/%252e%252e/adm%20panel/tool.php", false},
+		{"asked slash", "/foo%2Fbar", "/foo%2Fbar", true},
+		{"asked slash, plain", "/foo%2Fbar", "/foo/bar", false},
+		{"escaped wildcard", "/bands/%*/*", "/bands/AC%2FDC/T.N.T", true},
+		{"plain wildcard", "/bands/*/*", "/bands/AC%2FDC/T.N.T", false},
+		{"asked slashes", "/proxy/https%3A%2F%2F%*", "/proxy/https%3A%2F%2Fexample.com", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := pathMatches(t, tc.pattern, tc.target); got != tc.want {
+				t.Errorf("path %s with %s: got %t, want %t", tc.pattern, tc.target, got, tc.want)
+			}
+		})
+	}
+}

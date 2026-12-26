@@ -23,6 +23,7 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -34,6 +35,7 @@ from first import left_running, page_at_end
 
 from leaf_dev.arms import environment
 from leaf_dev.sandbox import stop_left_running
+from leaf_dev.serving import STOP_SIGNALS, terminated
 
 LEAF = "f2479163df0bc6a78a5059fcbe6df717ecd66e85"
 ASKS_LEAF = " Use Leaf: I want to follow along and answer on a Leaf page."
@@ -151,6 +153,8 @@ def main() -> int:
     parser.add_argument("round", nargs="?")
     parser.add_argument("sides", nargs="*", choices=("plain", "leaf", []))
     args = parser.parse_args()
+    for stop in STOP_SIGNALS:
+        signal.signal(stop, terminated)
     job = job_of(args.job)
     root = Path("/tmp/work-" + args.job.replace("-", "_"))
     root.mkdir()

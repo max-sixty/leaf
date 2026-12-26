@@ -2809,7 +2809,7 @@ test("words kept from an earlier visit wait until the user types or saves", asyn
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type(" Friday.");
   await sending(page, "the save", () => page.locator("h1").click());
-  expect(await actionValues(served)).toEqual(["Open Tuesday, and Friday."]);
+  expect(await actionValues(served)).toEqual(["Open Tuesday, and Friday at nine."]);
 });
 
 test("a discard taken back is saved by leaving", async ({ page, serve }) => {

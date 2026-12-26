@@ -18,27 +18,21 @@ import {
   Path,
   type PlatformError,
 } from "effect";
-import {
-  FileLock,
-  type FileLockError,
-  type LockTimeoutError,
-} from "../platform/file-lock";
+import { FileLock } from "../platform/file-lock";
 import { sandboxRemedy } from "../platform/sandbox";
 import { randomHex, shellQuote } from "../platform/util";
 import { RefusedError } from "../platform/refusals";
 import { PageServices } from "../serving/service-record";
 import { canonicalPath, initialized, isAbsentError, launcher } from "../storage/files";
-import { pageStands, type RecordCorruptError } from "../storage/records";
+import {
+  type LockedRecordError,
+  pageStands,
+  type RecordCorruptError,
+} from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { PAGE_CLAIM, type PageClaim, type ResolvedClaim } from "./schemas";
 import { isSessionLive, readClaims, Sessions } from "./sessions";
-
-type ClaimsError =
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError;
 
 /** Whether `claim` names `harness` (independent of liveness). */
 export const claimantMatches = (
@@ -61,12 +55,12 @@ export interface ClaimsService {
     harness: HarnessInstance,
     pageDir: string,
     cwd: string,
-  ) => Effect.Effect<PageClaim, RefusedError | ClaimsError>;
+  ) => Effect.Effect<PageClaim, RefusedError | LockedRecordError>;
   readonly publish: (
     pageDir: string,
     claim: PageClaim,
-  ) => Effect.Effect<PageClaim, RefusedError | ClaimsError>;
-  readonly remove: (pageDir: string) => Effect.Effect<void, ClaimsError>;
+  ) => Effect.Effect<PageClaim, RefusedError | LockedRecordError>;
+  readonly remove: (pageDir: string) => Effect.Effect<void, LockedRecordError>;
   readonly read: (
     pageDir: string,
   ) => Effect.Effect<
@@ -79,11 +73,11 @@ export interface ClaimsService {
    */
   readonly list: (
     sessionId?: string,
-  ) => Effect.Effect<ReadonlyArray<ResolvedClaim>, ClaimsError>;
+  ) => Effect.Effect<ReadonlyArray<ResolvedClaim>, LockedRecordError>;
   /** The claims by which `sessionId` holds its pages now, in the order of their paths. */
   readonly held: (
     sessionId: string,
-  ) => Effect.Effect<ReadonlyArray<ResolvedClaim>, ClaimsError>;
+  ) => Effect.Effect<ReadonlyArray<ResolvedClaim>, LockedRecordError>;
   readonly isActive: (
     resolved: ResolvedClaim | null | undefined,
   ) => Effect.Effect<boolean>;
@@ -166,7 +160,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
       const retireClaim = Effect.fnUntraced(function* (
         payloadPath: string,
         stored: PageClaim,
-      ): Effect.fn.Return<boolean, ClaimsError> {
+      ): Effect.fn.Return<boolean, LockedRecordError> {
         return yield* fileLock.withLock(home.claimsLockPath, () =>
           Effect.gen(function* () {
             const current = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
@@ -208,7 +202,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         harness: HarnessInstance,
         pageDir: string,
         cwd: string,
-      ): Effect.fn.Return<PageClaim, RefusedError | ClaimsError> {
+      ): Effect.fn.Return<PageClaim, RefusedError | LockedRecordError> {
         const canonical = yield* resolveCanonical(pageDir);
         yield* refusePastHooks(canonical, harness);
         const owner = yield* harnesses.owner(harness);
@@ -240,7 +234,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
       const publish = Effect.fn("Claims.publish")(function* (
         pageDir: string,
         claim: PageClaim,
-      ): Effect.fn.Return<PageClaim, RefusedError | ClaimsError> {
+      ): Effect.fn.Return<PageClaim, RefusedError | LockedRecordError> {
         const canonical = yield* resolveCanonical(pageDir);
         const payloadPath = home.claimPath(canonical);
         const commit = fileLock.withLock(home.claimsLockPath, () =>
@@ -286,7 +280,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
 
       const remove = Effect.fn("Claims.remove")(function* (
         pageDir: string,
-      ): Effect.fn.Return<void, ClaimsError> {
+      ): Effect.fn.Return<void, LockedRecordError> {
         const canonical = yield* resolveCanonical(pageDir);
         const payloadPath = home.claimPath(canonical);
         yield* fileLock.withLock(home.claimsLockPath, () =>
@@ -313,7 +307,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
 
       const list = Effect.fn("Claims.list")(function* (
         sessionId?: string,
-      ): Effect.fn.Return<ReadonlyArray<ResolvedClaim>, ClaimsError> {
+      ): Effect.fn.Return<ReadonlyArray<ResolvedClaim>, LockedRecordError> {
         const resolved: Array<ResolvedClaim> = [];
         const lifecycles = new Map<string, ResolvedClaim["session"]>();
         for (const { claim, payloadPath } of yield* withFsPath(
@@ -341,7 +335,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
 
       const held = Effect.fn("Claims.held")(function* (
         sessionId: string,
-      ): Effect.fn.Return<ReadonlyArray<ResolvedClaim>, ClaimsError> {
+      ): Effect.fn.Return<ReadonlyArray<ResolvedClaim>, LockedRecordError> {
         const active = yield* Effect.filter(yield* list(sessionId), (resolved) =>
           isActive(resolved).pipe(
             Effect.flatMap((live) =>

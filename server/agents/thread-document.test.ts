@@ -287,10 +287,10 @@ describe("agents/thread", () => {
             { text: "Answered.", attempt: "r1" },
           ),
         ).pipe(Effect.flip, Effect.provide(p.layer));
-        assert.strictEqual(badReply._tag, "EventRefusedError");
-        if (badReply._tag === "EventRefusedError") {
+        assert.strictEqual(badReply._tag, "RefusedError");
+        if (badReply._tag === "RefusedError") {
           assert.deepStrictEqual(
-            [badReply.finding.code, badReply.finding.values["field"]],
+            [badReply.findings![0]!.code, badReply.findings![0]!.values["field"]],
             ["invalid-event", "/attempt"],
           );
         }
@@ -301,9 +301,9 @@ describe("agents/thread", () => {
           "status",
           [],
         ).pipe(Effect.flip, Effect.provide(p.layer));
-        assert.strictEqual(unknownWidget._tag, "EventRefusedError");
-        if (unknownWidget._tag === "EventRefusedError") {
-          assert.deepStrictEqual(unknownWidget.finding.values, {
+        assert.strictEqual(unknownWidget._tag, "RefusedError");
+        if (unknownWidget._tag === "RefusedError") {
+          assert.deepStrictEqual(unknownWidget.findings![0]!.values, {
             kind: "report",
             widget: "no-such-widget",
             revision: 1,

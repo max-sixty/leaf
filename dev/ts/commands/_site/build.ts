@@ -13,6 +13,7 @@ import path from "node:path";
 import { Console, Effect } from "effect";
 import { CliError, Command, Flag } from "effect/cli";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
+import { ExitStatusError } from "../../../../server/platform/refusals.ts";
 import { readEnv, sortJsonValue } from "../../../../server/platform/util.ts";
 import { readEvents } from "../../../../server/records/events.ts";
 import { DRAFTS_RECORD } from "../../../../server/serving/drafts.ts";
@@ -631,7 +632,11 @@ export const buildSite = Effect.fn("site.build.buildSite")(function* (
         if (!options?.checkout) yield* bundlePublishedRuntime(out);
       }),
     )
-    .pipe(Effect.mapError(asUserError));
+    .pipe(
+      Effect.mapError((err) =>
+        err instanceof ExitStatusError ? err : asUserError(err),
+      ),
+    );
 });
 
 export const buildCommand = Command.make(

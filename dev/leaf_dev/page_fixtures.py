@@ -292,8 +292,8 @@ def import_referenced_media(
 ) -> None:
     """Materialize authored media addresses from the source checkout's asset tree.
 
-    Revision capture's shared resource walk (`discoverCandidateMedia`) discovers the
-    inputs, including CSS, live samples, `page/` files, and `page/` `$modules`; asset
+    Revision capture (`captureCandidateArtifact`) reports every missing `/media/`
+    reference across HTML, CSS, live samples, `page/` files, and `page/` `$modules`; asset
     filenames do not select page content. Local media already copied into the page
     wins. A build may supply unpublished assets explicitly, so draft markup is
     validated against its own bytes rather than the ordinary pin. Unresolved

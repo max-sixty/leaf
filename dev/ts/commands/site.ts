@@ -5,7 +5,6 @@
  */
 import { Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { userError } from "../lib/cli.ts";
 import { runInherited } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { buildCommand } from "./_site/build.ts";
@@ -45,8 +44,7 @@ const verifyCommand = Command.make(
       ...(Option.isSome(release) ? ["--release", release.value] : []),
       ...(wait !== 0 ? ["--wait", String(wait)] : []),
     ];
-    const code = yield* runInherited("uv", args, { cwd: REPO_ROOT });
-    if (code !== 0) return yield* userError(`site verify exited ${code}`);
+    yield* runInherited("uv", args, { cwd: REPO_ROOT });
   }),
 ).pipe(
   Command.withDescription(

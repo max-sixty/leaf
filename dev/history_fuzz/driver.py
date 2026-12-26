@@ -1709,7 +1709,11 @@ class History(Races, Hands):
                     unread += x["facts"].get("words", [])
             told = e.get("words", [])
             hold({*want} <= {*told} <= {*want, *unsure}, rule, [e, want, unsure])
-            missing = [w for w in unread if w in now.values() and w not in told]
+            # A save the agent read told it these, though the user has since taken it back:
+            # `words` holds what changed since the agent last received the log.
+            heard = {w for x in self.events if x["id"] in self.read_saves & before.withdrawn
+                     and x["seq"] <= through for w in x["facts"].get("words", [])}
+            missing = [w for w in unread if w in now.values() and w not in told and w not in heard]
             rule = "the-agent-hears-every-word-changed"
             note(self.noted, not missing, rule, [e, missing])
 

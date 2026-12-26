@@ -37,11 +37,12 @@ export const KeyBadge =      (h             ) =>
   h.span.attrs(offerAttributes("span", "lf-key-badge")).attr("part", "key");
 
 /** What an option shows of the group's state: its mark, as a press, an image of a
- *  pick, or nothing, with the mark's name, whether the agent has the pick, and its §
- *  reference. */
+ *  pick, or nothing, with the mark's name, whether it is a pick the question still asks
+ *  for (`kept`), whether the agent has the pick, and its § reference. */
 export const Face = Schema.Struct({
   mark: Schema.Literals(["press", "image", "none"]),
   checked: Schema.Boolean,
+  kept: Schema.Boolean,
   delivered: Schema.Boolean,
   name: Schema.String,
   available: Schema.Boolean,
@@ -209,13 +210,23 @@ const OptionMark = Html.component({
         .onMount(PopMark({ checked: face.checked }))
         .attr("aria-keyshortcuts", said.join(" ") || undefined)
         .attr("class", "lf-pick lf-ui")
-        .attr("part", face.delivered ? "mark press delivered" : "mark press")
+        .attr(
+          "part",
+          face.delivered
+            ? "mark press delivered"
+            : face.kept
+              ? "mark press kept"
+              : "mark press",
+        )
         .attr("data-lf-gen", "1")
         .attr("data-lf-offer", "checkbox")
         .attr("data-lf-focus-face", "control")
         .attr("role", "checkbox")
         .attr("aria-label", face.name)
-        .attr("title", face.delivered ? "Delivered" : undefined)
+        .attr(
+          "title",
+          face.delivered ? "Delivered" : face.kept ? "Press to confirm" : undefined,
+        )
         .attr("aria-checked", face.checked ? "true" : "false")
         .attr("aria-disabled", face.available ? "false" : "true")
         .attr("tabindex", face.available ? "0" : "-1");
@@ -277,7 +288,7 @@ export const OptionItem =      (
   const pressable = face.mark === "press";
   const answer = `option.choose-${id}`;
   const attrs = {
-    selected: face.checked ? "" : undefined,
+    selected: face.checked || face.kept ? "" : undefined,
     hidden: collapsed || filteredOut ? "until-found" : undefined,
     "data-lf-filter-hidden": filteredOut ? node.key : undefined,
     "data-lf-focus-face": pressable ? "" : undefined,

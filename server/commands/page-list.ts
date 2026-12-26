@@ -1,10 +1,8 @@
 /**
- * `leaf page list` CLI command, page-listing reader, and latest-revision title
- * extraction.
+ * `leaf page list` CLI command.
  */
-import { Effect, FileSystem, Option, Path, type PlatformError, Schema } from "effect";
+import { Effect, type FileSystem, Path, type PlatformError, Schema } from "effect";
 import { Command } from "effect/cli";
-import * as parse5 from "parse5";
 import { Claims } from "../agents/claims";
 import { Harnesses } from "../agents/harnesses/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
@@ -17,18 +15,13 @@ import {
 import type { ResolvedClaim } from "../agents/schemas";
 import { resultCommand } from "../platform/command-result";
 import { type FileLockError, type LockTimeoutError } from "../platform/file-lock";
-import { parseEvents } from "../records/events";
+import { readEvents } from "../records/events";
 import type { PageServices } from "../serving/service-record";
-import {
-  canonicalPath,
-  EVENTS_FILE,
-  REVISION_NAME_RE,
-  REVISIONS_DIR,
-} from "../storage/files";
+import { htmlTitle } from "../source/html";
+import { readLatestHtml } from "../source/revisions";
+import { canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
-
-const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
@@ -37,100 +30,14 @@ const ThreadsCountSchema = Schema.Struct({
   unread: NonNegativeInt,
 });
 
-const RevisionManifestSchema = Schema.fromJsonString(
-  Schema.Struct({ html: Schema.String }),
+/** The newest revision's title, or `""` where the page has none that can be read. */
+const latestTitle = Effect.fn("pageList.latestTitle")(
+  function* (pageDir: string) {
+    const html = yield* readLatestHtml(pageDir, yield* readEvents(pageDir));
+    return html === null ? "" : htmlTitle(html);
+  },
+  Effect.orElseSucceed(() => ""),
 );
-
-const decodeManifest = Schema.decodeUnknownOption(RevisionManifestSchema);
-
-const findDocumentTitle = (
-  node: parse5.DefaultTreeAdapterTypes.Node,
-): string | undefined => {
-  if (parse5.defaultTreeAdapter.isElementNode(node)) {
-    if (node.tagName === "title" && node.namespaceURI === HTML_NAMESPACE) {
-      let text = "";
-      for (const child of node.childNodes) {
-        if (parse5.defaultTreeAdapter.isTextNode(child)) {
-          text += child.value;
-        }
-      }
-      return text
-        .split(/[\t\n\f\r ]+/)
-        .filter(Boolean)
-        .join(" ");
-    }
-    if (node.tagName === "template") return undefined;
-  }
-  if ("childNodes" in node) {
-    for (const child of node.childNodes) {
-      const found = findDocumentTitle(child);
-      if (found !== undefined) return found;
-    }
-  }
-  return undefined;
-};
-
-/**
- * Extract the authored HTML `<title>` matching `SourceDocument.title` and
- * browser `document.title` (first HTML-namespace `<title>` outside `<template>`,
- * ASCII whitespace collapsed).
- */
-export const extractDocumentTitle = (html: string): string =>
-  findDocumentTitle(parse5.parse(html)) ?? "";
-
-/**
- * Read the latest activated revision's authored `<title>` from `canonicalPageDir`,
- * returning `""` when the page has no revision, no title, or an unreadable
- * revision file.
- */
-export const latestTitle = Effect.fn("pageList.latestTitle")(function* (
-  canonicalPageDir: string,
-): Effect.fn.Return<string, never, FileSystem.FileSystem | Path.Path> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const logBytes = yield* fs
-    .readFile(pathService.join(canonicalPageDir, EVENTS_FILE))
-    .pipe(Effect.orElseSucceed(() => undefined));
-  if (logBytes === undefined) return "";
-
-  const events = parseEvents(logBytes);
-  let maxRevision = -1;
-  let latestActivation: string | undefined;
-  for (const event of events) {
-    const activation = event["activation"];
-    const revision = event["revision"];
-    if (
-      typeof activation === "string" &&
-      REVISION_NAME_RE.test(activation) &&
-      typeof revision === "number" &&
-      Number.isInteger(revision) &&
-      revision >= maxRevision
-    ) {
-      maxRevision = revision;
-      latestActivation = activation;
-    }
-  }
-  if (latestActivation === undefined) return "";
-
-  const manifestDigest = latestActivation.slice(latestActivation.indexOf("-") + 1);
-  const manifestText = yield* fs
-    .readFileString(
-      pathService.join(canonicalPageDir, REVISIONS_DIR, `${manifestDigest}.json`),
-    )
-    .pipe(Effect.orElseSucceed(() => undefined));
-  if (manifestText === undefined) return "";
-
-  const manifest = decodeManifest(manifestText);
-  if (Option.isNone(manifest)) return "";
-
-  const htmlDigest = manifest.value.html.replace(/^sha256:/, "");
-  const html = yield* fs
-    .readFileString(
-      pathService.join(canonicalPageDir, REVISIONS_DIR, `${htmlDigest}.html`),
-    )
-    .pipe(Effect.orElseSucceed(() => undefined));
-  return html === undefined ? "" : extractDocumentTitle(html);
-});
 
 const compareLower = (a: string, b: string): number => {
   const la = a.toLowerCase();

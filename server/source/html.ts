@@ -696,6 +696,10 @@ const extractDocumentTitle = (root: HtmlDocument | HtmlDocumentFragment): string
     .join(" ");
 };
 
+/** A page's title, for a reader that needs nothing else of its document. */
+export const htmlTitle = (html: string): string =>
+  extractDocumentTitle(parse5.parse(html));
+
 const TEMPLATE_CONTEXT = parse5.defaultTreeAdapter.createElement(
   "template",
   parse5.html.NS.HTML,

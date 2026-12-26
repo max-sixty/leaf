@@ -18,8 +18,9 @@ import {
   Cause,
   type Duration,
   Effect,
+  FileSystem,
   Option,
-  type Path,
+  Path,
   type PlatformError,
   Predicate,
   Schema,
@@ -29,6 +30,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { StartLock } from "./file-lock";
 import { closeFd, openFileDescriptor, writeRawFd } from "./fs-ops";
 import { errorMessage } from "./refusals";
+import { sandboxRefusal } from "./sandbox";
 
 export const DETACHED_ANSWER_FD = 3;
 export const DETACHED_LOCK_FD = 4;
@@ -229,12 +231,27 @@ export const withAnswering = <A, E, R>(
         return tell(words).pipe(Effect.andThen(closeFd(lockFd)));
       });
 
+    const failureReason = (cause: Cause.Cause<unknown>): Effect.Effect<string> =>
+      Effect.gen(function* () {
+        const fsOpt = yield* Effect.serviceOption(FileSystem.FileSystem);
+        const pathOpt = yield* Effect.serviceOption(Path.Path);
+        if (Option.isSome(fsOpt) && Option.isSome(pathOpt)) {
+          const sandboxed = yield* sandboxRefusal(Cause.squash(cause)).pipe(
+            Effect.provideService(FileSystem.FileSystem, fsOpt.value),
+            Effect.provideService(Path.Path, pathOpt.value),
+          );
+          if (sandboxed !== undefined) return sandboxed;
+        }
+        return formatFailureReason(cause);
+      });
+
     return use(ready).pipe(
       Effect.onError((cause) =>
         Effect.suspend(() => {
           if (answered) return Effect.void;
           answered = true;
-          return tell({ error: formatFailureReason(cause) }).pipe(
+          return failureReason(cause).pipe(
+            Effect.flatMap((error) => tell({ error })),
             Effect.andThen(closeFd(lockFd)),
           );
         }),

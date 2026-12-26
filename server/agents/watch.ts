@@ -384,7 +384,14 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 url === undefined ? undefined : serverRestartedFinding(candidate, url),
               ),
               Effect.catch((refusal) =>
-                Effect.sync(() => {
+                Effect.gen(function* () {
+                  const current = yield* pageServices
+                    .readService(candidate)
+                    .pipe(Effect.orElseSucceed(() => undefined));
+                  if (current !== undefined && !current.enabled) {
+                    servers.delete(candidate);
+                    return undefined;
+                  }
                   refused = true;
                   return agentFindings.reviveRefused(candidate, refusal.reason);
                 }),

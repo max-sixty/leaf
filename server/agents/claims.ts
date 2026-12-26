@@ -293,7 +293,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         yield* fileLock.withLock(home.claimsLockPath, () =>
           Effect.gen(function* () {
             const stored = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
-            yield* withFsPath(PAGE_CLAIM.remove(payloadPath));
+            yield* withFsPath(PAGE_CLAIM.removeAll(payloadPath));
             if (stored !== undefined) yield* dropLocator(stored.id, payloadPath);
           }),
         );

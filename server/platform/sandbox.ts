@@ -112,7 +112,7 @@ const sandboxErrorMessage = (error: unknown): string | undefined => {
     ? error.reason.cause
     : error instanceof FileLockError
       ? error.cause
-      : undefined;
+      : error;
   return Predicate.hasProperty(cause, "code") && SANDBOX_CODES.has(cause.code)
     ? String(Predicate.hasProperty(cause, "message") ? cause.message : cause)
     : undefined;

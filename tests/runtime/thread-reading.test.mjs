@@ -18,6 +18,11 @@ const { createThreadDestinations } =
   await import("/runtime/records/thread/destination.js");
 const { threadRouter } = await import("./thread-router.mjs");
 const { retainUserIntent } = await import("/runtime/dom/user-intent.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
+
+// A step to a thread records the place left, which reads the page's words.
+provideDocumentLayer(document, coreServicesLayer);
+document.elementsFromPoint = () => [];
 
 test("Thread destinations without a page preview retain canonical targets and shadow-held identity", async () => {
   const owner = document.createElement("div");

@@ -6,7 +6,7 @@
 # `server/platform/start.js`: `server/main.ts`, or the bundle Claude Code's copy makes of
 # it at its first hook (`server/platform/build.ts`), with
 # `--tsconfig-override="$root/server/vendor/tsconfig.json"`. So a harness session runs
-# the copy it loaded (`src/leaf/session-lifetime.md`, "Which Leaf runs
+# the copy it loaded (`server/agents/session-lifetime.md`, "Which Leaf runs
 # a session"). Which harness session is running, and under what id, is the hook
 # registration's and payload's to say, or a shell command's environment's, never
 # this launcher's.
@@ -91,6 +91,7 @@ if [ -n "$why" ]; then
         esac
         exit 0
         ;;
+    _watch-rewake*) exit 0 ;; # The module's hook at the same event says it.
     esac
     echo "$why" >&2
     exit 127

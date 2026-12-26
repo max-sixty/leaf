@@ -190,7 +190,7 @@ export const CODEX = {
   binary: `${CODEX_HOME}/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`,
 };
 
-export function requireCodex(): void {
+function requireCodex(): void {
   if (!isFile(CODEX.binary))
     throw new FleetError(`Codex sessions need the Codex app at ${CODEX.app}`);
 }
@@ -254,6 +254,16 @@ export async function withCodex<A>(
 }
 // Each method answers with a shape of its own.
 export type CodexRequest = (method: string, params: object) => Promise<any>;
+
+/** Give the chat `session` a message, which it takes as a prompt from the user once its
+ *  current turn ends, in whichever process has it open. */
+export function queueCodex(session: string, text: string, env: Environment): void {
+  requireCodex();
+  succeeded(
+    "codex queue",
+    run([CODEX.binary, "queue", "--thread", session, `--message=${text}`], env),
+  );
+}
 
 const antigravity = (...parts: readonly string[]) =>
   join(homedir(), ".gemini", ...parts);

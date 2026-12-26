@@ -1,6 +1,15 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, Fiber, FileSystem, Layer, Path } from "effect";
+import {
+  ConfigProvider,
+  DateTime,
+  type Duration,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Path,
+} from "effect";
 import { HttpClient, HttpClientError } from "effect/http";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
@@ -417,6 +426,23 @@ describe("agents/wake", () => {
         assert.isUndefined(watching.pollUnsafe());
         yield* fails[0]!;
         assert.include(yield* Fiber.join(watching), "Are they steel?");
+        const ending = (yield* sessions.readState(harness.session))!.lastWake!;
+
+        // A wake that nobody answers, as one Claude Code holds for the user to allow,
+        // holds the watch off for a few seconds and no longer.
+        const wokenAgo = (ago: Duration.Input) =>
+          Effect.gen(function* () {
+            const at = DateTime.subtractDuration(yield* DateTime.now, ago);
+            yield* sessions.updateState(harness.session, (cur) =>
+              Effect.succeed([
+                { ...cur, lastWake: { ...ending, at }, wokenByPage: undefined },
+                undefined,
+              ] as const),
+            );
+            return yield* watchBetweenTurns(harness, stop, { maxPasses: 1 });
+          });
+        assert.isNull(yield* wokenAgo("1 second"));
+        assert.include(yield* wokenAgo("6 seconds"), "Are they steel?");
 
         // An ending that nobody woke is the next one: the second try goes ahead.
         yield* sessions.promptTurn(harness.session, "t-2");

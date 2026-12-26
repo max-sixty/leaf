@@ -30,7 +30,6 @@ reading it returns is caused by the markup and the log the test wrote and by
 nothing else on the machine.
 """
 
-from collections.abc import Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -50,7 +49,6 @@ from leaf.serving.served_state.context import PageRead
 from leaf.serving.served_state.page import read_served_page
 from leaf.serving.served_state.service import LivePage, PageStateService
 from leaf.serving.served_state.tail import answer
-from leaf.source.data import data_version, value_revision
 from leaf.source.reading import SourceReading
 from leaf.source.structure import SourceDocument
 
@@ -121,24 +119,6 @@ def leaf_page(
 """
 
 
-def served_data(sources: Mapping[str, tuple[str, object]], contract: str) -> dict:
-    """The data a page holds whose sources each hold a value under `contract`, keyed
-    by source to the run that wrote it and the value, as `data.read_data` reads them:
-    each source's revision is its value's (`value_revision`), so a rerun of the same
-    value keeps it, and the version is theirs together (`data_version`)."""
-    readings = {
-        source: {
-            "contract": contract,
-            "revision": value_revision(value),
-            "run": run,
-            "updated": NOW,
-            "value": value,
-        }
-        for source, (run, value) in sources.items()
-    }
-    return {"version": data_version(readings), "sources": readings}
-
-
 def served_reading(
     documents: dict[int, str] | str,
     events: tuple[dict, ...] | list[dict] = (),
@@ -146,17 +126,13 @@ def served_reading(
     registry: dict | None = None,
     view_revision: int | None = None,
     presence: dict | None = None,
-    data: dict | None = None,
-    held: str | None = None,
 ) -> dict:
     """The `/api/state` reading of one page, folded in this process.
 
     `documents` holds the revisions available at this point, or one string for
     a single revision. The newest is active; `view_revision` also reads a historical
     document, through the same route as the browser. The reading is named and
-    remembered as the page server names what it serves; `held` is the
-    `browser.basis.key` of an earlier one, which makes the answer the changes since
-    it where this process remembers it (`served_state.tail`).
+    remembered as the page server names what it serves.
 
     `events` are written the way a command states them. The log's own fields —
     `id` (`e1`, `e2`, … in written order, which is what a later event names its
@@ -178,12 +154,12 @@ def served_reading(
     may write, so it is stamped as the publisher appends one.
     """
     state = read_served_page(
-        _fold(documents, events, registry=registry, presence=presence, data=data),
+        _fold(documents, events, registry=registry, presence=presence),
         view_revision=view_revision,
         include_history=True,
     ).state
-    sent = answer(state, held, FOLDED_PAGE)
-    assert (error := served_state_error(sent, ("Reading", "Tail"))) is None, error
+    sent = answer(state, None, FOLDED_PAGE)
+    assert (error := served_state_error(sent, ("Reading",))) is None, error
     return sent
 
 
@@ -225,7 +201,6 @@ def _fold(
     *,
     registry: dict | None = None,
     presence: dict | None = None,
-    data: dict | None = None,
 ) -> PageRead:
     """The inputs the server reads a page's state from, folded from `documents` and
     `events` as `served_reading` says."""
@@ -238,7 +213,7 @@ def _fold(
         **(registry or model_layer()),
         "$layer": {"packages": [], "identity": "0" * 16},
     }
-    data = data or {"version": "0" * 16, "sources": {}}
+    data = {"version": "0" * 16, "sources": {}}
     door = ModelPage(documents=parsed, registry=registry, data=data)
     kinds = registry["$events"]["kinds"]
     log = []
@@ -328,11 +303,10 @@ def reading(
     *,
     registry: dict | None = None,
     view_revision: int | None = None,
-    data: dict | None = None,
 ) -> dict:
     """The semantic browser projection beside its page-wide work readings."""
     state = served_reading(
-        documents, events, registry=registry, view_revision=view_revision, data=data
+        documents, events, registry=registry, view_revision=view_revision
     )
     return {
         **state["browser"],

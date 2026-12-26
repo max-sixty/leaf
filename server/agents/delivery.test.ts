@@ -439,6 +439,26 @@ describe("agents/delivery", () => {
           const allEvents = yield* readEvents(pageDir);
           const wakeQuote = quotedInput(allEvents, [secondPick]);
           assert.strictEqual(wakeQuote, "The user chose “Cookie store”");
+
+          // An action's name for Undo stays in the log, where it names no element too.
+          const says = "Answered “Neither”";
+          const answered = yield* withPageTransaction(pageDir, {}, (txn) =>
+            Effect.gen(function* () {
+              const { record } = yield* txn.appendAdmitted({
+                kind: "action",
+                author: "user",
+                widget: "auth-pick",
+                verb: "choose",
+                revision: 1,
+                answered: true,
+                detail: { value: [], words: ["Neither"] },
+                says,
+              });
+              assert.strictEqual(record["says"], says);
+              return yield* delivery.batchData(pageDir, txn, [record]);
+            }),
+          );
+          assert.notInclude(JSON.stringify(answered), says);
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

@@ -1,6 +1,6 @@
 /** Drawing-comment browser journeys: native visual frames, transforms, clipping,
  *  word capture, multi-touch, chrome isolation, drafts, and replay. */
-import type { Browser, Locator, Page } from "playwright/test";
+import { type Browser, devices, type Locator, type Page } from "playwright/test";
 import type * as RenderDrawing from "../../in_page/render_drawing.ts";
 import {
   centre,
@@ -937,6 +937,77 @@ test("Draw mode stands a comment box down and keeps its words", async ({
   await expect(page.locator(FIELD)).toHaveJSProperty("value", "held through ink");
 });
 
+test("words selected before a stroke leave the first letters to its comment", async ({
+  page,
+  serve,
+}) => {
+  await openServed(page, serve, TARGETS_PAGE);
+  await page.locator("#prose").click({ clickCount: 3 });
+  await expect(page.locator(FIELD)).toHaveCount(1);
+  await drawOver(page, page.locator("#fig"));
+  await expect(page.locator(PENDING)).toHaveCount(1);
+  await expect(page.locator(FIELD)).toBeFocused();
+  await page.keyboard.type("wide");
+  await expect(page.locator(FIELD)).toHaveJSProperty("value", "wide");
+});
+
+test(
+  "words selected while a stroke's comment waits to stand stay selected",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openServed(page, serve, TARGETS_PAGE);
+    await page.locator("#prose").click({ clickCount: 3 });
+    const hides = await page.addStyleTag({
+      content: ".lf-anchored-comment-box { display: none !important }",
+    });
+    await drawOver(page, page.locator("#fig"));
+    await expect(page.locator(FIELD)).toHaveCount(1);
+    await page.evaluate(() =>
+      getSelection()!.selectAllChildren(document.querySelector("#t")!),
+    );
+    await hides.evaluate((style) => (style as HTMLElement).remove());
+    await expect(page.locator(FIELD)).toBeVisible();
+    await rendered(page);
+    await expect(page.locator(FIELD)).not.toBeFocused();
+    expect(await page.evaluate(() => getSelection()!.toString())).toBe("Targets");
+  },
+);
+
+test("words a long press selects while a comment waits to stand stay selected", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(browserName !== "chromium", "only Chromium takes a held touch from a test");
+  const context = await browser.newContext(devices["Pixel 7"]);
+  const page = await context.newPage();
+  await openServed(page, serve, TARGETS_PAGE);
+  const hides = await page.addStyleTag({
+    content: ".lf-anchored-comment-box { display: none !important }",
+  });
+  await page.locator("#fig").click({ modifiers: ["Alt"] });
+  await expect(page.locator(FIELD)).toHaveCount(1);
+  const [x, y] = await centre(page.locator("#t"));
+  const touch = await context.newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y }],
+  });
+  // The browser selects the words under the finger and takes the touch from the page.
+  await page.evaluate(() =>
+    getSelection()!.selectAllChildren(document.querySelector("#t")!),
+  );
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchCancel",
+    touchPoints: [],
+  });
+  await hides.evaluate((style) => (style as HTMLElement).remove());
+  await expect(page.locator(FIELD)).toBeVisible();
+  await rendered(page);
+  await expect(page.locator(FIELD)).not.toBeFocused();
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe("Targets");
+});
+
 test("Draw mode leaves inline thread controls usable", async ({ page, serve }) => {
   const served = await serve(THREAD_DIFF_PAGE);
   served.appendEvent({
@@ -1535,6 +1606,46 @@ test("a stroke from another tab leaves a picture uploading", async ({
     await expect(shelf).toHaveCount(0);
     await expect(ink).toHaveAttribute("d", both);
   }
+});
+
+test("undo passes over a stroke another tab drew on since", async ({
+  context,
+  page,
+  serve,
+}) => {
+  const served = await openServed(page, serve, TARGETS_PAGE);
+  const prose = page.locator("#prose");
+  const box = page.locator(FIELD);
+  const ink = page.locator(`${PENDING} path`);
+  await drawOver(page, prose);
+  await expect(box).toBeFocused();
+  await page.keyboard.type("note");
+  await strokeOver(page, prose, [
+    [0.2, 0.3],
+    [0.4, 0.7],
+    [0.6, 0.3],
+  ]);
+  await expect(box).toBeFocused();
+  await expect(box).toHaveJSProperty("value", "note");
+  const drawn = await ink.getAttribute("d");
+
+  const other = await openPage(await context.newPage(), served.url);
+  await drawOver(other, other.locator("#prose"), [
+    [0.3, 0.3],
+    [0.5, 0.7],
+    [0.7, 0.3],
+  ]);
+  await expect(ink).not.toHaveAttribute("d", drawn!);
+  const all = await ink.getAttribute("d");
+  await page.bringToFront();
+  await expect(box).toBeFocused();
+  // This tab's second stroke is no longer the drawing's last change, so ⌘Z leaves the
+  // drawing alone, and the next press goes on to the words.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(box).toHaveJSProperty("value", "note");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(box).toHaveJSProperty("value", "");
+  await expect(ink).toHaveAttribute("d", all!);
 });
 
 test("drawing strokes keep their pixels across resize, addition, send, and replay", async ({

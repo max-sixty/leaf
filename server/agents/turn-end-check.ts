@@ -86,9 +86,10 @@ import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
 import type { EventRecord } from "../records/events";
 import { noteObservation } from "../records/observations";
+import { pageReading } from "../records/projection";
 import { type QuestionRecord, questionIds } from "../records/questions";
 import { withPageTransaction } from "../records/transaction";
-import { collapse, pagePassages } from "../source/passages";
+import { collapse } from "../source/passages";
 import { type RevisionCache, loadRevision, requireRevision } from "../source/revisions";
 import { isAbsentError, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -135,7 +136,7 @@ export const GUIDANCE = [
   ["conversation-loop.md", "For an action you take once the user agrees"],
 ] as const;
 
-const WRITING = [
+export const WRITING = [
   ["threads.md", "Threads lists each thread by its title"],
   ["conversation-loop.md", "For an action you take once the user agrees"],
   ["authoring-questions.md", "Each option is a result the user can pick"],
@@ -1230,25 +1231,23 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
     .withLock(
       pageDir,
       () =>
-        withActivatedPage(pageDir, ({ activation, activeReading }) =>
+        withActivatedPage(pageDir, ({ tx, activation, activeReading }) =>
           Effect.gen(function* () {
             const current = sameBasis(yield* turnBasis(sessionId), asked);
             if (activation.error !== null) {
               why = `${pageDir}/index.html doesn't pass its check now, so Leaf activated nothing the repair fork saved: ${activation.error}`;
             } else {
-              const { reading: before } = yield* loadRevision(pageDir, startRevision);
-              const beforeText = passagesLines(
-                pagePassages(before.document, before.registry),
-              );
-              const afterText =
-                activeReading !== null
-                  ? passagesLines(
-                      pagePassages(
-                        activeReading.reading.document,
-                        activeReading.reading.registry,
-                      ),
-                    )
-                  : "";
+              const before = yield* loadRevision(pageDir, startRevision);
+              const textAt = (r: {
+                readonly reading: typeof before.reading;
+                readonly revision: number;
+              }) =>
+                passagesLines(pageReading(r.reading, tx.events, r.revision).passages());
+              const beforeText = textAt({
+                reading: before.reading,
+                revision: startRevision,
+              });
+              const afterText = activeReading !== null ? textAt(activeReading) : "";
               changes = diffChanges(beforeText, afterText);
             }
             if (changes.length > 0) {

@@ -74,7 +74,11 @@ import {
   readLayerRecord,
   readPageCandidate,
 } from "../source/layer";
-import { checkLayer, checkPackageLayer, readPackageBytes } from "../source/layer-sheets";
+import {
+  checkLayer,
+  checkPackageLayer,
+  readPackageBytes,
+} from "../source/layer-sheets";
 import {
   captureCandidateArtifact,
   latestRevision,

@@ -339,11 +339,9 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
           yield* fs.writeFileString(part, content);
           assert.deepStrictEqual(yield* held(), [...expected], content);
         }
-        const brokenSheetErr = yield* expandCssSheet(
-          split,
-          yield* fs.realPath(split),
-          "defaults.css",
-        ).pipe(Effect.flip);
+        const brokenSheetErr = yield* expandCssSheet(split, "defaults.css").pipe(
+          Effect.flip,
+        );
         assert.strictEqual(brokenSheetErr._tag, "RefusedError");
         if (brokenSheetErr._tag === "RefusedError") {
           assert.match(brokenSheetErr.reason, /part\.css syntax error/);

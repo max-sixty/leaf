@@ -466,7 +466,7 @@ const readPageSideSheets = Effect.fnUntraced(function* () {
   for (const rel of ["base.css", "shadow.css", "styles/markup.css"]) {
     entries.push({
       where: `browser/${rel}`,
-      css: yield* expandCssSheet(browserDir, yield* fs.realPath(browserDir), rel),
+      css: yield* expandCssSheet(browserDir, rel),
     });
   }
   for (const styleName of PACKAGE_STYLES) {
@@ -477,7 +477,7 @@ const readPageSideSheets = Effect.fnUntraced(function* () {
       }
       entries.push({
         where: `${pkgName}/${styleName}`,
-        css: yield* expandCssSheet(pkgDir, yield* fs.realPath(pkgDir), styleName),
+        css: yield* expandCssSheet(pkgDir, styleName),
       });
     }
   }
@@ -493,7 +493,6 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
         const pathService = yield* Path.Path;
         const root = yield* pluginRoot();
         const browserDir = pathService.join(root, "browser");
-        const canonicalBrowser = yield* fs.realPath(browserDir);
         const packagesDir = pathService.join(root, "packages");
 
         // 1. Every composed layer & runtime stylesheet parses non-empty with zero syntax errors.
@@ -520,11 +519,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
 
         // 2. Chrome private block restates no rule a page-side sheet already makes,
         //    and top-level chrome.css states no face property for a selector a page-side sheet dresses.
-        const chromeWhole = yield* expandCssSheet(
-          browserDir,
-          canonicalBrowser,
-          "runtime/chrome.css",
-        );
+        const chromeWhole = yield* expandCssSheet(browserDir, "runtime/chrome.css");
         const chromeRules = collectStyleRules(chromeWhole);
 
         const scopedChrome = new Map<string, Array<string>>();
@@ -601,7 +596,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
         ];
         const unthemedSelectors = new Set<string>();
         for (const rel of ["styles/markup.css", "base.css"]) {
-          const css = yield* expandCssSheet(browserDir, canonicalBrowser, rel);
+          const css = yield* expandCssSheet(browserDir, rel);
           for (const rule of collectStyleRules(css)) {
             if (rule.declarations.some(([name]) => FACE_PROPERTIES.has(name))) {
               unthemedSelectors.add(rule.selector);
@@ -628,20 +623,19 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           ) {
             partsOrder.push({
               owner: `browser/${rel}`,
-              css: yield* expandCssSheet(browserDir, canonicalBrowser, rel),
+              css: yield* expandCssSheet(browserDir, rel),
             });
           }
         }
         for (const pkgName of ["default", ...pkgNames.filter((n) => n !== "default")]) {
           const pkgDir = pathService.join(packagesDir, pkgName);
-          const canonicalPkg = yield* fs.realPath(pkgDir);
           for (const name of ["widget-shadow.css", "defaults.css", "overrides.css"]) {
             if (
               (yield* statIfExists(pathService.join(pkgDir, name)))?.type === "File"
             ) {
               partsOrder.push({
                 owner: `${pkgName}/${name}`,
-                css: yield* expandCssSheet(pkgDir, canonicalPkg, name),
+                css: yield* expandCssSheet(pkgDir, name),
               });
             }
           }
@@ -671,11 +665,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           ...(yield* Effect.forEach(["ui", "reading"] as const, (theme) =>
             Effect.gen(function* () {
               const pkgDir = pathService.join(packagesDir, theme);
-              const css = yield* expandCssSheet(
-                pkgDir,
-                yield* fs.realPath(pkgDir),
-                "theme.css",
-              );
+              const css = yield* expandCssSheet(pkgDir, "theme.css");
               return {
                 order: [{ owner: `${theme}/theme.css`, css }],
                 owner: `${theme}/theme.css`,

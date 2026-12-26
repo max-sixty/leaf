@@ -35,18 +35,11 @@
  * prompt as read.
  */
 import { Effect, type PlatformError } from "effect";
-import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import type { SourceFinding } from "../platform/refusals";
-import type { RecordCorruptError } from "../storage/records";
+import type { LockedRecordError, RecordCorruptError } from "../storage/records";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { Sessions } from "./sessions";
-
-type QueueError =
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError;
 
 /** Read all lines currently queued for `sessionId`'s next step. */
 export const queuedAgentLines = Effect.fn("agentQueue.queued")(function* (
@@ -70,7 +63,7 @@ export const tellAgent = Effect.fn("agentQueue.tell")(function* (
   command: string,
   record: Readonly<Record<string, unknown>>,
   found: ReadonlyArray<SourceFinding>,
-): Effect.fn.Return<boolean, QueueError, Harnesses | Claims | Sessions> {
+): Effect.fn.Return<boolean, LockedRecordError, Harnesses | Claims | Sessions> {
   if (found.length === 0) return false;
   const harnesses = yield* Harnesses;
   const claims = yield* Claims;

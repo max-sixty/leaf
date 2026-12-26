@@ -1076,8 +1076,8 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
         }"""
     )
     notices.say_in_background(page, "Agent replied — open Threads")
-    expect(page.locator(".lf-live")).to_have_text("Agent replied — open Threads")
-    # The empty filter's word stands in the panel while Go-to does; the news waits.
+    # The empty filter's word stands in the panel while Go-to does; the news waits, and
+    # is announced as it shows.
     assert "No visible hyperlinks" in panel_says(page)
     assert "Agent replied" not in panel_says(page)
     resized(page, 1200, 800)
@@ -1087,10 +1087,9 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     expect(page.locator(CHIPS).first).to_be_visible()
     expect(page.locator(".lf-live")).to_have_text("All go-to targets.")
     # Once Escape clears the filter's word, the waiting news takes the panel's seat
-    # after the notices queued ahead of it retire. The live region speaks
-    # announcements in the order they are made, so the next Escape's word arrives
-    # after any announcement made as the news showed.
+    # after the notices queued ahead of it retire.
     expect_panel_says(page, "Agent replied — open Threads")
+    expect(page.locator(".lf-live")).to_have_text("Agent replied — open Threads")
     page.keyboard.press("Escape")
     expect(page.locator(".lf-live")).to_have_text("Go to cancelled")
     assert (
@@ -1099,7 +1098,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
             "words === 'Agent replied — open Threads').length"
         )
         == 1
-    ), "showing deferred news announced it a second time"
+    ), "deferred news was not announced once, as it showed"
 
     # The question route may scroll these hyperlinks out of the visible target map.
     page.evaluate("() => document.scrollingElement.scrollTo(0, 0)")

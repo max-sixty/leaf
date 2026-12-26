@@ -146,11 +146,6 @@ BUNDLED_PACKAGE_ROOTS = [
     ASSETS,
     *sorted(path for path in BUNDLED_PACKAGES.iterdir() if path.is_dir()),
 ]
-COMMAND_SUBJECTS = (
-    '<lf-test-worker id="worker" state="waiting" target="goal"><strong>Worker</strong>'
-    '<lf-test-tree id="tree" source="project-worktrees"></lf-test-tree>'
-    "</lf-test-worker>"
-)
 
 # No path work: `leaf` is installed into the environment this interpreter runs
 # in, so a child of it imports the same modules the tests do.

@@ -56,7 +56,9 @@ import { type SourceReading, asks } from "../source/reading";
 import {
   type ComposedRegistry,
   EMPTY_COMPOSED_REGISTRY,
+  asksAgent,
   elementDeclaration,
+  visualParts,
 } from "../source/registry";
 
 type EventClause = ComposedRegistry["$events"]["handling"][string][number];
@@ -290,6 +292,13 @@ export const agentFindings = {
       "advice",
       `nothing has drawn #${element} as the page now stands, so Leaf didn't check part ${formatQuoted(part)}; \`leaf page state <page> ${element}\` draws it and lists its parts`,
       { element, part },
+    ),
+  undrawnItems: (element: string): StructuredFinding =>
+    makeStructuredFinding(
+      "undrawn-items",
+      "advice",
+      `nothing has drawn #${element} as the page now stands; \`leaf page check <page> --render\` draws it, and then \`leaf page state <page> ${element}\` lists any items of its data that --part takes`,
+      { element },
     ),
   partOnWhole: (
     element: string,
@@ -984,12 +993,32 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
 
   const reading = pageReading(active.reading, events, active.revision);
   const { decided, rewrites } = loggedWords(reading.projection);
+  const { document, registry } = active.reading;
+  const widget =
+    target.element && target.part && !target.quote
+      ? document.byId.get(target.element)
+      : undefined;
+  let drawn: DrawnVisual | undefined;
+  if (widget !== undefined) {
+    const { version } = yield* readData(canonical, registry);
+    drawn = (yield* drawnVisuals(canonical, active.artifact.digest, version))[
+      target.element!
+    ];
+  }
+  // What the page drew says whether a key names an item of the widget's data. A key it
+  // didn't draw as one is a visual part's where the widget declares such parts.
+  const item = drawn?.items?.find(({ id }) => id === target.part);
+  const missing =
+    item === undefined &&
+    widget !== undefined &&
+    elementDeclaration(registry, widget.tag)?.inputs !== undefined &&
+    !visualParts(widget, registry).has(target.part!);
   const result = captureAnchor(
-    active.reading.document,
-    active.reading.registry,
+    document,
+    registry,
     target.quote ?? "",
     target.element ?? null,
-    { decided, rewrites, part: target.part ?? null },
+    { decided, rewrites, part: item || missing ? null : (target.part ?? null) },
   );
   const unanchorable = Effect.fnUntraced(function* (error: string) {
     const held =
@@ -1001,12 +1030,19 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     ]);
   });
   if (Result.isFailure(result)) return yield* unanchorable(result.failure.message);
+  if (item !== undefined) return { anchor: item.anchor, findings: [] };
+  if (missing) {
+    const { element, part } = target;
+    return yield* unanchorable(
+      drawn === undefined
+        ? agentFindings.undrawnItems(element!).text
+        : `#${element} drew no part or item ${formatQuoted(part!)} when the page was last drawn; \`leaf page state <page> ${element}\` lists what it drew`,
+    );
+  }
   const findings: Array<StructuredFinding> = [];
   const { element, part } = result.success.anchor;
   if (element !== null && part !== undefined) {
-    const { version } = yield* readData(canonical, active.reading.registry);
-    const drawn = yield* drawnVisuals(canonical, active.artifact.digest, version);
-    const checked = drawnPart(element, part, drawn[element]);
+    const checked = drawnPart(element, part, drawn);
     if (Result.isFailure(checked)) return yield* unanchorable(checked.failure);
     if (checked.success !== null) findings.push(checked.success);
   }
@@ -1014,7 +1050,6 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     const { element: on, found, quote } = result.success.note.values;
     let copies = found;
     if (on !== null) {
-      const { document, registry } = active.reading;
       const shown = active.reading.decidedPassages(decided, rewrites);
       for (const [id, record] of document.byId) {
         if (!shown.enclosing.get(id)?.includes(on) || shown.retired.has(id)) continue;
@@ -1156,7 +1191,8 @@ export const threadMessage = (
 /**
  * The action in force at each coordinate key, plus the ids of those the user hasn't
  * sent: at the verb whose value a widget's question takes (`awaits.value`), while the
- * widget last said its question was open.
+ * widget last said its question was open. A verb that declares `attention` is sent as
+ * input of its own, so its acts aren't among them.
  */
 export const actionsInForce = (
   events: ReadonlyArray<EventRecord>,
@@ -1187,7 +1223,11 @@ export const actionsInForce = (
     const origin = event.meaning.state?.origin;
     const asks =
       origin !== undefined ? elementDeclaration(registry, origin)?.awaits : undefined;
-    if (answered.get(event.widget) === false && asks?.value === event.verb) {
+    if (
+      !asksAgent(registry, event) &&
+      answered.get(event.widget) === false &&
+      asks?.value === event.verb
+    ) {
       unsent.add(event.id);
     }
   }
@@ -1197,8 +1237,7 @@ export const actionsInForce = (
 /**
  * What the user changed through widgets on the page or in threads since `toldSeq`: each
  * standing non-unsent non-exhibit action that differs from `toldSeq`, plus the `undo` of
- * each action standing at `toldSeq` that was undone. An action marked for the agent's
- * attention is none once `toldSeq` passes it, since it went as input of its own.
+ * each action standing at `toldSeq` that was undone.
  */
 export const changesSince = (
   events: ReadonlyArray<EventRecord>,
@@ -1243,13 +1282,7 @@ export const changesSince = (
   const now = standingThrough(events[events.length - 1]!.seq);
   const out: Array<EventRecord> = [];
   for (const [coord, action] of now) {
-    if (
-      action.id !== then.get(coord)?.id &&
-      tells.has(action.id) &&
-      (action.seq > toldSeq || !action.attention)
-    ) {
-      out.push(action);
-    }
+    if (action.id !== then.get(coord)?.id && tells.has(action.id)) out.push(action);
   }
   for (const action of then.values()) {
     const undo = undos.get(action.id);

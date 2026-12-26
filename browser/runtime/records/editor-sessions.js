@@ -254,6 +254,10 @@ export const engagedAtom                                 = engagements;
 
 
 
+
+
+
+
 export class EditorSessions extends Context.Service
 
 
@@ -529,23 +533,14 @@ export class EditorSessions extends Context.Service
           ),
           (pictures) => Effect.sync(() => void nextRender(() => pictures)),
         );
-      const upload = (key            , images                 ) =>
+      const upload = (
+        key            ,
+        making                                        ,
+      ) =>
         runUpload(
           holding(key, (session) =>
             Effect.gen(function* () {
-              // The picture in the shelf is the act's result, so only a listener is told
-              // the upload began.
-              notifications.announce(
-                images.length === 1
-                  ? "Adding image…"
-                  : `Adding ${images.length} images…`,
-              );
               yield* rendering;
-              const files = yield* Effect.acquireRelease(
-                Effect.sync(() => images.map((image) => URL.createObjectURL(image))),
-                (urls) =>
-                  Effect.sync(() => urls.forEach((url) => URL.revokeObjectURL(url))),
-              );
               const pending                                 = {
                 pictures: [],
                 send: null,
@@ -569,6 +564,19 @@ export class EditorSessions extends Context.Service
               yield* Effect.acquireRelease(
                 Effect.sync(() => registry.subscribe(generation, takeBack)),
                 (stop) => Effect.sync(stop),
+              );
+              const images = yield* making;
+              // The picture in the shelf is the act's result, so only a listener is told
+              // the upload began.
+              notifications.announce(
+                images.length === 1
+                  ? "Adding image…"
+                  : `Adding ${images.length} images…`,
+              );
+              const files = yield* Effect.acquireRelease(
+                Effect.sync(() => images.map((image) => URL.createObjectURL(image))),
+                (urls) =>
+                  Effect.sync(() => urls.forEach((url) => URL.revokeObjectURL(url))),
               );
               const show = Effect.scoped(
                 Effect.gen(function* () {
@@ -624,7 +632,14 @@ export class EditorSessions extends Context.Service
                 paths.length === 1 ? "Image added" : `${paths.length} images added`,
               );
               return true;
-            }),
+            }).pipe(
+              Effect.catch((failure) =>
+                Effect.sync(() => {
+                  errors.raiseError(failure, { subject: key });
+                  return false;
+                }),
+              ),
+            ),
           ),
         );
       const keepSend = (key            , send                ) => {

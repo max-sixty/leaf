@@ -120,6 +120,14 @@ An anchor on something other than authored words uses other fields:
 - **`from`** and `datum` are the first and last items of a selection across several,
   such as a drag over a diff's lines.
 - **`part`** names a declared part of a picture.
+- **`shown`** is what the user saw of an item or part, which the browser records for the
+  agent. It identifies nothing: the thread stands by the fields above. Both its fields
+  are read as the user begins the comment, cut at 500 characters. `label` is what the
+  page calls the item or part, such as “The copper box”, which their comment box shows.
+  `says` is an item's words, where they quoted none. It leaves out hidden words and what
+  a widget inside draws, and is left off where the user can edit the words in place. A
+  draft returned to keeps `shown`, so it can be older than the `source_revision` beside
+  it.
 - **`name`** says what inside `element` the user pressed. In a design comment it is the
   accessible name of a control, region or picture. In any other it describes a mark that
   has no id, by its words, `title` or `data-` values and, where those don't tell it
@@ -194,7 +202,7 @@ undo can't be withdrawn.
 `undo` names the event it withdraws, and both stay in the log. Every reading skips the
 withdrawn event, so the page shows what its remaining events and the revision's markup
 say. An action's undo therefore brings back the action before it at the same key
-("Admission").
+("Admission"), if a revision hasn't taken that one back ("Widget answers", rule 2).
 
 A withdrawn message disappears unless a task stands on the thread it opened, or a later
 message still in force, other than a progress line, replies to it. Then it keeps its
@@ -240,11 +248,11 @@ what the user has changed through a widget, such as a saved draft or a moved car
 delivery carries each change as it then stands, so it leaves out one the user replaced
 or took back before the agent heard of it. It also leaves out what they haven't sent: an
 act whose verb declares `unsent`, or one at the verb `awaits.value` names while that
-question is open (`actionsInForce` in `../agents/page-ops.ts`). Its pickup names them
-with the input they go with, so the page marks an edit it carried as delivered. A
-`resolve` or `reopen` without `attention` goes in no delivery, since it changes nothing
-the agent has to do, and the next delivery from its thread says whether the thread is
-closed.
+question is open, unless that verb declares `attention` (`actionsInForce` in
+`../agents/page-ops.ts`). Its pickup names them with the input they go with, so the page
+marks an edit it carried as delivered. A `resolve` or `reopen` without `attention` goes
+in no delivery, since it changes nothing the agent has to do, and the next delivery from
+its thread says whether the thread is closed.
 
 ## Admission
 
@@ -263,11 +271,12 @@ sends the same attempt again.
 An event is checked against the vocabulary of the revision it was made on, which is the
 widgets and verbs that revision's layer declares (`../source/layer-registry.md`). So
 changing the page's layer can't reinterpret a document the user already acted on. An
-action is refused if another browser's, whose id starts its `attempt`, set the same
-`unit`, or any part of what this one sets whole, after the last `seq` its tab says it
-had read (`through_seq`). Unsent work on a whole widget, as a form's settings, is
-exempt. What a later reader couldn't recover without that vocabulary, admission records
-in the `meaning` of each `action` and `report`:
+action is refused if another browser's set the same `unit`, or if either of the two sets
+the widget whole, when the other came after the last `seq` its tab says it had read
+(`through_seq`) and hasn't been taken back. An `attempt` starts with its browser's id.
+Unsent work on a whole widget, as a form's settings, is exempt. What a later reader
+couldn't recover without that vocabulary, admission records in the `meaning` of each
+`action` and `report`:
 
 - **`scope`** says whether the widget is in the page's `revision` or in a message.
 - **`unit`** is the part of the widget's state the event sets. `[widget, unit, verb]` is
@@ -333,12 +342,14 @@ the user's decisions:
 2. **A rewrite retracts only what it restates.** A revision that adds `restated` to an
    element removes it from the decisions resting on it that were made on earlier
    revisions (`restatedReading`). A pick, which records a set, loses that member and
-   keeps the rest, the user's own words beside it (`$verbs.words`) included. Restating
-   the whole widget leaves the pick whole, along with whatever they have changed on it
-   since they last sent it (`unsent`), which the revision's author was never told of.
-   Any other decision resting on it stops applying. No decision the user had already
-   replaced comes back. An action from a tab still showing the old revision is read the
-   same way when it arrives. One that would stop applying at once is refused
+   keeps the rest, the user's own words beside it (`$verbs.words`) included. A pick that
+   loses every member and holds no such words stops applying, so what the revision marks
+   `selected` shows. One the user emptied themselves still stands. Restating the whole
+   widget leaves the pick whole, along with whatever they have changed on it since they
+   last sent it (`unsent`), which the revision's author was never told of. Any other
+   decision resting on it stops applying. No decision the user had already replaced
+   comes back. An action from a tab still showing the old revision is read the same way
+   when it arrives. One that would stop applying at once is refused
    (`staleDecisionError`), so the tab gives the user back what they did, and so is an
    edit of a widget's words that the live revision no longer holds.
 3. **A restating revision asks again.** The question of a widget that is restated, or
@@ -413,9 +424,10 @@ While the agent owes an answer in a thread, the widget questions that thread is 
 are the agent's to move, so they leave Questions: the question of a page widget the
 thread is anchored on, and those of widgets in its earlier messages. They return once
 the agent replies, unless an open task names them in `gates`. The delivery lists them as
-`discussed`, so the agent can choose which to gate. A thread on one `datum` or `part`
-that the asking widget draws takes no question off the list, since the widget's other
-items still wait on the user (`questions.heldBy`).
+`discussed`, so the agent can choose which to gate. A thread on one item of the
+asking widget takes no question off the list, since the widget's other items still wait
+on the user (`questions.heldBy`): one `datum` or `part` it draws, or an element inside it
+where one of its verbs declares a `unit`, as a table's rows each have an answer.
 
 A `resolve` by either side ends every question asked in the thread before it, and a
 reply that reopens the thread doesn't bring them back. A `reopen`, or an undo of the

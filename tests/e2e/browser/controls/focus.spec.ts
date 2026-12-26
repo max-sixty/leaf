@@ -54,7 +54,7 @@ test("the keyboard reference is a modal Tab loop and returns to its door", async
 }) => {
   const served = await serve(LONG_PAGE);
   await openPage(page, served.url);
-  const door = page.locator(".lf-fp-leaf");
+  const door = page.locator(".lf-fp-icon");
   await door.focus();
   await page.keyboard.press("?");
   const reference = page.locator(".lf-command-reference");
@@ -115,7 +115,7 @@ test(
     await page.keyboard.press("Tab");
     await expect(page.locator(".lf-fp-field button:focus")).toHaveCount(1);
     await page.keyboard.press("Tab");
-    await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+    await expect(page.locator(".lf-fp-icon")).toBeFocused();
   },
 );
 
@@ -294,10 +294,10 @@ test("untouched pages scroll by keyboard and Escape from the panel hands scrolli
   const onBody = () => page.evaluate(() => document.activeElement === document.body);
   const bodyOutline = () =>
     page.evaluate(() => getComputedStyle(document.body).outlineStyle);
-  const leafRinged = () =>
+  const iconRinged = () =>
     page.evaluate(
       () =>
-        getComputedStyle(document.querySelector(".lf-fp-leaf")!).outlineStyle !==
+        getComputedStyle(document.querySelector(".lf-fp-icon")!).outlineStyle !==
         "none",
     );
   const scrollTop = () =>
@@ -315,7 +315,7 @@ test("untouched pages scroll by keyboard and Escape from the panel hands scrolli
     await scrollSettled(page);
   }
 
-  const toggle = page.locator(".lf-fp-leaf");
+  const toggle = page.locator(".lf-fp-icon");
   const panel = page.locator(panelView("threads"));
   const was = await scrollTop();
 
@@ -326,7 +326,7 @@ test("untouched pages scroll by keyboard and Escape from the panel hands scrolli
   await page.keyboard.press("Escape");
   await panelSettled(page, false);
   expect(await onBody()).toBe(true);
-  expect(await leafRinged()).toBe(false);
+  expect(await iconRinged()).toBe(false);
   expect(await bodyOutline()).toBe("none");
 
   await page.keyboard.press("Space");
@@ -336,7 +336,7 @@ test("untouched pages scroll by keyboard and Escape from the panel hands scrolli
 
   // Keyboard open -> Escape returns to unringed body, and a second Escape leaves it quiet.
   await tabOnto(toggle);
-  expect(await leafRinged()).toBe(true);
+  expect(await iconRinged()).toBe(true);
   await page.keyboard.press("Enter");
   await expect(panel).toBeVisible();
   await expect
@@ -353,7 +353,7 @@ test("untouched pages scroll by keyboard and Escape from the panel hands scrolli
   expect(await onBody()).toBe(true);
   await page.keyboard.press("Escape");
   expect(await onBody()).toBe(true);
-  expect(await leafRinged()).toBe(false);
+  expect(await iconRinged()).toBe(false);
 });
 
 test("overflowing scroll boxes lend and release temporary Tab stops cleanly", async ({
@@ -554,7 +554,6 @@ test("a reaction taken back before it is logged leaves no error behind", async (
     leafPage("Too soon", '<h1>Review</h1><button id="aim">A control</button>'),
   );
   await openPage(page, served.url);
-  const wait = "Wait for the current change to finish before undoing";
   await page.locator("#aim").click();
   await holdRoutes(page, "**/api/event", async (held) => {
     await page.keyboard.press("e");
@@ -562,9 +561,13 @@ test("a reaction taken back before it is logged leaves no error behind", async (
     await held;
     await page.keyboard.press("e");
     await page.keyboard.press("1");
-    await expectPanelSays(page, wait);
+    await expectPanelSays(page, "Undone: ");
   });
-  await expectPanelSays(page, wait, false);
+  await expect
+    .poll(async () => (await served.readEvents()).at(-1)?.kind, {
+      message: "the log never held the undo",
+    })
+    .toBe("undo");
   await expect((await panelMenu(page)).locator('[data-lf-row="errors"]')).toHaveCount(
     0,
   );

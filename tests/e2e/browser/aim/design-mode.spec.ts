@@ -37,7 +37,7 @@ test.use({ watchShifts: false });
 
 const DRAFT = `${COMMENT_BAR}-draft`;
 const QUOTE = `#${COMMENT_BAR.slice(1)}-quote`;
-const PANEL_ICON = ".lf-fp-leaf";
+const PANEL_ICON = ".lf-fp-icon";
 
 const focusInPage = (page: Page) =>
   page.evaluate(() => {
@@ -152,7 +152,7 @@ test("Design mode leaves the chrome working", async ({ page, serve }) => {
   await expectDesignMode(page);
   expect(await comments()).toBe(seeded);
 
-  // Threads, by the Leaf icon, exits it.
+  // Threads, by the icon, exits it.
   await icon.click();
   await panelSettled(page, true, "threads");
   await expectDesignMode(page, false);

@@ -6,7 +6,7 @@
  * `antigravity-app@67.json` sidecar URL check, and `agentapi send-message`
  * wake launcher.
  */
-import { Database } from "bun:sqlite";
+import { Database, constants } from "bun:sqlite";
 import {
   Cache,
   DateTime,
@@ -31,7 +31,6 @@ import { sandboxRemedy } from "../../platform/sandbox";
 import type { StateHomeService } from "../../storage/state-home";
 import {
   ANTIGRAVITY_APP,
-  ANTIGRAVITY_ENDPOINT,
   type AntigravityEndpoint,
   type LiveTurn,
   parseAwareInstant,
@@ -167,25 +166,12 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           }).pipe(Effect.timeoutOption("3 seconds"), Effect.asVoid),
     );
 
-    const endpointBeforeBun = Effect.fnUntraced(function* (sessionId: string) {
-      const before = yield* ANTIGRAVITY_ENDPOINT.read(
-        home.sessionFile(sessionId, "antigravity"),
-      ).pipe(
-        Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.provideService(Path.Path, pathService),
-      );
-      if (before === undefined) return undefined;
-      const { app_data: appData, ...endpoint } = before;
-      return { ...endpoint, ...(appData !== undefined ? { appData } : {}) };
-    });
-
     const readEndpoint = (
       sessionId: string,
     ): Effect.Effect<AntigravityEndpoint | undefined> =>
       Effect.gen(function* () {
         const state = yield* sessions.readState(sessionId);
-        const endpoint =
-          state?.antigravityEndpoint ?? (yield* endpointBeforeBun(sessionId));
+        const endpoint = state?.antigravityEndpoint;
         if (endpoint === undefined) return undefined;
         return (yield* proc.pidAlive(endpoint.pid)) ? endpoint : undefined;
       }).pipe(Effect.orElseSucceed(() => undefined));
@@ -260,10 +246,20 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       appData: string,
     ): Effect.Effect<SummaryRow | null> =>
       Effect.gen(function* () {
-        const dbPath = pathService.join(appData, "conversation_summaries.db");
+        const dbPath = pathService.resolve(appData, "conversation_summaries.db");
         if (!(yield* isRegularFile(fs, dbPath))) return null;
+        const hasWal = yield* fs
+          .exists(`${dbPath}-wal`)
+          .pipe(Effect.orElseSucceed(() => false));
         return yield* Effect.acquireUseRelease(
-          Effect.try(() => new Database(dbPath, { readonly: true })),
+          Effect.try(() =>
+            hasWal
+              ? new Database(dbPath, { readonly: true })
+              : new Database(
+                  `${Bun.pathToFileURL(dbPath).href}?immutable=1`,
+                  constants.SQLITE_OPEN_READONLY | constants.SQLITE_OPEN_URI,
+                ),
+          ),
           (db) =>
             Effect.try(() => {
               const row = db
@@ -305,35 +301,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
               } satisfies SummaryRow;
             }),
           (db) => Effect.sync(() => db.close()),
-        ).pipe(
-          Effect.catch(() =>
-            // Fallback for minimal summary tables carrying only (conversation_id, title).
-            Effect.acquireUseRelease(
-              Effect.try(() => new Database(dbPath, { readonly: true })),
-              (db) =>
-                Effect.try(() => {
-                  const row = db
-                    .query<{ title: unknown }, [string]>(
-                      "SELECT title FROM conversation_summaries WHERE conversation_id = ?",
-                    )
-                    .get(sessionId);
-                  if (row === null) return null;
-                  const title =
-                    typeof row.title === "string" && row.title.trim().length > 0
-                      ? row.title.trim()
-                      : null;
-                  return {
-                    status: "",
-                    notFullyIdle: false,
-                    hasActiveChild: false,
-                    updated: null,
-                    title,
-                  } satisfies SummaryRow;
-                }),
-              (db) => Effect.sync(() => db.close()),
-            ).pipe(Effect.orElseSucceed(() => null)),
-          ),
-        );
+        ).pipe(Effect.orElseSucceed(() => null));
       });
 
     const summaryCache = yield* Cache.make({
@@ -649,58 +617,42 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         return true;
       });
 
-    const normalizeHookPayload = (payload: HookPayload): Effect.Effect<HookPayload> =>
-      Effect.succeed(
-        (() => {
-          const rawEvent =
-            (typeof payload["hookEventName"] === "string" &&
-              payload["hookEventName"]) ||
-            (typeof payload["hook_event_name"] === "string" &&
-              payload["hook_event_name"]) ||
-            "";
-          const sid =
-            (typeof payload["conversationId"] === "string" &&
-              payload["conversationId"]) ||
-            (typeof payload["session_id"] === "string" && payload["session_id"]) ||
-            "";
-          const transcript =
-            (typeof payload["transcriptPath"] === "string" &&
-              payload["transcriptPath"]) ||
-            (typeof payload["transcript_path"] === "string" &&
-              payload["transcript_path"]) ||
-            undefined;
-          const normalized: Record<string, unknown> = { ...payload };
-          if (sid) normalized["session_id"] = sid;
-          if (transcript !== undefined) normalized["transcript_path"] = transcript;
-          if (rawEvent === "PreInvocation") {
-            const invocation =
-              typeof payload["invocationNum"] === "number"
-                ? payload["invocationNum"]
-                : 0;
-            normalized["hook_event_name"] =
-              invocation === 0 ? "UserPromptSubmit" : "PostToolBatch";
-          } else if (rawEvent === "Stop") {
-            const reason = payload["terminationReason"];
-            if (
-              reason === undefined ||
-              reason === null ||
-              reason === "" ||
-              reason === "NO_TOOL_CALL" ||
-              reason === "model_stop"
-            ) {
-              normalized["hook_event_name"] = "Stop";
-              if (payload["continuationActive"]) {
-                normalized["stop_hook_active"] = true;
-              }
-            } else {
-              normalized["hook_event_name"] = "Interrupt";
-            }
-          } else if (rawEvent) {
-            normalized["hook_event_name"] = rawEvent;
-          }
-          return normalized;
-        })(),
-      );
+    const normalizeHookPayload = (payload: HookPayload): Effect.Effect<HookPayload> => {
+      const rawEvent = payload.hookEventName || payload.hook_event_name || "";
+      const sid = payload.conversationId || payload.session_id || "";
+      const transcript = payload.transcriptPath || payload.transcript_path || undefined;
+      let hookEventName: string | undefined;
+      let stopHookActive = false;
+
+      if (rawEvent === "PreInvocation") {
+        const invocation = payload.invocationNum ?? 0;
+        hookEventName = invocation === 0 ? "UserPromptSubmit" : "PostToolBatch";
+      } else if (rawEvent === "Stop") {
+        const reason = payload.terminationReason;
+        if (
+          reason === undefined ||
+          reason === null ||
+          reason === "" ||
+          reason === "NO_TOOL_CALL" ||
+          reason === "model_stop"
+        ) {
+          hookEventName = "Stop";
+          stopHookActive = Boolean(payload.continuationActive);
+        } else {
+          hookEventName = "Interrupt";
+        }
+      } else if (rawEvent) {
+        hookEventName = rawEvent;
+      }
+
+      return Effect.succeed<HookPayload>({
+        ...payload,
+        ...(sid ? { session_id: sid } : {}),
+        ...(transcript !== undefined ? { transcript_path: transcript } : {}),
+        ...(hookEventName !== undefined ? { hook_event_name: hookEventName } : {}),
+        ...(stopHookActive ? { stop_hook_active: true } : {}),
+      });
+    };
 
     const formatHookContext = (
       event: string,

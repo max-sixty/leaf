@@ -834,7 +834,7 @@
       "type": "object",
       "properties": {
         "basis": {
-          "description": "The log position the reading was taken through, and, in an answer a page server sent, `key`, the reading's name, a digest of its content, which a request sends back in `Leaf-Held-Basis` to be answered with only what changed since (`Tail`).",
+          "description": "The log position the reading was taken through, and, in an answer a page server sent, `key`, the reading's name, which a request sends back in `Leaf-Held-Basis` to be answered with only what changed since (`Tail`).",
           "type": "object",
           "properties": {
             "through_seq": { "type": "integer" },
@@ -1511,7 +1511,7 @@
           }
         },
         "unread": {
-          "description": "The content version of each message the user hasn't read, by the message's id, in log order (`tasks-workflows.unreadContent`).",
+          "description": "The content version of each message the user hasn't read, by the message's id (`tasks-workflows.unreadContent`).",
           "type": "object",
           "additionalProperties": { "type": "string" }
         },

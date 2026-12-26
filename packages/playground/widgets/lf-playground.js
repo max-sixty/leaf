@@ -68,8 +68,9 @@ import {
 import { actionClass } from "/runtime/lib/control-faces.js";
 import { actionPress,                  } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
+import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
+import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { drawInline } from "/runtime/lib/inline.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
@@ -476,10 +477,12 @@ const reading = (
             ? moved
             : write(all, start);
         });
-      // Have the page's scripts hear what moved, as they would a user's own change.
+      // Have the page's scripts hear what moved, as they would a user's own change: of radio
+      // buttons, the one picked, or one that lost its pick where nothing else moved.
       const tell = (moved                    ) => {
         telling = true;
-        for (const control of moved)
+        const heard = moved.filter((control) => !unpicked(control));
+        for (const control of heard.length ? heard : moved)
           for (const type of ["input", "change"])
             control.dispatchEvent(new Event(type, { bubbles: true }));
         telling = false;
@@ -545,7 +548,12 @@ const reading = (
                 else report(event.isTrusted && name ? "user" : "page", name);
               }
               // A page's own button may set field after field, which is one act of the user's.
-              if (type !== "input" && event.isTrusted) send(Message.Paused());
+              // So is a check with what a script sets as it hears the `change` after the click.
+              const checks =
+                type === "click" &&
+                (event.target           ).matches("[type=radio], [type=checkbox]");
+              if (type !== "input" && !checks && event.isTrusted)
+                send(Message.Paused());
             },
             { signal },
           );
@@ -812,7 +820,7 @@ const labelOn = (button                   ) =>
  *  without a word: a field that isn't held as they wrote it, and a preset or an output
  *  that names what isn't there. */
 function check(host             ) {
-  const wrong = (text        ) => reportError(new Error(text));
+  const wrong = (text        ) => reportFailure(host, new Error(text));
   const fields = fieldsIn(host);
   for (const [name, all] of fields) {
     const again = all.find(
@@ -1734,7 +1742,11 @@ export const Playground = Html.component({
           },
           ...(node.tag === "button" && {
             children: laidOut
-              ? iconSvg(h, actionIcon(undoes ? "undo" : "reset"), "lf-action-icon")
+              ? symbolSvg(
+                  h,
+                  actionSymbol(undoes ? "undo" : "reset"),
+                  "lf-action-symbol",
+                )
               : undoes
                 ? name
                 : drawSource(h, node.children),

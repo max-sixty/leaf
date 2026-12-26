@@ -11,7 +11,6 @@ import {
   Clock,
   DateTime,
   Deferred,
-  Duration,
   Effect,
   Fiber,
   FileSystem,
@@ -21,12 +20,14 @@ import {
   PlatformError,
   Ref,
 } from "effect";
-import { HttpEffect, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { HttpEffect, HttpMiddleware, HttpServerRequest } from "effect/http";
 import * as os from "node:os";
 import { describe, expect, it, vi } from "vitest";
+import defaultPackageRegistry from "../../packages/default/registry.json";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
+import { relPkg, writeFiles } from "../commands/cli-test-helpers";
 import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
 import * as fsOps from "../platform/fs-ops";
@@ -35,6 +36,8 @@ import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { readReader } from "../records/reader";
+import { cmdStamp } from "../records/stamping";
+import { loggedFragment } from "../records/threads";
 import { Inference, InferenceError } from "../agents/inference/index";
 import { withPageTransaction } from "../records/transaction";
 import { writeData } from "../source/data";
@@ -44,15 +47,21 @@ import {
   hostBindingsPath,
 } from "../source/file-bindings";
 import { parseSourceDocument } from "../source/html";
-import { RevisionCache, loadRevision } from "../source/revisions";
+import { RevisionCache, listRevisions, loadRevision } from "../source/revisions";
 import { FILE_BINDINGS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { writeDraft } from "./drafts";
+import { cmdMedia } from "./media";
 import { unleasedPageReadingMeta } from "./page-inputs";
-import { startPageServer } from "./page-server";
-import { type ExecutingArtifact, ServingRuntime } from "./runtime";
+import {
+  type PageHttpApp,
+  type PageServerHandle,
+  makePageHttpApp,
+  startPageServer,
+} from "./page-server";
+import { type ExecutingArtifact, ServingRuntime, browserRegistry } from "./runtime";
 import { ANOTHER_PAGE_MESSAGE, NO_KEY_MESSAGE, READ_ONLY_MESSAGE } from "./security";
-import { HandoverRunner, WakeNotifier } from "./services";
+import { NoopWakeLayer, noopWakeLayer, openSseReader } from "./serving-test-helpers";
 
 const MINIMAL_PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
@@ -80,25 +89,6 @@ const SAMPLE_PAGE_HTML = `<!doctype html>
 </html>
 `;
 
-const NoopWakeLayer = Layer.succeed(WakeNotifier, {
-  wakePage: () => Effect.void,
-  wakeInterrupted: () => Effect.void,
-  wakeRetryAt: () => Effect.succeed(null),
-  nameAdmittedThread: () => Effect.void,
-  titleUntitledThreads: () => Effect.succeed(false),
-});
-
-const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
-  runRenderPass: () =>
-    Effect.succeed({
-      outcome: "unread",
-      dataVersion: null,
-      findings: [],
-      visuals: {},
-      findingCodes: [],
-    }),
-});
-
 const makeTestLayer = (overrides?: {
   readonly wakeCalls?: Ref.Ref<Array<string>>;
   readonly llmResponse?: unknown;
@@ -106,14 +96,11 @@ const makeTestLayer = (overrides?: {
   const base = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
   const wakeLayer =
     overrides?.wakeCalls !== undefined
-      ? Layer.succeed(WakeNotifier, {
+      ? noopWakeLayer({
           wakePage: (_dir, ev) =>
             Ref.update(overrides.wakeCalls!, (list) => [...list, `wake:${ev.id}`]),
-          wakeInterrupted: () => Effect.void,
-          wakeRetryAt: () => Effect.succeed(null),
           nameAdmittedThread: (_dir, id) =>
             Ref.update(overrides.wakeCalls!, (list) => [...list, `name:${id}`]),
-          titleUntitledThreads: () => Effect.succeed(false),
         })
       : NoopWakeLayer;
   const inferenceOverride =
@@ -136,103 +123,22 @@ const makeTestLayer = (overrides?: {
         )
       : Layer.empty;
 
-  return Layer.mergeAll(
-    ServingRuntime.layer,
-    wakeLayer,
-    UnreadHandoverLayer,
-    inferenceOverride,
-  ).pipe(Layer.provideMerge(base));
+  return Layer.mergeAll(ServingRuntime.layer, wakeLayer, inferenceOverride).pipe(
+    Layer.provideMerge(base),
+  );
 };
 
-interface SseEventFrame {
-  readonly event: string;
-  readonly data: string;
-}
-
-const openSseReader = Effect.fn("test.openSseReader")(function* (
-  url: string,
-  headers?: Record<string, string>,
+const makeInProcessFetcher = Effect.fnUntraced(function* (
+  app: PageHttpApp,
+  remoteAddress = "127.0.0.1",
 ) {
-  const res = yield* Effect.promise(() => fetch(url, { headers }));
-  expect(res.status).toBe(200);
-  expect(res.headers.get("content-type")).toContain("text/event-stream");
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  const pending: Array<SseEventFrame> = [];
-  let closed = false;
-
-  const parseBuffer = () => {
-    while (true) {
-      const idx = buffer.indexOf("\n\n");
-      if (idx < 0) break;
-      const chunk = buffer.slice(0, idx);
-      buffer = buffer.slice(idx + 2);
-      let event = "message";
-      const dataLines: Array<string> = [];
-      for (const line of chunk.split("\n")) {
-        if (line.startsWith(":")) continue;
-        if (line.startsWith("event:")) event = line.slice(6).trim();
-        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
-      }
-      if (dataLines.length > 0) {
-        pending.push({ event, data: dataLines.join("\n") });
-      }
-    }
-  };
-
-  const nextEvent = (
-    expectedEvent?: string,
-    timeoutMs = 5_000,
-  ): Effect.Effect<SseEventFrame> =>
-    Effect.gen(function* () {
-      while (true) {
-        while (pending.length === 0) {
-          const result = yield* Effect.promise(() => reader.read());
-          if (result.done) {
-            closed = true;
-            throw new Error("SSE stream closed before expected event");
-          }
-          buffer += decoder.decode(result.value, { stream: true });
-          parseBuffer();
-        }
-        const frame = pending.shift()!;
-        if (expectedEvent === undefined || frame.event === expectedEvent) {
-          return frame;
-        }
-      }
-    }).pipe(
-      Effect.timeoutOption(Duration.millis(timeoutMs)),
-      Effect.map(
-        Option.getOrThrowWith(
-          () =>
-            new Error(
-              `Timed out waiting for SSE ${expectedEvent ?? "any"} event after ${timeoutMs}ms`,
-            ),
-        ),
-      ),
-    );
-
-  const waitClosed = (timeoutMs = 5_000): Effect.Effect<boolean> =>
-    Effect.gen(function* () {
-      if (closed) return true;
-      while (true) {
-        const result = yield* Effect.promise(() => reader.read());
-        if (result.done) {
-          closed = true;
-          return true;
-        }
-      }
-    }).pipe(
-      Effect.timeoutOption(Duration.millis(timeoutMs)),
-      Effect.map(Option.getOrElse(() => false)),
-    );
-
-  const close = Effect.promise(async () => {
-    await reader.cancel().catch(() => {});
-  });
-
-  return { nextEvent, close, waitClosed };
+  const platformCtx = yield* Layer.build(BunHttpPlatform.layer);
+  const withPeer = HttpMiddleware.make((inner) =>
+    Effect.updateService(inner, HttpServerRequest.HttpServerRequest, (req) =>
+      req.modify({ remoteAddress: Option.some(remoteAddress) }),
+    ),
+  );
+  return HttpEffect.toWebHandler(Effect.provideContext(withPeer(app), platformCtx));
 });
 
 const setupLivePage = Effect.gen(function* () {
@@ -287,7 +193,6 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           });
 
           const server = yield* startPageServer({
-            mode: "live",
             pageDir,
           });
 
@@ -786,7 +691,8 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           };
           expect(sampleJson.url).toContain("/api/samples/");
 
-          // Sample document is accessible WITHOUT parent cookie and carries sandbox CSP + CORS
+          // Sample document is accessible WITHOUT parent cookie (with or without
+          // trailing slash via `HttpRouter`'s wildcard fallback) and carries sandbox CSP + CORS
           const sampleDoc = yield* Effect.promise(() =>
             fetch(`${server.origin}${sampleJson.url}`),
           );
@@ -796,6 +702,11 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           expect(yield* Effect.promise(() => sampleDoc.text())).toContain(
             "data-lf-sample",
           );
+          const bareSampleDoc = yield* Effect.promise(() =>
+            fetch(`${server.origin}${sampleJson.url.replace(/\/$/, "")}`),
+          );
+          expect(bareSampleDoc.status).toBe(200);
+          expect(bareSampleDoc.headers.get("access-control-allow-origin")).toBe("*");
 
           // OPTIONS preflight on sample route returns 204
           const optRes = yield* Effect.promise(() =>
@@ -846,7 +757,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
       Effect.scoped(
         Effect.gen(function* () {
           const { pageDir } = yield* setupLivePage;
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* startPageServer({ pageDir });
           const cookieHeader = `${server.cookieName}=${server.token}`;
 
           const sse = yield* openSseReader(
@@ -932,46 +843,35 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
       Effect.scoped(
         Effect.gen(function* () {
           const { pageDir } = yield* setupLivePage;
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* makePageHttpApp({ pageDir });
+          const origin = "http://127.0.0.1";
+          const url = `${origin}${server.pageRoot}/?t=${server.token}`;
           const cookieHeader = `${server.cookieName}=${server.token}`;
+          const localHandle = yield* makeInProcessFetcher(server.app, "127.0.0.1");
+          const remoteHandle = yield* makeInProcessFetcher(server.app, "203.0.113.10");
 
           // Upload a media file for 206 Range test
           const uploadRes = yield* Effect.promise(() =>
-            fetch(`${server.origin}${server.pageRoot}/api/media`, {
-              method: "POST",
-              headers: {
-                Cookie: cookieHeader,
-                "Content-Type": "image/png",
-              },
-              body: MINIMAL_PNG,
-            }),
+            localHandle(
+              new Request(`${origin}${server.pageRoot}/api/media`, {
+                method: "POST",
+                headers: {
+                  Cookie: cookieHeader,
+                  "Content-Type": "image/png",
+                },
+                body: MINIMAL_PNG,
+              }),
+            ),
           );
           const { path: mediaPath } = (yield* Effect.promise(() =>
             uploadRes.json(),
           )) as { path: string };
 
-          const runNonLoopback = (url: string, headers: Record<string, string>) =>
-            Effect.gen(function* () {
-              const req = HttpServerRequest.fromWeb(
-                new Request(url, { headers }),
-              ).modify({
-                remoteAddress: Option.some("203.0.113.10"),
-              });
-              let captured: HttpServerResponse.HttpServerResponse | undefined;
-              yield* HttpEffect.toHandled(server.app, (_request, response) =>
-                Effect.sync(() => {
-                  captured = response;
-                }),
-              ).pipe(
-                Effect.provideService(HttpServerRequest.HttpServerRequest, req),
-                Effect.provide(BunHttpPlatform.layer),
-              );
-              expect(captured).toBeDefined();
-              return HttpServerResponse.toWeb(captured!);
-            });
+          const runNonLoopback = (targetUrl: string, headers: Record<string, string>) =>
+            Effect.promise(() => remoteHandle(new Request(targetUrl, { headers })));
 
           // 1. Keyed HTML document over non-loopback peer: gzipped AND preserves Set-Cookie!
-          const gzipDoc = yield* runNonLoopback(server.url, {
+          const gzipDoc = yield* runNonLoopback(url, {
             Accept: "text/html",
             "Accept-Encoding": "gzip",
           });
@@ -991,7 +891,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           // 2. 206 Range response is NEVER compressed
           const rangeResp = yield* runNonLoopback(
-            `${server.origin}${server.pageRoot}${mediaPath}`,
+            `${origin}${server.pageRoot}${mediaPath}`,
             {
               Cookie: cookieHeader,
               "Accept-Encoding": "gzip",
@@ -1003,7 +903,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           // 3. SSE /api/news is NEVER compressed / buffered
           const sseResp = yield* runNonLoopback(
-            `${server.origin}${server.pageRoot}/api/news`,
+            `${origin}${server.pageRoot}/api/news`,
             {
               Cookie: cookieHeader,
               "Accept-Encoding": "gzip",
@@ -1052,7 +952,6 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           const canonDir = yield* canonicalPath(pageDir);
 
           const server = yield* startPageServer({
-            mode: "live",
             pageDir: canonDir,
           });
           const cookieHeader = `${server.cookieName}=${server.token}`;
@@ -1276,7 +1175,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           ])
             yield* FILE_BINDINGS_RECORD.write(at, { bindings: { notes } });
           yield* fs.writeFileString(notes, "Before\n");
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* startPageServer({ pageDir });
           const state = Effect.promise(async () => {
             const answer = await fetch(`${server.origin}${server.pageRoot}/api/state`, {
               headers: { Cookie: `${server.cookieName}=${server.token}` },
@@ -1305,7 +1204,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
         }),
       ).pipe(
         Effect.provide(
-          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
             Layer.provideMerge(LiveAgentsLayer),
             Layer.provideMerge(slow),
             Layer.provideMerge(BunServices.layer),
@@ -1321,7 +1220,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
       Effect.scoped(
         Effect.gen(function* () {
           const { pageDir } = yield* setupLivePage;
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* startPageServer({ pageDir });
           const taken = Effect.promise(async () => {
             const answer = await fetch(`${server.origin}${server.pageRoot}/api/state`, {
               headers: { Cookie: `${server.cookieName}=${server.token}` },
@@ -1336,7 +1235,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
         }),
       ).pipe(
         Effect.provide(
-          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
             Layer.provideMerge(LiveAgentsLayer),
             Layer.provideMerge(BunServices.layer),
           ),
@@ -1417,8 +1316,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           yield* fs.remove(pathService.join(pageDir, "data"), { recursive: true });
 
           const preview = yield* startPageServer({
-            mode: "preview",
-            snapshot: captured.sourceInput,
+            snapshot: captured.source,
           });
           const opened = yield* Effect.promise(() =>
             fetch(`${preview.origin}${preview.pageRoot}/api/samples`, {
@@ -1462,8 +1360,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           });
 
           const preview = yield* startPageServer({
-            mode: "preview",
-            snapshot: captured.sourceInput,
+            snapshot: captured.source,
           });
           const cookieHeader = `${preview.cookieName}=${preview.token}`;
 
@@ -1605,7 +1502,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             bindings: { note: canonNotePath },
           });
 
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* startPageServer({ pageDir });
           const cookieHeader = `${server.cookieName}=${server.token}`;
 
           // 1. Tab B connects after an edit and may read it before the broadcaster
@@ -1679,7 +1576,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           const home = yield* StateHome;
           const sessions = yield* Sessions;
           const { pageDir, tempRoot } = yield* setupLivePage;
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* startPageServer({ pageDir });
           const tab = yield* openSseReader(
             `${server.origin}${server.pageRoot}/api/news`,
             { Cookie: `${server.cookieName}=${server.token}` },
@@ -1736,7 +1633,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             feed: { contract: "text-document", run: "r", updated: "", value },
           });
           yield* writeData(pageDir, data("as set"));
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* startPageServer({ pageDir });
           const tab = yield* openSseReader(
             `${server.origin}${server.pageRoot}/api/news`,
             { Cookie: `${server.cookieName}=${server.token}` },
@@ -1774,7 +1671,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           yield* fs.makeDirectory(pathService.dirname(style), { recursive: true });
           yield* fs.writeFileString(style, "");
 
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* startPageServer({ pageDir });
           const tab = yield* openSseReader(
             `${server.origin}${server.pageRoot}/api/news`,
             { Cookie: `${server.cookieName}=${server.token}` },
@@ -1856,7 +1753,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
               pathService.join(pageDir, "index.html"),
               strayTextHtml,
             );
-            const server = yield* startPageServer({ mode: "live", pageDir });
+            const server = yield* startPageServer({ pageDir });
             const cookieHeader = `${server.cookieName}=${server.token}`;
 
             const strayTextRes = yield* Effect.promise(() =>
@@ -1926,7 +1823,6 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
         Effect.scoped(
           Effect.gen(function* () {
             const brokenServer = yield* startPageServer({
-              mode: "live",
               pageDir: savedPageDir,
             });
             const brokenRes = yield* Effect.promise(() =>
@@ -1970,13 +1866,31 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 interface LivePage {
   readonly pageDir: string;
   readonly tempRoot: string;
+  readonly server: PageServerHandle;
   /** Ask the page's server for `path` below the page root, as its opened tab does. */
   readonly ask: (path: string, init?: RequestInit) => Effect.Effect<Response>;
   readonly post: (path: string, body: unknown) => Effect.Effect<Response>;
 }
 
+const askOf = (
+  server: PageServerHandle,
+  path: string,
+  init?: RequestInit,
+): Effect.Effect<Response> =>
+  Effect.promise(() =>
+    fetch(`${server.origin}${server.pageRoot}${path}`, {
+      ...init,
+      headers: {
+        Cookie: `${server.cookieName}=${server.token}`,
+        ...(init?.headers as Record<string, string> | undefined),
+      },
+    }),
+  );
+
 const onLivePage = <E>(
-  run: (page: LivePage) => Effect.Effect<void, E, FileSystem.FileSystem | Path.Path>,
+  run: (
+    page: LivePage,
+  ) => Effect.Effect<void, E, Layer.Success<ReturnType<typeof makeTestLayer>>>,
   prepare: (
     pageDir: string,
     tempRoot: string,
@@ -1988,20 +1902,12 @@ const onLivePage = <E>(
         const { tempRoot, pageDir } = yield* setupLivePage;
         yield* prepare(pageDir, tempRoot);
         yield* activateSource(pageDir);
-        const server = yield* startPageServer({ mode: "live", pageDir });
-        const ask: LivePage["ask"] = (path, init) =>
-          Effect.promise(() =>
-            fetch(`${server.origin}${server.pageRoot}${path}`, {
-              ...init,
-              headers: {
-                Cookie: `${server.cookieName}=${server.token}`,
-                ...(init?.headers as Record<string, string> | undefined),
-              },
-            }),
-          );
+        const server = yield* startPageServer({ pageDir });
+        const ask: LivePage["ask"] = (path, init) => askOf(server, path, init);
         yield* run({
           pageDir,
           tempRoot,
+          server,
           ask,
           post: (path, body) =>
             ask(path, {
@@ -2190,8 +2096,10 @@ describe("what a live page's server answers", () => {
 
   it("answers a byte range of a recording the page ships or a bound file sits beside", () =>
     onLivePage(
-      ({ ask }) =>
+      ({ ask, pageDir, server, tempRoot }) =>
         Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
           const opened = yield* ask("/");
           const html = yield* Effect.promise(() => opened.text());
           const [pinned = ""] = /\/revisions\/[^"/]+\/page\/clip\.mp4/.exec(html) ?? [];
@@ -2214,6 +2122,51 @@ describe("what a live page's server answers", () => {
             const past = yield* ask(path, { headers: { Range: "bytes=1000-" } });
             expect(past.status, path).toBe(416);
           }
+
+          // Recordings ingested via cmdMedia: MIME per format, If-Range fallback, HEAD Content-Length, and 401 auth.
+          const data = new TextEncoder().encode("0123456789");
+          const formats: ReadonlyArray<readonly [string, string]> = [
+            [".mp4", "video/mp4"],
+            [".webm", "video/webm"],
+            [".mp3", "audio/mpeg"],
+            [".m4a", "audio/mp4"],
+            [".ogg", "audio/ogg"],
+            [".wav", "audio/wav"],
+          ];
+          const ingestedPaths: Array<readonly [string, string]> = [];
+          for (const [suffix, mime] of formats) {
+            const src = pathService.join(tempRoot, `rec${suffix.toUpperCase()}`);
+            yield* fs.writeFile(src, data);
+            const [ingested] = yield* cmdMedia(pageDir, [src]);
+            ingestedPaths.push([ingested!.path, mime]);
+          }
+          for (const [mediaPath, mime] of ingestedPaths) {
+            const whole = yield* ask(mediaPath);
+            expect(whole.status, mediaPath).toBe(200);
+            expect(whole.headers.get("content-type"), mediaPath).toBe(mime);
+            expect(whole.headers.get("accept-ranges"), mediaPath).toBe("bytes");
+            expect(yield* bytes(whole), mediaPath).toEqual(data);
+          }
+          const [sampleMedia] = ingestedPaths[0]!;
+          const mismatchedIfRange = yield* ask(sampleMedia, {
+            headers: { Range: "bytes=2-5", "If-Range": '"other"' },
+          });
+          expect(mismatchedIfRange.status).toBe(200);
+          expect(yield* bytes(mismatchedIfRange)).toEqual(data);
+
+          const head = yield* ask(sampleMedia, {
+            method: "HEAD",
+            headers: { Range: "bytes=2-5" },
+          });
+          expect(head.status).toBe(206);
+          expect((yield* bytes(head)).byteLength).toBe(0);
+          expect(head.headers.get("content-length")).toBe("4");
+
+          expect(
+            (yield* Effect.promise(() =>
+              fetch(`${server.origin}${server.pageRoot}${sampleMedia}`),
+            )).status,
+          ).toBe(401);
         }),
       (pageDir, tempRoot) =>
         Effect.gen(function* () {
@@ -2431,4 +2384,609 @@ describe("what a live page's server answers", () => {
         expect((yield* ask("/api/state")).status).toBe(200);
       }),
     ));
+
+  it("keeps HTML typed by the user via /api/event as plain words with no logged fragment", () =>
+    onLivePage(({ pageDir, post }) =>
+      Effect.gen(function* () {
+        const res = yield* post("/api/event", {
+          kind: "comment",
+          revision: 1,
+          text: 'hi\n\n<lf-diagram id="q">\n<pre>graph LR\n  A --> B</pre></lf-diagram>',
+        });
+        expect(res.status).toBe(200);
+        const events = yield* readEvents(pageDir);
+        const message = events.at(-1)!;
+        expect(message.author).toBe("user");
+        expect(loggedFragment(message)).toBeNull();
+      }),
+    ));
+
+  it("handles head boundaries (style </head> & U+2028), escape paths, forged fields, design/drawing/malformed events, re-vendored vocabulary, and vendor overrides", async () => {
+    const layer = makeTestLayer();
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const runtime = yield* ServingRuntime;
+          const tempRoot = yield* fs.realPath(
+            yield* fs.makeTempDirectoryScoped({ prefix: "leaf-roundtrip-" }),
+          );
+          const pageDir = pathService.join(tempRoot, "page");
+          yield* cmdInit(pageDir, { selected: ["default"] });
+          const baseHtml = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Backfill plan\u2028Q3</title>
+  <style>.probe::before { content: "</head>"; }</style>
+  </head>
+<body>
+  <main>
+    <section id="plan">
+      <h2>Plan</h2>
+      ${defaultPackageRegistry["lf-board"].example}
+    </section>
+  </main>
+</body>
+</html>`;
+          yield* fs.writeFileString(pathService.join(pageDir, "index.html"), baseHtml);
+          const server = yield* startPageServer({ pageDir });
+          const ask: LivePage["ask"] = (path, init) => askOf(server, path, init);
+          const postRaw = (raw: string) =>
+            ask("/api/event", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: raw,
+            });
+
+          // Draft is live immediately while /versions/v1.html is still 404 before stamp.
+          const draftRes = yield* ask("/");
+          expect(draftRes.status).toBe(200);
+          expect(yield* Effect.promise(() => draftRes.text())).toContain("lf-board");
+          expect((yield* ask("/versions/v1.html")).status).toBe(404);
+
+          yield* cmdStamp(pageDir, "cut");
+          const stampedRes = yield* ask("/", { redirect: "manual" });
+          expect(stampedRes.status).toBe(200);
+          expect(stampedRes.headers.get("location")).toBeNull();
+          expect(stampedRes.headers.get("content-security-policy")).toBeNull();
+          expect(stampedRes.headers.get("x-content-type-options")).toBe("nosniff");
+          const body = yield* Effect.promise(() => stampedRes.text());
+          const loaded = yield* loadRevision(pageDir, 1);
+          const executing = yield* runtime.executing(loaded.artifact, pageDir);
+          const marker =
+            `<meta name="lf-revision" content="1" data-lf-runtime>` +
+            `<meta name="lf-executable" content="${executing.executable}" data-lf-runtime>` +
+            `<meta name="lf-version" content="1" data-lf-runtime>`;
+          const assetRoot = `${server.pageRoot}/revisions/${executing.identity}`;
+          const entry = `<script type="module" src="${assetRoot}/leaf.js" data-lf-runtime></script>`;
+          expect(body.split(marker).length - 1).toBe(1);
+          expect(body).toContain(
+            `<head><meta charset="utf-8" data-lf-runtime>${marker}`,
+          );
+          expect(body.indexOf(marker)).toBeLessThan(body.indexOf(entry));
+          expect(body.indexOf(entry)).toBeLessThan(
+            body.indexOf("<style>.probe::before"),
+          );
+          expect(body).toContain("<title>Backfill plan\u2028Q3</title>");
+          const themeRes = yield* ask(`/revisions/${executing.identity}/theme.css`);
+          expect(themeRes.status).toBe(200);
+          expect(yield* bytes(themeRes)).toEqual(
+            new Uint8Array(executing.resources.get("/theme.css")!.data),
+          );
+
+          const pinnedRes = yield* ask("/versions/v1.html");
+          expect(pinnedRes.status).toBe(200);
+          expect(pinnedRes.headers.get("content-security-policy")).toBeNull();
+          expect(yield* Effect.promise(() => pinnedRes.text())).toContain(marker);
+          expect(yield* fs.exists(pathService.join(pageDir, "versions"))).toBe(false);
+
+          // Registry and every render probe serve 200; log, traversal, and symlink escape return 404.
+          for (const okPath of ["/registry.json", ...runtime.probes.keys()]) {
+            expect((yield* ask(okPath)).status, okPath).toBe(200);
+          }
+          const outside = pathService.join(tempRoot, "outside.js");
+          yield* fs.writeFileString(outside, "not part of the page");
+          yield* fs.makeDirectory(pathService.join(pageDir, "vendor"), {
+            recursive: true,
+          });
+          yield* fs.symlink(outside, pathService.join(pageDir, "vendor", "escape.js"));
+          for (const blockedPath of [
+            "/events.jsonl",
+            "/vendor",
+            "/vendor/",
+            "/../secret",
+            "/vendor/../../outside.js",
+            "/vendor/escape.js",
+          ]) {
+            expect((yield* ask(blockedPath)).status, blockedPath).toBe(404);
+          }
+
+          // Browser POST /api/event strips forged fields and stamps author=user.
+          const forgedRes = yield* postRaw(
+            JSON.stringify({
+              kind: "comment",
+              id: "c9",
+              author: "agent",
+              agent: "Codex",
+              session: "s-forged",
+              ts: "1900-01-01T00:00:00Z",
+              seq: 99,
+              revision: 1,
+              text: "hm",
+            }),
+          );
+          expect(forgedRes.status).toBe(200);
+          const posted = (yield* readEvents(pageDir)).at(-1)!;
+          expect(posted.author).toBe("user");
+          expect(posted.id).not.toBe("c9");
+          expect("agent" in posted).toBe(false);
+          expect("session" in posted).toBe(false);
+          expect(posted.ts).not.toBe("1900-01-01T00:00:00Z");
+          expect(posted.seq).not.toBe(99);
+
+          const stateBody = yield* json<{
+            readonly versions: ReadonlyArray<unknown>;
+            readonly cursor: number;
+            readonly browser: {
+              readonly views: Record<
+                string,
+                {
+                  readonly thread: {
+                    readonly threads: ReadonlyArray<{ readonly id: string }>;
+                  };
+                }
+              >;
+            };
+          }>(yield* ask("/api/state"));
+          expect(stateBody.versions).toEqual([
+            { version: 1, revision: 1, url: "/versions/v1.html" },
+          ]);
+          expect(stateBody.cursor).toBe(0);
+          expect(
+            stateBody.browser.views["1"]!.thread.threads.map((t) => t.id),
+          ).toContain(posted.id);
+
+          // Quoted design comments and drawing-only comments are admitted.
+          const designRes = yield* postRaw(
+            JSON.stringify({
+              kind: "comment",
+              revision: 1,
+              text: "the grip reads dim",
+              about: "design",
+              anchor: { element: "feeder-board", name: "grip", quote: "Remove" },
+            }),
+          );
+          expect(designRes.status).toBe(200);
+          const designEv = (yield* readEvents(pageDir)).at(-1)!;
+          expect(designEv.about).toBe("design");
+          expect(designEv.anchor).toEqual({
+            element: "feeder-board",
+            name: "grip",
+            quote: "Remove",
+          });
+
+          const drawing = {
+            strokes: [
+              [
+                [-20, 74],
+                [50, 10],
+                [120, 74],
+              ],
+            ],
+            box: [640.5, 96],
+            frame: {
+              root: "figure",
+              path: [{ tag: "svg", index: 0, siblings: 1 }],
+            },
+            says: "to reap every process … before exporting",
+            viewport: [1280, 720],
+            scheme: "dark",
+          };
+          const drawRes = yield* postRaw(
+            JSON.stringify({
+              kind: "comment",
+              revision: 1,
+              anchor: { element: "feeder-board" },
+              drawing,
+            }),
+          );
+          expect(drawRes.status).toBe(200);
+          const drawEv = (yield* readEvents(pageDir)).at(-1)!;
+          expect(drawEv.drawing).toEqual(drawing);
+          expect("text" in drawEv).toBe(false);
+
+          // Browser-refused `report` and unknown-message `edit` return 400 {ok: false, final: true}.
+          for (const bad of [
+            {
+              kind: "report",
+              widget: "feeder-board",
+              verb: "move",
+              detail: { unit: "card-baffle", value: "col-doing", rank: "0i" },
+              revision: 1,
+            },
+            { kind: "edit", message: "no-such-message", text: "rewritten" },
+          ]) {
+            const res = yield* postRaw(JSON.stringify(bad));
+            expect(res.status, JSON.stringify(bad)).toBe(400);
+            const ans = yield* json<{
+              readonly ok: boolean;
+              readonly final: boolean;
+            }>(res);
+            expect(ans.ok).toBe(false);
+            expect(ans.final).toBe(true);
+          }
+
+          // Admits an action on an older revision whose custom package was removed on re-init,
+          // and serves a local package's override of vendor/effect-ui.js.
+          const overlay = pathService.join(tempRoot, "own-pkg");
+          yield* writeFiles(overlay, {
+            "registry.json": JSON.stringify({
+              "lf-local-draft": {
+                description: "Local editable draft",
+                attributes: { type: "object", properties: {}, required: ["id"] },
+                verbatim: true,
+                example:
+                  '<lf-local-draft id="local-draft"><pre>Hi</pre></lf-local-draft>',
+                verbs: {
+                  edit: {
+                    unit: "widget",
+                    detail: {
+                      type: "object",
+                      properties: { value: { type: "string" } },
+                      required: ["value"],
+                    },
+                  },
+                },
+              },
+            }),
+            "widgets/lf-local-draft.js": "export function upgrade() {}\n",
+            "vendor/effect-ui.js": "// the package's own Effect UI",
+          });
+
+          yield* cmdInit(pageDir, {
+            selected: ["default", relPkg(pathService, overlay)],
+          });
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            baseHtml.replace(
+              "<h2>Plan</h2>",
+              '<h2>Plan</h2><lf-local-draft id="local-draft"><pre>Words.</pre></lf-local-draft>',
+            ),
+          );
+          yield* cmdStamp(pageDir, "custom widget");
+          const customRev = listRevisions(yield* readEvents(pageDir)).at(-1)!;
+          const customLoaded = yield* loadRevision(pageDir, customRev);
+          const customExec = yield* runtime.executing(customLoaded.artifact, pageDir);
+          const customRoot = `${server.pageRoot}/revisions/${customExec.identity}`;
+
+          const docWithVendor = yield* ask("/").pipe(
+            Effect.flatMap((r) => Effect.promise(() => r.text())),
+          );
+          expect(docWithVendor).toContain(`data-lf-entry="${customRoot}/leaf.js"`);
+          expect(docWithVendor).toContain(
+            `data-lf-runtime-identity="${runtime.identity}"`,
+          );
+          const leafJsRes = yield* ask(`/revisions/${customExec.identity}/leaf.js`);
+          expect(leafJsRes.status).toBe(200);
+          expect(yield* bytes(leafJsRes)).toEqual(
+            new Uint8Array(customExec.resources.get("/leaf.js")!.data),
+          );
+          const ownEffectUiRes = yield* ask(
+            `/revisions/${customExec.identity}/vendor/effect-ui.js`,
+          );
+          expect(yield* Effect.promise(() => ownEffectUiRes.text())).toBe(
+            "// the package's own Effect UI",
+          );
+
+          // Remove the custom package from the page; an open old tab on customRev can still post its action!
+          yield* cmdInit(pageDir, { selected: ["default"] });
+          const oldTabAction = yield* postRaw(
+            JSON.stringify({
+              kind: "action",
+              revision: customRev,
+              widget: "local-draft",
+              verb: "edit",
+              detail: { value: "New words." },
+            }),
+          );
+          expect(oldTabAction.status).toBe(200);
+          const oldTabBody = yield* json<{
+            readonly event: { readonly widget: string; readonly detail: unknown };
+          }>(oldTabAction);
+          expect(oldTabBody.event.widget).toBe("local-draft");
+          expect(oldTabBody.event.detail).toEqual({ value: "New words." });
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+  });
+
+  it("never tears events.jsonl under 20 concurrent HTTP POSTs to /api/event", () =>
+    onLivePage(({ pageDir, post }) =>
+      Effect.gen(function* () {
+        yield* cmdStamp(pageDir, "concurrent");
+        const responses = yield* Effect.forEach(
+          Array.from({ length: 20 }, (_, i) => i),
+          (i) =>
+            post("/api/event", {
+              kind: "comment",
+              revision: 1,
+              text: `c${i} ${"x".repeat(500)}`,
+            }),
+          { concurrency: "unbounded" },
+        );
+        for (const res of responses) expect(res.status).toBe(200);
+
+        const comments = (yield* readEvents(pageDir)).filter(
+          (ev) => ev.kind === "comment",
+        );
+        expect(comments).toHaveLength(20);
+        expect(new Set(comments.map((ev) => ev.text!.split(" ")[0]))).toEqual(
+          new Set(Array.from({ length: 20 }, (_, i) => `c${i}`)),
+        );
+        expect(new Set(comments.map((ev) => ev.id)).size).toBe(20);
+      }),
+    ));
+
+  it("keeps frozen preview package bytes and child sample assets intact after package-copies change on disk", async () => {
+    const layer = makeTestLayer();
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const runtime = yield* ServingRuntime;
+          const tempRoot = yield* fs.realPath(
+            yield* fs.makeTempDirectoryScoped({ prefix: "leaf-frozen-pkg-" }),
+          );
+          const pkgDir = pathService.join(tempRoot, "custom");
+          yield* writeFiles(pkgDir, { "defaults.css": "p { color: red; }" });
+          const pageDir = pathService.join(tempRoot, "page");
+          yield* cmdInit(pageDir, { selected: [relPkg(pathService, pkgDir)] });
+          const html =
+            '<!doctype html><html><head><title>Frozen</title></head><body><main><p>Frozen</p><template id="practice" data-sample><h1>Frozen child</h1><p>Words</p></template></main></body></html>';
+          yield* fs.writeFileString(pathService.join(pageDir, "index.html"), html);
+          const act = yield* activateSource(pageDir);
+          expect(act.revision).toBe(1);
+
+          const beforeLoaded = yield* loadRevision(pageDir, 1);
+          const beforeExec = yield* runtime.executing(beforeLoaded.artifact, pageDir);
+          const frozenSheet = beforeExec.resources.get("/theme.css")!.data;
+          const snapshot = yield* capturePageSnapshot(
+            pageDir,
+            parseSourceDocument(html),
+            1,
+            { url: "/", process: false },
+          );
+
+          // Mutate the copied package on disk before the preview's first request.
+          yield* fs.writeFileString(
+            pathService.join(pageDir, PACKAGES_DIR, "custom", "defaults.css"),
+            "p { color: blue; }",
+          );
+          const afterExec = yield* runtime.executing(beforeLoaded.artifact, pageDir);
+          expect(afterExec.identity).not.toBe(beforeExec.identity);
+          expect(afterExec.resources.get("/theme.css")!.data).not.toEqual(frozenSheet);
+
+          const preview = yield* startPageServer({
+            snapshot: snapshot.source,
+          });
+          const live = yield* startPageServer({ pageDir });
+          const frozenRoot = `${preview.pageRoot}/revisions/${beforeExec.identity}`;
+
+          const previewDoc = yield* askOf(preview, "/").pipe(
+            Effect.flatMap((r) => Effect.promise(() => r.text())),
+          );
+          expect(previewDoc).toContain(`${frozenRoot}/leaf.js`);
+
+          const liveDoc = yield* askOf(live, "/").pipe(
+            Effect.flatMap((r) => Effect.promise(() => r.text())),
+          );
+          expect(liveDoc).not.toContain(`/revisions/${beforeExec.identity}/leaf.js`);
+
+          const sheetRes = yield* askOf(
+            preview,
+            `/revisions/${beforeExec.identity}/theme.css`,
+          );
+          expect(sheetRes.status).toBe(200);
+          expect(yield* bytes(sheetRes)).toEqual(new Uint8Array(frozenSheet));
+
+          const regRes = yield* askOf(
+            preview,
+            `/revisions/${beforeExec.identity}/registry.json`,
+          );
+          expect(regRes.status).toBe(200);
+          expect(yield* json(regRes)).toEqual(browserRegistry(beforeExec.registry));
+
+          // A child sample created from the frozen preview also loads the frozen theme.css.
+          const sampleRes = yield* askOf(preview, "/api/samples", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ template: "practice" }),
+          });
+          expect(sampleRes.status).toBe(200);
+          const { url: childUrl } = yield* json<{ readonly url: string }>(sampleRes);
+          const childDoc = yield* Effect.promise(() =>
+            fetch(`${preview.origin}${childUrl}`).then((r) => r.text()),
+          );
+          const entryMatch = /data-lf-entry="([^"]+leaf\.js)"/.exec(childDoc);
+          expect(entryMatch).not.toBeNull();
+          const childAssets = entryMatch![1]!.slice(0, -"leaf.js".length);
+          const childSheet = yield* Effect.promise(() =>
+            fetch(`${preview.origin}${childAssets}theme.css`),
+          );
+          expect(childSheet.status).toBe(200);
+          expect(yield* bytes(childSheet)).toEqual(new Uint8Array(frozenSheet));
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+  });
+
+  it.each([false, true])(
+    "authorizes sample capabilities (routed=%s) only for live descendants with post-release CORS",
+    async (routed) => {
+      const template =
+        '<template id="practice" data-sample><h1>Practice</h1>' +
+        '<template id="inner" data-sample><h1>Nested practice</h1></template>' +
+        "</template>";
+      await onLivePage(
+        ({ pageDir, server }) =>
+          Effect.gen(function* () {
+            const originRoot = `${server.origin}${server.pageRoot}`;
+            const cookie = `${server.cookieName}=${server.token}`;
+            const allocationPages = new Map<string, string>();
+
+            const createSample = (
+              parentUrl: string,
+              name: string,
+              useCookie: boolean,
+            ) =>
+              Effect.promise(async () => {
+                const res = await fetch(`${parentUrl}/api/samples`, {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    ...(useCookie ? { Cookie: cookie } : {}),
+                  },
+                  body: JSON.stringify({ template: name }),
+                });
+                expect(res.status).toBe(200);
+                const body = (await res.json()) as {
+                  readonly url: string;
+                  readonly page: string;
+                };
+                let url = `${server.origin}${body.url.replace(/\/$/, "")}`;
+                if (routed && parentUrl === originRoot) {
+                  url += `~${"1".repeat(64)}`;
+                }
+                allocationPages.set(url, body.page);
+                return url;
+              });
+
+            const first = yield* createSample(originRoot, "practice", true);
+            const second = yield* createSample(originRoot, "practice", true);
+
+            const preflight = yield* Effect.promise(() =>
+              fetch(`${first}/api/event`, {
+                method: "OPTIONS",
+                headers: {
+                  Origin: "null",
+                  "Access-Control-Request-Method": "POST",
+                  "Access-Control-Request-Headers": "content-type,leaf-view-revision",
+                },
+              }),
+            );
+            expect(preflight.status).toBe(204);
+            expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
+            expect(preflight.headers.get("access-control-allow-headers")).toBe(
+              "content-type,leaf-view-revision",
+            );
+            expect(preflight.headers.get("referrer-policy")).toBe("no-referrer");
+            expect(
+              preflight.headers.get("access-control-allow-credentials"),
+            ).toBeNull();
+
+            expect((yield* Effect.promise(() => fetch(`${first}/`))).status).toBe(200);
+            expect(
+              (yield* Effect.promise(() => fetch(`${first}/api/state`))).status,
+            ).toBe(200);
+
+            const postInteraction = (baseUrl: string, tab: string) =>
+              Effect.promise(() =>
+                fetch(`${baseUrl}/api/interaction`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    tab,
+                    entries: [
+                      {
+                        type: "checkpoint",
+                        sequence: 1,
+                        observed_at: "2026-06-01T12:00:00.000Z",
+                        monotonic_ms: 1,
+                        visibility: "visible",
+                        trusted: true,
+                      },
+                    ],
+                  }),
+                }),
+              );
+            expect((yield* postInteraction(first, "a".repeat(32))).status).toBe(204);
+            const firstObs = (yield* readObservations(pageDir)).find(
+              (row) => row["tab"] === "a".repeat(32),
+            );
+            expect(firstObs?.["page"]).toBe(first.slice(originRoot.length));
+
+            // Parent remains key-gated; unknown sample id is 404.
+            expect(
+              (yield* Effect.promise(() => fetch(`${originRoot}/api/state`))).status,
+            ).toBe(401);
+            expect(
+              (yield* Effect.promise(() =>
+                fetch(`${originRoot}/api/samples/${"0".repeat(32)}/`),
+              )).status,
+            ).toBe(404);
+
+            // Nested child sample authorized by parent sample capability, no parent cookie.
+            const nested = yield* createSample(first, "inner", false);
+            expect((yield* Effect.promise(() => fetch(`${nested}/`))).status).toBe(200);
+            expect((yield* postInteraction(nested, "b".repeat(32))).status).toBe(204);
+
+            // Releasing `first` revokes both `first` and `nested`, keeping CORS on revoked 404/OPTIONS.
+            expect(
+              (yield* Effect.promise(() =>
+                fetch(`${first}/api/release`, { method: "POST", body: "{}" }),
+              )).status,
+            ).toBe(200);
+            expect((yield* Effect.promise(() => fetch(`${first}/`))).status).toBe(404);
+
+            const revokedGet = yield* Effect.promise(() =>
+              fetch(`${first}/api/state`, { headers: { Origin: "null" } }),
+            );
+            expect(revokedGet.status).toBe(404);
+            expect(revokedGet.headers.get("access-control-allow-origin")).toBe("*");
+            expect(
+              revokedGet.headers.get("access-control-allow-credentials"),
+            ).toBeNull();
+
+            const revokedOpt = yield* Effect.promise(() =>
+              fetch(`${first}/api/state`, {
+                method: "OPTIONS",
+                headers: { Origin: "null" },
+              }),
+            );
+            expect(revokedOpt.status).toBe(204);
+            expect(revokedOpt.headers.get("access-control-allow-origin")).toBe("*");
+            expect(
+              revokedOpt.headers.get("access-control-allow-credentials"),
+            ).toBeNull();
+
+            expect((yield* Effect.promise(() => fetch(`${nested}/`))).status).toBe(404);
+            const nestedObs = (yield* readObservations(pageDir)).find(
+              (row) => row["tab"] === "b".repeat(32),
+            );
+            expect(nestedObs?.["page"]).toBe(nested.slice(originRoot.length));
+            expect(nestedObs?.["page"]).toBe(allocationPages.get(nested));
+
+            // Sibling sample stays alive until released itself.
+            expect(
+              (yield* Effect.promise(() => fetch(`${second}/api/state`))).status,
+            ).toBe(200);
+            expect(
+              (yield* Effect.promise(() =>
+                fetch(`${second}/api/release`, { method: "POST", body: "{}" }),
+              )).status,
+            ).toBe(200);
+          }),
+        (pageDir) =>
+          FileSystem.FileSystem.use((fs) =>
+            fs.writeFileString(
+              `${pageDir}/index.html`,
+              SAMPLE_PAGE_HTML.replace("</main>", `${template}</main>`),
+            ),
+          ),
+      );
+    },
+  );
 });

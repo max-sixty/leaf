@@ -260,7 +260,7 @@ RING_CASES = (
             # document costs seconds.
             RING_CHROME: (
                 (".lf-grip", FLOOR_RING),
-                (".lf-fp-leaf", FLOOR_RING),
+                (".lf-fp-icon", FLOOR_RING),
                 # The field's slot wears the overlay focus face, so Send in the editor's
                 # corner stays put (floating-panel.css, surfaces.css).
                 (
@@ -522,13 +522,13 @@ RING_SCOPE_SURFACE = {
 
 RING_SCOPE_OPENER = {
     "an inline response": ("#pr-exact-patch .lf-diff-file-comment",),
-    # The Leaf icon opens the tabbed view on Threads, whose tabs turn it.
+    # The icon opens the tabbed view on Threads, whose tabs turn it.
     "Questions": (
-        ".lf-fp-leaf",
+        ".lf-fp-icon",
         ".lf-fp-controls .lf-fp-filters > button:nth-child(2)",
     ),
     "the Leaf menu": (
-        ".lf-fp-leaf",
+        ".lf-fp-icon",
         ".lf-fp-controls .lf-fp-filters > button:first-child",
     ),
     "a thread card": ('.lf-margin-marker[data-lf-kinds~="comment"]',),
@@ -1279,11 +1279,11 @@ def test_the_stop_reading_names_a_control_with_nothing_drawn_on_it(browser, serv
     for _ in range(60):
         page.keyboard.press("Shift+Tab")
         if page.evaluate(
-            "() => Boolean(document.activeElement?.matches('.lf-fp-leaf'))"
+            "() => Boolean(document.activeElement?.matches('.lf-fp-icon'))"
         ):
             break
     else:
-        raise AssertionError("Tab never reached the Leaf icon")
+        raise AssertionError("Tab never reached the icon")
     rendered(page)
 
     assert seen_stop(page) is None, (
@@ -1295,13 +1295,13 @@ def test_the_stop_reading_names_a_control_with_nothing_drawn_on_it(browser, serv
         const style = document.createElement('style');
         style.id = 'lf-ring-negative-control';
         style.textContent =
-          '.lf-fp-leaf:focus { outline: none !important;'
+          '.lf-fp-icon:focus { outline: none !important;'
           + ' box-shadow: none !important; }';
         document.head.append(style);
     }""")
     rendered(page)
     lost = seen_stop(page)
-    assert lost and "lf-fp-leaf" in lost, (
+    assert lost and "lf-fp-icon" in lost, (
         "the ring was taken off a focused control and the reading still called it seen "
         f"({lost}), so the sample floor cannot report a missing indication"
     )
@@ -1401,7 +1401,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
     faults += walked_faults
     if name in RING_EXAMPLES:
         if name == RING_CHROME:
-            # `triage-board` uses a custom `<main>` and arrives folded to the Leaf icon;
+            # `triage-board` uses a custom `<main>` and arrives folded to the icon;
             # unfold after the arrival Tab walk so the chrome ring samples inspect the
             # panel's resting row and menu.
             unfold_row(page)
@@ -2441,8 +2441,8 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     <script type="module">
       for (const input of document.querySelectorAll('dialog input, [popover] input'))
         input.autofocus = true;
-      window.leafFocusEvents = [];
-      document.addEventListener('focusin', event => leafFocusEvents.push(event.target.id), true);
+      window.iconFocusEvents = [];
+      document.addEventListener('focusin', event => iconFocusEvents.push(event.target.id), true);
     </script>
   </template>
 </lf-sample>
@@ -2459,7 +2459,7 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     # off-screen sandboxed frame, so the wait for the practice script polls on a timer
     # rather than on frames. Leaf's moves the script makes come from the module the
     # test runs in the sample's page (`answer_focus_attempts`).
-    child.wait_for_function("() => window.leafFocusEvents", polling=PROBE_POLL_MS)
+    child.wait_for_function("() => window.iconFocusEvents", polling=PROBE_POLL_MS)
     render_controls.answer_focus_attempts(child)
     assert child.evaluate(
         """() => {
@@ -2504,7 +2504,7 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
       for (const type of ['focusin', 'scroll'])
         document.addEventListener(type, event => outerTransitions.push(type), true);
     }""")
-    child.evaluate("leafFocusEvents.length = 0")
+    child.evaluate("iconFocusEvents.length = 0")
     render_controls.move_without_input(child)
     page.evaluate(
         "async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); }"
@@ -2512,7 +2512,7 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     expect(outer).to_be_focused()
     assert page.evaluate("scrollY") == before
     assert page.evaluate("outerTransitions") == []
-    assert child.evaluate("leafFocusEvents") == []
+    assert child.evaluate("iconFocusEvents") == []
     landed = child.evaluate("scrollY")
     assert landed > 0
     assert child.locator("#inner-scroll").evaluate("node => node.scrollTop") > 0
@@ -2570,7 +2570,7 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     scroll_settled(page)
     before = page.evaluate("scrollY")
     page.evaluate("outerTransitions.length = 0")
-    child.evaluate("leafFocusEvents.length = 0")
+    child.evaluate("iconFocusEvents.length = 0")
     assert (
         page.evaluate("""() => new Promise(resolve => {
       window.addEventListener('message', function report(event) {
@@ -2586,7 +2586,7 @@ def test_sample_browser_boundary_contains_focus_scroll_and_parent_access(
     expect(outer).to_be_focused()
     assert page.evaluate("scrollY") == before
     assert page.evaluate("outerTransitions") == []
-    assert child.evaluate("leafFocusEvents") == []
+    assert child.evaluate("iconFocusEvents") == []
     expect(
         child.locator("#practice-modal[open], #practice-inner-modal[open]")
     ).to_have_count(0)

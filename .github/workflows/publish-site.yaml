@@ -85,11 +85,15 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # `site verify` and the journey drive the headless shell matching the locked
-      # Playwright (`leaf_dev.browser`), not the runner's installed Chrome. The
-      # runner image already has the libraries the shell needs, so this runs no apt.
+      # `site verify` drives the headless shell of the Python Playwright
+      # (`leaf_dev.browser`), and the journey that of the Node Playwright, not the
+      # runner's installed Chrome. Their locked versions can want different shells,
+      # so each installs its own. The runner image already has the libraries the
+      # shell needs, so this runs no apt.
       - name: Install Chromium headless shell
-        run: uv run playwright install chromium --only-shell
+        run: |
+          uv run playwright install chromium --only-shell
+          pnpm exec playwright install chromium --only-shell
 
       - name: 🖼 Build site
         run: |
@@ -141,10 +145,12 @@ jobs:
       # journey that follows runs the deployed turn alone rather than re-sampling
       # readings the wait settled.
       - name: Verify the exact public release in a browser
-        # Capture APIRequestContext's Node sockets, including failures before a
-        # Worker invocation exists. The preload emits only allowlisted metadata.
+        # Capture APIRequestContext's sockets (Node driver for Python `site verify`,
+        # Bun for `journey run`), including failures before a Worker invocation
+        # exists. The preload emits only allowlisted metadata.
         env:
           NODE_OPTIONS: --require=${{ github.workspace }}/dev/leaf_dev/http_transport.cjs
+          BUN_OPTIONS: --preload=${{ github.workspace }}/dev/leaf_dev/http_transport.cjs
         run: |
           release=$(jq --raw-output .release .tmp/site/_leaf/site.json)
           uv run leaf-dev site verify --release "$release" --wait 900

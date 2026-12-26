@@ -5,10 +5,11 @@
  * Pure TypeScript using Effect `DateTime` and `Duration` (zero `new Date()`,
  * zero `Date.now()`, zero global caches or hidden I/O).
  */
-import { DateTime, Duration, Option, Predicate } from "effect";
+import { DateTime, Duration, Option, Predicate, type Types } from "effect";
 import type {
   ServedCompactActivity,
   ServedStallReason,
+  ServedStart,
   ServedSubject,
   ServedWorkKind,
   ServedWorkListRow,
@@ -19,7 +20,12 @@ import type {
 } from "../../browser/types/contract";
 import type { SourceReading } from "../source/reading";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
-import { type EventRecord, type FoldedMessage, getOrInsert } from "./events";
+import {
+  type EventRecord,
+  type FoldedMessage,
+  acknowledged,
+  getOrInsert,
+} from "./events";
 import { type DescribedElement, aboutElement, threadElement } from "./facts";
 import { answeredInWords, discussedBy, threadTopics } from "./questions";
 import {
@@ -38,7 +44,6 @@ import {
   type TaskSubject,
   type UpdateTaskRecord,
   type WorkflowEvidence,
-  type WorkflowStartEntry,
   WorkReading,
   answerAddress,
   answerRef,
@@ -247,12 +252,31 @@ export const startHolds = (
 export const holdingStart = (
   owed: ServedAnswer,
   present: PresenceReading,
-): WorkflowStartEntry | undefined =>
+): ServedWorkflow["started_by"][number] | undefined =>
   owed.started_by.find(
     (start) =>
       start.session === present.claim_session &&
       start.seq >= (owed.handed_seq ?? owed.seq) &&
       startHolds(start, present),
+  );
+
+/** Answers owed whose updates the cursor has passed and no harness queue holds. */
+export const blockingAnswers = (work: WorkState): ReadonlyArray<ServedAnswer> => {
+  const cursor = acknowledged(work.durable.events);
+  return work.answers.filter((item) => item.seq <= cursor && !item.queued);
+};
+
+/** Blocking answers owed that hold the claimant's turn open (no active start holds them). */
+export const turnAnswers = (work: WorkState): ReadonlyArray<ServedAnswer> =>
+  blockingAnswers(work).filter(
+    (item) => holdingStart(item, work.presence) === undefined,
+  );
+
+/** Open own tasks that are waiting or stalled and not delegated to a step. */
+export const dueOwnTasks = (work: WorkState): ReadonlyArray<OwnTaskRecord> =>
+  work.activity.own_tasks.filter(
+    (task) =>
+      (task.state === "waiting" || task.state === "stalled") && !waitsOnStep(task),
   );
 
 export const claimantTurn = (
@@ -347,22 +371,12 @@ export const sourceHandedOver = (
 };
 
 const startLapse = (
-  start: Readonly<{
-    readonly ts: string;
-    readonly session?: unknown;
-    readonly turn?: unknown;
-  }>,
+  start: ServedStart,
   present: PresenceReading,
   now: DateTime.DateTime,
 ): "stopped" | "quiet" | null => {
-  const startSession = Predicate.isString(start.session) ? start.session : null;
-  if (startSession !== null && startSession === (present.claim_session ?? null)) {
-    return startHolds(
-      { ts: start.ts, turn: Predicate.isString(start.turn) ? start.turn : null },
-      present,
-    )
-      ? null
-      : "stopped";
+  if (start.session !== null && start.session === present.claim_session) {
+    return startHolds(start, present) ? null : "stopped";
   }
   const written = parseMoment(start.ts);
   const taken = parseMoment(present.claimed_at);
@@ -372,67 +386,10 @@ const startLapse = (
   return isQuiet(start.ts, now, WORKING_GRACE) ? "quiet" : null;
 };
 
-type MutableWorkflowBase = ServedWorkflowLine & {
-  id: string;
-  input: string;
-  message: string | null;
-  seq: number;
-  coordinate: ReadonlyArray<string>;
-  task: string | null;
-  ts: string | null;
-  delivery_seq: number | null;
-  delivery_session: string | null;
-  delivery_turn: string | null;
-  handed_seq: number | null;
-  agent: string | null;
-  session: string | null;
-  failure: { readonly id: string; readonly attempt: string | null } | null;
-  started_by: ReadonlyArray<WorkflowStartEntry>;
-  state: ServedWorkflowState;
-  reason: ServedWorkReason;
-  taken_in: boolean;
-  thread: string | null;
+type StandingWorkflow = Types.Mutable<ServedWorkflow> & {
   queued: boolean;
   handling: boolean;
 };
-
-type MutableWorkflowItem =
-  | (MutableWorkflowBase & {
-      revision: number;
-      subject: { readonly kind: "widget"; readonly id: string };
-    })
-  | (MutableWorkflowBase & {
-      revision: number | null;
-      subject: { readonly kind: "thread"; readonly id: string };
-    });
-
-interface StartInfo {
-  readonly id: string;
-  readonly item: string;
-  readonly text: string;
-  readonly seq: number;
-  readonly ts: string;
-  readonly session: string | null;
-  readonly turn: string | null;
-}
-
-const toStartInfo = (start: {
-  readonly id: string;
-  readonly item: string;
-  readonly text: string;
-  readonly seq: number;
-  readonly ts: string;
-  readonly session?: string | null | undefined;
-  readonly turn?: string | null | undefined;
-}): StartInfo => ({
-  id: start.id,
-  item: start.item,
-  text: start.text,
-  seq: start.seq,
-  ts: start.ts,
-  session: start.session ?? null,
-  turn: start.turn ?? null,
-});
 
 const standWorkflows = (
   evidence: ReadonlyArray<WorkflowEvidence>,
@@ -445,15 +402,15 @@ const standWorkflows = (
     readonly onIt: ReadonlyMap<string, string>;
   },
 ): readonly [
-  Array<MutableWorkflowItem>,
-  Map<string, StartInfo>,
+  Array<StandingWorkflow>,
+  Map<string, ServedStart>,
   Array<string | null>,
 ] => {
   const { held, turn, owed, onIt } = options;
-  const result: Array<MutableWorkflowItem> = [];
-  const starts = new Map<string, StartInfo>();
+  const result: Array<StandingWorkflow> = [];
+  const starts = new Map<string, ServedStart>();
   const sent: Array<string | null> = [];
-  const left: Array<MutableWorkflowItem> = [];
+  const left: Array<StandingWorkflow> = [];
 
   for (const raw of evidence) {
     const {
@@ -483,13 +440,12 @@ const standWorkflows = (
       reason = "handed_back";
       takenIn = true;
     } else if (start !== null && held) {
-      const info = toStartInfo(start);
-      ts = info.ts;
+      ts = start.ts;
       takenIn = true;
-      reason = startLapse(info, present, now);
+      reason = startLapse(start, present, now);
       if (reason === null) {
         state = "running";
-        starts.set(rest.id, info);
+        starts.set(rest.id, start);
       } else {
         state = "stalled";
       }
@@ -535,7 +491,7 @@ const standWorkflows = (
       queued: pickup === "queued" && !(start !== null && held),
       handling,
     };
-    const item: MutableWorkflowItem =
+    const item: StandingWorkflow =
       rawSubject.kind === "widget"
         ? { ...common, subject: rawSubject, revision: rawRevision as number }
         : { ...common, subject: rawSubject, revision: rawRevision };
@@ -578,7 +534,7 @@ const standOwnTasks = (
       leading: string | null;
     }
   >,
-  Map<string, StartInfo>,
+  Map<string, ServedStart>,
 ] => {
   const result: Array<
     OwnTaskRecord & {
@@ -588,16 +544,15 @@ const standOwnTasks = (
       leading: string | null;
     }
   > = [];
-  const starts = new Map<string, StartInfo>();
+  const starts = new Map<string, ServedStart>();
   for (const raw of ownTasks) {
     const task = { ...raw };
     if (task.start !== null && held) {
-      const info = toStartInfo(task.start);
-      const reason = startLapse(info, present, now);
+      const reason = startLapse(task.start, present, now);
       if (reason === null) {
         task.state = "running";
         task.reason = null;
-        starts.set(task.id, info);
+        starts.set(task.id, task.start);
       } else {
         task.state = "stalled";
         task.reason = reason;
@@ -687,14 +642,14 @@ export const canonicalActivity = (
     }
   }
 
-  const owedAnswer = (item: MutableWorkflowItem): AnswerAddress => {
+  const owedAnswer = (item: StandingWorkflow): AnswerAddress => {
     const address = answerAddress(owing.get(item.input)!);
     return handedOverInputs.has(item.input)
       ? { ...address, ref: answerRef(pageDir, item.input, owner) }
       : address;
   };
 
-  const inHandStarts = new Map<string, StartInfo>([...starts, ...ownStarts]);
+  const inHandStarts = new Map<string, ServedStart>([...starts, ...ownStarts]);
 
   if (turn.step === TERMINAL) {
     for (const item of [...mutableWorkflows, ...ownTasks]) {
@@ -713,6 +668,9 @@ export const canonicalActivity = (
         (item.state === "waiting" && item.reason === null)
       ) {
         item.state = "waiting";
+        item.reason = TERMINAL;
+      } else if (item.state === "running" && !inHandStarts.has(item.id)) {
+        // Running by a progress line alone, which no start gives a turn.
         item.reason = TERMINAL;
       }
     }
@@ -772,7 +730,7 @@ export const canonicalActivity = (
   let ts: string | null = handed.ts ?? null;
 
   if (attended && inHandStarts.size > 0) {
-    let newestStart: StartInfo | null = null;
+    let newestStart: ServedStart | null = null;
     for (const s of inHandStarts.values()) {
       if (newestStart === null || s.seq > newestStart.seq) newestStart = s;
     }

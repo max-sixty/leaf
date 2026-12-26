@@ -1,78 +1,25 @@
 /** Settled-options disclosure and presentation tests. */
+import fs from "node:fs";
+import path from "node:path";
 import type { Locator } from "playwright/test";
 import { openPanelThread, undo, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
+import {
+  QUESTION_SHAPES_PAGE,
+  SETTLED_PAGE,
+  SETTLED_QUESTION_PAGE,
+} from "../harness/pages.ts";
 import { tokenColour } from "../harness/rings.ts";
-import { leafPage, runLeaf } from "../harness/serve.ts";
-import { compareWith, openPage, select, sending } from "../harness/waits.ts";
+import { runLeaf } from "../harness/serve.ts";
+import {
+  compareWith,
+  openPage,
+  select,
+  sending,
+  waitForRevision,
+} from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
-
-const SETTLED_PAGE = leafPage(
-  "settled",
-  `
-<h1 id="h">Session transport</h1>
-<p id="lede">Decided last week; open the row for the alternatives.</p>
-<section id="transport-decision"><h2>How should sessions travel?</h2>
-<lf-options id="transport" settled>
-  <lf-option id="opt-lax" label="Lax cookie" selected><strong>Lax cookie</strong> Host-only, set by the auth
-  origin, nothing for a script to read.</lf-option>
-  <lf-option id="opt-strict" label="Strict cookie"><strong>Strict cookie</strong> Tighter, but a session
-  started from an emailed link arrives logged out.</lf-option>
-  <lf-option id="opt-bearer" label="Bearer header"><strong>Bearer header</strong> Suits the mobile client;
-  puts the id where every script can read it.</lf-option>
-</lf-options></section>
-`,
-);
-
-const SETTLED_QUESTION_PAGE = leafPage(
-  "question",
-  `
-<h1 id="h">Three jobs</h1>
-<lf-group id="jobs-decision" label="Which jobs are worth starting?"><h2 id="jobs-decision-h">Which jobs are worth starting?</h2>
-<lf-options id="jobs" multiple settled>
-  <lf-option id="job-mounts" for="sec-mounts">Replace the <code>M8</code> mounts</lf-option>
-  <lf-option id="job-heater" for="sec-heater"><small class="lf-tag ok">reversible</small>Heat the bird bath</lf-option>
-  <lf-option id="job-camera">Neither — the camera first</lf-option>
-</lf-options></lf-group>
-<section id="sec-mounts"><h2>The mounts</h2><p id="mounts-p">Plastic, and one came
-down in January.</p></section>
-<section id="sec-heater"><h2>The bird bath</h2><p id="heater-p">Frozen eleven
-mornings last winter.</p></section>
-<lf-group id="bracket-decision" label="Which bracket should we use?"><h2 id="bracket-decision-h">Which bracket should we use?</h2>
-<lf-options id="bracket">
-  <lf-option id="br-steel" label="Steel"><strong>Steel</strong> Galvanised, drop-in.</lf-option>
-  <lf-option id="br-cedar" label="Cedar"><strong>Cedar</strong> Cheap; needs sealing.</lf-option>
-</lf-options></lf-group>
-<lf-group id="tools-decision" label="Which tools should we bring?"><h2 id="tools-decision-h">Which tools should we bring?</h2>
-<lf-options id="tools" multiple>
-  <lf-option id="tl-clamp" label="Bar clamp"><strong>Bar clamp</strong> Holds the rail while it sets.</lf-option>
-  <lf-option id="tl-torque" label="Torque wrench"><strong>Torque wrench</strong> The mounts are rated.</lf-option>
-</lf-options></lf-group>
-`,
-);
-
-const QUESTION_SHAPES_PAGE = leafPage(
-  "asked",
-  `
-<h1 id="t">Asked</h1>
-<lf-group id="cards-decision" label="Where should a session live?"><h2 id="cards-decision-h">Where should a session live?</h2>
-<lf-options id="cards">
-  <lf-option id="c-redis" label="Redis">  <strong>Redis</strong> <p>A store we already run, keyed by an opaque id.</p></lf-option>
-  <lf-option id="c-pg" label="Postgres">  <strong>Postgres</strong> <p>One fewer moving part, at the cost of write load.</p></lf-option>
-</lf-options></lf-group>
-<lf-group id="rows-decision" label="Which jobs are worth starting?"><h2 id="rows-decision-h">Which jobs are worth starting?</h2>
-<lf-options id="rows" multiple>
-  <lf-option id="r-drill">A revocation drill</lf-option>
-  <lf-option id="r-rotate">Key rotation for the fallback cookie</lf-option>
-</lf-options></lf-group>
-<section id="done-decision"><h2>How do parallel sessions merge?</h2>
-<lf-options id="done" settled>
-  <lf-option id="d-serial" label="A branch each" selected>  <strong>A branch each</strong> <p>Merged one at a time against current main.</p></lf-option>
-  <lf-option id="d-shared" label="One shared branch">  <strong>One shared branch</strong> <p>Cheapest to set up, and conflicts are the norm.</p></lf-option>
-</lf-options></section>
-`,
-);
 
 interface DetachedViewsWindow extends Window {
   detachedViews?: Element | null;
@@ -272,6 +219,54 @@ test("a settled question folds an answer in words with its options", async ({
   await undo(page);
   await expect(own).toHaveCount(0);
 });
+
+for (const [picked, picks] of [
+  ["the pick it replaced", ["c-redis"]],
+  ["a pick made after another", ["c-files", "c-redis"]],
+] as const)
+  test(
+    `a settled question names the option chosen in words over ${picked}, and Undo leaves it`,
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      const asked = QUESTION_SHAPES_PAGE.replace(
+        '<lf-option id="c-pg"',
+        '<lf-option id="c-files" label="Files"><strong>Files</strong></lf-option>$&',
+      );
+      const served = await serve(asked);
+      await openPage(page, served.baseUrl);
+      const selected = page.locator("#cards lf-option[selected]");
+      for (const option of picks) {
+        await sending(page, "the pick", () =>
+          page.locator(`#${option} .lf-pick`).click(),
+        );
+        await expect(selected).toHaveId(option);
+      }
+
+      await served.publish(
+        2,
+        asked
+          .replace('id="cards"', 'id="cards" settled')
+          .replace('id="c-redis"', 'id="c-redis" restated')
+          .replace('id="c-pg"', 'id="c-pg" selected'),
+        "Took Postgres, as you said in chat",
+      );
+      await waitForRevision(page, 2);
+      const row = page.locator("#cards .lf-settled");
+      await expect(row).toHaveText("Settled: Postgres");
+      await expect(selected).toHaveId("c-pg");
+
+      // The pick made next reaches the log after anything the press sent.
+      await page.keyboard.press("ControlOrMeta+z");
+      await sending(page, "a later pick", () =>
+        page.locator("#r-drill .lf-pick").click(),
+      );
+      const log = fs.readFileSync(path.join(served.pageDir, "events.jsonl"), "utf8");
+      expect(log).toContain("r-drill");
+      expect(log).not.toContain('"undoes"');
+      await expect(row).toHaveText("Settled: Postgres");
+      await expect(selected).toHaveId("c-pg");
+    },
+  );
 
 test("a printed page says which option carries the pick", async ({ page, serve }) => {
   const served = await serve(SETTLED_PAGE);

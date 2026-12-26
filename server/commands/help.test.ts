@@ -2,6 +2,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
+import { pluginRoot } from "../storage/files";
 import { runMainCli } from "./cli-test-helpers";
 
 const rows = (help: string, section: string): ReadonlyArray<string> =>
@@ -20,6 +21,20 @@ const helpOf = (command: string) =>
   );
 
 describe("leaf --help", () => {
+  it.live("--version and --root are flags of leaf alone", () =>
+    Effect.gen(function* () {
+      const help = yield* helpOf("");
+      for (const flag of ["--version", "--root"]) {
+        assert.include(help, flag);
+        const refused = yield* runMainCli(["page", "list", flag]);
+        assert.strictEqual(refused.exitCode, 2, refused.stdout);
+        assert.include(JSON.parse(refused.stdout).error, `Unrecognized flag: ${flag}`);
+        const alone = yield* runMainCli([flag]);
+        assert.deepStrictEqual(yield* runMainCli([flag, "extra"]), alone);
+      }
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
   it.live("describes every argument and flag, and names only commands there are", () =>
     Effect.gen(function* () {
       const helps = new Map<string, string>();
@@ -44,6 +59,12 @@ describe("leaf --help", () => {
         assert.isFalse(helps.has(harnessOnly), harnessOnly);
       }
       for (const [command, help] of helps) {
+        const [, ...lines] = help.split("\n");
+        assert.deepStrictEqual(
+          lines.filter((line) => line.endsWith("...")),
+          [],
+          `truncated summary in leaf ${command} --help`,
+        );
         for (const row of [...rows(help, "ARGUMENTS"), ...rows(help, "FLAGS")]) {
           assert.match(
             row,
@@ -55,6 +76,93 @@ describe("leaf --help", () => {
           assert.isTrue(helps.has(named!), `leaf ${command} names leaf ${named}`);
         }
       }
+
+      // The shipped skill's `allowed-tools` approves only the commands a page needs,
+      // naming `--help` for every group and command it leaves to ask the user.
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const skillText = yield* fs.readFileString(
+        pathService.join(yield* pluginRoot(), "skills", "leaf", "SKILL.md"),
+      );
+      const frontmatter = skillText.split("---")[1]!;
+      const allowedTools = [...frontmatter.matchAll(/^\s*-\s+(.+?)\s*$/gm)].map(
+        (m) => m[1]!,
+      );
+
+      const groups = new Set<string>();
+      const visibleCommands = new Map<string, boolean>();
+      for (const [command, help] of helps) {
+        if (command === "") continue;
+        const isGroup = rows(help, "SUBCOMMANDS").length > 0;
+        const fullName = `leaf ${command}`;
+        visibleCommands.set(fullName, isGroup);
+        if (isGroup) groups.add(fullName);
+      }
+
+      const approved = new Set(
+        allowedTools
+          .filter((entry) => entry.startsWith("Bash(") && entry.endsWith(":*)"))
+          .map((entry) => entry.slice("Bash(".length, -":*)".length)),
+      );
+      const asks = new Set(
+        [...visibleCommands.keys()].filter(
+          (name) =>
+            ![...approved].some((prefix) => `${name} `.startsWith(`${prefix} `)),
+        ),
+      );
+      const nonPrefixEntries = new Set(
+        allowedTools.filter(
+          (entry) =>
+            !(
+              entry.startsWith("Bash(") &&
+              entry.endsWith(":*)") &&
+              approved.has(entry.slice("Bash(".length, -":*)".length))
+            ),
+        ),
+      );
+      assert.deepStrictEqual(
+        nonPrefixEntries,
+        new Set([
+          "Bash(leaf --help)",
+          "Bash(leaf --root)",
+          "Bash(leaf --version)",
+          ...[...asks].map((name) => `Bash(${name} --help)`),
+          "Read(~/.local/state/leaf/screens/**)",
+          "Read(/${CLAUDE_SKILL_DIR}/**)",
+        ]),
+      );
+      assert.deepStrictEqual(
+        new Set([...approved].filter((name) => !visibleCommands.has(name))),
+        new Set(["jq", "mktemp"]),
+      );
+      assert.deepStrictEqual(
+        new Set([...asks].filter((name) => !groups.has(name))),
+        new Set([
+          "leaf connection bind",
+          "leaf file bind",
+          "leaf package init",
+          "leaf package install",
+          "leaf package run",
+          "leaf page export",
+        ]),
+      );
+
+      // Every command that takes a body offers both --text and --file (except short-line
+      // status flags on `task create` and `task status`).
+      const shortLineOnly = new Set(["task create", "task status"]);
+      const bodyCommands = new Set<string>();
+      for (const [command, help] of helps) {
+        const flags = rows(help, "FLAGS").map((row) => row.trim().split(/\s+/)[0]!);
+        const hasText = flags.includes("--text");
+        const hasFile = flags.includes("--file");
+        if (hasFile) {
+          assert.isTrue(hasText, `leaf ${command} has --file without --text`);
+          bodyCommands.add(command);
+        } else if (hasText && !shortLineOnly.has(command)) {
+          assert.fail(`leaf ${command} has --text without --file`);
+        }
+      }
+      assert.isTrue(bodyCommands.has("thread reply"));
     }).pipe(Effect.provide(BunServices.layer)),
   );
 

@@ -303,7 +303,8 @@ def authored_digest(files: dict[str, bytes]) -> str:
     manifest = {
         name: hashlib.sha256(data).hexdigest() for name, data in sorted(files.items())
     }
-    return hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
+    compact = json.dumps(manifest, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(compact.encode()).hexdigest()
 
 
 def title_event(thread: str, title: str, identity: dict | None = None) -> dict:
@@ -404,30 +405,7 @@ def claim_page(page_dir: Path) -> dict:
     return json.loads(completed.stdout)
 
 
-def start_server(page_dir: Path) -> dict:
-    """Start `page_dir`'s server through `bin/leaf server start`."""
-    completed = run_leaf("server", "start", page_dir)
-    return json.loads(completed.stdout)
-
-
 def page_state(page_dir: Path) -> dict:
     """Read `page_dir`'s agent-facing state through `bin/leaf page state`."""
     completed = run_leaf("page", "state", page_dir)
     return json.loads(completed.stdout)
-
-
-def publish_listing(page_dir: Path) -> dict:
-    """Write `page-listings/<page-key>.json` from `bin/leaf page state` and the held
-    `server.lock` incarnation so `cmdPages` lists the page without starting a server."""
-    state = page_state(page_dir)
-    listing = {
-        "page": state["page"],
-        "server_id": (page_dir / "server.lock").read_text(encoding="utf-8"),
-        "url": "http://127.0.0.1:1/?t=fixture",
-        "title": state["title"],
-        "activity": state["activity"],
-    }
-    path = state_home() / "page-listings" / f"{page_key(page_dir)}.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_json(path, listing)
-    return listing

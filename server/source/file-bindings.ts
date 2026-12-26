@@ -22,7 +22,6 @@ import {
 } from "../platform/file-lock";
 import {
   type NoFollowFileStat,
-  fileCtimeMs,
   readRegularFileNoFollow,
   systemErrorMessage,
 } from "../platform/fs-ops";
@@ -284,7 +283,7 @@ export const grantedFiles = Effect.fn("fileBindings.grantedFiles")(function* (
  * Validate raw bytes of a bound text file and build its `{ label, text, revision }`
  * snapshot.
  */
-export const buildFileSnapshot = (
+const buildFileSnapshot = (
   canonicalPageDir: string,
   filePath: string,
   raw: Uint8Array,
@@ -812,6 +811,5 @@ export const observedFile = Effect.fnUntraced(function* (
     Effect.orElseSucceed(() => false),
   );
   const stamp = yield* fileStamp(filePath);
-  const ctime = yield* fileCtimeMs(filePath);
-  return `${stamp ?? "-"}:${ctime ?? "-"}:${direct ? "1" : "0"}`;
+  return `${stamp ?? "-"}:${direct ? "1" : "0"}`;
 });

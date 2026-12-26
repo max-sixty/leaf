@@ -200,8 +200,8 @@ const MENUS_PAGE = leafPage(
 <lf-group id="q"><h2 id="q-h">Which way?</h2><lf-options id="ways">
 <lf-option id="yes" label="Yes">Yes, go</lf-option>
 <lf-option id="no" label="No">No, wait</lf-option></lf-options></lf-group>
-<p><input id="field" type="text"></p>
 <p id="passage">A commented passage that says something here.</p>
+<p><input id="field" type="text"></p>
 <p><button id="own-open" popovertarget="own">Own</button></p>
 <div id="own" popover="auto" style="inset: auto auto 10px 10px; margin: 0">Own words</div>
 <lf-filter id="reading" by="Kind"><p data-kind="a">Notes</p>
@@ -497,25 +497,25 @@ test(
 );
 
 test(
-  "a Leaf icon the page seats puts the menu away by its own press",
+  "an icon the page seats puts the menu away by its own press",
   { tag: ["@firefox", "@webkit"] },
   async ({ browser, serve }) => {
     const served = await serve(
       leafPage(
         "Seated",
         '<header style="display: flex; justify-content: flex-end; padding: 8px 12px">' +
-          "<lf-leaf-icon></lf-leaf-icon></header>" +
+          "<lf-icon></lf-icon></header>" +
           '<main style="min-height: 1500px"><h1>Seated</h1></main>',
       ),
     );
     const context = await browser.newContext(PHONE);
     const page = await openPage(await context.newPage(), served.url);
-    const icon = page.locator("lf-leaf-icon .lf-fp-leaf");
+    const icon = page.locator("lf-icon .lf-fp-icon");
     await page.evaluate(() => {
       const heard: string[] = [];
       Object.assign(window, { heard });
       document
-        .querySelector("lf-leaf-icon")!
+        .querySelector("lf-icon")!
         .addEventListener("click", () => heard.push("click"));
     });
     await panelMenu(page);
@@ -541,7 +541,7 @@ test.describe("under a page mode", () => {
     '<p id="one">The first line.</p><p id="two">The second line.</p>',
     { head: "<style>p { margin-block: 60px }</style>" },
   );
-  // Threads, which the Leaf icon opens on the way to the menu, would end the mode.
+  // Threads, which the icon opens on the way to the menu, would end the mode.
   const menuOver = async (page: Page) => {
     await goToVersions(page);
     await page.keyboard.press("Escape");

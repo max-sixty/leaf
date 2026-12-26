@@ -661,8 +661,8 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
 
     # The core chrome, each surface showing the gallery's own content.
     resized(page, 1600, 900)
-    # The Leaf icon's name says what waits on the user and ends in the status.
-    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
+    # The icon's name says what waits on the user and ends in the status.
+    expect(page.locator(".lf-fp-icon")).to_have_attribute(
         "aria-label", re.compile(r"^Threads · .+ · \S")
     )
     panel_control(page, "work-list").click()
@@ -763,7 +763,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
 
     panel_control(page, "versions").click()
     expect(page.locator(".lf-fp-version").filter(has_text="v1")).to_be_visible()
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
     panel_settled(page, open=False)
 
     resized(page, 390, 900)
@@ -849,7 +849,7 @@ def _a_pin_on_a_wide_figure_hides_with_the_annotations_while_the_rail_stays(page
     status = child.locator(
         '.lf-margin-entry:is([data-lf-kinds="sent"], [data-lf-kinds="waiting"])'
     )
-    expect(child.locator(".lf-fp-leaf")).to_be_visible()
+    expect(child.locator(".lf-fp-icon")).to_be_visible()
     expect(status).to_be_hidden()
     for width in (720, 390):
         resized(page, width, 900)
@@ -1076,8 +1076,8 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
         }"""
     )
     notices.say_in_background(page, "Agent replied — open Threads")
-    expect(page.locator(".lf-live")).to_have_text("Agent replied — open Threads")
-    # The empty filter's word stands in the panel while Go-to does; the news waits.
+    # The empty filter's word stands in the panel while Go-to does; the news waits, and
+    # is announced as it shows.
     assert "No visible hyperlinks" in panel_says(page)
     assert "Agent replied" not in panel_says(page)
     resized(page, 1200, 800)
@@ -1087,10 +1087,9 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     expect(page.locator(CHIPS).first).to_be_visible()
     expect(page.locator(".lf-live")).to_have_text("All go-to targets.")
     # Once Escape clears the filter's word, the waiting news takes the panel's seat
-    # after the notices queued ahead of it retire. The live region speaks
-    # announcements in the order they are made, so the next Escape's word arrives
-    # after any announcement made as the news showed.
+    # after the notices queued ahead of it retire.
     expect_panel_says(page, "Agent replied — open Threads")
+    expect(page.locator(".lf-live")).to_have_text("Agent replied — open Threads")
     page.keyboard.press("Escape")
     expect(page.locator(".lf-live")).to_have_text("Go to cancelled")
     assert (
@@ -1099,7 +1098,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
             "words === 'Agent replied — open Threads').length"
         )
         == 1
-    ), "showing deferred news announced it a second time"
+    ), "deferred news was not announced once, as it showed"
 
     # The question route may scroll these hyperlinks out of the visible target map.
     page.evaluate("() => document.scrollingElement.scrollTo(0, 0)")

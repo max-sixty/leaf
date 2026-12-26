@@ -1,31 +1,25 @@
 /**
  * `leaf page {stamp,report,picture,_read}` CLI subcommands.
  */
-import { Duration, Effect, Layer, Option, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { Harnesses } from "../agents/harnesses/index";
 import { LiveLayer } from "../live-layer";
 import { LiveServingLayer } from "../serving-layer";
-import {
-  InProcessHandoverRunnerLayer,
-  READ_DEADLINE_SECONDS,
-} from "../pages/page-check";
+import { cmdRead } from "../pages/page-check";
 import { cmdPicture } from "../pages/picture";
 import { multiValueFlags } from "../platform/cli-presenter";
 import { resultCommand } from "../platform/command-result";
 import { lowerProcessPriority } from "../platform/fs-ops";
-import { ExitStatusError, RefusedError } from "../platform/refusals";
+import { RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
 import { cmdReport } from "../records/reports";
 import { cmdStamp } from "../records/stamping";
-import { refusingWrites } from "../records/transaction";
-import { readAndTell } from "../serving/handover";
 import { resolvePageDir, statIfExists } from "../storage/files";
 import { writablePageDir } from "../pages/renewal";
 import { readBodyInput } from "./body-input";
 
 const READ_NICENESS = 10;
-const READ_DEADLINE = Duration.seconds(READ_DEADLINE_SECONDS);
 
 const PictureResultSchema = Schema.Struct({
   file: Schema.String.annotateKey({
@@ -90,12 +84,7 @@ export const pageStampCommand = resultCommand(
       const body = yield* readBodyInput(text, file);
       const harnesses = yield* Harnesses;
       const voice = yield* harnesses.messageIdentity;
-      return yield* refusingWrites(
-        cmdStamp(pageDir, body, {
-          replace: replacement,
-          voice,
-        }),
-      );
+      return yield* cmdStamp(pageDir, body, { replace: replacement, voice });
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   multiValueFlags({ "--replace": 2 }),
@@ -131,7 +120,7 @@ export const pageReportCommand = resultCommand(
       const pageDir = yield* writablePageDir(page);
       const harnesses = yield* Harnesses;
       const voice = yield* harnesses.messageIdentity;
-      return yield* refusingWrites(cmdReport(pageDir, widget, verb, fields, { voice }));
+      return yield* cmdReport(pageDir, widget, verb, fields, { voice });
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   Command.withShortDescription(
@@ -166,25 +155,6 @@ export const pagePictureCommand = resultCommand(
   ),
 );
 
-/**
- * Execute one bounded handover render check pass for `pageDir`.
- * Exits with `142` (`128 + SIGALRM`) if the deadline elapses before completion.
- */
-export const cmdRead = Effect.fn("pageActions.cmdRead")(function* (
-  pageDir: string,
-  options?: {
-    readonly deadline?: Duration.Input | undefined;
-  },
-) {
-  const completed = yield* readAndTell(pageDir).pipe(
-    Effect.as(true as const),
-    Effect.timeoutOption(options?.deadline ?? READ_DEADLINE),
-  );
-  if (Option.isNone(completed)) {
-    return yield* new ExitStatusError({ exitCode: 142 });
-  }
-});
-
 export const pageReadCommand = Command.make(
   "_read",
   {
@@ -197,11 +167,7 @@ export const pageReadCommand = Command.make(
       yield* lowerProcessPriority(READ_NICENESS);
       const pageDir = yield* resolvePageDir(page);
       yield* cmdRead(pageDir);
-    }).pipe(
-      Effect.provide(
-        InProcessHandoverRunnerLayer.pipe(Layer.provideMerge(LiveServingLayer)),
-      ),
-    ),
+    }).pipe(Effect.provide(LiveServingLayer)),
 ).pipe(
   Command.unlisted,
   Command.withDescription("Private child process for a page's handover render check."),

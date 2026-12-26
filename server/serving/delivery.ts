@@ -44,30 +44,6 @@ import {
 
 export type Address = (pathWithSuffix: string) => string | undefined;
 
-/**
- * Every answer a Leaf server gives, on this machine or on leaf.page, may be stored by
- * the user's own browser but is asked for again before each reuse, unless its address
- * names its bytes (`IMMUTABLE_CACHE_CONTROL`). Document and state answers carry no
- * validator, so a load asks again and shows the page as it is now. While Chrome loads a
- * document from its history, as on restoring tabs or on Back without the back/forward
- * cache, it reuses stored answers without asking, so the page takes no state from a
- * stored document and asks for it `no-store` (`browser/runtime/host/state-feed.ts`):
- * else it would show answers as they stood at an earlier read. A document that may be
- * stored lets Chrome and WebKit keep the whole page in their back/forward cache, so
- * Back restores it at once, focus, selection and open disclosures included, and the
- * runtime catches up from there. Chrome drops a page whose document says `no-store`
- * once an answer to a fetch also says so or an HttpOnly cookie changes, as acting on a
- * leaf.page page does.
- *
- * The stored copy outlives the visit in the browser's disk cache. Locally it holds what
- * the page directory already holds in plain files, for the same user. On leaf.page it
- * holds a visitor's images, drafts and compared versions, and Back shows the page to
- * whoever next uses that browser profile. Answering `no-store` on leaf.page would keep
- * them out; the maintainer chose an instant Back over that.
- */
-export const CACHE_CONTROL = "private, no-cache";
-export const IMMUTABLE_CACHE_CONTROL = "private, max-age=31536000, immutable";
-
 const textEncoder = new TextEncoder();
 
 const PAGE_PATH_RE = new RegExp(
@@ -323,96 +299,7 @@ const rebaseModule = (data: Uint8Array, base: string, address: Address): Uint8Ar
   return edits.length === 0 ? data : textEncoder.encode(spliceText(source, edits));
 };
 
-// --- Selector matching (respecting nested parentheses/brackets/quotes) ---
-
-const splitTopLevelCommas = (selector: string): Array<string> => {
-  const parts: Array<string> = [];
-  let parenDepth = 0;
-  let bracketDepth = 0;
-  let quote: string | null = null;
-  let start = 0;
-  for (let i = 0; i < selector.length; i++) {
-    const ch = selector[i]!;
-    if (quote !== null) {
-      if (ch === "\\") i++;
-      else if (ch === quote) quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'") quote = ch;
-    else if (ch === "(") parenDepth++;
-    else if (ch === ")" && parenDepth > 0) parenDepth--;
-    else if (ch === "[") bracketDepth++;
-    else if (ch === "]" && bracketDepth > 0) bracketDepth--;
-    else if (ch === "," && parenDepth === 0 && bracketDepth === 0) {
-      parts.push(selector.slice(start, i).trim());
-      start = i + 1;
-    }
-  }
-  parts.push(selector.slice(start).trim());
-  return parts.filter((part) => part.length > 0);
-};
-
-const matchesCompoundSelector = (element: HtmlElement, selector: string): boolean => {
-  const trimmed = selector.trim();
-  if (!trimmed) return false;
-  if (trimmed === "*") return true;
-
-  const attrs = elementAttrs(element);
-  let i = 0;
-  while (i < trimmed.length) {
-    const ch = trimmed[i]!;
-    if (ch === ".") {
-      let end = i + 1;
-      while (end < trimmed.length && !/[.[:#]/.test(trimmed[end]!)) end++;
-      const className = trimmed.slice(i + 1, end);
-      if (!(attrs.class ?? "").split(/\s+/).includes(className)) return false;
-      i = end;
-    } else if (ch === "[") {
-      const close = trimmed.indexOf("]", i + 1);
-      if (close < 0) return false;
-      const inner = trimmed.slice(i + 1, close).trim();
-      const eq = inner.indexOf("=");
-      if (eq < 0) {
-        if (!(inner in attrs)) return false;
-      } else {
-        const attrName = inner.slice(0, eq).trim();
-        const expected = inner
-          .slice(eq + 1)
-          .trim()
-          .replace(/^["']|["']$/g, "");
-        if (attrs[attrName] !== expected) return false;
-      }
-      i = close + 1;
-    } else if (trimmed.startsWith(":not(", i)) {
-      let depth = 1;
-      let end = i + 5;
-      while (end < trimmed.length && depth > 0) {
-        if (trimmed[end] === "(") depth++;
-        else if (trimmed[end] === ")") depth--;
-        end++;
-      }
-      const inner = trimmed.slice(i + 5, end - 1);
-      if (
-        splitTopLevelCommas(inner).some((part) =>
-          matchesCompoundSelector(element, part),
-        )
-      ) {
-        return false;
-      }
-      i = end;
-    } else {
-      let end = i;
-      while (end < trimmed.length && !/[.[:#]/.test(trimmed[end]!)) end++;
-      const tag = trimmed.slice(i, end).toLowerCase();
-      if (tag !== "*" && element.tagName !== tag) return false;
-      i = end;
-    }
-  }
-  return true;
-};
-
-const matchesSelectorList = (element: HtmlElement, selector: string): boolean =>
-  splitTopLevelCommas(selector).some((part) => matchesCompoundSelector(element, part));
+// --- The page Layouts repeated on the root for its first paint ---
 
 const shownElementChildren = (parent: HtmlElement): ReadonlyArray<HtmlElement> =>
   parent.childNodes.filter(
@@ -427,6 +314,7 @@ const layoutNames = (element: HtmlElement): ReadonlyArray<string> =>
     .map((token) => token.slice("layout-".length))
     .filter((name) => LAYOUTS.has(name));
 
+/** The Layouts of `main`, or of its children and what a `views` holder shows one at a time. */
 const computePageLayout = (
   body: HtmlElement | undefined,
   registry: RegistryObject,
@@ -444,15 +332,8 @@ const computePageLayout = (
     boxes = shownElementChildren(main).filter((child) => layoutNames(child).length > 0);
     for (const holder of shownElementChildren(main)) {
       const entry = registry[holder.tagName];
-      const members =
-        Predicate.isObject(entry) &&
-        Predicate.isObject(entry.views) &&
-        typeof entry.views.members === "string"
-          ? entry.views.members
-          : undefined;
-      if (members === undefined) continue;
+      if (!Predicate.isObject(entry) || !Predicate.isObject(entry["views"])) continue;
       for (const view of shownElementChildren(holder)) {
-        if (!matchesSelectorList(view, members)) continue;
         for (const box of shownElementChildren(view)) {
           if (layoutNames(box).length > 0) boxes.push(box);
         }

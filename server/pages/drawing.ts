@@ -16,15 +16,14 @@ import {
   splitPreformatted,
   walkParse5Elements,
 } from "../records/markup-checks";
-import { type DrawnVisual, writeVisuals } from "../records/render-reading";
+import { writeVisuals } from "../records/render-reading";
 import { liveOtherPageOrigins } from "../render/check";
-import { readDrawnVisuals } from "../render/drawn-anchor";
 import {
   type FormattedRenderFinding,
   formatRenderFinding,
-  normalizeDrawnVisuals,
   renderFindingToSource,
 } from "../render/format-finding";
+import { readDrawnVisuals } from "../render/version";
 import { startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { WakeNotifier } from "../serving/services";
@@ -36,7 +35,6 @@ import {
   scriptKind,
 } from "../source/html";
 import { readPageCandidate } from "../source/layer";
-import { layerServedPaths, readPublicModules } from "../source/layer-sheets";
 import { drawnMarkup } from "../source/passages";
 import {
   type ComposedRegistry,
@@ -134,13 +132,9 @@ export const checkMessageDraws = Effect.fn("drawing.checkMessageDraws")(function
   const document = messagePage(markup);
   if (refused || !placesJudgedWidget(document, registry)) return;
 
-  const artifact = yield* captureCandidateArtifact(
-    canonicalDir,
-    document,
-    registry,
-    yield* layerServedPaths(layer.packages),
-    yield* readPublicModules(),
-  ).pipe(Effect.catchTag("RefusedError", () => Effect.succeed(null)));
+  const artifact = yield* captureCandidateArtifact(canonicalDir, document, layer).pipe(
+    Effect.catchTag("RefusedError", () => Effect.succeed(null)),
+  );
   if (artifact === null) return;
   const events = yield* readEvents(canonicalDir);
   const snapshot = yield* capturePageSnapshot(
@@ -180,11 +174,10 @@ export const drawVisuals = Effect.fn("drawing.drawVisuals")(function* (
     revision,
     { url: "/" },
   );
-  const raw = yield* Effect.scoped(
+  const visuals = yield* Effect.scoped(
     Effect.gen(function* () {
       const preview = yield* startPageServer({
-        mode: "preview",
-        snapshot: snapshot.sourceInput,
+        snapshot: snapshot.source,
         host: "127.0.0.1",
         port: 0,
       });
@@ -198,12 +191,11 @@ export const drawVisuals = Effect.fn("drawing.drawVisuals")(function* (
       });
     }),
   );
-  if (raw === undefined) return {};
-  const visuals: Readonly<Record<string, DrawnVisual>> = normalizeDrawnVisuals(raw);
+  if (visuals === undefined) return {};
   yield* writeVisuals(
     canonicalDir,
     snapshot.candidate.artifact.digest,
-    snapshot.sourceInput.data.version,
+    snapshot.data.version,
     visuals,
   );
   return visuals;

@@ -9,6 +9,7 @@ import { runLeafCommand } from "../platform/cli-presenter";
 import { FileLock } from "../platform/file-lock";
 import { canonicalJsonBytes, sha256Digest } from "../source/html";
 import { inspectPage } from "../source/inspect";
+import { RevisionCache } from "../source/revisions";
 import { EVENTS_FILE, pluginRoot } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
 import { collectStreamText, runMainCli } from "./cli-test-helpers";
@@ -103,7 +104,6 @@ const runInspectCli = (
 ) =>
   Effect.gen(function* () {
     const result = yield* runLeafCommand(leafTestRootCommand, args, {
-      version: `effect-v4/protocol-${kernelRegistry.$events.protocol}`,
       stderrApart: options?.stderrApart ?? false,
     });
     const stdout = (yield* TestConsole.logLines).map(String);
@@ -265,11 +265,11 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         });
 
         const original = yield* inspectPage(pageDir, 1).pipe(
-          Effect.provide(FileLock.layer),
+          Effect.provide([FileLock.layer, RevisionCache.layer]),
         );
         yield* fs.writeFileString(cssPath, "p { color: red; margin: 0; }");
         const current = yield* inspectPage(pageDir).pipe(
-          Effect.provide(FileLock.layer),
+          Effect.provide([FileLock.layer, RevisionCache.layer]),
         );
 
         assert.strictEqual(original.basis.revision, 1);
@@ -280,7 +280,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
           original.basis.artifact_digest,
         );
         const reRead = yield* inspectPage(pageDir, 1).pipe(
-          Effect.provide(FileLock.layer),
+          Effect.provide([FileLock.layer, RevisionCache.layer]),
         );
         assert.deepStrictEqual(reRead.css, original.css);
         assert.strictEqual(
@@ -346,7 +346,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
           ),
         );
         const partial = yield* inspectPage(pageDir).pipe(
-          Effect.provide(FileLock.layer),
+          Effect.provide([FileLock.layer, RevisionCache.layer]),
         );
         const style = partial.css.sources.find((s) => s.kind === "style");
         assert.isDefined(style);
@@ -435,7 +435,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         yield* fs.writeFile(pathService.join(pageDir, "index.html"), htmlBytes);
 
         const reading = yield* inspectPage(pageDir).pipe(
-          Effect.provide(FileLock.layer),
+          Effect.provide([FileLock.layer, RevisionCache.layer]),
         );
         assert.strictEqual(reading.basis.source_digest, sha256Digest(htmlBytes));
         const cafe = reading.css.sources.find((s) => s.path === "page/café.css");

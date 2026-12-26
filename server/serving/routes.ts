@@ -4,6 +4,7 @@
  */
 import { Cause, Effect, type Layer, Path, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { Inference } from "../agents/inference/index";
 import { RefusedError } from "../platform/refusals";
 import {
   admitInteractionBatch,
@@ -33,32 +34,31 @@ import {
 } from "./assets";
 import { fetchConnection } from "./connections";
 import {
-  MediaUploadResponseSchema,
   PageRequest,
   type PageRequestContext,
-  SampleCreateResponseSchema,
-  SamplePostSchema,
-  SampleReleaseResponseSchema,
   browserFault,
-  browserWords,
+  browserWordsValue,
   catchRefused,
+  decodeJsonObject,
+  decodeJsonSchema,
+  decodeViewRevision,
+  emptyPlain204,
+  fromValidation,
+  httpError,
   jsonError,
   jsonOk,
   notFound,
   parseQueryInt,
   readJsonBody,
-  readJsonPost,
   requestedViewRevision,
+  requireLivePage,
   requireViewRevision,
-  schemaJsonResponse,
+  requireWritable,
 } from "./context";
-import {
-  IMMUTABLE_CACHE_CONTROL,
-  deliveredResource,
-  deliveryAddress,
-} from "./delivery";
+import { deliveredResource, deliveryAddress } from "./delivery";
 import { writeDraft } from "./drafts";
 import { acceptEvent, eventFault, eventRejection, withState } from "./event-endpoint";
+import { IMMUTABLE_CACHE_CONTROL } from "./http-policy";
 import { storeUploadedMedia } from "./media";
 import {
   BROWSER_DIRS,
@@ -66,13 +66,21 @@ import {
   RENDER_PROBES_DIR,
   escapeRegex,
 } from "./runtime";
-import { Inference } from "../agents/inference/index";
 import { READ_ONLY_MESSAGE, parseUploadedMedia, readBoundedBody } from "./security";
 import { buildNewsResponse } from "./sse";
 
-const encodeMediaUpload = schemaJsonResponse(MediaUploadResponseSchema);
-const encodeSampleCreate = schemaJsonResponse(SampleCreateResponseSchema);
-const encodeSampleRelease = schemaJsonResponse(SampleReleaseResponseSchema);
+const SamplePostSchema = Schema.Union([
+  Schema.Struct({
+    template: Schema.String.check(Schema.isNonEmpty()),
+    message: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isNonEmpty()))),
+    source: Schema.optional(Schema.Null),
+  }),
+  Schema.Struct({
+    source: Schema.String.check(Schema.isNonEmpty()),
+    template: Schema.optional(Schema.Null),
+    message: Schema.optional(Schema.Null),
+  }),
+]);
 
 const BROWSER_FILE_PATTERN =
   "(?:(?!\\.{1,2}/)[^/\\\\\\x00-\\x1f]+/)*(?!\\.{1,2}$)[^/\\\\\\x00-\\x1f]+";
@@ -113,58 +121,52 @@ export const exactRouter = <A, E, R>(routes: Layer.Layer<A, E, R>) =>
 
 export const PageRoutesLayer = HttpRouter.use((router) =>
   Effect.gen(function* () {
-    // 1. Recursive child samples (capability-authorized before parent key gate)
-    const handleSampleRoute = Effect.gen(function* () {
-      const ctx = yield* PageRequest;
-      const request = yield* HttpServerRequest.HttpServerRequest;
-      const routeParams = yield* HttpRouter.params;
-      const segment = routeParams["segment"] ?? "";
-      const wildcard = routeParams["*"] ?? "";
-      const inside = wildcard ? `/${wildcard}` : "/";
-      const identity = segment.split("~", 1)[0]!;
+    // 1. Recursive child samples (capability-authorized before parent key gate;
+    //    `HttpRouter` registers the bare `/api/samples/:segment` fallback automatically).
+    yield* router.add(
+      "*",
+      "/api/samples/:segment/*",
+      Effect.gen(function* () {
+        const ctx = yield* PageRequest;
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const routeParams = yield* HttpRouter.params;
+        const segment = routeParams["segment"] ?? "";
+        const wildcard = routeParams["*"] ?? "";
+        const inside = wildcard ? `/${wildcard}` : "/";
+        const identity = segment.split("~", 1)[0]!;
 
-      if (request.method === "OPTIONS") {
-        return HttpServerResponse.empty({
-          status: 204,
-          headers: { "Content-Type": "text/plain" },
-        });
-      }
+        if (request.method === "OPTIONS") return emptyPlain204;
 
-      const sample = yield* ctx.liveSamples.get(identity);
-      if (sample === undefined) return yield* notFound;
-      if (request.method === "POST" && inside === "/api/release") {
-        yield* readBoundedBody(request);
-        yield* ctx.liveSamples.release(identity);
-        return yield* encodeSampleRelease({ released: true });
-      }
+        const sample = yield* ctx.liveSamples.get(identity);
+        if (sample === undefined) return yield* notFound;
+        if (request.method === "POST" && inside === "/api/release") {
+          yield* readBoundedBody(request);
+          yield* ctx.liveSamples.release(identity);
+          return jsonOk({ released: true });
+        }
 
-      const sampleAsset =
-        sample.assetRoot !== null
-          ? () => Effect.succeed<string | null>(sample.assetRoot)
-          : undefined;
-      const childCtx: PageRequestContext = {
-        ...ctx,
-        source: sample.source,
-        liveSamples: sample.children,
-        pageRoot: `${ctx.pageRoot}/api/samples/${segment}`,
-        isSample: true,
-        keyed: false,
-        noteEventFindings: undefined,
-        extraHead: undefined,
-        assetRoot: sampleAsset,
-      };
-      return yield* ctx.dispatch(
-        childCtx,
-        request.modify({ url: `${quotePath(inside)}${ctx.requestUrl.search}` }),
-      );
-    });
-
-    yield* router.add("*", "/api/samples/:segment", handleSampleRoute, {
-      uninterruptible: true,
-    });
-    yield* router.add("*", "/api/samples/:segment/*", handleSampleRoute, {
-      uninterruptible: true,
-    });
+        const sampleAsset =
+          sample.assetRoot !== null
+            ? () => Effect.succeed<string | null>(sample.assetRoot)
+            : undefined;
+        const childCtx: PageRequestContext = {
+          ...ctx,
+          source: sample.source,
+          liveSamples: sample.children,
+          pageRoot: `${ctx.pageRoot}/api/samples/${segment}`,
+          isSample: true,
+          keyed: false,
+          noteEventFindings: undefined,
+          extraHead: undefined,
+          assetRoot: sampleAsset,
+        };
+        return yield* ctx.dispatch(
+          childCtx,
+          request.modify({ url: `${quotePath(inside)}${ctx.requestUrl.search}` }),
+        );
+      }),
+      { uninterruptible: true },
+    );
 
     // 2. Document & immutable asset GET routes
     yield* router.add(
@@ -189,7 +191,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         }
 
         if (revision === null) {
-          return yield* jsonError(
+          return yield* httpError(
             "no active revision in this page; write index.html first",
             404,
           );
@@ -230,11 +232,11 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const ctx = yield* PageRequest;
         const doc = (yield* HttpRouter.params)["doc"] ?? "";
         const match = REVISION_DOC_RE.exec(doc);
-        if (match === null) return yield* jsonError("unknown revision resource", 404);
+        if (match === null) return yield* httpError("unknown revision resource", 404);
         const rev = Number.parseInt(match[1]!, 10);
         const names = yield* ctx.source.revisionNames;
         if (names.get(rev) !== doc) {
-          return yield* jsonError("unknown revision", 404);
+          return yield* httpError("unknown revision", 404);
         }
         const version = yield* ctx.source.stampedVersionFor(rev);
         return yield* serveDocument(rev, version);
@@ -252,7 +254,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const verMap = yield* ctx.source.versionRevisionsMap;
         const rev = verMap.get(version);
         if (rev === undefined) {
-          return yield* jsonError("not stamped yet; run `leaf page stamp` first", 404);
+          return yield* httpError("not stamped yet; run `leaf page stamp` first", 404);
         }
         return yield* serveDocument(rev, version);
       }),
@@ -292,12 +294,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
     yield* router.add(
       "GET",
       "/favicon.ico",
-      Effect.succeed(
-        HttpServerResponse.empty({
-          status: 204,
-          headers: { "Content-Type": "image/x-icon" },
-        }),
-      ),
+      HttpServerResponse.empty({
+        status: 204,
+        headers: { "Content-Type": "image/x-icon" },
+      }),
     );
 
     // 3. API GET routes
@@ -307,14 +307,8 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
         const request = yield* HttpServerRequest.HttpServerRequest;
-        const parsedRev = requestedViewRevision(
-          ctx.requestUrl.searchParams,
-          request.headers,
-        );
-        if (Result.isFailure(parsedRev)) {
-          return yield* jsonError(parsedRev.failure, 400);
-        }
-        const state = yield* ctx.source.stateFor(parsedRev.success);
+        const revision = yield* decodeViewRevision;
+        const state = yield* ctx.source.stateFor(revision);
         const delivered = yield* ctx.source.formatStateDelivery(state, {
           heldBasis: request.headers["leaf-held-basis"],
           heldDataVersion: request.headers["leaf-data-version"],
@@ -326,28 +320,25 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
     yield* router.add(
       "GET",
       "/api/news",
-      Effect.gen(function* () {
-        const ctx = yield* PageRequest;
-        return yield* buildNewsResponse(ctx, ctx.requestUrl.searchParams.has("pages"));
-      }),
+      PageRequest.use((ctx) =>
+        buildNewsResponse(ctx, ctx.requestUrl.searchParams.has("pages")),
+      ),
     );
 
     yield* router.add(
       "GET",
       "/api/events",
-      Effect.gen(function* () {
-        const ctx = yield* PageRequest;
-        return jsonOk(yield* ctx.source.events);
-      }),
+      PageRequest.use((ctx) =>
+        Effect.map(ctx.source.events, (events) => jsonOk(events)),
+      ),
     );
 
     yield* router.add(
       "GET",
       "/api/drafts",
-      Effect.gen(function* () {
-        const ctx = yield* PageRequest;
-        return jsonOk(yield* ctx.source.drafts);
-      }),
+      PageRequest.use((ctx) =>
+        Effect.map(ctx.source.drafts, (drafts) => jsonOk(drafts)),
+      ),
     );
 
     yield* router.add(
@@ -355,14 +346,11 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/view",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        const rev = requireViewRevision(ctx.requestUrl.searchParams, request.headers);
-        if (Result.isFailure(rev)) return yield* jsonError(rev.failure, 400);
+        const rev = yield* requireViewRevision;
         const rawSeq = ctx.requestUrl.searchParams.getAll("through_seq").at(-1) ?? "";
-        if (!rawSeq) return yield* jsonError("view sequence is required", 400);
-        const seq = parseQueryInt(rawSeq, "view sequence", 0);
-        if (Result.isFailure(seq)) return yield* jsonError(seq.failure, 400);
-        return jsonOk(yield* ctx.source.viewComparison(rev.success, seq.success));
+        if (!rawSeq) return yield* httpError("view sequence is required", 400);
+        const seq = yield* fromValidation(parseQueryInt(rawSeq, "view sequence", 0));
+        return jsonOk(yield* ctx.source.viewComparison(rev, seq));
       }).pipe(catchRefused(400)),
     );
 
@@ -394,15 +382,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/files/:name/beside",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        if (ctx.isSample || !ctx.keyed) return yield* notFound;
+        if (ctx.isSample || !ctx.keyed || !ctx.source.writable) return yield* notFound;
         const binding = (yield* HttpRouter.params)["name"] ?? "";
-        let boundPath: string | undefined;
-        if (ctx.source.writable) {
-          const bindings = yield* boundPaths(ctx.source.pageDir);
-          boundPath = bindings.get(binding);
-        } else {
-          boundPath = ctx.source.boundFilePaths.get(binding);
-        }
+        const boundPath = (yield* boundPaths(ctx.source.pageDir)).get(binding);
         if (boundPath === undefined) return yield* notFound;
         const pathService = yield* Path.Path;
         const canonicalBound = yield* canonicalPath(boundPath).pipe(
@@ -510,9 +492,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           }
           const told = answer.ok
             ? answer
-            : (JSON.parse(
-                browserWords(JSON.stringify(answer), ctx.source.pageDir),
-              ) as typeof answer);
+            : browserWordsValue(answer, ctx.source.pageDir);
           const wholeState = yield* ctx.source.stateFor(parsedRev.success);
           const sentState = yield* ctx.source.formatStateDelivery(wholeState, {
             heldBasis: request.headers["leaf-held-basis"],
@@ -541,12 +521,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "POST",
       "/api/draft",
       Effect.gen(function* () {
-        const ctx = yield* PageRequest;
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        if (!ctx.source.writable) return yield* jsonError(READ_ONLY_MESSAGE, 403);
-        const bodyRes = yield* readJsonPost(request);
-        if (Result.isFailure(bodyRes)) return bodyRes.failure;
-        const written = yield* writeDraft(ctx.source.pageDir, bodyRes.success);
+        const ctx = yield* requireWritable;
+        const body = yield* decodeJsonObject;
+        const written = yield* writeDraft(ctx.source.pageDir, body);
         yield* ctx.source.notifyDrafts({
           store: written.store,
           version: written.version,
@@ -561,20 +538,11 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/reader",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        const bodyRes = yield* readJsonPost(request);
-        if (Result.isFailure(bodyRes)) return bodyRes.failure;
-        if (!ctx.source.writable) {
-          return HttpServerResponse.empty({
-            status: 204,
-            headers: { "Content-Type": "text/plain" },
-          });
+        const body = yield* decodeJsonObject;
+        if (ctx.source.writable) {
+          yield* observeReader(ctx.source.pageDir, body);
         }
-        yield* observeReader(ctx.source.pageDir, bodyRes.success);
-        return HttpServerResponse.empty({
-          status: 204,
-          headers: { "Content-Type": "text/plain" },
-        });
+        return emptyPlain204;
       }).pipe(catchRefused(400)),
       { uninterruptible: true },
     );
@@ -584,29 +552,17 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/interaction",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        const bodyRes = yield* readJsonPost(request);
-        if (Result.isFailure(bodyRes)) return bodyRes.failure;
-        const admitted = admitInteractionBatch(bodyRes.success);
-        if (Result.isFailure(admitted)) {
-          return yield* jsonError(admitted.failure, 400);
+        const body = yield* decodeJsonObject;
+        const admitted = yield* fromValidation(admitInteractionBatch(body));
+        if (ctx.ownerSource.writable) {
+          const page = ctx.isSample ? ctx.pageRoot.slice(ctx.ownerRoot.length) : "/";
+          const kept = yield* keptInteractionEntries(admitted.entries);
+          yield* appendObservations(
+            ctx.ownerSource.pageDir,
+            clientInteractionRecords(admitted.tab, page, kept),
+          ).pipe(Effect.ignore);
         }
-        if (!ctx.ownerSource.writable) {
-          return HttpServerResponse.empty({
-            status: 204,
-            headers: { "Content-Type": "text/plain" },
-          });
-        }
-        const page = ctx.isSample ? ctx.pageRoot.slice(ctx.ownerRoot.length) : "/";
-        const kept = yield* keptInteractionEntries(admitted.success.entries);
-        yield* appendObservations(
-          ctx.ownerSource.pageDir,
-          clientInteractionRecords(admitted.success.tab, page, kept),
-        ).pipe(Effect.ignore);
-        return HttpServerResponse.empty({
-          status: 204,
-          headers: { "Content-Type": "text/plain" },
-        });
+        return emptyPlain204;
       }),
       { uninterruptible: true },
     );
@@ -615,19 +571,18 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "POST",
       "/api/media",
       Effect.gen(function* () {
-        const ctx = yield* PageRequest;
+        const ctx = yield* requireWritable;
         const request = yield* HttpServerRequest.HttpServerRequest;
-        if (!ctx.source.writable) return yield* jsonError(READ_ONLY_MESSAGE, 403);
-        const raw = yield* readBoundedBody(request);
-        const parsed = parseUploadedMedia(raw);
-        if (Result.isFailure(parsed)) return yield* jsonError(parsed.failure, 400);
+        const media = yield* fromValidation(
+          parseUploadedMedia(yield* readBoundedBody(request)),
+        );
         const storedPath = yield* storeUploadedMedia(
           ctx.source.pageDir,
-          parsed.success,
+          media,
           request.headers["content-type"] ?? "",
         );
         yield* ctx.source.notifyChanged;
-        return yield* encodeMediaUpload({ path: storedPath });
+        return jsonOk({ path: storedPath });
       }).pipe(
         Effect.catchTag("MediaUploadError", (err) => jsonError(err.reason, 400)),
         catchRefused(400),
@@ -639,13 +594,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "POST",
       "/api/files/:name",
       Effect.gen(function* () {
-        const ctx = yield* PageRequest;
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        if (!ctx.source.writable) return yield* jsonError(READ_ONLY_MESSAGE, 403);
-        const bodyRes = yield* readJsonPost(request);
-        if (Result.isFailure(bodyRes)) return bodyRes.failure;
+        const ctx = yield* requireWritable;
+        const body = yield* decodeJsonObject;
         const binding = (yield* HttpRouter.params)["name"] ?? "";
-        const saved = yield* saveFile(ctx.source.pageDir, binding, bodyRes.success);
+        const saved = yield* saveFile(ctx.source.pageDir, binding, body);
         yield* ctx.source.notifyChanged;
         return jsonOk(saved);
       }).pipe(
@@ -663,20 +615,12 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "POST",
       "/api/connections/:name",
       Effect.gen(function* () {
-        const ctx = yield* PageRequest;
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        if (ctx.isSample || !ctx.source.writable) {
-          return yield* jsonError(
-            "HTTP connections are available only in live pages.",
-            403,
-          );
-        }
-        const bodyRes = yield* readJsonPost(request);
-        if (Result.isFailure(bodyRes)) return bodyRes.failure;
-        const name = (yield* HttpRouter.params)["name"] ?? "";
-        return jsonOk(
-          yield* fetchConnection(ctx.source.pageDir, name, bodyRes.success),
+        const ctx = yield* requireLivePage(
+          "HTTP connections are available only in live pages.",
         );
+        const body = yield* decodeJsonObject;
+        const name = (yield* HttpRouter.params)["name"] ?? "";
+        return jsonOk(yield* fetchConnection(ctx.source.pageDir, name, body));
       }).pipe(
         Effect.catchTag("ConnectionError", (err) => jsonError(err.reason, err.status)),
       ),
@@ -687,17 +631,12 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "POST",
       "/api/llm",
       Effect.gen(function* () {
-        const ctx = yield* PageRequest;
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        if (ctx.isSample || !ctx.source.writable) {
-          return yield* jsonError("LLM access is available only in live pages.", 403);
-        }
-        const bodyRes = yield* readJsonPost(request);
-        if (Result.isFailure(bodyRes)) return bodyRes.failure;
-        const inference = yield* Inference;
-        return jsonOk(
-          yield* inference.generateForPage(ctx.source.pageDir, bodyRes.success),
+        const ctx = yield* requireLivePage(
+          "LLM access is available only in live pages.",
         );
+        const body = yield* decodeJsonObject;
+        const inference = yield* Inference;
+        return jsonOk(yield* inference.generateForPage(ctx.source.pageDir, body));
       }).pipe(
         Effect.catchTag("InferenceError", (err) =>
           jsonError(err.reason, err.status ?? 502),
@@ -711,45 +650,18 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/samples",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        const parsedRev = requestedViewRevision(
-          ctx.requestUrl.searchParams,
-          request.headers,
+        const requested = yield* decodeViewRevision;
+        const payload = yield* decodeJsonSchema(
+          SamplePostSchema,
+          "sample requires either a template id or source document",
         );
-        if (Result.isFailure(parsedRev)) {
-          return yield* jsonError(parsedRev.failure, 400);
-        }
-        const bodyRes = yield* readJsonPost(request);
-        if (Result.isFailure(bodyRes)) return bodyRes.failure;
-        const decoded = Schema.decodeUnknownResult(SamplePostSchema)(bodyRes.success);
-        if (Result.isFailure(decoded)) {
-          return yield* jsonError(
-            "sample requires either a template id or source document",
-            400,
-          );
-        }
-        const payload = decoded.success;
-        const template =
-          "template" in payload && typeof payload.template === "string"
-            ? payload.template
-            : undefined;
-        const source =
-          "source" in payload && typeof payload.source === "string"
-            ? payload.source
-            : undefined;
-        const message =
-          "message" in payload && typeof payload.message === "string"
-            ? payload.message
-            : undefined;
 
         const revNames = yield* ctx.source.revisionNames;
         const activeRev = yield* ctx.source.activeRevision;
         const revision =
-          parsedRev.success !== undefined && revNames.has(parsedRev.success)
-            ? parsedRev.success
-            : activeRev;
+          requested !== undefined && revNames.has(requested) ? requested : activeRev;
         if (revision === null) {
-          return yield* jsonError("sample requires an active parent revision", 400);
+          return yield* httpError("sample requires an active parent revision", 400);
         }
 
         const inputs = yield* ctx.source.sampleInputs(revision);
@@ -760,13 +672,13 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           executing: inputs.executing,
           events: inputs.events,
           data: inputs.data,
-          templateId: template,
-          messageId: message,
-          source,
+          templateId: payload.template ?? undefined,
+          messageId: payload.message ?? undefined,
+          source: payload.source ?? undefined,
           assetRoot: sampleAsset,
         });
         const root = `${ctx.pageRoot}/api/samples/${created.id}`;
-        return yield* encodeSampleCreate({
+        return jsonOk({
           url: `${root}/`,
           page: root.slice(ctx.ownerRoot.length),
         });

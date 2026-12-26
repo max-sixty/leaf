@@ -550,7 +550,7 @@ const comparisonLoad = ({
         Effect.sync(() => {
           // A notice about the comparison, which the page field's standing words say as it
           // starts ("5 changes since v2", panel/field.ts, `standing`), so it shows where
-          // they don't, as on the folded Leaf icon, and while this comparison stands.
+          // they don't, as on the folded icon, and while this comparison stands.
           notifications.notice(
             n
               ? `${counted(n, "change")} since ${base.name}`
@@ -938,6 +938,15 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             )
               claimReleaseClick();
           }),
+        );
+        // A user who moves off it and comes back has aimed at it where it stands. Layout
+        // can slide it from under a still pointer, which is no move.
+        document.addEventListener(
+          "pointermove",
+          (event) => {
+            if (unseen && !event.composedPath().includes(unseen.control)) unseen = null;
+          },
+          { capture: true, signal: yield* Effect.abortSignal },
         );
 
         const shown = () => registry.get(shownRevision)!;

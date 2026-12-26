@@ -1,5 +1,5 @@
 /** What waits on the user: the `q` walk, the panel's Questions count and tabbed view,
- *  section placement updates, `<lf-tally>`, and Leaf icon gestures. */
+ *  section placement updates, `<lf-tally>`, and icon gestures. */
 import { devices, type Locator, type Page } from "playwright/test";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as NavigationQuestionsPanel from "../../../in_page/navigation_questions_panel.ts";
@@ -603,7 +603,7 @@ test("o presses the Leaf and arrows turn the tabbed view's tabs", async ({
   await openPage(page, (await serve(QUEUE_PAGE)).url);
   const shown = page.locator(".lf-fp-view");
   const tab = page.locator('.lf-fp-tab[aria-pressed="true"]');
-  await expect(page.locator(".lf-fp-leaf")).toHaveAttribute("aria-keyshortcuts", "o");
+  await expect(page.locator(".lf-fp-icon")).toHaveAttribute("aria-keyshortcuts", "o");
   await page.locator("#h").click();
   await page.keyboard.press("o");
   await expect(tab).toContainText("Threads");
@@ -1008,12 +1008,12 @@ test("a q step cancelled by newer focus at a thread claims no arrival", async ({
   await revealing.call("holdRevealOf", page.locator("#cadence"));
   await page.keyboard.press("q");
   await revealing.waitFor("revealStarted", page);
-  await page.locator(".lf-fp-leaf").focus();
-  await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+  await page.locator(".lf-fp-icon").focus();
+  await expect(page.locator(".lf-fp-icon")).toBeFocused();
   await revealing.call("releaseReveal", page);
   await revealing.waitFor("revealSettled", page);
   await rendered(page);
-  await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+  await expect(page.locator(".lf-fp-icon")).toBeFocused();
   expect(await walkPosition(page)).toBeNull();
 
   await page.locator("#h").click();
@@ -1117,7 +1117,7 @@ test("the Leaf answers each moment with its gesture", async ({
     (window as QuestionsWindow).__lfLeaf = [];
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (keyframes, options) {
-      if (this.matches(".lf-fp-leaf > svg") && Array.isArray(keyframes)) {
+      if (this.matches(".lf-fp-icon > svg") && Array.isArray(keyframes)) {
         const t = (keyframes[1] as Keyframe | undefined)?.transform;
         if (typeof t === "string") (window as QuestionsWindow).__lfLeaf!.push(t);
       }
@@ -1145,11 +1145,13 @@ test("the Leaf answers each moment with its gesture", async ({
   await pauseAfterEvent(page, () => page.keyboard.press("1"));
 
   await expect(page.locator(".lf-fp-peek")).toBeHidden();
-  await expect(page.locator(".lf-fp-leaf")).toHaveAttribute("data-lf-cleared", "");
-  await expect(page.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).toBeVisible();
+  await expect(page.locator(".lf-fp-icon")).toHaveAttribute("data-lf-cleared", "");
+  await expect(
+    page.locator('.lf-fp-badge > svg[data-lf-symbol="check"]'),
+  ).toBeVisible();
   expect(await gestures(3)).toEqual(["nod", "nod", "twirl"]);
   await page.clock.runFor(1_200);
-  await expect(page.locator(".lf-fp-leaf")).not.toHaveAttribute("data-lf-cleared", "");
+  await expect(page.locator(".lf-fp-icon")).not.toHaveAttribute("data-lf-cleared", "");
   await expect(page.locator(".lf-fp-badge")).toBeHidden();
   await page.clock.runFor(4_000);
   await expect(page.locator(".lf-fp-field leaf-text")).not.toHaveAttribute(
@@ -1182,8 +1184,8 @@ test("emptying Questions pulses seated Leaf without peek and clears on undo", as
 }) => {
   const served = await serve(
     leafPage(
-      "Seated Leaf icon",
-      '<header><lf-leaf-icon id="seat"></lf-leaf-icon></header><lf-group id="only-decision" label="Pick one">' +
+      "Seated icon",
+      '<header><lf-icon id="seat"></lf-icon></header><lf-group id="only-decision" label="Pick one">' +
         '<h2 id="only-decision-h">Pick one</h2><lf-options id="only" closed><lf-option id="first">First</lf-option>' +
         '<lf-option id="second">Second</lf-option></lf-options></lf-group>',
     ),
@@ -1192,8 +1194,8 @@ test("emptying Questions pulses seated Leaf without peek and clears on undo", as
     await watchedBrowser.newPage({ nativeFrames: true }),
     served.url,
   );
-  const leaf = page.locator("#seat .lf-fp-leaf[data-lf-seated]");
-  await expect(leaf.locator(".lf-fp-badge")).toHaveText("1");
+  const icon = page.locator("#seat .lf-fp-icon[data-lf-seated]");
+  await expect(icon.locator(".lf-fp-badge")).toHaveText("1");
   await page.evaluate(() => {
     (window as QuestionsWindow).__lfSpoken = [];
     const live = document.querySelector(".lf-live")!;
@@ -1206,19 +1208,23 @@ test("emptying Questions pulses seated Leaf without peek and clears on undo", as
   await pauseAfterEvent(page, () => page.locator("#first").click());
 
   await expect(page.locator(".lf-fp-peek")).toBeHidden();
-  await expect(leaf).toHaveAttribute("data-lf-cleared", "");
-  await expect(leaf.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).toBeVisible();
-  await expect(leaf.locator(".lf-fp-badge")).toHaveText("");
+  await expect(icon).toHaveAttribute("data-lf-cleared", "");
+  await expect(
+    icon.locator('.lf-fp-badge > svg[data-lf-symbol="check"]'),
+  ).toBeVisible();
+  await expect(icon.locator(".lf-fp-badge")).toHaveText("");
   await page.clock.runFor(100);
   await page.waitForFunction(() =>
     Boolean((window as QuestionsWindow).__lfSpoken?.includes("No questions")),
   );
 
-  await expect(leaf).toHaveAttribute("data-lf-cleared", "");
+  await expect(icon).toHaveAttribute("data-lf-cleared", "");
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(leaf.locator(".lf-fp-badge")).toHaveText("1");
-  await expect(leaf).not.toHaveAttribute("data-lf-cleared", "");
-  await expect(leaf.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).toHaveCount(0);
+  await expect(icon.locator(".lf-fp-badge")).toHaveText("1");
+  await expect(icon).not.toHaveAttribute("data-lf-cleared", "");
+  await expect(icon.locator('.lf-fp-badge > svg[data-lf-symbol="check"]')).toHaveCount(
+    0,
+  );
   await page.clock.resume();
 });
 

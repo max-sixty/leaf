@@ -6,10 +6,10 @@ import { activateSource } from "../records/activation";
 import { withPageTransaction } from "../records/transaction";
 import { RevisionCache } from "../source/revisions";
 import { EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
-import { fixPage } from "./page-repair";
+import { diffChanges, fixPage, type WordChange } from "./page-repair";
 
-const document = (body: string, title = "t") =>
-  `<!doctype html>\n<html lang="en">\n<head><title>${title}</title></head>\n` +
+const document = (body: string, head = "<title>t</title>") =>
+  `<!doctype html>\n<html lang="en">\n<head>${head}</head>\n` +
   `<body>\n<main>\n<h2>Plan</h2>\n${body}\n</main>\n</body>\n</html>\n`;
 
 const DRAFT = (body: string) => `<lf-draft id="note"><pre>\n${body}\n</pre></lf-draft>`;
@@ -20,12 +20,13 @@ const SUGGESTION =
   "<lf-new><p>Refill when half-empty.</p></lf-new></lf-suggestion>";
 
 /** Make `edit` on a page holding `source`, after the user's `act` where one is given.
- *  `logFails` keeps the page's log from taking the revision that holds the fix. */
+ *  `logFails` keeps the page's log from taking the revision that holds the fix.
+ *  `linked` keeps the source outside the page, whose `index.html` leads to it. */
 const fix = (
   source: string,
   [words, replacement]: readonly [string, string],
   act?: Readonly<Record<string, unknown>>,
-  logFails = false,
+  { logFails = false, linked = false } = {},
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -42,7 +43,16 @@ const fix = (
         packages: ["default"],
       }),
     );
-    yield* fs.writeFileString(index, source);
+    if (linked) {
+      const kept = pathService.join(
+        yield* fs.makeTempDirectoryScoped({ prefix: "leaf-page-kept-" }),
+        "timetable.html",
+      );
+      yield* fs.writeFileString(kept, source);
+      yield* fs.symlink(kept, index);
+    } else {
+      yield* fs.writeFileString(index, source);
+    }
     assert.isNull((yield* activateSource(page)).error);
     const change = yield* withPageTransaction(page, {}, (txn) =>
       Effect.gen(function* () {
@@ -66,7 +76,8 @@ const fix = (
         ).pipe(Effect.orElseSucceed(() => "failed" as const));
       }),
     );
-    return { change, written: yield* fs.readFileString(index) };
+    const file = linked ? yield* fs.readLink(index) : index;
+    return { change, written: yield* fs.readFileString(file) };
   }).pipe(
     Effect.scoped,
     Effect.provide(
@@ -77,6 +88,45 @@ const fix = (
   );
 
 describe("agents/page-repair", () => {
+  it.each<
+    readonly [
+      name: string,
+      before: string,
+      after: string,
+      expected: ReadonlyArray<WordChange>,
+    ]
+  >([
+    [
+      "merges changes fewer than three words apart",
+      "Plan\nThe build runs on main today.",
+      "Plan\nThe build passed on main at 14:05.",
+      [{ old: "runs on main today.", new: "passed on main at 14:05." }],
+    ],
+    [
+      "tells an added word with the word before it",
+      "Ship it now.",
+      "Ship it right now.",
+      [{ old: "it", new: "it right" }],
+    ],
+    [
+      "tells an added block with the last word of the block before it",
+      "Plan\nShip dark.",
+      "Plan\nShip dark.\nThen flip the flag.",
+      [{ old: "dark.", new: "dark. Then flip the flag." }],
+    ],
+    [
+      "splits changes far apart",
+      "One two three four five six seven.",
+      "Uno two three four five six siete.",
+      [
+        { old: "One", new: "Uno" },
+        { old: "seven.", new: "siete." },
+      ],
+    ],
+  ])("diffChanges %s", (_name, before, after, expected) => {
+    assert.deepStrictEqual(diffChanges(before, after), expected);
+  });
+
   it.live.each<
     readonly [name: string, body: string, words: string, put: string, after: string]
   >([
@@ -114,6 +164,13 @@ describe("agents/page-repair", () => {
       "Ship & flip on Monday.",
       "Ship and flip < Monday.",
       "<p>Ship and flip &lt; Monday.</p>",
+    ],
+    [
+      "a word beside a line break in preformatted text",
+      "<pre>step one: build\nstep two: deploy</pre>",
+      "build step two",
+      "test step two",
+      "<pre>step one: test\nstep two: deploy</pre>",
     ],
     [
       "a line break in preformatted text",
@@ -158,20 +215,41 @@ describe("agents/page-repair", () => {
     }),
   );
 
-  it.live("changes the heading rather than the title", () =>
+  it.live("changes the file that the page's index.html leads to", () =>
     Effect.gen(function* () {
       const { written } = yield* fix(
-        document("<h3>Backfill: <span>running</span></h3>", "Backfill: running"),
+        document("<p>The timetable ships Thursday.</p>"),
+        ["The timetable ships Thursday.", "The timetable ships Friday."],
+        undefined,
+        { linked: true },
+      );
+      assert.strictEqual(written, document("<p>The timetable ships Friday.</p>"));
+    }),
+  );
+
+  it.live("changes the heading rather than the title", () =>
+    Effect.gen(function* () {
+      const head = "<title>Backfill: running</title>";
+      const { written } = yield* fix(
+        document("<h3>Backfill: <span>running</span></h3>", head),
         ["Backfill: running", "Backfill: done"],
       );
       assert.strictEqual(
         written,
-        document("<h3>Backfill: <span>done</span></h3>", "Backfill: running"),
+        document("<h3>Backfill: <span>done</span></h3>", head),
       );
     }),
   );
 
-  it.live.each<readonly [name: string, body: string, words: string, put: string]>([
+  it.live.each<
+    readonly [
+      name: string,
+      body: string,
+      words: string,
+      put: string,
+      head?: string | undefined,
+    ]
+  >([
     ["words the page doesn't show", "<p>Soon.</p>", "Nothing runs.", "A build runs."],
     [
       "a word whose full stop stands outside its markup",
@@ -180,6 +258,13 @@ describe("agents/page-repair", () => {
       "ships Friday.",
     ],
     ["a passage shown twice", "<p>Soon.</p><p>Soon.</p>", "Soon.", "Late."],
+    [
+      "words that cross markup, though the title holds them",
+      "<h3>Ship <em>soon</em> Monday</h3>",
+      "Ship soon Monday",
+      "Ship on Tuesday",
+      "<title>Ship soon Monday</title>",
+    ],
     [
       "words that cross markup, though a comment holds them",
       "<!-- Ship soon Monday --><h3>Ship <em>soon</em> Monday</h3>",
@@ -194,6 +279,12 @@ describe("agents/page-repair", () => {
     ],
     ["new words holding a tag", "<p>Ship dark.</p>", "Ship dark.", "Ship <b>dark</b>."],
     [
+      "fewer words round a line break in preformatted text",
+      "<pre>step one: build\nstep two: deploy</pre>",
+      "build step two",
+      "rebuild two",
+    ],
+    [
       "more words round a line break in preformatted text",
       "<pre>make build\nmake deploy</pre>",
       "build make",
@@ -206,23 +297,21 @@ describe("agents/page-repair", () => {
       "Due Monday.",
       "",
     ],
-  ])("doesn't change %s", ([, body, words, put]) =>
+  ])("doesn't change %s", ([, body, words, put, head]) =>
     Effect.gen(function* () {
-      const { change, written } = yield* fix(document(body), [words, put]);
+      const source = document(body, head);
+      const { change, written } = yield* fix(source, [words, put]);
       assert.isNull(change);
-      assert.strictEqual(written, document(body));
+      assert.strictEqual(written, source);
     }),
   );
 
   it.live("puts the source back where the fixed page can't be activated", () =>
     Effect.gen(function* () {
       const source = document("<p>Due Monday.</p>");
-      const failed = yield* fix(
-        source,
-        ["Due Monday.", "Due Friday."],
-        undefined,
-        true,
-      );
+      const failed = yield* fix(source, ["Due Monday.", "Due Friday."], undefined, {
+        logFails: true,
+      });
       assert.deepStrictEqual(failed, { change: "failed", written: source });
     }),
   );

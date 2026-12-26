@@ -13,7 +13,7 @@ lf-filter {
   flex: 1 1 9rem;
 }
 /* Multi-select facet trigger + anchored Leaf popover menu. The trigger wears the `word`
-   role face (controls.css); rules here only place its icon and anchor the popover. */
+   role face (controls.css); rules here only place its symbol and anchor the popover. */
 .lf-filter-anchor {
   anchor-scope: --lf-filter-trigger;
   position: relative;

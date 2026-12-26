@@ -22,7 +22,7 @@
  * which the agent may have written since, stay in the open editor at a press away, for
  * Save to send. Words an undo took back wait for Resume writing, and Edit opens on what
  * the draft shows. Saving changed
- * words shows a brief green Save icon (`SAVED_MS`) in the corner — alone when the toolbar
+ * words shows a brief green Save symbol (`SAVED_MS`) in the corner — alone when the toolbar
  * is hidden, and inside `.lf-draft-tools` beside Edit and Copy while the toolbar shows
  * (Max's decision). Discard has no key, and ⌘Z takes a discard back (records/undo.js). An
  * editor opened again on the words the last one closed on, as after a save, goes on with
@@ -100,7 +100,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
   CODE_BLOCK_KEYS,
   COPY_KEY,
@@ -132,7 +132,7 @@ type Tool = typeof Tool.Type;
 // How long typing in the editor rests before the `text` output takes its words, in ms,
 // the pause a file editor waits before it saves.
 const PAUSE = 500;
-// How long the corner Save icon shows after a changed edit exits, in ms.
+// How long the corner Save symbol shows after a changed edit exits, in ms.
 const SAVED_MS = 1200;
 const EDIT_MOD_HINT = MAC ? "Or ⌘-click text" : "Or Ctrl-click text";
 const hasEditModifier = (event: {
@@ -645,7 +645,7 @@ const HostDraft = Mount.makeStream(
 export const RestTyping = Command.make("RestDraftTyping", { mode: "switch" }, () =>
   Effect.sleep(PAUSE).pipe(Effect.as(DraftMessage.RestedTyping())),
 );
-// Clears the post-save corner icon after `SAVED_MS`; a newer save restarts the timer.
+// Clears the post-save corner symbol after `SAVED_MS`; a newer save restarts the timer.
 export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, () =>
   Effect.sleep(SAVED_MS).pipe(Effect.as(DraftMessage.ClearedSaved())),
 );
@@ -706,10 +706,46 @@ const sentences: Split = (text) =>
 const words: Split = (text) =>
   [...textUnits.segment(text)].map(({ segment }) => segment);
 
+// Parts of a text put in the place of those from `from` to `to`, or one that is `still`
+// the part it replaces, reworded.
+type Edit = { from: number; to: number; put: string[]; still?: true };
+
+// `edit` with each part it only reworded an edit of its own. Two parts are one reworded
+// where most of the shorter one's words stand in both, those that share the most first.
+function paired(base: string[], { from, to, put }: Edit): Edit[] {
+  const wordsIn = (part: string) => new Set(words(part).filter((word) => word.trim()));
+  const news = put.map(wordsIn);
+  const alike = base
+    .slice(from, to)
+    .map(wordsIn)
+    .flatMap((old, at) =>
+      news.map((now, i) => {
+        const shared = old.intersection(now).size;
+        const most = shared * 2 > Math.min(old.size, now.size);
+        return { at: from + at, i, shared: most ? shared : 0 };
+      }),
+    )
+    .sort((a, b) => b.shared - a.shared);
+  const pairs: typeof alike = [];
+  for (const pair of alike)
+    if (pair.shared && pairs.every(({ at, i }) => (pair.at - at) * (pair.i - i) > 0))
+      pairs.push(pair);
+  const edits: Edit[] = [];
+  let [start, next] = [from, 0];
+  for (const { at, i } of pairs.sort((a, b) => a.at - b.at)) {
+    edits.push(
+      { from: start, to: at, put: put.slice(next, i) },
+      { from: at, to: at + 1, put: [put[i]!], still: true },
+    );
+    [start, next] = [at + 1, i + 1];
+  }
+  return [...edits, { from: start, to, put: put.slice(next) }];
+}
+
 // The two edits of `was` together, part by part. A part both changed merges by its own
 // parts, down to the words of a sentence. Two rewrites of a sentence make no sense
 // interleaved, so one where both changed the same words, or words side by side, stays
-// the user's.
+// the user's, as does a part that either of them took out or put another in place of.
 function mergeBy(
   [split, ...finer]: Split[],
   was: string,
@@ -718,17 +754,25 @@ function mergeBy(
 ): string {
   const base = split!(was);
   const editsIn = (text: string[]) => {
-    const edits: { from: number; to: number; put: string[] }[] = [];
+    const edits: Edit[] = [];
     let at = 0;
     for (const { added, removed, value } of diffArrays(base, text)) {
-      let edit = edits.at(-1);
-      if ((added || removed) && edit?.to !== at)
-        edits.push((edit = { from: at, to: at, put: [] }));
-      if (added) edit!.put = value;
-      else at += value.length;
-      if (removed) edit!.to = at;
+      if (added || removed) {
+        let edit = edits.at(-1);
+        const between = base.slice(edit?.to, at);
+        // Space both texts hold doesn't say that the parts beside it are the same ones.
+        if (!edit || (finer.length ? between.join("").trim() : between.length))
+          edits.push((edit = { from: at, to: at, put: [] }));
+        else edit.put.push(...between);
+        if (added) edit.put.push(...value);
+        edit.to = removed ? at + value.length : at;
+      }
+      if (!added) at += value.length;
     }
-    return edits;
+    if (!finer.length) return edits;
+    return edits
+      .flatMap((edit) => paired(base, edit))
+      .filter(({ from, to, put }) => put.join("") !== base.slice(from, to).join(""));
   };
   const mine = editsIn(split!(own));
   const edits = [...mine];
@@ -741,23 +785,13 @@ function mergeBy(
       edits.push(edit);
     else if (same?.put.join() === put.join()) continue;
     else if (!finer.length) return own;
-    else if (same)
-      same.put =
-        from === to
-          ? // Each part goes with the space beside it, and one both added stands once.
-            same.put.concat(
-              put.filter(
-                (part, at) => !same.put.includes(part.trim() ? part : put[at ^ 1]!),
-              ),
-            )
-          : [
-              mergeBy(
-                finer,
-                base.slice(from, to).join(""),
-                same.put.join(""),
-                put.join(""),
-              ),
-            ];
+    else if (same?.still && edit.still)
+      same.put = [mergeBy(finer, base[from]!, same.put[0]!, put[0]!)];
+    // Each part goes with the space beside it, and one both added stands once.
+    else if (same && from === to)
+      same.put = same.put.concat(
+        put.filter((part, at) => !same.put.includes(part.trim() ? part : put[at ^ 1]!)),
+      );
   }
   for (const { from, to, put } of edits.sort((a, b) => b.from - a.from || b.to - a.to))
     base.splice(from, to - from, ...put);
@@ -1286,7 +1320,7 @@ export const Draft = Html.component({
                       within ? undefined : DraftMessage.LeftEditor(),
                     )
                 : null,
-              // A refused save's status (and brief saved icon while the toolbar shows)
+              // A refused save's status (and brief saved symbol while the toolbar shows)
               // stands in the toolbar, before its marks, so saying it moves no words.
               // Stands before the lone corner chip so `.lf-draft-tools:focus-within + .lf-draft-saved`
               // keeps the two mutually exclusive without `:has()` reading focus.
@@ -1299,7 +1333,7 @@ export const Draft = Html.component({
                   confirming
                     ? h.span
                         .attrs(offerAttributes("span", "lf-draft-saved"))
-                        .children(iconSvg(h, "save", "lf-action-icon"))
+                        .children(symbolSvg(h, "save", "lf-action-symbol"))
                     : null,
                   h.span
                     .attrs(offerAttributes("span", "lf-draft-status"))
@@ -1358,7 +1392,7 @@ export const Draft = Html.component({
                 .attrs(offerAttributes("span", "lf-draft-saved lf-mark-bar"))
                 .attr("data-lf-runtime", "")
                 .attr("data-lf-shown", confirming ? "" : undefined)
-                .children(iconSvg(h, "save", "lf-action-icon")),
+                .children(symbolSvg(h, "save", "lf-action-symbol")),
             ),
         ),
       ),

@@ -4,10 +4,10 @@
    module compares those readings after presentation. It remembers which source
    versions were observed, not a second account of what the page currently means.
 
-   News is heard, and the Leaf icon shows it: it answers the news with a motion as it
+   News is heard, and the icon shows it: it answers the news with a motion as it
    arrives (`newsMoment`) and goes on wearing a mark for it, so no notice repeats it
-   (transport/notifications.js). An agent's message is the Leaf icon's dot and its margin
-   marker's; something new in Questions is the Leaf icon's count, a failed answer
+   (transport/notifications.js). An agent's message is the icon's dot and its margin
+   marker's; something new in Questions is the icon's count, a failed answer
    included, since the update it failed waits on the user there; and Questions emptying is
    the count's brief green check. The words go to the live region alone
    (`semanticNewsWords`). The user chose this over a line counting the messages and over a
@@ -84,14 +84,13 @@ function unreadContent(threadView: NewsReading["thread"]) {
     .filter(({ message }) => !("failure" in message && message.failure));
 }
 
-// What the page asks of the user, each question by its key with the agent message that
-// holds it, if any. An update handed back to them is a task, news through its failed
-// response (`responseFailures`).
+// What the page asks of the user, each question by its key. An update handed back to them
+// is a task, news through its failed response (`responseFailures`).
 function userQuestions(items: NewsReading["questions"]) {
-  const held: Map<string, string | null> = new Map();
+  const held: Map<string, NewsReading["questions"][number]> = new Map();
   for (const item of items)
     if (item.next_actor === "user")
-      held.set(JSON.stringify([item.thread, item.id]), item.message);
+      held.set(JSON.stringify([item.thread, item.id]), item);
   return held;
 }
 
@@ -103,7 +102,14 @@ const responseFailures = (workflows: NewsReading["workflows"]) =>
     ),
   );
 
-export function observeSemanticNews(prior: ObservedNews | null, reading: NewsReading) {
+// `drawn` is Questions as the reading found it. A question already there, as one the
+// user's own undo brought back in the press, is no news.
+export function observeSemanticNews(
+  prior: ObservedNews | null,
+  reading: NewsReading,
+  drawn: readonly { record: { id: string } }[] = [],
+) {
+  const asked = new Set(drawn.map(({ record }) => record.id));
   const content = unreadContent(reading.thread);
   const questions = userQuestions(reading.questions);
   const failures = responseFailures(reading.workflows);
@@ -129,15 +135,15 @@ export function observeSemanticNews(prior: ObservedNews | null, reading: NewsRea
     if (prior && !prior.failures.has(key)) news.push({ kind: "response_failure" });
     observed.failures.add(key);
   }
-  for (const [key, message] of questions)
-    if (prior && !prior.questions.has(key))
+  for (const [key, { id, message }] of questions)
+    if (prior && !prior.questions.has(key) && !asked.has(id))
       news.push({ kind: "user_question", message });
   if (prior && prior.waiting > 0 && reading.waiting === 0)
     news.push({ kind: "questions_empty" });
   return { observed, news };
 }
 
-// The one moment the Leaf icon answers a reading's news with (transport/notifications.js,
+// The one moment the icon answers a reading's news with (transport/notifications.js,
 // `gesture`), as it arrives: Questions emptying, else something new on it, which may come
 // with the agent's words that ask it, else those words.
 export function newsMoment(news: readonly SemanticNews[]): Moment | null {

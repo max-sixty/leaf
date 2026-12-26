@@ -1,7 +1,9 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
+import { Window } from "happy-dom";
 import {
   Clock,
+  ConfigProvider,
   Duration,
   Effect,
   Fiber,
@@ -11,10 +13,14 @@ import {
   Schedule,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { readEvents } from "../records/events";
+import { queuedAgentLines } from "../agents/agent-queue";
+import { Sessions } from "../agents/sessions";
+import { type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { answerRef } from "../records/tasks-workflows";
+import { buildThreads, updatesToAnswer } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
+import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/types";
 import { FileLock } from "../platform/file-lock";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
@@ -24,19 +30,22 @@ import {
   KERNEL_PROTOCOL,
   PACKAGES_DIR,
 } from "../storage/files";
-import { getMainTs, runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
+import { StateHome } from "../storage/state-home";
+import {
+  getMainTs,
+  runMainCli,
+  runMainCliWithStdin,
+  runProcess,
+} from "./cli-test-helpers";
 
 const SERVED_PAGE =
   '<!doctype html><html lang="en"><head><title>P</title></head><body><main class="layout-column"><h1 id="top">P</h1><p id="words">Some words.</p></main></body></html>';
 
 const sessionEnv = (stateHome: string, session: string | undefined) => ({
+  ...SCRUBBED_IDENTITY_OVERLAY,
   XDG_STATE_HOME: stateHome,
   CLAUDE_CODE_SESSION_ID: session,
   CLAUDE_PID: session === undefined ? undefined : String(process.pid),
-  LEAF_SESSION_ID: undefined,
-  CODEX_THREAD_ID: undefined,
-  PI_SESSION_ID: undefined,
-  ANTIGRAVITY_CONVERSATION_ID: undefined,
 });
 
 /** Run a command that must succeed, and return the JSON it prints. */
@@ -68,7 +77,7 @@ const servedPage = Effect.fnUntraced(function* (
   const page = yield* stampedPage(env, pageDir);
   const server = yield* Effect.acquireRelease(
     leafJson(env, "server", "start", page),
-    () => runMainCli(["server", "stop", page], { env }).pipe(Effect.orDie),
+    () => leafJson(env, "server", "stop", page).pipe(Effect.scoped, Effect.orDie),
   );
   return { page, url: String(server.url) };
 });
@@ -282,15 +291,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           '<!doctype html><html><head><title>CLI Test</title></head><body><p id="p1">Hello world</p></body></html>',
         );
 
-        const baseEnv: Record<string, string | undefined> = {
-          XDG_STATE_HOME: stateHome,
-          CLAUDE_CODE_SESSION_ID: "cli-sess-1",
-          CLAUDE_PID: String(process.pid),
-          LEAF_SESSION_ID: undefined,
-          CODEX_THREAD_ID: undefined,
-          PI_SESSION_ID: undefined,
-          ANTIGRAVITY_CONVERSATION_ID: undefined,
-        };
+        const baseEnv = sessionEnv(stateHome, "cli-sess-1");
 
         // 1. `--help` declares RESULT schemas on JSON commands.
         const sessionHelp = yield* runMainCli(["session", "list", "--help"], {
@@ -397,6 +398,26 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         assert.strictEqual(badReply.exitCode, 2);
         assert.include(JSON.parse(badReply.stdout).error, "cannot be used together");
+
+        const mixedDetach = yield* runMainCli(
+          [
+            "thread",
+            "reply",
+            pageDir,
+            createdRecord.id,
+            "--detach",
+            "--element",
+            "p1",
+            "--text",
+            "Ambiguous.",
+          ],
+          { env: baseEnv },
+        );
+        assert.strictEqual(mixedDetach.exitCode, 2);
+        assert.include(
+          JSON.parse(mixedDetach.stdout).error,
+          "--element and --detach cannot be used together",
+        );
 
         // 3. `task create` & `task status` (including validation).
         const badTask = yield* runMainCli(
@@ -553,6 +574,14 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual(sessSet.exitCode, 0, sessSet.stderr || sessSet.stdout);
         assert.strictEqual(JSON.parse(sessSet.stdout).session, "cli-sess-1");
 
+        for (const path of [`${repoRoot}/no-such-folder`, yield* getMainTs]) {
+          const refused = yield* runMainCli(["session", "set", "--worktree", path], {
+            env: baseEnv,
+          });
+          assert.strictEqual(refused.exitCode, 2, refused.stdout);
+          assert.include(JSON.parse(refused.stdout).error, path);
+        }
+
         const sessList = yield* runMainCli(["session", "list"], { env: baseEnv });
         assert.strictEqual(sessList.exitCode, 0, sessList.stderr || sessList.stdout);
         assert.strictEqual(JSON.parse(sessList.stdout).sessions.length, 1);
@@ -607,15 +636,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           '<!doctype html><html><head><title>CLI Holds</title></head><body><p id="p1">Hello world</p></body></html>',
         );
 
-        const baseEnv: Record<string, string | undefined> = {
-          XDG_STATE_HOME: stateHome,
-          CLAUDE_CODE_SESSION_ID: "cli-holds-1",
-          CLAUDE_PID: String(process.pid),
-          LEAF_SESSION_ID: undefined,
-          CODEX_THREAD_ID: undefined,
-          PI_SESSION_ID: undefined,
-          ANTIGRAVITY_CONVERSATION_ID: undefined,
-        };
+        const baseEnv = sessionEnv(stateHome, "cli-holds-1");
         const outsideEnv: Record<string, string | undefined> = {
           ...baseEnv,
           CLAUDE_CODE_SESSION_ID: undefined,
@@ -909,8 +930,18 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
-          "<html><body><lf-unknown-widget id='bad-w'></lf-unknown-widget></body></html>",
+          "<html><body><p>ページ</p><lf-unknown-widget id='bad-w'></lf-unknown-widget></body></html>",
         );
+        const invalidSrcCheck = yield* runMainCli(["page", "check", pageDir], {
+          env: baseEnv,
+        });
+        assert.strictEqual(invalidSrcCheck.exitCode, 1);
+        const invalidCheckFindings = (
+          JSON.parse(invalidSrcCheck.stdout) as {
+            findings: ReadonlyArray<{ code: string }>;
+          }
+        ).findings.map((f) => f.code);
+
         const invalidSrcReply = yield* runMainCli(
           ["thread", "reply", pageDir, widgetThreadId, "--text", "Fixed the page"],
           { env: baseEnv },
@@ -954,6 +985,14 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           doneOnceFixed.stderr || doneOnceFixed.stdout,
         );
 
+        const refusedState = yield* runMainCli(
+          ["page", "state", pageDir, "no-such-id"],
+          { env: baseEnv },
+        );
+        assert.strictEqual(refusedState.exitCode, 1);
+        const refusalText = (JSON.parse(refusedState.stdout) as { error: string })
+          .error;
+
         const helpCheck = yield* runMainCli(["task", "status", "--help"], {
           env: baseEnv,
         });
@@ -962,31 +1001,39 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         // Every CLI invocation acting on the page records a `leaf_command` observation
         // (and `--help` records none).
         const obs = yield* readObservations(pageDir, { types: ["leaf_command"] });
-        const tail = obs.slice(-4);
+        const tail = obs.slice(-6);
         const enc = new TextEncoder();
         assert.deepStrictEqual(
           tail.map((r) => [r["command"], r["exitCode"], r["stdoutBytes"]]),
           [
+            ["page check", 1, enc.encode(invalidSrcCheck.stdout).byteLength],
             ["thread reply", 1, enc.encode(invalidSrcReply.stdout).byteLength],
             ["task status", 1, enc.encode(invalidSrcDone.stdout).byteLength],
             ["task status", 0, enc.encode(droppedWhileInvalid.stdout).byteLength],
             ["task status", 0, enc.encode(doneOnceFixed.stdout).byteLength],
+            ["page state", 1, enc.encode(refusedState.stdout).byteLength],
           ],
         );
-        assert.deepStrictEqual(tail[0]!["findingCodes"], ["invalid-source"]);
-        assert.strictEqual(typeof tail[0]!["refused"], "string");
+        assert.deepStrictEqual(
+          new Set(tail[0]!["findingCodes"] as ReadonlyArray<string>),
+          new Set(invalidCheckFindings),
+        );
+        assert.isUndefined(tail[0]!["refused"]);
         assert.deepStrictEqual(tail[1]!["findingCodes"], ["invalid-source"]);
         assert.strictEqual(typeof tail[1]!["refused"], "string");
-        assert.strictEqual(tail[2]!["refused"], undefined);
+        assert.deepStrictEqual(tail[2]!["findingCodes"], ["invalid-source"]);
+        assert.strictEqual(typeof tail[2]!["refused"], "string");
         assert.strictEqual(tail[3]!["refused"], undefined);
-        assert.strictEqual(tail[3]!["source"], "cli");
-        assert.strictEqual(tail[3]!["session"], "cli-holds-1");
-        assert.strictEqual(typeof tail[3]!["started"], "string");
-        assert.strictEqual(typeof tail[3]!["durationMs"], "number");
+        assert.strictEqual(tail[4]!["refused"], undefined);
+        assert.strictEqual(tail[4]!["source"], "cli");
+        assert.strictEqual(tail[4]!["session"], "cli-holds-1");
+        assert.strictEqual(typeof tail[4]!["started"], "string");
+        assert.strictEqual(typeof tail[4]!["durationMs"], "number");
         assert.strictEqual(
-          (tail[3]!["context"] as { harness?: string } | null)?.harness,
+          (tail[4]!["context"] as { harness?: string } | null)?.harness,
           "claude-code",
         );
+        assert.strictEqual(tail[5]!["refused"], refusalText);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     300_000,
   );
@@ -1076,6 +1123,49 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           `Leaf's note on \`leaf wait\` (${delivered.id}): ${page}: server had died; restarted at ${url}`,
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a port past 65535 is refused before anything starts", () =>
+    Effect.gen(function* () {
+      for (const command of ["start", "run"]) {
+        const refused = yield* runMainCli(["server", command, "p", "--port", "65536"]);
+        assert.strictEqual(refused.exitCode, 2, refused.stdout);
+        assert.include(JSON.parse(refused.stdout).error, "65535");
+      }
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a wait prints only its JSON where stderr joins stdout", () =>
+    Effect.gen(function* () {
+      const { env, pageDir } = yield* madePage("<p>Thistle</p>");
+      const merged = yield* runProcess(
+        "sh",
+        [
+          ...["-c", 'exec "$@" 2>&1', "sh", process.execPath, yield* getMainTs],
+          ...["wait", pageDir],
+        ],
+        { env: sessionEnv(env.XDG_STATE_HOME, undefined) },
+      );
+      assert.deepStrictEqual(codes(JSON.parse(merged.stdout)), ["server-down"]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a wait and a refusal print one line, whatever breaks a line in them", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-line-" });
+      const env = sessionEnv(`${dir}/state`, undefined);
+      const page = yield* stampedPage(env, `${dir}/a\u2028b\u2029c\u0085d`);
+      const oneLine = Effect.fnUntraced(function* (...args: ReadonlyArray<string>) {
+        const { stdout } = yield* runMainCli(args, { env });
+        assert.notMatch(stdout.trimEnd(), /[\n\u2028\u2029\u0085]/);
+        return JSON.parse(stdout);
+      });
+      assert.deepStrictEqual(codes(yield* oneLine("wait", page)), ["server-down"]);
+      yield* comment(page, "Now?");
+      assert.strictEqual((yield* oneLine("wait", page)).batches[0].page, page);
+      assert.include((yield* oneLine("page", "state", `${page}-gone`)).error, page);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live("a wait says at once that it started a page's server again", () =>
@@ -1318,7 +1408,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
 
         const delivered = yield* leafJson(env, "wait", pageDir);
         const [reply] = delivered.batches[0].events;
-        const question = { id: "widget:feeder", text };
+        const question = { id: "widget:feeder", text: "Which feeder first?" };
         assert.deepStrictEqual(reply.waiting, [question]);
         assert.deepStrictEqual(reply.discussed, [question]);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -1418,8 +1508,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-dead-" });
       const page = yield* canonicalPath(pathService.join(dir, "page"));
       const env = {
-        XDG_STATE_HOME: pathService.join(dir, "state"),
-        CLAUDE_CODE_SESSION_ID: "cli-dead",
+        ...sessionEnv(pathService.join(dir, "state"), "cli-dead"),
         CLAUDE_PID: "999999999",
       };
       const made = yield* runMainCli(["page", "init", page], { env });
@@ -1438,11 +1527,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     const pathService = yield* Path.Path;
     const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-held-" });
     const page = yield* canonicalPath(pathService.join(dir, "page"));
-    const env = {
-      XDG_STATE_HOME: pathService.join(dir, "state"),
-      CLAUDE_CODE_SESSION_ID: session,
-      CLAUDE_PID: String(process.pid),
-    };
+    const env = sessionEnv(pathService.join(dir, "state"), session);
     const run = (...args: ReadonlyArray<string>) =>
       runMainCli(args, { env }).pipe(
         Effect.tap((out) =>
@@ -1690,6 +1775,29 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
+  it.live("the turn-end check asks afresh for a choice edited out of its message", () =>
+    Effect.gen(function* () {
+      const held = yield* heldPage("cli-ask-gone");
+      yield* held.run("page", "init", held.page, "--package", "default");
+      const choice =
+        'Which?\n\n<lf-options id="who"><lf-option id="ann" label="Ann">Ann</lf-option></lf-options>';
+      const { stdout } = yield* held.run(
+        ...["thread", "create", held.page, "--title", "Sign-off", "--text", choice],
+      );
+      const { id } = JSON.parse(stdout);
+      yield* held.run("thread", "edit", held.page, id, "--text", "Ann signs.");
+      yield* held.hook("UserPromptSubmit", { prompt: "go" });
+      const asked = yield* checkAsks(held, "Who signs?", { again: `message:${id}` });
+      const { events } = yield* withPageTransaction(held.page, {}, (txn) =>
+        Effect.succeed({ events: txn.events }),
+      );
+      assert.include(
+        events.find((event) => event.id === asked),
+        { kind: "comment" },
+      );
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
   it.live("tells the turn-end check who closed a question's thread", () =>
     Effect.gen(function* () {
       const { fork, page, run } = yield* heldPage("cli-closed-question");
@@ -1777,11 +1885,19 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
   it.live("says whose message an edit can't change", () =>
     Effect.gen(function* () {
       const { comment, env, page } = yield* heldPage("cli-foreign-edit");
-      const edit = ["thread", "edit", page, comment, "--text", "Mine now"];
-      const refused = yield* runMainCli(edit, { env });
-      const { error, findings } = JSON.parse(refused.stdout);
-      assert.strictEqual(findings[0].code, "foreign-message");
-      assert.include(error, `message '${comment}' is not agent-authored`);
+      for (const [message, code, says] of [
+        [comment, "foreign-message", `message '${comment}' is not agent-authored`],
+        ["nope", "unknown-message", "unknown message 'nope'"],
+      ] as const) {
+        const edit = ["thread", "edit", page, message, "--text", "<lf-none></lf-none>"];
+        const refused = yield* runMainCli(edit, { env });
+        const { error, findings } = JSON.parse(refused.stdout);
+        assert.deepEqual(
+          findings.map((finding: { readonly code: string }) => finding.code),
+          [code],
+        );
+        assert.include(error, says);
+      }
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
@@ -2066,6 +2182,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         '--text=<b id="gone">x</b>',
       );
       assert.deepStrictEqual([refused.exitCode, codes(refused)], [1, ["ids-taken"]]);
+      const fresh = yield* leaf(
+        ...["thread", "create", pageDir, "--title=T"],
+        '--text=<b id="new">x</b>',
+      );
+      assert.strictEqual(fresh.exitCode, 0, fresh.error);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -2321,5 +2442,574 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           assert.include(refused.stderr, "Leaf can't read the page");
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a start leaves a page with the live session it was given to", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-start-held-" });
+      const maker = sessionEnv(`${dir}/state`, "maker");
+      const taker = sessionEnv(`${dir}/state`, "taker");
+      const { page, url } = yield* servedPage(maker, `${dir}/page`);
+      yield* leafJson(taker, "page", "claim", page);
+      yield* leafJson(
+        maker,
+        "page",
+        "claim",
+        yield* stampedPage(maker, `${dir}/other`),
+      );
+      const service = fs.readFileString(
+        SERVICE.file(`${page}/${SERVICE_FILE}`, yield* Path.Path),
+      );
+      const before = yield* service;
+
+      const again = yield* runMainCli(["server", "start", page], { env: maker });
+      assert.strictEqual(again.exitCode, 1);
+      const { error } = JSON.parse(again.stdout);
+      assert.include(error, "session taker");
+      assert.include(error, `leaf page claim ${page}`);
+      const state = yield* leafJson(taker, "page", "state", page);
+      assert.strictEqual(state.claim_session, "taker");
+      assert.strictEqual(yield* service, before);
+      yield* untilAnswers(url, true);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a start takes and serves a page whose holder has ended", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-start-ended-" });
+      const maker = sessionEnv(`${dir}/state`, "maker");
+      const successor = sessionEnv(`${dir}/state`, "successor");
+      const { page, url } = yield* servedPage(maker, `${dir}/page`);
+      yield* leafJson(maker, "session", "end", "maker");
+
+      const started = yield* leafJson(successor, "server", "start", page);
+      assert.strictEqual(started.url, url);
+      const state = yield* leafJson(successor, "page", "state", page);
+      assert.strictEqual(state.claim_session, "successor");
+      yield* untilAnswers(url, true);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("the site shows how to list what leaf runs", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const root = pathService.resolve(yield* getMainTs, "../..");
+      const document = new new Window().DOMParser().parseFromString(
+        yield* fs.readFileString(pathService.join(root, "docs", "how-it-works.html")),
+        "text/html",
+      );
+      const shown = document.querySelector("#machine-see pre code");
+      assert.isNotNull(shown);
+      const listing = shown!.textContent!.split("\n")[0]!;
+
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-list-run-" });
+      const env = sessionEnv(`${dir}/state`, "maker");
+      const page = yield* stampedPage(env, `${dir}/page`);
+      const binLeaf = pathService.join(root, "bin", "leaf");
+      // The launcher an installed Leaf runs by, whose processes the command is for.
+      yield* Effect.acquireRelease(
+        runProcess(binLeaf, ["server", "start", page], { env }).pipe(
+          Effect.tap((started) =>
+            Effect.sync(() => {
+              assert.strictEqual(started.exitCode, 0, started.stderr || started.stdout);
+            }),
+          ),
+        ),
+        () =>
+          runProcess(binLeaf, ["server", "stop", page], { env }).pipe(Effect.ignore),
+      );
+
+      const listed = (yield* runProcess("sh", ["-c", listing])).stdout.split("\n");
+      assert.isTrue(
+        listed.some((line) => line.includes(page) && line.includes("_serve")),
+        listed.join("\n"),
+      );
+      // Not the listing itself, which ends in its own search words.
+      assert.isFalse(
+        listed.some((line) => line.includes("grep")),
+        listed.join("\n"),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "guides thread reply selection, owed-answer refusals, idempotent answers, and emoji resolution",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-reply-guide-",
+        });
+        const stateHome = pathService.join(dir, "state");
+        const env = {
+          ...sessionEnv(stateHome, "s1"),
+          LEAF_DELIVERS: String(process.pid),
+        };
+        const { page } = yield* servedPage(env, pathService.join(dir, "page"));
+        yield* leafJson(env, "page", "claim", page);
+        // Mark hooks active for this session (as Claude Code's turn-start hook does) so
+        // `tellAgent` queues advisory notes for the next hook step instead of stdout.
+        yield* promptHook(env, "s1");
+
+        const queueLayer = Sessions.layer.pipe(
+          Layer.provideMerge(Layer.mergeAll(StateHome.layer, FileLock.layer)),
+          Layer.provideMerge(
+            ConfigProvider.layer(
+              ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: stateHome }),
+            ),
+          ),
+        );
+        const nextHookNotes = () =>
+          Effect.gen(function* () {
+            const sessions = yield* Sessions;
+            const lines = yield* queuedAgentLines("s1");
+            if (lines.length > 0) {
+              yield* sessions.takeQueuedLines("s1", lines);
+            }
+            return lines;
+          }).pipe(Effect.provide(queueLayer));
+
+        // Missing destination exits 2 with usage.
+        const missingArg = yield* runMainCli(["thread", "reply", "--text", "Answer"], {
+          env: { ...env, LEAF_STDERR_APART: "0" },
+        });
+        assert.strictEqual(missingArg.exitCode, 2);
+        assert.isString(JSON.parse(missingArg.stdout).usage);
+
+        const u1 = yield* comment(page, "Why this plan?");
+        yield* comment(page, "What will it cost?");
+
+        // Undelivered reply by PAGE MESSAGE succeeds and notes `leaf wait <page>`.
+        const undelivered = yield* leafJson(
+          env,
+          "thread",
+          "reply",
+          page,
+          u1.id,
+          "--text",
+          "Answer",
+        );
+        assert.isUndefined(undelivered.findings);
+        assert.strictEqual(undelivered.parent, u1.id);
+        const undeliveredNotes = yield* nextHookNotes();
+        assert.strictEqual(undeliveredNotes.length, 1);
+        assert.include(undeliveredNotes[0]!, `leaf wait ${page}`);
+
+        // `leaf wait` delivers both comments in one batch and yields the answer ref.
+        const envelope = yield* leafJson(env, "wait", page);
+        assert.include(envelope.acknowledge, `leaf delivery ack ${envelope.id}`);
+        assert.include(envelope.acknowledge, "`leaf wait`");
+        assert.strictEqual(envelope.batches.length, 1);
+        assert.strictEqual(envelope.batches[0].events.length, 2);
+        const ref: string = envelope.batches[0].events[0].answer.ref;
+        yield* leafJson(env, "delivery", "ack", envelope.id);
+
+        // Wrong reference form & `--done` while owed are refused naming the exact ref.
+        const badPageRef = yield* runMainCli(
+          ["thread", "reply", page, "--text", "Answer", "--done"],
+          { env },
+        );
+        assert.strictEqual(badPageRef.exitCode, 1);
+        assert.include(JSON.parse(badPageRef.stdout).error, "unknown answer reference");
+
+        const doneWhileOwed = yield* runMainCli(
+          ["thread", "reply", page, u1.id, "--text", "Answer", "--done"],
+          { env },
+        );
+        assert.strictEqual(doneWhileOwed.exitCode, 1);
+        const doneJson = JSON.parse(doneWhileOwed.stdout);
+        assert.strictEqual(doneJson.findings[0]?.code, "done-while-owed");
+        assert.include(doneJson.error, `leaf thread reply ${ref}`);
+
+        // Plain reply while delivered & owed succeeds and next hook notes exact ref.
+        yield* leafJson(env, "thread", "reply", page, u1.id, "--text", "Answer");
+        const deliveredNotes = yield* nextHookNotes();
+        assert.strictEqual(deliveredNotes.length, 1);
+        assert.include(deliveredNotes[0]!, `leaf thread reply ${ref}`);
+
+        // Answering by ref is idempotent and leaves no notes.
+        yield* leafJson(env, "thread", "reply", ref, "--text", "Answer", "--done");
+        assert.deepStrictEqual(yield* nextHookNotes(), []);
+        const answeredEvents = yield* readEvents(page);
+        yield* leafJson(env, "thread", "reply", ref, "--text", "Answer", "--done");
+        assert.deepStrictEqual(yield* readEvents(page), answeredEvents);
+
+        // Once answered, `--no-reply` refuses `no-reply-nothing-owed`; `--done` and `--question` follow-ups succeed.
+        const noReply = yield* runMainCli(
+          ["thread", "reply", page, u1.id, "--no-reply"],
+          { env },
+        );
+        assert.strictEqual(noReply.exitCode, 1);
+        assert.strictEqual(
+          JSON.parse(noReply.stdout).findings[0]?.code,
+          "no-reply-nothing-owed",
+        );
+        assert.deepStrictEqual(yield* readEvents(page), answeredEvents);
+
+        yield* leafJson(
+          env,
+          "thread",
+          "reply",
+          page,
+          u1.id,
+          "--text",
+          "Follow-up",
+          "--done",
+        );
+        assert.deepStrictEqual(yield* nextHookNotes(), []);
+        yield* leafJson(
+          env,
+          "thread",
+          "reply",
+          page,
+          u1.id,
+          "--text",
+          "Follow-up",
+          "--question",
+        );
+        assert.deepStrictEqual(yield* nextHookNotes(), []);
+        const lastEv = (yield* readEvents(page)).at(-1)!;
+        assert.strictEqual(lastEv.parent, u1.id);
+        assert.strictEqual(lastEv.question, true);
+
+        // Unknown ref refuses; page emoji reaction resolves without an answer.
+        const unknownRef = yield* runMainCli(
+          ["thread", "reply", "not-a-response-ref", "--text", "Answer", "--done"],
+          { env },
+        );
+        assert.strictEqual(unknownRef.exitCode, 1);
+        assert.include(JSON.parse(unknownRef.stdout).error, "unknown answer reference");
+
+        const reaction = yield* withPageTransaction(page, {}, (txn) =>
+          txn.appendAdmitted({
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            emoji: "👍",
+          }),
+        ).pipe(
+          Effect.map(({ record }) => record),
+          Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)),
+        );
+        const resolved = yield* leafJson(env, "thread", "resolve", page, reaction.id);
+        assert.strictEqual(resolved.kind, "resolve");
+        assert.strictEqual(resolved.thread, reaction.id);
+        assert.deepStrictEqual(yield* nextHookNotes(), []);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "every write prints the exact logged record, rejects retired flags & blank titles cleanly, collapses multiline titles, and resolves any message in a thread",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-write-records-",
+        });
+        const env = sessionEnv(pathService.join(dir, "state"), "w1");
+        const page = yield* canonicalPath(pathService.join(dir, "page"));
+
+        const loggedById = (id: string) =>
+          readEvents(page).pipe(
+            Effect.map((events) => events.find((ev) => ev.id === id)),
+          );
+
+        assert.deepStrictEqual(yield* leafJson(env, "page", "init", page), {
+          page,
+          packages: [],
+        });
+        yield* fs.writeFileString(pathService.join(page, "index.html"), SERVED_PAGE);
+
+        const stamped = yield* leafJson(
+          env,
+          "page",
+          "stamp",
+          page,
+          "--text",
+          "first cut",
+        );
+        assert.deepStrictEqual(stamped, yield* loggedById(stamped.id));
+        assert.deepStrictEqual(
+          [stamped.kind, stamped.version, stamped.seq],
+          ["version", 1, 1],
+        );
+
+        const duplicateStamp = yield* runMainCli(
+          ["page", "stamp", page, "--text", "again"],
+          { env },
+        );
+        assert.strictEqual(duplicateStamp.exitCode, 1);
+        assert.include(
+          JSON.parse(duplicateStamp.stdout).error,
+          "already stamped as v1",
+        );
+
+        const claimed = yield* leafJson(env, "page", "claim", page);
+        assert.deepStrictEqual(Object.keys(claimed).sort(), [
+          "questions",
+          "session",
+          "source_error",
+          "tasks",
+        ]);
+        assert.deepStrictEqual(
+          [claimed.questions, claimed.tasks, claimed.source_error],
+          [0, 0, null],
+        );
+
+        // Retired subcommand and options exit 2.
+        assert.strictEqual(
+          (yield* runMainCli(["page", "open", page], { env })).exitCode,
+          2,
+        );
+        assert.strictEqual(
+          (yield* runMainCli(["page", "claim", page, "--manual-delivery"], { env }))
+            .exitCode,
+          2,
+        );
+
+        const opened = yield* leafJson(
+          env,
+          "thread",
+          "create",
+          page,
+          "--text",
+          "which store?",
+          "--title",
+          "Storage",
+        );
+        const rootId: string = opened.id;
+        assert.deepStrictEqual(opened, yield* loggedById(rootId));
+        assert.strictEqual(opened.title, "Storage");
+
+        // Blank titles on create & edit are refused before appending anything.
+        const beforeBlank = yield* readEvents(page);
+        const emptyTitle = yield* runMainCli(
+          ["thread", "create", page, "--text", "and the cache?", "--title", ""],
+          { env },
+        );
+        assert.strictEqual(emptyTitle.exitCode, 1);
+        assert.deepStrictEqual(
+          [
+            JSON.parse(emptyTitle.stdout).findings[0]?.code,
+            JSON.parse(emptyTitle.stdout).findings[0]?.values?.kind,
+          ],
+          ["invalid-event", "comment"],
+        );
+        assert.deepStrictEqual(yield* readEvents(page), beforeBlank);
+
+        const blankRename = yield* runMainCli(
+          ["thread", "edit", page, rootId, "--text", "y", "--title", " "],
+          { env },
+        );
+        assert.strictEqual(blankRename.exitCode, 1);
+        assert.deepStrictEqual(
+          [
+            JSON.parse(blankRename.stdout).findings[0]?.code,
+            JSON.parse(blankRename.stdout).findings[0]?.values?.kind,
+          ],
+          ["invalid-event", "thread_title"],
+        );
+        assert.deepStrictEqual(yield* readEvents(page), beforeBlank);
+
+        // Long multiline title collapses whitespace without truncation.
+        const words =
+          "Which store the cache should use,\nweighed by its write amplification and its recovery time";
+        const expectedTitle = words.split(/\s+/).join(" ");
+        const created = yield* leafJson(
+          env,
+          "thread",
+          "create",
+          page,
+          "--text",
+          "and recovery?",
+          "--title",
+          words,
+        );
+        assert.isUndefined(created.findings);
+        assert.deepStrictEqual(created, yield* loggedById(created.id));
+        assert.strictEqual(created.title, expectedTitle);
+
+        const followed = yield* leafJson(
+          env,
+          "thread",
+          "reply",
+          page,
+          rootId,
+          "--text",
+          "and wal mode",
+        );
+        assert.isUndefined(followed.findings);
+        assert.deepStrictEqual(followed, yield* loggedById(followed.id));
+        assert.strictEqual(followed.parent, rootId);
+        const laterId: string = followed.id;
+
+        // Every thread command accepts a later message id in the thread.
+        const [renamed] = (yield* leafJson(
+          env,
+          "thread",
+          "edit",
+          page,
+          laterId,
+          "--title",
+          "Store",
+        )).records;
+        assert.deepStrictEqual([renamed.thread, renamed.title], [rootId, "Store"]);
+        const [edited] = (yield* leafJson(
+          env,
+          "thread",
+          "edit",
+          page,
+          laterId,
+          "--text",
+          "and WAL",
+        )).records;
+        assert.deepStrictEqual([edited.kind, edited.message], ["edit", laterId]);
+        const stateByLater = yield* leafJson(env, "page", "state", page, laterId);
+        assert.strictEqual(stateByLater.thread.id, rootId);
+
+        const retiredFor = yield* runMainCli(
+          ["thread", "reply", page, rootId, "--for", rootId, "--text", "x"],
+          { env },
+        );
+        assert.strictEqual(retiredFor.exitCode, 2);
+
+        const ownTask = yield* leafJson(
+          env,
+          "thread",
+          "reply",
+          page,
+          laterId,
+          "--text",
+          "On it.",
+          "--task",
+          "Trace",
+        );
+        assert.deepStrictEqual(
+          [ownTask.parent, ownTask.task],
+          [laterId, { title: "Trace" }],
+        );
+
+        const closed = yield* leafJson(env, "thread", "resolve", page, laterId);
+        assert.deepStrictEqual([closed.kind, closed.thread], ["resolve", rootId]);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "harness commands report usage errors cleanly on stderr and accept options in any order",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-hook-usage-" });
+        const env = { XDG_STATE_HOME: pathService.join(dir, "state") };
+
+        for (const [argv, expectedExit] of [
+          [["hook"], 1],
+          [["hook", "--harness"], 1],
+          [["hook", "--harness", "codex", "--bogus"], 1],
+          [["hook", "--harness", "codex", "--watch", "--pages"], 1],
+          [["session-end", "now"], 2],
+        ] as const) {
+          const res = yield* runMainCliWithStdin(argv, "{}", { env });
+          assert.strictEqual(res.exitCode, expectedExit, argv.join(" "));
+          assert.strictEqual(res.stdout, "", argv.join(" "));
+          assert.isNotEmpty(JSON.parse(res.stderr).error, argv.join(" "));
+        }
+
+        const reordered = yield* runMainCliWithStdin(
+          ["hook", "--watch", "--harness=codex"],
+          "{}",
+          { env },
+        );
+        assert.strictEqual(reordered.exitCode, 0, reordered.stderr);
+        assert.strictEqual(reordered.stdout, "");
+
+        const help = yield* runMainCli(["hook", "--help"], { env });
+        assert.strictEqual(help.exitCode, 0, help.stderr);
+        assert.include(help.stdout, "--harness");
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("refuses a message only where it holds nothing at all", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const create = (text: string) =>
+        leaf("thread", "create", pageDir, "--title=T", `--text=${text}`);
+      assert.include((yield* create("")).error, "empty text");
+      const { id } = yield* create(" ");
+      yield* leaf("thread", "reply", pageDir, id, "--text= ");
+      assert.deepStrictEqual(
+        (yield* readEvents(pageDir)).filter((e) => "text" in e).map((e) => e["text"]),
+        [" ", " "],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "takes a reply's words from --file, from stdin, or from neither for a title",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>");
+        const file = `${pageDir}/../reply.md`;
+        yield* fs.writeFileString(file, "Checked the **label** row.\n");
+        const { id } = yield* leaf(
+          "thread",
+          "create",
+          pageDir,
+          "--title=T",
+          "--text=x",
+        );
+        const reply = ["thread", "reply", pageDir, id];
+        const piped = (words: string, ...args: ReadonlyArray<string>) =>
+          runMainCliWithStdin(args, words, { env }).pipe(
+            Effect.map(({ stdout }) => JSON.parse(stdout)),
+          );
+        const texts = [
+          yield* piped("Ignored.", ...reply, "--file", file),
+          yield* piped("From stdin.", ...reply, "--file", "-"),
+          yield* piped("Piped.", ...reply),
+        ].map(({ text }) => text);
+        assert.deepStrictEqual(texts, [
+          "Checked the **label** row.\n",
+          "From stdin.",
+          "Piped.",
+        ]);
+        const both = yield* leaf(...reply, "--text=a", "--file", file);
+        assert.strictEqual(both.exitCode, 2);
+        assert.include(both.error, "not both");
+        const renamed = yield* piped(
+          "Not the text.",
+          ...["thread", "edit", pageDir, id, "--title=Label row"],
+        );
+        assert.deepStrictEqual(
+          (renamed.records as ReadonlyArray<EventRecord>).map(({ kind }) => kind),
+          ["thread_title"],
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("answers an update with one emoji, and with nothing beside it", () =>
+    Effect.gen(function* () {
+      const { env, pageDir, leaf } = yield* madePage("<p>Hello</p>");
+      yield* leaf("page", "stamp", pageDir, "--text=v1");
+      const thanks = yield* comment(pageDir, "Thanks!");
+      const reply = ["thread", "reply", answerRef(pageDir, thanks.id, null), "--done"];
+      const both = yield* leaf(...reply, "--emoji=👍", "--text=Glad.");
+      assert.include(both.error, "--emoji");
+      assert.notStrictEqual((yield* leaf(...reply, "--emoji=ok")).exitCode, 0);
+      const nod = yield* leafJson(env, ...reply, "--emoji=👍");
+      assert.deepStrictEqual(
+        [nod.emoji, nod.text, nod.responds],
+        ["👍", undefined, thanks.id],
+      );
+      const threads = buildThreads(yield* readEvents(pageDir), { within: new Map() });
+      assert.deepStrictEqual(updatesToAnswer(threads.get(thanks.id)!), []);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

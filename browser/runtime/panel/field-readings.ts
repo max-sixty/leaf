@@ -28,7 +28,7 @@
  * that one: a notice's, such as a Resolve's Next thread and t, or Show changes and g V v
  * with news of changes (transport/notifications.js, `press`), or an error's, such as Resume
  * writing and g i after a refused send (transport/errors.js). A notice's press holds the
- * end even while it can't run, as a Resolve's Undo before the log has the Resolve, or
+ * end even while it can't run, as a Resolve's Undo once a newer gesture stands, or
  * its Next thread once it has moved the user on to the last open thread: the end then
  * offers nothing, since another press there would read as the notice's.
  * Otherwise it offers, by the reading's `end`:
@@ -244,7 +244,7 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
     press: (f) => f.notice?.press ?? null,
     end: (f) => (f.notice?.owned ? "none" : "moment"),
   },
-  // An open thread's reply box shows whose turn it is beside the Leaf icon
+  // An open thread's reply box shows whose turn it is beside the icon
   // (field.ts, `replyTurn`). Its end says Reply with the key that
   // enters it, as the page's field says Comment (`end`), so the word goes with its key
   // where `c` writes elsewhere, as when a walk goes on to a stop on the page and the

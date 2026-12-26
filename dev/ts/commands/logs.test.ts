@@ -3,17 +3,14 @@
  * / page-timing engine (`dev/ts/commands/logs.ts`, `dev/ts/commands/_logs/`).
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { PAGE_CLAIM } from "../../../server/agents/schemas.ts";
+import { PREVIEW } from "../../../server/serving/service-record.ts";
+import { pageKeyOfCanonical } from "../../../server/storage/state-home.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
-import {
-  claudeCodeDebugRecords,
-  claudeCodeRecords,
-  pickupWait,
-  replyBreakdown,
-} from "./_logs/reply-phases.ts";
 
 const LAUNCHER = path.join(REPO_ROOT, "dev/leaf-dev");
 const tempDirs: Array<string> = [];
@@ -811,17 +808,36 @@ describe("logs usage", () => {
   it("counts widgets, packages, people's commands, and leaf commands while tolerating non-tab rows", () => {
     const stateHome = makeTempDir("leaf-state-home-");
     const kept = path.join(stateHome, "leaf/pages/kept");
-    const other = path.join(stateHome, "leaf/pages/other");
+    const other = realpathSync(makeTempDir("leaf-claimed-page-"));
     const preview = path.join(stateHome, "leaf/pages/preview-page");
     for (const page of [kept, other, preview]) {
       mkdirSync(page, { recursive: true });
       writeFileSync(`${page}/index.html`, "<lf-options></lf-options>");
     }
+    mkdirSync(path.join(stateHome, "leaf/claims"), { recursive: true });
+    writeFileSync(
+      path.join(
+        stateHome,
+        "leaf/claims",
+        `${pageKeyOfCanonical(other)}@${PAGE_CLAIM.since}.json`,
+      ),
+      JSON.stringify({
+        format: PAGE_CLAIM.format,
+        page: other,
+        ts: "2026-12-20T09:00:00Z",
+        id: "sess-1",
+        generation: "gen-1",
+        acquisition: "acq-1",
+        harness: "claude-code",
+        agent: "Claude",
+        cwd: other,
+      }),
+    );
     writeFileSync(
       path.join(kept, "layer.json"),
       JSON.stringify({ format: "leaf-layer/99", packages: ["default"] }),
     );
-    writeFileSync(path.join(preview, "preview@13.json"), "{}");
+    writeFileSync(path.join(preview, `preview@${PREVIEW.since}.json`), "{}");
 
     const ran = (
       sequence: number,
@@ -903,72 +919,5 @@ describe("logs usage", () => {
     expect(printed.stdout).toContain(
       "Commands people ran, the first at 2026-12-20T10:00:00Z",
     );
-  });
-});
-
-describe("reply-phases", () => {
-  it("computes replyBreakdown, pickupWait, and Claude Code debug records", () => {
-    const at = (s: number) =>
-      `2026-10-14T12:00:${String(Math.floor(s)).padStart(2, "0")}.${String(Math.round((s % 1) * 1000)).padStart(3, "0")}Z`;
-    const records = [
-      ...claudeCodeRecords([
-        {
-          type: "user",
-          timestamp: at(0),
-          turnPosition: 0,
-          turnOrigin: "human",
-          message: { content: "Start" },
-        },
-        {
-          type: "assistant",
-          timestamp: at(2),
-          message: {
-            id: "msg-1",
-            usage: { output_tokens: 42 },
-            content: [
-              {
-                type: "tool_use",
-                id: "t1",
-                name: "Bash",
-                input: { command: "cd /tmp && leaf page state ." },
-              },
-            ],
-          },
-        },
-        {
-          type: "user",
-          timestamp: at(4),
-          message: {
-            content: [{ type: "tool_result", tool_use_id: "t1", content: "{}" }],
-          },
-        },
-        { subtype: "turn_duration", timestamp: at(6) },
-      ]),
-      ...claudeCodeDebugRecords(
-        `${at(0.5)} [DEBUG] [API REQUEST] id source=repl_main_thread\n` +
-          `${at(1.0)} [DEBUG] [API:timing] first byte after 500ms\n` +
-          `${at(4.5)} [DEBUG] Hooks: PostToolUse (plugin leaf@1) finished with status 0 (100ms)\n`,
-      ),
-    ];
-    const breakdown = replyBreakdown(
-      records,
-      [{ started: at(2), ts: at(3.5), command: "page state" }],
-      at(0),
-      at(1),
-      at(5),
-    );
-    expect(breakdown.phases.map((p) => p.phase)).toEqual([
-      "delivery",
-      "model",
-      "tool",
-      "model",
-    ]);
-    expect(breakdown.phases[2]!.calls).toEqual(["leaf page state ."]);
-    expect(breakdown.wholeMs).toBe(5000);
-    expect(breakdown.leafCommandsMs).toBe(1500);
-    expect(breakdown.outputTokens).toBe(42);
-
-    const wait = pickupWait(records, at(0.5), at(3));
-    expect(wait).toMatchObject({ cause: "working", calls: ["leaf page state ."] });
   });
 });

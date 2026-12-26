@@ -373,12 +373,15 @@ export const restatedReading = (
   if (!value.some((member) => restated.has(member))) {
     return action;
   }
+  const kept = value.filter((member) => !restated.has(member));
+  const words = action.detail["words"] as ReadonlyArray<string> | undefined;
+  if (kept.length === 0 && !words?.length) return null;
   const { answer: _answer, ...restMeaning } = action.meaning;
   return {
     ...action,
     detail: {
       ...action.detail,
-      value: value.filter((member) => !restated.has(member)),
+      value: kept,
     },
     meaning: {
       ...restMeaning,
@@ -437,12 +440,26 @@ export interface Change {
   readonly after: EventMap["action"] | null;
 }
 
-const mapLast = <V>(map: Map<string, V> | undefined): V | null => {
-  if (map === undefined || map.size === 0) return null;
-  let last: V | null = null;
-  for (const value of map.values()) last = value;
-  return last;
-};
+/** A `Map` whose newest entry is read without walking the others. */
+class LastMap<V> extends Map<string, V> {
+  private readonly order: Array<string> = [];
+
+  override set(key: string, value: V): this {
+    if (!this.has(key)) this.order.push(key);
+    return super.set(key, value);
+  }
+
+  last(): V | null {
+    while (this.size > 0) {
+      const key = this.order.at(-1)!;
+      if (this.has(key)) return this.get(key)!;
+      this.order.pop();
+    }
+    return null;
+  }
+}
+
+const mapLast = <V>(map: LastMap<V> | undefined): V | null => map?.last() ?? null;
 
 /**
  * Single authoritative walk of which actions stand in force at each
@@ -451,11 +468,11 @@ const mapLast = <V>(map: Map<string, V> | undefined): V | null => {
 export class InForce {
   readonly inside: ReadonlyMap<string, ReadonlySet<string>>;
   readonly floors = new Map<string, number>();
-  private readonly at = new Map<string, Map<string, EventMap["action"]>>();
+  private readonly at = new Map<string, LastMap<EventMap["action"]>>();
   private readonly coordByKey = new Map<string, Coordinate>();
   private readonly coordOfId = new Map<string, string>();
   private readonly resting = new Map<string, Set<string>>();
-  private readonly sent = new Map<string, Map<string, EventMap["action"]>>();
+  private readonly sent = new Map<string, LastMap<EventMap["action"]>>();
 
   constructor(within: ReadonlyMap<string, ReadonlyArray<string>>) {
     this.inside = contents(within);
@@ -516,7 +533,7 @@ export class InForce {
 
   private admit(action: EventMap["action"]): Array<Change> {
     if (sends(action)) {
-      getOrInsert(this.sent, action.widget, () => new Map()).set(action.id, action);
+      getOrInsert(this.sent, action.widget, () => new LastMap()).set(action.id, action);
     }
     const restatedList = restatedUnder(action, this.floors, this.inside);
     const reading =
@@ -528,7 +545,7 @@ export class InForce {
     const before = mapLast(this.at.get(key));
     const bucket = getOrInsert(this.at, key, () => {
       this.coordByKey.set(key, coordinate);
-      return new Map();
+      return new LastMap();
     });
     bucket.set(action.id, reading);
     this.coordOfId.set(action.id, key);
@@ -594,7 +611,8 @@ export class InForce {
         if (action === undefined) continue;
         const reading = this.reading(action, ids);
         if (reading === null) {
-          this.remove(actionId);
+          // The actions it replaced go too, so none of them comes back.
+          while (bucket.has(actionId)) this.remove(bucket.keys().next().value!);
         } else if (reading !== action) {
           bucket.set(actionId, reading);
           const stillResting = new Set(actionRestsOn(reading, this.inside));
@@ -699,12 +717,11 @@ class ClosureHistory {
       const thread = this.threadByEvent.get(identity);
       if (thread !== undefined) {
         this.threadByEvent.delete(identity);
-        const entries = this.held.get(thread.id);
-        if (entries !== undefined) {
-          for (let i = entries.length - 1; i >= 0; i--) {
-            if (entries[i]!.id === identity) entries.splice(i, 1);
-          }
-        }
+        const entries = this.held.get(thread.id)!;
+        entries.splice(
+          entries.findLastIndex((each) => each.id === identity),
+          1,
+        );
       }
     }
     for (const [thread, event, closes] of put) {
@@ -765,9 +782,10 @@ const messageReading = (
   return { ...kept, text: "", withdrawn };
 };
 
+/** The threads of `events` on `page`, whose nesting says which actions `restated` takes back. */
 export const buildThreads = (
   events: ReadonlyArray<EventRecord>,
-  within: ReadonlyMap<string, ReadonlyArray<string>>,
+  page: { readonly within: ReadonlyMap<string, ReadonlyArray<string>> },
   structure?: ThreadStructure,
 ): Map<string, FoldedThread> => {
   const struct = structure ?? threadStructure(events);
@@ -781,7 +799,7 @@ export const buildThreads = (
     }
   }
 
-  const inForce = new InForce(within);
+  const inForce = new InForce(page.within);
   const closures = new ClosureHistory();
   const threads = new Map<string, FoldedThread>();
   const threadFor = new Map<string, FoldedThread>();

@@ -1,7 +1,7 @@
 """Stand-ins for the follower and the hooks module or extension that answer a
 session's completions (`hooks/claude-code.ts`, `hooks/pi.ts`), for sessions no module
-or extension serves: the suite's sessions, and the demo recording's own
-(`commands/site/_demo.py`)."""
+or extension serves: the suite's sessions (the demo recording runs its own in
+`dev/ts/commands/_site/demo.ts`)."""
 
 import threading
 from collections.abc import Callable
@@ -84,7 +84,7 @@ def _follower(
 @contextmanager
 def claude_code_module(session: str, reply: str | dict):
     """Stand in for Leaf's Claude Code hooks module (`hooks/claude-code.ts`), which
-    `tests/process/test_interact_claude_code_module.py` holds to the same: run each
+    `server/agents/claude-code-module.test.ts` holds to the same: run each
     completion Leaf lists for `session` (`completions.listed`) as the text `reply`, or
     the failure it names (`{"failed": …}`), with the model's usage of 300 tokens in and
     12 out, and report it as the module does (`hooks.cmd_fork`), yielding the requests

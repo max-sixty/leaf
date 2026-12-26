@@ -36,8 +36,3 @@ def _stateful_page_declaration(page_dir, tag="lf-local"):
     }
     declaration["verbs"] = {"first": state}
     return declaration
-
-
-def _value_verb(attr):
-    """A widget-unit verb that records one attribute's value."""
-    return {"unit": "widget", "record": {"kind": "value", "attr": attr}}

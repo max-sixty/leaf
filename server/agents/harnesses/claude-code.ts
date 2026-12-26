@@ -2,13 +2,22 @@
  * Claude Code harness: 1s-TTL session registry lookup, job/desktop-app
  * ownership, and peer Unix-socket messaging.
  */
-import { DateTime, Effect, FileSystem, Option, Path, Predicate, Schema } from "effect";
+import {
+  Cache,
+  DateTime,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Predicate,
+  Schema,
+} from "effect";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import { homeDir, sendUnixSocket } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
-import { canonicalPath } from "../../storage/files";
+import { canonicalPath, fileStamp } from "../../storage/files";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 import { isSessionLive, isTurnClosed, type SessionsService } from "../sessions";
 import {
@@ -124,12 +133,35 @@ const ClaudeSettingsSchema = Schema.fromJsonString(
 );
 const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettingsSchema);
 
-const LIVE_STATUS_MAP: Readonly<Record<string, LiveTurn["state"]>> = {
+export const LIVE_STATUS_MAP: Readonly<Record<string, LiveTurn["state"]>> = {
   busy: "busy",
   waiting: "terminal",
   idle: "idle",
   shell: "idle",
 };
+
+/** Read live Claude Code session registry entries directly from `<configDir>/sessions/*.json`. */
+export const readClaudeCodeRegistry = Effect.fn("claudeCode.readRegistry")(function* (
+  configDir: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const sessionsDir = pathService.join(configDir, "sessions");
+  const names = yield* fs
+    .readDirectory(sessionsDir)
+    .pipe(Effect.orElseSucceed(() => [] as Array<string>));
+  const records: Array<ClaudeRegistryEntry> = [];
+  for (const name of names) {
+    if (!name.endsWith(".json")) continue;
+    const text = yield* fs
+      .readFileString(pathService.join(sessionsDir, name))
+      .pipe(Effect.orElseSucceed(() => undefined));
+    if (text === undefined) continue;
+    const parsed = decodeClaudeRegistryEntry(text);
+    if (Option.isSome(parsed)) records.push(parsed.value);
+  }
+  return records as ReadonlyArray<ClaudeRegistryEntry>;
+});
 
 export interface ClaudeCodeDeps {
   readonly fs: FileSystem.FileSystem;
@@ -172,33 +204,26 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       Effect.provideService(Path.Path, pathService),
     );
 
-    const registryCache = yield* Effect.cachedWithTTL(
-      Effect.gen(function* () {
-        const sessionsDir = pathService.join(yield* configDir, "sessions");
-        const names = yield* fs
-          .readDirectory(sessionsDir)
-          .pipe(Effect.orElseSucceed(() => [] as Array<string>));
-        const records: Array<ClaudeRegistryEntry> = [];
-        for (const name of names) {
-          if (!name.endsWith(".json")) continue;
-          const text = yield* fs
-            .readFileString(pathService.join(sessionsDir, name))
-            .pipe(Effect.orElseSucceed(() => undefined));
-          if (text === undefined) continue;
-          const parsed = decodeClaudeRegistryEntry(text);
-          if (Option.isSome(parsed)) {
-            records.push(parsed.value);
-          }
-        }
-        return records as ReadonlyArray<ClaudeRegistryEntry>;
+    // Kept under the folder's stamp, which a session that registers or leaves moves at
+    // once. Claude Code rewrites a status in place, so one can be as old as the cache.
+    const registryCache = yield* Cache.make({
+      capacity: 1,
+      timeToLive: HARNESS_CACHE_TTL,
+      lookup: Effect.fnUntraced(function* (_stamp: string | null) {
+        return yield* Effect.flatMap(configDir, readClaudeCodeRegistry).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, pathService),
+        );
       }),
-      HARNESS_CACHE_TTL,
-    );
+    });
 
     const sessionRecords = (
       sessionId: string,
     ): Effect.Effect<ReadonlyArray<ClaudeRegistryEntry>> =>
-      registryCache.pipe(
+      configDir.pipe(
+        Effect.flatMap((dir) => fileStamp(pathService.join(dir, "sessions"))),
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.flatMap((stamp) => Cache.get(registryCache, stamp)),
         Effect.map((all) => all.filter((r) => r.sessionId === sessionId)),
       );
 
@@ -587,13 +612,11 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
 
     const normalizeHookPayload = (payload: HookPayload): Effect.Effect<HookPayload> =>
       Effect.gen(function* () {
-        const prompt =
-          typeof payload["prompt_id"] === "string" ? payload["prompt_id"] : "";
-        if (!prompt || payload["hook_event_name"] === "SessionStart") {
+        const prompt = payload.prompt_id ?? "";
+        if (!prompt || payload.hook_event_name === "SessionStart") {
           return payload;
         }
-        const sid =
-          typeof payload["session_id"] === "string" ? payload["session_id"] : "";
+        const sid = payload.session_id ?? "";
         const record = sid
           ? yield* sessions.readLifecycle(sid).pipe(Effect.orElseSucceed(() => null))
           : null;
@@ -606,14 +629,14 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       expected: SessionLifecycle | null,
     ): Effect.Effect<SessionLifecycle | null> =>
       Effect.gen(function* () {
-        const turn = typeof payload["turn_id"] === "string" ? payload["turn_id"] : "";
+        const turn = payload.turn_id ?? "";
         const expectedTurnId =
           expected !== null && expected.turn.kind !== "unstarted"
             ? expected.turn.id
             : null;
         if (
           !turn ||
-          payload["hook_event_name"] === "UserPromptSubmit" ||
+          payload.hook_event_name === "UserPromptSubmit" ||
           expectedTurnId === turn
         ) {
           return expected;
@@ -659,8 +682,8 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       marker: string,
     ): Effect.Effect<ReadonlyArray<string>> =>
       Effect.gen(function* () {
-        const rawPath = payload["transcript_path"];
-        if (typeof rawPath !== "string" || rawPath.length === 0) return [];
+        const rawPath = payload.transcript_path;
+        if (rawPath == null || rawPath.length === 0) return [];
         const lines = yield* linesHolding(rawPath, marker);
         return parseClaudeEnteredLines(lines);
       });

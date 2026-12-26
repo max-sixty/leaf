@@ -6,7 +6,7 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { DateTime, Effect, FileSystem, Layer, Path } from "effect";
+import { DateTime, Effect, FileSystem, Layer, Option, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import antigravityManifest from "../../.antigravity-plugin/plugin.json";
 import codexManifest from "../../.codex-plugin/plugin.json";
@@ -28,7 +28,7 @@ import { ProcessInfo } from "../platform/process-info";
 import { readEnv } from "../platform/util";
 import { withPageTransaction } from "../records/transaction";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
-import { pluginRoot } from "../storage/files";
+import { launcher, pluginRoot } from "../storage/files";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS } from "./harnesses/types";
@@ -669,11 +669,90 @@ describe("agents/hook-registration", () => {
                 XDG_STATE_HOME: pathService.join(dir, "state"),
                 CODEX_HOME: pathService.join(dir, "codex"),
               },
-              appServer,
+              { procLayer: appServer },
             ),
           ),
         );
       }
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a terminated pages follower exits with 128 + SIGTERM while waiting", () =>
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const { env } = yield* heldPage("s1");
+      const follower = yield* spawner.spawn(
+        ChildProcess.make(
+          yield* launcher(),
+          ["hook", "--harness", "claude-code", "--if-claimed", "--pages"],
+          {
+            env: { ...SCRUBBED_ENV, ...env },
+            extendEnv: true,
+            stdin: Stream.make('{"hook_event_name": "Pages", "session_id": "s1"}').pipe(
+              Stream.encodeText,
+            ),
+          },
+        ),
+      );
+      // The claimed page has no server, so the follower lists nothing and goes on following.
+      const listed = yield* follower.stdout.pipe(
+        Stream.decodeText(),
+        Stream.splitLines,
+        Stream.runHead,
+        Effect.timeout("15 seconds"),
+      );
+      assert.deepStrictEqual(JSON.parse(Option.getOrThrow(listed)).pages, []);
+      assert.isTrue(yield* follower.isRunning);
+      process.kill(Number(follower.pid), "SIGTERM");
+      assert.strictEqual(Number(yield* follower.exitCode), 128 + 15);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("Antigravity's hooks say nothing and write no state until a claim", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* tempDir;
+      const page = yield* createPage(dir);
+      const env = { XDG_STATE_HOME: `${dir}/state` };
+      // The launcher runs no hook on a machine with no state home.
+      yield* fs.makeDirectory(`${dir}/state/leaf`, { recursive: true });
+      const leaf = yield* launcher();
+      const says = Effect.fnUntraced(function* (event: string, session: string) {
+        const ran = yield* runScrubbed(
+          leaf,
+          ["hook", "--harness", "antigravity", "--if-claimed"],
+          {
+            env,
+            stdin: JSON.stringify({ hookEventName: event, conversationId: session }),
+          },
+        );
+        assert.deepStrictEqual(ran, { exitCode: 0, stdout: "", stderr: "" });
+      });
+      yield* says("PreInvocation", "unclaimed");
+      yield* says("Stop", "unclaimed");
+
+      yield* Effect.gen(function* () {
+        const sessions = yield* Sessions;
+        assert.isNull(yield* sessions.readState("unclaimed"));
+        assert.isNull(yield* sessions.readLifecycle("unclaimed"));
+
+        const antigravityEndpoint = {
+          address: "127.0.0.1:1",
+          token: "",
+          pid: process.pid,
+        };
+        yield* sessions.updateState("claimed", (state) =>
+          Effect.succeed([{ ...state, antigravityEndpoint }, undefined] as const),
+        );
+        yield* claimPage(page);
+        assert.isUndefined((yield* sessions.readState("claimed"))?.hooksRan);
+        yield* says("PreInvocation", "claimed");
+        assert.isTrue((yield* sessions.readState("claimed"))?.hooksRan);
+      }).pipe(
+        Effect.provide(
+          makeHooksLayer({ ...env, ANTIGRAVITY_CONVERSATION_ID: "claimed" }),
+        ),
+      );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

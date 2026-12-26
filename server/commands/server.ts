@@ -28,14 +28,13 @@ import { writeFdLine } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { activateSource } from "../records/activation";
-import { refusingWrites } from "../records/transaction";
 import { resolvePageDir } from "../storage/files";
 import { renewForCommand } from "../pages/renewal";
 import { LoadedCopyLayer } from "../storage/loaded-copy";
 
 const ServerLayer = LiveServingLayer.pipe(Layer.provideMerge(LoadedCopyLayer));
 
-const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
+const Port = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 }));
 
 const ServerStartResultSchema = Schema.Struct({
   url: Schema.String,
@@ -78,7 +77,7 @@ const serverStartCommand = resultCommand(
     ),
     host: Flag.String("host").pipe(Flag.optional, Flag.withDescription(HOST_HELP)),
     port: Flag.Int("port").pipe(
-      Flag.withSchema(PositiveInt),
+      Flag.withSchema(Port),
       Flag.optional,
       Flag.withDescription(PORT_HELP),
     ),
@@ -119,7 +118,7 @@ const serverStartCommand = resultCommand(
         const handoff = yield* handoffPage(pageDir);
         return { ...started, ...handoff };
       }
-      const { error } = yield* activateSource(pageDir).pipe(refusingWrites);
+      const { error } = yield* activateSource(pageDir);
       return { ...started, source_error: error };
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
@@ -139,7 +138,7 @@ const serverRunCommand = Command.make(
     ),
     host: Flag.String("host").pipe(Flag.optional, Flag.withDescription(HOST_HELP)),
     port: Flag.Int("port").pipe(
-      Flag.withSchema(PositiveInt),
+      Flag.withSchema(Port),
       Flag.optional,
       Flag.withDescription(PORT_HELP),
     ),

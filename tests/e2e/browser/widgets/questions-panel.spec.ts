@@ -1333,14 +1333,14 @@ test("a decision answered on the page keeps the answer it carries listed", async
   const served = await serve(TWO_DECISIONS_PAGE);
   const { reply } = threadAboutTheTimeline(served);
   await openPage(page, served.url);
-  await expect(page.locator(".lf-fp-leaf .lf-fp-badge")).toHaveText("2");
+  await expect(page.locator(".lf-fp-icon .lf-fp-badge")).toHaveText("2");
 
   await holdRoutes(page, "**/api/event", async (held) => {
     await Promise.all([held, page.locator("#tl-land").click()]);
     const lists = await workListsInPage.call("workLists", page);
     expect(lists.onUser).toEqual([["widget:ship", []]]);
     expect(lists.done).toContainEqual(["widget:timeline", [`message:${reply}`]]);
-    await expect(page.locator(".lf-fp-leaf .lf-fp-badge")).toHaveText("1");
+    await expect(page.locator(".lf-fp-icon .lf-fp-badge")).toHaveText("1");
   });
 });
 
@@ -1350,11 +1350,8 @@ test("an answer about two decisions stays on the card that carried it", async ({
 }) => {
   const served = await serve(
     TWO_DECISIONS_PAGE.replace(
-      '<lf-group id="timeline-ask"',
-      '<section id="both-outer"><lf-group id="timeline-ask"',
-    ).replace(
-      "Wait a week</lf-option></lf-options></lf-group>",
-      "Wait a week</lf-option></lf-options></lf-group></section>",
+      '</lf-options></lf-group>\n<lf-group id="ship-ask" label="Ship on Friday?">',
+      "</lf-options>",
     ),
   );
   const root = served.appendEvent({
@@ -1362,7 +1359,7 @@ test("an answer about two decisions stays on the card that carried it", async ({
     author: "user",
     revision: 1,
     text: "Both need previews.",
-    anchor: { element: "both-outer" },
+    anchor: { element: "timeline-ask" },
   }).id;
   served.appendEvent({
     kind: "reply",

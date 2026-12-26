@@ -9,6 +9,7 @@ import { transform as transformCss } from "lightningcss";
 import { describe, expect, it } from "vitest";
 import browserRegistryJson from "../../browser/registry.json";
 import { cmdInit } from "../pages/vendoring";
+import { ResultWriter } from "../platform/command-result";
 import { activateSource } from "../records/activation";
 import {
   composeDefaultLayer,
@@ -580,7 +581,7 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
               WALKTHROUGH_PAGE,
             );
             expect((yield* activateSource(canonPage)).error).toBeNull();
-            const server = yield* startPageServer({ mode: "live", pageDir: canonPage });
+            const server = yield* startPageServer({ pageDir: canonPage });
             const res = yield* Effect.promise(() =>
               fetch(`${server.origin}${server.pageRoot}/api/event`, {
                 method: "POST",
@@ -599,10 +600,9 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
             );
             expect(res.status).toBe(200);
             const record = (yield* readEvents(canonPage)).at(-1)!;
-            const waitRes = yield* cmdWait(canonPage, {
-              emit: () => Effect.void,
-              maxPasses: 1,
-            });
+            const waitRes = yield* cmdWait(canonPage, { maxPasses: 1 }).pipe(
+              Effect.provideService(ResultWriter, () => Effect.void),
+            );
             expect(waitRes.exitCode).toBe(0);
             return { canonPage, record, waitedDelivery: waitRes.delivery! };
           }).pipe(Effect.provide(makeRouteLayer(stateHome)));

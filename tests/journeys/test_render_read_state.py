@@ -37,10 +37,10 @@ def _read_events(page_dir):
 
 # The panel's control at rest, which a test focuses to stand the user in the panel.
 def _leaf(page):
-    return page.locator(".lf-fp-leaf")
+    return page.locator(".lf-fp-icon")
 
 
-# The page's one standing sign of unread messages: a dot on the Leaf icon, whose name
+# The page's one standing sign of unread messages: a dot on the icon, whose name
 # counts the threads holding news, whatever view is open or however the panel stands.
 def _expect_news(page, news=True):
     dot = page.locator(".lf-fp-news-dot")
@@ -230,7 +230,7 @@ def test_clipped_sample_cannot_acknowledge_child_viewport(browser, serve):
         '<h1>Practice page</h1><div id="read-clip">{sample}</div>',
         "#read-clip { height: 100px; overflow: auto; }",
     )
-    # Firefox scrolls the box to the focused Leaf icon, so the box is put back at its
+    # Firefox scrolls the box to the focused icon, so the box is put back at its
     # top.
     _leaf(child).focus()
     page.locator("#read-clip").evaluate("clip => clip.scrollTo(0, 0)")
@@ -255,7 +255,7 @@ def test_offscreen_sample_cannot_acknowledge_child_viewport(browser, serve):
         '<h1>Practice page</h1><div id="read-gap"></div>{sample}',
         "#read-gap { height: 2000px; }",
     )
-    # Below the first screen it shows nothing: the user focuses its Leaf icon and
+    # Below the first screen it shows nothing: the user focuses its icon and
     # scrolls the containing page back to the top first.
     _leaf(child).focus()
     page.evaluate("scrollTo(0, 0)")

@@ -41,7 +41,7 @@
    `question`), each surface draws its name among the control's key scopes, and the
    question's digits answer it there as on the widget. */
 import { renderedUnder } from "../lib/shadow-tree.js";
-import { iconSvg } from "../lib/icon-paths.js";
+import { symbolSvg } from "../lib/symbols.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
 import { runtimeAtoms } from "../state/context.js";
 import { keeps, inlineStyle } from "../lib/keeps.js";
@@ -297,13 +297,13 @@ export const entryAttributes = (
   };
 };
 
-/** An entry's face as a view draws it: its icon, or its glyph where it has none, then
+/** An entry's face as a view draws it: its symbol, or its glyph where it has none, then
  *  its badges in one row on its top edge where it has any (`.lf-badges`, controls.css):
  *  the key that answers its question with it where the user is now, in Leaf's key face,
  *  empty where none does or where the page shows no keys (`showsKeys`), as a widget's
  *  own answer does (dom/keyboard/shown-keys.ts, `ScopeKeys`' `badge`); the dot, for
  *  unread agent content (the same Thread `unread` the panel paints), which also stands
- *  for a draft the user put away when nothing is unread, as the Leaf icon's does; and its
+ *  for a draft the user put away when nothing is unread, as the icon's does; and its
  *  count where it stands for more than one. Its `aria-keyshortcuts` keeps the keys
  *  (`entryAttributes`) for a keyboard someone attaches. Every surface draws its
  *  contributed controls' faces so (header). */
@@ -316,13 +316,13 @@ export const entryFace = <Msg>(
     draft = false,
   }: { unread?: boolean; unreadOnUser?: boolean; draft?: boolean } = {},
 ) => {
-  const { icon, glyph, command, count } = record;
+  const { symbol, glyph, command, count } = record;
   const counted = count > 1;
   const dotted = unread || draft;
   const [binding] = record.showsKeys ? record.keys : [];
   return [
-    icon
-      ? iconSvg(h, icon, "lf-margin-entry-icon")
+    symbol
+      ? symbolSvg(h, symbol, "lf-margin-entry-symbol")
       : h.span
           .class("lf-margin-entry-glyph")
           .attr("aria-hidden", "true")

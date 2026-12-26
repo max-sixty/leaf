@@ -24,7 +24,7 @@ const PAGE_CONTROL = ":not([data-lf-offer], .lf-chrome *)";
  * symbol has no page twin. */
 const LEAF_ONTO_PAGE = {
   ".lf-btn": `button${PAGE_CONTROL}`,
-  ".lf-icon-action": null,
+  ".lf-symbol-action": null,
   ".lf-commit": '[type="submit"]',
   ".lf-choice": `label${PAGE_CONTROL}:has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))`,
   ".lf-ui": PAGE_CONTROL,
@@ -321,7 +321,7 @@ function rewrite(selector, map) {
 }
 
 /** The selector once for each alternative of an `:is()` or `:where()` that alone could
- * key its compound, as a face's list of classes does (`:is(.lf-btn, .lf-icon-action)`).
+ * key its compound, as a face's list of classes does (`:is(.lf-btn, .lf-symbol-action)`).
  * A compound keyed by no class, id, type or attribute files its rule under none, and
  * Chromium tests such a rule against every element on every restyle
  * (`css-selector-subject-key`); one
@@ -349,7 +349,7 @@ function spread(written) {
 
 /** The selector with each `:is()` or `:where()` of one compound written into the
  * compound it stands in, as a nested rule's parent comes to stand once a face replaces
- * the types it named (`:is(:is(.lf-btn, .lf-icon-action))`). Weightless, it matches
+ * the types it named (`:is(:is(.lf-btn, .lf-symbol-action))`). Weightless, it matches
  * as it did.
  * @param {any[]} selector
  * @returns {any[]} */

@@ -2,7 +2,7 @@
  * what is wrong, what came in, what each guest asked for, and one guest or table up close. */
 import { datumMarks } from "/runtime/effect-widget.js";
 import { ThreadCards } from "/runtime/threads.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
   PLATES,
   SHOWS,
@@ -1045,7 +1045,7 @@ export function ruleItem(
               did: `${rule.struck ? "Put back" : "Struck out"} the rule: ${ruleWords(rule, full)}`,
             }),
           )
-          .children(rule.struck ? "Put back" : iconSvg(h, "cross", "icon")),
+          .children(rule.struck ? "Put back" : symbolSvg(h, "cross", "icon")),
       ),
       broken && !hidden && !rule.struck && clash(reading, { rule })
         ? h.p.key("clash").class("clash").children(clash(reading, { rule }))
@@ -1120,7 +1120,7 @@ const back = (h, Msg) =>
     .key("close")
     .attr("aria-label", "Close")
     .on("click", Msg.Closed())
-    .children(iconSvg(h, "cross", "icon"));
+    .children(symbolSvg(h, "cross", "icon"));
 
 function guestCard(h, Msg, { scene, model, whys, understood, enter, leave, top }) {
   const { reading, out, best, picked } = scene;
@@ -1542,7 +1542,7 @@ function tableCard(h, Msg, { scene, model, top }) {
       .key(words)
       .attr("aria-label", `Move ${words}`)
       .on("click", Msg.Nudged({ table: table.id, x, y }))
-      .children(iconSvg(h, icon, "icon"));
+      .children(symbolSvg(h, icon, "icon"));
   return h.div
     .key(`table-${table.id}`)
     .onMount(top())

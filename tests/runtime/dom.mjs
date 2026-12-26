@@ -372,9 +372,7 @@ function sourceOf(specifier, importer) {
     (specifier.endsWith(".js")
       ? served(`${specifier.slice(0, -3)}.ts`, parent)
       : undefined) ??
-    (specifier.startsWith(".")
-      ? fileURLToPath(new URL(specifier, parent))
-      : undefined);
+    (specifier.startsWith(".") ? fileURLToPath(new URL(specifier, parent)) : undefined);
   return file === BUNDLE ? EFFECT_UI : file && typescriptSource(file);
 }
 
@@ -385,16 +383,22 @@ mock.module("node:assert/strict", () => ({ default: assert, ...assert }));
 plugin({
   name: "leaf-served-page",
   setup(build) {
-    build.onResolve({ filter: /^(?:\/(?:runtime|vendor|widgets)|\.\.?)\// }, (asked) => {
-      if (asked.importer.includes("/node_modules/")) return;
-      const [specifier, query] = asked.path.split("?");
-      const tag = /^\/widgets\/([a-z0-9-]+)\.js$/.exec(specifier)?.[1];
-      const registered = globalThis[TEST_WIDGETS].get(tag);
-      if (registered)
-        return { path: `${tag}/${registered.registration}`, namespace: "test-widget" };
-      const path = sourceOf(specifier, asked.importer);
-      return path && { path: query ? `${path}?${query}` : path };
-    });
+    build.onResolve(
+      { filter: /^(?:\/(?:runtime|vendor|widgets)|\.\.?)\// },
+      (asked) => {
+        if (asked.importer.includes("/node_modules/")) return;
+        const [specifier, query] = asked.path.split("?");
+        const tag = /^\/widgets\/([a-z0-9-]+)\.js$/.exec(specifier)?.[1];
+        const registered = globalThis[TEST_WIDGETS].get(tag);
+        if (registered)
+          return {
+            path: `${tag}/${registered.registration}`,
+            namespace: "test-widget",
+          };
+        const path = sourceOf(specifier, asked.importer);
+        return path && { path: query ? `${path}?${query}` : path };
+      },
+    );
     build.onLoad({ filter: /./, namespace: "test-widget" }, ({ path }) => {
       const tag = path.split("/")[0];
       const { source } = globalThis[TEST_WIDGETS].get(tag);

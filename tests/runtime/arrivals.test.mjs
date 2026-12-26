@@ -72,7 +72,10 @@ test("the first owner the shared watch serves is collected once it leaves", asyn
     await new Promise((resolve) => setTimeout(resolve));
     gc(true);
   }
-  assert.ok(collected() >= refs.length / 2, `${collected()} of ${refs.length} collected`);
+  assert.ok(
+    collected() >= refs.length / 2,
+    `${collected()} of ${refs.length} collected`,
+  );
 });
 
 test("resources survive a move, release on departure, and restart with a fresh signal", async () => {

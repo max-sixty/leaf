@@ -72,9 +72,7 @@ async function firstReading(t, { load = {}, headers = {}, release = undefined })
   });
   document.head.append(carried);
   t.mock.method(performance, "getEntriesByType", () => [load]);
-  serve(t, async () =>
-    Response.json(servedState({ reading: "asked" })),
-  );
+  serve(t, async () => Response.json(servedState({ reading: "asked" })));
   const context = documentContextFor(document);
   const config = Context.get(context, DocumentConfig);
   const { state } = await Effect.runPromise(
@@ -248,7 +246,7 @@ test("a return stays interrupted until its refreshed reading is actually present
         if (path === "/api/news") return server.open(url, init);
         // The diagnostic stream may flush while this reading is held. Its POST,
         // and a reported presentation fault, are not state reads.
-            if (path === "/api/event") return Response.json({ ok: true });
+        if (path === "/api/event") return Response.json({ ok: true });
         assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
         reads += 1;
         if (mode === "offline" && reads === 2) throw new Error("network absent");

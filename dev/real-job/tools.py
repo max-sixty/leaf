@@ -146,7 +146,7 @@ def main():
         elif args[0] == "--screen":
             put(desk, {"screen": args[1] if len(args) > 1 else ""})
             print((desk / "screen.txt").read_text())
-        elif len(args) == 1:
+        elif len(args) == 1 and not args[0].startswith("--"):
             put(desk, {"say": args[0]})
             print("Sent.")
         else:
@@ -166,7 +166,8 @@ def main():
             desk,
             min(600, float(args[0])) if args else 600,
             lambda _all, idle, worked: (
-                (idle >= 3 and (worked or news(label, desk, keep=False))) or idle >= 45
+                (idle >= 3 and (worked or news(label, desk, keep=False)))
+                or idle >= (15 if side.get("review") else 45)
             ),
             spoke,
         )

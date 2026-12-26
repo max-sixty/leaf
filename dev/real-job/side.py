@@ -124,6 +124,8 @@ def sealed(root: Path) -> list[str]:
         "bwrap", "--die-with-parent", "--dev-bind", "/", "/",
         *(arg for path in hidden for arg in ("--tmpfs", str(path))),
         "--bind", str(root), str(root), "--",
+        # `run.py` keeps its evidence private, and a developer's files aren't.
+        "bash", "-c", 'umask 022; exec "$@"', "--",
     ]  # fmt: skip
 
 

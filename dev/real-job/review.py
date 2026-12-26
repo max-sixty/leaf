@@ -43,8 +43,15 @@ READ, TYPED = 230, 40  # words a minute
 
 def clock(run: Path, label: str) -> tuple[float, float]:
     used = [use for use in lines(run / "used.jsonl") if use["label"] == label]
-    asked = next(e for e in lines(run / label / "desk/chat.jsonl"))
-    return at(asked["at"]), max(use["until"] for use in used)
+    asked = next(  # words sent by a slip before the request aren't the request
+        entry
+        for entry in lines(run / label / "desk/chat.jsonl")
+        if entry["from"] == "person" and not entry["text"].startswith("--")
+    )
+    # A bare `./chat` only glances at a session, such as at the one already done with.
+    return at(asked["at"]), max(
+        use["until"] for use in used if use["args"] or use["tool"] != "chat"
+    )
 
 
 def revisions(run: Path, label: str) -> list[tuple[float, str]]:
@@ -140,7 +147,7 @@ def count(run: Path, label: str) -> dict:
     said = [
         entry["text"]
         for entry in lines(side / "desk/chat.jsonl")
-        if entry["from"] == "agent" and at(entry["at"]) <= end
+        if entry["from"] == "agent" and start <= at(entry["at"]) <= end
     ]
     in_chat = sum(map(words, said))
     wrote = sum(map(words, chat)) + sum(map(words, typed))

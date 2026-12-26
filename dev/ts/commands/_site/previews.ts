@@ -26,11 +26,12 @@ import {
   type ViewportWindow,
 } from "../../lib/browser.ts";
 import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
+import { catalogSources, walkHtmlElements } from "../../lib/docs.ts";
 import { pinnedAssets, publishAssets, stageAssets } from "../../lib/leaf-assets.ts";
 import { sourcePackages } from "../../lib/page-fixtures.ts";
 import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
-import { buildSite, catalogSources, publishPages, walkHtmlElements } from "./build.ts";
+import { buildSite, publishPages } from "./build.ts";
 import {
   makeLeafRunner,
   scopedServer,

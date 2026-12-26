@@ -3,12 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { Cause, Effect, Exit, Layer } from "effect";
+import { Cause, Clock, Effect, Exit, Layer } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { LiveLayer } from "../../../server/live-layer.ts";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { LiveServingLayer } from "../../../server/serving-layer.ts";
 import { SITE_MANIFEST } from "../../../worker/server/manifest.ts";
+import { userError } from "../lib/cli.ts";
 import { pinnedAssets } from "../lib/leaf-assets.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { checkLinks, publishPages } from "./_site/build.ts";
@@ -22,6 +23,7 @@ import {
 import { assetSite, makeLeafRunner } from "./_site/common.ts";
 import { DemoWaiter, type WaitProcessHandle } from "./_site/demo.ts";
 import { bootstrapAssets, serveExamples } from "./_site/previews.ts";
+import { builtRelease, shownIds, startupLine, verifySite } from "./_site/verify.ts";
 
 const TestLayer = Layer.mergeAll(
   BunServices.layer,
@@ -364,5 +366,75 @@ describe("site previews and build", () => {
       const err = Cause.squash(exit.cause) as { readonly message?: string };
       expect(err.message).toContain("<base>");
     }
+  });
+});
+
+describe("site verify", () => {
+  it("retries failed verifySite passes until deadline expires", async () => {
+    let attempts = 0;
+    let nowMs = 1_000;
+    const exit = await Effect.runPromiseExit(
+      Effect.gen(function* () {
+        const liveClock = yield* Clock.Clock;
+        const fastClock: Clock.Clock = Object.assign(Object.create(liveClock), {
+          currentTimeMillis: Effect.sync(() => nowMs),
+          currentTimeMillisUnsafe: () => nowMs,
+          sleep: () =>
+            Effect.sync(() => {
+              nowMs += 10_000;
+            }),
+        });
+        const failingPass = Effect.suspend(() => {
+          attempts += 1;
+          return Effect.fail(userError(`attempt ${attempts} failed`));
+        });
+        return yield* verifySite(failingPass, 15).pipe(
+          Effect.provideService(Clock.Clock, fastClock),
+        );
+      }).pipe(Effect.provide(TestLayer)),
+    );
+    expect(attempts).toBe(3);
+    expect(Exit.isFailure(exit)).toBe(true);
+    if (Exit.isFailure(exit)) {
+      const err = Cause.squash(exit.cause) as { readonly message?: string };
+      expect(err.message).toBe("attempt 3 failed");
+    }
+  });
+
+  it("formats startupLine, extracts shownIds, and reads builtRelease", async () => {
+    const dir = makeTempDir();
+    makeRelease(dir, "abc123", 0);
+    expect(await Effect.runPromise(builtRelease(dir))).toBe("abc123");
+
+    expect(
+      shownIds({
+        events: [{ id: "e1" }],
+        browser: {
+          views: {
+            v1: { thread: { threads: [{ id: "t1" }, { id: "e1" }] } },
+          },
+        },
+      }),
+    ).toEqual(new Set(["e1", "t1"]));
+
+    const line = startupLine("/", {
+      first_byte: 12,
+      document: 34,
+      paint: { "first-contentful-paint": 56 },
+      upgraded: { at: 78 },
+      presented: {
+        at: 90,
+        js_loaded: 60,
+        js_requests: 3,
+        js_bytes: 2048,
+        code_requests: 5,
+        code_bytes: 4096,
+        requests: 7,
+        bytes: 8192,
+      },
+      shifts: [],
+    });
+    expect(line).toContain("HTML first byte 12 ms, complete 34 ms");
+    expect(line).toContain("0 initial layout shifts (diagnostic)");
   });
 });

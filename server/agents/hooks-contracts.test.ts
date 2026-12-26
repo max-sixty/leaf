@@ -243,8 +243,7 @@ const watchOnce = (
     ),
   );
 
-const waitSilent = (pageDir?: string) =>
-  cmdWait(pageDir, { emit: () => Effect.void, maxPasses: 1 });
+const waitSilent = (pageDir?: string) => cmdWait(pageDir, { maxPasses: 1 });
 
 const say = (
   pageDir: string,
@@ -944,12 +943,9 @@ describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", ()
             assert.isNotNull(yield* turnClosed(sibling));
             yield* say(claimed, "one", { id: "c1" });
             yield* sessions.promptTurn("s1");
-            const waitOut: Array<string> = [];
-            const res = yield* cmdWait(undefined, {
-              emit: (line) => Effect.sync(() => void waitOut.push(line)),
-            });
+            const res = yield* cmdWait(undefined);
             assert.strictEqual(res.exitCode, 0);
-            assert.strictEqual(waitOut.length, 1);
+            assert.isDefined(res.delivery);
             yield* (yield* Delivery).cmdDeliveryAck(String(res.delivery!["id"]));
             assert.isNull(yield* turnClosed(claimed));
             assert.isNull(yield* turnClosed(sibling));
@@ -1026,7 +1022,7 @@ describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", ()
             page,
             yield* readEvents(page),
           )).handover;
-          const waitRes = yield* cmdWait(page, { emit: () => Effect.void });
+          const waitRes = yield* cmdWait(page);
           assert.strictEqual(waitRes.exitCode, 0);
           assert.isNotNull(yield* turnClosed(page));
           assert.deepStrictEqual(

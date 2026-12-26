@@ -231,6 +231,7 @@ test("words a finger selects beside an open thread take a comment of their own",
   await openPanelThread(page, "opening");
   await field.tap();
   await page.keyboard.type("And for");
+  await field.evaluate((box) => (box as HTMLElement).blur());
   await selectFerry(page);
   await field.tap();
   await page.keyboard.type(" two?");

@@ -796,6 +796,33 @@ test(
   },
 );
 
+test("a tap where Reply stands ends Draw mode and writes the reply", async ({
+  browser,
+  serve,
+}) => {
+  const { page, touch } = await openMobileDraw(browser, serve, TARGETS_PAGE);
+  const box = await boxOf(page.locator("#prose"));
+  const [x, y] = [box.x + 20, box.y + box.height / 2];
+  const stroke = async () => {
+    await touch("touchStart", [1, [x, y]]);
+    for (let n = 1; n < 12; n += 1) await touch("touchMove", [1, [x + 10 * n, y]]);
+    await touch("touchEnd");
+  };
+  await stroke();
+  await page.locator(FIELD).tap();
+  await page.keyboard.type("Too loud");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  const reply = page.locator('.lf-fp-field leaf-text[name="reply"]');
+  await expect(reply).toBeVisible();
+  // Sending leaves the mode on, for the next circle.
+  await expectDrawMode(page);
+  await reply.tap();
+  await expectDrawMode(page, false);
+  await expect(reply).toBeFocused();
+  await page.keyboard.type("Thanks");
+  await expect(reply).toHaveJSProperty("value", "Thanks");
+});
+
 test("two fingers pan and zoom in Draw mode while one draws", async ({
   browser,
   serve,

@@ -106,7 +106,7 @@ import { getService } from "../base/document-context.js";
 import { passingWords, readField } from "./field-readings.js";
 import { NEXT_QUESTION, QUESTION_WALK } from "./question-walk.js";
 import { NEXT_THREAD, THREAD_WALK } from "./thread-walk.js";
-import { goToAtom, goToWords } from "./page-keys/go-to-state.js";
+import { goToWords } from "./page-keys/go-to-state.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import { statusNodes, type StatusWord } from "./panel-helpers.js";
 import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes.js";
@@ -811,16 +811,18 @@ export function createField({
       event.preventDefault();
       event.stopPropagation();
     };
-    // A press while Go-to stands, when the field takes no words, enters the editor, which
-    // ends Go-to (page-keys/go-to-sequence.ts).
+    // A press while a mode stands, when the field takes no words, ends the page modes and
+    // enters the editor, which ends Go-to (page-keys/go-to-sequence.ts).
     const enterPressed = (event: MouseEvent) => {
       const act = taken;
       taken = null;
       if (act && !pressIsKeyboardActivation(event) && pressedEditor(event, PAGE_BOX))
         act();
-      else if (readAtom(goToAtom)) {
+      else if (modeSays(readAtom) !== null) {
         const editor = pressedEditor(event);
-        if (editor) focusDestination(editor, "press");
+        if (!editor) return;
+        modes.leaveAll();
+        focusDestination(editor, "press");
       }
     };
     // The user's first edit in the field passes every error it could say to the menu's

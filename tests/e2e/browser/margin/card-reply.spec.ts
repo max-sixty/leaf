@@ -2447,6 +2447,9 @@ test(
       expectNear(now.fromEnd, full.fromEnd, 0.5, { full, now });
     }
     if (browserName === "chromium") {
+      // A route turns off the browser's cache, and Chromium 161 then fetches a picture
+      // it already shows again for the tile that takes its place.
+      await page.unrouteAll();
       await pasteImage(
         editor,
         fs.readFileSync(path.join(exampleMediaDir(), "051bee487bfb5d13.png")),
@@ -2457,10 +2460,7 @@ test(
     }
     for (const now of readings) {
       expectNear(now.cardTop, full.cardTop, 0.5, { full, now });
-      expectNear(now.editorTop - now.scrolled, full.editorTop - full.scrolled, 0.5, {
-        full,
-        now,
-      });
+      expectNear(now.editorTop, full.editorTop, 0.5, { full, now });
     }
   },
 );

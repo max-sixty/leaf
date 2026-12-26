@@ -197,8 +197,8 @@ def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
     )
     expect(card_button).to_have_attribute("data-lf-kinds", "activity")
     expect(card_button).to_be_visible()
-    expect(card_button.locator(".lf-margin-entry-icon")).to_have_attribute(
-        "data-lf-icon", "activity"
+    expect(card_button.locator(".lf-margin-entry-symbol")).to_have_attribute(
+        "data-lf-symbol", "activity"
     )
     expect(card_button).to_have_attribute(
         "aria-label", re.compile("checking the shard")

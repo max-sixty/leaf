@@ -49,7 +49,7 @@ def _margin_entry_paint(control):
       return {
         background: style.backgroundColor,
         icon: getComputedStyle(
-          node.querySelector(':scope > .lf-margin-entry-icon')).color,
+          node.querySelector(':scope > .lf-margin-entry-symbol')).color,
       };
     }""")
 
@@ -220,7 +220,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
           (sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
       };
       const ground = luminance(getComputedStyle(node).backgroundColor);
-      const ink = luminance(getComputedStyle(node.querySelector('.lf-margin-entry-icon')).color);
+      const ink = luminance(getComputedStyle(node.querySelector('.lf-margin-entry-symbol')).color);
       return (Math.max(ground, ink) + .05) / (Math.min(ground, ink) + .05);
     }""")
     assert pin_contrast >= 3, f"the thread glyph lacks contrast: {pin_contrast}"
@@ -302,8 +302,8 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
                 offer: node.dataset.lfOffer,
                 behavior: node.dataset.lfBehavior,
                 role: node.getAttribute('role'),
-                icon: node.querySelector(':scope > .lf-margin-entry-icon')
-                  .dataset.lfIcon,
+                icon: node.querySelector(':scope > .lf-margin-entry-symbol')
+                  .dataset.lfSymbol,
                 tabIndex: node.tabIndex,
                 cursor: style.cursor,
                 background: style.backgroundColor,
@@ -312,7 +312,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
                 animation: style.animationName,
                 ink: style.color,
                 iconInk: getComputedStyle(
-                  node.querySelector(':scope > .lf-margin-entry-icon')
+                  node.querySelector(':scope > .lf-margin-entry-symbol')
                 ).color,
                 opacity: style.opacity,
                 width: style.width,
@@ -475,8 +475,8 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     expect(marker).to_be_hidden()
     expect(carrier).to_have_attribute("data-lf-agent-workflow", "delivered")
     expect(carrier).to_have_attribute("aria-description", "Delivered")
-    expect(carrier.locator(".lf-margin-entry-icon")).to_have_attribute(
-        "data-lf-icon", "edit"
+    expect(carrier.locator(".lf-margin-entry-symbol")).to_have_attribute(
+        "data-lf-symbol", "edit"
     )
     expect(
         page.locator('[data-lf-margin-for="jobs-decision"] .lf-margin-entry:visible')
@@ -486,13 +486,15 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     page.keyboard.press("Shift+p")
     mapped = page.locator('.lf-page-map-action[data-lf-agent-workflow="delivered"]')
     expect(mapped).to_have_count(1)
-    expect(mapped.locator(".lf-margin-kind")).to_have_attribute("data-lf-icon", "edit")
+    expect(mapped.locator(".lf-margin-kind")).to_have_attribute(
+        "data-lf-symbol", "edit"
+    )
     # The row is the carrier drawn again, so pickup inks its glyph as it inks the
     # carrier's: one rule set in base.css paints both.
     ink = "el => getComputedStyle(el).color"
     assert (
         mapped.locator(".lf-margin-kind").evaluate(ink)
-        == carrier.locator(".lf-margin-entry-icon").evaluate(ink)
+        == carrier.locator(".lf-margin-entry-symbol").evaluate(ink)
         != mapped.locator(".lf-page-map-action-label-word").evaluate(ink)
     )
     page.keyboard.press("Escape")

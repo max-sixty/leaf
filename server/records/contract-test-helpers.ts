@@ -15,7 +15,7 @@ import defaultPackageRegistryJson from "../../packages/default/registry.json";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { cmdInit } from "../pages/vendoring";
 import { ServingRuntime } from "../serving/runtime";
-import { NoopWakeLayer, UnreadHandoverLayer } from "../serving/serving-test-helpers";
+import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import {
   type ComposedRegistry,
   KERNEL_PROTOCOL,
@@ -94,7 +94,7 @@ export const makeServingTestLayer = (
   stateHome: string,
   env: Readonly<Record<string, string | undefined>> = {},
 ) =>
-  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
     Layer.provideMerge(makeTestAgentsLayer(stateHome, env)),
   );
 

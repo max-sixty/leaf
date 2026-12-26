@@ -185,7 +185,7 @@ export function startupFailure(index: number): Promise<string> {
 
 // What a sample's own script does with Leaf's moves in tests/journeys/test_render_controls.py,
 // run in the sample's page. The page's script logs each focus it sees as
-// `leafFocusEvents`.
+// `iconFocusEvents`.
 const byId = (id: string) => {
   const element = document.getElementById(id);
   if (!element) throw new Error(`no #${id} in the sample's page`);
@@ -197,7 +197,7 @@ const inputOf = (layer: Element) => {
   return input;
 };
 const focusLog = (): string[] => {
-  const log: unknown = Reflect.get(window, "leafFocusEvents");
+  const log: unknown = Reflect.get(window, "iconFocusEvents");
   if (!Array.isArray(log)) throw new Error("the sample's page logs no focus");
   return log;
 };

@@ -1,5 +1,5 @@
 /**
- * Shared no-op `WakeNotifier` / `HandoverRunner` layers, served-page helpers,
+ * Shared no-op `WakeNotifier` layers, served-page helpers,
  * and SSE stream helpers for live `PageServer` tests (excluded from plugin archive).
  */
 import { BunServices } from "@effect/platform-bun";
@@ -26,7 +26,7 @@ import { loadRevision } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { startPageServer } from "./page-server";
 import { ServingRuntime } from "./runtime";
-import { HandoverRunner, WakeNotifier, type WakeNotifierService } from "./services";
+import { WakeNotifier, type WakeNotifierService } from "./services";
 
 const noopWake: WakeNotifierService = {
   wakePage: () => Effect.void,
@@ -41,17 +41,6 @@ export const NoopWakeLayer = Layer.succeed(WakeNotifier, noopWake);
 export const noopWakeLayer = (overrides: Partial<WakeNotifierService>) =>
   Layer.succeed(WakeNotifier, { ...noopWake, ...overrides });
 
-export const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
-  runRenderPass: () =>
-    Effect.succeed({
-      outcome: "unread",
-      dataVersion: null,
-      findings: [],
-      visuals: {},
-      findingCodes: [],
-    }),
-});
-
 export type TestEnv = Readonly<Record<string, string | undefined>>;
 
 export const agentsLayer = (env: TestEnv) =>
@@ -61,7 +50,7 @@ export const agentsLayer = (env: TestEnv) =>
   );
 
 export const servingLayer = (env: TestEnv) =>
-  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
     Layer.provideMerge(agentsLayer(env)),
   );
 
@@ -150,12 +139,11 @@ export const servePreview = Effect.fn("test.servePreview")(function* (pageDir: s
   return requests(
     yield* startPageServer({
       mode: "preview",
-      snapshot: snapshot.sourceInput,
+      snapshot: snapshot.source,
       token: "preview-token",
     }),
   );
 });
-
 export interface SseEventFrame {
   readonly event: string;
   readonly data: string;

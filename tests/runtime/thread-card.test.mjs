@@ -328,7 +328,7 @@ test("a rewrite's Save shares the message's head with Discard, and turns to Dele
     assert.ok(actions && editor);
     const save = () => actions.querySelector(".lf-msg-edit-save");
     const symbol = () =>
-      save()?.querySelector(":scope > svg[data-lf-icon]")?.dataset.lfIcon;
+      save()?.querySelector(":scope > svg[data-lf-symbol]")?.dataset.lfSymbol;
     assert.equal(
       actions.firstElementChild,
       actions.querySelector(".lf-msg-edit-cancel"),

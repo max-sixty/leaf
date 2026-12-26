@@ -13,24 +13,25 @@ import {
   FileSystem,
   Layer,
   Path,
+  PlatformError,
   Queue,
   Ref,
   Stream,
 } from "effect";
+import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { describe, expect, it, vi } from "vitest";
-import { ChildProcessSpawner } from "effect/process";
 import { Inference, InferenceError } from "../agents/inference/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import { Presence } from "../agents/presence";
+import { type PagePresence, Presence } from "../agents/presence";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Wake } from "../agents/wake";
-import { handoverOutcomeFromExitStatus } from "../pages/page-check";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { activateSource } from "../records/activation";
+import type { Turn } from "../records/activity";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { readRenderReading } from "../records/render-reading";
@@ -42,7 +43,7 @@ import { bindConnection, fetchConnection } from "./connections";
 import { writeDraft } from "./drafts";
 import { composeDocument, rebaseCss } from "./delivery";
 import { acceptEvent } from "./event-endpoint";
-import { readAndTell, untold } from "./handover";
+import { readAndTell, startHandoverPass, untold } from "./handover";
 import { watchServiceLifetime } from "./lifetime";
 import {
   pageListingPath,
@@ -54,7 +55,7 @@ import { type NewsFrame, makeLivePageSource } from "./page-source";
 import { ServingRuntime } from "./runtime";
 import { noKeyHtml } from "./security";
 import { PageServices } from "./service-record";
-import { HandoverRunner, WakeNotifier } from "./services";
+import { WakeNotifier } from "./services";
 import { NoopWakeLayer, noopWakeLayer } from "./serving-test-helpers";
 import { REMEMBERED, type TailPatchOp, makeTailStore } from "./tail";
 
@@ -277,23 +278,20 @@ describe("server/serving/handover", () => {
     });
 
     const wakes = await Effect.runPromise(Ref.make<Array<string>>([]));
-    const runnerLayer = Layer.succeed(HandoverRunner, {
-      runRenderPass: () =>
-        Effect.succeed({
-          outcome: "read" as const,
-          dataVersion: "dv-0",
-          findings: [
-            {
-              code: "layout-fault",
-              severity: "error",
-              at: "#p1",
-              values: { px: 8 },
-              text: "Element overflows viewport",
-            },
-          ],
-          visuals: {},
-          findingCodes: ["layout-fault"],
-        }),
+    const draw = Effect.succeed({
+      outcome: "read" as const,
+      dataVersion: "dv-0",
+      findings: [
+        {
+          code: "layout-fault",
+          severity: "error",
+          at: "#p1",
+          values: { px: 8 },
+          text: "Element overflows viewport",
+        },
+      ],
+      visuals: {},
+      findingCodes: ["layout-fault"],
     });
     const wakeLayer = noopWakeLayer({
       wakePage: (_dir, ev) =>
@@ -317,7 +315,7 @@ describe("server/serving/handover", () => {
           yield* activateSource(pageDir);
 
           // First readAndTell appends a `render` event and records render-reading + observation
-          yield* readAndTell(pageDir);
+          yield* readAndTell(pageDir, draw);
           const events1 = yield* readEvents(pageDir);
           const renderEvents1 = events1.filter((e) => e.kind === "render");
           expect(renderEvents1).toHaveLength(1);
@@ -329,73 +327,65 @@ describe("server/serving/handover", () => {
           expect(obs).toHaveLength(1);
 
           // Second readAndTell on the same digest is a no-op
-          yield* readAndTell(pageDir);
+          yield* readAndTell(pageDir, draw);
           const events2 = yield* readEvents(pageDir);
           expect(events2.filter((e) => e.kind === "render")).toHaveLength(1);
         }),
-      ).pipe(Effect.provide(Layer.mergeAll(BaseDeps, runnerLayer, wakeLayer))),
+      ).pipe(Effect.provide(Layer.mergeAll(BaseDeps, wakeLayer))),
     );
   });
 
-  it("maps child exit statuses cleanly (0 -> delegated, 142/SIGALRM -> reading-overran, non-zero -> failed)", async () => {
-    expect(
-      handoverOutcomeFromExitStatus({
-        _tag: "Exited",
-        code: ChildProcessSpawner.ExitCode(0),
-      }).outcome,
-    ).toBe("delegated");
-    const overran = handoverOutcomeFromExitStatus(
-      { _tag: "Exited", code: ChildProcessSpawner.ExitCode(142) },
-      1800,
-    );
-    expect(overran.outcome).toBe("timed-out");
-    expect(overran.findingCodes).toEqual(["reading-overran"]);
-    expect(overran.findings).toHaveLength(1);
-    expect(
-      handoverOutcomeFromExitStatus({ _tag: "Signaled", signal: "SIGALRM" }).outcome,
-    ).toBe("timed-out");
-    expect(
-      handoverOutcomeFromExitStatus({
-        _tag: "Exited",
-        code: ChildProcessSpawner.ExitCode(1),
-      }).outcome,
-    ).toBe("failed");
-
-    const delegatedRunner = Layer.succeed(HandoverRunner, {
-      runRenderPass: () =>
-        Effect.succeed({
-          outcome: "delegated" as const,
-          dataVersion: null,
-          findings: [],
-          visuals: {},
-          findingCodes: [],
-        }),
+  it("reads a handed-over page in a child process, and notes a child that never ran", async () => {
+    const handedOver = Layer.mock(Presence, {
+      claimantReading: () =>
+        Effect.succeed([
+          { session_alive: true } as PagePresence,
+          { running: false } as Turn,
+        ] as const),
     });
-
-    await Effect.runPromise(
+    const noChild = Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {
+      spawn: () =>
+        Effect.fail(
+          PlatformError.systemError({
+            _tag: "NotFound",
+            module: "ChildProcess",
+            method: "spawn",
+          }),
+        ),
+    });
+    const outcomes = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-handover-delegated-",
-          });
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-handover-" });
           const pageDir = pathService.join(dir, "p");
           yield* cmdInit(pageDir, { selected: [] });
           yield* fs.writeFileString(
             pathService.join(pageDir, "index.html"),
             '<!doctype html><html><head><title>H</title></head><body><main><p id="p1">Hi</p></main></body></html>',
           );
-          yield* activateSource(pageDir);
-
-          // Delegated child pass leaves observation writing to the child process.
-          yield* readAndTell(pageDir);
-          const obs = yield* readObservations(pageDir, { types: ["render_pass"] });
-          expect(obs).toHaveLength(0);
+          const look = startHandoverPass({ pageDir, quietMs: 0 }).pipe(
+            Effect.flatMap((pass) => pass.look),
+          );
+          yield* look.pipe(Effect.provide(noChild));
+          yield* look;
+          return (yield* readObservations(pageDir, { types: ["render_pass"] })).map(
+            (pass) => pass["outcome"],
+          );
         }),
-      ).pipe(Effect.provide(Layer.mergeAll(BaseDeps, delegatedRunner, NoopWakeLayer))),
+      ).pipe(
+        Effect.provideService(
+          ConfigProvider.ConfigProvider,
+          ConfigProvider.fromEnvRecord({ LEAF_RENDER_PASS: "off" }).pipe(
+            ConfigProvider.orElse(ConfigProvider.fromEnv()),
+          ),
+        ),
+        Effect.provide(handedOver.pipe(Layer.provideMerge(BaseDeps))),
+      ),
     );
-  });
+    expect(outcomes).toEqual(["failed", "read"]);
+  }, 60_000);
 });
 
 describe("server/serving/listing-publisher & lifetime", () => {
@@ -542,7 +532,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
           // #11434 parity: noKeyHtml renders inline SVG + button.firstElementChild + say("copy", "Copy code")
           const keyPage = noKeyHtml({
             linkCommand: "leaf server link http://127.0.0.1:8000",
-            iconPathsScript: "function setIcon() {}\n",
+            symbolsScript: "function setSymbol() {}\n",
           });
           expect(keyPage).toContain(
             "<button type=button><svg viewBox='0 0 16 16' aria-hidden=true></svg></button></pre>",

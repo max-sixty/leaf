@@ -22,6 +22,9 @@ Each kind of run has instructions that its agent reads itself, after
   reach, such as an answer the agent was told wrongly. Run one after a large change to
   what it covers: deliveries and widget verbs, how a page is served and styled, or
   drafts, answers and versions.
+- [`references/phone.md`](references/phone.md): someone with a job to finish on a
+  simulated iPhone or Android phone. It finds what the keyboard, a finger and the
+  browser's bars do to a page.
 
 An agent that builds something with Leaf, such as an example page, finds what authors trip
 over. Ask it to keep a list as it works: what it tried, what Leaf said, how to repeat it
@@ -61,6 +64,9 @@ what differs:
 - **For first sessions**: the job, such as a review or a plan; five projects of real size
   that a cloud machine can reach, on GitLab for instance; and the model for each.
 - **For a probe**: which promise.
+- **For a phone**: the person and their job, which phone, and two to four pages made for
+  that job, with who answers on them. No login goes on the phone's machine, so another
+  agent, or you, answers there as Claude, with `leaf` over SSH.
 
 ## While they play
 

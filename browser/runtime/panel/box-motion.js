@@ -25,8 +25,8 @@
      `resolving`, through `holdThreadView`), so a landing after that draw scrolls the
      view at the height it holds. A click in the view is judged once the draw it causes
      commits (`judgePress`), and the caret entering a rewrite holds the view too.
-   - Readings: the pointer near the fold mark's corner, a long draft, and an anchored
-     panel flipped below its seat.
+   - Readings: the pointer near the fold mark's corner, a long draft, and a panel whose
+     top edge is the fixed one.
 
    The panel stands it as its box mounts and ends it as the box goes (panel.js,
    `bind`): every listener, observer and declaration it makes goes with it (`release`).
@@ -45,6 +45,7 @@ import {
   panelTop,
   viewStands,
 } from "./panel-state.js";
+import { threadPlaceAtom } from "./thread-place.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { setScroll } from "../dom/arrivals.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
@@ -98,7 +99,10 @@ const holding = (view             )         =>
 // panel below its seat, where the pointer is over the box, and whether the draft in the
 // field runs past three lines.
 const flipped = createStateAtom(false);
-export const boxFlippedAtom = flipped.atom;
+const atTop = (get          ) => get(threadPlaceAtom)?.atTop ?? false;
+/** Whether the box grows down from its top edge: an anchored panel flipped below its seat,
+ *  or a phone's thread standing at the window's top (thread-place.ts). */
+export const boxFlippedAtom = Atom.make((get) => get(flipped.atom) || atTop(get));
 const pointerAt = createStateAtom                         ("out");
 export const boxPointerAtom = pointerAt.atom;
 /** Whether the pointer rests over the box at all, wherever on it. */
@@ -179,6 +183,7 @@ const shapeOf = (get          ) => {
     list: listShows(get),
     query,
     held: heldHeight(get),
+    atTop: atTop(get),
   };
 };
 
@@ -219,6 +224,9 @@ export function standBox({ host, card, restBox, field }            , read       
   // Whether the draw under way changes what the open list shows, after which the list
   // takes its room again once it stands at what it then fits (`refit`).
   let refits = false;
+  // Whether it moves the box to the window's other end, which changes what the caret in
+  // the thread holds still (`followCaret`).
+  let turns = false;
 
   let roomFrame = 0;
   let coverStated                = null;
@@ -301,7 +309,12 @@ export function standBox({ host, card, restBox, field }            , read       
     const { height } = elementBorderFrame(card);
     const scaleY = height > 0 ? rect.height / height : 1;
     const h = target * scaleY;
-    return new DOMRect(left, flipped.peek() ? rect.top : rect.bottom - h, width, h);
+    return new DOMRect(
+      left,
+      read(boxFlippedAtom) ? rect.top : rect.bottom - h,
+      width,
+      h,
+    );
   };
 
   function playHeight(kind            ) {
@@ -648,13 +661,13 @@ export function standBox({ host, card, restBox, field }            , read       
     if (!panelTop()?.thread || overPanel(node)) return;
     const view = threadView();
     const rewriting = inRewrite(node) && Boolean(view) && renderedUnder(node, view);
-    // A panel opening down from its seat has its top edge fixed, so the view's growth
-    // carries the reply under it. With the user in the reply the view holds its height,
+    // A panel that grows down has its top edge fixed, so the view's growth carries the
+    // reply under it. With the user in the reply the view holds its height,
     // and the answer they wait for goes on below its fold, behind New reply. New reply
     // stands at that fold, so it keeps the hold too, and stays under the press that
     // takes the user on to the answer.
     const replying =
-      flipped.peek() &&
+      read(boxFlippedAtom) &&
       Boolean(node && closestAcross(node, ".lf-fp-reply-outlet, .lf-new-reply"));
     if ((rewriting || replying) === Boolean(heldNow(read)?.writing)) return;
     if (rewriting || replying) {
@@ -760,6 +773,13 @@ export function standBox({ host, card, restBox, field }            , read       
       shape = shapeOf(read);
       if (shape.opening === was.opening)
         refits ||= shape.list !== was.list || shape.query !== was.query;
+      if (shape.atTop !== was.atTop) {
+        // No motion of the box's height carries it to the window's other end.
+        cancelMotion();
+        fadeIn(card);
+        turns = true;
+        return;
+      }
       const kind = motionBetween(was, shape);
       if (kind) capture(kind, was.opening);
     },
@@ -773,6 +793,10 @@ export function standBox({ host, card, restBox, field }            , read       
       }
       holdRoom();
       if (fresh) flipped.set(flips());
+      if (turns) {
+        turns = false;
+        followCaret(focused(read));
+      }
       playPending();
       judgePress();
     },

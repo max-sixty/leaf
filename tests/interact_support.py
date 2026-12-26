@@ -1310,10 +1310,6 @@ def release_held(host):
     os.write(host.stdin.fileno(), b"\n")
 
 
-def live_versions(d):
-    return sorted(version_revisions(read_events(d)))
-
-
 def markup_findings(html, registry):
     parser = structure_model.SourceDocument(html)
     return instances_model.markup_findings(parser, registry)
@@ -1709,15 +1705,6 @@ def styled(css, body='<svg width="10" height="10"></svg>'):
 # The key is the machine's and minted on the first serve; fixed here so a test
 # can build a URL for a server it did not start.
 TOKEN = "test-page-key"
-
-
-def break_state(monkeypatch):
-    """Have the server fail to read any page's state, as where a fold of its log raises."""
-
-    def unreadable(*_args, **_kwargs):
-        raise RuntimeError("the page's state can't be read")
-
-    monkeypatch.setattr(served_page, "read_served_page", unreadable)
 
 
 @pytest.fixture

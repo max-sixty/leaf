@@ -108,7 +108,7 @@ export const described = (
     name,
     says: fitted(
       passagesInForce(reading, projection).said(identity),
-      name.length + 1 + SECTION_EXCERPT_CHARS,
+      [...name].length + 1 + SECTION_EXCERPT_CHARS,
     ),
   };
 };

@@ -864,12 +864,21 @@ from interact_support import (
     retire_test_services,
     vendored_at_another_protocol,
 )
-from process.test_interact_server import (
-    browser_observation,
-)
 
 from leaf.agents import codex_adapter as codex_adapter_model
 from leaf.base import schema as schema_model
+
+
+def browser_observation(kind, sequence=1, **fields):
+    """A browser observation whose wall clock is deliberately ahead of the host."""
+    return {
+        "type": kind,
+        "observed_at": "2099-01-01T00:00:00.000Z",
+        "sequence": sequence,
+        "monotonic_ms": sequence * 10,
+        "visibility": "visible",
+        **fields,
+    }
 
 
 def test_a_failed_listing_publisher_keeps_serving_and_recovers_after_repair(page_dir):

@@ -1511,7 +1511,7 @@
           }
         },
         "unread": {
-          "description": "The content version of each message the user hasn't read, by the message's id, in log order (`tasks-workflows.unreadContent`).",
+          "description": "The content version of each message the user hasn't read, by the message's id (`tasks-workflows.unreadContent`).",
           "type": "object",
           "additionalProperties": { "type": "string" }
         },

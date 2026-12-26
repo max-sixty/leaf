@@ -1457,6 +1457,52 @@ describe("pageWork", () => {
   });
 });
 
+describe("a question answered unit by unit", () => {
+  test("keeps the answer on a unit named __proto__", () => {
+    const registry: ComposedRegistry = {
+      ...EMPTY_COMPOSED_REGISTRY,
+      "lf-checklist": {
+        content: "empty",
+        attributes: { type: "object", properties: { id: { type: "string" } } },
+        awaits: { value: "check" },
+        verbs: {
+          check: {
+            unit: "step",
+            detail: {
+              type: "object",
+              properties: { step: { type: "string" }, ok: { type: "boolean" } },
+              required: ["step", "ok"],
+              additionalProperties: false,
+            },
+          },
+        },
+      },
+    };
+    const reading = createSourceReading(
+      parseSourceDocument('<main><lf-checklist id="chk"></lf-checklist></main>'),
+      registry,
+    );
+    const detail = { step: "__proto__", ok: true };
+    const check = {
+      kind: "action",
+      id: "a1",
+      author: "user",
+      revision: 1,
+      widget: "chk",
+      verb: "check",
+      detail,
+      answered: true,
+      attempt: "attempt-000000000001",
+    };
+    const view = createMemoryPageView({ revisions: new Map([[1, reading]]) });
+    const admitted = Result.getOrThrow(admitEvents(view, [], [check], { now: NOW }));
+    const [question] = pageWork(admitted, reading, 1).questions.all;
+    expect(Object.entries(question?.answer?.value ?? {})).toEqual([
+      ["__proto__", detail],
+    ]);
+  });
+});
+
 describe("questions a thread holds", () => {
   const within = new Map([
     ["tabs", ["tabs"]],

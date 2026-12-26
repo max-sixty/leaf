@@ -1,6 +1,7 @@
 /* When a control standing over words the user types takes presses: once the pointer has
-   rested on it, so a press aimed at the words beneath reaches them. An anchored comment box's Send over
-   its last line and a draft's stuck toolbar over scrolled words both stand there. The owner hands
+   rested on it, so a press aimed at the words beneath reaches them, as an anchored
+   comment box's Send over its last line does. A draft gives its whole box as the control,
+   so its toolbar comes back wherever in the box the pointer moves. The owner hands
    each pointer move and leave over the box to `move`, and calls `reset` as the user types
    or presses the words, so the control waits for the pointer to come back and rest again.
 

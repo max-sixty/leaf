@@ -1030,7 +1030,6 @@ test("failed entry locks editing, preserves copyable carried words, and recovers
     await expect(notice).toHaveJSProperty("isContentEditable", false);
     await expect(page.locator("body")).toHaveJSProperty("isContentEditable", false);
     await page.unroute("**/runtime/base/rendering.js");
-    await page.unroute("**/registry.json");
     await Promise.all([
       page.waitForNavigation({ waitUntil: "commit" }),
       notice.getByRole("button", { name: "Reload" }).click(),

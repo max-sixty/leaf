@@ -649,6 +649,9 @@ class Claude:
             before = {*self.refs}
             self.turn(p, interrupted=True)
             left = {*self.refs} - before
+            # What the turn heard and left unanswered is told again where it goes on.
+            answered = {e["parent"] for e in self.events() if e["kind"] == "reply" and not e.get("ephemeral")}
+            self.unsure |= {i for i in self.sent if i not in answered}
         clean = p.of(["before", "before", "after", "never"])
         self.say("MOVES TO THE BACKGROUND", "amid a turn" if amid else "idle", "SessionEnd", clean)
         for entry in [*self.running]:

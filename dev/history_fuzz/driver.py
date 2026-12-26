@@ -771,16 +771,20 @@ class History(Races, Hands):
                 named = {v: there.words.get(v, v.upper()) for v in a["value"]}
                 hold(got[key].get("says", {}) == named, rule, ["the option's words", named, got[key]])
         for w in ("opt", "optm"):
-            [q] = [q for q in said["questions"] if q["id"] == f"widget:{w}"]
+            found = [q for q in said["questions"] if q["id"] == f"widget:{w}"]
+            if not found and all(w in v.settled for v in self.live):
+                continue  # No version of the page ever asked it.
+            [q] = found
             stands = page.standing.said.get(w, False)
             hold(q["answered"] == stands, rule, [q, stands])
             held = page.standing.winners().get((w, w, "answer" if w == "optm" else "choose"))
-            if stands and held and held["value"] is not None:
+            marked = [o for o in source.options[w] if o in source.chosen]
+            if marked and not page.standing.at.get((w, w, "choose")):
+                # What the agent marked as chosen in chat shows, though Done sent no pick.
+                hold(q["answer"] and q["answer"].get("value") == marked, rule, [q, "marked", marked])
+            elif stands and held and held["value"] is not None:
                 hold(q["answer"] and sorted(q["answer"].get("value") or []) == sorted(held["value"])
                      and q["answer"].get("words", []) == held["words"], rule, [q, held])
-            if not page.standing.at.get((w, w, "choose")) and not held and source.chosen & {*source.options[w]}:
-                marked = [o for o in source.options[w] if o in source.chosen]
-                hold(q["answer"] and q["answer"].get("value") == marked, rule, [q, "marked", marked])
             hold(not (w in source.settled and q["state"] == "waiting"), rule, [q, "settled"])
             if not stands:
                 # A question asked again keeps the pick it had, which no longer answers it.
@@ -951,6 +955,47 @@ class History(Races, Hands):
         self.taken_over = True
         self.again = {i for i, n in self.delivered.items() if n}
         self.hooked = False
+
+    def step_close(self, p):
+        """The agent closes the page, or lets it go. A close is refused while anything the
+        user sent is unread or unanswered. The user comments once it is let go, and the
+        session that takes the page up again hears it."""
+        if not self.w.session:
+            return self.step_kill_server(p)
+        self.state()
+        page, verb = self.page(), p.of(["close", "close", "release"])
+        unread = [e["id"] for e in self.stirring() if e["seq"] > self.cursor()]
+        owed, tasks = self.owed(page), [i for i, t in page.tasks.items() if t["open"]]
+        n, _ = self.shown(p)
+        ran, _ = self.run("page", verb, self.w.page)
+        if verb == "close":
+            left = [unread, owed]
+            hold(ran.code != 0 or not (unread or owed), "a-closed-page-owes-nothing", [left, repr(ran)])
+            said = [left, tasks, self.source.bad, repr(ran)]
+            hold(ran.code == 0 or unread or owed or tasks or self.source.bad, "a-close-says-why-not", said)
+        self.really[f"page {verb} {'done' if ran.code == 0 else 'refused'}"] += 1
+        if ran.code:
+            return
+        self.up = bool(self.w.server_pid())
+        self.run("page", "claim", self.w.page, activates=True)
+        self.serve()
+        self.again = {i for i, count in self.delivered.items() if count}
+        self.hooked = False
+        self.state()
+
+    def step_react(self, p):
+        """The agent answers an update with one emoji."""
+        page = self.page()
+        waiting = [(i, self.refs[i][1]) for i in self.owed(page) if i in self.refs]
+        waiting = [w for w in waiting if self.refs[w[0]][0] == self.w.page]
+        if not waiting:
+            return self.step_answer(p)
+        item, ref = p.of(waiting)
+        close = ["--resolve"] if p.chance(30) else []
+        self.agent_does(
+            p, "thread", "reply", ref, "--done", *close, "--emoji", p.of(["\U0001f44d", "\u2705"]),
+            whole=["reply", *(["resolve"] if close else [])], may=None, activates=True,
+        )
 
     def step_background(self, p):
         """The user moves the conversation to the background, which ends its session and
@@ -2886,6 +2931,8 @@ class History(Races, Hands):
             )
         questions = {q["id"]: q for q in view["questions"]}
         for widget in ("opt", "optm"):
+            if f"widget:{widget}" not in questions and all(widget in v.settled for v in self.live):
+                continue  # No version of the page ever asked it.
             q = questions[f"widget:{widget}"]
             hold(
                 q["answered"] == page.standing.said.get(widget, False),
@@ -3282,6 +3329,8 @@ ASKING = {
     History.step_undo: 14,
     History.step_revise: 12,
     History.step_chat: 9,
+    History.step_react: 4,
+    History.step_close: 3,
     History.step_draft: 4,
     History.step_ask: 5,
     History.step_offer: 5,

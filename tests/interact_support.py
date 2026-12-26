@@ -3383,52 +3383,6 @@ class CodexRollout:
         )
 
 
-# A page whose suggestion answers c1, which is the one shipped shape where the
-# gesture that settles a thread is made on a widget standing outside it.
-SETTLING_PAGE = PAGE.replace(
-    '<lf-group id="plan-choice-decision" label="Which plan should lead?">',
-    '<lf-suggestion id="sug-refill" resolves="c1">\n'
-    "  <lf-old><p>The manual sightings log.</p></lf-old>\n"
-    "  <lf-new><p>Switch the north feeder to thistle.</p></lf-new>\n"
-    '</lf-suggestion>\n<lf-group id="plan-choice-decision" label="Which plan should lead?">',
-)
-
-
-SETTLING_DECISION = {
-    "kind": "comment",
-    "id": "c1",
-    "author": "user",
-    "revision": 1,
-    "anchor": {"element": "plan-choice-decision"},
-    "drawing": {
-        "strokes": [[[-20, 74], [50, 10], [120, 74]]],
-        "box": [640.5, 96],
-        "viewport": [1200, 900],
-        "scheme": "light",
-    },
-}
-
-
-SETTLING_ACCEPT = {
-    "kind": "action",
-    "author": "user",
-    "revision": 1,
-    "widget": "sug-refill",
-    "verb": "decide",
-    "detail": {"outcome": "accept"},
-    "answered": True,
-}
-
-
-def _settling_page(page_dir):
-    (page_dir / "index.html").write_text(SETTLING_PAGE)
-    append_carried_log_record(page_dir, dict(SETTLING_DECISION))
-    result = check(page_dir)
-    assert result.exit_code == 0, result.output
-    stamp_version(page_dir)
-    serving(page_dir, 1)
-
-
 # The group under the id the pick tests name. Its options already carry ids, which
 # is what lets a floor land inside the widget rather than on it.
 PICKS_GROUP = '<lf-options id="picks" settled>'

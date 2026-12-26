@@ -17,12 +17,14 @@
  *   open-file description keeps the lock held until the child answers or exits.
  */
 import {
+  Clock,
   Context,
   Duration,
   Effect,
   Exit,
   Layer,
   Option,
+  Result,
   Schedule,
   Schema,
   Scope,
@@ -231,6 +233,28 @@ export class FileLock extends Context.Service<
           ),
         );
 
+      const retryUntil = (
+        fd: number,
+        filePath: string,
+        deadlineMs: number,
+      ): Effect.Effect<void, LockTimeoutError | FileLockError> =>
+        Effect.gen(function* () {
+          while (true) {
+            const attempt = yield* Effect.result(
+              tryLock(fd, filePath, LOCK_EX | LOCK_NB),
+            );
+            if (Result.isSuccess(attempt)) return;
+            if (attempt.failure._tag !== "Contended") return yield* attempt.failure;
+            if ((yield* Clock.currentTimeMillis) >= deadlineMs) {
+              return yield* new LockTimeoutError({
+                path: filePath,
+                message: `${filePath} could not be acquired before the deadline`,
+              });
+            }
+            yield* Effect.sleep(RETRY_INTERVAL);
+          }
+        });
+
       // A person's send waits here while Claude's commands and hooks take the page's log in
       // turn. The kernel hands a freed lock to a caller that blocks for it, so one that only
       // asks again and again rarely finds it free. A thread therefore blocks here, on a second
@@ -273,6 +297,11 @@ export class FileLock extends Context.Service<
         Effect.gen(function* () {
           const callerScope = yield* Scope.Scope;
           const unlockOnRelease = tag === "HeldLock";
+          const deadlineMs =
+            options?.deadline !== undefined
+              ? (yield* Clock.currentTimeMillis) +
+                Duration.toMillis(Duration.fromInputUnsafe(options.deadline))
+              : undefined;
 
           const singleAttempt = Effect.gen(function* () {
             const attemptScope = yield* Scope.make();
@@ -281,12 +310,13 @@ export class FileLock extends Context.Service<
                 Scope.provide(attemptScope),
               );
               // Nothing can call back a thread that blocks for a lock, so a wait with a
-              // deadline, which may give up, asks again and again instead.
-              yield* options?.deadline === undefined
+              // deadline, which may give up, asks again and again instead; a deadline
+              // already past still takes a free lock on its first non-blocking attempt.
+              yield* deadlineMs === undefined
                 ? tryLock(fd, filePath, LOCK_EX | LOCK_NB).pipe(
                     Effect.catchTag("Contended", () => queueExclusive(fd, filePath)),
                   )
-                : retryExclusive(fd, filePath);
+                : retryUntil(fd, filePath, deadlineMs);
               const named = yield* checkStillNamed(fd, filePath);
               if (!named) {
                 yield* Scope.close(attemptScope, Exit.void);
@@ -306,29 +336,10 @@ export class FileLock extends Context.Service<
             }).pipe(Effect.onError(() => Scope.close(attemptScope, Exit.void)));
           });
 
-          const loop = Effect.gen(function* () {
-            while (true) {
-              const maybe = yield* singleAttempt;
-              if (Option.isSome(maybe)) return maybe.value;
-            }
-          });
-
-          if (options?.deadline === undefined) {
-            return yield* loop;
+          while (true) {
+            const maybe = yield* singleAttempt;
+            if (Option.isSome(maybe)) return maybe.value;
           }
-
-          return yield* loop.pipe(
-            Effect.timeoutOrElse({
-              duration: options.deadline,
-              orElse: () =>
-                Effect.fail(
-                  new LockTimeoutError({
-                    path: filePath,
-                    message: `${filePath} could not be acquired before the deadline`,
-                  }),
-                ),
-            }),
-          );
         });
 
       const acquire = Effect.fn("FileLock.acquire")(function* (

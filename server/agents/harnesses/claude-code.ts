@@ -2,9 +2,18 @@
  * Claude Code harness: 1s-TTL session registry lookup, job/desktop-app
  * ownership, and peer Unix-socket messaging.
  */
-import { DateTime, Effect, FileSystem, Option, Path, Predicate, Schema } from "effect";
+import {
+  Cache,
+  DateTime,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Predicate,
+  Schema,
+} from "effect";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
-import { homeDir, sendUnixSocket } from "../../platform/fs-ops";
+import { homeDir, pathMtimeNs, sendUnixSocket } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
@@ -172,35 +181,41 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       Effect.provideService(Path.Path, pathService),
     );
 
-    const registryCache = yield* Effect.cachedWithTTL(
-      Effect.gen(function* () {
-        const sessionsDir = pathService.join(yield* configDir, "sessions");
-        const names = yield* fs
-          .readDirectory(sessionsDir)
-          .pipe(Effect.orElseSucceed(() => [] as Array<string>));
-        const records: Array<ClaudeRegistryEntry> = [];
-        for (const name of names) {
-          if (!name.endsWith(".json")) continue;
-          const text = yield* fs
-            .readFileString(pathService.join(sessionsDir, name))
-            .pipe(Effect.orElseSucceed(() => undefined));
-          if (text === undefined) continue;
-          const parsed = decodeClaudeRegistryEntry(text);
-          if (Option.isSome(parsed)) {
-            records.push(parsed.value);
+    const registryCache = yield* Cache.make({
+      capacity: 1,
+      timeToLive: HARNESS_CACHE_TTL,
+      lookup: (key: string) =>
+        Effect.gen(function* () {
+          const sessionsDir = key.slice(0, key.indexOf("\0"));
+          const names = yield* fs
+            .readDirectory(sessionsDir)
+            .pipe(Effect.orElseSucceed(() => [] as Array<string>));
+          const records: Array<ClaudeRegistryEntry> = [];
+          for (const name of names) {
+            if (!name.endsWith(".json")) continue;
+            const text = yield* fs
+              .readFileString(pathService.join(sessionsDir, name))
+              .pipe(Effect.orElseSucceed(() => undefined));
+            if (text === undefined) continue;
+            const parsed = decodeClaudeRegistryEntry(text);
+            if (Option.isSome(parsed)) {
+              records.push(parsed.value);
+            }
           }
-        }
-        return records as ReadonlyArray<ClaudeRegistryEntry>;
-      }),
-      HARNESS_CACHE_TTL,
-    );
+          return records as ReadonlyArray<ClaudeRegistryEntry>;
+        }),
+    });
 
     const sessionRecords = (
       sessionId: string,
     ): Effect.Effect<ReadonlyArray<ClaudeRegistryEntry>> =>
-      registryCache.pipe(
-        Effect.map((all) => all.filter((r) => r.sessionId === sessionId)),
-      );
+      Effect.gen(function* () {
+        const sessionsDir = pathService.join(yield* configDir, "sessions");
+        const mtimeNs = yield* pathMtimeNs(sessionsDir);
+        if (mtimeNs === undefined) return [];
+        const all = yield* Cache.get(registryCache, `${sessionsDir}\0${mtimeNs}`);
+        return all.filter((r) => r.sessionId === sessionId);
+      });
 
     const currentRecord = (
       sessionId: string,

@@ -1,0 +1,11 @@
+{
+  "kind": "page",
+  "window": "phone",
+  "request": "Make me something to test myself with on the bus, from these notes.",
+  "why": "You are Priya, who is fifteen and has a biology test on Thursday. You asked for this from the two pages of notes you typed up, and you are on the bus now with your phone in one hand. You know about half of it.",
+  "wish": [
+    "Test yourself on six questions, or as near to six as it lets you. Think of your own answer to each before you look at the right one, and get at least one wrong on purpose.",
+    "Find out which of the ones you did you should go over again, and do one of those a second time.",
+    "Learn where in the body bile is made, and where it is kept. You have a feeling your notes had something odd there."
+  ]
+}

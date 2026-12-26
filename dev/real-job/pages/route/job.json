@@ -1,0 +1,16 @@
+{
+  "kind": "page",
+  "window": "desktop",
+  "clone": {
+    "repository": "https://github.com/thedevs-network/kutt",
+    "commit": "d29825d2eed1db60df30443a092d3dcf3c551901"
+  },
+  "request": "How does a request get from the browser to the database in this project, and back? I start on it on Monday.",
+  "why": "You are a web developer who joins a new project on Monday: a link shortener written with Express. You know JavaScript and SQL well, and have never seen this code. You asked for this page to read before you start.",
+  "wish": [
+    "Follow what happens when somebody pastes a long address and presses the button, from the browser to the database and back. Say the steps to yourself in order, with the file each happens in.",
+    "On Monday you have to add a field to a new link. Find which files you would have to change.",
+    "Find out what is different when somebody opens a short link, and where that visit is written down.",
+    "Find how to put a question about one step, and ask it: why is the check on who you are done twice?"
+  ]
+}

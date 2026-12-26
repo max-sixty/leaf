@@ -1,0 +1,36 @@
+BIOLOGY - Mr Adeyemi - cells + transport                      (test Thurs!!)
+
+ANIMAL CELL   nucleus, cytoplasm, cell membrane, mitochondria, ribosomes
+PLANT CELL    all of those AND cell wall (cellulose), chloroplasts,
+              permanent vacuole (cell sap)
+
+nucleus - contains DNA, controls the cell
+mitochondria - where aerobic respiration happens, releases energy
+ribosomes - make proteins
+chloroplasts - photosynthesis, have chlorophyll (green)
+cell wall - strengthens the cell
+membrane - controls what goes in + out
+
+bacteria = PROKARYOTIC. no nucleus! DNA is loose in the cytoplasm
++ small rings called plasmids. much smaller.
+plant + animal = EUKARYOTIC
+
+root hair cells don't have chloroplasts (underground, no light) <- he said
+this comes up every year
+
+MAGNIFICATION
+  magnification = image size / actual size
+  1 mm = 1000 um (micrometres)
+  eg image 40 mm, real cell 0.05 mm  -> 40 / 0.05 = x800
+
+TRANSPORT
+diffusion - particles spread from HIGH conc to LOW conc. no energy needed
+   faster if: bigger difference in conc, warmer, bigger surface area
+osmosis - WATER only, through a partially permeable membrane,
+   from dilute solution to concentrated solution
+active transport - LOW to HIGH, against the gradient. needs energy
+   from respiration
+   eg root hairs taking in mineral ions from soil
+
+potato in very salty water -> loses water, gets lighter + floppy
+potato in pure water -> gains water, heavier + firm

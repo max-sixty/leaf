@@ -1,0 +1,35 @@
+ENZYMES + DIGESTION
+
+enzymes = biological catalysts. speed up reactions, NOT used up
+made of protein
+active site - where the substrate fits. "lock and key"
+each enzyme only fits one substrate (specific)
+
+temperature: goes faster as it warms up until the OPTIMUM (about 37 C in
+  humans). too hot -> active site changes shape = DENATURED
+  denatured not killed!! enzymes aren't alive
+too cold -> just slow, not denatured
+pH: wrong pH also denatures. stomach enzyme likes acid (about pH 2)
+
+   enzyme        breaks down     into                      made in
+   amylase       starch          sugars                    salivary glands,
+                                                           pancreas, small int.
+   protease      protein         amino acids               stomach, pancreas,
+                                                           small int.
+   lipase        fats (lipids)   glycerol + fatty acids    pancreas, small int.
+
+bile - made in the GALL BLADDER, stored in the liver
+     neutralises stomach acid, emulsifies fat (big drops -> little drops,
+     more surface area for lipase)
+     NOT an enzyme
+
+FOOD TESTS
+  starch     iodine          orange -> blue-black
+  sugar      Benedict's      blue -> brick red   (needs HEATING)
+  protein    Biuret          blue -> purple
+
+small intestine: villi - big surface area, thin wall (one cell thick),
+good blood supply -> absorb digested food quickly
+
+rate = amount / time
+ask him: why does the graph go down so steep after the optimum?

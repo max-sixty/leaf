@@ -1,0 +1,12 @@
+{
+  "kind": "page",
+  "window": "desktop",
+  "request": "Where did our money go this quarter, and what changed since the last one? I have to explain it to the trustees.",
+  "why": "You are Farah Siddiqui, who is the treasurer of a small charity that runs a community kitchen and a Thursday youth club. The trustees meet tonight. You keep the spending in a spreadsheet, and you will have this page in front of you while you talk them through it.",
+  "wish": [
+    "Find how much was spent this quarter and how much more or less that is than the last one, as a sentence you could say to the trustees.",
+    "Find the three biggest reasons it changed, with an amount for each.",
+    "A trustee will ask which of the extra costs will be there again next quarter. Find what you would answer.",
+    "A trustee has heard that a supplier was paid twice. Find out whether that is so, to whom and how much, and find the payments themselves."
+  ]
+}

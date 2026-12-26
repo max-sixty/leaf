@@ -1,0 +1,12 @@
+{
+  "kind": "page",
+  "window": "desktop",
+  "request": "Which of these three quotes should we take for the bathroom?",
+  "why": "You are Karen Doyle. You and your partner have had three builders round to look at the bathroom, and their quotes don't line up. You want to answer them tonight. You don't want the toilet moved: it is fine where it is. You haven't told anyone that.",
+  "wish": [
+    "Find out which of the three it says to take, and why, in a sentence you could say to your partner.",
+    "Find what each would cost you for a finished bathroom, with everything in, and what is still missing from each price.",
+    "You don't want the toilet moved. Find out whether that changes the answer, and tell the page so if there is somewhere to.",
+    "Settle on one, and record your choice on the page if it lets you. Then find what you need to ask that builder before you say yes."
+  ]
+}

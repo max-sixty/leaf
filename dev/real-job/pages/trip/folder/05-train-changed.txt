@@ -1,0 +1,18 @@
+From: tickets@railbooker.example
+To: Dan Ashworth
+Date: Thu 1 Oct 2026 07:15
+Subject: IMPORTANT: a change to your journey on 18 October
+
+Collection reference  K7XQ2M4D
+
+Because of engineering work, the 14.02 from Windermere on Sunday 18 October
+won't run. We've moved you to:
+
+  12.58  Windermere
+  13.17  Oxenholme Lake District     change
+  13.34  Oxenholme Lake District
+  14.48  Manchester Piccadilly
+  Coach D, seats 11, 12, 13, 14
+
+Your tickets are still good and you needn't do anything. Your journey out on
+16 October hasn't changed.

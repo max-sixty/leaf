@@ -1,0 +1,17 @@
+From: hello@thedrovers.example
+To: Dan Ashworth
+Date: Sun 20 Sep 2026 12:03
+Subject: Your table at The Drovers
+
+Hello Dan,
+
+You're booked in at The Drovers, Market Square, Hawkside.
+
+  Saturday 17 October, 7.30 pm
+  Table for 5
+  Name: Ashworth
+
+We hold a table for 15 minutes. If the number changes, please tell us by
+noon on the Friday: we're full most Saturdays. 015394 00652
+
+A set menu, £31 a head. Tell us about allergies when you ring.

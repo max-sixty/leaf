@@ -1,0 +1,23 @@
+From: tickets@railbooker.example
+To: Dan Ashworth
+Date: Tue 15 Sep 2026 19:40
+Subject: Your tickets: Manchester Piccadilly to Windermere, 16 Oct
+
+Collection reference  K7XQ2M4D
+4 adults, Advance Single, seats reserved
+
+OUT   Friday 16 October
+  15.27  Manchester Piccadilly   platform on the day
+  16.40  Oxenholme Lake District     change
+  16.47  Oxenholme Lake District
+  17.06  Windermere
+  Coach C, seats 21, 22, 23, 24
+
+BACK  Sunday 18 October
+  14.02  Windermere
+  14.21  Oxenholme Lake District     change
+  14.36  Oxenholme Lake District
+  15.49  Manchester Piccadilly
+  Coach B, seats 41, 42, 43, 44
+
+Total £92.40. Advance tickets are only good on the trains shown.

@@ -110,8 +110,12 @@ def keep(run: Path) -> None:
         copy(run, results)
     out = results / run.name
     out.mkdir(parents=True, exist_ok=True)
+    # With nobody there, what `handoff.py measure` found is the run's whole account.
+    for name in ("leaf.txt", "handoff.json", "drawn.txt"):
+        if (run / name).exists():
+            (out / name).write_text(clean((run / name).read_text()))
     pictures = out / "pictures"
-    pictures.mkdir()
+    pictures.mkdir(exist_ok=True)
     for label, kind in sides(run).items():
         side, ended = run / label, first_turn(run, label)
         shutil.copy(run / f"{kind}-steps.md", out)

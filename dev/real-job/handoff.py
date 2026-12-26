@@ -3,7 +3,8 @@
     uv run --frozen python dev/real-job/handoff.py measure RUN_DIRECTORY...
     uv run --frozen python dev/real-job/handoff.py drawn RUN_DIRECTORY...
 
-`measure` prints, and writes to `handoff.json` beside the run: when a message first gave the
+`measure` prints, and writes to `handoff.json` beside the run (with what `drawn` prints, in
+`drawn.txt`): when a message first gave the
 page's address, each command that ran `leaf page check` with its seconds, the tokens of
 Leaf's guides the session had read when it first wrote its page, the session's dollars
 until the handoff, and the words of the last message and of the page as it opened. `drawn`
@@ -27,6 +28,7 @@ from data import first_turn, sides
 from review import began
 from run import SCRATCH
 from score import at, leaf_calls, lines, model_calls, spent, words
+from steps import leaf_commands
 
 DRAWING = re.compile(
     r"\x1b\]8;[^\x1b\x07]*(?:\x1b\\|\x07)|\x1b\[[0-9;?]*[a-zA-Z]|\x1b\\"
@@ -157,14 +159,14 @@ def measure(run: Path) -> dict:
                     command, _ = asked.get(block["tool_use_id"], ("", when))
                     said = text_of(block["content"])
                     came.append((len(said), share(said, known), command))
-                    if re.search(r"page\"? check", command) and when <= ended:
+                    ran = [c for c in leaf_commands(command) if c[:10] == "page check"]
+                    if ran and when <= ended:
+                        called = asked[block["tool_use_id"]][1]
                         checks.append(
                             {
-                                "at": round(asked[block["tool_use_id"]][1] - start, 1),
-                                "seconds": round(
-                                    when - asked[block["tool_use_id"]][1], 1
-                                ),
-                                "render": "--render" in command,
+                                "at": round(called - start, 1),
+                                "seconds": round(when - called, 1),
+                                "ran": ran,
                                 "command": command,
                             }
                         )
@@ -204,6 +206,9 @@ def measure(run: Path) -> dict:
         "words_page": words(windows[0]["shown"]) if windows else 0,
     }
     (run / "handoff.json").write_text(json.dumps(found, indent=1))
+    (run / "drawn.txt").write_text(
+        "".join(f"{when:6.1f} {text}\n" for when, text in drawn(run, label))
+    )
     return found
 
 
@@ -216,8 +221,7 @@ if __name__ == "__main__":
                     found
                     | {
                         "checks": [
-                            [c["at"], c["seconds"], c["render"]]
-                            for c in found["checks"]
+                            [c["at"], c["seconds"], *c["ran"]] for c in found["checks"]
                         ],
                         "guides": len(found["guides"]),
                     }

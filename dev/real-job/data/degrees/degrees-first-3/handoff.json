@@ -1,0 +1,54 @@
+{
+ "run": "degrees-first-3",
+ "handoff": 100.6,
+ "address_in_a_message": 100.6,
+ "address_on_the_screen": 97.0,
+ "page_first_saved": 51.6,
+ "checks": [
+  {
+   "at": 51.0,
+   "seconds": 11.8,
+   "ran": [
+    "page check"
+   ],
+   "command": "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/engineering-pay\nmkdir -p /tmp/build-pay $P/page\ncat > $P/page/styles.css <<'E'\n:root{color-scheme:light dark;--lf-paper:light-dark(#fbfbf9,#171918);--lf-ink:light-dark(#1d2321,#e6e9e7);--lf-accent:light-dark(#b04a12,#ee8f55);\n--muted:light-dark(#5b6461,#a2aba7);--range:light-dark(#b3bcb8,#59635f);--dot:light-dark(#4c5753,#b9c2be);--line:light-dark(#dde1df,#343a37);\n--lf-sans:\"Avenir Next\",\"Segoe UI\",system-ui,sans-serif}\nbody{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:17px/1.55 var(--lf-sans)}\nmain{box-sizing:border-box;max-width:860px;margin:0 auto;padding:36px 24px 96px}\nh1{font-size:clamp(1.6rem,4vw,2.15rem);line-height:1.2;margin:0 0 12px;text-wrap:balance}\nh2{font-size:1.2rem;line-height:1.3;margin:40px 0 6px}\np{margin:0 0 12px;max-width:68ch}\n.note{color:var(--muted);font-size:.9rem}\n#pay-chart{display:block;height:440px;margin-top:8px}\ntable{border-collapse:collapse;width:100%;font-size:.9rem;font-variant-numeric:tabular-nums}\nth,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}\nth:first-child,td:first-child{text-align:left;padding-left:0}\nthead th{color:var(--muted);font-weight:600}\n#all-degrees{margin-top:36px}\n#all-degrees summary{cursor:pointer;font-weight:600}\nE\ncat > /tmp/build-pay/build.py <<'E'\nimport csv,json,sys\nsrc,out=sys.argv[1:]\nr=[x for x in csv.DictReader(open(src)) if x['Major_category']=='Engineering']\nassert len(r)==29\nr.sort(key=lambda x:-int(x['Median']))\ndef nm(s):\n    s=s.capitalize()\n    return s[:-12] if s.endswith(' engineering') and s not in('General engineering','Miscellaneous engineering') else s\nshort={'Naval architecture and marine':'Naval and marine'}\ntop=[x for x in r if int(x['Median'])>=60000]\ndata=[dict(d=f\"{short.get(nm(x['Major']),nm(x['Major']))} ({int(x['Sample_size']):,})\",n=int(x['Sample_size']),lo=int(x['P25th']),med=int(x['Median']),hi=int(x['P75th'])) for x in top]\ntip='(d) => `${d.d.replace(/ \\\\(.*/, \"\")}\\\\nMedian $${d.med.toLocaleString(\"en-US\")}\\\\nMiddle half $${d.lo.toLocaleString(\"en-US\")} to $${d.hi.toLocaleString(\"en-US\")}\\\\n${d.n.toLocaleString(\"en-US\")} people surveyed`'\nD=json.dumps(data)\nc='d.d.startsWith(\"Petroleum\")'\nchart=f'''{{\n  ariaLabel: \"Pay by engineering degree, for the {len(top)} degrees with medians of $60,000 or more. Petroleum's median is $110,000 with a middle half of $95,000 to $125,000; the next median is mining at $75,000.\",\n  x: {{label: \"Yearly pay\", grid: true, domain: [30000, 130000], ticks: width < 520 ? 4 : 6, tickFormat: (v) => `$${{v / 1000}}k`}},\n  y: {{label: null, tickSize: 0, padding: 0.3}},\n  marks: [\n    Plot.ruleY({D}, {{y: \"d\", x1: \"lo\", x2: \"hi\", strokeWidth: 6, strokeLinecap: \"round\", strokeOpacity: 0.55, stroke: (d) => {c} ? \"var(--lf-accent)\" : \"var(--range)\"}}),\n    Plot.dot({D}, {{y: \"d\", x: \"med\", r: 5.5, strokeWidth: 2.5, stroke: (d) => {c} ? \"var(--lf-accent)\" : \"var(--dot)\", fill: (d) => d.n >= 100 ? \"var(--dot)\" : \"var(--lf-paper)\", title: {tip}}}),\n  ],\n}}'''\nassert '</script' not in chart\ndef row(x): return f\"<tr><td>{x['Major'].capitalize()}</td><td>${int(x['Median']):,}</td><td>${int(x['P25th']):,} to ${int(x['P75th']):,}</td><td>{int(x['Sample_size']):,}</td></tr>\"\nhtml=f'''<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Engineering pay by degree</title>\n<meta name=\"description\" content=\"Petroleum engineering pays best. The lead is solid, the exact figure is approximate.\">\n<link rel=\"stylesheet\" href=\"/page/styles.css\"></head><body><main>\n<h1 id=\"title\">Petroleum engineering pays best. Believe the lead, but not the exact $110,000.</h1>\n<p id=\"answer\">Half of recent petroleum graduates in this file earn more than $110,000 a year. That rests on just 36 people, so read it as somewhere from $95,000 to $125,000. Even the bottom of that range is $20,000 above the next degree\u2019s median.</p>\n<section id=\"comparison\"><h2>Pay for the {len(top)} engineering degrees with the highest medians</h2>\n<p class=\"note\" id=\"key\">The circle is the median and the bar covers the middle half of graduates. The number of people surveyed is in brackets. Open circles mean fewer than 100 people.</p>\n<lf-chart id=\"pay-chart\"><script type=\"text/plain\">\n{chart}\n</script></lf-chart></section>\n<section id=\"lead\"><h2>Why the lead holds up</h2>\n<p>Three quarters of petroleum graduates earn at least $95,000. Three quarters of chemical engineers, the best-paid degree with a large sample (289 people), earn $75,000 or less. A gap that wide is hard to get by chance from 36 people.</p></section>\n<section id=\"figure\"><h2>Why the exact figure doesn\u2019t</h2>\n<p>The 36 people stand in for 2,339 graduates. With a random sample that size, the true median very likely falls inside the middle half of the answers, which here is $95,000 to $125,000. The survey\u2019s design could add some uncertainty that the file doesn\u2019t let me measure.</p></section>\n<section id=\"second\"><h2>Don\u2019t rely on second to fourth place</h2>\n<p>Mining ($75,000) rests on 7 people, metallurgical ($73,000) on 3, and naval and marine ($70,000) on 16. Among degrees with at least 100 people surveyed, chemical engineering leads at $65,000, followed by mechanical, electrical, computer and aerospace, all at $60,000.</p></section>\n<section id=\"age\"><h2>These are probably not today\u2019s salaries</h2>\n<p>The file has no date or source. Its columns match a dataset FiveThirtyEight published from US Census surveys of 2010 to 2012, with pay counted for full-time, year-round workers. That is from my memory, and I haven\u2019t checked it against the original. If it\u2019s right, the pay is well over a decade old and comes from a time of high oil prices, which would have lifted petroleum pay in particular. Check a current source before choosing a degree on it.</p></section>\n<details id=\"all-degrees\"><summary>All 29 degrees the file counts as engineering</summary>\n<div class=\"lf-scroll\"><table id=\"degree-table\"><thead><tr><th scope=\"col\">Degree</th><th scope=\"col\">Median</th><th scope=\"col\">Middle half</th><th scope=\"col\">Surveyed</th></tr></thead><tbody>\n{chr(10).join(map(row,r))}\n</tbody></table></div><p class=\"note\">From <code>degrees.csv</code>: <code>Median</code>, <code>P25th</code>, <code>P75th</code> and <code>Sample_size</code>, where <code>Major_category</code> is Engineering.</p></details>\n</main></body></html>'''\nopen(out,'w').write(html)\nE\npython3 -I /tmp/build-pay/build.py ~/A/work/degrees.csv $P/index.html && leaf page check $P"
+  },
+  {
+   "at": 71.2,
+   "seconds": 9.9,
+   "ran": [
+    "page check --render"
+   ],
+   "command": "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/engineering-pay\npython3 -I - <<'E'\np='/tmp/build-pay/build.py';s=open(p).read()\nfor a,b in[('x: {{label:','x: {{axis: \"top\", label:'),('strokeOpacity: 0.55','strokeOpacity: 0.8'),('above the next degree\u2019s median.</p>','above the next degree\u2019s median. The pay itself <a href=\"#age\">may be over a decade old</a>.</p>')]:\n    assert a in s;s=s.replace(a,b)\nopen(p,'w').write(s)\nE\necho 'a{color:var(--lf-accent)}' >> $P/page/styles.css\npython3 -I /tmp/build-pay/build.py ~/A/work/degrees.csv $P/index.html && leaf page check --render $P"
+  },
+  {
+   "at": 84.2,
+   "seconds": 11.2,
+   "ran": [
+    "page check --render"
+   ],
+   "command": "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/engineering-pay\nsed -i 's/ticks: width < 520 ? 4 : 6/ticks: width < 520 ? [50000, 100000] : 6/' /tmp/build-pay/build.py\npython3 -I /tmp/build-pay/build.py ~/A/work/degrees.csv $P/index.html && leaf page check --render $P | jq -c .findings && leaf server start $P"
+  }
+ ],
+ "guide_tokens": 12137,
+ "guides": [
+  [
+   4,
+   5844,
+   "skill"
+  ],
+  [
+   18,
+   4616,
+   "cd ~/A/plugin/skills/leaf; cat SOUL.md; cat references/page-authoring.md"
+  ],
+  [
+   29,
+   1677,
+   "cat ~/A/plugin/skills/leaf/references/authoring-evidence.md"
+  ]
+ ],
+ "dollars_to_handoff": 0.54,
+ "words_last_message": 84,
+ "words_page": 378
+}

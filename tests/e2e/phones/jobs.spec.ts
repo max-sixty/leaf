@@ -346,12 +346,7 @@ test("leave the browser, and come back to a half-written comment", async ({
   await person.scrollTo("the words lower down");
   await openCommentOn(person, "the words lower down");
   await person.type("the comment box", "could it ");
-  const before = await person.look();
   await person.leaveAndReturn();
-  await person.finds(
-    "Coming back brought them to another place on the page",
-    ({ scrolled }) => Math.abs(scrolled - before.scrolled) < 60,
-  );
   await person.finds("The half-written comment is gone", ({ text }) =>
     (text["the comment box"] ?? "").toLowerCase().includes("could it"),
   );

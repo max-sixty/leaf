@@ -1,8 +1,7 @@
 Use `lf-table` when you would write a table with a status, verdict or recommendation
 column and the user might disagree with a row. It asks one question of many things;
 `lf-options` asks one question with several answers. A table that asks nothing stays a
-plain `<table>`. Where the user only ticks off rows as they deal with them, put a checkbox
-on each, in an `lf-playground` form with no submit button, which keeps the ticks.
+plain `<table>`.
 
 The user reads your proposals looking for the wrong ones, so make those show:
 

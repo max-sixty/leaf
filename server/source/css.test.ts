@@ -141,20 +141,22 @@ main { background: image-set("./a.png" 1x, url(./b.png) 2x); }
     ]);
   });
 
-  it("preserves comment separation where stripping would merge adjacent CSS tokens and closes nested EOF blocks", () => {
-    const serialized = readPackageCss(
-      'p{margin:1/**/2px;grid-area:a/**/b;width:1/**/%;grid:a/**/(1)}@media/**/all{a[href^="x"]{color:red}}',
-      "s.css",
-    );
-    assert.deepStrictEqual(serialized.syntaxErrors, []);
+  it("empties a package sheet's comments without joining the tokens round them, and ends what it leaves open", () => {
+    const textOf = (css: string) => {
+      const { syntaxErrors, parts } = readPackageCss(css, "s");
+      assert.deepStrictEqual(syntaxErrors, []);
+      return parts.join("");
+    };
     assert.strictEqual(
-      serialized.parts.join(""),
-      'p{margin:1/**/2px;grid-area:a/**/b;width:1/**/%;grid:a/**/(1)}@media/**/all{a[href^="x"]{color:red}}',
+      textOf("p{margin:1/* px */2px}@media/* wide */all{a{b:c}}"),
+      "p{margin:1/**/2px}@media/**/all{a{b:c}}",
     );
-
-    const truncated = readPackageCss("a { b { c { color: rgb(1, 2", "trunc.css");
-    assert.deepStrictEqual(truncated.syntaxErrors, []);
-    assert.strictEqual(truncated.parts.join(""), "a { b { c { color: rgb(1, 2)}}}");
+    assert.strictEqual(
+      textOf("a { b { c: rgb(1, 2 /* end"),
+      "a { b { c: rgb(1, 2 /**/)}}",
+    );
+    assert.strictEqual(textOf("@layer one, two"), "@layer one, two;");
+    assert.strictEqual(textOf("@layer one;\n"), "@layer one;\n");
   });
 
   it("parses package @import rules with optional layer() and restyles chrome.css", () => {

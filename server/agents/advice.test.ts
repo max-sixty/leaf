@@ -26,7 +26,7 @@ const document = (main: string, head = "") =>
   `<!doctype html><html lang="en"><head><title>Plan</title>${head}</head><body>${main}</body></html>`;
 
 /** A page the CLI made, with the CLI and the user's side of its log. */
-const makePage = (main: string) =>
+const makePage = (main: string, packages: ReadonlyArray<string> = []) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
@@ -62,7 +62,12 @@ const makePage = (main: string) =>
         Effect.map(({ record }) => record.id),
         Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)),
       );
-    yield* run("page", "init", page);
+    yield* run(
+      "page",
+      "init",
+      page,
+      ...packages.flatMap((name) => ["--package", name]),
+    );
     yield* write(document(main));
     yield* run("page", "stamp", page, "--text", "First");
     return { page, run, write, heard, user };
@@ -193,6 +198,119 @@ describe("agents/advice", () => {
             pays,
           ]);
           assert.deepStrictEqual(yield* check, []);
+        }),
+      ),
+    300_000,
+  );
+
+  it.live(
+    "names a thread that a restated element reopened, wherever a check reads threads",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const { page, run, write, heard, user } = yield* makePage("<p>Soon.</p>", [
+            "default",
+            "diagram",
+          ]);
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const own = pathService.join(page, "page");
+          yield* fs.makeDirectory(pathService.join(own, "widgets"), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(
+            pathService.join(own, "registry.json"),
+            JSON.stringify({
+              "lf-confirm": {
+                description: "Terms to confirm.",
+                attributes: {
+                  properties: {
+                    label: { type: "string" },
+                    resolves: { type: "string" },
+                  },
+                  required: ["id"],
+                },
+                awaits: { value: "confirm" },
+                verbs: { confirm: { detail: {} } },
+                example: '<lf-confirm id="sure" label="Confirm">Terms</lf-confirm>',
+              },
+            }),
+          );
+          yield* fs.writeFileString(
+            pathService.join(own, "widgets", "lf-confirm.js"),
+            "export default class extends HTMLElement {}\n",
+          );
+          const save = (text: string) =>
+            run(
+              ...["data", "set", page, "essay", "--contract", "text-document"],
+              ...["--text", JSON.stringify({ name: "essay.md", text })],
+            );
+          yield* save("Debugging pays.");
+          const main = (
+            part: string,
+            node: string,
+            threads: ReadonlyArray<string> = [],
+            attrs = "",
+          ) =>
+            document(
+              `<h1 id="top">Plan</h1><p id="intro">The feeder needs a ${part}.</p>` +
+                '<lf-text-document id="doc" source="essay" preview="markdown"></lf-text-document>' +
+                `<lf-diagram id="flow"><pre>\nflowchart TD\n  accTitle: t\n  accDescr: d\n  ${node} --> Hopper\n</pre></lf-diagram>` +
+                threads
+                  .map(
+                    (thread, i) =>
+                      `<lf-confirm id="c${i}" label="Confirm" resolves="${thread}">` +
+                      `<p id="terms${i}"${attrs}>Terms ${i}.</p></lf-confirm>`,
+                  )
+                  .join(""),
+            );
+          yield* write(main("steel bracket", "Seed"));
+          yield* run("page", "stamp", page, "--text", "Feeder");
+          const shown = yield* sourceReading(page, "essay", EMPTY_COMPOSED_REGISTRY);
+          const threads: Array<string> = [];
+          for (const anchor of [
+            { element: "intro", quote: "steel bracket" },
+            {
+              element: "doc",
+              datum: "preview",
+              source: "essay",
+              source_revision: shown!.revision,
+              identity: "preview:essay",
+              quote: "Debugging pays",
+            },
+            { element: "flow", part: "node:Seed" },
+          ]) {
+            threads.push(
+              yield* user({ kind: "comment", revision: 2, text: "Sure?", anchor }),
+            );
+          }
+          yield* write(main("steel bracket", "Seed", threads));
+          yield* run("page", "stamp", page, "--text", "Terms");
+          for (const i of threads.keys()) {
+            yield* user({
+              kind: "action",
+              revision: 3,
+              widget: `c${i}`,
+              verb: "confirm",
+              detail: {},
+              answered: true,
+            });
+          }
+          yield* write(main("steel bracket", "Seed", threads, " restated"));
+          yield* run("page", "stamp", page, "--text", "New terms");
+          yield* write(main("copper hinge", "Grain", threads));
+          yield* run("page", "stamp", page, "--text", "New parts");
+          yield* save("Debugging costs.");
+
+          // The check exits 1, for the part not drawn and the widget that draws nothing.
+          const { stdout } = yield* runMainCli(["page", "check", "--render", page], {
+            env: { XDG_STATE_HOME: pathService.join(page, "..", "state") },
+          });
+          assert.includeDeepMembers(heard(JSON.parse(stdout)), [
+            ["relocated-anchor", threads[0]],
+            ["dropped-quote", threads[1]],
+            ["undrawn-part", threads[2]],
+          ]);
         }),
       ),
     300_000,
@@ -424,5 +542,80 @@ describe("agents/advice", () => {
         );
       }),
     ),
+  );
+
+  it.live(
+    "reports covered-rewrite (with stale-restated marked flag) on reply and check until fresh restated or matching text",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const { page, run, write, user } = yield* makePage(
+            '<lf-draft id="d1"><pre>Ship the flag dark.</pre></lf-draft>',
+          );
+          const edit = (text: string) =>
+            Effect.gen(function* () {
+              const state = (yield* run("page", "state", page)) as unknown as {
+                active: { revision: number };
+              };
+              yield* user({
+                kind: "action",
+                revision: state.active.revision,
+                widget: "d1",
+                verb: "edit",
+                detail: { value: text },
+                answered: true,
+              });
+            });
+          const writeDraft = (words: string, attrs = "") =>
+            write(document(`<lf-draft id="d1"${attrs}><pre>${words}</pre></lf-draft>`));
+          const heardMarked = Effect.gen(function* () {
+            const state = (yield* run("page", "state", page)) as unknown as {
+              active: { revision: number };
+            };
+            const asked = yield* user({
+              kind: "comment",
+              revision: state.active.revision,
+              text: "Reword the draft.",
+            });
+            const noted = yield* run(
+              "thread",
+              "reply",
+              answerRef(page, asked, null),
+              "--done",
+              "--text",
+              "Reworded.",
+            );
+            const checked = yield* run("page", "check", page);
+            const extract = (told: Told) =>
+              (told.findings ?? [])
+                .filter((f) => f.code === "covered-rewrite")
+                .map((f) => f.values["marked"]);
+            const fromReply = extract(noted);
+            const fromCheck = extract(checked);
+            assert.deepStrictEqual(fromReply, fromCheck);
+            return fromReply;
+          });
+
+          yield* edit("Cut the flag; backfill first.");
+          yield* writeDraft("Ship it to everyone.");
+          assert.deepStrictEqual(yield* heardMarked, [false]);
+          yield* writeDraft("Ship it to **everyone**.");
+          assert.deepStrictEqual(yield* heardMarked, [false]);
+          yield* writeDraft("Ship it to a tenth.", " restated");
+          assert.deepStrictEqual(yield* heardMarked, []);
+
+          yield* edit("Ship it on Monday.");
+          yield* writeDraft("Ship it to a half.", " restated");
+          yield* edit("Ship it on Tuesday.");
+          assert.deepStrictEqual(yield* heardMarked, [true]);
+          yield* writeDraft("Ship it on Tuesday.");
+          assert.deepStrictEqual(yield* heardMarked, []);
+
+          yield* writeDraft("Ship it next year.", " restated");
+          yield* edit("Ship it next May.");
+          assert.deepStrictEqual(yield* heardMarked, []);
+        }),
+      ),
+    300_000,
   );
 });

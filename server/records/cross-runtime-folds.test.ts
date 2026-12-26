@@ -208,7 +208,7 @@ describe("tests/turn_cases.json", () => {
           index + 1,
         ),
       );
-      const threads = buildThreads(events, new Map());
+      const threads = buildThreads(events, { within: new Map() });
       const [thread] = threads.values();
       expect(thread).toBeDefined();
       const got = exchange(thread!).map((turn) => [turn.id, turnMessage(turn)]);

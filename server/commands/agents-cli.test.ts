@@ -2934,7 +2934,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         [nod.emoji, nod.text, nod.responds],
         ["👍", undefined, thanks.id],
       );
-      const threads = buildThreads(yield* readEvents(pageDir), new Map());
+      const threads = buildThreads(yield* readEvents(pageDir), { within: new Map() });
       assert.deepStrictEqual(updatesToAnswer(threads.get(thanks.id)!), []);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

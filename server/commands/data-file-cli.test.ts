@@ -169,6 +169,21 @@ describe("commands/data and commands/file CLI", () => {
         assert.deepStrictEqual(stored.sources["deployments"]?.value, ["api", "worker"]);
         assert.strictEqual(stored.sources["notes"]?.value, rawText);
 
+        const rawFilePath = pathService.join(dir, "raw-notes.md");
+        const rawFileText = "# From file\n\nPlain UTF-8\n";
+        yield* fs.writeFileString(rawFilePath, rawFileText);
+        const rawFromFile = yield* runMainCli(
+          ["data", "set", pageDir, "notes", "--raw", "--file", rawFilePath],
+          { env },
+        );
+        assert.strictEqual(
+          rawFromFile.exitCode,
+          0,
+          rawFromFile.stderr || rawFromFile.stdout,
+        );
+        const storedFromFile = yield* readData(pageDir, candidate!.registry);
+        assert.strictEqual(storedFromFile.sources["notes"]?.value, rawFileText);
+
         // Dash-prefixed `--text` value (YAML frontmatter) is accepted cleanly.
         const frontmatter = "---\ntitle: x";
         const dashRaw = yield* runMainCli(
@@ -233,6 +248,23 @@ describe("commands/data and commands/file CLI", () => {
           JSON.parse(mismatch.stdout).error,
           "already bound to contract 'rows', not 'text-document'",
         );
+
+        const undeclared = yield* runMainCli(
+          ["data", "set", pageDir, "builds", "--contract", "missing", "--text", "[]"],
+          { env },
+        );
+        assert.strictEqual(undeclared.exitCode, 1);
+        assert.include(
+          JSON.parse(undeclared.stdout).error,
+          "undeclared contract 'missing'",
+        );
+
+        const badUnbound = yield* runMainCli(
+          ["data", "set", pageDir, "builds", "--contract", "rows", "--text", "[1]"],
+          { env },
+        );
+        assert.strictEqual(badUnbound.exitCode, 1);
+        assert.include(JSON.parse(badUnbound.stdout).error, "value is invalid");
 
         // 5. Later saved source rebinding `deployments` to `text-document` overrides revision r1 cleanly.
         const activatedState = yield* runMainCli(["page", "state", pageDir], { env });

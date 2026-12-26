@@ -32,6 +32,7 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { expectPanelSays } from "../drafts/helpers.ts";
+import { latestPress } from "../projection/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -831,7 +832,7 @@ test("an empty lazy field keeps the same accessibility tree before and after Tab
   }
 });
 
-test("a text field replaced by a live revision under a click keeps visible focus", async ({
+test("a page's own empty field keeps its user until they leave it, then takes the new version", async ({
   page,
   serve,
 }) => {
@@ -844,24 +845,15 @@ test("a text field replaced by a live revision under a click keeps visible focus
   await openPage(page, served.baseUrl);
   const field = page.locator("#release-name");
   await field.click();
-  await expect(field).toBeFocused();
 
-  const revision = Number(
-    await page
-      .locator('meta[name="lf-revision"][data-lf-runtime]')
-      .getAttribute("content"),
-  );
-  await page.evaluate(() => {
-    document.getElementById("release-name")!.dataset["was"] = "1";
-  });
   await served.publish(2, source("div"), "Hold the field in a box");
-  await waitForRevision(page, revision + 1);
-
-  expect(
-    await field.evaluate((el: HTMLElement) => el.dataset["was"] === undefined),
-  ).toBe(true);
+  await expect(latestPress(page)).toBeVisible();
   await expect(field).toBeFocused();
-  expect(await field.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+  await page.keyboard.type("1.4");
+
+  await page.locator("#intro").click();
+  await waitForRevision(page, 2);
+  await expect(page.locator("div > #release-name")).toHaveValue("1.4");
 });
 
 for (const away of [false, true])
@@ -926,6 +918,33 @@ test(
     await redraw(true);
     await rendered(page);
     await expect(why).not.toBeFocused();
+  },
+);
+
+test(
+  "typing goes on in a question's own field as a new version settles the question",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const question = (settled = "") =>
+      leafPage(
+        "Settled under a field",
+        `<lf-group id="q" label="Which one?"><h2>Which one?</h2>
+<lf-options id="picks"${settled}><lf-option id="flag" label="Flag">Behind a flag.</lf-option>
+<lf-option id="fill" label="Fill" selected>Fill it first.</lf-option></lf-options>
+<label>By when? <input id="when" type="text"></label></lf-group>`,
+      );
+    const served = await serve(question());
+    await openPage(page, served.baseUrl);
+    const field = page.locator("#when");
+    await field.click();
+    await page.keyboard.type("Give me");
+
+    await served.publish(2, question(" settled"), "Filled it first");
+    await waitForRevision(page, 2);
+    await rendered(page);
+    await page.keyboard.type(" 2 days");
+    await expect(field).toHaveValue("Give me 2 days");
+    expect((await served.readEvents()).filter((e) => e.kind === "action")).toEqual([]);
   },
 );
 

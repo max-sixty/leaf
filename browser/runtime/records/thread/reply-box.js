@@ -249,7 +249,6 @@ const ReplyBoxNoDeps = Html.component({
       sends: "send",
       sendClass: "lf-thread-send",
       inThread: true,
-      engages: true,
       mirrored: true,
       releases: Boolean(props.releases),
       ...(props.marks && { marks: props.marks }),

@@ -28,13 +28,14 @@ from data import first_turn, sides
 from review import began
 from run import SCRATCH
 from score import at, leaf_calls, lines, model_calls, spent, words
-from steps import leaf_commands
 
 DRAWING = re.compile(
     r"\x1b\]8;[^\x1b\x07]*(?:\x1b\\|\x07)|\x1b\[[0-9;?]*[a-zA-Z]|\x1b\\"
 )
 CLOCK = re.compile(r"( · )?\b(\d+m )?\d+s\b…?|…")
 ADDRESS = "http://127.0.0.1"
+# Whatever name the command gives Leaf's launcher.
+CHECK = re.compile(r"\bpage\"? check\b([^;&|\n]*)")
 
 
 def leaf_side(run: Path) -> str:
@@ -159,7 +160,11 @@ def measure(run: Path) -> dict:
                     command, _ = asked.get(block["tool_use_id"], ("", when))
                     said = text_of(block["content"])
                     came.append((len(said), share(said, known), command))
-                    ran = [c for c in leaf_commands(command) if c[:10] == "page check"]
+                    ran = [
+                        "page check" + " --render" * ("--render" in rest)
+                        for rest in CHECK.findall(command)
+                        if "--help" not in rest
+                    ]
                     if ran and when <= ended:
                         called = asked[block["tool_use_id"]][1]
                         checks.append(

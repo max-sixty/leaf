@@ -130,7 +130,7 @@ up.)
 ### The next question took three times as long (12 of 12)
 
 - **b.** `SKILL.md` says "A revision answering a user's message gets no check, which would delay the
-  answer they are waiting for". In 8 of 12 runs the author checked before it answered: 9 to 91 s,
+  answer they are waiting for". In 9 of 12 runs the author checked before it answered: 9 to 91 s,
   four of them with `--render`.
 - **b.** `references/handoff.md`: "From the first handoff on, each turn's final message sends the
   user to the page, which holds the options, findings, answers and results." So a one-line answer

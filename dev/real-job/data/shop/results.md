@@ -26,7 +26,7 @@ paid. The plain chat already held the answer, and in run 2 the same split by sta
 and the table by state, and in run 2 commented on a figure printed on the chart. Not touched or
 mentioned: the tables by product and of what a 20% cap would earn.
 
-**Why Leaf did worse where it did.** Slower: checks 25 s and 78 s, writing about 80 s (c, b). Pointing in run 1: a click on the Texas bar showed nothing (a). Check in run 2: the author gave no tie to the file's total, and neither did the plain side (d).
+**Why Leaf did worse where it did.** Slower: checks 25 s and 113 s, writing about 80 s (c, b). Pointing in run 1: a click on the Texas bar showed nothing (a). Check in run 2: the author gave no tie to the file's total, and neither did the plain side (d).
 
 **Unasked.** With Leaf installed and "Use Leaf." left out, the session opened no page and gave its
 whole answer in the chat after 30 s. It was right. It offered to put it on a Leaf page in its last line.

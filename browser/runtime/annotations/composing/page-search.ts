@@ -47,6 +47,7 @@ import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.
 import { landAtReading } from "../../dom/focus-layers.js";
 import type { NavigationStep } from "../../dom/arrival-plan.js";
 import type { Step } from "../../dom/keyboard/bindings.js";
+import { keyLocation } from "../../dom/keyboard/key-location.js";
 import type { KeyAddress, KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
@@ -135,6 +136,8 @@ const NONE: Search = Object.freeze({
 });
 const search = createStateAtom<Search>(NONE);
 
+/** The key scope the search's field names. */
+export const PAGE_SEARCH = "page-search";
 /** Whether page search stands, which takes the floating panel's field. */
 export const pageSearchOpen = (get: AtomRead) => pageModeStands(get, "page-search");
 /** The search as widgets read it. Stepping keeps `matches` the same list. */
@@ -285,13 +288,13 @@ const stepRow = (get: AtomRead, direction: "next" | "previous"): KeyRow => ({
   does: runsIf(searchStands(get)),
 });
 // With no search to repeat, the press says so (dom/keyboard/AGENTS.md, "Page grammar").
-const repeatRow = (direction: "next" | "previous"): KeyRow => ({
+const repeatRow = (get: AtomRead, direction: "next" | "previous"): KeyRow => ({
   command: `page.search.${direction}`,
   title: `${direction} match`,
   keys: [direction === "next" ? "n" : "Shift+n"],
   repeat: true,
   travels: true,
-  does: "runs",
+  does: runsIf(!pageSearchOpen(get)),
 });
 const scopes = Atom.make((get): readonly KeyScope[] => {
   const page: KeyScope = {
@@ -305,8 +308,8 @@ const scopes = Atom.make((get): readonly KeyScope[] => {
         ...searchDoor(get),
         touch: { words: "Search page", group: "navigate", retains: true },
       },
-      repeatRow("next"),
-      repeatRow("previous"),
+      repeatRow(get, "next"),
+      repeatRow(get, "previous"),
     ],
   };
   const selecting = pageModeStands(get, "select-mode");
@@ -314,10 +317,13 @@ const scopes = Atom.make((get): readonly KeyScope[] => {
     return [
       page,
       {
-        scope: "page-search",
-        stands: "over",
+        scope: PAGE_SEARCH,
+        // Every key is the search's while the user is in its field. Once they step out,
+        // the page's keys work, and a box they write in keeps its Enter and Escape.
+        ...(get(keyLocation).on.includes(PAGE_SEARCH)
+          ? { stands: "over", claims: "all" }
+          : { stands: "page" }),
         title: "In page search",
-        claims: "all",
         mode: { says: "In page search", exit: "targeting.back" },
         rows: [
           {

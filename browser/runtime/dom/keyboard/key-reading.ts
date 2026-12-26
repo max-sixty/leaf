@@ -113,7 +113,7 @@ export const MESSAGE_PLACES = ["card.messages", "card.latest", "card.opening"] a
  *  a surface the user is in closes before any of these, and the page's step comes after
  *  every surface has had its turn. */
 const PLACES = [
-  // Over the user.
+  // Over the user, page search only while they are in its field.
   "preview",
   "hint",
   "go-to",

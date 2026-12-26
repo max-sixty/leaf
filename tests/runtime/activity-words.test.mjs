@@ -356,9 +356,10 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
   assert.deepEqual(pageStatus(readAtom, null, { reach: "unreachable" }), {
     kind: "unreachable",
     tone: "blocked",
-    summary: "Lost the connection — reconnecting",
-    explanation: "Lost the connection — reconnecting",
-    adds: "",
+    summary: "Not up to date — reconnecting",
+    explanation:
+      "Not up to date — reconnecting. What you saved or sent is kept, and shows once the page is back.",
+    adds: "What you saved or sent is kept, and shows once the page is back.",
   });
   assert.deepEqual(pageStatus(readAtom, null, { reach: "refused" }), {
     kind: "refused",
@@ -403,7 +404,14 @@ test("an unreachable local page says how to get it back, without work lists", ()
   assert.deepEqual(unreachable(state(READY)), { ...offline, tone: "blocked" });
   assert.deepEqual(unreachable(state(GONE)), { ...offline, tone: "" });
   const hosted = { ...state(GONE), publication: { agent: "Claude" } };
-  assert.deepEqual(unreachable(hosted), unreachable(null));
+  const lost = "Lost the connection — reconnecting";
+  assert.deepEqual(unreachable(hosted), {
+    ...offline,
+    tone: "blocked",
+    summary: lost,
+    explanation: lost,
+    adds: "",
+  });
 });
 
 test("a status asks the user to act only where its words do", () => {
@@ -544,7 +552,8 @@ test("what the disclosure adds to the row says only what the row does not", () =
     "Answers and comments are queued for Claude.",
   );
   assert.equal(adds({ ...AWAY, detail: "" }), "Answers and comments are saved.");
-  assert.equal(pageStatus(readAtom, null, { reach: "unreachable" }).adds, "");
+  const hosted = { ...state(GONE), publication: { agent: "Claude" } };
+  assert.equal(pageStatus(readAtom, hosted, { reach: "unreachable" }).adds, "");
 });
 
 test("a hosted copy's agent is on call", () => {

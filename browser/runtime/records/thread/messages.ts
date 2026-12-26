@@ -396,7 +396,8 @@ export const threadName = (thread: {
 // harness for one as the user's words are admitted, and the agent's reply names the
 // thread (thread_titles.py), so one comes while a session holds the page's claim and
 // the agent owes the thread work. A turn that ended, stalled or was never picked up
-// sends none, and none reaches a tab that can't reach the server. On a page nobody has claimed only an agent's reply names the thread, and
+// sends none, none is asked for before the server has the words, and none reaches a tab
+// that can't reach it. On a page nobody has claimed only an agent's reply names the thread, and
 // the page can't tell whether an agent hears it, so the thread goes by its opening
 // words, and the head line over its view reads Untitled (`viewHeadingNodes`).
 const titlePending = (
@@ -407,9 +408,11 @@ const titlePending = (
       readonly state: string;
       readonly source: { readonly kind: string };
     } | null;
+    readonly workflows?: ReadonlyArray<{ readonly unsent?: boolean }>;
   },
 ) =>
   thread.title == null &&
+  !thread.workflows?.some(({ unsent }) => unsent) &&
   thread.leading?.next_actor === "agent" &&
   thread.leading.source.kind === "update" &&
   thread.leading.state !== "stalled" &&

@@ -310,16 +310,22 @@ export function pageStatus(
   // (floating-panel.css), except where the last reading had already said that no session
   // holds the page.
   if (reach !== "reached") {
-    const local = state && !state.publication;
     const agent = state?.agent ?? "the agent";
-    const [summary, adds] = !local
-      ? ["Lost the connection — reconnecting", ""]
-      : cutOff(get)
-        ? ["You’re offline", "This page catches up once you’re back online."]
-        : [
-            `Page offline — ask ${agent} for it`,
-            `If ${agent} has quit, start it and ask for this page.`,
-          ];
+    // A tab that has read no state draws the page as its author wrote it, as one the
+    // browser restored from its own copy does, without anything the user did there.
+    const [summary, adds] = !state
+      ? [
+          "Not up to date — reconnecting",
+          "What you saved or sent is kept, and shows once the page is back.",
+        ]
+      : state.publication
+        ? ["Lost the connection — reconnecting", ""]
+        : cutOff(get)
+          ? ["You’re offline", "This page catches up once you’re back online."]
+          : [
+              `Page offline — ask ${agent} for it`,
+              `If ${agent} has quit, start it and ask for this page.`,
+            ];
     return {
       kind: "unreachable",
       tone: isUnheld(state) ? "" : "blocked",

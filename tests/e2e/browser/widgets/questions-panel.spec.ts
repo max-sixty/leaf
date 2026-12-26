@@ -1350,11 +1350,8 @@ test("an answer about two decisions stays on the card that carried it", async ({
 }) => {
   const served = await serve(
     TWO_DECISIONS_PAGE.replace(
-      '<lf-group id="timeline-ask"',
-      '<section id="both-outer"><lf-group id="timeline-ask"',
-    ).replace(
-      "Wait a week</lf-option></lf-options></lf-group>",
-      "Wait a week</lf-option></lf-options></lf-group></section>",
+      '</lf-options></lf-group>\n<lf-group id="ship-ask" label="Ship on Friday?">',
+      "</lf-options>",
     ),
   );
   const root = served.appendEvent({
@@ -1362,7 +1359,7 @@ test("an answer about two decisions stays on the card that carried it", async ({
     author: "user",
     revision: 1,
     text: "Both need previews.",
-    anchor: { element: "both-outer" },
+    anchor: { element: "timeline-ask" },
   }).id;
   served.appendEvent({
     kind: "reply",

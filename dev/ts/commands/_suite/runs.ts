@@ -5,8 +5,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { DateTime, Effect, FileSystem, Option } from "effect";
-import type { CliError } from "effect/cli";
+import { Effect, Option } from "effect";
 import { ChildProcess } from "effect/process";
 import { Window } from "happy-dom";
 import { SignalExit } from "../../../../server/platform/run-main.ts";
@@ -25,30 +24,6 @@ export interface JunitCase extends Outcome {
 // xdist's `loadgroup` appends `@<group>` to the node id of a test in an xdist_group.
 const XDIST_GROUP = /@[^@\]]+$/;
 const TEST_PLACE = /(?:^|\/)(tests\/\S+?\.py:\d+):/gm;
-
-export const tryUser = <A>(fn: () => A): Effect.Effect<A, CliError.UserError> =>
-  Effect.try({ try: fn, catch: (cause) => userError(String(cause), cause) });
-
-/** Allocate one invocation's evidence dir named `run-YYYYMMDD-HHMMSS-…`, and a scratch
- * directory in it that is removed when the scope closes. */
-export const runDirectory = Effect.fn(function* (root: string, command: string) {
-  const parent = path.join(root, ".tmp", command);
-  const stamp = DateTime.formatLocal(DateTime.nowUnsafe(), {
-    locale: "sv",
-    dateStyle: "short",
-    timeStyle: "medium",
-  });
-  const outDir = yield* tryUser(() => {
-    fs.mkdirSync(parent, { recursive: true });
-    const name = stamp.replace(/[-:]/g, "").replace(" ", "-");
-    return fs.mkdtempSync(path.join(parent, `run-${name}-`));
-  });
-  const files = yield* FileSystem.FileSystem;
-  const scratch = yield* files
-    .makeTempDirectoryScoped({ directory: outDir, prefix: "work-" })
-    .pipe(Effect.mapError((cause) => userError(String(cause), cause)));
-  return { outDir, scratch };
-});
 
 /** Relative path under `root`, or `target` unchanged when outside `root`. */
 export const relativeTo = (root: string, target: string): string => {

@@ -165,8 +165,11 @@ test("pick an option in a thread, and read the answer", async ({ person }) => {
   await person.scrollTo("the words lower down");
   await person.press("the words lower down");
   await person.until("opened the thread", ({ boxes }) => "the option" in boxes);
-  // The thread can open with the question's end under its foot.
-  await person.drag("the panel", -200);
+  // The thread can open with the question under its foot, where its own ⌄ stands too.
+  const seen = (now: Look) =>
+    inSight(now.boxes["the option"], now, now.boxes["the reply box"]![1] - 40);
+  for (let tries = 0; tries < 6 && !seen(await person.look()); tries++)
+    await person.drag("the panel", -120);
   const before = await person.look();
   await person.press("the option");
   await expect

@@ -33,7 +33,7 @@ Main, read at 01:24 UTC, has no fix for any of these.
 - **Signal:** five cuts within two minutes on the day's own pages, and three within two minutes on both phones in the lab. Nothing was lost or sent twice.
 - **The end of the day:** both devices held the same twelve picks, settings and letter. All 24 comments and replies are in the log once, reached Claude and were answered.
 - **The phone alone:** finding what waits, a long reply, editing with the keyboard up, comments on a cell and on a picture, search and zoom all worked. A new version landing under a finger moved nothing.
-- **The phone's browser killed**, with a signal, 0.3 s after it went to the back, mid-reply: the words were on the laptop and were finished there. With no signal, 5 s after the last letter, the half reply came back as a draft and was sent once.
+- **The phone's browser killed**, with a signal, 0.3 s after it went to the back, mid-reply: the words were on the laptop and were finished there. With no signal, 10 s after the last letter, the half reply came back as a draft and was sent once.
 
 ## Small things
 
@@ -45,4 +45,4 @@ Main, read at 01:24 UTC, has no fix for any of these.
 - A real phone: these are desktop browsers at a phone's size, so real keyboards, suspended tabs and radio weren't tried.
 - The 200 acts: the list has 174, with some of the lab's among them, and about 135 signal changes by script.
 - Why the phone lost its place at the update.
-- Cuts of four to five minutes on the Android phone; the longest there was about 15 s.
+- Cuts of four to five minutes on the Android phone; the longest there was about 20 s.

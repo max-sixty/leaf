@@ -976,14 +976,9 @@ export function createUndo({
 
 
  ) {
-  // Whether something the page draws stands on the comment `event` is, which keeps its
-  // thread once the log takes the comment back (`standingWithdrawn`,
-  // server/records/threads.ts). Read once the page has drawn the withdrawal.
-  const stoodOn = (event           ) =>
-    threadNamed(event.id, readAtom(threadStateAtom))?.msgs.some(
-      ({ id, withdrawing, ephemeral }) =>
-        id !== event.id && !withdrawing && !ephemeral,
-    );
+  // The messages of the thread the comment `event` opened, while the page draws it.
+  const threadUnder = (event           ) =>
+    threadNamed(event.id, readAtom(threadStateAtom))?.msgs;
   // The one withdrawal door. Returns the delivery, which yields the admitted undo or null.
   function withdraw(event           , about                = "undo") {
     const undone = undoneSays(readAtom, event);
@@ -993,13 +988,19 @@ export function createUndo({
     const boxes = [ctx, written?.under].filter((box) => box != null);
     const held = boxes.map(activeDraftRecord);
     const answer = post({ kind: "undo", undoes: event.id });
+    // Whether something the page draws, now the withdrawal, stands on the comment, which
+    // keeps its thread once the log takes it back (`standingWithdrawn`,
+    // server/records/threads.ts).
+    const stands = threadUnder(event)?.some(
+      ({ id, withdrawing, ephemeral }) => id !== event.id && !withdrawing && !ephemeral,
+    );
     if (wrote) settleActionWords(event, wrote);
     else if (
       written &&
       !(event.kind === "edit" && moveEditOver(written.ctx, event, event.base))
     )
       giveBackWords(written.ctx, written.text, written.payload, {
-        under: written.under && !stoodOn(event) ? written.under : null,
+        under: stands ? null : (written.under ?? null),
         selected: event.kind === "comment",
       });
     const given = boxes.map(activeDraftRecord);
@@ -1015,7 +1016,7 @@ export function createUndo({
     return answer.then((accepted) => {
       if (accepted) {
         // Words written under the comment since the press, whose box went with the answer.
-        if (written?.under && !threadNamed(event.id, readAtom(threadStateAtom)))
+        if (written?.under && !threadUnder(event))
           giveBackWords(written.ctx, "", undefined, { under: written.under });
         if (accepted.attention && event.attention === false) notice(undone.told);
         if (event.attempt) {

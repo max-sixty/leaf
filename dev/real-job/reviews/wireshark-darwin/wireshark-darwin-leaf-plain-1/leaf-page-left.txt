@@ -1,0 +1,3327 @@
+The Darwin pcapng change is on hold
+
+The save corruption is fixed. Opening a truncated capture still uses freed memory, and joined captures still show the wrong process. The feature itself works for ordinary captures.
+
+What should happen to this branch today?
+
+You decided to hold it: the four problems below go back to the author, who should also check the change against real macOS captures. The review comment is drafted in our chat for you to post. The save fix and its test are still uncommitted on review.
+
+Settled: Hold it and send the findings to the author
+Fixed: saving no longer ruins a Darwin capture
+
+A capture with a trace tag, drop line or drop function now saves and reopens with the same values. The 16-bit writer adds its missing padding, and the function name's full length is counted.
+
+New test, 7 cases	Result
+Without the fix	7 failed. Six saved files couldn't be read; in the seventh the function name was silently lost
+With the fix	7 passed
+
+All 91 tests in the file format, input/output, merge and text2pcap suites pass, including these. The change is uncommitted on review.
+
+2 files
+test/
+suite_fileformats.py
++86 −0
+8 unmodified lines
+9
+9
+'''File format conversion tests'''
+10
+10
+11
+11
+import os.path
+12
+import struct
+12
+13
+from subprocesstest import count_output
+13
+14
+import subprocess
+14
+15
+import pytest
+236 unmodified lines
+251
+252
+        assert dsb1_contents == dsb1_out
+252
+253
+        assert dsb2_contents == dsb2_out
+253
+254
+255
+256
+# Darwin-specific Enhanced Packet Block options, as written by "tcpdump -k".
+257
+OPT_PKT_DARWIN_TRACE_TAG = 32774
+258
+OPT_PKT_DARWIN_DROP_LINE = 32776
+259
+OPT_PKT_DARWIN_DROP_FUNC = 32777
+260
+261
+262
+def pcapng_block(block_type, body):
+263
+    '''Returns a pcapng block in host byte order.'''
+264
+    body += bytes(-len(body) % 4)
+265
+    length = len(body) + 12
+266
+    return struct.pack('=II', block_type, length) + body + struct.pack('=I', length)
+267
+268
+269
+def pcapng_option(code, value):
+270
+    '''Returns a pcapng option, padded to 32 bits.'''
+271
+    return struct.pack('=HH', code, len(value)) + value + bytes(-len(value) % 4)
+272
+273
+274
+def pcapng_with_packet_options(options):
+275
+    '''Returns a pcapng file with a packet that has options, then one without.'''
+276
+    packet = bytes(60)
+277
+    epb = struct.pack('=IIIII', 0, 0, 0, len(packet), len(packet)) + packet
+278
+    return b''.join((
+279
+        pcapng_block(0x0A0D0D0A, struct.pack('=IHHq', 0x1A2B3C4D, 1, 0, -1)),
+280
+        pcapng_block(1, struct.pack('=HHI', 1, 0, 0)),
+281
+        pcapng_block(6, epb + options + pcapng_option(0, b'')),
+282
+        pcapng_block(6, epb),
+283
+    ))
+284
+285
+286
+class TestFileFormatsPcapngDarwin:
+287
+    # The drop function names cover each amount of padding (0 to 3 bytes).
+288
+    @pytest.mark.parametrize('trace_tag,drop_line,drop_func', [
+289
+        pytest.param(0x1234, None, None, id='trace_tag'),
+290
+        pytest.param(None, 1234, None, id='drop_line'),
+291
+        pytest.param(None, None, 'ip_input', id='drop_func_pad0'),
+292
+        pytest.param(None, None, 'tcp_input', id='drop_func_pad3'),
+293
+        pytest.param(None, None, 'udp6_input', id='drop_func_pad2'),
+294
+        pytest.param(None, None, 'icmp6_input', id='drop_func_pad1'),
+295
+        pytest.param(0x1234, 1234, 'tcp_input', id='all'),
+296
+    ])
+297
+    def test_pcapng_darwin_options_save(self, cmd_editcap, cmd_tshark, features, result_file, test_env,
+298
+                                        trace_tag, drop_line, drop_func):
+299
+        '''Check that Darwin packet options survive saving and reopening a file.'''
+300
+        if not features.have_plugins:
+301
+            pytest.skip('Darwin packet options are only read when plugin support is enabled.')
+302
+303
+        options = b''
+304
+        if trace_tag is not None:
+305
+            options += pcapng_option(OPT_PKT_DARWIN_TRACE_TAG, struct.pack('=H', trace_tag))
+306
+        if drop_line is not None:
+307
+            options += pcapng_option(OPT_PKT_DARWIN_DROP_LINE, struct.pack('=H', drop_line))
+308
+        if drop_func is not None:
+309
+            options += pcapng_option(OPT_PKT_DARWIN_DROP_FUNC, drop_func.encode('ascii'))
+310
+311
+        infile = result_file('darwin-options.pcapng')
+312
+        outfile = result_file('darwin-options-saved.pcapng')
+313
+        with open(infile, 'wb') as f:
+314
+            f.write(pcapng_with_packet_options(options))
+315
+        subprocess.run((cmd_editcap, infile, outfile), check=True, env=test_env)
+316
+317
+        # The second packet shows that the block after the options is intact too.
+318
+        expected = [
+319
+            '\t'.join((
+320
+                '1',
+321
+                '' if trace_tag is None else f'0x{trace_tag:08x}',
+322
+                '' if drop_line is None else str(drop_line),
+323
+                drop_func or '',
+324
+            )),
+325
+            '2\t\t\t',
+326
+        ]
+327
+        for filename in (infile, outfile):
+328
+            proc = subprocess.run((cmd_tshark,
+329
+                    '-r', filename,
+330
+                    '-Tfields',
+331
+                    '-e', 'frame.number',
+332
+                    '-e', 'frame.darwin.trace_tag',
+333
+                    '-e', 'frame.darwin.drop.line',
+334
+                    '-e', 'frame.darwin.drop.func',
+335
+                ), capture_output=True, encoding='utf-8', env=test_env)
+336
+            assert proc.returncode == 0, f'{os.path.basename(filename)}: {proc.stderr}'
+337
+            assert proc.stdout.splitlines() == expected
+338
+339
+254
+340
+class TestFileFormatMime:
+255
+341
+    def test_mime_pcapng_gz(self, cmd_tshark, capture_file, test_env):
+256
+342
+        '''Test that the full uncompressed contents is shown.'''
+wiretap/
+pcapng-darwin-custom.c
++4 −2
+199 unmodified lines
+200
+200
+    if (!wtap_dump_file_write(wdh, &option_val, 2, err))
+201
+201
+        return false;
+202
+202
+203
+    return true;
+203
+    /* write padding */
+204
+    return pcapng_write_padding(wdh, WS_PADDING_TO_4(2), err);
+204
+205
+}
+205
+206
+206
+207
+static bool
+56 unmodified lines
+263
+264
+            break;
+264
+265
+        /* String options */
+265
+266
+        case OPT_PKT_DARWIN_DROP_FUNC:
+266
+            return WS_PADDING_TO_4(strlen(optval->stringval));
+267
+            /* The caller adds the option header and padding. */
+268
+            return (uint32_t)strlen(optval->stringval);
+267
+269
+            break;
+268
+270
+        default:
+269
+271
+            break;
+Four problems still to fix before merging
+1. Opening a truncated or damaged capture uses freed memory
+
+A tcpdump -k capture is cut off partway through a process block, as happens when a copy is interrupted. Master reports that the file was cut short. This branch frees the block, then writes to it again when the file closes. Because opening a file is enough to trigger it, a crafted capture could try to exploit it. It happened in all four files I made: cut short or with a wrong trailing length, and before or after the first packet.
+
+$ capinfos trunc_open.pcapng
+ERROR: AddressSanitizer: heap-use-after-free
+WRITE of size 4 in wtap_block_unref, called from wtap_close
+freed by wtap_block_unref, called from pcapng_open
+wiretap/
+pcapng-darwin-custom.c
+1 note
++8 −0 · added
+385 unmodified lines
+386
+    dpib_mand = g_malloc0(sizeof(wtapng_ft_specific_mandatory_t));
+387
+    dpib = wtap_block_create( WTAP_BLOCK_FT_SPECIFIC_INFORMATION);
+388
+    dpib->mandatory_data = dpib_mand;
+389
+    wblock->block = dpib;
+390
+    wtap_add_dpib(wth, dpib);
+Added to the file’s list before the block is fully read. If the trailer check then fails, pcapng_open frees it and the list still points at it. Name-resolution blocks avoid this by using the processor step.
+391
+392
+    /* We don't return these to the caller in pcapng_read(). */
+393
+    wblock->internal = true;
+2. A crafted capture can overwrite memory when it is saved
+
+Someone sends you a capture whose process UUID is 4,096 bytes long instead of 16. It opens normally. Saving it writes the 4,096 bytes into a buffer sized for 16, so the sender controls both the length and the content of the overflow. AddressSanitizer caught it in editcap; Wireshark's Save goes through the same writer.
+
+ERROR: AddressSanitizer: heap-buffer-overflow
+WRITE of size 4096
+  #1 put_dpib_option                                  pcapng-darwin-custom.c:101
+  #3 pcapng_write_legacy_darwin_process_event_block   pcapng-darwin-custom.c:149
+wiretap/
+pcapng-darwin-custom.c
+2 notes
++12 −0 · added
+42 unmodified lines
+43
+    case(OPT_DPIB_UUID): /* dpib_process_uuid */
+44
+        size = 16;
+Always reserves 16 bytes.
+45
+        break;
+49 unmodified lines
+95
+    case OPT_DPIB_UUID:
+96
+        uuid_bytes = g_bytes_get_data(optval->byteval, &size);
+97
+        option_hdr.type         = (uint16_t)option_code;
+98
+        option_hdr.value_length = (uint16_t)size;
+99
+        memcpy(*opt_ptrp, &option_hdr, 4);
+100
+        *opt_ptrp += 4;
+101
+        memcpy(*opt_ptrp, uuid_bytes, size);
+Copies however many bytes the file held. Reject any UUID that is not 16 bytes when reading.
+102
+        *opt_ptrp += size;
+103
+        break;
+3. Plugins lose the codes the commit says they keep, or crash
+
+These codes are reserved for local use, so a company's own plugin may already read them. The commit message says plugins get priority. I loaded a small plugin that claims option 32769: on master it receives the option, and on this branch it is never called and gets no warning. Built-in code registers first, and a second registration for the same option is ignored.
+
+The process block (0x80000001) has an exception meant to let a plugin replace the built-in reader, but it crashes. It removes the old entry from a table that calls g_free on it, and that entry is a static variable. A test plugin that takes over this block works on master and aborts at startup here, before any file is opened.
+
+Files that use the codes differently also stop opening. An 8-byte option 32769, or an empty 0x80000001 block, reads fully on master and is reported as “damaged or corrupt” here.
+
+2 files
+wiretap/
+pcapng.c
+1 note
++5 −0 · added
+250 unmodified lines
+251
+        if (handler->type == BLOCK_TYPE_LEGACY_DPIB) {
+252
+253
+            /* This special exception because stuff happened the way it had happened */
+254
+            g_hash_table_remove(block_handlers, GUINT_TO_POINTER(handler->type));
+Frees a static struct. g_hash_table_steal removes it without freeing.
+255
+        }
+wiretap/
+pcapng-darwin-custom.c
+2 notes
++9 −0 · added
+418 unmodified lines
+419
+    if (option_length != 4) {
+420
+        *err = WTAP_ERR_BAD_FILE;
+Any other length fails the whole file. Skipping the option would keep the file readable.
+421
+        *err_info = ws_strdup_printf("pcapng: Darwin option 0x%hx length expected %u, actual %u",
+422
+            (uint16_t)option_code, 4, option_length);
+423
+        return false;
+424
+    }
+145 unmodified lines
+570
+    register_pcapng_block_type_information(&LEGACY);
+571
+572
+    register_pcapng_option_handler(BLOCK_TYPE_EPB, OPT_PKT_DARWIN_PIB_ID, pcapng_parse_darwin_legacy_dpib_id, NULL, NULL);
+Registered before plugins load, so a later plugin registration for this code is dropped.
+4. Packets can be credited to the wrong process
+
+You join two captures end to end, one from curl and one from ssh. The ssh packet shows as curl(501), with no warning. Process numbers restart at 0 in each section of a file, but the lookup ignores the section. I first listed this as a follow-up; two later tests moved it here:
+
+Saving makes it permanent. The saved file has one section, holding both processes, and both packets still point at number 0. The information needed to correct it is gone.
+It doesn't need a joined file. Capturing live from two Darwin sources at once (tshark -i a -i b) gives the same wrong name, because dumpcap writes both into one section and renumbers interfaces but not processes.
+
+Master already converts interface numbers per section when reading and saving, so the first case can follow that pattern. The live case needs its own change in dumpcap.
+
+file_packet_provider.c
+2 notes
++8 −0 · added
+96 unmodified lines
+97
+static bool
+98
+cap_file_provider_get_dpib(struct packet_provider_data *prov, uint32_t dpib_id, unsigned section_number _U_, wtap_block_t *dpib)
+section_number is passed in and marked unused.
+15 unmodified lines
+114
+  if (info->dpibs->len <= dpib_id) {
+115
+    ws_warning("Found dpib_id %u not present in wtap (size %u)", dpib_id, info->dpibs->len);
+116
+    goto out;
+117
+  }
+118
+119
+  res = g_array_index(info->dpibs, wtap_block_t, dpib_id);
+Looks the number up in one list for the whole file.
+The fix I tested for problems 1 to 3
+
+After it, the damaged files are reported cleanly, the oversized UUID is refused, and plugins can take over both the option and the block. It does not cover problem 4. Option 32769 at another length, or an empty process block, still stops the file from opening.
+
+2 files
+wiretap/
+pcapng-darwin-custom.c
++19 −9
+wiretap/
+pcapng.c
++5 −3
+Smaller problems, fine for a follow-up
+
+I reproduced each of these with tshark, editcap or mergecap, except where the row says otherwise.
+
+What you do	What goes wrong	Where
+Capture live when a packet arrives before its process block	The packet shows pid: 4294967295 and three console warnings. It is looked up again each time the packet is dissected, so tshark -2 shows the right name.	file_packet_provider.c:114
+Open a packet that names only an effective process	It is also credited to process 0 in the list, here curl.	packet-darwin.c:288
+Open a big-endian capture	All the packet options are read with their bytes reversed, so the process isn’t found and flags are wrong. Current Macs write little-endian, so this should be rare.	pcapng-darwin-custom.c:426
+Open a file whose padding bytes aren’t zero	Trace tag 0x1234 shows as 0xffff1234: four bytes are read from a two-byte value.	pcapng-darwin-custom.c:450
+Filter on frame.darwin.sc == 900	Refused as “too big for this field, maximum 255”. Service classes go up to 900, but the field is 8 bits.	packet-darwin.c:479
+Filter on frame.darwin.gencnt	Never matches. The value is stored in the trace tag field, so frame.darwin.trace_tag matches instead, with the wrong number.	packet-darwin.c:427
+Filter on the effective process name or ID	Never matches, because neither field is ever filled in.	packet-darwin.c:322
+Read the Frame line	It repeats the ID, as in curl(501) [501]. An unknown process shows as pid: 4294967295, with three console warnings for that packet.	packet-darwin.c:342
+Merge captures with mergecap	The merged packets keep their process numbers but the process list is dropped. The commit message says merging isn’t supported; dropping the numbers too would be safer.	pcapng-darwin-custom.c:287
+Save any Darwin capture	A small memory leak for each process written. The tested fix includes this one.	pcapng-darwin-custom.c:160
+Use a saved filter on …darwin.dpeb_id	It stops working, because the field is renamed to dpib_id. From reading only.	file-pcapng.c:2542
+Maintain the code	From reading only: seven options share the name darwin_md_flags, one display subtree is never registered, and an #if 0 block and unused structs remain.	wtap_opttypes.c:2387
+What I ran, and what I couldn't
+Ten of the project's test suites, covering capture files, tshark output and sharkd: this change adds no failures. The same 11 tests fail on master with my build, which ran as root and left out some optional parts. I ran the unit tests on the branch only, and they pass.
+The commit adds no tests of its own. The new save test is the only one that uses a Darwin capture.
+The basic case works: an ordinary little-endian capture shows the right process, flags, service class and flow, and saves correctly.
+I had no real macOS capture, so I made the test files myself from the format described in the code. I also didn't build the Wireshark window; everything was run through the command-line tools.
+What it sets out to do
+
+A capture made with tcpdump -k on macOS records which process sent each packet, and why the kernel dropped it. Today Wireshark ignores that. With commit d153f96760 it shows the process, flags, flow and drop details under Frame, and is meant to keep them when saving the file.
+
+The whole patch
+
+27 files, 1,717 lines added. Start with the reader and writer, then the display code and the process lookup.
+
+27 files
+cfile.h
++3 −0
+epan/dissectors/
+CMakeLists.txt
++1 −0
+epan/dissectors/
+file-pcapng-darwin.c
++9 −9
+epan/dissectors/
+file-pcapng.c
++33 −33
+epan/dissectors/
+packet-darwin.c
++579 −0 · added
+1
+/* packet-darwin.c
+2
+ * Support for Apple Legacy and Custom pcapng blocks and options
+3
+ * Copyright 2025, Omer Shapira <…@…>
+4
+ *
+5
+ * Wireshark - Network traffic analyzer
+6
+ * By Gerald Combs <…@…>
+7
+ * Copyright 1998 Gerald Combs
+8
+ *
+9
+ *
+10
+ * SPDX-License-Identifier: GPL-2.0-or-later
+11
+ */
+12
+13
+14
+#include "config.h"
+15
+16
+#include <wiretap/wtap.h>
+17
+#include <epan/packet.h>
+18
+#include <epan/proto_data.h>
+19
+#include <epan/tfs.h>
+20
+21
+#define PNAME  "Apple Darwin"
+22
+#define PSNAME "Darwin"
+23
+#define PFNAME "darwin"
+24
+25
+void proto_register_darwin(void);
+26
+void proto_reg_handoff_darwin(void);
+27
+28
+/* Initialize the protocol and registered fields */
+29
+static int proto_darwin;
+30
+31
+static int hf_process_info;
+32
+static int hf_process_info_pname;
+33
+static int hf_process_info_pid;
+34
+static int hf_process_info_epname;
+35
+static int hf_process_info_epid;
+36
+37
+static int hf_darwin_metadata;
+38
+static int hf_darwin_metadata_svc_code;
+39
+static int hf_darwin_metadata_flags;
+40
+static int hf_darwin_metadata_flags_reserved;
+41
+static int hf_darwin_metadata_flags_wk;
+42
+static int hf_darwin_metadata_flags_ch;
+43
+static int hf_darwin_metadata_flags_so;
+44
+static int hf_darwin_metadata_flags_re;
+45
+static int hf_darwin_metadata_flags_ka;
+46
+static int hf_darwin_metadata_flags_nf;
+47
+48
+static int hf_darwin_metadata_flow_id;
+49
+static int hf_darwin_metadata_trace_tag;
+50
+static int hf_darwin_metadata_dropped;
+51
+static int hf_darwin_metadata_drop_reason;
+52
+static int hf_darwin_metadata_drop_line;
+53
+static int hf_darwin_metadata_drop_func;
+54
+55
+static int hf_darwin_metadata_comp_gencnt;
+56
+57
+static int ett_proc_info;
+58
+static int ett_proc_info_proc;
+59
+static int ett_proc_info_eproc;
+60
+static int ett_darwin_metadata;
+61
+static int ett_darwin_metadata_flags;
+62
+static int ett_darwin_metadata_dropped;
+63
+64
+static const value_string darwin_svc_class_vals[] = {
+65
+    { 0x0000,  "BE" },
+66
+    { 0x0064,  "BK_SYS" },
+67
+    { 0x00C8,  "BK" },
+68
+    { 0x012C,  "RD" },
+69
+    { 0x0190,  "OAM" },
+70
+    { 0x01F4,  "AV" },
+71
+    { 0x0258,  "RV" },
+72
+    { 0x02BC,  "VI" },
+73
+    { 0x0320,  "VO" },
+74
+    { 0x0384,  "CTL" },
+75
+    { 0, NULL }
+76
+};
+77
+78
+typedef struct darwin_md {
+79
+#define PINFO_DARWIN_MD_HAS_DPIB_ID     1
+80
+    uint32_t dpib_id;             /**< Id of the Darwin Process Info Block that corresponds to the `proc` */
+81
+#define PINFO_DARWIN_MD_HAS_EDPIB_ID    2
+82
+    uint32_t effective_dpib_id;   /**< Id of the Darwin Process Info Block that corresponds to the `eproc` */
+83
+#define PINFO_DARWIN_MD_HAS_SVC_CODE    4
+84
+    uint32_t svc_code;            /**< Service Class Code  */
+85
+#define PINFO_DARWIN_MD_HAS_MD_FLAGS    8
+86
+    uint32_t md_flags;            /**< Metadata flags  */
+87
+#define PINFO_DARWIN_MD_HAS_FLOW_ID     16
+88
+    uint32_t flow_id;             /**< Internal flow id (flow =~ TCP / QUIC conn) */
+89
+#define PINFO_DARWIN_MD_HAS_TRACE_TAG   32
+90
+    uint32_t trace_tag;           /**< Internal trace tag */
+91
+#define PINFO_DARWIN_MD_HAS_DROP_REASON   64
+92
+    uint32_t drop_reason;         /**< Packet was dropped by kernel (not by libpcap) */
+93
+#define PINFO_DARWIN_MD_HAS_DROP_LINE   128
+94
+    uint32_t drop_line;           /**< Packet was dropped by kernel (not by libpcap) */
+95
+#define PINFO_DARWIN_MD_HAS_DROP_FUNC   256
+96
+    const char* drop_func;       /**< Packet was dropped by kernel (not by libpcap) */
+97
+#define PINFO_DARWIN_MD_HAS_COMP_GENCNT 512
+98
+    uint32_t comp_gencnt;         /**< Generation count */
+99
+#define PINFO_DARWIN_MD_OPT_BITMASK (\
+100
+    PINFO_DARWIN_MD_HAS_SVC_CODE|\
+101
+    PINFO_DARWIN_MD_HAS_MD_FLAGS|\
+102
+    PINFO_DARWIN_MD_HAS_FLOW_ID|\
+103
+    PINFO_DARWIN_MD_HAS_TRACE_TAG|\
+104
+    PINFO_DARWIN_MD_HAS_DROP_REASON|\
+105
+    PINFO_DARWIN_MD_HAS_DROP_LINE|\
+106
+    PINFO_DARWIN_MD_HAS_DROP_FUNC|\
+107
+    PINFO_DARWIN_MD_HAS_COMP_GENCNT\
+108
+) /**< Bitmask for Darwin-specific options (v.s. process info, which *may* be present on other systems ) */
+109
+    uint64_t present_opts;        /**< Bitmask for present codes */
+110
+} darwin_md;
+111
+112
+113
+#define DARWIN_MD_FLAG_WK 0x00000020
+114
+#define DARWIN_MD_FLAG_CH 0x00000010
+115
+#define DARWIN_MD_FLAG_SO 0x00000008
+116
+#define DARWIN_MD_FLAG_RE 0x00000004
+117
+#define DARWIN_MD_FLAG_KA 0x00000002
+118
+#define DARWIN_MD_FLAG_NF 0x00000001
+119
+#define DARWIN_MD_FLAG_RESERVED (~(\
+120
+	DARWIN_MD_FLAG_WK|\
+121
+	DARWIN_MD_FLAG_CH|\
+122
+	DARWIN_MD_FLAG_SO|\
+123
+	DARWIN_MD_FLAG_RE|\
+124
+	DARWIN_MD_FLAG_KA|\
+125
+	DARWIN_MD_FLAG_NF))
+126
+static int* const darwin_md_flags[] = {
+127
+    &hf_darwin_metadata_flags_reserved,
+128
+    &hf_darwin_metadata_flags_wk,
+129
+    &hf_darwin_metadata_flags_ch,
+130
+    &hf_darwin_metadata_flags_so,
+131
+    &hf_darwin_metadata_flags_re,
+132
+    &hf_darwin_metadata_flags_ka,
+133
+    &hf_darwin_metadata_flags_nf,
+134
+    NULL
+135
+};
+136
+137
+static struct darwin_md*
+138
+get_darwin_proto_data(packet_info* pinfo)
+139
+{
+140
+    struct darwin_md* darwin = (struct darwin_md*)p_get_proto_data(wmem_file_scope(), pinfo, proto_darwin, 0);
+141
+    if (darwin == NULL)
+142
+    {
+143
+        darwin = wmem_new0(wmem_file_scope(), struct darwin_md);
+144
+        p_add_proto_data(wmem_file_scope(), pinfo, proto_darwin, 0, darwin);
+145
+    }
+146
+147
+    return darwin;
+148
+}
+149
+150
+static int
+151
+dissect_darwin_dpib_id(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree _U_, void* data)
+152
+{
+153
+    wtap_optval_t* optval = (wtap_optval_t*)data;
+154
+155
+    struct darwin_md* darwin = get_darwin_proto_data(pinfo);
+156
+    darwin->dpib_id = optval->uint32val;
+157
+    darwin->present_opts |= PINFO_DARWIN_MD_HAS_DPIB_ID;
+158
+159
+    return 1;
+160
+}
+161
+162
+static int
+163
+dissect_darwin_effective_dpib_id(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree _U_, void* data)
+164
+{
+165
+    wtap_optval_t* optval = (wtap_optval_t*)data;
+166
+167
+    struct darwin_md* darwin = get_darwin_proto_data(pinfo);
+168
+    darwin->effective_dpib_id = optval->uint32val;
+169
+    darwin->present_opts |= PINFO_DARWIN_MD_HAS_EDPIB_ID;
+170
+171
+    return 1;
+172
+}
+173
+174
+static int
+175
+dissect_darwin_svc_code(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree _U_, void* data)
+176
+{
+177
+    wtap_optval_t* optval = (wtap_optval_t*)data;
+178
+179
+    struct darwin_md* darwin = get_darwin_proto_data(pinfo);
+180
+    darwin->svc_code = optval->uint32val;
+181
+    darwin->present_opts |= PINFO_DARWIN_MD_HAS_SVC_CODE;
+182
+183
+    return 1;
+184
+}
+185
+186
+static int
+187
+dissect_darwin_md_flags(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree _U_, void* data)
+188
+{
+189
+    wtap_optval_t* optval = (wtap_optval_t*)data;
+190
+191
+    struct darwin_md* darwin = get_darwin_proto_data(pinfo);
+192
+    darwin->md_flags = optval->uint32val;
+193
+    darwin->present_opts |= PINFO_DARWIN_MD_HAS_MD_FLAGS;
+194
+195
+    return 1;
+196
+}
+197
+198
+static int
+199
+dissect_darwin_flow_id(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree _U_, void* data)
+200
+{
+201
+    wtap_optval_t* optval = (wtap_optval_t*)data;
+202
+203
+    struct darwin_md* darwin = get_darwin_proto_data(pinfo);
+204
+    darwin->flow_id = optval->uint32val;
+205
+    darwin->present_opts |= PINFO_DARWIN_MD_HAS_FLOW_ID;
+206
+207
+    return 1;
+208
+}
+209
+210
+static int
+211
+dissect_darwin_trace_tag(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree _U_, void* data)
+212
+{
+213
+    wtap_optval_t* optval = (wtap_optval_t*)data;
+214
+215
+    struct darwin_md* darwin = get_darwin_proto_data(pinfo);
+216
+    darwin->trace_tag = optval->uint32val;
+217
+    darwin->present_opts |= PINFO_DARWIN_MD_HAS_TRACE_TAG;
+218
+219
+    return 1;
+220
+}
+221
+222
+static int
+223
+dissect_darwin_drop_reason(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree _U_, void* data)
+224
+{
+225
+    wtap_optval_t* optval = (wtap_optval_t*)data;
+226
+227
+    struct darwin_md* darwin = get_darwin_proto_data(pinfo);
+228
+    darwin->drop_reason = optval->uint32val;
+229
+    darwin->present_opts |= PINFO_DARWIN_MD_HAS_DROP_REASON;
+230
+231
+    return 1;
+232
+}
+233
+234
+static int
+235
+dissect_darwin_drop_line(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree _U_, void* data)
+236
+{
+237
+    wtap_optval_t* optval = (wtap_optval_t*)data;
+238
+239
+    struct darwin_md* darwin = get_darwin_proto_data(pinfo);
+240
+    darwin->drop_line = optval->uint32val;
+241
+    darwin->present_opts |= PINFO_DARWIN_MD_HAS_DROP_LINE;
+242
+243
+    return 1;
+244
+}
+245
+246
+static int
+247
+dissect_darwin_drop_func(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree _U_, void* data)
+248
+{
+249
+    wtap_optval_t* optval = (wtap_optval_t*)data;
+250
+251
+    struct darwin_md* darwin = get_darwin_proto_data(pinfo);
+252
+    darwin->drop_func = optval->stringval;
+253
+    darwin->present_opts |= PINFO_DARWIN_MD_HAS_DROP_FUNC;
+254
+255
+    return 1;
+256
+}
+257
+258
+static int
+259
+dissect_darwin_comp_gencnt(tvbuff_t* tvb _U_, packet_info* pinfo, proto_tree* tree _U_, void* data)
+260
+{
+261
+    wtap_optval_t* optval = (wtap_optval_t*)data;
+262
+263
+    struct darwin_md* darwin = get_darwin_proto_data(pinfo);
+264
+    darwin->comp_gencnt = optval->uint32val;
+265
+    darwin->present_opts |= PINFO_DARWIN_MD_HAS_COMP_GENCNT;
+266
+267
+    return 1;
+268
+}
+269
+270
+static int
+271
+dissect_darwin_data(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, void* data _U_)
+272
+{
+273
+    struct darwin_md* darwin = (struct darwin_md*)p_get_proto_data(wmem_file_scope(), pinfo, proto_darwin, 0);
+274
+    proto_item* ti;
+275
+276
+    /* Reqiure darwin data */
+277
+    if (darwin == NULL)
+278
+        return 0;
+279
+280
+    int section_number = (pinfo->rec->presence_flags & WTAP_HAS_SECTION_NUMBER) ? pinfo->rec->section_number : 0;
+281
+282
+    if (darwin->present_opts & (PINFO_DARWIN_MD_HAS_DPIB_ID | PINFO_DARWIN_MD_HAS_EDPIB_ID)) {
+283
+        uint32_t proc_id;
+284
+        const char* proc_name;
+285
+        uint32_t eproc_id;
+286
+        const char* eproc_name;
+287
+288
+        proc_id = epan_get_process_id(pinfo->epan, darwin->dpib_id, section_number);
+289
+        proc_name = epan_get_process_name(pinfo->epan, darwin->dpib_id, section_number);
+290
+291
+        /* If the effective dpib id is not present, or is equal to the primary dpib id,
+292
+         * set the eproc_id to proc_id.
+293
+         */
+294
+        if (((darwin->present_opts & PINFO_DARWIN_MD_HAS_EDPIB_ID) == 0) ||
+295
+            (darwin->dpib_id == darwin->effective_dpib_id)) {
+296
+            eproc_id = proc_id;
+297
+            eproc_name = proc_name;
+298
+        }
+299
+        else {
+300
+            eproc_id = epan_get_process_id(pinfo->epan, darwin->effective_dpib_id, section_number);
+301
+            eproc_name = epan_get_process_name(pinfo->epan, darwin->effective_dpib_id, section_number);
+302
+        }
+303
+304
+        if (proc_name) {
+305
+            proto_item* proc_info_item;
+306
+            proto_tree* proc_info_tree;
+307
+308
+            if (proc_id == eproc_id) {
+309
+                proc_info_item = proto_tree_add_item(tree, hf_process_info, tvb, 0, 0, ENC_NA);
+310
+                proc_info_tree = proto_item_add_subtree(proc_info_item, ett_proc_info);
+311
+                PROTO_ITEM_SET_GENERATED(proc_info_item);
+312
+                proto_item_append_text(proc_info_item, ": %s(%u)", proc_name, proc_id);
+313
+                ti = proto_tree_add_uint(proc_info_tree, hf_process_info_pid, tvb, 0, 0, proc_id);
+314
+                PROTO_ITEM_SET_GENERATED(ti);
+315
+                ti = proto_tree_add_string(proc_info_tree, hf_process_info_pname, tvb, 0, 0, proc_name);
+316
+                PROTO_ITEM_SET_GENERATED(ti);
+317
+            }
+318
+            else {
+319
+                proc_info_item = proto_tree_add_item(tree, hf_process_info, tvb, 0, 0, ENC_NA);
+320
+                proc_info_tree = proto_item_add_subtree(proc_info_item, ett_proc_info);
+321
+                PROTO_ITEM_SET_GENERATED(proc_info_item);
+322
+                proto_item_append_text(proc_info_item, ": %s(%u) [%s(%u)]", proc_name, proc_id, eproc_name, eproc_id);
+323
+                ti = proto_tree_add_uint(proc_info_tree, hf_process_info_pid, tvb, 0, 0, proc_id);
+324
+                PROTO_ITEM_SET_GENERATED(ti);
+325
+                ti = proto_tree_add_string(proc_info_tree, hf_process_info_pname, tvb, 0, 0, proc_name);
+326
+                PROTO_ITEM_SET_GENERATED(ti);
+327
+            }
+328
+329
+            proto_item_append_text(tree, " proc: %s(%u)", proc_name, proc_id);
+330
+        }
+331
+        else {
+332
+            proto_item_append_text(tree, " pid: %u", proc_id);
+333
+        }
+334
+335
+        /* This extra scrutiny is to ensure that the effective process id
+336
+         * is _actually_ different from the primary process id.
+337
+         */
+338
+        if ((proc_id != eproc_id) && (eproc_name != NULL)) {
+339
+                proto_item_append_text(tree, " [%s(%u)]", eproc_name, eproc_id);
+340
+        }
+341
+        else {
+342
+            proto_item_append_text(tree, " [%u]", eproc_id);
+343
+        }
+344
+    }
+345
+346
+    /* Check for Darwin-specific options, and create a subtree if needed */
+347
+    if (darwin->present_opts & PINFO_DARWIN_MD_OPT_BITMASK) {
+348
+        proto_item* dmd_item;
+349
+        proto_tree* dmd_tree;
+350
+        bool first_metadata_item = true;
+351
+352
+        dmd_item = proto_tree_add_boolean_format(tree, hf_darwin_metadata, tvb, 0, 0, true, "Darwin Metadata:");
+353
+        dmd_tree = proto_item_add_subtree(dmd_item, ett_darwin_metadata);
+354
+        PROTO_ITEM_SET_GENERATED(dmd_item);
+355
+356
+        if (darwin->present_opts & PINFO_DARWIN_MD_HAS_MD_FLAGS) {
+357
+            ti = proto_tree_add_bitmask_value(dmd_tree, tvb, 0, hf_darwin_metadata_flags, ett_darwin_metadata_flags, darwin_md_flags, darwin->md_flags);
+358
+            PROTO_ITEM_SET_GENERATED(ti);
+359
+            proto_item_append_text(dmd_item, " flags=%s%s%s%s%s%s",
+360
+                (darwin->md_flags & DARWIN_MD_FLAG_WK) ? "W" : ".",
+361
+                (darwin->md_flags & DARWIN_MD_FLAG_CH) ? "C" : ".",
+362
+                (darwin->md_flags & DARWIN_MD_FLAG_SO) ? "S" : ".",
+363
+                (darwin->md_flags & DARWIN_MD_FLAG_RE) ? "R" : ".",
+364
+                (darwin->md_flags & DARWIN_MD_FLAG_KA) ? "K" : ".",
+365
+                (darwin->md_flags & DARWIN_MD_FLAG_NF) ? "N" : "."
+366
+            );
+367
+            first_metadata_item = false;
+368
+        }
+369
+        if (darwin->present_opts & PINFO_DARWIN_MD_HAS_SVC_CODE) {
+370
+            ti = proto_tree_add_uint(dmd_tree, hf_darwin_metadata_svc_code, tvb, 0, 0, darwin->svc_code);
+371
+            PROTO_ITEM_SET_GENERATED(ti);
+372
+            proto_item_append_text(dmd_item, "%ssc=%s",
+373
+                first_metadata_item ? " " : "; ",
+374
+                val_to_str_const(darwin->svc_code, darwin_svc_class_vals, "Unknown"));
+375
+            first_metadata_item = false;
+376
+        }
+377
+        if (darwin->present_opts & PINFO_DARWIN_MD_HAS_FLOW_ID) {
+378
+            ti = proto_tree_add_uint(dmd_tree, hf_darwin_metadata_flow_id, tvb, 0, 0, darwin->flow_id);
+379
+            PROTO_ITEM_SET_GENERATED(ti);
+380
+            proto_item_append_text(dmd_item, "%sfi=%x",
+381
+                first_metadata_item ? " " : "; ",
+382
+                darwin->flow_id);
+383
+            first_metadata_item = false;
+384
+        }
+385
+        if (darwin->present_opts & PINFO_DARWIN_MD_HAS_TRACE_TAG) {
+386
+            ti = proto_tree_add_uint(dmd_tree, hf_darwin_metadata_trace_tag, tvb, 0, 0, darwin->trace_tag);
+387
+            PROTO_ITEM_SET_GENERATED(ti);
+388
+            proto_item_append_text(dmd_item, "%strace=%x",
+389
+                first_metadata_item ? " " : "; ",
+390
+                darwin->trace_tag);
+391
+            first_metadata_item = false;
+392
+        }
+393
+        if (darwin->present_opts & (PINFO_DARWIN_MD_HAS_DROP_REASON | PINFO_DARWIN_MD_HAS_DROP_LINE | PINFO_DARWIN_MD_HAS_DROP_FUNC)) {
+394
+            proto_tree* drop_tree;
+395
+            proto_item* drop_item;
+396
+397
+            drop_item = proto_tree_add_boolean(dmd_tree, hf_darwin_metadata_dropped, tvb, 0, 0, true);
+398
+            drop_tree = proto_item_add_subtree(drop_item, ett_darwin_metadata_dropped);
+399
+            PROTO_ITEM_SET_GENERATED(drop_item);
+400
+            proto_item_append_text(dmd_item, "%sdrop", first_metadata_item ? " " : "; ");
+401
+402
+            if (darwin->present_opts & PINFO_DARWIN_MD_HAS_DROP_FUNC) {
+403
+                ti = proto_tree_add_string(drop_tree, hf_darwin_metadata_drop_func, tvb, 0, 0, darwin->drop_func);
+404
+                PROTO_ITEM_SET_GENERATED(ti);
+405
+                proto_item_append_text(dmd_item, " %s", darwin->drop_func);
+406
+                proto_item_append_text(drop_item, " %s", darwin->drop_func);
+407
+            }
+408
+            if (darwin->present_opts & PINFO_DARWIN_MD_HAS_DROP_LINE) {
+409
+                ti = proto_tree_add_uint(drop_tree, hf_darwin_metadata_drop_line, tvb, 0, 0, darwin->drop_line);
+410
+                PROTO_ITEM_SET_GENERATED(ti);
+411
+                proto_item_append_text(dmd_item, "%s%u",
+412
+                    (darwin->present_opts & PINFO_DARWIN_MD_HAS_DROP_FUNC) ? ":" : " ",
+413
+                    darwin->drop_line);
+414
+                proto_item_append_text(drop_item, "%s%u",
+415
+                    (darwin->present_opts & PINFO_DARWIN_MD_HAS_DROP_FUNC) ? ":" : " ",
+416
+                    darwin->drop_line);
+417
+            }
+418
+            if (darwin->present_opts & PINFO_DARWIN_MD_HAS_DROP_REASON) {
+419
+                ti = proto_tree_add_uint(drop_tree, hf_darwin_metadata_drop_reason, tvb, 0, 0, darwin->drop_reason);
+420
+                PROTO_ITEM_SET_GENERATED(ti);
+421
+                proto_item_append_text(dmd_item, " 0x%x", darwin->drop_reason);
+422
+                proto_item_append_text(drop_item, " 0x%x", darwin->drop_reason);
+423
+            }
+424
+            first_metadata_item = false;
+425
+        }
+426
+        if (darwin->present_opts & PINFO_DARWIN_MD_HAS_COMP_GENCNT) {
+427
+            ti = proto_tree_add_uint(dmd_tree, hf_darwin_metadata_trace_tag, tvb, 0, 0, darwin->trace_tag);
+428
+            PROTO_ITEM_SET_GENERATED(ti);
+429
+            proto_item_append_text(dmd_item, "%sgencnt=%u",
+430
+                first_metadata_item ? " " : "; ",
+431
+                darwin->comp_gencnt);
+432
+            first_metadata_item = false;
+433
+        }
+434
+    }
+435
+436
+    return 1;
+437
+}
+438
+439
+void
+440
+proto_register_darwin(void)
+441
+{
+442
+    /* Register the protocol name and description */
+443
+    proto_darwin = proto_register_protocol(PNAME, PSNAME, PFNAME);
+444
+445
+    register_dissector("darwin", dissect_darwin_data, proto_darwin);
+446
+}
+447
+448
+449
+void
+450
+proto_reg_handoff_darwin(void)
+451
+{
+452
+    static hf_register_info hf_darwin_options[] = {
+453
+        { &hf_process_info,
+454
+          { "Process Information", "frame.darwin.process_info",
+455
+            FT_NONE, BASE_NONE, NULL, 0x0,
+456
+            NULL, HFILL }},
+457
+        { &hf_process_info_pid,
+458
+          { "Id", "frame.darwin.process_info.pid",
+459
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+460
+            NULL, HFILL }},
+461
+        { &hf_process_info_pname,
+462
+          { "Name", "frame.darwin.process_info.pname",
+463
+            FT_STRING, BASE_NONE, NULL, 0x0,
+464
+            NULL, HFILL }},
+465
+        { &hf_process_info_epid,
+466
+          { "Effective Id", "frame.darwin.process_info.epid",
+467
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+468
+            NULL, HFILL }},
+469
+        { &hf_process_info_epname,
+470
+          { "Effective Name", "frame.darwin.process_info.epname",
+471
+            FT_STRING, BASE_NONE, NULL, 0x0,
+472
+            NULL, HFILL }},
+473
+        { &hf_darwin_metadata,
+474
+          { "Darwin MD", "frame.darwin",
+475
+            FT_BOOLEAN, BASE_NONE, NULL, 0x0,
+476
+            NULL, HFILL }},
+477
+        { &hf_darwin_metadata_svc_code,
+478
+          { "Service Class", "frame.darwin.sc",
+479
+            FT_UINT8, BASE_DEC, VALS(darwin_svc_class_vals), 0x0,
+480
+            NULL, HFILL }},
+481
+        { &hf_darwin_metadata_flags,
+482
+          { "Flags", "frame.darwin.flags",
+483
+            FT_UINT32, BASE_HEX, NULL, 0x0,
+484
+            NULL, HFILL }},
+485
+        { &hf_darwin_metadata_flags_reserved,
+486
+          { "Reserved", "frame.darwin.flags.reserved",
+487
+            FT_BOOLEAN, 32, TFS(&tfs_set_notset), DARWIN_MD_FLAG_RESERVED,
+488
+            NULL, HFILL }},
+489
+        { &hf_darwin_metadata_flags_wk,
+490
+          { "Wake Packet(wk)", "frame.darwin.flags.wk",
+491
+            FT_BOOLEAN, 32, TFS(&tfs_set_notset), DARWIN_MD_FLAG_WK,
+492
+            NULL, HFILL }},
+493
+        { &hf_darwin_metadata_flags_ch,
+494
+          { "Nexus Channel(ch)", "frame.darwin.flags.ch",
+495
+            FT_BOOLEAN, 32, TFS(&tfs_set_notset), DARWIN_MD_FLAG_CH,
+496
+            NULL, HFILL }},
+497
+        { &hf_darwin_metadata_flags_so,
+498
+          { "Socket(so)", "frame.darwin.flags.so",
+499
+            FT_BOOLEAN, 32, TFS(&tfs_set_notset), DARWIN_MD_FLAG_SO,
+500
+            NULL, HFILL }},
+501
+        { &hf_darwin_metadata_flags_re,
+502
+          { "ReXmit(re)", "frame.darwin.flags.re",
+503
+            FT_BOOLEAN, 32, TFS(&tfs_set_notset), DARWIN_MD_FLAG_RE,
+504
+            NULL, HFILL }},
+505
+        { &hf_darwin_metadata_flags_ka,
+506
+          { "Keep Alive(ka)", "frame.darwin.flags.ka",
+507
+            FT_BOOLEAN, 32, TFS(&tfs_set_notset), DARWIN_MD_FLAG_KA,
+508
+            NULL, HFILL }},
+509
+        { &hf_darwin_metadata_flags_nf,
+510
+          { "New Flow(nf)",  "frame.darwin.flags.nf",
+511
+            FT_BOOLEAN, 32, TFS(&tfs_set_notset), DARWIN_MD_FLAG_NF,
+512
+            NULL, HFILL }},
+513
+        { &hf_darwin_metadata_flow_id,
+514
+          { "Flow Id", "frame.darwin.flow_id",
+515
+            FT_UINT32, BASE_HEX, NULL, 0x0,
+516
+            NULL, HFILL }},
+517
+        { &hf_darwin_metadata_trace_tag,
+518
+          { "Trace Tag", "frame.darwin.trace_tag",
+519
+            FT_UINT32, BASE_HEX, NULL, 0x0,
+520
+            NULL, HFILL }},
+521
+        { &hf_darwin_metadata_dropped,
+522
+          { "Packet Dropped By Kernel", "frame.darwin.drop",
+523
+            FT_BOOLEAN, BASE_NONE, NULL, 0x0,
+524
+            NULL, HFILL }},
+525
+        { &hf_darwin_metadata_drop_reason,
+526
+          { "Drop Reason", "frame.darwin.drop.reason_code",
+527
+            FT_UINT32, BASE_HEX, NULL, 0x0,
+528
+            NULL, HFILL }},
+529
+        { &hf_darwin_metadata_drop_line,
+530
+          { "Drop Line", "frame.darwin.drop.line",
+531
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+532
+            NULL, HFILL }},
+533
+        { &hf_darwin_metadata_drop_func,
+534
+          { "Drop Func", "frame.darwin.drop.func",
+535
+            FT_STRING, BASE_NONE, NULL, 0x0,
+536
+            NULL, HFILL }},
+537
+        { &hf_darwin_metadata_comp_gencnt,
+538
+          { "Compression gencnt", "frame.darwin.gencnt",
+539
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+540
+            NULL, HFILL }},
+541
+    };
+542
+543
+    static int *ett_frame_darwin_options[] = {
+544
+        &ett_proc_info,
+545
+        &ett_proc_info_proc,
+546
+        &ett_proc_info_eproc,
+547
+        &ett_darwin_metadata,
+548
+        &ett_darwin_metadata_flags,
+549
+    };
+550
+551
+    int proto_frame = proto_registrar_get_id_byname("frame");
+552
+553
+    proto_register_subtree_array(ett_frame_darwin_options, array_length(ett_frame_darwin_options));
+554
+    proto_register_field_array(proto_frame, hf_darwin_options, array_length(hf_darwin_options));
+555
+556
+    dissector_add_uint("pcapng_packet_block_option", OPT_PKT_DARWIN_PIB_ID, create_dissector_handle(dissect_darwin_dpib_id, proto_darwin));
+557
+    dissector_add_uint("pcapng_packet_block_option", OPT_PKT_DARWIN_EFFECTIVE_PIB_ID, create_dissector_handle(dissect_darwin_effective_dpib_id, proto_darwin));
+558
+    dissector_add_uint("pcapng_packet_block_option", OPT_PKT_DARWIN_SVC_CODE, create_dissector_handle(dissect_darwin_svc_code, proto_darwin));
+559
+    dissector_add_uint("pcapng_packet_block_option", OPT_PKT_DARWIN_MD_FLAGS, create_dissector_handle(dissect_darwin_md_flags, proto_darwin));
+560
+    dissector_add_uint("pcapng_packet_block_option", OPT_PKT_DARWIN_FLOW_ID, create_dissector_handle(dissect_darwin_flow_id, proto_darwin));
+561
+    dissector_add_uint("pcapng_packet_block_option", OPT_PKT_DARWIN_TRACE_TAG, create_dissector_handle(dissect_darwin_trace_tag, proto_darwin));
+562
+    dissector_add_uint("pcapng_packet_block_option", OPT_PKT_DARWIN_DROP_REASON, create_dissector_handle(dissect_darwin_drop_reason, proto_darwin));
+563
+    dissector_add_uint("pcapng_packet_block_option", OPT_PKT_DARWIN_DROP_LINE, create_dissector_handle(dissect_darwin_drop_line, proto_darwin));
+564
+    dissector_add_uint("pcapng_packet_block_option", OPT_PKT_DARWIN_DROP_FUNC, create_dissector_handle(dissect_darwin_drop_func, proto_darwin));
+565
+    dissector_add_uint("pcapng_packet_block_option", OPT_PKT_DARWIN_COMP_GENCNT, create_dissector_handle(dissect_darwin_comp_gencnt, proto_darwin));
+566
+}
+567
+568
+/*
+569
+ * Editor modelines  -  https://www.wireshark.org/tools/modelines.html
+570
+ *
+571
+ * Local variables:
+572
+ * c-basic-offset: 4
+573
+ * tab-width: 8
+574
+ * indent-tabs-mode: nil
+575
+ * End:
+576
+ *
+577
+ * vi: set shiftwidth=4 tabstop=8 expandtab:
+578
+ * :indentSize=4:tabSize=8:noTabs=true:
+579
+ */
+epan/dissectors/
+packet-frame.c
++17 −1
+epan/
+epan.c
++36 −0
+epan/
+epan.h
++10 −0
+file.c
++4 −1
+file_packet_provider.c
++147 −0
+11 more lines
+Show all
+12
+12
+#include <stdint.h>
+13
+13
+#include <glib.h>
+14
+14
+#include "cfile.h"
+15
+#include "wiretap/wtap.h"
+16
+#include "wiretap/wtap_opttypes.h"
+15
+17
+16
+18
+const nstime_t *
+17
+19
+cap_file_provider_get_frame_ts(struct packet_provider_data *prov, uint32_t frame_num)
+74 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+92
+94
+  return NULL;
+93
+95
+}
+94
+96
+97
+static bool
+98
+cap_file_provider_get_dpib(struct packet_provider_data *prov, uint32_t dpib_id, unsigned section_number _U_, wtap_block_t *dpib)
+99
+{
+100
+  wtapng_dpib_lookup_info_t *info = wtap_file_get_dpib_lookup_info(prov->wth);
+101
+  wtap_block_t res = NULL;
+102
+  bool rv = false;
+103
+104
+  if (info == NULL) {
+105
+    ws_warning("Could not find dpib lookup info for wtap %p", prov->wth);
+106
+    goto out;
+107
+  }
+108
+109
+  if (info->dpibs == NULL) {
+110
+    ws_warning("Found dpib lookup info for wtap %p, but no dpibs are available", prov->wth);
+111
+    goto out;
+112
+  }
+113
+114
+  if (info->dpibs->len <= dpib_id) {
+115
+    ws_warning("Found dpib_id %u not present in wtap (size %u)", dpib_id, info->dpibs->len);
+116
+    goto out;
+117
+  }
+118
+119
+  res = g_array_index(info->dpibs, wtap_block_t, dpib_id);
+120
+  if (res == NULL) {
+121
+    ws_warning("Could not find dpib with id=%d", dpib_id);
+122
+    goto out;
+123
+  }
+124
+125
+  *dpib = res;
+126
+  rv = true;
+127
+128
+out:
+129
+  if (info != NULL)
+130
+    g_free(info);
+131
+132
+  return rv;
+133
+}
+134
+135
+static bool
+136
+cap_get_darwin_process_id(struct packet_provider_data *prov, uint32_t dpib_id, unsigned section_number, int32_t *pid)
+137
+{
+138
+    wtapng_ft_specific_mandatory_t *dpib_mand  = NULL;
+139
+    wtap_block_t                   dpib       = NULL;
+140
+141
+    if (!cap_file_provider_get_dpib(prov, dpib_id, section_number, &dpib))
+142
+        return false;
+143
+144
+    /* The process id is represented as `record_type` of the mandatory data
+145
+     * of the file-type specific information block.
+146
+     */
+147
+    dpib_mand = (wtapng_ft_specific_mandatory_t*)wtap_block_get_mandatory_data(dpib);
+148
+    if (!dpib_mand)
+149
+        return false;
+150
+151
+    *pid = dpib_mand->record_type;
+152
+    return true;
+153
+}
+154
+155
+static bool
+156
+cap_get_darwin_process_name(struct packet_provider_data *prov, uint32_t dpib_id, unsigned section_number, char **pname)
+157
+{
+158
+    wtap_block_t dpib;
+159
+160
+    /* If we can not find DPIB block that is being referenced by a packet block,
+161
+     * we emit a warning message.
+162
+     */
+163
+    if (!cap_file_provider_get_dpib(prov, dpib_id, section_number, &dpib)) {
+164
+        ws_warning("Failed to get dpib with id=%u", dpib_id);
+165
+        return false;
+166
+    }
+167
+168
+    /* Note: Darwin kernel is providing the process name as a best effort,
+169
+     * leading to the possibility of the process name being empty.
+170
+     * This is not a bug in the dissector, but a limitation of the Darwin kernel.
+171
+     *
+172
+     * Because of that, we emit a `noisy` message, but not a warning.
+173
+     */
+174
+    if (wtap_block_get_string_option_value(dpib, OPT_DPIB_NAME, pname) != WTAP_OPTTYPE_SUCCESS) {
+175
+        ws_noisy("Failed to get process name from dpib %p id=%u", dpib, dpib_id);
+176
+        return false;
+177
+    }
+178
+179
+    return true;
+180
+}
+181
+182
+static bool
+183
+cap_get_darwin_process_uuid(struct packet_provider_data *prov, uint32_t dpib_id, unsigned section_number, const uint8_t **uuid, size_t *uuid_len)
+184
+{
+185
+    wtap_block_t    dpib              = NULL;
+186
+    GBytes          *uuid_data        = NULL;
+187
+    gsize           uuid_data_size    = 0;
+188
+189
+    if (!cap_file_provider_get_dpib(prov, dpib_id, section_number, &dpib))
+190
+        return false;
+191
+192
+    if (wtap_block_get_bytes_option_value(dpib, OPT_DPIB_UUID, &uuid_data) != WTAP_OPTTYPE_SUCCESS) {
+193
+        ws_warning("Failed to get process uuid from dpib %p id=%u", dpib, dpib_id);
+194
+        return false;
+195
+    }
+196
+197
+    if (uuid_data == NULL) {
+198
+        ws_warning("Null uuid found in dpib %p id=%u", dpib, dpib_id);
+199
+        return false;
+200
+    }
+201
+202
+    *uuid = g_bytes_get_data(uuid_data, &uuid_data_size);
+203
+    if (uuid_len)
+204
+        *uuid_len = (*uuid == NULL) ? 0 : uuid_data_size;
+205
+206
+    return true;
+207
+}
+208
+209
+int32_t
+210
+cap_file_provider_get_process_id(struct packet_provider_data *prov, uint32_t process_info_id, unsigned section_number)
+211
+{
+212
+  int32_t process_id;
+213
+214
+  if (!cap_get_darwin_process_id(prov, process_info_id, section_number, &process_id))
+215
+    return -1;
+216
+217
+  return process_id;
+218
+}
+219
+220
+const char *
+221
+cap_file_provider_get_process_name(struct packet_provider_data *prov, uint32_t process_info_id, unsigned section_number _U_)
+222
+{
+223
+  char *process_name = NULL;
+224
+225
+  if (!cap_get_darwin_process_name(prov, process_info_id, section_number, &process_name))
+226
+    return NULL;
+227
+228
+  return process_name;
+229
+}
+230
+231
+const uint8_t *
+232
+cap_file_provider_get_process_uuid(struct packet_provider_data *prov, uint32_t process_info_id, unsigned section_number _U_,  size_t *uuid_size)
+233
+{
+234
+    const uint8_t *uuid;
+235
+236
+    if (!cap_get_darwin_process_uuid(prov, process_info_id, section_number, &uuid, uuid_size))
+237
+        return NULL;
+238
+239
+    return uuid;
+240
+}
+241
+95
+242
+wtap_block_t
+96
+243
+cap_file_provider_get_modified_block(struct packet_provider_data *prov, const frame_data *fd)
+97
+244
+{
+18 more lines
+Show all
+fuzz/
+fuzzshark.c
++4 −1
+rawshark.c
++3 −0
+sharkd.c
++4 −1
+tfshark.c
++3 −0
+tools/
+checkfiltername.pl
++1 −0
+tshark.c
++3 −0
+wiretap/
+CMakeLists.txt
++1 −0
+wiretap/
+file_access.c
++2 −0
+wiretap/
+pcapng-darwin-custom.c
++582 −0 · added
+1
+/**
+2
+ * Support for Apple Legacy and Custom pcapng blocks and options
+3
+ * Copyright 2025, Omer Shapira <…@…>
+4
+ *
+5
+ * Wireshark - Network traffic analyzer
+6
+ * By Gerald Combs <…@…>
+7
+ * Copyright 2001 Gerald Combs
+8
+ *
+9
+ * SPDX-License-Identifier: GPL-2.0-or-later
+10
+ */
+11
+12
+#include "config.h"
+13
+14
+#include <glib.h>
+15
+16
+#include "wtap-int.h"
+17
+#include "pcapng.h"
+18
+#include "pcapng_module.h"
+19
+#include "wtap_opttypes.h"
+20
+#include "wsutil/ws_padding_to.h"
+21
+22
+23
+/* pcapng: legacy DPIB (Darwin Process Info Block) file encoding. */
+24
+typedef struct pcapng_legacy_darwin_process_info_block_s {
+25
+    uint32_t process_id;
+26
+    /* Options */
+27
+}  pcapng_legacy_darwin_process_info_block_t;
+28
+29
+30
+/* Minimum DPIB size = minimum block size + size of fixed length portion of DPIB. */
+31
+ #define MIN_DPIB_SIZE    ((uint32_t)sizeof(pcapng_legacy_darwin_process_info_block_t))
+32
+33
+34
+static uint32_t
+35
+compute_dpib_option_size(wtap_block_t block _U_, unsigned option_code,  wtap_opttype_e option_type _U_, wtap_optval_t* optval)
+36
+{
+37
+    uint32_t size = 0;
+38
+39
+    switch (option_code) {
+40
+    case(OPT_DPIB_NAME): /* dpib_process_name */
+41
+        size = (uint32_t)strlen(optval->stringval) & 0xffff;
+42
+        break;
+43
+    case(OPT_DPIB_UUID): /* dpib_process_uuid */
+44
+        size = 16;
+45
+        break;
+46
+    default:
+47
+        ws_warning("Unrecognized DPIB option code %u", option_code);
+48
+    }
+49
+    return size;
+50
+}
+51
+52
+static bool
+53
+put_dpib_option(wtap_block_t block _U_, unsigned option_code, wtap_opttype_e option_type _U_, wtap_optval_t* optval, void* user_data)
+54
+{
+55
+    struct pcapng_option_header option_hdr;
+56
+    size_t                      size        = 0;
+57
+    size_t                      pad         = 0;
+58
+    uint8_t                     **opt_ptrp  = (uint8_t **)user_data;
+59
+    const void                  *uuid_bytes;
+60
+61
+    switch (option_code) {
+62
+    case OPT_DPIB_NAME:
+63
+        size = strlen(optval->stringval);
+64
+        if (size > 65535) {
+65
+            /* Too big to fit */
+66
+            return true;
+67
+        }
+68
+        if (size == 0) {
+69
+            /* If the name is an empty string, it won't be accounted for
+70
+             * by `pcapng_compute_options_size`. We have two alternatives
+71
+             * available if we want to avoid creating a corrupted file:
+72
+             * 1. Skip writing the empty string; or
+73
+             * 2. Don't use `pcapng_compute_options_size`; implement
+74
+             *    a similar function that will account for the size
+75
+             *    of an option header while calculating the options size.
+76
+             * Here, we are opting for the first alternative: skip
+77
+             * writing the empty option. This creates a file that is
+78
+             * readable by Darwin tcpdump.
+79
+             */
+80
+            return true;
+81
+        }
+82
+        option_hdr.type         = (uint16_t)option_code;
+83
+        option_hdr.value_length = (uint16_t)size;
+84
+        memcpy(*opt_ptrp, &option_hdr, 4);
+85
+        *opt_ptrp += 4;
+86
+        memcpy(*opt_ptrp, optval->stringval, size);
+87
+        *opt_ptrp += size;
+88
+        /* write padding (if any) */
+89
+        if ((pad = WS_PADDING_TO_4(size)) != 0) {
+90
+            memset(*opt_ptrp, 0, pad);
+91
+            *opt_ptrp += pad;
+92
+        }
+93
+94
+        break;
+95
+    case OPT_DPIB_UUID:
+96
+        uuid_bytes = g_bytes_get_data(optval->byteval, &size);
+97
+        option_hdr.type         = (uint16_t)option_code;
+98
+        option_hdr.value_length = (uint16_t)size;
+99
+        memcpy(*opt_ptrp, &option_hdr, 4);
+100
+        *opt_ptrp += 4;
+101
+        memcpy(*opt_ptrp, uuid_bytes, size);
+102
+        *opt_ptrp += size;
+103
+        break;
+104
+    default:
+105
+        break;
+106
+    }
+107
+    return true;
+108
+}
+109
+110
+bool
+111
+pcapng_write_legacy_darwin_process_event_block(wtap_dumper *wdh, wtap_block_t sdata, int *err)
+112
+{
+113
+    pcapng_block_header_t              bh;
+114
+    wtapng_ft_specific_mandatory_t     *dpib_mand;
+115
+    uint32_t                           options_size;
+116
+    uint8_t                            *block_data;
+117
+    uint8_t                            *opt_ptr;
+118
+    uint32_t                           block_off;
+119
+120
+    /* Note: the process id is represented by the `record_type` field
+121
+     * of the generic type `wtap_ft_specific_mandatory_t`
+122
+     */
+123
+    dpib_mand = (wtapng_ft_specific_mandatory_t*)wtap_block_get_mandatory_data(sdata);
+124
+125
+    if (!dpib_mand) {
+126
+        return true;
+127
+    }
+128
+129
+    /* pcapng_compute_options_size takes care of the 4 bytes for the end-of-options. */
+130
+    options_size = pcapng_compute_options_size(sdata, compute_dpib_option_size);
+131
+132
+133
+    bh.block_type = BLOCK_TYPE_LEGACY_DPIB;
+134
+    bh.block_total_length = sizeof(bh) + sizeof(dpib_mand->record_type) + options_size + sizeof(bh.block_total_length);
+135
+136
+    /* Allocate the block data */
+137
+    block_data = (uint8_t *)g_malloc0(bh.block_total_length);
+138
+139
+    /* Copy the block header */
+140
+    memcpy(block_data, &bh, sizeof(bh));
+141
+    block_off = sizeof(bh);
+142
+143
+    /* Copy the process id */
+144
+    memcpy(block_data + block_off, &dpib_mand->record_type, 4);
+145
+    block_off += 4;
+146
+147
+    /* Populate the options */
+148
+    opt_ptr = block_data + block_off;
+149
+    wtap_block_foreach_option(sdata, put_dpib_option, &opt_ptr);
+150
+    block_off += options_size;
+151
+152
+    /* Copy the block trailer */
+153
+    memcpy(block_data + block_off, &bh.block_total_length, sizeof(bh.block_total_length));
+154
+155
+    if (!wtap_dump_file_write(wdh, block_data, bh.block_total_length, err)) {
+156
+        g_free(block_data);
+157
+        return false;
+158
+    }
+159
+160
+    return true;
+161
+}
+162
+163
+static bool
+164
+pcapng_write_darwin_legacy_uint32_option(wtap_dumper *wdh, unsigned option_id, wtap_optval_t *optval, int *err)
+165
+{
+166
+    struct pcapng_option_header option_hdr;
+167
+168
+    option_hdr.type         = (uint16_t)option_id;
+169
+    option_hdr.value_length = (uint16_t)4;
+170
+171
+    ws_noisy("%s: type: %hu len: %hu value: %u", __func__,
+172
+        option_hdr.type, option_hdr.value_length, optval->uint32val);
+173
+174
+    if (!wtap_dump_file_write(wdh, &option_hdr, 4, err))
+175
+        return false;
+176
+177
+    if (!wtap_dump_file_write(wdh, &optval->uint32val, 4, err))
+178
+        return false;
+179
+180
+    return true;
+181
+}
+182
+183
+static bool
+184
+pcapng_write_darwin_legacy_uint16_option(wtap_dumper *wdh, unsigned option_id, wtap_optval_t *optval, int *err)
+185
+{
+186
+    struct pcapng_option_header option_hdr;
+187
+    uint16_t                    option_val;
+188
+189
+    option_val              = (uint16_t)optval->uint32val;
+190
+    option_hdr.type         = (uint16_t)option_id;
+191
+    option_hdr.value_length = (uint16_t)2;
+192
+193
+194
+    ws_noisy("%s: type: %hu len: %hu value: %u", __func__,
+195
+        option_hdr.type, option_hdr.value_length, optval->uint32val);
+196
+197
+    if (!wtap_dump_file_write(wdh, &option_hdr, 4, err))
+198
+        return false;
+199
+200
+    if (!wtap_dump_file_write(wdh, &option_val, 2, err))
+201
+        return false;
+202
+203
+    return true;
+204
+}
+205
+206
+static bool
+207
+pcapng_write_darwin_legacy_string_option(wtap_dumper *wdh, unsigned option_id, wtap_optval_t *optval, int *err)
+208
+{
+209
+    struct pcapng_option_header option_hdr;
+210
+    size_t size = strlen(optval->stringval);
+211
+212
+    if (size == 0)
+213
+        return true;
+214
+215
+    if (size > 65535) {
+216
+        /*
+217
+         * Too big to fit in the option.
+218
+         * Don't write anything.
+219
+         *
+220
+         * XXX - truncate it?  Report an error?
+221
+         */
+222
+        return true;
+223
+    }
+224
+225
+    /* write option header */
+226
+    /* String options don't consider pad bytes part of the length */
+227
+    option_hdr.type         = (uint16_t)option_id;
+228
+    option_hdr.value_length = (uint16_t)size;
+229
+230
+231
+    ws_noisy("%s: type: %hu len: %hu value: %s ", __func__,
+232
+        option_hdr.type, option_hdr.value_length, optval->stringval);
+233
+234
+    if (!wtap_dump_file_write(wdh, &option_hdr, 4, err))
+235
+        return false;
+236
+237
+    if (!wtap_dump_file_write(wdh, optval->stringval, size, err))
+238
+        return false;
+239
+240
+    /* write padding (if any) */
+241
+    return pcapng_write_padding(wdh, WS_PADDING_TO_4(size), err);
+242
+}
+243
+244
+245
+uint32_t
+246
+pcapng_compute_epb_legacy_darwin_size(unsigned option_id, wtap_optval_t *optval)
+247
+{
+248
+    switch (option_id) {
+249
+        /* 32-bit options */
+250
+        case OPT_PKT_DARWIN_PIB_ID:
+251
+        case OPT_PKT_DARWIN_EFFECTIVE_PIB_ID:
+252
+        case OPT_PKT_DARWIN_SVC_CODE:
+253
+        case OPT_PKT_DARWIN_MD_FLAGS:
+254
+        case OPT_PKT_DARWIN_FLOW_ID:
+255
+        case OPT_PKT_DARWIN_DROP_REASON:
+256
+        case OPT_PKT_DARWIN_COMP_GENCNT:
+257
+            return 4;
+258
+            break;
+259
+        /* 16-bit options (independent of DPIBs) */
+260
+        case OPT_PKT_DARWIN_DROP_LINE:
+261
+        case OPT_PKT_DARWIN_TRACE_TAG:
+262
+            return 2;
+263
+            break;
+264
+        /* String options */
+265
+        case OPT_PKT_DARWIN_DROP_FUNC:
+266
+            return WS_PADDING_TO_4(strlen(optval->stringval));
+267
+            break;
+268
+        default:
+269
+            break;
+270
+    }
+271
+272
+    return 0;
+273
+}
+274
+275
+276
+bool
+277
+pcapng_write_epb_legacy_darwin_option(wtap_dumper *wdh, wtap_block_t sdata _U_,
+278
+        unsigned option_id, wtap_opttype_e option_type _U_, wtap_optval_t *optval, int *err, char **err_info _U_)
+279
+{
+280
+    switch (option_id) {
+281
+    /* 32-bit options that refer to the DPIBs */
+282
+    case OPT_PKT_DARWIN_PIB_ID:
+283
+    case OPT_PKT_DARWIN_EFFECTIVE_PIB_ID: {
+284
+        /* The referenced Darwin PIB id should be present in the wdh->dpibs */
+285
+        if ((wdh->dpibs_growing == NULL) || (wdh->dpibs_growing->len <= (uint32_t)optval->int32val)) {
+286
+            /* The `optval` is unlikely to be a Darwin PIB id reference, ignore. */
+287
+            ws_warning("Attempting to write a DPIB option while no DPIBs are present. Writing anyway.");
+288
+            // return true;
+289
+        }
+290
+        if (!pcapng_write_darwin_legacy_uint32_option(wdh, option_id, optval, err)) {
+291
+            /* Write error */
+292
+            return false;
+293
+        }
+294
+        break;
+295
+    }
+296
+    /* 32-bit options that are independent of DPIBs */
+297
+    case OPT_PKT_DARWIN_SVC_CODE:
+298
+    case OPT_PKT_DARWIN_MD_FLAGS:
+299
+    case OPT_PKT_DARWIN_FLOW_ID:
+300
+    case OPT_PKT_DARWIN_DROP_REASON:
+301
+    case OPT_PKT_DARWIN_COMP_GENCNT: {
+302
+        if (!pcapng_write_darwin_legacy_uint32_option(wdh, option_id, optval, err)) {
+303
+            /* Write error */
+304
+            return false;
+305
+        }
+306
+        break;
+307
+    }
+308
+    /* 16-bit options (independent of DPIBs) */
+309
+    case OPT_PKT_DARWIN_DROP_LINE:
+310
+    case OPT_PKT_DARWIN_TRACE_TAG: {
+311
+        if (!pcapng_write_darwin_legacy_uint16_option(wdh, option_id, optval, err)) {
+312
+            /* Write error */
+313
+            return false;
+314
+        }
+315
+        break;
+316
+    }
+317
+    /* String options */
+318
+    case OPT_PKT_DARWIN_DROP_FUNC: {
+319
+        if (!pcapng_write_darwin_legacy_string_option(wdh, option_id, optval, err)) {
+320
+            /* Write error */
+321
+            return false;
+322
+        }
+323
+        break;
+324
+    }
+325
+    default:
+326
+        break;
+327
+    }
+328
+329
+    /* We return true for unrecognized options */
+330
+    return true;
+331
+}
+332
+333
+static bool
+334
+pcapng_process_apple_legacy_block_option(wtapng_block_t *wblock, section_info_t *section_info _U_,
+335
+                                         uint16_t option_code, uint16_t option_length, const uint8_t *option_content,
+336
+                                         int *err, char **err_info)
+337
+{
+338
+    /* Handle the DPIB option content. */
+339
+    switch (option_code) {
+340
+        case(OPT_DPIB_NAME): /* dpip_process_name */
+341
+            pcapng_process_string_option(wblock, option_code, option_length, option_content);
+342
+            break;
+343
+        case(OPT_DPIB_UUID): /* dpib_process_uuid */
+344
+            pcapng_process_bytes_option(wblock, option_code, option_length, option_content);
+345
+            break;
+346
+        default:
+347
+            *err = WTAP_ERR_BAD_FILE;
+348
+            *err_info = ws_strdup_printf("pcapng: unrecognized option %u in legacy DPIB block", option_code);
+349
+            return false;
+350
+    }
+351
+352
+    return true;
+353
+}
+354
+355
+static bool
+356
+pcapng_read_darwin_legacy_block(wtap* wth, FILE_T fh, uint32_t block_size _U_,
+357
+    uint32_t block_content_size,
+358
+    section_info_t* section_info,
+359
+    wtapng_block_t* wblock,
+360
+    int* err, char** err_info)
+361
+{
+362
+    unsigned                                    opt_cont_buf_len;
+363
+    pcapng_legacy_darwin_process_info_block_t   process_info;
+364
+    wtapng_ft_specific_mandatory_t              *dpib_mand;
+365
+    wtap_block_t                                dpib;
+366
+367
+    /* Is this block long enough to be a DPIB? */
+368
+    if (block_content_size < sizeof(uint32_t)) {
+369
+        /* Too short */
+370
+        *err = WTAP_ERR_BAD_FILE;
+371
+        *err_info = ws_strdup_printf("pcapng: total block length %u of an DPIB is too small (< %u)",
+372
+                                    block_content_size, MIN_DPIB_SIZE);
+373
+        return false;
+374
+    }
+375
+376
+    /* Read the fixed part of the DPIB */
+377
+    if (!wtap_read_bytes(fh, &process_info, sizeof process_info, err, err_info)) {
+378
+        ws_debug("failed to read packet data");
+379
+        *err = WTAP_ERR_BAD_FILE;
+380
+        *err_info = ws_strdup_printf("pcapng: can not read %lu bytes for process info",
+381
+                                    sizeof(process_info));
+382
+        return false;
+383
+    }
+384
+385
+    /* Initialize the wblock->block to poitn to a new DPIB block */
+386
+    dpib_mand = g_malloc0(sizeof(wtapng_ft_specific_mandatory_t));
+387
+    dpib = wtap_block_create( WTAP_BLOCK_FT_SPECIFIC_INFORMATION);
+388
+    dpib->mandatory_data = dpib_mand;
+389
+    wblock->block = dpib;
+390
+    wtap_add_dpib(wth, dpib);
+391
+392
+    /* We don't return these to the caller in pcapng_read(). */
+393
+    wblock->internal = true;
+394
+395
+    /* Populate the mandatory values for the block. */
+396
+    if (section_info->byte_swapped) {
+397
+        dpib_mand->record_type       = GUINT32_SWAP_LE_BE(process_info.process_id);
+398
+    } else {
+399
+        dpib_mand->record_type       = process_info.process_id;
+400
+    }
+401
+    ws_debug("process_id %u", dpib_mand->record_type);
+402
+403
+    /* Process options. Note: encountering an unknown option should not discard the block. */
+404
+    opt_cont_buf_len = block_content_size - MIN_DPIB_SIZE; /* fixed part */
+405
+    pcapng_process_options(fh, wblock, section_info, opt_cont_buf_len,
+406
+                                pcapng_process_apple_legacy_block_option,
+407
+                                OPT_SECTION_BYTE_ORDER, err, err_info);
+408
+409
+    return true;
+410
+}
+411
+412
+static bool
+413
+pcapng_parse_darwin_legacy_uint32(wtap_block_t block, unsigned option_code,
+414
+    unsigned option_length, const uint8_t* option_content,
+415
+    int* err, char** err_info)
+416
+{
+417
+    uint32_t uint32;
+418
+419
+    if (option_length != 4) {
+420
+        *err = WTAP_ERR_BAD_FILE;
+421
+        *err_info = ws_strdup_printf("pcapng: Darwin option 0x%hx length expected %u, actual %u",
+422
+            (uint16_t)option_code, 4, option_length);
+423
+        return false;
+424
+    }
+425
+426
+    memcpy(&uint32, option_content, sizeof(uint32_t));
+427
+    wtap_block_add_uint32_option(block, option_code, uint32);
+428
+429
+    ws_noisy("Processed integer option 0x%08x (len: %u) == %d", option_code, option_length, *(int32_t*)option_content);
+430
+    return true;
+431
+}
+432
+433
+static bool
+434
+pcapng_parse_darwin_legacy_uint16(wtap_block_t block, unsigned option_code,
+435
+    unsigned option_length, const uint8_t* option_content,
+436
+    int* err, char** err_info)
+437
+{
+438
+    uint32_t uint32;
+439
+    if (option_length != 2) {
+440
+        *err = WTAP_ERR_BAD_FILE;
+441
+        *err_info = ws_strdup_printf("pcapng: Darwin option 0x%hx length expected %u, actual %u",
+442
+            (uint16_t)option_code, 2, option_length);
+443
+        return false;
+444
+    }
+445
+446
+    /* NOTE: Internally, the 16-bit options are stored as 32-bit.
+447
+     * Because of that, we are using uint32_t as the option length,
+448
+     * and not the real option length.
+449
+     */
+450
+    memcpy(&uint32, option_content, sizeof(uint32_t));
+451
+    wtap_block_add_uint32_option(block, option_code, uint32);
+452
+453
+    ws_noisy("Processed integer option 0x%08x (len: %u) == %d", option_code, option_length, *(int32_t*)option_content);
+454
+    return true;
+455
+}
+456
+457
+static bool
+458
+pcapng_parse_darwin_legacy_dpib_id(wtap_block_t block, bool byte_swapped _U_,
+459
+    unsigned option_length, const uint8_t* option_content,
+460
+    int* err, char** err_info)
+461
+{
+462
+    return pcapng_parse_darwin_legacy_uint32(block, OPT_PKT_DARWIN_PIB_ID, option_length, option_content, err, err_info);
+463
+}
+464
+465
+static bool
+466
+pcapng_parse_darwin_legacy_svc_code(wtap_block_t block, bool byte_swapped _U_,
+467
+    unsigned option_length, const uint8_t* option_content,
+468
+    int* err, char** err_info)
+469
+{
+470
+    return pcapng_parse_darwin_legacy_uint32(block, OPT_PKT_DARWIN_SVC_CODE, option_length, option_content, err, err_info);
+471
+}
+472
+473
+static bool
+474
+pcapng_parse_darwin_legacy_effective_dpib_id(wtap_block_t block, bool byte_swapped _U_,
+475
+    unsigned option_length, const uint8_t* option_content,
+476
+    int* err, char** err_info)
+477
+{
+478
+    return pcapng_parse_darwin_legacy_uint32(block, OPT_PKT_DARWIN_EFFECTIVE_PIB_ID, option_length, option_content, err, err_info);
+479
+}
+480
+481
+static bool
+482
+pcapng_parse_darwin_legacy_md_flags(wtap_block_t block, bool byte_swapped _U_,
+483
+    unsigned option_length, const uint8_t* option_content,
+484
+    int* err, char** err_info)
+485
+{
+486
+    return pcapng_parse_darwin_legacy_uint32(block, OPT_PKT_DARWIN_MD_FLAGS, option_length, option_content, err, err_info);
+487
+}
+488
+489
+static bool
+490
+pcapng_parse_darwin_legacy_flow_id(wtap_block_t block, bool byte_swapped _U_,
+491
+    unsigned option_length, const uint8_t* option_content,
+492
+    int* err, char** err_info)
+493
+{
+494
+    return pcapng_parse_darwin_legacy_uint32(block, OPT_PKT_DARWIN_FLOW_ID, option_length, option_content, err, err_info);
+495
+}
+496
+497
+static bool
+498
+pcapng_parse_darwin_legacy_drop_reason(wtap_block_t block, bool byte_swapped _U_,
+499
+    unsigned option_length, const uint8_t* option_content,
+500
+    int* err, char** err_info)
+501
+{
+502
+    return pcapng_parse_darwin_legacy_uint32(block, OPT_PKT_DARWIN_DROP_REASON, option_length, option_content, err, err_info);
+503
+}
+504
+505
+static bool
+506
+pcapng_parse_darwin_legacy_comp_gencnt(wtap_block_t block, bool byte_swapped _U_,
+507
+    unsigned option_length, const uint8_t* option_content,
+508
+    int* err, char** err_info)
+509
+{
+510
+    return pcapng_parse_darwin_legacy_uint32(block, OPT_PKT_DARWIN_COMP_GENCNT, option_length, option_content, err, err_info);
+511
+}
+512
+513
+static bool
+514
+pcapng_parse_darwin_legacy_trace_tag(wtap_block_t block, bool byte_swapped _U_,
+515
+    unsigned option_length, const uint8_t* option_content,
+516
+    int* err, char** err_info)
+517
+{
+518
+    return pcapng_parse_darwin_legacy_uint16(block, OPT_PKT_DARWIN_TRACE_TAG, option_length, option_content, err, err_info);
+519
+}
+520
+521
+static bool
+522
+pcapng_parse_darwin_legacy_drop_line(wtap_block_t block, bool byte_swapped _U_,
+523
+    unsigned option_length, const uint8_t* option_content,
+524
+    int* err, char** err_info)
+525
+{
+526
+    return pcapng_parse_darwin_legacy_uint16(block, OPT_PKT_DARWIN_DROP_LINE, option_length, option_content, err, err_info);
+527
+}
+528
+529
+static bool
+530
+pcapng_parse_darwin_legacy_drop_func(wtap_block_t block, bool byte_swapped _U_,
+531
+    unsigned option_length, const uint8_t* option_content,
+532
+    int* err _U_, char** err_info _U_)
+533
+{
+534
+    wtap_opttype_return_val ret = wtap_block_add_string_option(block, OPT_PKT_DARWIN_DROP_FUNC, (const char*)option_content, option_length);
+535
+    if (ret != WTAP_OPTTYPE_SUCCESS)
+536
+        return false;
+537
+538
+    ws_noisy("Processed string option 0x%08x (len: %u)", OPT_PKT_DARWIN_DROP_FUNC, option_length);
+539
+    return true;
+540
+}
+541
+542
+static const wtap_opttype_t dpib_name = {
+543
+    "name",
+544
+    "Darwin Process Name",
+545
+    WTAP_OPTTYPE_STRING,
+546
+    0
+547
+};
+548
+static const wtap_opttype_t dpib_uuid = {
+549
+    "name",
+550
+    "Darwin Process UUID",
+551
+    WTAP_OPTTYPE_BYTES,
+552
+    0
+553
+};
+554
+555
+void register_darwin(void)
+556
+{
+557
+    static pcapng_block_type_information_t LEGACY = { BLOCK_TYPE_LEGACY_DPIB, pcapng_read_darwin_legacy_block, NULL, NULL, true, NULL };
+558
+    static wtap_block_t dpib = NULL;
+559
+560
+    if (dpib == NULL) {
+561
+        wtap_blocktype_t *blocktype;
+562
+        dpib = wtap_block_create( WTAP_BLOCK_FT_SPECIFIC_INFORMATION);
+563
+        blocktype = dpib->info;
+564
+        g_hash_table_insert(blocktype->options, GUINT_TO_POINTER(OPT_DPIB_NAME),
+565
+                        (void *)&dpib_name);
+566
+        g_hash_table_insert(blocktype->options, GUINT_TO_POINTER(OPT_DPIB_UUID),
+567
+                        (void *)&dpib_uuid);
+568
+    }
+569
+570
+    register_pcapng_block_type_information(&LEGACY);
+571
+572
+    register_pcapng_option_handler(BLOCK_TYPE_EPB, OPT_PKT_DARWIN_PIB_ID, pcapng_parse_darwin_legacy_dpib_id, NULL, NULL);
+573
+    register_pcapng_option_handler(BLOCK_TYPE_EPB, OPT_PKT_DARWIN_SVC_CODE, pcapng_parse_darwin_legacy_svc_code, NULL, NULL);
+574
+    register_pcapng_option_handler(BLOCK_TYPE_EPB, OPT_PKT_DARWIN_EFFECTIVE_PIB_ID, pcapng_parse_darwin_legacy_effective_dpib_id, NULL, NULL);
+575
+    register_pcapng_option_handler(BLOCK_TYPE_EPB, OPT_PKT_DARWIN_MD_FLAGS, pcapng_parse_darwin_legacy_md_flags, NULL, NULL);
+576
+    register_pcapng_option_handler(BLOCK_TYPE_EPB, OPT_PKT_DARWIN_FLOW_ID, pcapng_parse_darwin_legacy_flow_id, NULL, NULL);
+577
+    register_pcapng_option_handler(BLOCK_TYPE_EPB, OPT_PKT_DARWIN_TRACE_TAG, pcapng_parse_darwin_legacy_trace_tag, NULL, NULL);
+578
+    register_pcapng_option_handler(BLOCK_TYPE_EPB, OPT_PKT_DARWIN_DROP_REASON, pcapng_parse_darwin_legacy_drop_reason, NULL, NULL);
+579
+    register_pcapng_option_handler(BLOCK_TYPE_EPB, OPT_PKT_DARWIN_DROP_LINE, pcapng_parse_darwin_legacy_drop_line, NULL, NULL);
+580
+    register_pcapng_option_handler(BLOCK_TYPE_EPB, OPT_PKT_DARWIN_COMP_GENCNT, pcapng_parse_darwin_legacy_comp_gencnt, NULL, NULL);
+581
+    register_pcapng_option_handler(BLOCK_TYPE_EPB, OPT_PKT_DARWIN_DROP_FUNC, pcapng_parse_darwin_legacy_drop_func, NULL, NULL);
+582
+}
+wiretap/
+pcapng-darwin-custom.h
++44 −0 · added
+wiretap/
+pcapng.c
++54 −8
+42 more lines
+Show 20 ↑
+Show all
+43
+43
+#include "pcap-encap.h"
+44
+44
+#include "pcapng_module.h"
+45
+45
+#include "secrets-types.h"
+46
+#include "pcapng-darwin-custom.h"
+46
+47
+47
+48
+#define NS_PER_S 1000000000U
+48
+49
+73 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+122
+123
+    /* Custom data and options */
+123
+124
+} pcapng_custom_block_t;
+124
+125
+126
+/* pcapng: legacy DPEB (Darwin Process Event Block) file encoding */
+127
+typedef struct pcapng_legacy_darwin_process_event_block_s {
+128
+    uint32_t process_id;
+129
+    /* Options */
+130
+}  pcapng_legacy_darwin_process_event_block_t;
+131
+132
+125
+133
+/*
+126
+134
+ * We require __REALTIME_TIMESTAMP in the Journal Export Format reader in
+127
+135
+ * order to set each packet timestamp. Require it here as well, although
+111 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+239
+247
+240
+248
+    /* Don't allow duplication of block types */
+241
+249
+    if (g_hash_table_lookup(block_handlers, GUINT_TO_POINTER(handler->type)) != NULL) {
+242
+        ws_warning("Attempt to register plugin for an existing block type 0x%08x not allowed",
+243
+            handler->type);
+244
+        return;
+250
+251
+        if (handler->type == BLOCK_TYPE_LEGACY_DPIB) {
+252
+253
+            /* This special exception because stuff happened the way it had happened */
+254
+            g_hash_table_remove(block_handlers, GUINT_TO_POINTER(handler->type));
+255
+        }
+256
+        else {
+257
+            ws_warning("Attempt to register plugin for an existing block type 0x%08x not allowed",
+258
+                handler->type);
+259
+            return;
+260
+        }
+245
+261
+    }
+246
+262
+247
+263
+    g_hash_table_insert(block_handlers, GUINT_TO_POINTER(handler->type),
+3379 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+3627
+3643
+    wth->file_type_subtype = pcapng_file_type_subtype;
+3628
+3644
+3629
+3645
+    /* Always initialize the lists of Decryption Secret Blocks, Name
+3630
+     * Resolution Blocks, and Sysdig meta event blocks such that a
+3631
+     * wtap_dumper can refer to them right after opening the capture
+3632
+     * file. */
+3646
+     * Resolution Blocks, Sysdig meta event blocks, and Darwin Process Event Blocks,
+3647
+     * such that a wtap_dumper can refer to them right after
+3648
+     * opening the capture file. */
+3633
+3649
+    wth->dsbs = g_array_new(false, false, sizeof(wtap_block_t));
+3634
+3650
+    wth->nrbs = g_array_new(false, false, sizeof(wtap_block_t));
+3635
+3651
+    wth->meta_events = g_array_new(false, false, sizeof(wtap_block_t));
+3652
+    wth->dpibs = g_array_new(false, false, sizeof(wtap_block_t));
+3636
+3653
+3637
+3654
+    /* Most other capture types (such as pcap) support a single link-layer
+3638
+3655
+     * type, indicated in the header, and don't support WTAP_ENCAP_PER_PACKET.
+1288 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+4927
+4944
+        break;
+4928
+4945
+    default:
+4929
+4946
+        /* Unknown options - size by datatype? */
+4930
+        size = 0;
+4947
+        size = pcapng_compute_epb_legacy_darwin_size(option_id, optval);
+4931
+4948
+        break;
+4932
+4949
+    }
+4933
+4950
+    return size;
+35 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+4969
+4986
+        if (!pcapng_write_uint64_option(wdh, OPT_PKT_PROCIDTHRDID, optval, err))
+4970
+4987
+            return false;
+4971
+4988
+        break;
+4972
+    default:
+4989
+    default: {
+4990
+        /* Check if this is legacy darwin option */
+4991
+        if (!pcapng_write_epb_legacy_darwin_option(wdh, block, option_id, option_type, optval, err, err_info))
+4992
+            return false;
+4973
+4993
+        /* Unknown options - write by datatype? */
+4974
+4994
+        break;
+4975
+4995
+    }
+4996
+    }
+4976
+4997
+    return true; /* success */
+4977
+4998
+}
+4978
+4999
+1105 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+6084
+6105
+        }
+6085
+6106
+    }
+6086
+6107
+6108
+    /* Write (optional) Darwin Process Event Blocks that were collected while
+6109
+     * reading packet blocks. */
+6110
+     if (wdh->dpibs_growing) {
+6111
+        ws_noisy("writing internal blocks: dpibs_growing: written: %u len: %u",
+6112
+            wdh->dpibs_growing_written, wdh->dpibs_growing->len);
+6113
+        for (unsigned i = wdh->dpibs_growing_written; i < wdh->dpibs_growing->len; i++) {
+6114
+6115
+            wtap_block_t dpib = g_array_index(wdh->dpibs_growing, wtap_block_t, i);
+6116
+            if (!pcapng_write_legacy_darwin_process_event_block(wdh, dpib, err)) {
+6117
+                return false;
+6118
+            }
+6119
+            ++wdh->dpibs_growing_written;
+6120
+        }
+6121
+    }
+6122
+6087
+6123
+    return true;
+6088
+6124
+}
+6089
+6125
+382 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+6472
+6508
+    { OPT_CUSTOM_BIN_NO_COPY, MULTIPLE_OPTIONS_SUPPORTED }
+6473
+6509
+};
+6474
+6510
+6511
+/* Options for file-type-specific information. */
+6512
+static const struct supported_option_type ftr_specific_information_block_options_supported[] = {
+6513
+    { OPT_COMMENT, MULTIPLE_OPTIONS_SUPPORTED },
+6514
+    { OPT_DPIB_NAME, ONE_OPTION_SUPPORTED },
+6515
+    { OPT_DPIB_UUID, ONE_OPTION_SUPPORTED },
+6516
+};
+6517
+6475
+6518
+static const struct supported_block_type pcapng_blocks_supported[] = {
+6476
+6519
+    /* Multiple sections. */
+6477
+6520
+    { WTAP_BLOCK_SECTION, MULTIPLE_BLOCKS_SUPPORTED, OPTION_TYPES_SUPPORTED(section_block_options_supported) },
+27 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+6505
+6548
+6506
+6549
+    /* Multiple custom blocks. */
+6507
+6550
+    { WTAP_BLOCK_CUSTOM, MULTIPLE_BLOCKS_SUPPORTED, NO_OPTIONS_SUPPORTED },
+6551
+6552
+    /* Multiple file-type-specific information blocks. */
+6553
+    { WTAP_BLOCK_FT_SPECIFIC_INFORMATION, MULTIPLE_BLOCKS_SUPPORTED, OPTION_TYPES_SUPPORTED(ftr_specific_information_block_options_supported) },
+6508
+6554
+};
+6509
+6555
+6510
+6556
+static const struct file_type_subtype_info wireshark_pcapng_info = {
+98 more lines
+Show 20 ↓
+Show all
+wiretap/
+pcapng_module.h
++1 −0
+wiretap/
+wtap-int.h
++10 −1
+wiretap/
+wtap.c
++20 −0
+wiretap/
+wtap.h
++7 −0
+wiretap/
+wtap_opttypes.c
++81 −1
+wiretap/
+wtap_opttypes.h
++58 −0
+Claude awaits
+Claude awaits
+Comment…
+c

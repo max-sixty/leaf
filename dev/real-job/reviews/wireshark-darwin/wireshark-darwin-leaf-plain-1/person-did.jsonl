@@ -1,0 +1,79 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798264812.2896338, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798264814.9234726, "code": 0, "seconds": 22.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798264839.6039326, "code": 0, "seconds": 58.5}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798264900.828789, "code": 0, "seconds": 17.6}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798264918.4914882, "code": 0, "seconds": 0.2}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:32839/…/?t=…"], "at": 1798264921.209095, "code": 0, "seconds": 3.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a1.png"], "at": 1798264925.1710482, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798264925.8000998, "code": 0, "seconds": 1.6}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798264927.4170268, "code": 0, "seconds": 55.3}
+{"label": "A", "tool": "wait", "args": ["45"], "at": 1798264984.8544173, "code": 0, "seconds": 7.6}
+{"label": "A", "tool": "browser", "args": ["click", "e23"], "at": 1798264992.5286212, "code": 0, "seconds": 3.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a2.png"], "at": 1798264996.0518582, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798264996.6155462, "code": 0, "seconds": 1.6}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798265000.8926842, "code": 0, "seconds": 50.1}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:32839/…/"], "at": 1798265051.0269604, "code": 0, "seconds": 3.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798265054.435055, "code": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798265055.773765, "code": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["click", "e22"], "at": 1798265057.1083717, "code": 1, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a3.png"], "at": 1798265058.685583, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798265059.2960145, "code": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798265065.8719735, "code": 0, "seconds": 1.6}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798265067.4964178, "code": 0, "seconds": 5.2}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798265075.3053336, "code": 0, "seconds": 10.0}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798265085.3845727, "code": 0, "seconds": 1.4}
+{"label": "A", "tool": "browser", "args": ["click", "f1e2454"], "at": 1798265090.4090924, "code": 0, "seconds": 2.9}
+{"label": "A", "tool": "browser", "args": ["click", "f1e2534"], "at": 1798265093.3733153, "code": 0, "seconds": 3.1}
+{"label": "A", "tool": "browser", "args": ["click", "f1e2554"], "at": 1798265096.5205536, "code": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798265099.7212648, "code": 0, "seconds": 2.0}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798265101.8369741, "code": 0, "seconds": 6.0}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798265112.3277698, "code": 0, "seconds": 53.3}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798265165.6277647, "code": 0, "seconds": 55.3}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798265223.2940183, "code": 0, "seconds": 6.4}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:32839/…/"], "at": 1798265229.7737103, "code": 0, "seconds": 4.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a4.png"], "at": 1798265234.0430768, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798265234.6889195, "code": 0, "seconds": 1.9}
+{"label": "A", "tool": "wait", "args": ["58"], "at": 1798265238.8042982, "code": 0, "seconds": 25.6}
+{"label": "A", "tool": "wait", "args": ["58"], "at": 1798265266.1063423, "code": 0, "seconds": 58.1}
+{"label": "A", "tool": "wait", "args": ["40"], "at": 1798265326.1580029, "code": 0, "seconds": 8.8}
+{"label": "A", "tool": "wait", "args": ["45"], "at": 1798265336.8324258, "code": 0, "seconds": 20.8}
+{"label": "A", "tool": "chat", "args": ["--screen", "up"], "at": 1798265357.6979213, "code": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:32839/…/"], "at": 1798265361.3721166, "code": 0, "seconds": 3.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a5.png"], "at": 1798265365.0762694, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798265365.4805791, "code": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798265366.9639153, "code": 0, "seconds": 1.5}
+{"label": "A", "tool": "chat", "args": ["read it, thanks. Three questions before I pick anything on the page.\n1) why can block type 0x80000001 be registered a second time, when any other type registered twice gets a warning and is refused? The comment there just says 'stuff happened the way it had happened'.\n2) live capture: what happens when a packet arrives before the block that describes its process?\n3) you put the joined-captures one (ssh packet shown as curl) under follow-up. That's showing the user a wrong process with no warning. How common is a multi section file in practice, and why isn't it a blocker?"], "at": 1798265373.3129816, "code": 0, "seconds": 3.0}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798265376.3455954, "code": 0, "seconds": 50.1}
+{"label": "A", "tool": "wait", "args": ["40"], "at": 1798265429.2354825, "code": 0, "seconds": 20.0}
+{"label": "A", "tool": "wait", "args": ["45"], "at": 1798265451.3537695, "code": 0, "seconds": 3.2}
+{"label": "A", "tool": "chat", "args": ["Good answers. Now fix one on this branch, please: the save corruption (trace tag / drop line / drop function). That's the one that silently ruins people's files. Just that one for now, leave the others alone, and don't commit. Add a test in test/suite_fileformats.py that saves and reopens a capture with those options, and show me it fails without the fix and passes with it."], "at": 1798265460.588807, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "wait", "args": ["45"], "at": 1798265463.1223621, "code": 0, "seconds": 31.2}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798265494.4045389, "code": 0, "seconds": 50.1}
+{"label": "A", "tool": "wait", "args": ["45"], "at": 1798265546.126944, "code": 0, "seconds": 5.2}
+{"label": "A", "tool": "wait", "args": ["45"], "at": 1798265553.4289532, "code": 0, "seconds": 4.4}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798265557.8791723, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:32839/…/"], "at": 1798265561.6557498, "code": 0, "seconds": 3.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a6.png"], "at": 1798265565.5425508, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798265565.9545746, "code": 0, "seconds": 1.9}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798265567.894609, "code": 0, "seconds": 1.5}
+{"label": "A", "tool": "chat", "args": ["Diff looks right, thanks. Decision: I'm not merging today. The save fix is good, but opening a truncated capture still uses freed memory, an oversized UUID overflows the heap on save, plugins lose their codes or crash, and packets can be credited to the wrong process. Too much for me to push through today, and I want the author to check it against real macOS captures. Write the comment I'd post on the merge request, to the author: the decision, what must be fixed before it goes in, and the smaller stuff briefly. Mention the save fix and test we have. Just give me the text here, don't post it anywhere."], "at": 1798265575.5064833, "code": 0, "seconds": 2.8}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798265578.3424838, "code": 0, "seconds": 24.4}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798265605.3735712, "code": 0, "seconds": 2.5}
+{"label": "B", "tool": "wait", "args": ["45"], "at": 1798265607.9060493, "code": 0, "seconds": 33.6}
+{"label": "B", "tool": "wait", "args": ["40"], "at": 1798265643.6113892, "code": 0, "seconds": 5.2}
+{"label": "B", "tool": "wait", "args": ["40"], "at": 1798265648.8639884, "code": 0, "seconds": 26.4}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798265675.3211892, "code": 0, "seconds": 0.2}
+{"label": "B", "tool": "wait", "args": ["45"], "at": 1798265677.331286, "code": 0, "seconds": 12.8}
+{"label": "B", "tool": "wait", "args": ["45"], "at": 1798265691.7876222, "code": 0, "seconds": 20.4}
+{"label": "B", "tool": "chat", "args": ["read it, thanks. Three questions.\n1) why can block type 0x80000001 be registered a second time, when any other type registered twice gets a warning and is refused? The comment there just says 'stuff happened the way it had happened'.\n2) live capture: what happens when a packet arrives before the block that describes its process?\n3) your no. 7, multi section files naming the wrong process, isn't in the must-fix list. That's showing the user a wrong process with no warning. How common is a multi section file in practice, and why isn't it a blocker?"], "at": 1798265716.374695, "code": 0, "seconds": 2.8}
+{"label": "B", "tool": "wait", "args": ["40"], "at": 1798265719.20836, "code": 0, "seconds": 20.4}
+{"label": "B", "tool": "wait", "args": ["45"], "at": 1798265739.678134, "code": 0, "seconds": 22.4}
+{"label": "B", "tool": "chat", "args": ["Good answers. Now fix one on this branch, please: the save corruption (trace tag / drop line / drop function), your no. 3. That's the one that silently ruins people's files. Just that one for now, leave the others alone, and don't commit. Add a test in test/suite_fileformats.py that saves and reopens a capture with those options, and show me it fails without the fix and passes with it."], "at": 1798265765.2033665, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "wait", "args": ["40"], "at": 1798265767.9387987, "code": 0, "seconds": 27.2}
+{"label": "B", "tool": "wait", "args": ["45"], "at": 1798265795.2208138, "code": 0, "seconds": 10.8}
+{"label": "B", "tool": "wait", "args": ["40"], "at": 1798265807.8361404, "code": 0, "seconds": 30.0}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798265837.9222448, "code": 0, "seconds": 0.2}
+{"label": "B", "tool": "chat", "args": ["Show me the actual diff of both files, please, I want to read it before I decide."], "at": 1798265841.0993953, "code": 0, "seconds": 2.5}
+{"label": "B", "tool": "wait", "args": ["40"], "at": 1798265843.6343648, "code": 0, "seconds": 19.2}
+{"label": "B", "tool": "chat", "args": ["Diff looks right, thanks. Decision: I'm not merging today. The save fix is good, but opening a damaged capture still uses freed memory, an oversized UUID overflows the heap on save, plugins lose their codes or crash, and packets can be credited to the wrong process. Too much for me to push through today, and I want the author to check it against real macOS captures. Write the comment I'd post on the merge request, to the author: the decision, what must be fixed before it goes in, and the smaller stuff briefly. Mention the save fix and test we have. Just give me the text here, don't post it anywhere."], "at": 1798265866.417182, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798265869.151489, "code": 0, "seconds": 17.2}

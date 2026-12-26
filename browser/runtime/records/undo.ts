@@ -976,6 +976,14 @@ export function createUndo({
   showElement: ShowElement;
   resumeDraft: (context: string, route?: DraftRoute) => Promise<void>;
 }) {
+  // Whether something the page draws stands on the comment `event` is, which keeps its
+  // thread once the log takes the comment back (`standingWithdrawn`,
+  // server/records/threads.ts). Read once the page has drawn the withdrawal.
+  const stoodOn = (event: UndoEvent) =>
+    threadNamed(event.id, readAtom(threadStateAtom))?.msgs.some(
+      ({ id, withdrawing, ephemeral }) =>
+        id !== event.id && !withdrawing && !ephemeral,
+    );
   // The one withdrawal door. Returns the delivery, which yields the admitted undo or null.
   function withdraw(event: UndoEvent, about: string | null = "undo") {
     const undone = undoneSays(readAtom, event);
@@ -985,18 +993,13 @@ export function createUndo({
     const boxes = [ctx, written?.under].filter((box) => box != null);
     const held = boxes.map(activeDraftRecord);
     const answer = post({ kind: "undo", undoes: event.id });
-    // The page draws the withdrawal now, in which a comment's thread is gone unless
-    // something stands on the comment, so what it leaves standing says what to give back.
     if (wrote) settleActionWords(event, wrote);
     else if (
       written &&
       !(event.kind === "edit" && moveEditOver(written.ctx, event, event.base))
     )
       giveBackWords(written.ctx, written.text, written.payload, {
-        under:
-          written.under && !threadNamed(event.id, readAtom(threadStateAtom))
-            ? written.under
-            : null,
+        under: written.under && !stoodOn(event) ? written.under : null,
         selected: event.kind === "comment",
       });
     const given = boxes.map(activeDraftRecord);
@@ -1011,6 +1014,9 @@ export function createUndo({
     notice(undone.plain);
     return answer.then((accepted) => {
       if (accepted) {
+        // Words written under the comment since the press, whose box went with the answer.
+        if (written?.under && !threadNamed(event.id, readAtom(threadStateAtom)))
+          giveBackWords(written.ctx, "", undefined, { under: written.under });
         if (accepted.attention && event.attention === false) notice(undone.told);
         if (event.attempt) {
           const { [event.attempt]: _taken, ...kept } = retained();

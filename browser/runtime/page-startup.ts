@@ -260,13 +260,13 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         // Any sticky page header is measured before widget modules fetch, so workspace
         // views fill the exact remaining viewport height from first paint.
         readDocumentHeaders();
+        watchRootHeaders();
         // The page's scripts run over the page Leaf drew (records/leaf-root.js), and the
         // values a reload carried go onto the controls they drew.
         yield* Effect.promise(() => runHeadScripts(scripts));
         reapplyCarry?.();
         watchNativeContent();
         watchMediaImages();
-        watchRootHeaders();
         yield* Layer.build(onScreenKeyboardLayer);
         // The page as its scripts leave it, every widget they changed drawn.
         yield* Effect.promise(() => whenApplicationPresented());

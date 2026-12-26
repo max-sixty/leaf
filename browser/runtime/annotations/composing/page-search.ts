@@ -9,6 +9,11 @@
  * search, or pressed `n` (records/history.js). Back while the box is open closes it, and
  * `n` goes on with its words.
  *
+ * The search opens as soon as Leaf hears keys, while the page's scripts may still be
+ * loading, and finds again as they draw. Until they have run, a comment can't quote the
+ * page's words, so Enter and a press on the marked match do nothing: the box stays and
+ * takes what the user types next.
+ *
  * `search` is the search's whole state, which `PageFinder` alone writes, and every match
  * comes from one reading of the page, in the task that asks. A change to the page's words
  * is answered a task later, so several changes find once. Until then a match in the list
@@ -268,7 +273,7 @@ const searchDoor = (get: AtomRead): KeyRow => ({
   command: "page.search.open",
   title: "search page",
   keys: ["/"],
-  does: runsIf(anchoringIsReady(get) && !pageSearchOpen(get)),
+  does: runsIf(!pageSearchOpen(get)),
 });
 const stepRow = (get: AtomRead, direction: "next" | "previous"): KeyRow => ({
   command: `page.search.match.${direction}`,
@@ -319,7 +324,10 @@ const scopes = Atom.make((get): readonly KeyScope[] => {
             title: "select match",
             keys: ["Enter"],
             travels: true,
-            does: runsIf(searchStands(get)),
+            does:
+              !anchoringIsReady(get) && searchStands(get)
+                ? "pending"
+                : runsIf(searchStands(get)),
           },
           stepRow(get, "next"),
           stepRow(get, "previous"),
@@ -490,6 +498,14 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         const ranges = Object.freeze(found.map(matchRange));
         return { query, reading, found, ranges, active: -1 };
       };
+      // Words land on the first match from the top of the window down, else the first.
+      const firstOf = (found: readonly Match[]) =>
+        found.length
+          ? Math.max(
+              found.findIndex((match) => segmentsBox(match).bottom > 0),
+              0,
+            )
+          : -1;
       // Finds the matches again where the page's words have changed, with the user on the
       // match they stood on, or where that has gone, on the one at its place.
       const refreshed = (): Search => {
@@ -499,7 +515,9 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         const now = look(query);
         const was = found[active];
         const at = was ? now.found.findIndex((match) => sameMatch(match, was)) : -1;
-        const beside = Math.min(Math.max(active, 0), now.found.length - 1);
+        const beside = was
+          ? Math.min(active, now.found.length - 1)
+          : firstOf(now.found);
         return { ...now, active: at < 0 ? beside : at };
       };
       const refresh = () => search.set(refreshed());
@@ -608,6 +626,8 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       const accept = (now: Search) => {
         const { query, active, reading, found } = now;
         const standing = found[active]!;
+        // A match the page drew since the words were typed hasn't been shown.
+        show(standing);
         accepted = { query, index: active };
         keeps = true;
         Atom.batch(() => {
@@ -623,7 +643,6 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       return PageFinder.of({
         clear,
         open: () => {
-          if (!anchoringIsReady(read)) return;
           clear();
           reselect = keepSelectionAcross();
           departure = { at: placeHere(), step: prepareNavigationStep() };
@@ -640,15 +659,12 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
             after?.();
           } else say.announce("Page search closed.");
         },
-        // New words land on the first match from the top of the window down, else the first.
         find: (query) => {
           if (!query) return clear();
           const now = look(query);
-          const { found } = now;
-          const below = found.findIndex((match) => segmentsBox(match).bottom > 0);
-          const active = found.length ? Math.max(below, 0) : -1;
+          const active = firstOf(now.found);
           search.set({ ...now, active });
-          if (found[active]) show(found[active]);
+          if (now.found[active]) show(now.found[active]);
         },
         step: (direction) => {
           refresh();
@@ -659,6 +675,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         // Where the page no longer has the match, it selects none in its place, and the
         // count says where the user stands instead.
         choose: () => {
+          if (!anchoringIsReady(read)) return;
           const was = search.peek();
           const now = refreshed();
           const stood = was.found[was.active];

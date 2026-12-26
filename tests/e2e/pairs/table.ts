@@ -52,8 +52,44 @@ for (const engine of new Set(outcomes.map((o) => o.engine))) {
 console.log(
   "\n✗ a fault, ○ every letter kept but the box left them, = nothing lost since the version waited, + both devices' texts kept in one draft, as designed, · nothing lost. First mark: before the first letter; second: with words in it.\n",
 );
-for (const o of outcomes.filter((each) => faults(each).length)) {
+/** The causes already traced, each with the pairs it accounts for. */
+const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
+  "a deck deals its next card from an empty box or a page's own field, which it leaves on purpose":
+    ({ place, arrival, ran, words }) =>
+      /in a deck$/.test(place) &&
+      /^(answers|takes)/.test(arrival) &&
+      ran !== "" &&
+      (words === "empty" || place.startsWith("page's")),
+  "a press takes back the same answer, just given on another device": ({
+    place,
+    arrival,
+  }) => /^(picking|marking|pressing)/.test(place) && arrival === "makes the same pick",
+  "another device's undo empties the box being typed in, whose words are the user's newest act":
+    ({ place, arrival, verdict }) =>
+      place === "text in a playground" &&
+      arrival === "deletes another comment there" &&
+      verdict === "split",
+  "the browser's own undo goes from an empty box to the field they wrote in before": ({
+    place,
+    arrival,
+    words,
+  }) =>
+    place === "text in a playground" &&
+    arrival === "answers, then undo here in the box" &&
+    words === "empty",
+};
+const UNTRACED = "not traced";
+const failed = Map.groupBy(
+  outcomes.filter((each) => faults(each).length),
+  (o) => Object.keys(CAUSES).find((cause) => CAUSES[cause]!(o)) ?? UNTRACED,
+);
+for (const [cause, pairs] of failed) {
+  const counts = [...Map.groupBy(pairs, ({ engine }) => engine)];
   console.log(
-    `- ${o.engine}: ${o.place} × ${o.arrival} × ${o.words}: ${faults(o).join(", ")}`,
+    `\n${cause}: ${counts.map(([engine, each]) => `${engine} ${each.length}`).join(", ")}\n`,
   );
+  for (const o of pairs)
+    console.log(
+      `- ${o.engine}: ${o.place} × ${o.arrival} × ${o.words}: ${faults(o).join(", ")}`,
+    );
 }

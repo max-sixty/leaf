@@ -42,8 +42,11 @@ export default {
     "{tests,dev/leaf_dev}/in_page/*.js",
     "examples/**/*.{js,mjs}",
     // Programs Node, Bun, the Workers runtime and the harnesses run.
+    "tests/render-check.ts",
     "tests/served-records.ts",
     "tests/runtime/*.test.mjs",
+    // What Bun preloads for each of them (`.config/bunfig.runtime.toml`).
+    "tests/runtime/dom.mjs",
     "tests/e2e/**/*.spec.ts",
     "tests/e2e/harness/global-setup.ts",
     "tests/e2e/leaf-host/main.ts",
@@ -54,7 +57,7 @@ export default {
     "server/**/*.test.ts",
     ".config/vitest.server.config.ts",
     "dev/ts/main.ts",
-    "dev/ts/main.test.ts",
+    "dev/ts/**/*.test.ts",
     "dev/ts/bench-server.ts",
     "dev/ts/commands/*.ts",
     ".config/vitest.dev.config.ts",

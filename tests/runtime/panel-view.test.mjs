@@ -17,7 +17,7 @@ import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { viewStanding } from "/runtime/panel/panel-nodes.js";
 import {
-  ActiveLeaf,
+  ActiveIcon,
   FloatingPanelView,
   shownAnew,
   PageMatchSteps,
@@ -43,7 +43,7 @@ import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { CommentSeat } from "/runtime/annotations/composing/box.js";
-import { PanelSeat } from "/runtime/panel/leaf-icon.js";
+import { PanelSeat } from "/runtime/panel/icon.js";
 import { settled } from "./keyboard-host.mjs";
 import {
   findCommands,
@@ -88,7 +88,7 @@ const baseProps = ({ stage = null, ...overrides } = {}) => ({
   mode: null,
   modePreview: null,
   exit: null,
-  leaf: { name: "Threads · Idle", tone: "", expanded: false },
+  icon: { name: "Threads · Idle", tone: "", expanded: false },
   badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
   peek: null,
   keys: [],
@@ -152,7 +152,7 @@ const scene = (props, steps) =>
       }),
     );
     s.expectMount(PanelSearchField({ listSearching, activeKey }));
-    s.expectMount(ActiveLeaf({ seated: false }));
+    s.expectMount(ActiveIcon({ seated: false }));
     // The row of filters scrolls sideways, marked as a scroll surface.
     if (props.controls)
       s.expect(Locator.className("lf-fp-filters")).toHaveAttribute(
@@ -219,7 +219,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       yields: true,
       expanded: true,
       searchMode: "threads",
-      leaf: { name: "Threads", tone: "working", expanded: false },
+      icon: { name: "Threads", tone: "working", expanded: false },
     }),
     (s) => {
       const panel = s.get(Locator.tag("leaf-floating-panel"));
@@ -456,8 +456,8 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.expand", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads · Idle" }));
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.leaf", {}]]);
-      s.click(HtmlLocator.role("button", { name: "Fold to the Leaf icon" }));
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.icon", {}]]);
+      s.click(HtmlLocator.role("button", { name: "Fold to the icon" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.minimize", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads 3" }));
       assert.deepEqual(settlePresses(s), [
@@ -505,12 +505,12 @@ test("expanded thread head and row expand controls both use the collapse icon", 
     assert.equal(headBtn?.getAttribute("aria-label"), "Collapse");
     assert.equal(headBtn?.getAttribute("aria-pressed"), "true");
     assert.equal(
-      headBtn?.querySelector("svg")?.getAttribute("data-lf-icon"),
+      headBtn?.querySelector("svg")?.getAttribute("data-lf-symbol"),
       "collapse",
     );
     assert.equal(rowBtn?.getAttribute("aria-label"), "Less room to write");
     assert.equal(
-      rowBtn?.querySelector("svg")?.getAttribute("data-lf-icon"),
+      rowBtn?.querySelector("svg")?.getAttribute("data-lf-symbol"),
       "collapse",
     );
   } finally {
@@ -789,7 +789,7 @@ test("leaf cleared confirmation reuses the count badge for a check mark", () => 
       assert.equal(leaf.attrs["data-lf-cleared"], "");
       assert.equal(badge.attrs["data-lf-shown"], "");
       assert.equal(
-        s.get(Locator.attr("data-lf-icon", "check")).attrs["data-lf-icon"],
+        s.get(Locator.attr("data-lf-symbol", "check")).attrs["data-lf-symbol"],
         "check",
       );
     },

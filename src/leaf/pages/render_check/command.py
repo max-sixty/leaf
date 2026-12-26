@@ -1,16 +1,15 @@
 """Command boundary for browser-backed page validation.
 
 Delegates render checking, screenshot capture, widget quality checks,
-drawing-comment pictures, and on-demand visual inventory reads one-way to the
-native TypeScript Playwright implementation (`bin/leaf page _render-check`)
-over URL-on-stdin handoff. Top-level imports stay minimal so thread commands
+and on-demand visual inventory reads to the TypeScript implementation in
+`server/render/`. Top-level imports stay minimal so thread commands
 that do not hit a browser-judged widget load no server or parser modules."""
 
 import json
 import os
+import shutil
 import subprocess
 import sys
-import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
@@ -19,8 +18,7 @@ from pathlib import Path
 from queue import SimpleQueue
 
 from leaf.base.findings import Finding, Rejected, note
-from leaf.base.refusals import Refused
-from leaf.base.state import launcher
+from leaf.base.state import PLUGIN_ROOT
 from leaf.serving.reader import read_reader
 from leaf.source.render_probes import RENDER_VIEWPORT
 
@@ -148,67 +146,34 @@ def _launch(awaited, engine):
         return read and read(browser), browser_name
 
 
-# --- One-way Bun URL-on-stdin handoff (`bin/leaf page _render-check`) ---
+# --- The TypeScript browser checks, run from the tests (`tests/render-check.ts`) ---
 
 
 @contextmanager
 def starting_render_check(engine: str = "chromium"):
-    """Spawn `bin/leaf page _render-check --engine <engine>` eagerly so Chromium
-    boots in parallel with Python's static source check. Stdin stays open until
-    the JSON answer arrives on stdout, so closing stdin on early exit or parent
-    death interrupts Bun's Effect scope and tears down Chrome cleanly."""
-    proc = subprocess.Popen(
-        [str(launcher()), "page", "_render-check", "--engine", engine],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-    )
-    stderr_chunks: list[str] = []
-
-    def _drain_stderr() -> None:
-        assert proc.stderr is not None
-        stderr_chunks.append(proc.stderr.read())
-
-    drainer = threading.Thread(target=_drain_stderr, daemon=True)
-    drainer.start()
-
-    def _close_stdin() -> None:
-        if proc.stdin is not None and not proc.stdin.closed:
-            try:
-                proc.stdin.close()
-            except OSError:
-                pass
+    """A function that runs one browser check in Bun and returns its JSON result."""
+    path = f"{os.environ.get('PATH', '')}:{Path.home()}/.bun/bin"
+    bun = shutil.which("bun", path=path) or "bun"
 
     def run(payload: dict) -> dict:
-        assert proc.stdin is not None and proc.stdout is not None
-        try:
-            proc.stdin.write(json.dumps(payload) + "\n")
-            proc.stdin.flush()
-        except BrokenPipeError:
-            pass
-        line = proc.stdout.readline()
-        _close_stdin()
-        proc.wait()
-        drainer.join(timeout=5)
-        err = "".join(stderr_chunks).strip()
-        if proc.returncode != 0 or not line.strip():
-            detail = err or line.strip() or f"exit {proc.returncode}"
+        ran = subprocess.run(
+            [bun, str(PLUGIN_ROOT / "tests" / "render-check.ts")],
+            input=json.dumps({**payload, "engine": engine}),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        if ran.returncode != 0:
             raise RuntimeError(
-                f"leaf page _render-check failed (exit {proc.returncode}): {detail}"
+                f"tests/render-check.ts failed (exit {ran.returncode}): {ran.stderr}"
             )
-        result = json.loads(line)
+        result = json.loads(ran.stdout)
         if result.get("no_browser"):
-            raise NoBrowser(result["no_browser"])
+            raise NoBrowser(f"no browser launched: {result['no_browser']}")
         return result
 
-    try:
-        yield run
-    finally:
-        _close_stdin()
-        proc.wait()
-        drainer.join(timeout=1)
+    yield run
 
 
 def _run_render_check(payload: dict, engine: str = "chromium") -> dict:
@@ -339,7 +304,7 @@ def browser_check(
     render: bool,
     screens: bool = True,
 ) -> BrowserCheck:
-    """Serve `snapshot` on loopback and hand its URL to Bun (`page _render-check`)."""
+    """Serve `snapshot` on loopback and check it in a browser (`tests/render-check.ts`)."""
     from leaf.pages.render_check.preview import preview_server
 
     gates = ["page code", "render check"] if render else ["page code"]
@@ -461,47 +426,6 @@ def widget_quality(
         tuple(dict.fromkeys(findings)),
         _decode_screens(res.get("screens")),
     )
-
-
-def cmd_picture(page_dir: Path, message: str) -> dict:
-    """Write the picture of drawing comment `message` via Bun and return its `file`."""
-    from leaf.base.event_reader import read_events
-    from leaf.base.leases import page_locked
-    from leaf.pages.page_snapshot import capture_page_snapshot
-    from leaf.pages.render_check.preview import preview_server
-    from leaf.source.revision_artifact import read_revision
-
-    comment = next(
-        (event for event in read_events(page_dir) if event["id"] == message), None
-    )
-    if comment is None or Path(message).name != message:
-        raise Refused(f"{page_dir} has no message {message}")
-    if "drawing" not in comment:
-        raise Refused(f"message {message} carries no drawing")
-    revision = comment["revision"]
-    with page_locked(page_dir):
-        snapshot = capture_page_snapshot(
-            page_dir, read_revision(page_dir, revision).document, revision, url="/"
-        ).through(comment["seq"])
-    with preview_server(page_dir, snapshot) as url:
-        try:
-            result = _run_render_check(
-                {
-                    "mode": "picture",
-                    "url": url,
-                    "pageDir": str(page_dir),
-                    "message": message,
-                    "revision": revision,
-                    "anchorElement": comment["anchor"]["element"],
-                    "viewport": list(comment["drawing"]["viewport"]),
-                    "scheme": comment["drawing"]["scheme"],
-                }
-            )
-        except NoBrowser as error:
-            raise Refused(f"no picture: {error}") from error
-    if not result.get("ok"):
-        raise Refused(f"message {message}: {result.get('error', 'picture failed')}")
-    return {"file": result["file"]}
 
 
 def drawn_visuals(page_dir: Path, revision: int) -> dict[str, dict] | None:

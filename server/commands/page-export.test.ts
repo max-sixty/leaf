@@ -1,6 +1,10 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
+import { DRAFTS_RECORD } from "../serving/drafts";
+import { FILE_BINDINGS_RECORD } from "../source/file-bindings";
+import { DRAFTS_FILE, FILE_BINDINGS_FILE, KERNEL_PROTOCOL } from "../storage/files";
+import { shapedPath } from "../storage/records";
 import { runMainCli } from "./cli-test-helpers";
 
 const workspace = Effect.gen(function* () {
@@ -49,6 +53,9 @@ describe("commands/page-export (page init, media and export)", () => {
       });
       yield* fs.writeFileString(at("p/index.html"), "<p>x");
       assert.deepStrictEqual(yield* leaf("page", "init", at("p/index.html")), made);
+      const read = yield* leaf("page", "state", at("p/index.html"));
+      assert.strictEqual(read.exitCode, 0);
+      assert.strictEqual(read.answer.page, at("p"));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -220,6 +227,7 @@ describe("commands/page-export (page init, media and export)", () => {
         const empty = yield* leaf("page", "init", at("p"), "--package", "");
         assert.strictEqual(empty.exitCode, 2);
         assert.strictEqual(empty.answer.error, "--package selections cannot be empty");
+        assert.isFalse(yield* fs.exists(at("p")));
 
         yield* fs.makeDirectory(at("kit/widgets"), { recursive: true });
         yield* fs.writeFileString(at("kit/widgets/lf-stray.js"), "export {}");
@@ -248,6 +256,89 @@ describe("commands/page-export (page init, media and export)", () => {
       assert.include(answer.error, "kit/registry.json");
       assert.notInclude(answer.error, "layer.json");
       assert.isFalse(yield* fs.exists(at("p")));
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "`page init` reports malformed current source after re-vendoring from an older protocol",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, leaf } = yield* workspace;
+        yield* leaf("page", "init", at("p"));
+        yield* fs.writeFileString(
+          at("p/index.html"),
+          '<!doctype html><html lang="en"><head><title>T</title></head><body><main>' +
+            '<section id="plan"><p>First.</p></section><p id="plan">Duplicate.</p>' +
+            "</main></body></html>",
+        );
+        const layerPath = at("p/layer.json");
+        const record = JSON.parse(yield* fs.readFileString(layerPath)) as Record<
+          string,
+          unknown
+        >;
+        yield* fs.writeFileString(
+          layerPath,
+          JSON.stringify({ ...record, format: `leaf-layer/${KERNEL_PROTOCOL - 1}` }),
+        );
+        const { answer, exitCode } = yield* leaf("page", "init", at("p"));
+        assert.strictEqual(exitCode, 0);
+        const rendered = JSON.stringify(answer);
+        assert.include(rendered, "index.html will not activate until");
+        assert.include(rendered, "duplicate id");
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("`page check` names a drafts store another Leaf version kept", () =>
+    Effect.gen(function* () {
+      const { at, fs, leaf } = yield* workspace;
+      const pageDir = at("p");
+      yield* leaf("page", "init", pageDir);
+      yield* fs.writeFileString(
+        at("p/index.html"),
+        '<!doctype html><html lang="en"><head><title>Notes</title></head>' +
+          '<body><main><h1 id="t">Notes</h1><p>Ship Tuesday.</p></main></body></html>',
+      );
+      yield* DRAFTS_RECORD.write(at(`p/${DRAFTS_FILE}`), {
+        store: "s",
+        version: 0,
+        drafts: {},
+        cancelled: {},
+      });
+      const pathService = yield* Path.Path;
+      yield* fs.writeFileString(
+        shapedPath(at(`p/${FILE_BINDINGS_FILE}`), 999, pathService),
+        JSON.stringify({
+          format: `leaf-${FILE_BINDINGS_RECORD.kind}/999`,
+          bindings: {},
+        }),
+      );
+
+      const advised = () =>
+        leaf("page", "check", pageDir).pipe(
+          Effect.map(({ answer, exitCode }) => {
+            assert.strictEqual(exitCode, 0);
+            return (
+              answer.findings as ReadonlyArray<{
+                readonly code: string;
+                readonly text: string;
+              }>
+            )
+              .filter((f) => f.code === "other-version-drafts")
+              .map((f) => f.text);
+          }),
+        );
+
+      assert.deepStrictEqual(yield* advised(), []);
+
+      const otherDrafts = shapedPath(at(`p/${DRAFTS_FILE}`), 999, pathService);
+      yield* fs.writeFileString(
+        otherDrafts,
+        JSON.stringify({ format: `leaf-${DRAFTS_RECORD.kind}/999`, store: "s" }),
+      );
+      const notes = yield* advised();
+      assert.strictEqual(notes.length, 1);
+      assert.include(notes[0]!, otherDrafts);
+      assert.include(notes[0]!, "tell the user where they are");
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

@@ -284,7 +284,7 @@ export const grantedFiles = Effect.fn("fileBindings.grantedFiles")(function* (
  * Validate raw bytes of a bound text file and build its `{ label, text, revision }`
  * snapshot.
  */
-export const buildFileSnapshot = (
+const buildFileSnapshot = (
   canonicalPageDir: string,
   filePath: string,
   raw: Uint8Array,

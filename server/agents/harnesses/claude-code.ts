@@ -2,13 +2,22 @@
  * Claude Code harness: 1s-TTL session registry lookup, job/desktop-app
  * ownership, and peer Unix-socket messaging.
  */
-import { DateTime, Effect, FileSystem, Option, Path, Predicate, Schema } from "effect";
+import {
+  Cache,
+  DateTime,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Predicate,
+  Schema,
+} from "effect";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import { homeDir, sendUnixSocket } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
-import { canonicalPath } from "../../storage/files";
+import { canonicalPath, fileStamp } from "../../storage/files";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 import { isSessionLive, isTurnClosed, type SessionsService } from "../sessions";
 import {
@@ -124,12 +133,35 @@ const ClaudeSettingsSchema = Schema.fromJsonString(
 );
 const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettingsSchema);
 
-const LIVE_STATUS_MAP: Readonly<Record<string, LiveTurn["state"]>> = {
+export const LIVE_STATUS_MAP: Readonly<Record<string, LiveTurn["state"]>> = {
   busy: "busy",
   waiting: "terminal",
   idle: "idle",
   shell: "idle",
 };
+
+/** Read live Claude Code session registry entries directly from `<configDir>/sessions/*.json`. */
+export const readClaudeCodeRegistry = Effect.fn("claudeCode.readRegistry")(function* (
+  configDir: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const sessionsDir = pathService.join(configDir, "sessions");
+  const names = yield* fs
+    .readDirectory(sessionsDir)
+    .pipe(Effect.orElseSucceed(() => [] as Array<string>));
+  const records: Array<ClaudeRegistryEntry> = [];
+  for (const name of names) {
+    if (!name.endsWith(".json")) continue;
+    const text = yield* fs
+      .readFileString(pathService.join(sessionsDir, name))
+      .pipe(Effect.orElseSucceed(() => undefined));
+    if (text === undefined) continue;
+    const parsed = decodeClaudeRegistryEntry(text);
+    if (Option.isSome(parsed)) records.push(parsed.value);
+  }
+  return records as ReadonlyArray<ClaudeRegistryEntry>;
+});
 
 export interface ClaudeCodeDeps {
   readonly fs: FileSystem.FileSystem;
@@ -172,33 +204,26 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       Effect.provideService(Path.Path, pathService),
     );
 
-    const registryCache = yield* Effect.cachedWithTTL(
-      Effect.gen(function* () {
-        const sessionsDir = pathService.join(yield* configDir, "sessions");
-        const names = yield* fs
-          .readDirectory(sessionsDir)
-          .pipe(Effect.orElseSucceed(() => [] as Array<string>));
-        const records: Array<ClaudeRegistryEntry> = [];
-        for (const name of names) {
-          if (!name.endsWith(".json")) continue;
-          const text = yield* fs
-            .readFileString(pathService.join(sessionsDir, name))
-            .pipe(Effect.orElseSucceed(() => undefined));
-          if (text === undefined) continue;
-          const parsed = decodeClaudeRegistryEntry(text);
-          if (Option.isSome(parsed)) {
-            records.push(parsed.value);
-          }
-        }
-        return records as ReadonlyArray<ClaudeRegistryEntry>;
+    // Kept under the folder's stamp, which a session that registers or leaves moves at
+    // once. Claude Code rewrites a status in place, so one can be as old as the cache.
+    const registryCache = yield* Cache.make({
+      capacity: 1,
+      timeToLive: HARNESS_CACHE_TTL,
+      lookup: Effect.fnUntraced(function* (_stamp: string | null) {
+        return yield* Effect.flatMap(configDir, readClaudeCodeRegistry).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, pathService),
+        );
       }),
-      HARNESS_CACHE_TTL,
-    );
+    });
 
     const sessionRecords = (
       sessionId: string,
     ): Effect.Effect<ReadonlyArray<ClaudeRegistryEntry>> =>
-      registryCache.pipe(
+      configDir.pipe(
+        Effect.flatMap((dir) => fileStamp(pathService.join(dir, "sessions"))),
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.flatMap((stamp) => Cache.get(registryCache, stamp)),
         Effect.map((all) => all.filter((r) => r.sessionId === sessionId)),
       );
 

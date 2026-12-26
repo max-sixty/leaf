@@ -141,10 +141,12 @@ jobs:
       # journey that follows runs the deployed turn alone rather than re-sampling
       # readings the wait settled.
       - name: Verify the exact public release in a browser
-        # Capture APIRequestContext's Node sockets, including failures before a
-        # Worker invocation exists. The preload emits only allowlisted metadata.
+        # Capture APIRequestContext's sockets (Node driver for Python `site verify`,
+        # Bun for `journey run`), including failures before a Worker invocation
+        # exists. The preload emits only allowlisted metadata.
         env:
           NODE_OPTIONS: --require=${{ github.workspace }}/dev/leaf_dev/http_transport.cjs
+          BUN_OPTIONS: --preload=${{ github.workspace }}/dev/leaf_dev/http_transport.cjs
         run: |
           release=$(jq --raw-output .release .tmp/site/_leaf/site.json)
           uv run leaf-dev site verify --release "$release" --wait 900

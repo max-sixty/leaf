@@ -34,7 +34,7 @@ import {
   toStructuredFinding,
   errorMessage,
 } from "../platform/refusals";
-import { activateCheckedEvent } from "../records/activation";
+import { activateCheckedSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { clearRenderReading } from "../records/render-reading";
 import { checkSource } from "../records/source-checks";
@@ -94,23 +94,6 @@ interface PageInitPlan {
   readonly dropped: ReadonlyArray<string>;
   readonly advice: ReadonlyArray<StructuredFinding>;
 }
-
-const mapsBytesEqual = (
-  a: ReadonlyMap<string, Uint8Array>,
-  b: ReadonlyMap<string, Uint8Array>,
-): boolean => {
-  if (a.size !== b.size) return false;
-  for (const [k, aBytes] of a) {
-    const bBytes = b.get(k);
-    if (bBytes === undefined || aBytes.byteLength !== bBytes.byteLength) {
-      return false;
-    }
-    for (let i = 0; i < aBytes.byteLength; i++) {
-      if (aBytes[i] !== bBytes[i]) return false;
-    }
-  }
-  return true;
-};
 
 const refusePackageTarget = Effect.fnUntraced(function* (
   pageDir: string,
@@ -295,7 +278,7 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
         Effect.map(({ bytes }) => bytes),
         Effect.orElseSucceed(() => new Map<string, Uint8Array>()),
       );
-      if (!mapsBytesEqual(existingBytes, copy.files)) {
+      if (!Equal.equals(existingBytes, copy.files)) {
         changed = true;
         break;
       }
@@ -382,15 +365,7 @@ const initOrReinitUnlocked = Effect.fn("vendoring.initOrReinit")(function* (
       yield* writePlanRecord(canonicalDir, plan);
       const checked = yield* checkSource(canonicalDir, tx.events);
       if (checked.revision.active) {
-        yield* activateCheckedEvent(tx, checked, {
-          kind: "activation",
-          author: "page",
-        }).pipe(
-          Effect.catchTags({
-            EventRefusedError: () => Effect.void,
-            DuplicateEventIdError: () => Effect.void,
-          }),
-        );
+        yield* activateCheckedSource(tx, checked);
       }
       return {
         plan,

@@ -1,7 +1,7 @@
 /**
  * Served thread, workflow, activity, tail, gesture, question-value, and state
  * records folded through the live Bun TypeScript server (`server/`), consumed
- * by `tests/served.mjs` for Node runtime tests. Pass `--gestures` to fold
+ * by `tests/served.mjs` for runtime tests. Pass `--gestures` to fold
  * `tests/gesture_cases.json` before and after each gesture instead.
  */
 import { BunServices } from "@effect/platform-bun";
@@ -16,7 +16,7 @@ import {
   type EventRecord,
   toEventRecord,
 } from "../server/records/events";
-import { type EventRefusedError } from "../server/records/findings";
+import type { RefusedError } from "../server/platform/refusals";
 import {
   AuthoredOrders,
   type ProjectedEntry,
@@ -160,7 +160,7 @@ const fold = (
     readonly presence: PagePresence;
     readonly eventCount: number;
   },
-  EventRefusedError
+  RefusedError
 > => {
   const entries: ReadonlyArray<readonly [number, string]> =
     typeof documents === "string"
@@ -681,21 +681,21 @@ const build = Effect.gen(function* () {
     pageWidgets: [],
     layerPath: pathService.join(root, LAYER_FILE),
   });
-  const tailStore = yield* makeTailStore();
+  const tailStore = makeTailStore();
 
   const servedReading = (
     documents: string | Readonly<Record<number, string>>,
     events: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
     options: FoldOptions = {},
-  ): Effect.Effect<ServedReading | ServedTail, EventRefusedError> =>
+  ): Effect.Effect<ServedReading | ServedTail, RefusedError> =>
     Effect.gen(function* () {
       const { reading } = yield* Effect.fromResult(
         fold(defaultLayer, documents, events, options),
       );
-      return (yield* tailStore.formatDelivery(
+      return tailStore.formatDelivery(
         reading as unknown as Readonly<Record<string, unknown>>,
         { heldBasis: options.held },
-      )) as unknown as ServedReading | ServedTail;
+      ) as unknown as ServedReading | ServedTail;
     });
 
   if (Bun.argv.includes("--gestures")) {
@@ -720,7 +720,7 @@ const build = Effect.gen(function* () {
 
   const servedAnswer = (
     events: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
-  ): Effect.Effect<ServedState, EventRefusedError> =>
+  ): Effect.Effect<ServedState, RefusedError> =>
     Effect.gen(function* () {
       const { reading, registry, presence, eventCount } = yield* Effect.fromResult(
         fold(defaultLayer, PAGE, events),
@@ -734,9 +734,9 @@ const build = Effect.gen(function* () {
         ...reading,
         reading: joinReading(`fold-${eventCount}`, presenceFingerprint(presence)),
       };
-      return (yield* tailStore.formatDelivery(
+      return tailStore.formatDelivery(
         state as unknown as Readonly<Record<string, unknown>>,
-      )) as unknown as ServedState;
+      ) as unknown as ServedState;
     });
 
   const servedSummary = (events: ReadonlyArray<Readonly<Record<string, unknown>>>) =>
@@ -822,7 +822,7 @@ const build = Effect.gen(function* () {
     );
     if (
       Result.isSuccess(duplicateResult) ||
-      duplicateResult.failure.finding.code !== "withdrawn-event"
+      duplicateResult.failure.findings?.[0]?.code !== "withdrawn-event"
     ) {
       throw new Error("The duplicate undo must be refused with withdrawn-event");
     }

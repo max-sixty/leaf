@@ -20,7 +20,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import type { Claims } from "../agents/claims";
 import type { Harnesses } from "../agents/harnesses/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import { loggedHere } from "../agents/page-ops";
+import { loggedHere, readPageWork } from "../agents/page-ops";
 import { type PagePresence, Presence } from "../agents/presence";
 import { drawVisuals } from "../pages/drawing";
 import { refuseAsInit } from "../pages/vendoring";
@@ -44,13 +44,11 @@ import {
   type WorkState,
   viewThreadLeading,
   workLists,
-  workState,
 } from "../records/activity";
 import { makeCheckFinding } from "../records/findings";
 import type { EventRecord } from "../records/events";
 import { unacknowledged } from "../records/events";
-import { anchorContext, constructedContent, eventFacts } from "../records/facts";
-import type { EventRefusedError } from "../records/findings";
+import { anchorContext, eventFacts } from "../records/facts";
 import { pageDataBindingInventory } from "../records/page-data";
 import {
   AuthoredOrders,
@@ -58,7 +56,6 @@ import {
   type StateProjection,
   canonicalReports,
   foldedPositions,
-  retirementOutcomes,
 } from "../records/projection";
 import { viewedAt } from "../records/reader";
 import {
@@ -75,22 +72,10 @@ import {
   threadWidgets,
 } from "../records/threads";
 import { requireLayerRecord } from "../records/source-checks";
-import type { DuplicateEventIdError } from "../records/transaction";
-import {
-  type StoredData,
-  dataErrors,
-  dataRefused,
-  readData,
-  sourceFilePath,
-} from "../source/data";
-import {
-  type GrantedFileEntry,
-  boundPaths,
-  grantedFiles,
-} from "../source/file-bindings";
+import { type StoredData, dataErrors, dataRefused, readData } from "../source/data";
+import { type GrantedFileEntry, grantedFiles } from "../source/file-bindings";
 import type { LfElementRecord } from "../source/html";
-import { type LayerRecord, readPageCandidate } from "../source/layer";
-import { pagePassages } from "../source/passages";
+import type { LayerRecord } from "../source/layer";
 import {
   type ComposedRegistry,
   elementDeclaration,
@@ -99,8 +84,6 @@ import {
 import {
   type LoadedRevision,
   RevisionCache,
-  latestRevision,
-  loadRevision,
   revisionDescriptor,
   revisionLabels,
   versionDescriptors,
@@ -307,16 +290,11 @@ const ThreadMessageSchema = Schema.StructWithRest(
       event: Schema.String,
       seq: Schema.Int,
     }),
-    edit: Schema.Struct({
-      kind: Schema.Literal("thread"),
-      thread: Schema.String,
-    }),
-    content: Schema.Array(Schema.Union([Schema.String, AnyRecord])),
   }),
   [Schema.Record(Schema.String, Schema.Unknown)],
 ).annotate({
   identifier: "ThreadMessage",
-  description: "thread message event with rendered widget content",
+  description: "thread message event, with the text and markup it was sent with",
 });
 
 const OwedAnswerSchema = Schema.Struct({
@@ -440,10 +418,6 @@ const ThreadPageStateSchema = Schema.Struct({
     after: Schema.Int,
     limit: Schema.Int,
     next_after: Schema.NullOr(Schema.Int),
-  }),
-  content_source: Schema.Struct({
-    kind: Schema.Literal("thread"),
-    thread: Schema.String,
   }),
   content: Schema.Array(ThreadMessageSchema),
   elements: Schema.Array(PageElementSchema),
@@ -631,7 +605,7 @@ interface LoadedPageContext {
   readonly activeDescriptor: typeof ActiveRevisionSchema.Type | null;
   readonly versions: ReadonlyArray<typeof VersionEntrySchema.Type>;
   readonly seen: { readonly revision: number; readonly label: string } | null;
-  readonly registry: ComposedRegistry | null;
+  readonly registry: ComposedRegistry;
   readonly present: PagePresence;
   readonly storedData: StoredData;
   readonly viewed: number | null;
@@ -651,21 +625,6 @@ interface LoadedPageContext {
   readonly workflows: ReadonlyArray<ServedWorkflow>;
 }
 
-const loadActiveRevision = Effect.fnUntraced(function* (
-  pageDir: string,
-  events: ReadonlyArray<EventRecord>,
-  preloaded: LoadedRevision | null,
-): Effect.fn.Return<
-  LoadedRevision | null,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | RevisionCache
-> {
-  const latest = latestRevision(events);
-  if (latest === null) return null;
-  if (preloaded !== null && preloaded.revision === latest) return preloaded;
-  return yield* loadRevision(pageDir, latest, events);
-});
-
 const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
   pageDir: string,
   events: ReadonlyArray<EventRecord>,
@@ -684,16 +643,15 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
   const layer = yield* requireLayerRecord(resolvedPageDir).pipe(
     refuseAsInit(resolvedPageDir),
   );
-  const activeLoaded = yield* loadActiveRevision(resolvedPageDir, events, preloaded);
-
-  const registry: ComposedRegistry | null =
-    activeLoaded !== null
-      ? activeLoaded.reading.registry
-      : yield* readPageCandidate(resolvedPageDir).pipe(
-          Effect.map((c) => (c !== null ? c.registry : null)),
-          Effect.catchTag("RefusedError", () => Effect.succeed(null)),
-        );
-
+  const present = yield* presenceService.presence(resolvedPageDir, events);
+  const {
+    active: activeLoaded,
+    registry,
+    work,
+  } = yield* readPageWork(resolvedPageDir, events, present, {
+    nowIso: nowIsoOverride ?? (yield* localNowIso),
+    preloaded,
+  });
   const { source: sourcePath, companions: companionsDir } = authoredRoots(
     resolvedPageDir,
     pathService,
@@ -715,28 +673,17 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
       runtime: running.runtime,
     };
   });
-  const [present, storedData, viewed, server, files, authored, nowIso] =
-    yield* Effect.all(
-      [
-        presenceService.presence(resolvedPageDir, events),
-        readData(resolvedPageDir, registry),
-        viewedAt(resolvedPageDir),
-        readRunningServer,
-        grantedFiles(resolvedPageDir),
-        authoredFiles(sourcePath, companionsDir),
-        nowIsoOverride !== undefined ? Effect.succeed(nowIsoOverride) : localNowIso,
-      ],
-      { concurrency: "unbounded" },
-    );
-
-  const work = workState(
-    resolvedPageDir,
-    events,
-    activeLoaded !== null ? activeLoaded.reading : null,
-    activeLoaded !== null ? activeLoaded.revision : null,
-    present,
-    nowIso,
+  const [storedData, viewed, server, files, authored] = yield* Effect.all(
+    [
+      readData(resolvedPageDir, registry),
+      viewedAt(resolvedPageDir),
+      readRunningServer,
+      grantedFiles(resolvedPageDir),
+      authoredFiles(sourcePath, companionsDir),
+    ],
+    { concurrency: "unbounded" },
   );
+
   const durable = work.durable;
 
   const activeDescriptor =
@@ -795,7 +742,7 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
   let lists = workLists(work.workflows, allTasks, durable.threads, new Map());
   let threadsList: Array<ThreadSummaryEntry> = [];
 
-  if (activeLoaded !== null && registry !== null) {
+  if (activeLoaded !== null) {
     const docReading = durable.document!;
     const parser = docReading.document;
     const docProjection = docReading.projection;
@@ -869,22 +816,10 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
         Order.String(a.verb, b.verb),
     );
 
-    const said = new Map<string, string | undefined>();
-    for (const { msgs } of durable.threads.values()) {
-      for (const message of msgs) said.set(message.id, message.text);
-    }
-    allQuestions = durable.questions.all.map((record) => {
-      // Options with no name of their own are asked in the words of their message.
-      const words = record.message !== null ? said.get(record.message) : undefined;
-      return {
-        ...record,
-        prompt: {
-          ...record.prompt,
-          text: record.prompt.text || (words ?? record.prompt.text),
-        },
-        answered: answered(record),
-      };
-    });
+    allQuestions = durable.questions.all.map((record) => ({
+      ...record,
+      answered: answered(record),
+    }));
     const allRecords: ReadonlyArray<WorkRecord> = [...allQuestions, ...allTasks];
     lists = workLists(work.workflows, allRecords, durable.threads, docReading.within);
 
@@ -958,25 +893,22 @@ const projectWholePage = Effect.fn("pageState.projectWholePage")(function* (
       }
     : compactWholePage(ctx.allQuestions, ctx.allTasks, ctx.threadsList);
 
-  const dataBindings =
-    ctx.registry !== null
-      ? yield* pageDataBindingInventory(
-          ctx.pageDir,
-          ctx.registry,
-          ctx.events,
-          ctx.activeLoaded !== null
-            ? {
-                revision: ctx.activeLoaded.revision,
-                document: ctx.activeLoaded.reading.document,
-                registry: ctx.activeLoaded.reading.registry,
-              }
-            : null,
-        ).pipe(
-          Effect.mapError((err) =>
-            err._tag === "DataContractError" ? dataRefused(err) : err,
-          ),
-        )
-      : {};
+  const dataBindings = yield* pageDataBindingInventory(
+    ctx.pageDir,
+    ctx.registry,
+    ctx.events,
+    ctx.activeLoaded !== null
+      ? {
+          revision: ctx.activeLoaded.revision,
+          document: ctx.activeLoaded.reading.document,
+          registry: ctx.activeLoaded.reading.registry,
+        }
+      : null,
+  ).pipe(
+    Effect.mapError((err) =>
+      err._tag === "DataContractError" ? dataRefused(err) : err,
+    ),
+  );
 
   return {
     page: ctx.pageDir,
@@ -1073,10 +1005,7 @@ const projectWidgetPage = (
     ),
   };
 
-  const visual =
-    ctx.registry !== null
-      ? elementDeclaration(ctx.registry, widgetElement.tag)?.visual
-      : undefined;
+  const visual = elementDeclaration(ctx.registry, widgetElement.tag)?.visual;
   const isVisual = Predicate.isObject(visual);
   const undrawnVisualRevision =
     widgetElement.parts === undefined && isVisual && ctx.activeDescriptor !== null
@@ -1092,14 +1021,9 @@ const projectThreadPage = Effect.fn("pageState.projectThreadPage")(function* (
   target: string,
   after: number,
   limit: number,
-): Effect.fn.Return<
-  ThreadPageState,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const pathService = yield* Path.Path;
+): Effect.fn.Return<ThreadPageState, RefusedError> {
   const selected = ctx.threadsList.find((t) => t.id === threadId);
-  if (selected === undefined || ctx.activeLoaded === null || ctx.registry === null) {
+  if (selected === undefined || ctx.activeLoaded === null) {
     return yield* new RefusedError({
       reason: `${formatQuoted(target)} names no thread or widget on this page`,
     });
@@ -1124,17 +1048,13 @@ const projectThreadPage = Effect.fn("pageState.projectThreadPage")(function* (
     next_after: matching.length > limit ? shown[shown.length - 1]!.seq : null,
   };
 
-  const outcomes = retirementOutcomes(threadReading.projection.actions);
   const messageFacts = eventFacts(durable, shown);
-  const grantedObj = Object.fromEntries(yield* boundPaths(ctx.pageDir));
 
   const content: Array<typeof ThreadMessageSchema.Type> = [];
   for (const event of shown) {
     const msg: Record<string, unknown> = {
       message: event.id,
       source: { kind: "message", event: event.id, seq: event.seq },
-      edit: { kind: "thread", thread: threadId },
-      content: [],
     };
     for (const key of MESSAGE_COPY_KEYS) {
       if (Object.hasOwn(event, key) && event[key] !== undefined) {
@@ -1143,29 +1063,6 @@ const projectThreadPage = Effect.fn("pageState.projectThreadPage")(function* (
     }
     Object.assign(msg, messageFacts.get(event.id) ?? {});
 
-    const fragment = threadReading.structure.fragments.get(event.id);
-    if (fragment !== undefined) {
-      const passages = pagePassages(fragment, ctx.registry, {
-        decided: outcomes,
-      });
-      const retired = new Set<string>([
-        ...passages.retired.keys(),
-        ...passages.gone.keys(),
-      ]);
-      msg["content"] = constructedContent({
-        document: fragment,
-        projection: threadReading.projection,
-        spoken: threadReading.spoken,
-        registry: ctx.registry,
-        stored: ctx.storedData,
-        pageDir: ctx.pageDir,
-        files: grantedObj,
-        outcomes,
-        retired,
-        thread: threadId,
-        sourceFilePath: (source) => sourceFilePath(ctx.pageDir, source, pathService),
-      });
-    }
     content.push(msg as typeof ThreadMessageSchema.Type);
   }
 
@@ -1176,7 +1073,6 @@ const projectThreadPage = Effect.fn("pageState.projectThreadPage")(function* (
     page: ctx.pageDir,
     thread: selectedThread,
     history,
-    content_source: { kind: "thread", thread: threadId },
     content,
     elements: ctx.elements.filter((el) => el.thread === threadId),
     state: ctx.stateEntries.filter((r) => r.thread === threadId),
@@ -1218,8 +1114,6 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
 ): Effect.fn.Return<
   PageStateResult,
   | RefusedError
-  | EventRefusedError
-  | DuplicateEventIdError
   | RecordCorruptError
   | LockTimeoutError
   | FileLockError
@@ -1271,7 +1165,7 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
         }
 
         const pageWidgets = new Set<string>();
-        if (ctx.activeLoaded !== null && ctx.registry !== null) {
+        if (ctx.activeLoaded !== null) {
           for (const [id, rec] of ctx.activeLoaded.reading.document.byId) {
             if (Object.hasOwn(ctx.registry, rec.tag)) pageWidgets.add(id);
           }

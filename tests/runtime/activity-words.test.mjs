@@ -3,7 +3,7 @@
    Every case starts from the activity the server sends for a page a live session holds
    (`served.mjs`), changing only the fields the case is about, and reads it at the moment
    that reading was taken. Which activity a log and a claim come to is the server's
-   fold, held by `tests/model/test_activity.py`. */
+   fold, held by `server/agents/activity-contracts.test.ts`. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -275,7 +275,7 @@ test("a page nobody holds says so without the agent", () => {
   assert.equal(sending.summary, "No agent");
   assert.match(sending.adds, /^Answers and comments are still being sent\./);
 
-  // Unanswered updates on an unheld local page raise the Leaf icon to amber and ask; a
+  // Unanswered updates on an unheld local page raise the icon to amber and ask; a
   // hosted copy (`publication`) stays on call instead.
   const waiting = pageStatus(readAtom, state(RECLAIM));
   assert.equal(waiting.kind, "unheld");
@@ -356,9 +356,10 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
   assert.deepEqual(pageStatus(readAtom, null, { reach: "unreachable" }), {
     kind: "unreachable",
     tone: "blocked",
-    summary: "Lost the connection — reconnecting",
-    explanation: "Lost the connection — reconnecting",
-    adds: "",
+    summary: "Not up to date — reconnecting",
+    explanation:
+      "Not up to date — reconnecting. What Leaf saved is kept, and shows once the page is back.",
+    adds: "What Leaf saved is kept, and shows once the page is back.",
   });
   assert.deepEqual(pageStatus(readAtom, null, { reach: "refused" }), {
     kind: "refused",
@@ -403,7 +404,14 @@ test("an unreachable local page says how to get it back, without work lists", ()
   assert.deepEqual(unreachable(state(READY)), { ...offline, tone: "blocked" });
   assert.deepEqual(unreachable(state(GONE)), { ...offline, tone: "" });
   const hosted = { ...state(GONE), publication: { agent: "Claude" } };
-  assert.deepEqual(unreachable(hosted), unreachable(null));
+  const lost = "Lost the connection — reconnecting";
+  assert.deepEqual(unreachable(hosted), {
+    ...offline,
+    tone: "blocked",
+    summary: lost,
+    explanation: lost,
+    adds: "",
+  });
 });
 
 test("a status asks the user to act only where its words do", () => {
@@ -544,7 +552,8 @@ test("what the disclosure adds to the row says only what the row does not", () =
     "Answers and comments are queued for Claude.",
   );
   assert.equal(adds({ ...AWAY, detail: "" }), "Answers and comments are saved.");
-  assert.equal(pageStatus(readAtom, null, { reach: "unreachable" }).adds, "");
+  const hosted = { ...state(GONE), publication: { agent: "Claude" } };
+  assert.equal(pageStatus(readAtom, hosted, { reach: "unreachable" }).adds, "");
 });
 
 test("a hosted copy's agent is on call", () => {

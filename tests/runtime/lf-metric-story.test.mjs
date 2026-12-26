@@ -34,7 +34,7 @@ const figure = Locator.className("lf-metric-value");
 const unitOf = Locator.className("lf-metric-unit");
 
 // Figures read as the reader's platform writes numbers, so these cases hold where the
-// platform reads American English, as Node does under an en_US locale.
+// platform reads American English, as Bun does under an en_US locale.
 const american = Intl.NumberFormat().resolvedOptions().locale === "en-US";
 const platform = { skip: !american && "the platform doesn't read American English" };
 

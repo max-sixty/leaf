@@ -42,13 +42,6 @@ def compile_typescript(root: Path = ROOT) -> None:
         _typescript(str(root))
 
 
-def check_typescript(root: Path = ROOT) -> None:
-    """Refuse a tree, this checkout or a copy of it such as an arm's plugin payload,
-    whose compiled `.js` outputs are stale, missing or diverged, as this checkout's
-    build judges them."""
-    _typescript("--check", str(root))
-
-
 def ensure_typescript(root: Path = ROOT) -> None:
     """Compile any missing or out-of-date TypeScript outputs in `root` and remove
     orphans, refusing if a differing `.js` was hand-edited or lacks the compiled

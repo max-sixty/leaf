@@ -3043,7 +3043,7 @@ ${context}
     await page.keyboard.press("Escape");
     await page.locator("#away").scrollIntoViewIfNeeded();
 
-    await page.locator(".lf-fp-leaf").tap();
+    await page.locator(".lf-fp-icon").tap();
     await panelSettled(page, true, "threads");
     await page.keyboard.press("g");
     await page.keyboard.press("v");

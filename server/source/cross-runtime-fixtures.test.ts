@@ -20,6 +20,7 @@ import stateDefinitionFixture from "../../tests/state_definition_cases.json";
 import {
   type HtmlElement,
   elementAttrs,
+  escapeHtml,
   isHtmlElement,
   isHtmlText,
   parseSourceDocument,
@@ -154,12 +155,23 @@ describe("tests/quote_cases.json (server passage parity)", () => {
     expect(fitted("one\x1ctwo\x1dthree\x1efour\x1ffive", 100)).toBe(
       "one two three four five",
     );
+    // A cut counts and keeps whole characters.
+    expect(fitted("😀".repeat(8), 8)).toBe("😀".repeat(8));
+    expect(fitted("😀".repeat(9), 8)).toBe(`${"😀".repeat(7)}…`);
   });
 });
 
 describe("tests/markdown_body_cases.json", () => {
+  const draftReg: RegistryObject = {
+    "lf-draft": { content: "markdown", verbatim: true },
+  };
   for (const c of markdownBodyFixture) {
     test(c.source.slice(0, 50), () => {
+      const passageDoc = parseSourceDocument(
+        `<main><lf-draft id="note"><pre>${escapeHtml(c.source)}</pre></lf-draft></main>`,
+      );
+      expect(pagePassages(passageDoc, draftReg).text).toBe(c.words);
+
       const html = markdownMarkup(c.source);
       const doc = parseSourceDocument(`<div id="root">${html}</div>`, {
         fragment: true,

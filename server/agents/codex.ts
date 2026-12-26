@@ -141,8 +141,6 @@ export const recordTaken = Effect.fn("codex.recordTaken")(function* (
       Effect.catchTags({
         DeliveryRefusedError: () => Effect.succeed(false),
         RefusedError: () => Effect.succeed(false),
-        EventRefusedError: () => Effect.succeed(false),
-        DuplicateEventIdError: () => Effect.succeed(false),
       }),
       Effect.catchIf(isAbsentError, () => Effect.succeed(false)),
     );

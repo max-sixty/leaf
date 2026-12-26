@@ -59,8 +59,9 @@ const TURN_CHECK_INTERVAL: Duration.Duration = Duration.seconds(1);
 const note = (line: string) => writeFdLine(2, line).pipe(Effect.ignore);
 
 const runCodexCommand = Effect.fn("codexAdapter.runCodex")(function* (
-  codexPath: string,
+  program: string,
   args: ReadonlyArray<string>,
+  what = "Codex queue command",
 ): Effect.fn.Return<
   void,
   RefusedError | PlatformError.PlatformError,
@@ -70,7 +71,7 @@ const runCodexCommand = Effect.fn("codexAdapter.runCodex")(function* (
   const result = yield* Effect.scoped(
     Effect.gen(function* () {
       const handle = yield* spawner.spawn(
-        ChildProcess.make(codexPath, args, {
+        ChildProcess.make(program, args, {
           stdin: "ignore",
           stdout: "pipe",
           stderr: "pipe",
@@ -89,8 +90,7 @@ const runCodexCommand = Effect.fn("codexAdapter.runCodex")(function* (
   ).pipe(
     Effect.timeoutOrElse({
       duration: QUEUE_TIMEOUT,
-      orElse: () =>
-        Effect.fail(new RefusedError({ reason: "Codex queue command timed out" })),
+      orElse: () => Effect.fail(new RefusedError({ reason: `${what} timed out` })),
     }),
   );
 
@@ -98,7 +98,7 @@ const runCodexCommand = Effect.fn("codexAdapter.runCodex")(function* (
   const detail =
     result.stderr.trim() ||
     result.stdout.trim() ||
-    `Codex exited with status ${result.exitCode}`;
+    `${what} exited with status ${result.exitCode}`;
   return yield* new RefusedError({ reason: detail });
 });
 
@@ -117,20 +117,11 @@ const wakeDesktopQueue = Effect.fn("codexAdapter.wakeDesktopQueue")(function* (
   if (!isDarwin) return;
   const originator = yield* readEnv("CODEX_INTERNAL_ORIGINATOR_OVERRIDE");
   if (originator !== "Codex Desktop") return;
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  yield* Effect.scoped(
-    Effect.gen(function* () {
-      const handle = yield* spawner.spawn(
-        ChildProcess.make("open", ["-g", `codex://threads/wake/${threadId}`], {
-          stdin: "ignore",
-          stdout: "ignore",
-          stderr: "ignore",
-        }),
-      );
-      yield* handle.exitCode;
-    }),
+  yield* runCodexCommand(
+    "open",
+    ["-g", `codex://threads/wake/${threadId}`],
+    "open",
   ).pipe(
-    Effect.timeout(QUEUE_TIMEOUT),
     Effect.catch((error) =>
       note(`Codex queue wake failed; input remains queued: ${error.message}`),
     ),
@@ -170,7 +161,10 @@ export interface OffersHandle {
  * Offers at most one delivery pointer per idle turn, retrying unwritten queue
  * pickup records before queueing anything new.
  */
-const makeOffers = (codexPath: string, harness: HarnessInstance): OffersHandle => {
+export const makeOffers = (
+  codexPath: string,
+  harness: HarnessInstance,
+): OffersHandle => {
   const sessionId = harness.session;
   let handed: DeliveryPayload | null = null;
   let queued: { readonly atMs: number; readonly turn: string | null } | null = null;

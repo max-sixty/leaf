@@ -149,10 +149,6 @@ export function prepareStateDelivery(
     state.data = { version: state.data.version };
 }
 
-/** The `Cache-Control` of a document and of the state answer beside it, as a local Leaf
- * gives it (`server/serving/delivery.ts`). */
-export const CACHE_CONTROL = "private, no-cache";
-
 // How the server opens the element that carries a document's first state answer, and
 // the one after it that holds the author's body (`server/serving/delivery.ts`).
 const FIRST_ANSWER =
@@ -164,11 +160,13 @@ const AUTHORED_BODY = '<template id="lf-source">';
  * of the document's revision and the headers its state answer carries, or the fault
  * that reading met, which goes as it came. `deliver` does to them what this delivery
  * does to that revision's `api/state` answer, so the tab reads its first answer as that
- * route would give it (`documentRead` in `runtime/host/state-feed.js`).
+ * route would give it (`documentRead` in `runtime/host/state-feed.js`). `head` goes in
+ * beside the answer.
  */
 export async function deliverDocumentAnswer(
   document: Response,
   deliver: (headers: Headers, state: ServedState) => void,
+  head = "",
 ): Promise<Response> {
   const delivered = (text: string | null) => {
     const response = new Response(text, document);
@@ -193,7 +191,9 @@ export async function deliverDocumentAnswer(
   answer.headers = Object.fromEntries(headers);
   // As the server's `jsonScript`: no `<` survives to end the element early.
   const json = JSON.stringify(answer).replaceAll("<", "\\u003c");
-  return delivered(html.slice(0, start) + json + html.slice(end));
+  return delivered(
+    html.slice(0, opening) + head + FIRST_ANSWER + json + html.slice(end),
+  );
 }
 
 export { default as STORE_FORMAT } from "./store-format.json";

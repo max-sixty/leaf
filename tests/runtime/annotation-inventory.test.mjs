@@ -69,7 +69,7 @@ test("an entry stays one object until what it is made from changes", () => {
     key: "probe",
     target: document.getElementById("other"),
     read: () => ({
-      entries: [{ key: "go", label: "Go", icon: "check" }],
+      entries: [{ key: "go", label: "Go", symbol: "check" }],
     }),
     activate() {},
   });

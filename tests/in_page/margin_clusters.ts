@@ -17,7 +17,7 @@ export function offerDetails(): void {
     entries: [
       {
         key: "details",
-        icon: "comment",
+        symbol: "comment",
         label: "Details",
         behavior: "disclosure",
         rank: "reading",
@@ -34,7 +34,7 @@ export function offerAgain(): void {
   if (again) withdraw("again");
   again = true;
   stand("again", "spot", {
-    entries: [{ key: "act", icon: "check", label: "Act on it", rank: "primary" }],
+    entries: [{ key: "act", symbol: "check", label: "Act on it", rank: "primary" }],
   });
 }
 
@@ -138,10 +138,10 @@ const standDense = (only: readonly string[] = ["first", "second"]) => {
         { target },
         {
           entries: ordered([
-            { key: "act", icon: "check", label: `Act ${id}`, rank: "primary" },
+            { key: "act", symbol: "check", label: `Act ${id}`, rank: "primary" },
             ...Array.from({ length: 5 }, (_, n): Entry => ({
               key: `detail-${n + 1}`,
-              icon: "dot",
+              symbol: "dot",
               label: `Detail ${n + 1} ${id}`,
               rank: "secondary",
               visible: engaged || n === 0,
@@ -163,7 +163,7 @@ const standDense = (only: readonly string[] = ["first", "second"]) => {
           entries: ordered([
             {
               key: "cancel",
-              icon: "cross",
+              symbol: "cross",
               label: `Cancel ${id}`,
               rank: "escape",
               state: "engaged",
@@ -171,7 +171,7 @@ const standDense = (only: readonly string[] = ["first", "second"]) => {
             },
             {
               key: "save",
-              icon: "check",
+              symbol: "check",
               label: `Save ${id} with a longer explanation that must remain inside its tooltip`,
               rank: "complete",
               tone: "positive",
@@ -211,7 +211,7 @@ export function offerPeersAfter(): void {
   stand("reading-actions", "how-cap", {
     entries: Array.from({ length: 2 }, (_, index): Entry => ({
       key: `peer-${index}`,
-      icon: "dot",
+      symbol: "dot",
       label: `Peer ${index}`,
       rank: "secondary",
     })),

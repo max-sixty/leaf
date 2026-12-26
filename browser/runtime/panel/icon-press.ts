@@ -1,28 +1,28 @@
-/* Compiled from leaf-press.ts by build/typescript.mjs; edit that file. */ /* The Leaf icon as the floating panel reads and presses it (panel.js): the marks it
+/* The icon as the floating panel reads and presses it (panel.js): the marks it
    carries, what a press does, and what it says of itself. */
 import { openDoor, putPanelAway } from "./panel-nav.js";
 import { leftDraftsAtom } from "./left-drafts.js";
 import { panelRow, panelTop } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
-
+import type { AtomRead } from "../base/state-atom.js";
 import { counted } from "../lib/words.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { threadLeading } from "../records/thread/workflow.js";
 import { questionsCountAtom } from "../state/work-list-api.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { isNews } from "../state/thread/model.js";
-import { passing,                  } from "./field.js";
+import { passing, type createField } from "./field.js";
 import { errorsWaiting } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 
-export function createLeaf(field                                ) {
+export function createIcon(field: ReturnType<typeof createField>) {
   // What the marks count: what waits on the user, the threads with news, and the drafts
-  // put away. Where no thread has news, the Leaf icon's unread dot turns grey for drafts
+  // put away. Where no thread has news, the icon's unread dot turns grey for drafts
   // the user put away (records/draft-editors.js, `putAwayDraftsAtom`), and pressing the
-  // Leaf icon opens Threads, which lists them. The user asked for both, so a put-away draft
+  // icon opens Threads, which lists them. The user asked for both, so a put-away draft
   // stays in sight without opening Threads. A draft whose box is open doesn't count, so
-  // typing in a box doesn't dot the Leaf icon. A count is a reading of the saved
-  // inventory, so the Leaf icon says one only once it has arrived.
+  // typing in a box doesn't dot the icon. A count is a reading of the saved
+  // inventory, so the icon says one only once it has arrived.
   const marks = Atom.make((get) => {
     const { collection } = get(threadStateAtom);
     const news = collection.phase === "ready" ? collection.threads.filter(isNews) : [];
@@ -39,12 +39,12 @@ export function createLeaf(field                                ) {
   // A press opens Threads whatever the page's state, and puts away the view that stands
   // (panel.js, "The row", says why).
   const press = () => (panelTop() ? putPanelAway() : openDoor("threads"));
-  const pressName = (get          ) => (panelTop(get) ? "Close" : "Threads");
+  const pressName = (get: AtomRead) => (panelTop(get) ? "Close" : "Threads");
 
-  // What the Leaf icon draws. Its name carries the status's summary for a screen reader;
+  // What the icon draws. Its name carries the status's summary for a screen reader;
   // its tooltip says the status in full, folded, where neither the row nor the menu shows
   // it, and stays away while a notice stands at the folded icon's side.
-  function face(get          ) {
+  function face(get: AtomRead) {
     const { anchored, folded } = panelRow(get);
     const { questions, news, kept } = get(marks);
     const status = panelStatus(get);

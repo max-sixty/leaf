@@ -840,7 +840,7 @@ test.describe(
           ]);
           await p.locator(".lf-fp-close").click();
           await pick(p, "north");
-          await expect(p.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeHidden();
+          await expect(p.locator(".lf-fp-icon .lf-fp-error-dot")).toBeHidden();
         },
       ));
 
@@ -991,7 +991,7 @@ test.describe(
             "Show",
           );
           await pick(p, "north");
-          await expect(p.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeHidden();
+          await expect(p.locator(".lf-fp-icon .lf-fp-error-dot")).toBeHidden();
         },
       ));
 

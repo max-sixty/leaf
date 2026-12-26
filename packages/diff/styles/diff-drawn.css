@@ -271,7 +271,7 @@
     display: none;
   }
   .lf-diff-file-comment {
-    --lf-icon-action-face: var(--lf-diff-action-h);
+    --lf-symbol-action-face: var(--lf-diff-action-h);
   }
   /* An auxiliary control of the filter field, like its Clear: the field's frame carries
      the focus band for the group, and the press shows it is the one focused by its fill.
@@ -279,7 +279,7 @@
      the field's line less its 1px border, so the field keeps the height it has without
      it, and a finger's floor is its reach, as it is every other press's. */
   .lf-diff-fold-all {
-    --lf-icon-action-face: calc(var(--lf-line) - 2px - 2 * var(--lf-clear));
+    --lf-symbol-action-face: calc(var(--lf-line) - 2px - 2 * var(--lf-clear));
     margin-inline-end: -3px;
   }
   .lf-diff-fold-all[inert] {

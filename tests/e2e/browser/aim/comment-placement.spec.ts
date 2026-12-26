@@ -146,7 +146,7 @@ for (const width of [900, 1200]) {
     const aimed = page.locator("[data-lf-aimed]");
     await expect(aimed).toHaveId("lq-keep");
     // Opened by script, so the pointer stays on the target as the view arrives.
-    await page.locator(".lf-fp-leaf").evaluate((node: HTMLElement) => node.click());
+    await page.locator(".lf-fp-icon").evaluate((node: HTMLElement) => node.click());
     await panelSettled(page, true, "threads");
     await (
       await panelTab(page, "Questions")

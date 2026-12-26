@@ -56,7 +56,7 @@ lf-motion {
     min-block-size: var(--lf-line);
   }
   :scope [part~="play"] {
-    --lf-icon-action-face: var(--lf-motion-control-height);
+    --lf-symbol-action-face: var(--lf-motion-control-height);
   }
   @container (width <= 30rem) {
     :scope > [part~="controls"] {

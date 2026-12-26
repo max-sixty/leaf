@@ -2,7 +2,7 @@
    position (panel/field.ts, `passing`), which the suite and `leaf-dev words`
    read. */
 
-/** The words in the seat: the Leaf icon's peek while it shows one over an open view,
+/** The words in the seat: the icon's peek while it shows one over an open view,
  *  else an error standing over the field's words (records/comment-field.js), else the
  *  empty field's placeholder, after the name of a walk's pips, which stand in for the
  *  walk's position in words (records/walk-pips.js, `walkStops`). */

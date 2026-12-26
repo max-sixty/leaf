@@ -16,13 +16,7 @@ import {
   parseSourceDocument,
   scriptKind,
 } from "./html";
-import {
-  LAYER_FILE,
-  composePageFromSnapshots,
-  orLayerUnavailable,
-  readLayerPackages,
-  readPageCandidate,
-} from "./layer";
+import { orLayerUnavailable, readLayerPackages, readPageCandidate } from "./layer";
 import {
   type LayerFileResource,
   composeLayerFiles,
@@ -31,12 +25,9 @@ import {
 import { type PageRegistryMap, countPageWords } from "./passages";
 import type { ComposedRegistry } from "./registry";
 import {
-  PAGE_DECLARATIONS,
-  PAGE_WIDGET_LOGICAL_RE,
   type RevisionArtifact,
   captureCandidateArtifact,
-  pageUnreadable,
-  readRevisionArtifact,
+  loadRevision,
 } from "./revisions";
 import { decodeUtf8Strict, resolveDependency } from "./urls";
 
@@ -44,16 +35,19 @@ const textEncoder = new TextEncoder();
 
 /** Pure static source inventory for one revision or candidate artifact. */
 const inspectArtifact = (
-  artifact: RevisionArtifact,
+  {
+    artifact,
+    document,
+    registry,
+  }: {
+    readonly artifact: RevisionArtifact;
+    readonly document: SourceDocument;
+    readonly registry: ComposedRegistry;
+  },
   layerFiles: ReadonlyMap<string, LayerFileResource>,
-  registry: ComposedRegistry,
   publicModules: ReadonlySet<string>,
   revision: number | null,
 ) => {
-  const htmlDecoded = decodeUtf8Strict(artifact.html);
-  const htmlText = Result.isSuccess(htmlDecoded) ? htmlDecoded.success : "";
-  const document = parseSourceDocument(htmlText);
-
   const sources: Array<
     CssCounts & {
       readonly path: string;
@@ -280,7 +274,7 @@ const inspectArtifact = (
         "JavaScript is not searched for strings that may become CSS.",
       ],
     },
-    words: countPageWords(htmlText, registry as PageRegistryMap),
+    words: countPageWords(document.html, registry as PageRegistryMap),
   };
 };
 
@@ -296,94 +290,51 @@ export const inspectPage = Effect.fn("inspect.inspectPage")(function* (
   const pathService = yield* Path.Path;
   const lock = yield* FileLock;
 
+  const readSaved = Effect.gen(function* () {
+    const indexPath = pathService.join(pageDir, "index.html");
+    const htmlBytes = yield* fs
+      .readFile(indexPath)
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+    if (htmlBytes === undefined) {
+      return yield* new RefusedError({
+        reason: `no ${indexPath}; write index.html first`,
+      });
+    }
+    const decodedHtml = decodeUtf8Strict(htmlBytes);
+    if (Result.isFailure(decodedHtml)) {
+      return yield* new RefusedError({
+        reason: `${indexPath} is not UTF-8: ${decodedHtml.failure}`,
+      });
+    }
+    const candidate = yield* readPageCandidate(pageDir);
+    if (candidate === null) {
+      return yield* new RefusedError({
+        reason: "page has no layer; run `leaf page init` first",
+      });
+    }
+    const document = parseSourceDocument(decodedHtml.success);
+    const artifact = yield* captureCandidateArtifact(pageDir, document, candidate);
+    return { artifact, document, ...candidate };
+  });
+  const readCaptured = (named: number) =>
+    Effect.gen(function* () {
+      const { artifact, reading } = yield* loadRevision(pageDir, named);
+      const packages = yield* readLayerPackages(artifact, pageDir);
+      return { artifact, packages, ...reading };
+    });
+
   return yield* lock
     .withLock(
       pageDir,
       () =>
         Effect.gen(function* () {
-          const publicModules = yield* readPublicModules();
-
-          if (revision !== undefined) {
-            const artifact = yield* readRevisionArtifact(pageDir, revision);
-            const packages = yield* readLayerPackages(
-              { packages: artifact.packages },
-              pageDir,
-            );
-            const rawPageRegistryBytes =
-              artifact.resources.get(PAGE_DECLARATIONS)?.data;
-            let rawPageRegistry: string | undefined;
-            if (rawPageRegistryBytes !== undefined) {
-              const decoded = decodeUtf8Strict(rawPageRegistryBytes);
-              if (Result.isFailure(decoded)) {
-                return yield* pageUnreadable(
-                  `page/registry.json is not UTF-8: ${decoded.failure}`,
-                  pageDir,
-                );
-              }
-              rawPageRegistry = decoded.success;
-            }
-            const pageWidgets = [...artifact.resources.keys()]
-              .filter((p) => PAGE_WIDGET_LOGICAL_RE.test(p))
-              .map((p) => p.slice(1));
-            const composed = yield* composePageFromSnapshots({
-              packages,
-              packageNames: artifact.packages,
-              rawPageRegistry,
-              pageRegistryPath: "page/registry.json",
-              pageWidgets,
-              layerPath: pathService.join(pageDir, LAYER_FILE),
-            });
-            const layerFiles =
-              yield* composeLayerFiles(packages).pipe(orLayerUnavailable);
-            return inspectArtifact(
-              artifact,
-              layerFiles,
-              composed.registry,
-              publicModules,
-              revision,
-            );
-          }
-
-          const indexPath = pathService.join(pageDir, "index.html");
-          const htmlBytes = yield* fs
-            .readFile(indexPath)
-            .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-          if (htmlBytes === undefined) {
-            return yield* new RefusedError({
-              reason: `no ${indexPath}; write index.html first`,
-            });
-          }
-          const decodedHtml = decodeUtf8Strict(htmlBytes);
-          if (Result.isFailure(decodedHtml)) {
-            return yield* new RefusedError({
-              reason: `${indexPath} is not UTF-8: ${decodedHtml.failure}`,
-            });
-          }
-
-          const candidate = yield* readPageCandidate(pageDir);
-          if (candidate === null) {
-            return yield* new RefusedError({
-              reason: "page has no layer; run `leaf page init` first",
-            });
-          }
-
-          const layerFiles = yield* composeLayerFiles(candidate.packages).pipe(
-            orLayerUnavailable,
-          );
-          const document = parseSourceDocument(decodedHtml.success);
-          const artifact = yield* captureCandidateArtifact(
-            pageDir,
-            document,
-            candidate.registry,
-            layerFiles,
-            publicModules,
-          );
+          const source =
+            revision === undefined ? yield* readSaved : yield* readCaptured(revision);
           return inspectArtifact(
-            artifact,
-            layerFiles,
-            candidate.registry,
-            publicModules,
-            null,
+            source,
+            yield* composeLayerFiles(source.packages).pipe(orLayerUnavailable),
+            yield* readPublicModules(),
+            revision ?? null,
           );
         }),
       { directory: true },

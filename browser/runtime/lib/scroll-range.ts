@@ -19,15 +19,18 @@
    (`userScrollsDown`), which the reading keys and the wheel move. */
 // The height of the window a page is laid out in, less an on-screen keyboard drawn over its
 // foot, as Safari draws one before iOS 27.3 (browser-support.md). That shortens the visible
-// viewport alone, where pinch zoom narrows it too. Its `scale` can't tell the two apart,
-// since Safari's Page Zoom counts there.
+// viewport alone, where pinch zoom narrows it as much as it shortens it. Its `scale` can't
+// tell the two apart, since Safari's Page Zoom counts there.
 export const windowHeight = () => {
   const { clientHeight, clientWidth } = document.documentElement;
   const { height, width } = window.visualViewport ?? {
     height: clientHeight,
     width: clientWidth,
   };
-  return width > clientWidth - 1 && height < clientHeight - 1 ? height : clientHeight;
+  const above = (height * clientWidth) / width;
+  // The layout's sizes come in whole pixels and the visible viewport's don't, so less than
+  // a hundredth of the height is their rounding.
+  return above < clientHeight * 0.99 ? above : clientHeight;
 };
 // The height `box` shows its content in: the page's stops above an on-screen keyboard, so
 // the page scrolls until its foot stands there.

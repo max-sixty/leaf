@@ -13,7 +13,6 @@ import {
 } from "../records/observations";
 import { observeReader } from "../records/reader";
 import { boundPaths, readFile, saveFile } from "../source/file-bindings";
-import { inspectArtifact } from "../source/inspect";
 import { MEDIA_DIR, MEDIA_TYPES, quotePath } from "../source/urls";
 import {
   canonicalPath,
@@ -369,34 +368,6 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
 
     yield* router.add(
       "GET",
-      "/api/inspect",
-      Effect.gen(function* () {
-        const ctx = yield* PageRequest;
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        const rev = requireViewRevision(ctx.requestUrl.searchParams, request.headers);
-        if (Result.isFailure(rev)) return yield* jsonError(rev.failure, 400);
-        const revNames = yield* ctx.source.revisionNames;
-        if (!revNames.has(rev.success)) {
-          return yield* jsonError(`unknown view revision r${rev.success}`, 400);
-        }
-        const executing = yield* ctx.source.executingFor(rev.success);
-        const report = inspectArtifact(
-          executing.artifact,
-          executing.layerFiles,
-          executing.registry,
-          ctx.runtime.publicModules,
-          rev.success,
-        );
-        return HttpServerResponse.setHeader(
-          jsonOk(report),
-          "Leaf-Layer",
-          executing.layerIdentity,
-        );
-      }),
-    );
-
-    yield* router.add(
-      "GET",
       "/api/files/:name",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
@@ -409,6 +380,15 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       ),
     );
 
+    // A file the bound file names by a path from its folder, as a README names its
+    // pictures. Code the page runs reads any file the user can this way, through the
+    // page's key, so a sample and the website's container answer none. The maintainer
+    // chose to state that reach over bounding it at the repository holding the bound
+    // file, which one more check would do. A file bound from the page's own directory
+    // reaches only that directory, since the page's author writes the page's record of
+    // it (`file-bindings.ts`). Leaf's own state stays unread, since it holds each page's
+    // connection credentials, which a page's scripts never receive. Every answer is
+    // sandboxed, so an SVG a README names, opened on its own, runs no script as the page.
     yield* router.add(
       "GET",
       "/api/files/:name/beside",

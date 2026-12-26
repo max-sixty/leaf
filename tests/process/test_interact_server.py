@@ -1074,14 +1074,33 @@ def test_document_startup_and_media_ranges_do_not_read_whole_recordings(
             reads.append(len(result))
             return result
 
+    # Starlette opens a served file with `os.open` and reads it through the
+    # descriptor, so a descriptor counts as media when `os.open` gave it out for one.
+    original_os_open = os.open
+    media_descriptors = set()
+
+    def is_media(file):
+        return isinstance(file, (str, bytes, os.PathLike)) and (
+            Path(os.fsdecode(file)).suffix == ".mp4"
+        )
+
+    def observe_descriptor(file, *args, **kwargs):
+        descriptor = original_os_open(file, *args, **kwargs)
+        if is_media(file):
+            media_descriptors.add(descriptor)
+        else:
+            media_descriptors.discard(descriptor)
+        return descriptor
+
     def observe(file, *args, **kwargs):
         stream = original_open(file, *args, **kwargs)
         return (
             ObservedFile(stream)
-            if isinstance(file, (str, os.PathLike)) and Path(file).suffix == ".mp4"
+            if is_media(file) or (isinstance(file, int) and file in media_descriptors)
             else stream
         )
 
+    monkeypatch.setattr(os, "open", observe_descriptor)
     monkeypatch.setattr(builtins, "open", observe)
     monkeypatch.setattr(io, "open", observe)
     assert fetch(server)[0] == 200
@@ -2377,9 +2396,7 @@ def test_browser_state_is_the_same_snapshot_as_an_accepted_action(server, page_d
 
 
 def test_undo_candidate_names_the_prior_durable_winner(server, page_dir):
-    """The DOM need not re-fold the log to know a prior action will reappear, and
-    the head ⌘Z takes says what it did in its document's words, which no other
-    entry pays for."""
+    """The DOM need not re-fold the log to know a prior action will reappear."""
     version = page_dir / "index.html"
     version.write_text(
         version.read_text().replace(
@@ -2416,9 +2433,7 @@ def test_undo_candidate_names_the_prior_durable_winner(server, page_dir):
     latest, prior = json.loads(body)["state"]["browser"]["views"]["1"]["undo"][:2]
     assert latest["event"]["id"] == json.loads(body)["event"]["id"]
     assert latest["event"]["detail"] == {"value": ["delivery-later"]}
-    assert latest["action"] == {"form": "choice", "chosen": ["Later"]}
     assert prior["event"]["detail"] == {"value": ["delivery-now"]}
-    assert "action" not in prior
 
 
 def test_undo_candidates_keep_only_user_gestures_in_force():

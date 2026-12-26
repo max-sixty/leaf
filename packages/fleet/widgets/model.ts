@@ -16,7 +16,7 @@
  * whether its session sits idle until the user answers (`idle`), which puts it before
  * the entries whose agent has work. The agent holding Fleet ranks the sessions within
  * each of those groups (`agentOrder`, from the `fleet-order` data that
- * `scripts/order.py` writes); a page no session holds keeps Fleet's own order. One move
+ * `scripts/order.ts` writes); a page no session holds keeps Fleet's own order. One move
  * rule covers both: a change of an existing entry's band or `idle`, like a new order,
  * applies whenever the reader is outside the sidebar, and while their pointer or focus
  * is in it, or it stands open over the page as on a phone, the move is held
@@ -31,8 +31,8 @@
  * while something waits on the user there and nothing changed since the agent read it
  * (`agentReason`): a question asked or answered, or a thread gaining unread messages
  * (`waitingChanged`, which reads a thread's newest unread message, so any reply counts,
- * read thread or not), on any of its pages (`entryWaiting`). Reading a thread is no
- * change, since the order stands. `scripts/order.py` wakes the agent by the same rule.
+ * read thread or not), on any of its pages (`sessionWaiting`). Reading a thread is no
+ * change, since the order stands. `scripts/order.ts` wakes the agent by the same rule.
  * Until the agent gives a new reason, the line is the title of what waits
  * (`waitingTitle`). A question in its agent's window or a stall takes it over both
  * (`rowSubtitle`), since it says what the session needs now.
@@ -83,6 +83,14 @@ import type {
   ServedLivePage,
 } from "../../../browser/types/contract.js";
 import type { WidgetState } from "../../../browser/types/domain.js";
+import {
+  bySession,
+  holder,
+  sessionWaiting,
+  type Waiting,
+  waitingChanged,
+  waitingOn,
+} from "./listing.js";
 
 export { buildPageTargetUrl, type HostBase };
 
@@ -142,13 +150,6 @@ export type RailSlot = Readonly<{
   band: RailBand;
   idle: boolean;
   seq: number;
-}>;
-
-/** What waits on the user in a row, sorted: the ids of its questions, and of the
- *  newest unread message of each thread holding messages they haven't read. */
-export type Waiting = Readonly<{
-  questions: readonly string[];
-  unread: readonly string[];
 }>;
 
 /** A session's place in the agent's order: its rank, its reason, and what waited on
@@ -280,32 +281,6 @@ function repoLocation(cwd: string | null): string | null {
 
 export function isTerminalBlocked(page: Pick<ServedLivePage, "activity">): boolean {
   return page.activity.intervention === "terminal";
-}
-
-function waitingOn(page: ServedLivePage): Waiting {
-  return {
-    questions: page.questions.map((item) => item.id).sort(),
-    unread: page.unread_threads.map((thread) => thread.last_unread).sort(),
-  };
-}
-
-const NOTHING_WAITING: Waiting = { questions: [], unread: [] };
-
-/** Whether what waits on the user in a row changed between two readings: a question
- *  asked or answered, or a message the user hasn't read arriving in a thread, whether
- *  they had read the thread or not. Reading, all of a thread or its earlier messages,
- *  is no change. A row missing from a reading has nothing waiting. `scripts/order.py`
- *  keeps the same rule. */
-export function waitingChanged(
-  before: Waiting = NOTHING_WAITING,
-  after: Waiting = NOTHING_WAITING,
-): boolean {
-  const unreadBefore = new Set(before.unread);
-  return (
-    before.questions.length !== after.questions.length ||
-    before.questions.some((id, index) => id !== after.questions[index]) ||
-    after.unread.some((id) => !unreadBefore.has(id))
-  );
 }
 
 /** Whether a session sits idle until the user answers: a question waits in its
@@ -490,44 +465,13 @@ function leadPage(pages: readonly [FleetPage, ...FleetPage[]]): FleetPage {
   );
 }
 
-/** What waits on the user across an entry's pages, as one reading: each id named with
- *  its page's key, since two pages may hold items of the same id. `scripts/order.py`
- *  reads a session the same way (`session_waiting`). */
-function entryWaiting(pages: readonly FleetPage[]): Waiting {
-  const named = (pick: (waiting: Waiting) => readonly string[]) =>
-    pages
-      .flatMap((page) => pick(page.waiting).map((id) => `${page.page_key}:${id}`))
-      .sort();
-  return {
-    questions: named((waiting) => waiting.questions),
-    unread: named((waiting) => waiting.unread),
-  };
-}
-
-/** The session holding a page, or null where none does. */
-const holder = (page: FleetPage) =>
-  page.activity.presence === "gone" ? null : page.claim_session;
-
 /** The rail's entries, in order of their most urgent page: each session holding pages
  *  in `pages`, with those pages, and each page no session holds alone. `pages` comes
  *  in Fleet's order of urgency (`normalizePages`), which each entry keeps. A session of
  *  several pages goes by what its harness calls it (`session_name`), or else where it
  *  works (`repoLocation`). */
 export function railEntries(pages: readonly FleetPage[]): readonly RailEntry[] {
-  const groups: [FleetPage, ...FleetPage[]][] = [];
-  const bySession = new Map<string, [FleetPage, ...FleetPage[]]>();
-  for (const page of pages) {
-    const session = holder(page);
-    const group = session === null ? undefined : bySession.get(session);
-    if (group) {
-      group.push(page);
-    } else {
-      const started: [FleetPage, ...FleetPage[]] = [page];
-      groups.push(started);
-      if (session !== null) bySession.set(session, started);
-    }
-  }
-  return groups.map((group): RailEntry => {
+  return bySession(pages).map((group): RailEntry => {
     const [first] = group;
     const session = holder(first);
     const lead = leadPage(group);
@@ -552,7 +496,7 @@ export function railEntries(pages: readonly FleetPage[]): readonly RailEntry[] {
         group.some(isTerminalBlocked) ||
         (group.some((page) => page.idle) &&
           group.every((page) => page.idle || page.activity.state !== "running")),
-      waiting: entryWaiting(group),
+      waiting: sessionWaiting(group),
       parkSignature: [...group]
         .sort((a, b) => a.page_key.localeCompare(b.page_key))
         .map((page) => `${page.page_key}=${page.parkSignature}`)

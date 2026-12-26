@@ -48,6 +48,9 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".wasm": "application/wasm",
   ".txt": "text/plain",
   ".md": "text/markdown",
+  // Source text here; the tables below know the ending as MPEG video.
+  ".ts": "text/plain",
+  ".mts": "text/plain",
   ".pdf": "application/pdf",
   ...MEDIA_TYPES,
 };

@@ -4,21 +4,20 @@ Leaf-specific rules for triaging CI failure reports (`tend-ci-failure`), working
 issues (`tend-ci-cause`), and repairing failing tests, alongside `tests/AGENTS.md` and
 `/tend-ci-runner:triage`'s `references/ci-failures.md`.
 
-## Reading `ci` lanes on `main`
+## Reading `main`'s lanes
 
-A red `ci` run on `main` affects whoever pulls next, so treat it as live
+A red run on `main` affects whoever pulls next, so treat it as live
 (`tests/AGENTS.md`, **Run what the change needs**; every `test` job also runs
 `pnpm run check`).
 
-- **Cancellation vs timeout.** Pushes to `main` share one suite slot, so a newer push
-  cancels the waiting run; GitHub records that as a cancelled run whose `test` job has
-  `runner_id` 0, which is not a failure. A `test` job that held a runner and still
-  ended cancelled hit its timeout and is a failure.
-- **Push vs schedule ownership.** Scheduled `ci` runs execute every push test plus
-  `journeys`, `nightly`, `test-macos`, `test-firefox`, and `dev-tests`. When both
-  reports need diagnosis, the push report owns failures pushes also show; the schedule
-  report diagnoses only those five, linking the push report and its causes for the
-  rest. A `test-firefox` failure reproduces with `--browser firefox` on its node id.
+- **Two workflows.** `main-suite` runs `ci`'s `test` job on `main`'s tip every three
+  hours. `ci`'s daily run executes every one of its tests plus `journeys`, `nightly`,
+  `test-macos`, `test-firefox`, and `dev-tests`. When both reports need diagnosis,
+  `main-suite`'s owns the failures it shows; the daily report diagnoses only the rest,
+  linking the other report and its causes. A `test-firefox` failure reproduces with
+  `--browser firefox` on its node id.
+- **Cancellation vs timeout.** A `test` job that held a runner and still ended cancelled
+  hit its timeout and is a failure. One with `runner_id` 0 was replaced while it waited.
 - **Artifacts.** Each `ci` run uploads JUnit results and the pictures each failing
   browser test lists in its log (`gh run download <run> -p 'pytest-results-*'` puts
   them under each artifact's `screens/`). A failing Playwright test has a folder of its
@@ -62,7 +61,7 @@ Fix the durable cause rather than patching one occurrence.
   `verify-website` workflow per `worker/README.md`, **Local development**.
 - **`test-macos`-only failures.** The scheduled `test-macos` job takes four to five
   hours, so reproduce a macOS-only failure by dispatching that test alone via `ci`'s
-  `flake` input (`dev/leaf_dev/commands/suite/flake.py`'s header). A red dispatch on
+  `flake` input (`dev/ts/commands/_suite/flake.ts`'s header). A red dispatch on
   `main` files a CI failure report, so push the fix's base to its own branch and run
   the "before" dispatch there rather than on `main`. Before/after evidence is the base
   branch failing and the fix branch passing every copy in enough copies that the base's

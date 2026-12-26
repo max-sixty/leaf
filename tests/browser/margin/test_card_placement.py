@@ -12,6 +12,7 @@ from interact_support import (
     record_claim,
     working,
 )
+from leaf_support import read_events, title_event
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, QUESTION_PAGE, panel_comment
 from render_harness import (
@@ -24,6 +25,7 @@ from render_harness import (
     open_page,
     panel_settled,
     press_draft_control,
+    rendered,
     resized,
     scroll_settled,
     scroll_writes,
@@ -42,9 +44,6 @@ from browser.margin import (
     _comment_on,
 )
 from browser.threads import append_agent_reply
-from leaf.agents import thread as thread_model
-from leaf.log import event_log
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL, PANEL_THREAD, text_field
 from leaf_dev.example_data import named_source
 
@@ -274,9 +273,7 @@ def test_a_card_s_head_line_cuts_its_title_beside_a_whole_notice(browser, serve)
     )["id"]
     append_carried_log_record(
         serve.page_dir,
-        thread_model.title_event(
-            root, "The banner's weight against the status line and the logo"
-        ),
+        title_event(root, "The banner's weight against the status line and the logo"),
     )
     first = append_agent_reply(serve.page_dir, root, "Quieter how?")
     panel_comment(serve.page_dir, "Keep the logo where it is", {"element": "h-how"})
@@ -529,9 +526,7 @@ def test_reopening_a_resolved_thread_in_the_panel_gives_it_back_to_its_card(
     in the panel, and Show on page takes them to its card."""
     page_dir_url = serve(QUESTION_PAGE, events=[COMMENT_ON_QUESTION])
     (comment,) = [
-        event
-        for event in event_log.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
     append_event(
         serve.page_dir,
@@ -557,7 +552,7 @@ def test_reopening_a_resolved_thread_in_the_panel_gives_it_back_to_its_card(
 
     with sending(page, "the reopen"):
         page.keyboard.press("Shift+r")
-    assert event_log.read_events(serve.page_dir)[-1]["kind"] == "reopen"
+    assert read_events(serve.page_dir)[-1]["kind"] == "reopen"
     margins_laid_out(page)
     expect(in_panel).to_be_focused()
     expect(card).to_be_hidden()
@@ -590,7 +585,7 @@ def test_a_reopened_thread_s_card_stands_where_a_press_on_its_words_stands_it(
     )
     (root,) = [
         event["id"]
-        for event in event_log.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
     append_agent_reply(serve.page_dir, root, "They fill 90 shelves. " * 6)
@@ -885,9 +880,7 @@ def test_news_while_a_card_s_row_is_scrolled_away_leaves_the_card_open(browser, 
     page = open_page(browser, url)
     resized(page, 1440, 900)
     root = next(
-        event
-        for event in event_log.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     )["id"]
     page.locator('[data-lf-margin-for="row-2"] .lf-margin-marker').click()
     card = page.locator(".lf-margin-preview")

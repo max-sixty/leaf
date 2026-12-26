@@ -9,6 +9,7 @@ from browser.threads import open_panel_thread
 from click.testing import CliRunner
 from in_page import render_work
 from interact_support import moved_threads
+from leaf_support import read_events, set_data
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import COMMAND_HUB_EXAMPLE, live_url
@@ -20,14 +21,12 @@ from render_harness import (
     stamp_page,
     told,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
-from leaf.base.event_reader import read_events
 from leaf.commands import cli as cli_model
-from leaf.records import page_data as page_data_model
 from leaf.source.passages import page_passages
-from leaf.source.render_probes import wait_until_ready
 from leaf.source.structure import SourceDocument
 from leaf_dev.browser import ticked
 
@@ -67,7 +66,7 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(
         "atlas-worktrees"
     ]
     worktrees["tree-w-1"]["observedAt"] = refreshed_at
-    page_data_model.cmd_data_set(serve.page_dir, "atlas-worktrees", worktrees)
+    set_data(serve.page_dir, "atlas-worktrees", worktrees)
     told(page)
     expect(observed).to_have_text(re.compile(r"\d+d ago"))
     expect(latest).to_be_enabled()
@@ -77,7 +76,7 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(
 
     observed.scroll_into_view_if_needed()
     worktrees["tree-w-2"]["head"] = "neighbor-revised"
-    page_data_model.cmd_data_set(serve.page_dir, "atlas-worktrees", worktrees)
+    set_data(serve.page_dir, "atlas-worktrees", worktrees)
     told(page)
     expect(tree.locator("[data-atlas-pending]")).to_have_count(0)
 

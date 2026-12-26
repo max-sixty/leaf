@@ -3,6 +3,7 @@
 import re
 
 import pytest
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_navigation import (
     UNDO_PAGE,
@@ -21,14 +22,13 @@ from render_harness import (
     panel_menu,
     panel_settled,
     preview_parts,
+    rendered,
     resized,
     selection_field,
     sending,
     write,
 )
 
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -62,7 +62,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
         panel_control(page, "command:history.undo").tap()
     expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "opt-b")
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "undo"
+    assert read_events(serve.page_dir)[-1]["kind"] == "undo"
     # The undo reopens the question, since the markup's pick answers nothing.
     with sending(page, "the second pick"):
         page.locator("#opt-a").tap()
@@ -104,7 +104,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     write(field, "The heading sits too close to the top.")
     with sending(page, "the design comment"):
         page.locator(".lf-anchored-comment-box .lf-compose-submit").tap()
-    assert events_model.read_events(serve.page_dir)[-1]["about"] == "design"
+    assert read_events(serve.page_dir)[-1]["about"] == "design"
     thread = page.locator(PANEL_THREAD)
     expect(thread).to_be_visible()
     page.locator(".lf-fp-close").tap()

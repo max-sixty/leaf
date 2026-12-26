@@ -43,6 +43,11 @@
         display: block;
       }
 
+      .alert-bar output {
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
       .alert-bar button[type="reset"] {
         margin-inline-start: auto;
       }
@@ -152,6 +157,33 @@
           .alert-bar {
             position: static;
           }
+        }
+
+        @container alert-board (width < 40rem) {
+          /* On a phone the budget bar is too tall to pin with the totals, so the live
+             totals follow alone in two compact rows while the reader tunes each alert. */
+          .alert-totals {
+            position: sticky;
+            top: var(--lf-top);
+            --lf-head-inset: 0px;
+            z-index: 2;
+          }
+        }
+      }
+
+      @container alert-board (width < 40rem) {
+        .alert-bar {
+          position: static;
+        }
+
+        .alert-totals {
+          grid-template-columns: repeat(auto-fit, minmax(6.25rem, 1fr));
+          gap: var(--lf-sp-1) var(--lf-sp-2);
+          padding: var(--lf-sp-2);
+        }
+
+        .alert-total strong {
+          font-size: var(--lf-t-5);
         }
       }
 
@@ -326,7 +358,7 @@
               <div class="alert-sticky">
                 <aside class="alert-bar">
                   <label id="alert-budget"
-                    >On-call page budget, per 30 days
+                    >On-call page budget, per 30 days: <output for="budget">10</output>
                     <input type="range" name="budget" min="0" max="30" value="10"
                   /></label>
                   <label id="finance-counts"

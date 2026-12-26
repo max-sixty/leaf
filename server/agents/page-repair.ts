@@ -21,7 +21,7 @@ import {
 } from "../source/html";
 import { COLLAPSE_RE, type Passages, collapse, pagePassages } from "../source/passages";
 import { type RevisionCache, requireRevision } from "../source/revisions";
-import { atomicReplaceFiles } from "../storage/files";
+import { atomicReplaceFiles, canonicalPath } from "../storage/files";
 import { WORDS_SCHEMA } from "./instructions";
 
 export const REPAIRED_SCHEMA = {
@@ -408,7 +408,8 @@ export const fixPage = Effect.fn("pageRepair.fixPage")(function* (
   FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const pathService = yield* Path.Path;
-  const indexPath = pathService.join(pageDir, "index.html");
+  // The author may keep the page's source elsewhere and link to it.
+  const indexPath = yield* canonicalPath(pathService.join(pageDir, "index.html"));
   const write = (html: string) =>
     atomicReplaceFiles([{ path: indexPath, data: utf8Encoder.encode(html) }]);
   const activated = Effect.gen(function* () {

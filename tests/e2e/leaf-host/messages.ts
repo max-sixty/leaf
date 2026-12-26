@@ -24,8 +24,6 @@ export type HostOperation =
       readonly env: HostSessionEnv;
     }
   | { readonly op: "serve"; readonly pageDir: string; readonly env: HostSessionEnv }
-  | { readonly op: "preview"; readonly pageDir: string; readonly env: HostSessionEnv }
-  | { readonly op: "liveOrigins"; readonly env: HostSessionEnv }
   | {
       readonly op: "outputFindings";
       readonly outputs: readonly Readonly<Record<string, unknown>>[];

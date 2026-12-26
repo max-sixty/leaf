@@ -1,5 +1,5 @@
 /* What the render-check specs, in tests/e2e/browser/check/ and
-   tests/e2e/browser/render-check*.spec.ts, do inside the page. */
+   tests/e2e/journeys/render-check*.spec.ts, do inside the page. */
 import { geometryReading } from "/probes/layout.js";
 import { shrunkLabelReading } from "/probes/words.js";
 import {

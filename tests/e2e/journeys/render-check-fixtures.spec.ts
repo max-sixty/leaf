@@ -1,18 +1,17 @@
 /** Authored-page fixture sweep: every shipped example, developer page, and fixture page
- *  passes the render check (served through a read-only preview capture) and returns
- *  unchanged from every whole-page journey. */
+ *  passes the render check and returns unchanged from every whole-page journey. */
+import fs from "node:fs";
 import path from "node:path";
-import { expect, test } from "../harness/fixtures.ts";
-import { evaluateProbe } from "../harness/waits.ts";
 import {
   asFinding,
-  authoredSources,
   type ProbeFinding,
   renderRevision,
-  serveAuthoredFixture,
   startNearWorkProbe,
   worded,
-} from "./check/helpers.ts";
+} from "../browser/check/helpers.ts";
+import { expect, test } from "../harness/fixtures.ts";
+import { REPO_ROOT } from "../harness/session.ts";
+import { evaluateProbe } from "../harness/waits.ts";
 import {
   atRest,
   axeFindings,
@@ -27,9 +26,24 @@ import {
   unreadSyntax,
   unshownKeyFindings,
   untouchedResizeFindings,
-} from "./check/readings.ts";
+} from "./render-check-readings.ts";
 
 test.use({ watchShifts: false });
+test.describe.configure({ timeout: 30 * 60_000 });
+
+const CORPUS_PATH = path.join(REPO_ROOT, "examples", "corpus.html");
+const AUTHORED_SOURCES = [
+  "examples",
+  path.join("examples", "developer"),
+  path.join("tests", "fixtures", "pages"),
+].flatMap((dir) =>
+  fs
+    .readdirSync(path.join(REPO_ROOT, dir))
+    .filter((name) => name.endsWith(".html"))
+    .sort()
+    .map((name) => path.join(REPO_ROOT, dir, name))
+    .filter((file) => file !== CORPUS_PATH),
+);
 
 // Axe rules a page's dependency fails and Leaf can't fix, by page. `@pierre/trees`
 // names each file row by its path alone and draws its git-status letter outside that
@@ -41,27 +55,19 @@ const AXE_RULES_A_DEPENDENCY_FAILS: Readonly<Record<string, readonly string[]>> 
   "file-tree-input": ["label-content-name-mismatch"],
 };
 
-for (const source of authoredSources()) {
+for (const source of AUTHORED_SOURCES) {
   const stem = path.basename(source, ".html");
 
   test(`page fixture renders: ${stem}`, async ({
     browser,
-    isolatedSession,
     leafHost,
     serve,
     watchedBrowser,
   }) => {
-    const served = await serveAuthoredFixture(source, isolatedSession, leafHost, serve);
-    const preview = await leafHost.preview(served.pageDir, isolatedSession.env);
-    let gate: Awaited<ReturnType<typeof renderRevision>>;
-    try {
-      gate = await renderRevision(watchedBrowser.unwatched, preview.url, {
-        includePageCode: true,
-        leafHost,
-      });
-    } finally {
-      await preview.stop();
-    }
+    const served = await serve.authored(source);
+    const gate = await renderRevision(watchedBrowser.unwatched, served.url, {
+      leafHost,
+    });
 
     const page = await stillPage(browser, served.url, RESIZE_PATH[0]);
     const framing: string[] = [];

@@ -4,26 +4,35 @@
  *  transitions, and reader state. */
 import fs from "node:fs";
 import path from "node:path";
-import { structuredPatch } from "diff";
+import { diffArrays } from "diff";
 import {
   type Browser,
   type CDPSession,
+  type ElementHandle,
   expect,
   type Frame,
   type Locator,
   type Page,
 } from "playwright/test";
-import type * as Aims from "../../../in_page/aims.ts";
-import type * as Focus from "../../../in_page/focus.ts";
-import type * as Keyboard from "../../../in_page/keyboard.ts";
-import type * as Reader from "../../../in_page/reader.ts";
-import type * as RenderCheck from "../../../in_page/render_check.ts";
-import type * as Rest from "../../../in_page/rest.ts";
-import type * as RestoreCases from "../../../in_page/restore_cases.ts";
-import type * as ThreadReading from "../../../in_page/thread_reading.ts";
-import { openDevtools } from "../../harness/actions.ts";
-import { inPage } from "../../harness/in-page.ts";
-import { REPO_ROOT, SERVED_TIMEOUT_MS } from "../../harness/session.ts";
+import type * as Aims from "../../in_page/aims.ts";
+import type * as Focus from "../../in_page/focus.ts";
+import type * as Keyboard from "../../in_page/keyboard.ts";
+import type * as Reader from "../../in_page/reader.ts";
+import type * as RenderCheck from "../../in_page/render_check.ts";
+import type * as Rest from "../../in_page/rest.ts";
+import type * as RestoreCases from "../../in_page/restore_cases.ts";
+import type * as ThreadReading from "../../in_page/thread_reading.ts";
+import {
+  asFinding,
+  type ProbeFinding,
+  startNearWorkProbe,
+  waitUntilReadyProbe,
+  worded,
+} from "../browser/check/helpers.ts";
+import { loadAxeSource } from "../browser/margin/helpers.ts";
+import { openDevtools } from "../harness/actions.ts";
+import { inPage } from "../harness/in-page.ts";
+import { REPO_ROOT, SERVED_TIMEOUT_MS } from "../harness/session.ts";
 import {
   evaluateProbe,
   oneFrame,
@@ -32,20 +41,12 @@ import {
   resized,
   scrollSettled,
   waitUntilReady,
-} from "../../harness/waits.ts";
+} from "../harness/waits.ts";
 import {
   clearResizeNotices,
   confirmingResizeNotices,
   ignoringResizeNotices,
-} from "../../harness/watches.ts";
-import { loadAxeSource } from "../margin/helpers.ts";
-import {
-  asFinding,
-  type ProbeFinding,
-  startNearWorkProbe,
-  waitUntilReadyProbe,
-  worded,
-} from "./helpers.ts";
+} from "../harness/watches.ts";
 
 const aimsInPage = inPage<typeof Aims>("tests/in_page/aims.js");
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
@@ -97,24 +98,17 @@ function ownTags(packageDir: string): string[] {
   return Object.keys(raw).filter((key) => WIDGET_NAME_RE.test(key));
 }
 
-function loadBundledWidgetTags(): ReadonlySet<string> {
-  const roots = [
+/** Every widget tag declared by the base layer or a bundled package. */
+export const BUNDLED_WIDGET_TAGS: ReadonlySet<string> = new Set(
+  [
     path.join(REPO_ROOT, "browser"),
     ...fs
       .readdirSync(path.join(REPO_ROOT, "packages"), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => path.join(REPO_ROOT, "packages", entry.name))
       .sort(),
-  ];
-  const tags = new Set<string>();
-  for (const root of roots) {
-    for (const tag of ownTags(root)) tags.add(tag);
-  }
-  return tags;
-}
-
-/** Every widget tag declared by the base layer or a bundled package. */
-export const BUNDLED_WIDGET_TAGS: ReadonlySet<string> = loadBundledWidgetTags();
+  ].flatMap(ownTags),
+);
 
 function placed(steps: readonly string[] | null | undefined): string {
   return steps == null ? "a node since removed" : steps.join(" in ");
@@ -232,16 +226,6 @@ export async function atRest(page: Page): Promise<string[]> {
   return findings;
 }
 
-// Playwright 1.66 adds `{ boxes: true }` on `ariaSnapshot`; keep this helper typed
-// cleanly if the ambient d.ts lags the runtime option.
-type AriaSnapshotWithBoxes = (options?: {
-  readonly boxes?: boolean;
-}) => Promise<string>;
-
-async function ariaSnapshotWithBoxes(locator: Locator): Promise<string> {
-  return (locator.ariaSnapshot as AriaSnapshotWithBoxes)({ boxes: true });
-}
-
 function splitLines(text: string): string[] {
   return text === "" ? [] : text.split(/\r?\n/);
 }
@@ -250,9 +234,13 @@ function splitLines(text: string): string[] {
 export async function readerState(page: Page): Promise<string[]> {
   const focused = page.locator(":focus");
   const native = await readerInPage.call("browserState", page);
-  const rootLines = splitLines(await ariaSnapshotWithBoxes(page.locator(":root")));
+  const rootLines = splitLines(
+    await page.locator(":root").ariaSnapshot({ boxes: true }),
+  );
   const focusedSnapshot =
-    (await focused.count()) > 0 ? await ariaSnapshotWithBoxes(focused.last()) : "none";
+    (await focused.count()) > 0
+      ? await focused.last().ariaSnapshot({ boxes: true })
+      : "none";
   return [
     ...rootLines,
     `focus: ${focusedSnapshot}`,
@@ -261,20 +249,28 @@ export async function readerState(page: Page): Promise<string[]> {
   ];
 }
 
-/** Differences between two `readerState` readings, with zero context lines. */
+/** Differences between two `readerState` readings. */
 function stateChanges(before: readonly string[], after: readonly string[]): string[] {
-  const patch = structuredPatch(
-    "before",
-    "after",
-    before.join("\n") + (before.length ? "\n" : ""),
-    after.join("\n") + (after.length ? "\n" : ""),
-    "",
-    "",
-    { context: 0 },
+  return diffArrays([...before], [...after]).flatMap((part) =>
+    part.added
+      ? part.value.map((line) => `+${line}`)
+      : part.removed
+        ? part.value.map((line) => `-${line}`)
+        : [],
   );
-  return patch.hunks.flatMap((hunk) =>
-    hunk.lines.filter((line) => line.startsWith("+") || line.startsWith("-")),
-  );
+}
+
+/** Read one named metric from a Chromium CDP metrics map, throwing if absent so a
+ *  renamed or omitted metric never silently reads as zero. */
+export function readMetric(
+  metrics: Readonly<Record<string, number>>,
+  name: string,
+): number {
+  const value = metrics[name];
+  if (value === undefined) {
+    throw new Error(`Chromium Performance.getMetrics omitted ${name}`);
+  }
+  return value;
 }
 
 /** Read Chromium's renderer performance metrics via CDP while `body` runs. */
@@ -303,16 +299,38 @@ async function liveCounts(
     await page.requestGC();
     const counts = await read();
     return {
-      nodes: counts["Nodes"] ?? 0,
-      "event listeners": counts["JSEventListeners"] ?? 0,
+      nodes: readMetric(counts, "Nodes"),
+      "event listeners": readMetric(counts, "JSEventListeners"),
     };
   });
+}
+
+/** The page's longest vertical scroller — the one a reader spends the scroll in. */
+async function readingScroller(page: Page): Promise<ElementHandle<Element>> {
+  const handle = await page.evaluateHandle(() => {
+    const el = [
+      ...(document.scrollingElement ? [document.scrollingElement] : []),
+      ...document.querySelectorAll("*"),
+    ]
+      .filter(
+        (node) =>
+          node === document.scrollingElement ||
+          /auto|scroll/.test(getComputedStyle(node).overflowY),
+      )
+      .sort(
+        (a, b) => b.scrollHeight - b.clientHeight - (a.scrollHeight - a.clientHeight),
+      )[0];
+    if (!el) throw new Error("page holds no reading scroller");
+    return el;
+  });
+  return handle;
 }
 
 const SCROLL_PASS = [...Array<number>(8).fill(30), ...Array<number>(8).fill(-30)];
 
 async function scrollWrites(
   page: Page,
+  scroller: ElementHandle<Element>,
   steps: readonly number[],
 ): Promise<WriteRecord[]> {
   await page.mouse.move(2, 300);
@@ -320,62 +338,22 @@ async function scrollWrites(
   await page.evaluate(() => {
     Object.assign(window, { lfWrites: [], lfWriteStep: null });
   });
-  const start = await page.evaluate(() => {
-    const scroller = [
-      ...(document.scrollingElement ? [document.scrollingElement] : []),
-      ...document.querySelectorAll("*"),
-    ]
-      .filter(
-        (el) =>
-          el === document.scrollingElement ||
-          /auto|scroll/.test(getComputedStyle(el).overflowY),
-      )
-      .sort(
-        (a, b) => b.scrollHeight - b.clientHeight - (a.scrollHeight - a.clientHeight),
-      )[0]!;
-    return scroller.scrollTop;
-  });
+  const start = await scroller.evaluate((el) => el.scrollTop);
   for (let index = 0; index < steps.length; index += 1) {
     const step = steps[index]!;
-    await page.evaluate(
-      ([idx, delta]) => {
+    await scroller.evaluate(
+      (el, [idx, delta]) => {
         Object.assign(window, { lfWriteStep: idx });
-        const scroller = [
-          ...(document.scrollingElement ? [document.scrollingElement] : []),
-          ...document.querySelectorAll("*"),
-        ]
-          .filter(
-            (el) =>
-              el === document.scrollingElement ||
-              /auto|scroll/.test(getComputedStyle(el).overflowY),
-          )
-          .sort(
-            (a, b) =>
-              b.scrollHeight - b.clientHeight - (a.scrollHeight - a.clientHeight),
-          )[0]!;
-        scroller.scrollBy(0, delta);
+        el.scrollBy(0, delta);
       },
       [index, step] as const,
     );
     await rendered(page);
   }
-  const end = await page.evaluate(() => {
-    const scroller = [
-      ...(document.scrollingElement ? [document.scrollingElement] : []),
-      ...document.querySelectorAll("*"),
-    ]
-      .filter(
-        (el) =>
-          el === document.scrollingElement ||
-          /auto|scroll/.test(getComputedStyle(el).overflowY),
-      )
-      .sort(
-        (a, b) => b.scrollHeight - b.clientHeight - (a.scrollHeight - a.clientHeight),
-      )[0]!;
-    return scroller.scrollTop;
-  });
-  const expected = start + steps.reduce((a, b) => a + b, 0);
-  expect(end, "the scroll did not go where its steps lead").toBe(expected);
+  const end = await scroller.evaluate((el) => el.scrollTop);
+  expect(end, "the scroll did not go where its steps lead").toBe(
+    start + steps.reduce((a, b) => a + b, 0),
+  );
   return page.evaluate(() => {
     const win = window as Window & { lfWrites?: WriteRecord[] | null };
     const found = win.lfWrites ?? [];
@@ -406,41 +384,23 @@ function scrollFollowers(writes: readonly WriteRecord[], frames: number): string
 
 /** Scrolling writes to the DOM only where the scroll crossed a state boundary. */
 export async function scrollFindings(page: Page): Promise<string[]> {
-  const reach = await page.evaluate(() => {
-    const s = [
-      ...(document.scrollingElement ? [document.scrollingElement] : []),
-      ...document.querySelectorAll("*"),
-    ]
-      .filter(
-        (el) =>
-          el === document.scrollingElement ||
-          /auto|scroll/.test(getComputedStyle(el).overflowY),
-      )
-      .sort(
-        (a, b) => b.scrollHeight - b.clientHeight - (a.scrollHeight - a.clientHeight),
-      )[0]!;
-    return s.scrollHeight - s.clientHeight;
-  });
-  const down = SCROLL_PASS.filter((step) => step > 0).reduce((a, b) => a + b, 0);
-  if (reach < 1.5 * down) return [];
-  await page.evaluate((total) => {
-    const s = [
-      ...(document.scrollingElement ? [document.scrollingElement] : []),
-      ...document.querySelectorAll("*"),
-    ]
-      .filter(
-        (el) =>
-          el === document.scrollingElement ||
-          /auto|scroll/.test(getComputedStyle(el).overflowY),
-      )
-      .sort(
-        (a, b) => b.scrollHeight - b.clientHeight - (a.scrollHeight - a.clientHeight),
-      )[0]!;
-    s.scrollTop = Math.round(total / 3);
-  }, reach);
-  await rendered(page);
-  await scrollWrites(page, SCROLL_PASS);
-  return scrollFollowers(await scrollWrites(page, SCROLL_PASS), SCROLL_PASS.length);
+  const scroller = await readingScroller(page);
+  try {
+    const reach = await scroller.evaluate((s) => s.scrollHeight - s.clientHeight);
+    const down = SCROLL_PASS.filter((step) => step > 0).reduce((a, b) => a + b, 0);
+    if (reach < 1.5 * down) return [];
+    await scroller.evaluate((s, total) => {
+      s.scrollTop = Math.round(total / 3);
+    }, reach);
+    await rendered(page);
+    await scrollWrites(page, scroller, SCROLL_PASS);
+    return scrollFollowers(
+      await scrollWrites(page, scroller, SCROLL_PASS),
+      SCROLL_PASS.length,
+    );
+  } finally {
+    await scroller.dispose();
+  }
 }
 
 /** Whether the page's reading holds an open thread. */
@@ -465,11 +425,7 @@ const SURFACES: readonly {
   readonly shown?: (page: Page) => Promise<boolean>;
 }[] = [
   { name: "anchored comment box", keys: ["c"] },
-  {
-    name: "select mode",
-    keys: ["s"],
-    door: leftToLeaf("s", "select.mode.open"),
-  },
+  { name: "select mode", keys: ["s"], door: leftToLeaf("s", "select.mode.open") },
   { name: "page search", keys: ["/"] },
   { name: "go-to", keys: ["g"] },
   {
@@ -484,15 +440,13 @@ const SURFACES: readonly {
   { name: "page map", keys: ["g", "Shift+p"] },
   { name: "versions menu", keys: ["g", "Shift+v"] },
   { name: "draw mode", keys: ["w"], door: leftToLeaf("w", "draw.mode.enter") },
-  {
-    name: "design mode",
-    keys: ["l"],
-    door: leftToLeaf("l", "design.mode.enter"),
-  },
+  { name: "design mode", keys: ["l"], door: leftToLeaf("l", "design.mode.enter") },
   { name: "command reference", keys: ["?"] },
 ];
 
 const UNWIND = 3;
+// Three trips after the first: two flaked in CI when a surface's late build added a
+// single cached node on trip 2 and stopped, whereas a leak climbs on every trip.
 const LEAK_TRIPS = 3;
 
 /** Opening every page-level surface and closing it again leaves the page unchanged,
@@ -520,6 +474,8 @@ export async function surfaceFindings(
   };
 
   const roundTo = async (home: string | null, keys: readonly string[]) => {
+    // A page that shows a thread's subject only once asked draws the thread in the panel
+    // on one press and on the page on the next, so a full round is twice the threads.
     const limit = home
       ? 2 * ((await threadReadingInPage.call("openThreadCount", page)) ?? 0) + 1
       : 1;
@@ -534,7 +490,9 @@ export async function surfaceFindings(
 
   const settledState = async (reading: readonly string[]) => {
     const stable = [...reading];
-    const liveLines = splitLines(await ariaSnapshotWithBoxes(page.locator(".lf-live")));
+    const liveLines = splitLines(
+      await page.locator(".lf-live").ariaSnapshot({ boxes: true }),
+    );
     for (const line of liveLines) {
       const idx = stable.findIndex((kept) => kept.trim() === line.trim());
       if (idx !== -1) stable.splice(idx, 1);
@@ -618,6 +576,8 @@ export async function resizeFindings(
 
   await leftAlone(page);
   await startNearWorkProbe(page);
+  // A sample can hold its child's growth while visible; this warmup trip releases any
+  // held height so the baseline and return trip compare settled layouts at each width.
   await resized(page, widths.at(-1)!, 900);
   await resized(page, widths[0]!, 900);
   const said = new Map<number, string[]>();
@@ -711,10 +671,7 @@ export async function typedBoxFindings(page: Page): Promise<string[]> {
       name: "comment on an item",
       route: async () => ((await intoThePage(page)) ? ["c"] : null),
     },
-    {
-      name: "comment on the page",
-      route: async () => ["c"],
-    },
+    { name: "comment on the page", route: async () => ["c"] },
     {
       name: "thread card reply",
       route: async () => ((await hasOpenThread(page)) ? ["t", "c"] : null),
@@ -791,17 +748,13 @@ export async function typedBoxFindings(page: Page): Promise<string[]> {
   return findings;
 }
 
-function pageWidgetTags(sourcePath: string): string[] {
-  const localDir = sourcePath.replace(/\.html$/, ".page");
-  return [...new Set([...BUNDLED_WIDGET_TAGS, ...ownTags(localDir)])].sort();
-}
-
-/** Commands in widgets declaring context keys that draw no key for them. */
-export async function unshownKeyFindings(
+async function forEachLeafFrame(
   page: Page,
   sourcePath: string,
+  read: (frame: Frame, tags: string[], where: string) => Promise<string[]>,
 ): Promise<string[]> {
-  const tags = pageWidgetTags(sourcePath);
+  const localDir = sourcePath.replace(/\.html$/, ".page");
+  const tags = [...new Set([...BUNDLED_WIDGET_TAGS, ...ownTags(localDir)])].sort();
   const findings: string[] = [];
   for (const frame of page.frames()) {
     if (
@@ -813,36 +766,31 @@ export async function unshownKeyFindings(
     }
     const where =
       frame === page.mainFrame() ? "" : ` in ${new URL(frame.url()).pathname}`;
-    const missing = await evaluateProbe<
-      Array<{ readonly tag: string; readonly id: string; readonly command: string }>
-    >(frame, "unshownContextKeys", tags);
-    for (const command of missing) {
-      findings.push(
-        `<${command.tag} id=${JSON.stringify(command.id)}> ${command.command} declares ` +
-          `context keys and draws no key for it${where}`,
-      );
-    }
+    findings.push(...(await read(frame, tags, where)));
   }
   return findings;
 }
 
+/** Commands in widgets declaring context keys that draw no key for them. */
+export function unshownKeyFindings(page: Page, sourcePath: string): Promise<string[]> {
+  return forEachLeafFrame(page, sourcePath, async (frame, tags, where) => {
+    const missing = await evaluateProbe<
+      Array<{ readonly tag: string; readonly id: string; readonly command: string }>
+    >(frame, "unshownContextKeys", tags);
+    return missing.map(
+      (c) =>
+        `<${c.tag} id=${JSON.stringify(c.id)}> ${c.command} declares context keys and ` +
+        `draws no key for it${where}`,
+    );
+  });
+}
+
 /** Boxes in widgets holding their own height and scrolling inside it. */
-export async function heldScrollerFindings(
+export function heldScrollerFindings(
   page: Page,
   sourcePath: string,
 ): Promise<string[]> {
-  const tags = pageWidgetTags(sourcePath);
-  const findings: string[] = [];
-  for (const frame of page.frames()) {
-    if (
-      !(await frame.evaluate(() =>
-        Boolean(document.querySelector("script[data-lf-entry]")),
-      ))
-    ) {
-      continue;
-    }
-    const where =
-      frame === page.mainFrame() ? "" : ` in ${new URL(frame.url()).pathname}`;
+  return forEachLeafFrame(page, sourcePath, async (frame, tags, where) => {
     const held = await evaluateProbe<
       Array<{
         readonly tag: string;
@@ -851,14 +799,12 @@ export async function heldScrollerFindings(
         readonly height: number;
       }>
     >(frame, "heldScrollers", tags);
-    for (const box of held) {
-      findings.push(
-        `<${box.tag} id=${JSON.stringify(box.id)}> ${box.at} holds ${box.height}px and ` +
-          `scrolls inside it${where}`,
-      );
-    }
-  }
-  return findings;
+    return held.map(
+      (b) =>
+        `<${b.tag} id=${JSON.stringify(b.id)}> ${b.at} holds ${b.height}px and ` +
+        `scrolls inside it${where}`,
+    );
+  });
 }
 
 async function forEachScheme(
@@ -983,23 +929,18 @@ export async function axeFindings(
   page: Page,
   skippedRules: readonly string[] = [],
 ): Promise<string[]> {
-  await page.evaluate(() => {
-    const s = [
-      ...(document.scrollingElement ? [document.scrollingElement] : []),
-      ...document.querySelectorAll("*"),
-    ]
-      .filter(
-        (el) =>
-          el === document.scrollingElement ||
-          /auto|scroll/.test(getComputedStyle(el).overflowY),
-      )
-      .sort(
-        (a, b) => b.scrollHeight - b.clientHeight - (a.scrollHeight - a.clientHeight),
-      )[0]!;
-    s.scrollTop = 0;
-  });
+  const scroller = await readingScroller(page);
+  try {
+    await scroller.evaluate((s) => {
+      s.scrollTop = 0;
+    });
+  } finally {
+    await scroller.dispose();
+  }
   await rendered(page);
   const axeSource = loadAxeSource();
+  // Leaf's reach gives overflowing scroll surfaces keyboard stops dynamically instead
+  // of putting static tabindex=0 on every scroller.
   const disabled = new Set(["scrollable-region-focusable", ...skippedRules]);
   const rules = Object.fromEntries(
     [...disabled].map((rule) => [rule, { enabled: false }]),
@@ -1015,9 +956,7 @@ export async function axeFindings(
       }, axeSource);
       const result = await frame.evaluate(async (ruleConfig) => {
         const { axe } = window as unknown as {
-          axe: {
-            run: (options: unknown) => Promise<{ violations: AxeViolation[] }>;
-          };
+          axe: { run: (options: unknown) => Promise<{ violations: AxeViolation[] }> };
         };
         return axe.run({
           runOnly: {
@@ -1030,9 +969,7 @@ export async function axeFindings(
         });
       }, rules);
       for (const violation of result.violations) {
-        if (violation.impact !== "serious" && violation.impact !== "critical") {
-          continue;
-        }
+        if (violation.impact !== "serious" && violation.impact !== "critical") continue;
         const boxes: string[] = [];
         for (const node of violation.nodes) {
           boxes.push(await axeBoxes(frame, node));
@@ -1091,10 +1028,7 @@ const ORDER_SENSITIVE = [
 ] as const;
 
 interface AdoptedWindow extends Window {
-  __lfAdopted?: {
-    readonly sheets: CSSStyleSheet[];
-    readonly style: HTMLStyleElement;
-  };
+  __lfAdopted?: { readonly sheets: CSSStyleSheet[]; readonly style: HTMLStyleElement };
 }
 
 /** Verify adopted runtime sheets win by selector specificity rather than sheet order. */
@@ -1186,37 +1120,34 @@ export async function adoptedSheetFindings(page: Page): Promise<string[]> {
   ];
 }
 
-function composeCssFile(filePath: string): string {
-  const dir = path.dirname(filePath);
-  const text = fs.readFileSync(filePath, "utf8");
-  return text.replace(/@import\s+["']([^"']+)["']\s*;/g, (_match, rel: string) =>
-    composeCssFile(path.resolve(dir, rel)),
-  );
-}
-
-const AIM_FLOOR_RULE =
-  "min-width: var(--lf-aim-floor); min-height: var(--lf-face-floor, var(--lf-aim-floor));";
-
-/** Read the layer's canonical aim-floor selector list from `browser/shadow.css`. */
-function aimSelectors(): string {
-  const sheet = composeCssFile(path.join(REPO_ROOT, "browser", "shadow.css")).replace(
-    /\/\*[\s\S]*?\*\//g,
-    "",
-  );
-  const matched: string[] = [];
-  // Scan top-level and nested blocks for the exact declaration body.
-  const blockRe = /([^{};@][^{}]*?)\{([^{}]*)\}/g;
-  for (const match of sheet.matchAll(blockRe)) {
-    const prelude = match[1]!.replace(/\s+/g, " ").trim();
-    const body = match[2]!.replace(/\s+/g, " ").trim();
-    if (body === AIM_FLOOR_RULE) {
-      matched.push(prelude);
+/** Read the layer's canonical aim-floor selector list from the live page's stylesheets. */
+async function aimSelectors(page: Page): Promise<string> {
+  const matched = await page.evaluate(() => {
+    const selectors = new Set<string>();
+    const norm = (value: string) => value.replace(/\s+/g, " ").trim();
+    const walk = (rules: CSSRuleList) => {
+      for (const rule of rules) {
+        if (
+          rule instanceof CSSStyleRule &&
+          rule.style.length === 2 &&
+          norm(rule.style.minWidth) === "var(--lf-aim-floor)" &&
+          norm(rule.style.minHeight) === "var(--lf-face-floor, var(--lf-aim-floor))"
+        ) {
+          selectors.add(rule.selectorText);
+        }
+        if ("cssRules" in rule) walk((rule as CSSGroupingRule).cssRules);
+      }
+    };
+    for (const sheet of [...document.styleSheets, ...document.adoptedStyleSheets]) {
+      try {
+        walk(sheet.cssRules);
+      } catch {
+        // Cross-origin sheets hold no Leaf rules.
+      }
     }
-  }
-  expect(
-    matched,
-    `${matched.length} rules in shadow.css state the aim floor`,
-  ).toHaveLength(1);
+    return [...selectors];
+  });
+  expect(matched, `${matched.length} rules state the aim floor`).toHaveLength(1);
   return matched[0]!;
 }
 
@@ -1240,7 +1171,7 @@ async function underAFinger<T>(page: Page, body: () => Promise<T>): Promise<T> {
 async function readShortAims(page: Page, everyTab: boolean): Promise<string[]> {
   const short = new Map<string, string[]>();
   let seen = 0;
-  const selectors = aimSelectors();
+  const selectors = await aimSelectors(page);
 
   const read = async (roots: Locator, where: string) => {
     const measured = await aimsInPage.all("flooredAims", roots, {
@@ -1289,13 +1220,15 @@ async function readShortAims(page: Page, everyTab: boolean): Promise<string[]> {
         await rendered(page);
       };
 
-      const reopening = async () => {
-        await opening(true);
-        clearResizeNotices(page);
-        await opening(false);
-      };
-
-      await confirmingResizeNotices(page, () => opening(false), reopening);
+      await confirmingResizeNotices(
+        page,
+        () => opening(false),
+        async () => {
+          await opening(true);
+          clearResizeNotices(page);
+          await opening(false);
+        },
+      );
       await read(page.locator(`[id="${tab}"], body > div.lf-chrome`), tab);
     }
   });
@@ -1389,6 +1322,9 @@ export async function pressablePaperFindings(page: Page): Promise<string[]> {
     `the page shows what its shut disclosures hold before print: ${JSON.stringify(shut)}`,
   ).toBe(false);
 
+  // Entering print media in Chromium keeps some boxes' frame trim at its screen value
+  // until the runtime's next root style write during observer delivery, raising one
+  // ResizeObserver loop notice; set loop notices aside for this round trip.
   const { printed, onPaper } = await ignoringResizeNotices(page, async () => {
     await page.emulateMedia({ media: "print" });
     await oneFrame(page);

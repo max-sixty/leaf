@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test } from "../../harness/fixtures.ts";
 import { addTestWidgetPackage, leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
+  EXPECTED_STALL_MS,
   REPLAY_THROWS_PAGE,
   replayThrowsPackages,
   renderRevision,
@@ -14,10 +15,6 @@ test.use({ watchShifts: false });
 
 /** The desktop window these specs open their own pages in. */
 const WINDOW = { width: 1200, height: 900 };
-
-/** The deadline of a wait expected to expire, on a page refused on purpose: long enough
- *  for the page to reach the stall on a busy machine, and well short of the suite's. */
-const EXPECTED_STALL_MS = 5_000;
 
 /** Every bar in PREVIEW_SHIFTS_PAGE whose controls move, with what the advice measures
  *  (a `px` pair is a half-open `[min, below]` range) and words it says. Each other bar

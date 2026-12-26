@@ -1,5 +1,5 @@
 /* What the reader holds in the browser that accessibility doesn't report, read for
-   `readerState` (tests/e2e/browser/check/readings.ts). */
+   `readerState` (tests/e2e/journeys/render-check-readings.ts). */
 
 type Box = [x: number, y: number, width: number, height: number];
 /** A caret's place in an editable: its offset in the editable's text, breaks counted,

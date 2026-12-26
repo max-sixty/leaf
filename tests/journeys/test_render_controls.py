@@ -1051,7 +1051,7 @@ def test_the_feature_gallery_has_no_serious_wcag_a_or_aa_violations(browser, ser
     serious/critical findings; layout and accessibility-tree snapshots belong to
     specific regressions, not a baseline that changes with every restyle. The feature
     gallery is the authored page with the broadest real UI. Every other authored page
-    gets one Axe reading in each scheme at its widest (`test_page_fixture_renders`);
+    gets one Axe reading in each scheme at its widest (`tests/e2e/journeys/render-check-fixtures.spec.ts`);
     focused tests own the live chrome surfaces this page does not open.
 
     A phone's width because what a box does there is a different question and not a

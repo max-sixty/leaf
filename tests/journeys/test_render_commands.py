@@ -839,7 +839,7 @@ def test_render_reads_widget_chrome_where_it_stands(
     assert page.locator("#shown-offer, #clipped-offer").count() == 2
     assert page.locator("#shown-offer").is_visible()
     # A label inside a form control no marker can reach is the suite's question of
-    # Leaf's own modules (`test_page_fixture_renders`), not the gate's.
+    # Leaf's own modules (`tests/e2e/journeys/render-check-fixtures.spec.ts`), not the gate's.
     assert [
         said
         for said in render_probes_model.evaluate_probe(page, "wordsInFormControls")

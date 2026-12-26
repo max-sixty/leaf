@@ -26,14 +26,6 @@ export interface LeafHost {
     pageDir: string,
     env: NodeJS.ProcessEnv,
   ): Promise<{ readonly baseUrl: string; stop(): Promise<void> }>;
-  /** Serve a frozen read-only preview snapshot of `pageDir`'s latest revision, as
-   *  `leaf page check --render` does. */
-  preview(
-    pageDir: string,
-    env: NodeJS.ProcessEnv,
-  ): Promise<{ readonly url: string; stop(): Promise<void> }>;
-  /** Origins of currently live Leaf pages visible under `env`'s state home. */
-  liveOrigins(env: NodeJS.ProcessEnv): Promise<string[]>;
   /** Validate widget outputs against the served page's composed registry. */
   outputFindings(
     outputs: readonly Readonly<Record<string, unknown>>[],
@@ -130,20 +122,6 @@ export function startLeafHost(env: NodeJS.ProcessEnv): LeafHost {
           await ask(`stopping ${url}`, { op: "stop", url });
         },
       };
-    },
-    async preview(pageDir, env) {
-      const url = await ask(`previewing ${pageDir}`, { op: "preview", pageDir, env });
-      return {
-        url,
-        async stop() {
-          await ask(`stopping ${url}`, { op: "stop", url });
-        },
-      };
-    },
-    async liveOrigins(env) {
-      return JSON.parse(
-        await ask("listing live origins", { op: "liveOrigins", env }),
-      ) as string[];
     },
     async outputFindings(outputs, registry) {
       return JSON.parse(

@@ -1,7 +1,5 @@
 /** Leaf's render gate, as `leaf page check --render` runs it, and what these specs
  *  share of tables and scrollbars. */
-import { execFile } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { Effect } from "effect";
@@ -12,12 +10,7 @@ import {
   leafPage,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import {
-  type IsolatedSession,
-  REPO_ROOT,
-  SERVED_TIMEOUT_MS,
-  VENV_PYTHON,
-} from "../../harness/session.ts";
+import type { IsolatedSession } from "../../harness/session.ts";
 import { openPage } from "../../harness/waits.ts";
 
 interface Finding {
@@ -50,8 +43,6 @@ interface RawFinding {
 interface GateOptions {
   readonly desktop?: { readonly width: number; readonly height: number };
   readonly servedTimeoutMs?: number;
-  readonly liveOrigins?: readonly string[];
-  readonly includePageCode?: boolean;
   readonly leafHost?: LeafHost;
 }
 
@@ -77,10 +68,11 @@ interface ServerVersion {
     browser: Browser,
     url: string,
     options?: {
-      readonly desktop?: { readonly width: number; readonly height: number };
-      readonly servedTimeoutMs?: number;
-      readonly liveOrigins?: readonly string[];
-      readonly pageCode?: RawFinding[];
+      readonly desktop?:
+        | { readonly width: number; readonly height: number }
+        | undefined;
+      readonly servedTimeoutMs?: number | undefined;
+      readonly pageCode?: RawFinding[] | undefined;
     },
   ): Effect.Effect<
     {
@@ -101,6 +93,12 @@ interface ServerPageCode {
   ): Effect.Effect<readonly RawFinding[], never, NodeServices.NodeServices>;
 }
 
+interface NotReadyError {
+  readonly _tag: string;
+  readonly stage: string;
+  readonly message: string;
+}
+
 interface ServerProbes {
   waitUntilReady(
     target: Page | Frame,
@@ -110,11 +108,7 @@ interface ServerProbes {
       readonly timeoutMs?: number;
       readonly fixedServer?: boolean;
     },
-  ): Effect.Effect<
-    void,
-    { readonly _tag: string; readonly stage?: string; readonly message: string },
-    NodeServices.NodeServices
-  >;
+  ): Effect.Effect<void, NotReadyError, NodeServices.NodeServices>;
   startNearWork(
     target: Page | Frame,
     state?: { readonly reading: string; readonly taken: number } | null,
@@ -136,8 +130,8 @@ export async function worded(found: readonly RawFinding[]): Promise<Finding[]> {
   });
 }
 
-/** Every finding of the render gate on the page at `url`, using the test worker's
- *  browser in-process, and whether the gate read the whole page. */
+/** Every finding of the render gate (including page-code reports) on the page at `url`,
+ *  using the test worker's browser in-process, and whether the gate read the whole page. */
 export async function renderRevision(
   browser: Browser,
   url: string,
@@ -150,18 +144,13 @@ export async function renderRevision(
   readonly visuals: Readonly<Record<string, DrawnVisualEntry>>;
 }> {
   const server = (await import(SERVER_VERSION)) as ServerVersion;
-  const pageCode: RawFinding[] | undefined = options.includePageCode ? [] : undefined;
+  const pageCode: RawFinding[] = [];
   const reading = await Effect.runPromise(
     server
       .renderRevision(browser, url, {
-        ...(options.desktop !== undefined ? { desktop: options.desktop } : {}),
-        ...(options.servedTimeoutMs !== undefined
-          ? { servedTimeoutMs: options.servedTimeoutMs }
-          : {}),
-        ...(options.liveOrigins !== undefined
-          ? { liveOrigins: options.liveOrigins }
-          : {}),
-        ...(pageCode !== undefined ? { pageCode } : {}),
+        desktop: options.desktop,
+        servedTimeoutMs: options.servedTimeoutMs,
+        pageCode,
       })
       .pipe(Effect.provide(NodeServices.layer)),
   );
@@ -177,8 +166,7 @@ export async function renderRevision(
     const registry = (await response.json()) as Readonly<Record<string, unknown>>;
     outputRaw = await options.leafHost.outputFindings(reading.outputs, registry);
   }
-  const combined = [...(pageCode ?? []), ...reading.findings, ...outputRaw];
-  const findings = await worded(combined);
+  const findings = await worded([...pageCode, ...reading.findings, ...outputRaw]);
   return {
     findings,
     failures: findings.filter((f) => f.refuses),
@@ -194,27 +182,25 @@ export async function waitUntilReadyProbe(
   options?: { readonly timeoutMs?: number; readonly through?: string },
 ): Promise<void> {
   const probes = (await import(SERVER_PROBES)) as ServerProbes;
-  const exit = await Effect.runPromiseExit(
+  await Effect.runPromise(
     probes
       .waitUntilReady(target, undefined, options)
       .pipe(Effect.provide(NodeServices.layer)),
   );
-  if (exit._tag === "Failure") {
-    const first = exit.cause.reasons.find((r) => r._tag === "Fail");
-    if (first && first._tag === "Fail") {
-      const err = first.error as {
-        readonly _tag?: string;
-        readonly stage?: string;
-        readonly message?: string;
-      };
-      if (err._tag === "PageNotReadyError") {
-        throw Object.assign(new Error(err.message ?? "page not ready"), {
-          stage: err.stage ?? "",
-        });
-      }
-    }
-    throw new Error(String(exit.cause));
-  }
+}
+
+/** Expect `server/render/probes.ts:waitUntilReady` to fail with a `PageNotReadyError`
+ *  and return its stage and diagnostic message. */
+export async function expectNotReady(
+  target: Page | Frame,
+  timeoutMs: number,
+): Promise<NotReadyError> {
+  const probes = (await import(SERVER_PROBES)) as ServerProbes;
+  return Effect.runPromise(
+    probes
+      .waitUntilReady(target, undefined, { timeoutMs })
+      .pipe(Effect.flip, Effect.provide(NodeServices.layer)),
+  );
 }
 
 /** Start near work (such as off-screen live samples) via `server/render/probes.ts`. */
@@ -236,113 +222,6 @@ export function names(
     ...Object.values(finding.values).filter((v): v is string => typeof v === "string"),
   ];
   return words.some((word) => fields.some((field) => field.includes(word)));
-}
-
-const AUTHORED_SOURCE_DIRS = [
-  "examples",
-  path.join("examples", "developer"),
-  path.join("tests", "fixtures", "pages"),
-] as const;
-
-const CORPUS_PATH = path.join(REPO_ROOT, "examples", "corpus.html");
-
-/** Every authored page in `examples/`, `examples/developer/`, and
- *  `tests/fixtures/pages/`, matching `dev/leaf_dev/example_data.py:authored_sources`. */
-export function authoredSources(): string[] {
-  const sources: string[] = [];
-  for (const dir of AUTHORED_SOURCE_DIRS) {
-    const full = path.join(REPO_ROOT, dir);
-    const entries = fs
-      .readdirSync(full)
-      .filter((name) => name.endsWith(".html"))
-      .sort()
-      .map((name) => path.join(full, name))
-      .filter((file) => file !== CORPUS_PATH);
-    sources.push(...entries);
-  }
-  return sources;
-}
-
-interface ServedAuthoredFixture {
-  readonly url: string;
-  readonly baseUrl: string;
-  readonly pageDir: string;
-  stop(): Promise<void>;
-}
-
-const PREPARE_FIXTURE_SCRIPT = `
-import json, sys
-from datetime import UTC, datetime
-from pathlib import Path
-from leaf_dev.example_data import named_source
-from leaf_dev.page_fixtures import leaf_in_process, prepare_page, read_fixture
-
-source_arg, target_arg = sys.argv[1], sys.argv[2]
-source = Path(source_arg) if Path(source_arg).is_file() else named_source(source_arg)
-target = Path(target_arg)
-fixture = read_fixture(source)
-prepare_page(target, fixture, leaf_in_process, current_note="t", earlier_note="t")
-log = target / "events.jsonl"
-lines = log.read_text(encoding="utf-8").splitlines()
-for index in range(len(lines) - 1, -1, -1):
-    event = json.loads(lines[index])
-    if event["kind"] == "version":
-        event["ts"] = datetime.now(UTC).isoformat(timespec="seconds")
-        lines[index] = json.dumps(event, separators=(",", ":"))
-        log.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
-        break
-print(json.dumps({"versions": len(fixture.versions)}))
-`;
-
-let nextFixtureIndex = 0;
-
-/** Prepare one authored example or generated `corpus` through `dev/leaf_dev/page_fixtures.py`
- *  and serve it via the worker's `leafHost`, registered with `serve` so it stops after
- *  watched pages close. */
-export async function serveAuthoredFixture(
-  sourceOrName: string,
-  session: IsolatedSession,
-  leafHost: LeafHost,
-  serve: ServeFixture,
-): Promise<ServedAuthoredFixture> {
-  const pageDir = path.join(session.dir, `fixture-${nextFixtureIndex++}`);
-  const stdout = await new Promise<string>((resolve, reject) => {
-    execFile(
-      VENV_PYTHON,
-      ["-c", PREPARE_FIXTURE_SCRIPT, sourceOrName, pageDir],
-      {
-        cwd: REPO_ROOT,
-        env: session.env,
-        timeout: SERVED_TIMEOUT_MS,
-        maxBuffer: 16 * 1024 * 1024,
-      },
-      (err, out, stderr) => {
-        if (err) {
-          reject(
-            new Error(
-              `preparing fixture ${sourceOrName} failed: ${stderr.trim() || err.message}`,
-            ),
-          );
-          return;
-        }
-        resolve(out);
-      },
-    );
-  });
-  const { versions } = JSON.parse(stdout.trim()) as { versions: number };
-  const running = await leafHost.serve(pageDir, session.env);
-  const parsed = new URL(running.baseUrl);
-  const token = parsed.searchParams.get("t");
-  const versionUrl = new URL(`versions/v${versions}.html`, parsed);
-  if (token !== null) versionUrl.searchParams.set("t", token);
-  const served: ServedAuthoredFixture = {
-    url: versionUrl.href,
-    baseUrl: running.baseUrl,
-    pageDir,
-    stop: running.stop,
-  };
-  serve.track(served);
-  return served;
 }
 
 /** What the page's own scripts and console report as the page loads at `url`. */

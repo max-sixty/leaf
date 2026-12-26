@@ -1,6 +1,5 @@
 /** Where a margin pin stands over the content, how it folds and unfolds its actions,
  *  keeps clear of the page's controls, and hides with the annotation layer. */
-import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
@@ -11,12 +10,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { FOLDING_PAGE, PANEL_PAGE, regionsSideBySide } from "../../harness/pages.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
-import {
-  exampleMediaDir,
-  REPO_ROOT,
-  SERVED_TIMEOUT_MS,
-  VENV_PYTHON,
-} from "../../harness/session.ts";
+import { exampleMediaDir, REPO_ROOT, runPythonJson } from "../../harness/session.ts";
 import {
   evaluateProbe,
   marginsLaidOut,
@@ -80,23 +74,6 @@ function pinDistance(carrier: Edges, parts: readonly Edges[]): number {
       ),
     ),
   );
-}
-
-function runPythonJson<T>(code: string, stdin?: string): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const child = execFile(
-      VENV_PYTHON,
-      ["-P", "-c", code],
-      { cwd: REPO_ROOT, timeout: SERVED_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
-      (err, stdout, stderr) =>
-        err
-          ? reject(
-              new Error(`python helper failed: ${stderr || stdout || err.message}`),
-            )
-          : resolve(JSON.parse(stdout) as T),
-    );
-    child.stdin?.end(stdin);
-  });
 }
 
 const FIXED_CANVAS = `<!doctype html>
@@ -1156,7 +1133,7 @@ test.describe("pin seating, folding, and controls", () => {
             "p = json.load(sys.stdin); " +
             "found = {c.name: pc.unaccepted(c, p['readings'][c.name], p['viewport']) for c in pc.CASES}; " +
             "print(json.dumps({k: v for k, v in found.items() if v}))",
-          JSON.stringify({ viewport: vp.name, readings }),
+          { stdin: JSON.stringify({ viewport: vp.name, readings }) },
         );
         expect(faults).toEqual({});
       });

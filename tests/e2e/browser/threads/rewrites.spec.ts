@@ -1368,9 +1368,13 @@ for (const [opened, ended] of [
     },
   );
 
-for (const ended of ["Save", "Discard"] as const)
+// A save is a send, so the answer comes into view (reply-landing.ts, `landAnswer`).
+for (const [ended, shows] of [
+  ["Save", "comes into view"],
+  ["Discard", "waits behind New reply"],
+] as const)
   test(
-    `New reply stands for an answer that came below a rewrite ended with ${ended}`,
+    `an answer that came below a rewrite ${shows} after ${ended}`,
     { tag: "@webkit" },
     async ({ page, serve }) => {
       const served = await serve(PANEL_PAGE);
@@ -1397,9 +1401,14 @@ for (const ended of ["Save", "Discard"] as const)
       await message.getByRole("button", { name: ended, exact: true }).click();
       await roundTrip(page);
       const next = thread.locator(".lf-new-reply");
-      await expect(next).toBeInViewport({ ratio: 1 });
-      await next.click();
-      await expect(thread.getByText("Both brackets are fitted.")).toBeInViewport();
+      const answer = thread.getByText("Both brackets are fitted.");
+      if (ended === "Discard") {
+        await expect(next).toBeInViewport({ ratio: 1 });
+        await expect(answer).not.toBeInViewport();
+        await next.click();
+      }
+      await expect(answer).toBeInViewport({ ratio: 1 });
+      await expect(next).toHaveCount(0);
     },
   );
 

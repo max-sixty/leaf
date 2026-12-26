@@ -259,6 +259,19 @@ test(
     const at = await standing(p4);
     expectStands(at, "top");
     expect(at.scrolled).toBe(scrolled);
+
+    // A walk glides to the next words, and its thread stands clear of where they land.
+    for (const [id, end] of [
+      ["p30", "foot"],
+      ["p59", "top"],
+    ] as const)
+      await test.step(`${id} by a walk`, async () => {
+        await page.keyboard.press("t");
+        await threadOpens(page, roots[id]!);
+        const landed = await standing(page.locator(`#${id}`));
+        expectStands(landed, end);
+        expectInView(landed);
+      });
   },
 );
 

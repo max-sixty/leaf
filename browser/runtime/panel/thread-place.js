@@ -13,10 +13,12 @@
    words, and one the user chose to read in the panel there stands at the window's foot. */
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { eventInvalidation, readAtom } from "../base/state-atom.js";
-import { layoutWindow, placeBox, visualViewport } from "../dom/geometry.js";
+import { glideGoal } from "../dom/arrivals.js";
+import { carried, layoutWindow, placeBox, visualViewport } from "../dom/geometry.js";
 import { focused } from "../dom/focus.js";
 import { aboveKeyboardAtom } from "../dom/on-screen-keyboard.js";
 import { clickOwed } from "../dom/press.js";
+import { pageScroller } from "../dom/scrolling.js";
 import { layoutPx } from "../lib/keeps.js";
 import { windowHoldsCardWith } from "../readings/content-layout.js";
 import { leafSurface } from "../readings/passages.js";
@@ -57,8 +59,12 @@ function placeFor(
   // Safari counts boxes from the corner of what shows of that window (dom/geometry.ts,
   // `visibleWindow`). As a keyboard goes, the window comes to stand at that corner.
   const corner = start && start - Math.max(0, visualViewport.pageTop - scrollY);
-  const top = box.top + corner;
-  const bottom = box.bottom + corner;
+  // A walk's route lands as its glide sets off, with the subject still to come.
+  const goal = glideGoal(pageScroller);
+  const ahead =
+    goal === null ? 0 : carried(subject, pageScroller, goal - pageScroller.scrollTop);
+  const top = box.top + corner - ahead;
+  const bottom = box.bottom + corner - ahead;
   const middle = start + height / 2;
   // A subject that leaves neither end nearly half the window, as something tall does, or
   // whose start the route has yet to bring into view, stands above a thread at the foot.

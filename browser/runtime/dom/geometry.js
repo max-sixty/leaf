@@ -671,11 +671,11 @@ export const landingBand = (
     );
   return band;
 };
-// How far up from the window's foot a landing stops for an on-screen keyboard over it and
-// the covers standing at that foot (`coverBoxes`), read where they come to rest: their reach, with the room the
-// root keeps above them (`--lf-landing-foot`, base.css), or null where none stands
-// there or nothing states that room, as on an export. `across` narrows them to the
-// covers in a destination's columns.
+// How far up from the window's foot a landing stops: the reach of an on-screen keyboard
+// over it and of the covers standing at it (`coverBoxes`), read where they come to rest,
+// with the room the root keeps above them, or above the foot itself where none stands
+// there (`--lf-landing-foot`, base.css), or null where nothing states that room, as on an
+// export. `across` narrows them to the covers in a destination's columns.
 //
 // Reading the covers keeps a landing above a view the panel holds open, as when a
 // thread opened in the panel lands its passage, `q` walks with Questions open, or a press
@@ -698,7 +698,7 @@ function footCover(
   for (const box of boxes)
     if (box.top + box.bottom > shown && (!across || overlapsAcross(box, across)))
       top = Math.min(top, box.top);
-  return top < bottom ? bottom - top + clear : null;
+  return bottom - top + clear;
 }
 // How far a scroll of `box` by `by`, in its scroll offset and down positive, carries
 // `node` before `node` first stops riding it, in the same measure: the whole scroll for

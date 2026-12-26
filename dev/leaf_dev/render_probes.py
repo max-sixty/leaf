@@ -1,7 +1,7 @@
 """Browser probe waits, openers, and console/exception collectors for `leaf_dev`.
 
 Pure Playwright/Python helpers sharing Leaf's browser probe driver
-(`server/render/render-probes/driver.js`) with zero `src/leaf/` imports.
+(`server/render/render-probes/driver.js`).
 """
 
 from __future__ import annotations

@@ -18,41 +18,45 @@ const COMMENT = {
   text: "Which lamp?",
 } as const;
 
-async function threePictures(page: Page) {
-  return page.evaluateHandle((png) => {
-    const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));
-    const pictures = new DataTransfer();
-    for (const [name, type] of [
-      ["door.png", "image/png"],
-      ["garden plan.tiff", "image/tiff"],
-      ["window.png", "image/png"],
-    ] as const)
-      pictures.items.add(new File([bytes], name, { type }));
-    return pictures;
-  }, PNG);
-}
-
-const GIVES = {
-  // No browser lets a page put several pictures on the clipboard, so the real paste is
-  // handed them as it arrives.
-  pasted: async (page: Page) => {
-    await (
-      await threePictures(page)
-    ).evaluate((pictures) =>
+// No browser lets a page put several pictures on the clipboard, and only Chromium lets a
+// test drop a real file (dropped-file.spec.ts). So the real paste is handed the pictures
+// as it arrives, or a drop of them takes its place, still the user's own act.
+async function giveThree(page: Page, way: "pasted" | "dropped"): Promise<void> {
+  await page.evaluate(
+    ({ png, dropped }) => {
+      const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));
+      const pictures = new DataTransfer();
+      for (const [name, type] of [
+        ["door.png", "image/png"],
+        ["garden plan.tiff", "image/tiff"],
+        ["window.png", "image/png"],
+      ] as const)
+        pictures.items.add(new File([bytes], name, { type }));
       addEventListener(
         "paste",
-        (paste) => Object.defineProperty(paste, "clipboardData", { value: pictures }),
+        (paste) => {
+          if (!dropped) {
+            Object.defineProperty(paste, "clipboardData", { value: pictures });
+            return;
+          }
+          paste.preventDefault();
+          paste.stopImmediatePropagation();
+          paste.target!.dispatchEvent(
+            new DragEvent("drop", {
+              bubbles: true,
+              cancelable: true,
+              composed: true,
+              dataTransfer: pictures,
+            }),
+          );
+        },
         { capture: true, once: true },
-      ),
-    );
-    await page.keyboard.press("ControlOrMeta+v");
-  },
-  // Only Chromium lets a test drop a real file (dropped-file.spec.ts).
-  dropped: async (page: Page) =>
-    page
-      .locator("leaf-text:focus")
-      .dispatchEvent("drop", { dataTransfer: await threePictures(page) }),
-} as const;
+      );
+    },
+    { png: PNG, dropped: way === "dropped" },
+  );
+  await page.keyboard.press("ControlOrMeta+v");
+}
 
 for (const { box, enter, way } of [
   { box: "comment box", enter: (page: Page) => compose(page, "#p3") },
@@ -92,7 +96,7 @@ for (const { box, enter, way } of [
       }
 
       await holdRoutes(page, "**/api/media", async (held) => {
-        await GIVES[way](page);
+        await giveThree(page, way);
         await held;
         await page.keyboard.press("Enter");
       });

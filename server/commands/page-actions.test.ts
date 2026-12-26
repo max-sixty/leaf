@@ -645,6 +645,11 @@ describe("commands/page {stamp, report, picture, _read}", () => {
             "unknown-sender",
           ],
           [
+            ["g-choice", "status", "value=review"],
+            "does not declare report verb",
+            "undeclared-verb",
+          ],
+          [
             ["t-parser", "finish", "value=done"],
             "does not declare report verb",
             "undeclared-verb",

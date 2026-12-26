@@ -1383,36 +1383,6 @@ def decide(page_dir, outcome, widget="sug-refill"):
     )
 
 
-def _decided(page_dir, words):
-    """v1 carrying a draft the user has since rewritten, and the log that
-    says so. Whatever v2 does about it, `page check` is what has to notice."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "<h2>Plan</h2>",
-            f'<h2>Plan</h2><lf-draft id="d1"><pre>{words}</pre></lf-draft>',
-        )
-    )
-    stamp_version(page_dir)
-    append_command(
-        page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": latest_revision(page_dir),
-            "widget": "d1",
-            "verb": "edit",
-            "detail": {"value": "Cut the flag; backfill first."},
-            "answered": True,
-        },
-    )
-    return lambda words, attrs="": (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "<h2>Plan</h2>",
-            f'<h2>Plan</h2><lf-draft id="d1"{attrs}><pre>{words}</pre></lf-draft>',
-        )
-    )
-
-
 def _tasks(status, extra=""):
     """A one-task tree whose task carries the given status and extra attributes."""
     return (
@@ -1447,8 +1417,6 @@ def _board(todo, done):
     )
 
 
-X = ("card-x", "", "Guard the delete")
-Y = ("card-y", "", "Wire the importer")
 OPTIONS = """<lf-group id="g1-decision" label="Which migration should lead?">
   <h3 id="g1-decision-h">Which migration should lead?</h3>
   <lf-options id="g1">

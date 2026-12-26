@@ -432,19 +432,23 @@ const preCheckSource = Effect.fnUntraced(function* (
   pageDir: string,
   held?: HeldActivation,
 ) {
+  const pathService = yield* Path.Path;
   const stamp = yield* sourceStamp(pageDir);
   if (held !== undefined && held.stamp === stamp) {
-    return { stamp, events: null, checked: null } as const;
+    return { stamp, digest: null, events: null, checked: null } as const;
   }
+  const roots = authoredRoots(pageDir, pathService);
+  const digest = authoredDigest(yield* authoredFiles(roots.source, roots.companions));
   const events = yield* readEvents(pageDir);
   const checked = yield* checkSource(pageDir, events);
-  return { stamp, events, checked } as const;
+  return { stamp, digest, events, checked } as const;
 });
 
 const resolveCheckedUnderLock = Effect.fnUntraced(function* (
   tx: PageTransactionHandle,
   pre: {
     readonly stamp: string;
+    readonly digest: string | null;
     readonly events: ReadonlyArray<EventRecord> | null;
     readonly checked: SourceCheck | null;
   },
@@ -454,12 +458,23 @@ const resolveCheckedUnderLock = Effect.fnUntraced(function* (
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache
 > {
-  const moved =
+  const pathService = yield* Path.Path;
+  if (
     pre.checked === null ||
     pre.events === null ||
+    pre.digest === null ||
     postStamp !== pre.stamp ||
-    tx.events.length !== pre.events.length;
-  return moved ? yield* checkSource(tx.pageDir, tx.events) : pre.checked;
+    tx.events.length !== pre.events.length
+  ) {
+    return yield* checkSource(tx.pageDir, tx.events);
+  }
+  const roots = authoredRoots(tx.pageDir, pathService);
+  const postDigest = authoredDigest(
+    yield* authoredFiles(roots.source, roots.companions),
+  );
+  return postDigest !== pre.digest
+    ? yield* checkSource(tx.pageDir, tx.events)
+    : pre.checked;
 });
 
 /**

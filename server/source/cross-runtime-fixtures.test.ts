@@ -158,8 +158,22 @@ describe("tests/quote_cases.json (server passage parity)", () => {
 });
 
 describe("tests/markdown_body_cases.json", () => {
+  const escapeHtml = (s: string) =>
+    s
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  const draftReg: RegistryObject = {
+    "lf-draft": { content: "markdown", verbatim: true },
+  };
   for (const c of markdownBodyFixture) {
     test(c.source.slice(0, 50), () => {
+      const passageDoc = parseSourceDocument(
+        `<main><lf-draft id="note"><pre>${escapeHtml(c.source)}</pre></lf-draft></main>`,
+      );
+      expect(pagePassages(passageDoc, draftReg).text).toBe(c.words);
+
       const html = markdownMarkup(c.source);
       const doc = parseSourceDocument(`<div id="root">${html}</div>`, {
         fragment: true,

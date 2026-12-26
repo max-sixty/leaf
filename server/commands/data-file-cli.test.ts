@@ -162,8 +162,35 @@ describe("commands/data and commands/file CLI", () => {
         const rawOut = JSON.parse(rawSet.stdout) as typeof first;
         assert.strictEqual(rawOut.contract, "text-document");
 
+        const rawFilePath = pathService.join(dir, "raw-notes.md");
+        const rawFileText = "# From file\n\nPlain UTF-8\n";
+        yield* fs.writeFileString(rawFilePath, rawFileText);
+        const rawFromFile = yield* runMainCli(
+          ["data", "set", pageDir, "notes", "--raw", "--file", rawFilePath],
+          { env },
+        );
+        assert.strictEqual(
+          rawFromFile.exitCode,
+          0,
+          rawFromFile.stderr || rawFromFile.stdout,
+        );
         const candidate = yield* readPageCandidate(pageDir);
         assert.isNotNull(candidate);
+        const storedFromFile = yield* readData(pageDir, candidate!.registry);
+        assert.strictEqual(storedFromFile.sources["notes"]?.value, rawFileText);
+
+        // Re-write via stdin so subsequent assertions check `rawText`.
+        const rawSetAgain = yield* runMainCliWithStdin(
+          ["data", "set", pageDir, "notes", "--raw", "--file", "-"],
+          rawText,
+          { env },
+        );
+        assert.strictEqual(
+          rawSetAgain.exitCode,
+          0,
+          rawSetAgain.stderr || rawSetAgain.stdout,
+        );
+
         const stored = yield* readData(pageDir, candidate!.registry);
         assert.deepStrictEqual(stored.sources["deployments"]?.value, ["api", "worker"]);
         assert.strictEqual(stored.sources["notes"]?.value, rawText);
@@ -232,6 +259,23 @@ describe("commands/data and commands/file CLI", () => {
           JSON.parse(mismatch.stdout).error,
           "already bound to contract 'rows', not 'text-document'",
         );
+
+        const undeclared = yield* runMainCli(
+          ["data", "set", pageDir, "builds", "--contract", "missing", "--text", "[]"],
+          { env },
+        );
+        assert.strictEqual(undeclared.exitCode, 1);
+        assert.include(
+          JSON.parse(undeclared.stdout).error,
+          "undeclared contract 'missing'",
+        );
+
+        const badUnbound = yield* runMainCli(
+          ["data", "set", pageDir, "builds", "--contract", "rows", "--text", "[1]"],
+          { env },
+        );
+        assert.strictEqual(badUnbound.exitCode, 1);
+        assert.include(JSON.parse(badUnbound.stdout).error, "value is invalid");
 
         // 5. Later saved source rebinding `deployments` to `text-document` overrides revision r1 cleanly.
         const activatedState = yield* runMainCli(["page", "state", pageDir], { env });

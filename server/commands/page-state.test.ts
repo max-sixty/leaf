@@ -4,12 +4,28 @@
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { describe, expect, it } from "vitest";
+import { Delivery } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
+import { Presence } from "../agents/presence";
+import { activateSource } from "../records/activation";
+import { readEvents } from "../records/events";
 import { writeVisuals } from "../records/render-reading";
+import { checkSource } from "../records/source-checks";
+import { cmdStamp } from "../records/stamping";
+import { TEST_PAGE } from "../records/test-page";
 import { withPageTransaction } from "../records/transaction";
-import { dataVersion } from "../source/data";
+import { buildServedReading, neededRevisions } from "../serving/served-page";
+import { dataVersion, readData } from "../source/data";
+import { fitted } from "../source/passages";
 import { KERNEL_PROTOCOL } from "../source/registry";
-import { loadRevision } from "../source/revisions";
+import {
+  RevisionCache,
+  listRevisions,
+  loadRevision,
+  readRevisionArtifact,
+  revisionEvents,
+} from "../source/revisions";
+import { REVISIONS_DIR } from "../storage/files";
 import { runMainCli } from "./cli-test-helpers";
 import {
   type ThreadPageState,
@@ -566,6 +582,1171 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           expect(r2.source.digest).not.toBe(r1.source.digest);
         }),
       ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  // --- Shared helpers for page-state behavioral contracts ---
+  const optionsHtml = (
+    a = "",
+    b = "",
+    shim = "Fastest to ship.",
+    stage = "Table by table.",
+  ) =>
+    '<lf-group id="g1-decision" label="Which migration should lead?">' +
+    '<h2 id="g1-decision-h">Which migration should lead?</h2><lf-options id="g1">' +
+    `<lf-option id="o-shim" label="Shim it"${a}><strong>Shim it</strong> ${shim}</lf-option>` +
+    `<lf-option id="o-stage" label="Migrate in stages"${b}><strong>Migrate in stages</strong> ${stage}</lf-option>` +
+    "</lf-options></lf-group>";
+
+  const userQuestions = (state: WholePageState) =>
+    state.questions
+      .filter((q) => q["next_actor"] === "user")
+      .map((q) => {
+        const src = q["source"] as Record<string, unknown>;
+        return {
+          id: q["id"],
+          tag: src["tag"],
+          widget: src["id"],
+          widget_tag: src["tag"],
+          thread: q["thread"] ?? null,
+        };
+      });
+
+  const qEntry = (
+    widget: string,
+    tag = "lf-options",
+    thread: string | null = null,
+  ) => ({
+    id: `widget:${widget}`,
+    tag,
+    widget,
+    widget_tag: tag,
+    thread,
+  });
+
+  const constructionNodes = (
+    nodes: ReadonlyArray<unknown>,
+    out: Record<string, Record<string, unknown>> = {},
+  ) => {
+    for (const item of nodes) {
+      if (typeof item !== "object" || item === null) continue;
+      const rec = item as Record<string, unknown>;
+      const attrs = rec["attrs"] as Record<string, unknown> | undefined;
+      if (attrs && typeof attrs["id"] === "string") out[attrs["id"]] = rec;
+      if (Array.isArray(rec["content"])) constructionNodes(rec["content"], out);
+    }
+    return out;
+  };
+
+  const openPage = (
+    html: string,
+    options?: {
+      readonly packages?: ReadonlyArray<string>;
+      readonly initPackages?: ReadonlyArray<string>;
+      readonly sessionId?: string;
+    },
+  ) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      let pageDir: string;
+      let stateHome: string;
+      if (options?.initPackages !== undefined) {
+        const root = yield* fs.realPath(
+          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-work-state-" }),
+        );
+        pageDir = pathService.join(root, "page");
+        stateHome = pathService.join(root, "state");
+        yield* fs.makeDirectory(stateHome, { recursive: true });
+        const init = yield* runMainCli(
+          [
+            "page",
+            "init",
+            pageDir,
+            ...options.initPackages.flatMap((p) => ["--package", p]),
+          ],
+          { env: { XDG_STATE_HOME: stateHome } },
+        );
+        expect(init.exitCode).toBe(0);
+        yield* fs.writeFileString(pathService.join(pageDir, "index.html"), html);
+      } else {
+        ({ pageDir, stateHome } = yield* makeScopedPage(html, {
+          packages: options?.packages ?? ["default"],
+        }));
+      }
+      const layer = makeCmdLayer(stateHome);
+      const env = {
+        XDG_STATE_HOME: stateHome,
+        ...(options?.sessionId !== undefined
+          ? {
+              CLAUDE_CODE_SESSION_ID: options.sessionId,
+              CLAUDE_PID: String(process.pid),
+            }
+          : {}),
+      };
+      const provide = <A, E>(eff: Effect.Effect<A, E, Layer.Success<typeof layer>>) =>
+        eff.pipe(Effect.provide(layer));
+      const state = <T = WholePageState>(
+        target?: string,
+        opts?: Parameters<typeof cmdPageState>[2],
+      ) => provide(cmdPageState(pageDir, target, opts)) as Effect.Effect<T, unknown>;
+      const post = (event: Readonly<Record<string, unknown>>) =>
+        provide(
+          withPageTransaction(pageDir, {}, (tx) => tx.appendAdmitted(event)),
+        ).pipe(Effect.map(({ record }) => record));
+      const act = (
+        widget: string,
+        verb: string,
+        detail: Readonly<Record<string, unknown>>,
+        answered?: boolean,
+        revision = 1,
+      ) =>
+        post({
+          kind: "action",
+          author: "user",
+          revision,
+          widget,
+          verb,
+          detail,
+          ...(answered === undefined ? {} : { answered }),
+        });
+      const stamp = (text = "v1") => provide(cmdStamp(pageDir, text));
+      const write = (content: string) =>
+        fs.writeFileString(pathService.join(pageDir, "index.html"), content);
+      const cli = (...args: ReadonlyArray<string>) => runMainCli(args, { env });
+      return {
+        pageDir,
+        stateHome,
+        layer,
+        env,
+        provide,
+        state,
+        post,
+        act,
+        stamp,
+        write,
+        cli,
+      };
+    });
+
+  const runScoped = <A, E>(
+    eff: Effect.Effect<
+      A,
+      E,
+      Layer.Success<typeof BunServices.layer> | import("effect").Scope.Scope
+    >,
+  ) => Effect.runPromise(Effect.scoped(eff).pipe(Effect.provide(BunServices.layer)));
+
+  it("lists user moves over active HTML, preserves moves across edits, and keeps active revision/registry on rejection", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const cardX = '<lf-card id="card-x">X</lf-card>';
+        const cardY = '<lf-card id="card-y">Y</lf-card>';
+        const board = (todo: ReadonlyArray<string>, done: ReadonlyArray<string>) =>
+          `<lf-board id="b1"><lf-column id="c-todo" label="Todo">${todo.join("")}</lf-column>` +
+          `<lf-column id="c-done" label="Done">${done.join("")}</lf-column></lf-board>`;
+        const markup = TEST_PAGE.replace(
+          "</main>",
+          optionsHtml(" selected", "", "Keep the shim.", "Stage it.") +
+            '<lf-draft id="summary"><pre>Ship on Friday.</pre></lf-draft>' +
+            board([cardX, cardY], []) +
+            '<p id="explanation"><strong>Keep</strong> <em>spaces</em>.</p></main>',
+        );
+        const p = yield* openPage(markup);
+        yield* p.stamp("v1");
+        const actions = [
+          ["g1", "choose", { value: [], words: ["Try a canary."] }, true],
+          [
+            "summary",
+            "edit",
+            { value: "  Ship after migration.\n\nKeep  two spaces.\n" },
+            true,
+          ],
+          ["b1", "move", { unit: "card-y", value: "c-done", rank: "i" }, undefined],
+          ["b1", "move", { unit: "card-x", value: "c-done", rank: "9" }, undefined],
+        ] as const;
+        for (const [w, v, d, ans] of actions) yield* p.act(w, v, d, ans);
+        const s1 = yield* p.state();
+        expect("content" in s1).toBe(false);
+        expect(
+          yield* fs.readFileString(pathService.join(p.pageDir, s1.active!.file)),
+        ).toBe(markup);
+        expect(
+          s1.state.map((e) => [e.widget, e.verb, JSON.stringify(e.detail)]).sort(),
+        ).toEqual(actions.map(([w, v, d]) => [w, v, JSON.stringify(d)]).sort());
+        const boardEl = s1.elements.find((e) => e.id === "b1" && e.thread === null)!;
+        expect(
+          (boardEl["order"] as Record<string, Record<string, ReadonlyArray<string>>>)[
+            "move"
+          ]!["c-done"],
+        ).toEqual(["card-x", "card-y"]);
+
+        yield* p.write(
+          markup
+            .replace("<strong>Keep</strong>", "<strong>Preserve</strong>")
+            .replace(board([cardX, cardY], []), board([], [cardX, cardY])),
+        );
+        const revised = yield* p.state();
+        expect(revised.source.live).toBe(true);
+        expect(
+          yield* fs.readFileString(pathService.join(p.pageDir, revised.active!.file)),
+        ).toContain("<strong>Preserve</strong>");
+        const revisedVerbs = new Set(revised.state.map((e) => `${e.widget}:${e.verb}`));
+        expect(revisedVerbs.has("g1:choose") && revisedVerbs.has("summary:edit")).toBe(
+          true,
+        );
+
+        yield* p.write(`\n\n${markup.replace('id="explanation"', 'id="summary"')}`);
+        const rejected = yield* p.state();
+        expect([
+          rejected.source.live,
+          Boolean(rejected.source.error),
+          rejected.active,
+        ]).toEqual([false, true, revised.active]);
+
+        // Accepted page/registry.json survives invalid edits and recovers on repair (#41).
+        const regCase = yield* openPage(TEST_PAGE);
+        const regPath = pathService.join(regCase.pageDir, "page", "registry.json");
+        yield* fs.makeDirectory(pathService.dirname(regPath), { recursive: true });
+        const invalid = { "lf-run-plan": { space: "own" } };
+        yield* fs.writeFileString(regPath, JSON.stringify(invalid));
+        const initBad = yield* regCase.state();
+        expect([
+          initBad.active,
+          initBad.source.live,
+          Boolean(initBad.source.error),
+          initBad.data_bindings,
+        ]).toEqual([null, false, true, {}]);
+        expect(
+          (yield* regCase.cli("page", "check", regCase.pageDir)).exitCode,
+        ).not.toBe(0);
+
+        const decl = {
+          description: "Initial plan",
+          example: "<lf-run-plan>Plan</lf-run-plan>",
+        };
+        yield* fs.writeFileString(regPath, JSON.stringify({ "lf-run-plan": decl }));
+        const accepted = yield* regCase.state();
+        expect(accepted.source.error).toBeNull();
+        const rev = accepted.active!.revision;
+        const loadDesc = (r: number) =>
+          readEvents(regCase.pageDir).pipe(
+            Effect.flatMap((evs) =>
+              regCase.provide(loadRevision(regCase.pageDir, r, evs)),
+            ),
+            Effect.map(
+              (l) =>
+                (l.reading.registry["lf-run-plan"] as Record<string, unknown>)[
+                  "description"
+                ],
+            ),
+          );
+        expect(yield* loadDesc(rev)).toBe("Initial plan");
+
+        yield* fs.writeFileString(regPath, JSON.stringify(invalid));
+        const badAgain = yield* regCase.state();
+        expect([
+          badAgain.active,
+          badAgain.source.live,
+          badAgain.questions,
+          badAgain.tasks,
+        ]).toEqual([accepted.active, false, accepted.questions, accepted.tasks]);
+        expect(
+          (yield* regCase.cli("page", "check", regCase.pageDir)).exitCode,
+        ).not.toBe(0);
+
+        yield* fs.writeFileString(
+          regPath,
+          JSON.stringify({ "lf-run-plan": { ...decl, description: "Revised plan" } }),
+        );
+        const recovered = yield* regCase.state();
+        expect(recovered.source.error).toBeNull();
+        expect(recovered.active!.revision).toBeGreaterThan(rev);
+        expect(yield* loadDesc(recovered.active!.revision)).toBe("Revised plan");
+      }),
+    );
+  });
+
+  it("reads thread construction and drawings, and resolves every widget/event/task id consistently", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const p = yield* openPage(
+          TEST_PAGE.replace(
+            "<h2>Plan</h2>",
+            "<h2>Plan</h2>" + optionsHtml("", "", "Keep the old API.", "Two."),
+          ),
+          { sessionId: "state-subject-1" },
+        );
+        yield* p.stamp("v1");
+        const root = yield* p.post({
+          kind: "comment",
+          author: "agent",
+          revision: 1,
+          text: 'Choose a route.\n\n<lf-options id="route"><lf-option id="first">First</lf-option><lf-option id="second">Second</lf-option></lf-options>',
+        });
+        yield* p.act("route", "choose", { value: ["second"] }, true);
+        const drawing = {
+          strokes: [
+            [
+              [-20, 74],
+              [50, 10],
+              [120, 74],
+            ],
+          ],
+          box: [640.5, 96],
+          viewport: [1200, 900],
+          scheme: "light",
+        };
+        const drawn = yield* p.post({
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          anchor: { element: "plan-choice-decision" },
+          drawing,
+        });
+        const pick = yield* p.act("g1", "choose", { value: ["o-shim"] }, true);
+
+        const readRoute = yield* p.state<ThreadPageState>(root.id);
+        expect(readRoute.thread.id).toBe(root.id);
+        const msg0 = readRoute.content[0]!;
+        expect(String(msg0["text"]).startsWith("Choose a route.\n\n<lf-options")).toBe(
+          true,
+        );
+        const nodes = constructionNodes(msg0["content"] as ReadonlyArray<unknown>);
+        expect(
+          "selected" in (nodes["second"]!["attrs"] as Record<string, unknown>),
+        ).toBe(true);
+        expect(nodes["route"]!["edit"]).toEqual({ kind: "thread", thread: root.id });
+        expect((msg0["source"] as Record<string, unknown>)["event"]).toBe(root.id);
+
+        const readDrawn = yield* p.state<ThreadPageState>(drawn.id);
+        expect("text" in readDrawn.content[0]!).toBe(false);
+        expect(readDrawn.content[0]!["drawing"]).toEqual(drawing);
+
+        const missing = yield* p.cli("page", "state", p.pageDir, "missing");
+        expect(missing.exitCode).not.toBe(0);
+        expect(missing.stdout).toContain("names no thread or widget");
+
+        for (const name of ["g1", pick.id]) {
+          const narrowed = yield* p.state<WidgetPageState>(name);
+          expect([
+            narrowed.widget.id,
+            narrowed.state.map((r) => [r.widget, r.verb]),
+          ]).toEqual(["g1", [["g1", "choose"]]]);
+        }
+        const pagedWidget = yield* p.cli(
+          "page",
+          "state",
+          p.pageDir,
+          "g1",
+          "--after",
+          "1",
+        );
+        expect(pagedWidget.exitCode).not.toBe(0);
+        expect(pagedWidget.stdout).toContain(
+          "is a widget; --after and --limit page a thread",
+        );
+
+        const openedRes = yield* p.cli(
+          "thread",
+          "create",
+          p.pageDir,
+          "--text",
+          'Which store?\n\n<lf-group id="t-ask" label="Store?">\n<h3 id="t-ask-h">Store?</h3>\n' +
+            '<lf-options id="t-store"><lf-option id="t-sqlite" label="sqlite"><strong>sqlite</strong></lf-option></lf-options></lf-group>',
+          "--title",
+          "Agent thread",
+        );
+        expect(openedRes.exitCode, openedRes.stderr || openedRes.stdout).toBe(0);
+        const opened = JSON.parse(openedRes.stdout) as { id: string };
+        const renamedRes = yield* p.cli(
+          "thread",
+          "edit",
+          p.pageDir,
+          "t-store",
+          "--title",
+          "Store",
+        );
+        expect(renamedRes.exitCode, renamedRes.stderr || renamedRes.stdout).toBe(0);
+        const renamed = (
+          JSON.parse(renamedRes.stdout) as { records: ReadonlyArray<{ id: string }> }
+        ).records[0]!;
+        const picked = yield* p.act("t-store", "choose", { value: ["t-sqlite"] }, true);
+        const undone = yield* p.post({
+          kind: "undo",
+          author: "user",
+          undoes: picked.id,
+          answered: false,
+        });
+        for (const name of ["t-store", opened.id, renamed.id, picked.id, undone.id]) {
+          expect((yield* p.state<ThreadPageState>(name)).thread.id).toBe(opened.id);
+        }
+
+        const taskedId = (
+          JSON.parse(
+            (yield* p.cli(
+              "thread",
+              "reply",
+              p.pageDir,
+              "t-store",
+              "--text",
+              "Weighing it.",
+              "--task",
+              "Weigh",
+            )).stdout,
+          ) as { id: string }
+        ).id;
+        const ownTasks = (yield* p.state()).tasks.filter(
+          (t) =>
+            t["state"] !== "ended" &&
+            (t["source"] as Record<string, unknown>)["kind"] === "task",
+        );
+        expect(ownTasks).toHaveLength(1);
+        expect([
+          ownTasks[0]!["id"],
+          (ownTasks[0]!["source"] as Record<string, unknown>)["subject"],
+        ]).toEqual([taskedId, { kind: "thread", id: opened.id }]);
+
+        for (const subject of ["g1", opened.id]) {
+          const madeId = (
+            JSON.parse(
+              (yield* p.cli(
+                "task",
+                "create",
+                p.pageDir,
+                subject,
+                "--title",
+                "Compare them",
+              )).stdout,
+            ) as { id: string }
+          ).id;
+          const read = yield* p.state<Record<string, { id: string }>>(madeId);
+          expect(read["widget" in read ? "widget" : "thread"]!.id).toBe(subject);
+        }
+
+        const notThread = yield* p.cli("thread", "resolve", p.pageDir, "g1");
+        expect(notThread.exitCode).not.toBe(0);
+        expect(JSON.parse(notThread.stdout).findings[0]?.code).toBe("unknown-comment");
+        const closed = JSON.parse(
+          (yield* p.cli("thread", "resolve", p.pageDir, "t-store")).stdout,
+        ) as {
+          kind: string;
+          thread: string;
+        };
+        expect([closed.kind, closed.thread]).toEqual(["resolve", opened.id]);
+
+        yield* p.write(TEST_PAGE.replace('id="flag-first"', `id="${opened.id}"`));
+        const dupCheck = yield* p.cli("page", "check", p.pageDir);
+        expect(dupCheck.exitCode).not.toBe(0);
+        expect(dupCheck.stdout).toContain(
+          "ids the page's log already gives its events",
+        );
+      }),
+    );
+  });
+
+  it("folds log onto published page, handles pre-stamp draft, wrappers/settled, flat threads, suggestions, multiple/until, and interactive samples", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+
+        // Pre-stamp draft (#99)
+        const pre = yield* openPage(TEST_PAGE);
+        const preState = yield* pre.state();
+        const [firstEv] = yield* readEvents(pre.pageDir);
+        expect([
+          firstEv!.kind,
+          firstEv!.revision,
+          firstEv!.ts,
+          preState.versions,
+          preState.active!.revision,
+          preState.active!.version,
+          preState.active!.label,
+          preState.title,
+          userQuestions(preState),
+        ]).toEqual([
+          "activation",
+          1,
+          preState.active!.activated_at,
+          [],
+          1,
+          null,
+          "Draft",
+          "t",
+          [],
+        ]);
+        expect(preState.elements.length).toBeGreaterThan(0);
+
+        // Log folded onto published page (#77)
+        const f = yield* openPage(
+          TEST_PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + optionsHtml()),
+        );
+        yield* f.stamp("v1");
+        const s1 = yield* f.state();
+        expect(s1.versions).toEqual([
+          { version: 1, revision: 1, url: "versions/v1.html" },
+        ]);
+        expect([s1.active!.revision, s1.active!.version]).toEqual([1, 1]);
+        expect(
+          yield* fs.readFile(pathService.join(f.pageDir, s1.active!.file)),
+        ).toEqual((yield* readRevisionArtifact(f.pageDir, 1)).html);
+        expect(s1.source).toMatchObject({
+          file: "index.html",
+          live: true,
+          error: null,
+        });
+        expect(s1.data).toEqual({ dir: "data", errors: [] });
+        expect(s1.event_seq).toBe((yield* readEvents(f.pageDir)).at(-1)!.seq);
+        expect(userQuestions(s1)).toEqual([qEntry("g1")]);
+        expect(s1.elements.map((e) => e.id)).toEqual(
+          expect.arrayContaining(["g1", "o-shim", "o-stage"]),
+        );
+        expect(s1.state).toEqual([]);
+
+        yield* f.act("g1", "choose", { value: ["o-shim"] }, true);
+        const s2 = yield* f.state();
+        expect(userQuestions(s2)).toEqual([]);
+        expect(s2.state).toEqual([
+          {
+            widget: "g1",
+            unit: "g1",
+            verb: "choose",
+            detail: { value: ["o-shim"] },
+            revision: 1,
+            seq: 2,
+            thread: null,
+            subject: { kind: "widget", id: "g1" },
+            threads: [],
+            says: { "o-shim": "Shim it Fastest to ship." },
+            names: { "o-shim": "Shim it" },
+          },
+        ]);
+        expect([s2.user_unacknowledged, s2.unacknowledged]).toEqual([1, 1]);
+
+        yield* f.act("g1", "answer", {}, true);
+        expect((yield* f.state()).state.map((item) => item.verb)).toEqual([
+          "answer",
+          "choose",
+        ]);
+
+        // Question region wrapper + markup selected vs settled (#90, #91)
+        const regionOpts =
+          '<lf-options id="g1"><lf-option id="o-shim" label="Shim it" selected><strong>Shim it</strong> s.</lf-option>' +
+          '<lf-option id="o-stage" label="Migrate in stages"><strong>Migrate in stages</strong> t.</lf-option></lf-options>';
+        const reg = yield* openPage(
+          TEST_PAGE.replace(
+            "<h2>Plan</h2>",
+            `<section id="plan-decision"><h2>Plan</h2><p>Frame.</p>${regionOpts}</section>`,
+          ),
+        );
+        yield* reg.stamp("v1");
+        expect(userQuestions(yield* reg.state())).toEqual([qEntry("g1")]);
+        yield* reg.write(
+          TEST_PAGE.replace(
+            "<h2>Plan</h2>",
+            `<section id="plan-decision"><h2>Plan</h2><p>Frame.</p>${regionOpts.replace('<lf-options id="g1"', '<lf-options id="g1" settled')}</section>`,
+          ),
+        );
+        yield* reg.stamp("v2");
+        expect(userQuestions(yield* reg.state())).toEqual([]);
+
+        // Flat threads + --after + suggestion across edit + thread multiple/until (#92, #94, #95)
+        const th = yield* openPage(TEST_PAGE);
+        yield* th.stamp("v1");
+        const opened = yield* th.post({
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "cameras are flaky",
+          anchor: { element: "s-1", quote: "Ship dark" },
+        });
+        const answered = yield* th.post({
+          kind: "reply",
+          author: "agent",
+          agent: "Indexer",
+          parent: opened.id,
+          text: "two of them share a power rail",
+        });
+        const suggestion = yield* th.post({
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "Ship dark behind the importer flag.",
+          anchor: { element: "plan", quote: "Ship dark" },
+          suggestion: true,
+        });
+        const multRoot = yield* th.post({
+          kind: "comment",
+          author: "agent",
+          revision: 1,
+          text:
+            'Which mitigations?\n\n<lf-group id="gm-decision" label="Which mitigations?">' +
+            '<h2 id="gm-decision-h">Which mitigations?</h2><lf-options id="gm" multiple>' +
+            '<lf-option id="m-cap" label="Cap retries"><strong>Cap retries</strong></lf-option>' +
+            '<lf-option id="m-alert" label="Alert"><strong>Alert</strong></lf-option></lf-options></lf-group>',
+        });
+
+        const tWhole = yield* th.state();
+        expect(tWhole.threads.find((t) => t.id === opened.id)).toEqual({
+          id: opened.id,
+          anchor: { element: "s-1", quote: "Ship dark" },
+          title: null,
+          resolved: null,
+          unread: [answered.id],
+          leading: opened.id,
+        });
+        expect(
+          (yield* th.state<ThreadPageState>(opened.id)).content.map(
+            (m) => m["message"],
+          ),
+        ).toEqual([opened.id, answered.id]);
+        expect(
+          (yield* th.state<ThreadPageState>(opened.id, {
+            after: opened.seq,
+          })).content.map((m) => m["message"]),
+        ).toEqual([answered.id]);
+
+        expect(
+          (yield* th.state<ThreadPageState>(suggestion.id)).content[0]!["suggestion"],
+        ).toBe(true);
+        yield* th.post({
+          kind: "edit",
+          author: "user",
+          message: suggestion.id,
+          base: suggestion.id,
+          text: "Ship dark behind the flag.",
+        });
+        expect(
+          (yield* th.state<ThreadPageState>(suggestion.id)).content[0]!["suggestion"],
+        ).toBe(true);
+
+        const wantMultQ = [qEntry("gm", "lf-options", multRoot.id)];
+        expect(userQuestions(tWhole)).toEqual(wantMultQ);
+        yield* th.act("gm", "choose", { value: ["m-cap"] }, false);
+        expect(userQuestions(yield* th.state())).toEqual(wantMultQ);
+        yield* th.act("gm", "answer", {}, true);
+        expect(userQuestions(yield* th.state())).toEqual([]);
+
+        // Interactive sample records pick with attention: false and never asks (#101)
+        const sample = yield* openPage(
+          TEST_PAGE.replace(
+            "</section>",
+            '<lf-sample id="practice" interactive><lf-group id="practice-ask" label="Which queue policy?">' +
+              '<h3 id="practice-ask-h">Which queue policy?</h3><lf-options id="practice-policy">' +
+              '<lf-option id="practice-a">A</lf-option><lf-option id="practice-b">B</lf-option>' +
+              "</lf-options></lf-group></lf-sample></section>",
+          ),
+        );
+        yield* sample.stamp("v1");
+        expect((yield* sample.state()).questions).toEqual([]);
+        const samplePick = yield* sample.act(
+          "practice-policy",
+          "choose",
+          { value: ["practice-a"] },
+          true,
+        );
+        expect(samplePick.attention).toBe(false);
+        expect((yield* sample.state()).questions).toEqual([]);
+      }),
+    );
+  });
+
+  it("handles work-fixture task rollups, report settlement & clock-tie ordering, quoted samples, and conditional draft edits", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const workPkgs = ["default", "./tests/fixtures/packages/work"];
+
+        // 1. Task rollups (#96)
+        const tasksHtml =
+          '<lf-test-tasks id="work">' +
+          '<lf-test-task id="vendor" status="blocked"><strong>Vendor fix</strong></lf-test-task>' +
+          '<lf-test-task id="copy" status="review"><strong>Copy review</strong></lf-test-task>' +
+          '<lf-test-task id="future" status="active"><strong>Future review</strong>' +
+          '<lf-group id="future-decision" label="Review it now?"><h3 id="future-decision-h">Review it now?</h3>' +
+          '<lf-options id="future-review"><lf-option id="future-yes">Yes</lf-option><lf-option id="future-no">No</lf-option></lf-options></lf-group></lf-test-task>' +
+          '<lf-test-task id="decision" status="blocked"><strong>User decision</strong>' +
+          '<lf-group id="decision-decision" label="Which way out?"><h3 id="decision-decision-h">Which way out?</h3>' +
+          '<lf-options id="decision-options"><lf-option id="decision-a">A</lf-option><lf-option id="decision-b">B</lf-option></lf-options></lf-group></lf-test-task>' +
+          '<lf-test-task id="release" status="review"><strong>Release review</strong>' +
+          '<lf-test-task id="release-build" status="done"><strong>Build release</strong></lf-test-task></lf-test-task></lf-test-tasks>';
+        const rollup = yield* openPage(
+          TEST_PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + tasksHtml),
+          {
+            initPackages: workPkgs,
+          },
+        );
+        yield* rollup.stamp("v1");
+        expect(userQuestions(yield* rollup.state())).toEqual([
+          qEntry("future-review"),
+          qEntry("decision-options"),
+        ]);
+
+        // 2. Report lifecycle & clock-tie causal ordering (#97, #98)
+        const oneTask =
+          '<lf-test-tasks id="work"><lf-test-task id="t-parser" status="review">' +
+          "<strong>Parser</strong> Ready for eyes.</lf-test-task></lf-test-tasks>";
+        const rep = yield* openPage(
+          TEST_PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + oneTask),
+          {
+            initPackages: workPkgs,
+          },
+        );
+        yield* rep.stamp("v1");
+        const tiedTs = "2026-08-24T12:00:00-07:00";
+        const reportBody = {
+          kind: "report",
+          author: "agent",
+          agent: "worker",
+          ts: tiedTs,
+          revision: 1,
+          widget: "t-parser",
+          verb: "status",
+          detail: { value: "done" },
+        };
+        const rep1 = yield* rep.post(reportBody);
+        const repS0 = yield* rep.state();
+        expect(userQuestions(repS0)).toEqual([]);
+        expect(repS0.reports).toEqual([
+          {
+            id: rep1.id,
+            target: { kind: "widget", id: "t-parser" },
+            source: "report",
+            verb: "status",
+            detail: { value: "done" },
+            text: null,
+            ts: tiedTs,
+            revision: 1,
+            seq: 2,
+            agent: "worker",
+            session: null,
+            disposition: "effective",
+          },
+        ]);
+        const rep2 = yield* rep.post(reportBody);
+        expect((yield* rep.state()).reports.map((r) => [r.source, r.id])).toEqual([
+          ["report", rep1.id],
+          ["report", rep2.id],
+        ]);
+        yield* rep.write(
+          TEST_PAGE.replace(
+            "<h2>Plan</h2>",
+            "<h2>Plan</h2>" + oneTask.replace('"review"', '"done"'),
+          ),
+        );
+        yield* rep.stamp("absorbed");
+        const repS2 = yield* rep.state();
+        expect([repS2.reports.map((r) => r.disposition), userQuestions(repS2)]).toEqual(
+          [["settled", "settled"], []],
+        );
+
+        // 3. Quoted sample doesn't hide real sibling question (#100)
+        const quoted = yield* openPage(
+          TEST_PAGE.replace(
+            "</section>",
+            '<lf-test-plan id="hub"><lf-test-task id="goal" status="blocked"><strong>Blocked goal</strong>' +
+              '<lf-sample id="sample"><lf-options id="example"><lf-option id="example-a" label="Example only"><strong>Example only</strong></lf-option></lf-options></lf-sample>' +
+              '<lf-group id="real-decision" label="What next?"><h3 id="real-decision-h">What next?</h3>' +
+              '<lf-options id="real"><lf-option id="real-a">A</lf-option><lf-option id="real-b">B</lf-option></lf-options></lf-group>' +
+              "</lf-test-task></lf-test-plan></section>",
+          ),
+          { initPackages: workPkgs },
+        );
+        yield* quoted.stamp("v1");
+        expect(userQuestions(yield* quoted.state())).toEqual([qEntry("real")]);
+
+        // 4. Conditional edit decision on `<lf-draft required>` (#102)
+        const draftGoal = (required: boolean, body: string) =>
+          '<lf-test-plan id="hub"><lf-test-task id="goal" status="active"><strong>Import</strong>' +
+          `<lf-draft id="cargo"${required ? " required" : ""}><pre>\n${body}\n</pre></lf-draft></lf-test-task></lf-test-plan>`;
+        const cond = yield* openPage(
+          TEST_PAGE.replace("</section>", draftGoal(true, "paste") + "</section>"),
+          {
+            initPackages: workPkgs,
+          },
+        );
+        yield* cond.stamp("v1");
+        expect(userQuestions(yield* cond.state())).toEqual([
+          qEntry("cargo", "lf-draft"),
+        ]);
+        yield* cond.act("cargo", "edit", { value: "ledger_id,amount\n7,42" }, true);
+        expect(userQuestions(yield* cond.state())).toEqual([]);
+        yield* cond.write(
+          TEST_PAGE.replace(
+            "</section>",
+            draftGoal(false, "ledger_id,amount\n7,42") + "</section>",
+          ),
+        );
+        yield* cond.stamp("v2");
+        expect(userQuestions(yield* cond.state())).toEqual([]);
+      }),
+    );
+  });
+
+  it("keeps admitted action readings identical after r1 deletion, preserves Markdown whitespace, and handles legacy/retraction/anchor transitions", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const readServed = (pageDir: string, stateHome: string, rev: number) =>
+          Effect.gen(function* () {
+            const presence = yield* Presence;
+            const revCache = yield* RevisionCache;
+            const events = yield* readEvents(pageDir);
+            const wr = yield* presence.readWork(pageDir, events);
+            const revsMap = new Map<
+              number,
+              Effect.Success<ReturnType<typeof loadRevision>>
+            >();
+            for (const r of neededRevisions(events, rev)) {
+              revsMap.set(r, yield* revCache.load(pageDir, r, events));
+            }
+            return buildServedReading({
+              now: "2026-08-24T12:00:00Z",
+              taken: 0,
+              activeRevision: rev,
+              events,
+              allRevisions: new Set(listRevisions(events)),
+              revisions: revsMap,
+              work: wr.work,
+              data: yield* readData(pageDir, revsMap.get(rev)!.reading.registry),
+              files: {},
+              presence: yield* presence.presence(pageDir, events),
+              viewRevision: rev,
+            });
+          }).pipe(Effect.provide(makeCmdLayer(stateHome)));
+
+        // 1. Act reads the same once its revision file is deleted (#107)
+        const longText = Array.from({ length: 200 }, (_, n) => `reason${n}`).join(" ");
+        const asked =
+          '<lf-group id="q" label="Which steps?"><h2>Which steps?</h2><lf-options id="steps" multiple>' +
+          '<lf-option id="flag" label="Flag first">Ship dark.</lf-option>' +
+          `<lf-option id="long">${longText}</lf-option></lf-options></lf-group>`;
+        const wrapHtml = (title: string, body: string) =>
+          `<!doctype html><html lang="en"><head><title>${title}</title></head><body><main>${body}</main></body></html>`;
+        const gone = yield* openPage(wrapHtml("First", asked));
+        const act1 = yield* gone.provide(activateSource(gone.pageDir));
+        expect([act1.error, act1.revision]).toEqual([null, 1]);
+        const own = `My *own* step, ${longText}`;
+        yield* gone.act(
+          "steps",
+          "choose",
+          { value: ["flag", "long"], words: [own] },
+          false,
+        );
+        const commentEv = yield* gone.post({
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "Why this one?",
+          anchor: { element: "flag" },
+        });
+        const doneEv = yield* gone.act("steps", "answer", {}, true);
+        yield* gone.write(
+          wrapHtml(
+            "Second",
+            asked
+              .replace("Flag first", "Reworded")
+              .replace("Ship dark.", "Changed.")
+              .replace(longText, "Cut."),
+          ),
+        );
+        const act2 = yield* gone.provide(activateSource(gone.pageDir));
+        expect([act2.error, act2.revision]).toEqual([null, 2]);
+
+        const readAll = () =>
+          Effect.gen(function* () {
+            const served = yield* readServed(gone.pageDir, gone.stateHome, 2);
+            expect(JSON.stringify(served)).not.toContain('"facts"');
+            const batch = yield* Effect.gen(function* () {
+              const delivery = yield* Delivery;
+              return yield* withPageTransaction(gone.pageDir, {}, (tx) =>
+                delivery.batchData(
+                  gone.pageDir,
+                  tx,
+                  tx.events.filter((e) => e.author === "user"),
+                ),
+              );
+            }).pipe(Effect.provide(makeCmdLayer(gone.stateHome)));
+            return {
+              history: served.browser!.history,
+              undo: served.browser!.views["2"]!.undo,
+              delivered: batch,
+              state: (yield* gone.state()).state,
+              thread: (yield* gone.state<ThreadPageState>(commentEv.id)).thread,
+            };
+          });
+
+        const before = yield* readAll();
+        const excerpt = fitted(longText, 400);
+        const words = { flag: "Ship dark.", long: excerpt };
+        const deliveredDone = before.delivered.events.find(
+          (e) => e["id"] === doneEv.id,
+        )!;
+        expect([
+          deliveredDone["says"],
+          deliveredDone["names"],
+          deliveredDone["words"],
+        ]).toEqual([words, { ...words, flag: "Flag first" }, [own]]);
+        const expectedAnswer = { form: "answer", chosen: ["Flag first", excerpt, own] };
+        expect([before.undo[0]!.action, before.history[0]!.action]).toEqual([
+          expectedAnswer,
+          expectedAnswer,
+        ]);
+        expect(
+          Object.fromEntries(
+            before.state.map((e) => [e.verb, [e.says, e.words ?? null, e.detail]]),
+          ),
+        ).toEqual({
+          choose: [words, null, { value: ["flag", "long"], words: [own] }],
+          answer: [words, [own], {}],
+        });
+
+        const evs = yield* readEvents(gone.pageDir);
+        const actName1 = revisionEvents(evs).get(1)!.activation!;
+        expect(actName1).not.toBe(revisionEvents(evs).get(2)!.activation!);
+        yield* fs.remove(
+          pathService.join(
+            gone.pageDir,
+            REVISIONS_DIR,
+            `${actName1.slice(actName1.indexOf("-") + 1)}.json`,
+          ),
+        );
+        expect(yield* readAll()).toEqual(before);
+
+        // 2. Exact Markdown body retains saved whitespace across revision (#122)
+        for (const wsSource of ["    code", "A ", "A\n", "A  \nB", "\nA"]) {
+          const ws = yield* openPage(TEST_PAGE);
+          const writePre = (body: string) =>
+            ws.write(
+              TEST_PAGE.replace(
+                "<h2>Plan</h2>",
+                `<h2>Plan</h2><lf-draft id="exact"><pre>${body.startsWith("\n") ? `\n${body}` : body}</pre></lf-draft>`,
+              ),
+            );
+          yield* writePre("Original.");
+          yield* ws.stamp("v1");
+          yield* ws.act("exact", "edit", { value: wsSource }, Boolean(wsSource));
+          yield* writePre(wsSource);
+          expect(
+            (yield* ws.provide(checkSource(ws.pageDir, yield* readEvents(ws.pageDir))))
+              .errors,
+          ).toEqual([]);
+          yield* ws.stamp("take in exact Markdown source");
+          expect(
+            (yield* ws.state()).state
+              .filter((i) => i.verb === "edit")
+              .map((e) => e.detail),
+          ).toEqual([{ value: wsSource }]);
+        }
+
+        // 3. Decision wording/defaults revisions + legacy state.update + add/choose (#123, #124, #125)
+        const live = optionsHtml("", "", "Fastest to ship.", "Two.");
+        const rev = yield* openPage(
+          TEST_PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + live),
+        );
+        yield* rev.stamp("v1");
+        const picked = yield* rev.act("g1", "choose", { value: ["o-shim"] }, true);
+        yield* rev.write(
+          TEST_PAGE.replace(
+            "<h2>Plan</h2>",
+            "<h2>Plan</h2>" +
+              live
+                .replace(
+                  "Fastest to ship.",
+                  'A revised recommendation. <small class="lf-tag">Recommended</small>',
+                )
+                .replace('id="o-stage"', 'id="o-stage" selected'),
+          ),
+        );
+        yield* rev.stamp("revise recommendation");
+        expect(
+          (yield* rev.state()).state.find((i) => i.verb === "choose")?.detail,
+        ).toEqual({ value: ["o-shim"] });
+
+        const logPath = pathService.join(rev.pageDir, "events.jsonl");
+        const legacyLines = (yield* fs.readFileString(logPath))
+          .trimEnd()
+          .split("\n")
+          .map((line) => {
+            const ev = JSON.parse(line) as Record<string, unknown>;
+            if (ev["id"] === picked.id) {
+              (ev["meaning"] as Record<string, Record<string, unknown>>)["state"]![
+                "update"
+              ] = false;
+            }
+            return JSON.stringify(ev);
+          });
+        yield* fs.writeFileString(logPath, `${legacyLines.join("\n")}\n`);
+        const legacyRead = yield* rev.state(undefined, { includeFinished: true });
+        expect(legacyRead.state.find((i) => i.verb === "choose")?.detail).toEqual({
+          value: ["o-shim"],
+        });
+        const legacyQ = legacyRead.questions.find(
+          (q) => (q["source"] as Record<string, unknown>)["kind"] === "widget",
+        )!;
+        expect([
+          legacyQ["state"],
+          legacyQ["outcome"],
+          legacyQ["end"],
+          (
+            (legacyQ["answer"] as Record<string, unknown>)["event"] as Record<
+              string,
+              unknown
+            >
+          )["id"],
+        ]).toEqual(["ended", "done", null, picked.id]);
+
+        yield* rev.write(TEST_PAGE);
+        yield* rev.stamp("retire answered question");
+        const afterRetire = yield* readEvents(rev.pageDir);
+        expect([
+          afterRetire.some((e) => e.id === picked.id),
+          afterRetire.some((e) => Boolean(e["restated"])),
+        ]).toEqual([true, false]);
+
+        const add = yield* openPage(
+          TEST_PAGE.replace(
+            "<h2>Plan</h2>",
+            "<h2>Plan</h2>" + optionsHtml("", "", "Fast.", "Two."),
+          ),
+        );
+        yield* add.stamp("v1");
+        const p2 = yield* add.act("g1", "choose", { value: ["o-shim"] }, true);
+        const addLogPath = pathService.join(add.pageDir, "events.jsonl");
+        const addLines = (yield* fs.readFileString(addLogPath)).trimEnd().split("\n");
+        const ownOpt = "g1-option-1";
+        const said = { says: { [ownOpt]: "Ask Ana" }, names: {} };
+        const p2Raw = JSON.parse(addLines.pop()!) as Record<string, unknown>;
+        const p2Meaning = p2Raw["meaning"] as Record<string, unknown>;
+        const nextMeaning: Record<string, unknown> = {
+          ...p2Meaning,
+          depends: ["g1", ownOpt],
+        };
+        const { answer: _dropAnswer, ...addMeaningBase } = nextMeaning;
+        yield* fs.writeFileString(
+          addLogPath,
+          `${[
+            ...addLines,
+            JSON.stringify({
+              ...p2Raw,
+              id: "0add0add",
+              verb: "add",
+              detail: { option: ownOpt, text: "Ask Ana" },
+              answered: false,
+              attention: false,
+              facts: said,
+              meaning: {
+                ...addMeaningBase,
+                unit: ownOpt,
+                creates: "lf-option",
+                state: {
+                  ...(p2Meaning["state"] as Record<string, unknown>),
+                  unit: "option",
+                  record: null,
+                },
+              },
+            }),
+            JSON.stringify({
+              ...p2Raw,
+              seq: Number(p2Raw["seq"]) + 1,
+              detail: { value: [ownOpt] },
+              facts: said,
+              meaning: nextMeaning,
+            }),
+          ].join("\n")}\n`,
+        );
+        const addRead = yield* add.state(undefined, { includeFinished: true });
+        expect(addRead.state.map((s) => [s.verb, s.says])).toEqual([
+          ["choose", said.says],
+        ]);
+        const addQ = addRead.questions.find(
+          (q) => (q["source"] as Record<string, unknown>)["kind"] === "widget",
+        )!;
+        expect(
+          (
+            (addQ["answer"] as Record<string, unknown>)["event"] as Record<
+              string,
+              unknown
+            >
+          )["id"],
+        ).toBe(p2.id);
+        expect(
+          (yield* readServed(add.pageDir, add.stateHome, 1)).browser!.history[0]!
+            .action,
+        ).toEqual({
+          form: "choice",
+          chosen: ["Ask Ana"],
+        });
+
+        // 4. Draft edits survive revisions until `restated`; stale `restated` takes back user words once (#126, #127)
+        const d = yield* openPage(TEST_PAGE);
+        const writeDraft = (words: string, attrs = "") =>
+          d.write(
+            TEST_PAGE.replace(
+              "<h2>Plan</h2>",
+              `<h2>Plan</h2><lf-draft id="d1"${attrs}><pre>${words}</pre></lf-draft>`,
+            ),
+          );
+        const draftEdits = () =>
+          d
+            .state()
+            .pipe(
+              Effect.map((s) =>
+                s.state.filter((i) => i.verb === "edit").map((i) => i.detail["value"]),
+              ),
+            );
+        yield* writeDraft("Ship the flag dark, then backfill.");
+        yield* d.stamp("v1");
+        yield* d.act("d1", "edit", { value: "Cut the flag; backfill first." }, true);
+        yield* writeDraft("A new authored draft.");
+        yield* d.stamp("revise draft");
+        expect(yield* draftEdits()).toEqual(["Cut the flag; backfill first."]);
+        yield* writeDraft("Ship it to everyone.", " restated");
+        expect(yield* draftEdits()).toEqual([]);
+        yield* d.act("d1", "edit", { value: "Ship it on Monday." }, true, 3);
+        for (const [words, attrs, standing] of [
+          ["Ship it to a tenth.", " restated", ["Ship it on Monday."]],
+          ["Ship it to a tenth.", "", ["Ship it on Monday."]],
+          ["Ship it to a tenth.", " restated", []],
+        ] as const) {
+          yield* writeDraft(words, attrs);
+          expect(yield* draftEdits()).toEqual([...standing]);
+        }
+
+        // 5. Revisions drop lost visual part, then drop anchor when element disappears (#130)
+        const flowHtml = TEST_PAGE.replace(
+          "</section>",
+          '  <lf-diagram id="flow"><pre>\ngraph LR\n  A --> B\n  </pre></lf-diagram>\n</section>',
+        );
+        const flow = yield* openPage(flowHtml, { packages: ["default", "diagram"] });
+        yield* flow.stamp("v1");
+        const flowRoot = yield* flow.post({
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          anchor: { element: "flow", part: "node:A" },
+          text: "Explain this node.",
+        });
+        yield* flow.write(
+          flowHtml.replace(
+            '<lf-diagram id="flow"><pre>\ngraph LR\n  A --> B\n  </pre></lf-diagram>',
+            '<figure id="flow"><figcaption>A, then B</figcaption></figure>',
+          ),
+        );
+        yield* flow.stamp("revise drawing");
+        expect((yield* flow.state()).threads.map((t) => t.anchor)).toEqual([
+          { element: "flow" },
+        ]);
+        yield* flow.write(flowHtml.replace('id="flow"', 'id="new-flow"'));
+        yield* flow.stamp("replace drawing");
+        expect((yield* flow.state()).threads.map((t) => t.anchor)).toEqual([null]);
+        expect(
+          (yield* readEvents(flow.pageDir)).some((e) => e.id === flowRoot.id),
+        ).toBe(true);
+      }),
     );
   });
 });

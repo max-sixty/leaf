@@ -4,6 +4,10 @@ import { Effect, FileSystem, Layer, Option, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { getMainTs } from "../commands/cli-test-helpers";
+import { withPageTransaction } from "../records/transaction";
+import { KERNEL_PROTOCOL } from "../storage/files";
+import { RevisionCache } from "../source/revisions";
 import { FileLock } from "./file-lock";
 import { runMain, signalExitCode, type TerminationSignal } from "./run-main";
 
@@ -218,6 +222,111 @@ runMain(program, { disableErrorReporting: true });
           assert.strictEqual(Number(status.code), 0);
         }
         assert.strictEqual(fs.readFileSync(sentinelPath, "utf8"), "scope-closed");
+      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+  );
+
+  it.live(
+    "indents JSON for a person at a terminal, keeps agent JSON on one line, and keeps page events JSONL",
+    () =>
+      Effect.gen(function* () {
+        const efs = yield* FileSystem.FileSystem;
+        const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-pty-json-" });
+        const pageDir = path.join(dir, "page");
+        const stateHome = path.join(dir, "state");
+        fs.mkdirSync(pageDir, { recursive: true });
+        fs.mkdirSync(stateHome, { recursive: true });
+        fs.writeFileSync(path.join(pageDir, "events.jsonl"), "");
+        fs.writeFileSync(
+          path.join(pageDir, "layer.json"),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL}`,
+            packages: ["default"],
+          }),
+        );
+        fs.writeFileSync(
+          path.join(pageDir, "index.html"),
+          '<!doctype html><html lang="en"><head><title>TTY</title></head><body><main><p id="p1">Hi.</p></main></body></html>',
+        );
+
+        const mainTs = yield* getMainTs;
+        const runAtPty = (
+          args: ReadonlyArray<string>,
+          extraEnv: Readonly<Record<string, string | undefined>> = {},
+        ) =>
+          Effect.promise(async () => {
+            const chunks: Array<Uint8Array> = [];
+            const baseEnv: Record<string, string | undefined> = {
+              ...process.env,
+              XDG_STATE_HOME: stateHome,
+              CLAUDE_CODE_SESSION_ID: undefined,
+              CODEX_THREAD_ID: undefined,
+              PI_SESSION_ID: undefined,
+              ANTIGRAVITY_CONVERSATION_ID: undefined,
+              LEAF_AGENT: undefined,
+              ...extraEnv,
+            };
+            const env: Record<string, string> = {};
+            for (const [k, v] of Object.entries(baseEnv)) {
+              if (v !== undefined) env[k] = v;
+            }
+            const proc = Bun.spawn(
+              [process.execPath, "--no-install", mainTs, ...args],
+              {
+                env,
+                terminal: {
+                  cols: 200,
+                  rows: 40,
+                  data(_term, chunk) {
+                    chunks.push(new Uint8Array(chunk));
+                  },
+                },
+              },
+            );
+            const exitCode = await proc.exited;
+            const total = chunks.reduce((n, c) => n + c.length, 0);
+            const merged = new Uint8Array(total);
+            let offset = 0;
+            for (const chunk of chunks) {
+              merged.set(chunk, offset);
+              offset += chunk.length;
+            }
+            return {
+              exitCode,
+              text: new TextDecoder().decode(merged).replace(/\r\n/g, "\n"),
+            };
+          });
+
+        const person = yield* runAtPty(["page", "state", pageDir]);
+        assert.strictEqual(person.exitCode, 0, person.text);
+        const reading = JSON.parse(person.text) as Record<string, unknown>;
+        assert.strictEqual(person.text, `${JSON.stringify(reading, null, 2)}\n`);
+
+        const agent = yield* runAtPty(["page", "state", pageDir], {
+          ANTIGRAVITY_CONVERSATION_ID: "agent",
+        });
+        assert.strictEqual(agent.exitCode, 0, agent.text);
+        assert.strictEqual(agent.text.split("\n").length - 1, 1);
+        assert.deepStrictEqual(
+          Object.keys(JSON.parse(agent.text) as Record<string, unknown>),
+          Object.keys(reading),
+        );
+
+        yield* withPageTransaction(pageDir, {}, (tx) =>
+          tx.appendAdmitted({
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            text: "one",
+          }),
+        ).pipe(Effect.provide(RevisionCache.layer));
+
+        const stream = yield* runAtPty(["page", "events", pageDir]);
+        assert.strictEqual(stream.exitCode, 0, stream.text);
+        const lines = stream.text.trimEnd().split("\n");
+        assert.deepStrictEqual(
+          lines.map((line) => (JSON.parse(line) as { seq: number }).seq),
+          [1, 2],
+        );
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 });

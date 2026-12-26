@@ -120,6 +120,14 @@ An anchor on something other than authored words uses other fields:
 - **`from`** and `datum` are the first and last items of a selection across several,
   such as a drag over a diff's lines.
 - **`part`** names a declared part of a picture.
+- **`shown`** is what the user saw of an item or part, which the browser records for the
+  agent. It identifies nothing: the thread stands by the fields above. Both its fields
+  are read as the user begins the comment, cut at 500 characters. `label` is what the
+  page calls the item or part, such as “The copper box”, which their comment box shows.
+  `says` is an item's words, where they quoted none. It leaves out hidden words and what
+  a widget inside draws, and is left off where the user can edit the words in place. A
+  draft returned to keeps `shown`, so it can be older than the `source_revision` beside
+  it.
 - **`name`** says what inside `element` the user pressed. In a design comment it is the
   accessible name of a control, region or picture. In any other it describes a mark that
   has no id, by its words, `title` or `data-` values and, where those don't tell it

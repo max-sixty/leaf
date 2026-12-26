@@ -2774,6 +2774,11 @@ class History(Races, Hands):
                 )
                 held = before.standing.value("optm", "optm", "choose") or []
                 late = any(x.get("revision", 0) > e["revision"] for x in before.log)
+                if not e["attention"] and "optm" in source.settled:
+                    # Fault 5 of `histories.md`, counted and played past.
+                    hold(KNOWN, "a-pick-on-a-settled-question-is-heard", e)
+                    self.really["known: a Done on a settled question wakes nobody"] += 1
+                    continue
                 hold(late or e["facts"]["picked"] == sorted(held), rule, [e, held])
                 words = before.standing.words("optm")
                 hold(late or e["facts"].get("words", []) == words, rule, [e, words])

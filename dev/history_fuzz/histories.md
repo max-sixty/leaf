@@ -140,6 +140,46 @@ takes the two for changes to one paragraph, and merges their sentences.
 **In an ordinary week?** Yes, for someone who edits a letter as Claude does. It takes an
 added or removed paragraph next to a changed one.
 
+## 5. A pick on a question the page never asked, or settled as it asked afresh, wakes nobody
+
+**What the user does.** A page lists a question the agent has already settled. The user
+opens it and picks another option.
+
+**What they get.** The page ticks the new option, and the agent isn't told. The pick goes
+to it only beside the next thing that does wake it, so until the user writes something
+they wait for work nobody has begun. `leaf page state` leaves the question out of
+`questions`, though `state` holds the pick. It happens where
+
+- the page's first version with the question has it `settled`, as a list of decisions
+  already made does; or
+- the version that settles the question also marks the whole `lf-options` `restated`, a
+  small slip from the advice to mark the options they had picked (#11775).
+
+Where the page asked the question first and then settled it, the same pick does wake the
+agent (`asked`, below).
+
+**The steps.** Each opens the settled question in Chromium, picks, and waits as an agent
+does.
+
+```bash
+.venv/bin/python dev/history_fuzz/settled.py born
+.venv/bin/python dev/history_fuzz/settled.py restated
+.venv/bin/python dev/history_fuzz/settled.py asked
+```
+
+**How often.** Each time: 3 of 3 for `restated` and for `born`.
+
+**Where.** `onceAsked` in `server/records/projection.ts` counts a question only where an
+earlier version asked it since it was last restated. Neither of these was, so the pick
+answers no question, and admission stamps it `attention: false`.
+
+**The commit.** 637902a1c (#8291). The rule is deliberate: `awaits` in
+`browser/registry.json` says an element that never asked creates no question. That a pick
+there then wakes nobody seems not to have been weighed.
+
+**In an ordinary week?** Yes, for someone who changes their mind about a decision on a
+page that lists the ones already made.
+
 ## Allowed by a contract, for the maintainer to weigh
 
 - **After a session is resumed, nothing watches its pages until the user's first prompt.**

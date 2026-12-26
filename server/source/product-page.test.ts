@@ -502,6 +502,7 @@ describe("source/product-page contracts", () => {
           "widget",
           "verb",
           "detail",
+          "says",
           "answered",
           "attempt",
         ] as const;

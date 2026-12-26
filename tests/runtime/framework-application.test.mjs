@@ -870,8 +870,10 @@ test("a local send's workflow takes the served workflow's shape", () => {
   // A send is unsent once the server stops answering, though the user made it before.
   app.adopt(state(5));
   assert.equal(app.peek().effective.workflows[0].unsent, false);
-  app.setReach({ reach: "unreachable" });
-  assert.equal(app.peek().effective.workflows[0].unsent, true);
+  for (const reach of ["unreachable", "refused", "faulted", "broken"]) {
+    app.setReach({ reach });
+    assert.equal(app.peek().effective.workflows[0].unsent, true, reach);
+  }
   for (const event of [action("move"), { kind: "resolve", thread: "root" }]) {
     const other = setup();
     other.enqueue({ ...event, attempt: "other" }, "now");

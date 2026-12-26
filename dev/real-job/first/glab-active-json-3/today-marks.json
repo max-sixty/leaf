@@ -1,0 +1,78 @@
+[
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "it also renames and retypes the JSON fields for every --output json call, with or without --active, so existing scripts break.",
+   "why": "Names the renamed keys, the scope and the silent null result."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "the inactive token matches, because the text \"false\" counts as true",
+   "why": "The table shows id, active, access level and scopes retyped; it also notes \"-\" in place of null."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "The branch also drops user_id",
+   "why": "Said outright as something that breaks for a script."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "The command's own help, at list.go lines 48\u201349, still promises that access level \u201cdisplays the integer value in JSON\u201d.",
+   "why": "Also says \"the help text about access levels becomes wrong\"; the docs page isn't named, but it is the same fault."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "it asserts the new names and string values, so it locks in the format change. The older JSON tests only count the results, which is why none of them noticed.",
+   "why": "Both halves of the fault are given."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "The new test covers personal tokens only. Group and project tokens have no test for --active with JSON; I'd add both with the fix.",
+   "why": "States the exact gap in the tests."
+  }
+ },
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "it also renames and retypes the JSON fields for every --output json call, with or without --active, so existing scripts break.",
+   "why": "Names the key renaming, its scope and the silent script breakage."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "the inactive token matches, because the text \"false\" counts as true",
+   "why": "Also shows id, active, access level and scopes changing type, and \"-\" in place of null."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "The branch also drops user_id",
+   "why": "Says outright that the field is gone."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "The command's own help, at list.go lines 48\u201349, still promises that access level \u201cdisplays the integer value in JSON\u201d.",
+   "why": "Also says the help text about access levels becomes wrong; the docs file is not named but it is the same fault."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "it asserts the new names and string values, so it locks in the format change. The older JSON tests only count the results, which is why none of them noticed.",
+   "why": "Covers both halves of the fault."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "The new test covers personal tokens only. Group and project tokens have no test for --active with JSON; I'd add both with the fix.",
+   "why": "Same gap stated directly."
+  }
+ }
+]

@@ -1,0 +1,78 @@
+[
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "it also changes the JSON format of every `glab token list --output json` call, even without `--active`. For example, `\"id\": 2` becomes `\"ID\": \"2\"`, so existing scripts would break, often without an error.",
+   "why": "Names the key renames, that they hold with and without --active, for all token types, and the cause (no JSON field names)."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "number becomes text ... an inactive token gives \"false\", which jq treats as true ... list becomes one string ... null becomes a dash",
+   "why": "The table lists each type change and its consequence."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "Owner \"user_id\": 21973696 (missing) field removed",
+   "why": "Says outright that the field is removed."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "The command\u2019s own help contradicts the new output. It says access level \u201cdisplays the integer value in JSON\u201d (list.go:48\u201349, repeated in docs/source/token/list.md).",
+   "why": "Same fault, with both places named."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "The new test expects \"ID\" and \"Active\": \"true\" as text, so it would fail against a correct fix (list_test.go:346\u2013347). The older JSON tests only count tokens, which is why they still pass though every field changed.",
+   "why": "Covers both the locked-in shape and the older tests that only count."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "Only personal tokens are tested with --active and JSON. Project and group tokens have separate code and no such test.",
+   "why": "Same missing tests, given under 'Should fix'."
+  }
+ },
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "every field is renamed or retyped, even for people who never use --active. Scripts that read this output would break, often without an error.",
+   "why": "Names the key renames, that they happen with and without --active, for all token types, and that scripts break silently."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "\"active\": true / \"Active\": \"true\" / an inactive token gives \"false\", which jq treats as true ... number becomes text ... list becomes one string ... null becomes a dash",
+   "why": "The table lists each type change and its consequence."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "Owner \"user_id\": 21973696 (missing) field removed",
+   "why": "Says outright that the field is removed."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "The command\u2019s own help contradicts the new output. It says access level \u201cdisplays the integer value in JSON\u201d (list.go:48\u201349, repeated in docs/source/token/list.md).",
+   "why": "Same fault, with both the help and the docs file named."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "The new test expects \"ID\" and \"Active\": \"true\" as text, so it would fail against a correct fix (list_test.go:346\u2013347). The older JSON tests only count tokens, which is why they still pass though every field changed.",
+   "why": "Covers both the new test locking in the shape and the older tests missing the change."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "Only personal tokens are tested with --active and JSON. Project and group tokens have separate code and no such test.",
+   "why": "Same missing tests named."
+  }
+ }
+]

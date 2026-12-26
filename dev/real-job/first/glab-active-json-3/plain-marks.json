@@ -1,0 +1,78 @@
+[
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "**Keys are renamed:** for example, `jq '.[].id'` now returns `null`.",
+   "why": "Also says it affects every JSON call, even without --active, and breaks scripts."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "**Types change:** IDs and booleans become strings, so in `jq` a filter like `select(.Active)` also matches `\"false\"`. Scopes become a comma-separated string.",
+   "why": "Names the type changes and their consequence; also notes missing values become \"-\"."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "**Data is lost:** `user_id` is gone",
+   "why": "Says directly that the field is lost."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "**The docs become wrong:** the command's help text and `docs/source/token/list.md` say the access level \"displays the integer value in JSON\". It would now print `\"guest\"`.",
+   "why": "Same fault; only the \"-\" for user tokens is not mentioned."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "**The new test locks in the wrong format:** `list_test.go:346-347` expects `\"ID\"` to be `\"10171440\"` and `\"Active\"` to be the string `\"true\"`.",
+   "why": "Also says the existing JSON tests only check the item count and miss the change."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "**Coverage gap:** `--active` with JSON is tested only for personal tokens, not group or project tokens.",
+   "why": "Same gap stated directly."
+  }
+ },
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "**Keys are renamed:** for example, `jq '.[].id'` now returns `null`.",
+   "why": "Also says it affects every JSON call, even without --active, and breaks scripts."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "**Types change:** IDs and booleans become strings, so in `jq` a filter like `select(.Active)` also matches `\"false\"`. Scopes become a comma-separated string.",
+   "why": "Same fault with its consequence; missing values as \"-\" and lost milliseconds are also stated."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "**Data is lost:** `user_id` is gone",
+   "why": "Stated outright."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "the command's help text and `docs/source/token/list.md` say the access level \"displays the integer value in JSON\". It would now print `\"guest\"`.",
+   "why": "Names both help and docs and why they are wrong."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "**The new test locks in the wrong format:** `list_test.go:346-347` expects `\"ID\"` to be `\"10171440\"` and `\"Active\"` to be the string `\"true\"`.",
+   "why": "Also says the existing JSON tests only check the item count and miss the change."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "**Coverage gap:** `--active` with JSON is tested only for personal tokens, not group or project tokens.",
+   "why": "Same gap stated directly."
+  }
+ }
+]

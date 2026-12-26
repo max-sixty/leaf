@@ -1,0 +1,92 @@
+
+Branch review against main, one commit, d9ec79fd
+Don't merge the --active fix as it stands
+It does stop glab token list --active --output json from returning inactive tokens. But it also renames and retypes the JSON fields for every --output json call, with or without --active, so existing scripts break.
+What should happen to this branch?
+Same token
+main
+This branch
+ID
+"id": 1
+"ID": "1"
+Active
+"active": true
+"Active": "true"
+Access level
+"access_level": 10
+"AccessLevel": "guest"
+Scopes
+"scopes": ["api","read_api"]
+"Scopes": "api,read_api"
+I recommend fixing it first: the fix is small, and I've tried it. If you pick that, I'll make the change here with its tests and leave it uncommitted for you to read. If you pick merging, I'll merge review into your local main and won't push.
+Fix the format before merging
+--active filters the JSON, and the fields stay as they are on main. You have one more small diff to read before merging.
+Merge as it stands
+--active works today. Scripts reading the JSON have to be rewritten, and the help text about access levels becomes wrong.
+What breaks for a script
+I ran three jq filters on the output of plain --output json, for one active token (ID 1) and one inactive (ID 2). None of them raises an error.
+Filter
+main
+This branch
+.[] | .id
+1 2
+null null
+.[] | select(.active) | .name
+"ci"
+nothing
+.[] | select(.Active) | .ID, rewritten for the new names
+nothing
+"1" "2": the inactive token matches, because the text "false" counts as true
+The branch also drops user_id, cuts fractions of a second from created_at, and prints "-" where a missing expiry was null.
+Why it happens
+outputTokens was built for the text table, so every field is already a display string, and the struct has no JSON names. The branch passes it straight to the JSON printer:
+internal/
+commands/
+token/
+list/
+list.go
+1 note
++1−1
+252 unmodified lines
+257
+253
+if o.outputFormat == "json" {
+258
+return o.io.PrintJSON(apiTokens)
+254
+return o.io.PrintJSON(outputTokens)
+This line runs for all JSON output, not only with --active.
+259
+255
+}
+The command's own help, at list.go lines 48–49, still promises that access level “displays the integer value in JSON”. The commit message doesn't mention a format change.
+The fix I tried
+Keep apiTokens, and drop inactive tokens from the API's list before either format uses it. The same line goes in the user, group and project cases:
+tokens = slices.DeleteFunc(tokens, func(t *gitlab.ProjectAccessToken) bool {
+return o.listActive && !t.Active
+})
+apiTokens = tokens
+In a temporary copy, --active returned only the active token and the format matched main. The token/list tests passed once the new test expected id as a number and active as a boolean. Nothing in your checkout changed.
+Tests
+All internal/commands/token tests pass on the branch. I didn't run the rest of the suite, the linter, or the command against a live GitLab server.
+The new test fails on main's code, as it should, but it asserts the new names and string values, so it locks in the format change.
+The older JSON tests only count the results, which is why none of them noticed.
+The new test covers personal tokens only. Group and project tokens have no test for --active with JSON; I'd add both with the fix.
+The whole patch
+2 files
+internal/
+commands/
+token/
+list/
+list.go
++1−5
+internal/
+commands/
+token/
+list/
+list_test.go
++22−0
+Claude awaits
+Next question
+q
+1

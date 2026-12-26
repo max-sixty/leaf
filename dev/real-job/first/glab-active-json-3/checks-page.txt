@@ -1,0 +1,131 @@
+
+Hold this merge: the --active fix also changes the JSON format
+Commit d9ec79fd by the author, on review against main. One commit, two files, closes #8155.
+Someone runs glab token list --active --output json and today gets inactive tokens too. The branch fixes that. But it does so by printing the text table’s rows as JSON, so every field is renamed or retyped, even for people who never use --active. Scripts that read this output would break, often without an error.
+What should happen to this branch?
+Take a script that lists active tokens itself: glab token list --output json | jq '.[] | select(.active) | .id', with one inactive and one active token.
+main
+This branch
+Narrower fix
+That script prints
+the active token
+nothing, no error
+the active token
+--active filters JSON
+no (the bug)
+yes
+yes
+I’d fix it first. The fix is small, and it worked in a scratch copy.
+Fix it here, then merge
+JSON keeps today’s format and --active works. I make the change on this branch with tests and leave it uncommitted for you to review.
+Send it back to Kai
+I draft the review comment for you to post. The merge waits on Kai, so it may not land today.
+Merge it as it stands
+The bug is fixed today. Existing scripts break on upgrade, so it needs a breaking-change note, and the help text needs correcting. I change nothing.
+1. Must fix: the JSON format changes for every call
+These are fields from the same project token, printed by each version. Group tokens change the same way. Personal tokens do too, and they gain an AccessLevel of "-".
+Field
+main
+This branch
+What changed
+Token ID
+"id": 2
+"ID": "2"
+number becomes text
+Active
+"active": true
+"Active": "true"
+an inactive token gives "false", which jq treats as true
+Access level
+"access_level": 10
+"AccessLevel": "guest"
+the help text promises the integer
+Scopes
+"scopes": ["api","read_api"]
+"Scopes": "api,read_api"
+list becomes one string
+No expiry
+"expires_at": null
+"ExpiresAt": "-"
+null becomes a dash
+No description
+"description": ""
+"Description": "-"
+empty becomes a dash
+Created
+"created_at": "2024-07-07T07:59:35.767Z"
+"CreatedAt": "2024-07-07T07:59:35Z"
+milliseconds dropped
+Owner
+"user_id": 21973696
+(missing)
+field removed
+The cause is one line. outputTokens holds strings formatted for the table, and its type has no JSON field names:
+internal/
+commands/
+token/
+list/
+list.go
+1 note
++1−1
+250 unmodified lines
+255
+251
+}
+256
+252
+257
+253
+if o.outputFormat == "json" {
+258
+return o.io.PrintJSON(apiTokens)
+254
+return o.io.PrintJSON(outputTokens)
+This runs for all JSON output, with or without --active.
+259
+255
+}
+260
+256
+261
+257
+table := createTablePrinter(outputTokens)
+The command’s own help contradicts the new output. It says access level “displays the integer value in JSON” (list.go:48–49, repeated in docs/source/token/list.md).
+2. Should fix: the tests lock in the new format and miss two cases
+The new test expects "ID" and "Active": "true" as text, so it would fail against a correct fix (list_test.go:346–347).
+The older JSON tests only count tokens, which is why they still pass though every field changed. One should check field names and types.
+Only personal tokens are tested with --active and JSON. Project and group tokens have separate code and no such test. I ran both by hand, and they filter correctly.
+The narrower fix
+Drop inactive tokens from the API’s list before either output uses it, and go on printing that list as JSON. In a scratch copy this filtered all three token types and left the JSON without --active identical to main. The package’s tests pass once the new test’s two assertions use the original names and types. Your branch is untouched.
+internal/
+commands/
+token/
+list/
+list.go
++10−6
+Shown against main, with indentation-only changes hidden.
+What I checked
+On the branch, the tests under token/ and go vet pass, and the whole project builds.
+The new test fails on main, so it does catch the original bug.
+I compared output from main, the branch and the narrower fix using mocked API responses, for all three token types.
+Not run: the rest of the project’s tests, its linter, and anything against a real GitLab server. I couldn’t read issue #8155, so I don’t know whether it asks for a format change; the commit message doesn’t mention one.
+The whole change
+2 files
+internal/
+commands/
+token/
+list/
+list.go
++1−5
+internal/
+commands/
+token/
+list/
+list_test.go
++22−0
+Please open issue #8155, which this branch's commit…
+Claude awaits
+Next question
+q
+2
+1 comment

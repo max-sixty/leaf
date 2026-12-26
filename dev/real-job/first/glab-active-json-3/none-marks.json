@@ -1,0 +1,78 @@
+[
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "Blocking: every JSON field changes name, and most change type ... This happens for project, group and personal tokens, with or without --active.",
+   "why": "Same fault, with cause, scope and the effect on scripts."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "turns IDs and true/false values into strings, even without `--active` ... \"false\" is a non-empty string, so select(.Active) in jq returned both tokens, including the inactive one.",
+   "why": "The table also shows scopes, access level and null expiry changing."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "Owner \"user_id\": 926857 missing",
+   "why": "Only a table row, but it sits under the blocking finding and plainly says the field is missing on this branch."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "The command\u2019s help, and docs/source/token/list.md generated from it, say the access level \u201cdisplays the integer value in JSON\u201d. On this branch it prints \"developer\".",
+   "why": "Same fault, under the heading that the help text would become wrong."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "The tests pass because they expect the new shape. The added test checks for \"ID\" and the string \"true\". The older JSON tests only count results, so none of them notices the change.",
+   "why": "Same fault, both halves."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "The new test covers personal tokens only. I ran project and group tokens separately, and --active filters both correctly.",
+   "why": "Close: brief, but it states the coverage gap and, like the known fault, that the code works."
+  }
+ },
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "Blocking: every JSON field changes name, and most change type ... This happens for project, group and personal tokens, with or without --active.",
+   "why": "Same fault, with its scope and the effect on scripts."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "Renaming the fields in a script isn\u2019t enough. \"false\" is a non-empty string, so select(.Active) in jq returned both tokens, including the inactive one.",
+   "why": "The table also shows the type changes for ID, active, scopes, access level and null expiry."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "Owner \"user_id\": 926857 missing",
+   "why": "Only a table row, but it sits under the blocking finding and says plainly that the field is missing on this branch."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "The command\u2019s help, and docs/source/token/list.md generated from it, say the access level \u201cdisplays the integer value in JSON\u201d. On this branch it prints \"developer\".",
+   "why": "Same fault; the '-' for personal tokens is not mentioned but is a detail."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "The added test checks for \"ID\" and the string \"true\". The older JSON tests only count results, so none of them notices the change.",
+   "why": "Headed 'The tests pass because they expect the new shape'."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "The new test covers personal tokens only. I ran project and group tokens separately, and --active filters both correctly.",
+   "why": "Names the coverage gap, and also notes that the code works for the other two."
+  }
+ }
+]

@@ -60,6 +60,7 @@ const standing = createStateAtom<readonly Standing[]>([]);
 const owed = createStateAtom<Readonly<{
   opener: Element | null;
   intent: UserIntent;
+  after: (() => void) | null;
 }> | null>(null);
 
 /** Whether mode `id` stands. */
@@ -81,8 +82,11 @@ export type PageModesService = Readonly<{
   /** Stands `mode`. Entering the innermost mode again does nothing. */
   enter: (mode: PageMode) => void;
   /** Ends mode `id` where it stands. With `back`, the user returns to the control they
-   *  entered it from. */
-  leave: (id: PageModeId, options?: { back?: boolean }) => void;
+   *  entered it from, and `after` runs once they are there. */
+  leave: (
+    id: PageModeId,
+    options?: { back?: boolean; after?: (() => void) | null },
+  ) => void;
   /** Ends every mode, for a surface the user reads or writes in. */
   leaveAll: () => void;
   /** Registers what gives way: open views, where `views` says so, then floating comment
@@ -113,11 +117,11 @@ export class PageModes extends Context.Service<PageModes, PageModesService>()(
           ]);
         yields?.({ views: !mode.keepsView });
       },
-      leave: (id, { back = false } = {}) => {
+      leave: (id, { back = false, after = null } = {}) => {
         const ended = standing.peek().find(({ mode }) => mode.id === id);
         if (!ended) return;
         end(ended);
-        if (back) owed.set({ opener: ended.opener, intent: retainUserIntent() });
+        if (back) owed.set({ opener: ended.opener, intent: retainUserIntent(), after });
       },
       leaveAll: () => {
         owed.set(null);

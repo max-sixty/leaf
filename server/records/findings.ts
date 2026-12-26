@@ -19,7 +19,7 @@ import type { DataBindingConflict, DataBindingConflictSeat } from "../source/dat
 import { GUARANTEES as REGISTRY_GUARANTEES } from "../source/registry";
 import { canonicalJsonString } from "../storage/records";
 
-export { findingToJson, type StructuredFinding as CheckFinding };
+export { elementAt, findingToJson, type StructuredFinding as CheckFinding };
 
 const GUARANTEES = {
   ...REGISTRY_GUARANTEES,

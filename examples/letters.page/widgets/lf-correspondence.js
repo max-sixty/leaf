@@ -46,7 +46,7 @@ import {
 import { afterPresentation, focusDestination } from "/runtime/widget-api.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { nextFrame, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
   answered,
   answerOf,
@@ -933,7 +933,7 @@ const Correspondence = Html.component({
       return drawRoot(h, (root) =>
         root.children(
           (h.props.children ?? []).map((child) =>
-            child.tag === "lf-leaf-icon" ? null : drawSource(h, child),
+            child.tag === "lf-icon" ? null : drawSource(h, child),
           ),
         ),
       );
@@ -1194,7 +1194,7 @@ function letterRow(h, post, letter, row) {
     h.span
       .class(danger ? "why careful" : "why")
       .children(
-        hand && hand.how !== "none" ? iconSvg(h, "check", "tick") : null,
+        hand && hand.how !== "none" ? symbolSvg(h, "check", "tick") : null,
         fill(letter, state, why ?? ""),
       ),
   );
@@ -1238,7 +1238,7 @@ function bar(h, model, post, letter) {
       .attr("aria-label", name)
       .prop("disabled", letter ? at + by < 0 : by > 0)
       .on("click", Msg.Moved({ by }))
-      .children(iconSvg(h, icon, "icon"));
+      .children(symbolSvg(h, icon, "icon"));
   return h.div
     .key("bar")
     .class("bar")
@@ -2178,7 +2178,7 @@ function theirs(h, model, letter, post) {
       .attr("aria-label", name)
       .prop("disabled", at + by < 0 || at + by >= letter.messages.length)
       .on("click", Msg.Stepped({ by }))
-      .children(iconSvg(h, icon, "icon"));
+      .children(symbolSvg(h, icon, "icon"));
   const kind = { you: "yours", them: "his", call: "note", met: "note" }[message.kind];
   return h.article
     .key("theirs")

@@ -3,7 +3,7 @@
  * sidebar overlays the framed page rather than narrowing it past what a page's wide
  * content needs) and fills a definite-height parent when `--lf-full-height: 1` is set. */
 /* Shared lavender/plum chrome tint for pages marked `fleet-page` (read by both
- * `chrome.css` for the floating panel/cards and `.lf-fleet-seat` for `<lf-leaf-icon>`).
+ * `chrome.css` for the floating panel/cards and `.lf-fleet-seat` for `<lf-icon>`).
  * Derived from `--lf-ground` with clamped lightness so it stays visible on pure white
  * and near-black grounds alike. */
 :root.fleet-page {
@@ -376,7 +376,7 @@ lf-fleet {
     color: var(--lf-muted);
   }
 
-  /* The page's unread threads, marked as its own Leaf icon marks them: a dot in the
+  /* The page's unread threads, marked as its own icon marks them: a dot in the
    * agent's blue (tokens.css, "Leaf's own marks"), set apart from the count of what
    * waits on the user so the two don't read as one mark. Where no count shows, the dot
    * keeps the place it has beside a one-digit count, so one-pill and zero-pill rows
@@ -581,7 +581,7 @@ lf-fleet {
     }
   }
 
-  /* Optional `<lf-leaf-icon>` authored inside `<lf-fleet>`: sits flush in the
+  /* Optional `<lf-icon>` authored inside `<lf-fleet>`: sits flush in the
    * top-left 44×44 corner across every layout state (docked rail, collapsed ribbon,
    * narrow closed, and narrow overlay drawer). */
   .lf-fleet-seat {
@@ -592,7 +592,7 @@ lf-fleet {
     display: inline-flex;
   }
 
-  .lf-fleet-seat > lf-leaf-icon {
+  .lf-fleet-seat > lf-icon {
     inline-size: 2.75rem;
     block-size: 2.75rem;
     padding-block-start: 2px;

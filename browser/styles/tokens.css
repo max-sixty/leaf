@@ -120,7 +120,7 @@
      that is not live draws no chrome (below).
 
      The row is its one line (`--lf-line`) and the panel's padding around it
-     (`--lf-thread-pad`). The Leaf icon, each mark and press beside the field, and the field's
+     (`--lf-thread-pad`). The icon, each mark and press beside the field, and the field's
      first line of words are each a line tall, and the row stands them all on its foot,
      so every one of them is centred on the line the words are written on
      (floating-panel.css, `.lf-fp-row`). */
@@ -212,7 +212,7 @@
      them, the count of what waits on them, and a user's given answer (a picked lf-option,
      a chosen panel answer, a pressed Done, or a reaction in force), with --lf-ok-ink
      for words and --lf-ok-wash for a ground. Blue (--lf-accent) is the agent's and the
-     interface's own state: a thread's marker, the agent at work on the Leaf icon, the bar
+     interface's own state: a thread's marker, the agent at work on the icon, the bar
      beside a block, a plan's progress, an unread dot for other agent news, and active
      UI toggles and current rows (with --lf-accent-tint for their ground). Violet
      (--lf-mark-ink, below) is a comment's, from the Alt aim that previews it through
@@ -425,7 +425,7 @@
      Rem units retain the rungs at the browser's default 16px while following a
      reader's chosen default font size.
      --lf-t-7 is smaller than any prose size, for the words on a margin mark or the
-     Leaf icon: a count on its badge, a cluster's position, the second line of a
+     icon: a count on its badge, a cluster's position, the second line of a
      mark's label. No density restates it, because a count must stay legible on its
      mark. */
   --lf-t-7: 0.625rem;
@@ -781,7 +781,7 @@
   /* --lf-faint is the neutral step between --lf-border and --lf-muted that holds 3:1
      against the panel's ground in either scheme, the least WCAG 1.4.11 asks of a mark
      the user must see. A press that starts a thread draws its bubble in it. An unsent
-     draft's dot wears it too, on the Leaf icon and a thread's margin entry where nothing
+     draft's dot wears it too, on the icon and a thread's margin entry where nothing
      is unread, since at a dot's size the muted ink is hard to tell from news's. A
      standalone draft's margin entry keeps the muted ink. Both rules are in
      controls.css. */
@@ -978,7 +978,7 @@
   /* A tooltip's second line, or a status under a drawing. */
   --lf-font-fine: var(--lf-t-7) / 1.25 var(--lf-sans);
   --lf-font-code: var(--lf-t-6) / var(--lf-ui-lh) var(--lf-mono); /* an error or a path, verbatim */
-  /* An emoji set as a picture at an icon's size, as the reaction palette holds them. */
+  /* An emoji set as a picture at a symbol's size, as the reaction palette holds them. */
   --lf-font-emoji: 16px / 1 var(--lf-sans);
 }
 /* A page that is not live draws no chrome, so what sticks below the head sticks to the
@@ -1006,10 +1006,10 @@ html:not([data-lf-live]) {
     --lf-rail-hang: calc(var(--lf-col-pad) + 10px);
   }
 }
-/* A symbol's face (`.lf-icon-action`), and the inset the anchored comment box stands its actions
+/* A symbol's face (`.lf-symbol-action`), and the inset the anchored comment box stands its actions
    in (styles/components/response.css). */
 :root {
-  --lf-icon-action-face: 28px;
+  --lf-symbol-action-face: 28px;
   --lf-compose-action-inset: 6px;
 }
 /* The room a box of text that can scroll sideways keeps below its content for an

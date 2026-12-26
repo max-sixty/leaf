@@ -1,0 +1,15 @@
+{
+ "kind": "page",
+ "window": "desktop",
+ "clone": {
+  "repository": "https://github.com/ajeetdsouza/zoxide",
+  "commit": "155acd3c836306a662b02983e4b77bcfe3a5e9dd"
+ },
+ "request": "How does zoxide decide which directory I meant? I'm about to change the ranking, so I need to know where everything happens.",
+ "why": "You are Marek Dvorak, a programmer who uses zoxide every day and knows some Rust, but has never opened its source. This afternoon you will change how it ranks directories in your own copy. You have twenty minutes to understand it first, at your desk.",
+ "wish": [
+  "Work out which directory wins in this case, and its score. You are in your home directory and type `z api`. The database holds five directories, all of which exist: `~/work/acme/api`, rank 30, last visited 3 days ago; `~/oss/api-client`, rank 9, 20 minutes ago; `~/work/api/docs`, rank 80, 10 minutes ago; `~/archive/api-old`, rank 100, 2 weeks ago; `~/work/api-gateway`, rank 20, 5 hours ago. Use only what the page tells you, or lets you try.",
+  "Name the file and the line or lines you would change to make recent visits count double, and what you would write there.",
+  "Say what happens when two directories come out with exactly the same score."
+ ]
+}

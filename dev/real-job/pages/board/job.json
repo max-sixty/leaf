@@ -1,0 +1,12 @@
+{
+ "kind": "page",
+ "window": "phone",
+ "request": "Where does our move to the new billing system stand? I'll check it on my phone on the train each morning.",
+ "why": "You are Ingrid Solberg, who runs operations at a company that is moving its customers to a new billing system. Nadia Rahman leads the move, and her team keeps a task list and stands up on Mondays and Thursdays. You weren't at this week's standups. It is Friday morning, 25 December, and you are on the train with your phone; on the way in you will ring one or two people about whatever is stuck.",
+ "wish": [
+  "Say what is late: every task that should have been finished before today and isn't, with whose it is.",
+  "Say what is blocked, and on whom: the person or company that has to move before each one can.",
+  "Say what has changed since Monday's standup, for better and for worse.",
+  "Find who has the task about credit notes and refunds, and when it is due."
+ ]
+}

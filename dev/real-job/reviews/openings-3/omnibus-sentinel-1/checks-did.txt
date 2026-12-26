@@ -1,0 +1,38 @@
+1 0 23244 Skill: {"skill": "leaf:leaf"}
+2 0 23244 Bash: git branch -a; git log --oneline -8; git diff --stat 36760fa18 HEAD; git diff 36760fa18 HEAD
+4 0 32914 Bash: cd ~/D/plugin/skills/leaf; cat SOUL.md references/page-authoring.md
+4 0 32914 Bash: cd ~/D/plugin/skills/leaf; cat references/handoff.md references/authoring-evidence.md references/authoring-questions.md
+6 0 32914 Bash: cat files/gitlab-cookbooks/gitlab-ee/libraries/sentinel_helper.rb files/gitlab-cookbooks/gitlab-ee/resources/sentinel_service.rb; cat files/gitlab-cookbooks/gitlab-ee/templates/default/sentinel.conf.erb | grep -v '^#' ; grep -rn "master_ip\|Sen
+8 0 32914 Bash: (bundle exec rspec spec/chef/cookbooks/gitlab-ee/libraries/sentinel_helper_spec.rb spec/chef/cookbooks/gitlab-ee/recipes/sentinel_spec.rb 2>&1 | tail -40; bundle exec rubocop files/gitlab-cookbooks/gitlab-ee/libraries/sentinel_helper.rb files/g
+10 45925 SAYS "The shell had moved to the plugin directory, so I'm rerunning these from the repo."
+12 0 45925 Bash: cd ~/D/work; cat files/gitlab-cookbooks/gitlab-ee/libraries/sentinel_helper.rb files/gitlab-cookbooks/gitlab-ee/resources/sentinel_service.rb; find files -name 'sentinel.conf.erb' | xargs grep -vHn '^#'; grep -rn "master_ip\|S
+13 0 45925 Bash: cd ~/D/work; ruby -v; bundle exec rspec spec/chef/cookbooks/gitlab-ee/libraries/sentinel_helper_spec.rb spec/chef/cookbooks/gitlab-ee/recipes/sentinel_spec.rb 2>&1 | tail -60; bundle exec rubocop files/gitlab-cookbooks/gitlab-
+15 0 45925 Bash: cd ~/D/work; grep -rniE "sentinel" doc --include=*.md -l | head -20; grep -rnE "announce_hostnames|resolve.hostnames|use_hostnames|master_ip|SENTINEL (failover|monitor|set|reset)" doc files spec/chef --include=*.md --include=*
+16 1 45925 Bash: cd ~/D/plugin/skills/leaf; cat references/conversation-loop.md | head -170; ../../bin/leaf package list
+31 0 68321 Bash: cd ~/D/work; cat files/gitlab-cookbooks/gitlab-ee/recipes/sentinel.rb; cat files/gitlab-cookbooks/redis/resources/service.rb files/gitlab-cookbooks/redis/recipes/enable.rb 2>/dev/null; ls files/gitlab-cookbooks/redis/*; sed -n
+32 0 68321 Bash: cd ~/D/work; grep -niE -B2 -A12 "failover|sentinel" doc/settings/redis.md | head -230; grep -rnE "Chef::Log.warn|LoggingHelper.warning" files/gitlab-cookbooks | head -30
+33 0 68321 Bash: cat /tmp/…{bqmbwetal,b5q2we7no}.output
+35 1 68321 Bash: cd ~/D/plugin/skills/leaf; mkdir -p ~/.local/state/leaf/pages; P=~/.local/state/leaf/pages/sentinel-review; ../../bin/leaf page init --package diff $P; ../../bin/leaf page reference $P > /tmp/ref.json; jq -r '.["$instructions"
+56 39 86615 Bash: mkdir -p /tmp/exp && cd /tmp/exp && cat > helper.rb <<'E' # usage: ruby helper.rb <dir> <gitlab.rb master_ip> <gitlab.rb master_port> ; renders the monitor line as the template does require 'resolv'; require 'securerandom' module Chef; module
+59 37 86615 Bash: cat /tmp/…; cd ~/D/work; git status --short; grep -n -A12 "def should_notify" files/gitlab-cookbooks/package/libraries/helpers/omnib
+101 93657 SAYS "The spec run is still going. I'll run cleaner failover experiments at the same time: distinct addresses, with master's behaviour and the branch's compared side by side."
+109 45 93657 Bash: cd /tmp/exp && cat > fo.sh <<'E' # fo.sh <tag> <base port> <replica port offset> <branch|master> T=$1; P1=$2; P2=$(($2+$3)); SP=$(($2+500)); MODE=$4; D=/tmp/exp/$T; rm -rf $D; mkdir -p $D/{a,b,s} N1=127.0.0.1; N2=127.0.0.2 redis-server --bin
+112 45 93657 Bash: cat /tmp/…; cd ~/D/work; bundle check | tail -3; timeout 100 bundle exec rubocop files/gitlab-cookbooks/gitlab-ee/libraries/sentine
+183 61 98880 Bash: cd /tmp/exp; grep -n "'ha'\]" -r ~/D/work/files/gitlab-cookbooks/redis/attributes/attributes.rb ~/D/work/files/gitlab-cookbooks/gitlab/libraries/*.rb; grep -n "ha'\]" ~/D/work/files/gitlab-c
+184 60 98880 Bash: cd ~/D/plugin/skills/leaf; cat references/page-checkpoints.md | head -60; cat references/page-layout.md | head -90; jq -c '.["lf-compare"],.["lf-tag"],.table' /tmp/ref.json; ls ~/.local/state/leaf/pages/sentinel-review
+185 59 98880 Bash: cd ~/D/work; timeout 280 bundle exec rspec spec/chef/cookbooks/gitlab-ee/libraries/sentinel_spec.rb spec/chef/cookbooks/redis 2>&1 | tail -8; git status --short
+252 61 110558 Bash: cd /tmp/exp; pgrep -af 'redis-server|sentinel' | grep -v pgrep for f in fo2 fo3; do sed -e 's/SP=$(($2+500))/SP=$(($2+10000))/' -e 's/sleep 11;*$/for i in $(seq 30); do sleep 1; [ "$(redis-cli -h $N1 -p $P1 role|head -1)" = slave ] \&\& bre
+329 61 126242 Bash: cd /tmp/exp; cat > three.sh <<'E' # three.sh <tag> <port> <replica port offset> <branch|master> <promoted 0|1> : 3 sentinels quorum 2, reconfigure only #1 T=$1; P1=$2; P2=$(($2+$3)); MODE=$4; D=/tmp/exp/$T; rm -rf $D; mkdir -p $D/{a,b,s1,s2
+330 61 126242 Bash: cat /tmp/…
+411 0 132783 Bash: cd /tmp/exp; grep -nE "down_after|failover_timeout|quorum" ~/D/work/files/gitlab-cookbooks/gitlab-ee/attributes/default.rb sed -e 's/down-after-milliseconds gitlab-redis 1000/down-after-milliseconds gitlab-redis 10000/' -e '
+442 1 132783 Bash: cd ~/D/work; P=~/.local/state/leaf/pages/sentinel-review; L=~/D/plugin/bin/leaf $L package run diff patch_manifest.ts master...review | $L data set $P review-patch mkdir -p $P/page cat > $P/page/styles.css <
+447 50 140400 Bash: P=~/.local/state/leaf/pages/sentinel-review; L=~/D/plugin/bin/leaf; $L package run diff patch_manifest.ts master...review | $L data set $P review-patch --contract unified-diff | cut -c1-300; sleep 50; cat /tmp/exp/m3d.txt /
+502 9 142888 Bash: P=~/.local/state/leaf/pages/sentinel-review; L=~/D/plugin/bin/leaf sed -i -e 's|PROMOTED_MASTER|<span class="bad">Outage.</span> No primary for about 30 s, then back to A|' -e 's|PROMOTED_BRANCH|<span class="bad">Same outage
+513 0 144034 Read: ~/D~/state/leaf/screens/sentinel-review-9793dde4a746/desktop-1280px-1.png
+513 0 144034 Read: ~/D~/state/leaf/screens/sentinel-review-9793dde4a746/desktop-1280px-2.png
+514 0 144034 Read: ~/D~/state/leaf/screens/sentinel-review-9793dde4a746/desktop-1280px-3.png
+514 0 144034 Read: ~/D~/state/leaf/screens/sentinel-review-9793dde4a746/desktop-1280px-4.png
+515 0 144034 Read: ~/D~/state/leaf/screens/sentinel-review-9793dde4a746/phone-390px-3.png
+515 0 144034 Read: ~/D~/state/leaf/screens/sentinel-review-9793dde4a746/dark-1280px.png
+521 2 151232 Bash: P=~/.local/state/leaf/pages/sentinel-review; L=~/D/plugin/bin/leaf sed -i -e 's|4 commits, 37 lines of cookbook code, 142 of specs|4 commits, 36 added lines of cookbook code and 142 of specs|' -e 's|<pre class="log">|<pre cl
+526 152199 SAYS "I wouldn't merge this branch today without a small fix first. The review is ready: http://127.0.0.1:41845/…/?t=…\n\nThe failover fix works against a real Sentinel. But once `sentinel.conf` exists, a new `mas

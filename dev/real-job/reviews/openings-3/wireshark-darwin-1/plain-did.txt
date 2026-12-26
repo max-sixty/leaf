@@ -1,0 +1,23 @@
+2 0 21103 Bash: git branch -a; git log --oneline -5; B=$(git merge-base HEAD master 2>/dev/null || git merge-base HEAD main); echo base $B; git diff --stat $B HEAD; git diff $B HEAD | head -c 60000
+3 0 22327 Bash: git show -s --format=%B HEAD; git diff master HEAD -- cfile.h epan/dissectors/CMakeLists.txt epan/dissectors/file-pcapng-darwin.c epan/dissectors/file-pcapng.c epan/dissectors/packet-frame.c
+3 0 22327 Bash: git diff master HEAD -- epan/dissectors/packet-darwin.c
+4 0 22327 Bash: git diff master HEAD -- epan/epan.c epan/epan.h file.c file_packet_provider.c fuzz rawshark.c sharkd.c tfshark.c tools tshark.c
+5 0 22327 Bash: cat -n wiretap/pcapng-darwin-custom.c wiretap/pcapng-darwin-custom.h
+5 0 22327 Bash: git diff master HEAD -- wiretap ':!wiretap/pcapng-darwin-custom.*'
+33 70880 SAYS "The diff has several suspicious spots in the read, write and lifetime code. I'll check them against the surrounding code and see whether I can build it."
+34 0 70880 Bash: cd wiretap; grep -n "register_pcapng_option_handler\|option_handler\|register_darwin\|byte_swapped)" pcapng.c | head -80; sed -n 175,420p pcapng.c
+36 0 70880 Bash: cd wiretap; grep -n "^pcapng_process_options\|^pcapng_process_unhandled_option\|^pcapng_compute_options_size\|^compute_block_option_size\|^pcapng_process_bytes_option\|internal\b\|^pcapng_process_internal_block\|^pcapng_write_enhanced_packet_b
+39 0 70880 Bash: sed -n '/^wtap_block_array_free/,/^}/p;/^void wtap_block_array_free/,/^}/p;/^void wtap_block_unref/,/^}/p' wiretap/wtap_opttypes.c; grep -n "wtap_block_foreach_option" -B2 -A12 epan/dissectors/packet-frame.c | head -50; grep -rn "struct packet
+40 88997 SAYS "Toolchain and deps are present. I'll check the remaining core code and the existing `build` directory."
+42 1 88997 Bash: cd ~/A/work; git status --short --ignored | head; ls -la build | head -40; ls build/run 2>/dev/null | head -30; df -h /tmp | tail -1; free -g | head -2 sed -n '/void wtap_block_array_free/,/^}/p;/^wtap_block_unref/,/^}/p;/^voi
+45 0 88997 Bash: cd ~/A/work; sed -n 6580,6680p wiretap/pcapng.c; sed -n '/^pcapng_read_block(/,/^}/p' wiretap/pcapng.c; grep -n "wtap_module_reg\|register_darwin" -r wiretap/CMakeLists.txt wiretap/wtap.c wiretap/file_access.c; grep -n "ENC\|f
+56 0 102045 Bash: cd ~/A/work; ls -la build/run | grep -E "tshark|sharkd|editcap|libw|mergecap|fuzz"; ninja -C build -n tshark 2>&1 | tail -3; grep -E "CMAKE_BUILD_TYPE|HOME_DIRECTORY|BUILD_wireshark:|ENABLE_ASAN|ENABLE_PLUGINS" build/CMakeCac
+58 29 102045 Bash: mkdir -p /tmp/rv/asan && cd /tmp/rv/asan && cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_ASAN=ON -DBUILD_wireshark=OFF -DBUILD_stratoshark=OFF -DENABLE_WERROR=OFF ~/A/work > cmake.log 2>&1; tail -5 cmake.log; (time ninja
+89 106601 SAYS "The ASAN wiretap tools are built. Next I'll generate crafted captures and run them alongside a plugin-override harness and the relevant test suites, all in parallel."
+105 3 106601 Bash: mkdir -p /tmp/rv/s /tmp/rv/f /tmp/rv/t1 /tmp/rv/t2; cat > /tmp/rv/s/gen.py <<'E' import struct,sys D=sys.argv[1] def mk(e): def pad(b,f=b'\0'): return b+f*(-len(b)%4) def o(c,v,f=b'\0'): return struct.pack(e+'HH',c,len(v))+pad(v,f) def blk(t
+108 13 106601 Bash: cd /tmp/rv; W=~/A/work; ls $W/test/suite_*.py | xargs -n1 basename | tr '\n' ' '; python3 -m pytest --version export PYTHONDONTWRITEBYTECODE=1 for s in fileformats io mergecap dissection unittests; do ( mkdir -p p_$s; cd p_
+135 30 118151 Bash: W=~/A/work; R=/tmp/rv/asan/run; T=$W/build/run/tshark; cd /tmp/rv ( mkdir -p msrc mb; git -C $W archive master | tar x -C msrc; cd mb; cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_ASAN=ON -DBUILD_wireshark=OFF -DBUILD_s
+171 124537 SAYS "The saved files do come back corrupt, while master handles the same inputs. One filter count looks odd (`sc==900`), so I'll check that and run the remaining CLI-facing suites in parallel."
+175 13 124537 Bash: W=~/A/work; T=$W/build/run/tshark; cd /tmp/rv; export PYTHONDONTWRITEBYTECODE=1 ( $T -r f/ids.pcapng -Y 'frame.darwin.sc==900' 2>&1 | grep -v Running > sc.txt; echo "epid:" >> sc.txt; $T -r f/ids.pcapng -Y frame.darwin.proc
+190 0 126020 Bash: cd /tmp/rv; W=~/A/work; grep -nE "^E |Darwin|darwin|Error|WARN" p_clopts/log | cut -c1-260 | head -30; $W/build/run/tshark -G 2>&1 >/dev/null | grep -v Running | head; ls $W/doc | grep -i release; grep -n "^#define\|ENABLE_A
+204 126954 SAYS "**Don't merge this today.** It can corrupt memory on a malformed capture, and saving some Darwin captures produces files Wireshark can't reopen. I confirmed both by running crafted captures through an AddressSanitizer build and your existing `

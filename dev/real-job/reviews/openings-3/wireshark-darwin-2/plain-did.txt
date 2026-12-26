@@ -1,0 +1,22 @@
+2 0 21099 Bash: git branch -a; git log --oneline -4; for b in master main origin/master origin/main; do git merge-base HEAD $b 2>/dev/null; done; git show HEAD --stat --format=fuller
+2 0 21099 Bash: git show HEAD --format=
+4 0 24031 Bash: git show HEAD --format= -- wiretap/pcapng-darwin-custom.c wiretap/pcapng-darwin-custom.h | cut -c1-220
+5 0 24031 Bash: git show HEAD --format= -- wiretap ':!wiretap/pcapng-darwin-custom.*'
+5 0 24031 Bash: git show HEAD --format= -- epan/dissectors/packet-darwin.c
+6 0 24031 Bash: git show HEAD --format= -- . ':!wiretap' ':!epan/dissectors/packet-darwin.c'
+32 0 70983 Bash: cd ~/A/work; grep -n "pcapng_process_unhandled_option\|register_pcapng_option_handler\|option_handlers\|^pcapng_process_bytes_option\|^pcapng_process_string_option\|^pcapng_process_options\|^pcapng_compute_options_size\|comput
+34 0 70983 Bash: cd ~/A/work; which cmake ninja gcc clang flex bison python3 perl tshark editcap; pkg-config --modversion glib-2.0 libgcrypt libcares libpcap speexdsp libxml-2.0; nproc; free -g | head -2; grep -n "register_" wiretap/wtap.c wir
+37 0 79534 Bash: cd ~/A/work; ls build | head -40; ls -la build/run 2>/dev/null | head -40; tail -3 build/.ninja_log; git check-ignore build; sed -n 2235,2300p wiretap/wtap.c; grep -n "register" -B3 -A25 wiretap/file_access.c | sed -n '/regist
+39 0 79534 Bash: cd ~/A/work; sed -n 745,1000p wiretap/pcapng.c; sed -n 4030,4130p wiretap/pcapng.c; sed -n 4765,4810p wiretap/pcapng.c
+40 0 79534 Bash: cd ~/A/work; sed -n 1960,2025p wiretap/pcapng.c; sed -n 5000,5230p wiretap/pcapng.c; grep -n "options_size\|write_wtap_epb_option" wiretap/pcapng.c | head -40
+41 0 79534 Bash: cd ~/A/work; sed -n 455,520p epan/dissectors/packet-frame.c; sed -n 940,995p epan/dissectors/packet-frame.c; sed -n 20,95p file_packet_provider.c; grep -n "ft_specific\|FT_SPECIFIC" -r wiretap/*.c wiretap/*.h epan/dissectors/p
+58 5 103832 Bash: mkdir -p /tmp/dtest && cd /tmp/dtest && cat > gen.py <<'E' import struct,sys def mk(E): def opt(c,v,l=None): v2=v+b'\0'*(-len(v)%4); return struct.pack(E+'HH',c,len(v))+v2 def blk(t,b): n=len(b)+12; return struct.pack(E+'II',t,n)+b+struct.pac
+59 4 103832 Bash: cd ~/A/work; sed -n 3520,3760p wiretap/pcapng.c; sed -n 1095,1125p wiretap/pcapng.c; grep -n "nrbs_growing\|dsbs_growing\|mevs_growing\|dpibs_growing" -r --include=*.c --include=*.h --include=*.cpp . | grep -v "^./build"
+73 1 120004 Bash: cd /tmp/dtest; R=~/A/work/build/run; export WIRESHARK_RUN_FROM_BUILD_DIRECTORY=1; which valgrind echo "## biguuid overflow via editcap w/ glibc checks"; python3 - <<'E' exec(open('gen.py').read()) w('hugeuuid',L.shb,L.idb,*[L
+76 7 120004 Bash: cd ~/A/work; git status --short | head; which valgrind; python3 -m pytest --version; grep -n "proto_tree_set_uint(\|tree_type >= 0\|DISSECTOR_ASSERT(idx" epan/proto.c | head; sed -n 3520,3530p /dev/null; (cd build && WS_BIN_P
+79 35 120004 Bash: set -e; W=/tmp/dtest/asan; mkdir -p $W; git -C ~/A/work archive HEAD | tar x -C $W --one-top-level=head; git -C ~/A/work archive master | tar x -C $W --one-top-level=base for v in head base; do cmake -S $W/$
+120 31 127371 Bash: cd ~/A/work/build; export WS_BIN_PATH=$PWD/run; cat pytest.ini | head; ls ../test/suite_*.py | xargs -n1 basename | tr '\n' ' '; echo D=$(ls ../test/suite_*.py | grep -E 'decryption|dfilter|dissect'); O=$(ls ../test/suite_*
+123 28 127371 Bash: cd /tmp/dtest; export ASAN_OPTIONS=detect_leaks=0 for v in head base; do for f in biguuid shortuuid le_u16 func func8 foreign le_ids; do ( out=$(timeout 60 asan/b-$v/run/editcap $f.pcapng out/asan-$v-$f.pcapng 2>&1); rc=$?; { echo "### $v $
+127 24 127371 Bash: cd ~/A/work; sed -n 5944,5962p epan/proto.c; grep -rn "HAVE_PLUGINS\|ENABLE_PLUGINS" CMakeLists.txt CMakeOptions.txt cmakeconfig.h.in | head; grep -n "pcapng_process_apple_legacy\|dpib_mand->record_type" wiretap/pcapng-darw
+158 0 134097 Bash: cd ~/A/work; git status --short | head; rm -rf /tmp/dtest/asan; grep -nE "case\(OPT_DPIB_UUID\)|case OPT_DPIB_UUID|WS_PADDING_TO_4\(strlen|option_val, 2|sizeof\(uint32_t\)\);|^pcapng_parse_darwin_legacy_uint|length expected|
+170 136094 SAYS "**Don't merge this today.** The branch can corrupt memory on a malformed file, writes broken capture files, and rejects some captures that master opens.\n\nI reviewed `d153f96760`, the only commit ahead of `master`. I tested it with small hand

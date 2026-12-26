@@ -1,0 +1,71 @@
+1 0 21506 Skill: {"skill": "leaf:leaf"}
+2 0 21506 Bash: git branch -a; git log --oneline -5; for b in master main origin/master origin/main; do git rev-parse --verify -q $b && git diff --stat $b...HEAD | tail -30; done; git show --stat HEAD | head -40
+4 0 28116 Bash: cd ~/B/plugin/skills/leaf; cat SOUL.md references/page-authoring.md; which leaf; ls ../../bin
+4 0 28116 Bash: cd ~/B/plugin/skills/leaf; cat references/handoff.md references/authoring-evidence.md references/authoring-questions.md
+5 1 28116 Bash: cd ~/B/plugin/skills/leaf; cat references/conversation-loop.md; export PATH=$PATH:$PWD/../../bin; leaf package list; cat ~/.config/leaf/config.toml
+7 0 28116 Bash: git diff master...HEAD -- cfile.h epan/epan.c epan/epan.h file.c file_packet_provider.c fuzz rawshark.c sharkd.c tfshark.c tshark.c tools epan/dissectors/file-pcapng-darwin.c epan/dissectors/file-pcapng.c epan/dissectors/packet-frame.c epan/dis
+7 0 28116 Bash: git diff master...HEAD -- wiretap
+8 0 28116 Bash: cat -n epan/dissectors/packet-darwin.c; which cmake ninja gcc clang flex bison pkg-config python3; nproc; free -g | head -2; df -h . | tail -1; pkg-config --modversion glib-2.0 libgcrypt libpcap libcares
+10 46822 SAYS "The shell moved to the plugin directory; I'll go back and read the diff."
+11 0 46822 Bash: cd ~/B/work && git diff master...HEAD -- cfile.h epan/epan.c epan/epan.h file.c file_packet_provider.c fuzz rawshark.c sharkd.c tfshark.c tshark.c tools epan/dissectors/file-pcapng-darwin.c epan/dissectors/file-pcapng.c epan/d
+12 0 46822 Bash: git diff master...HEAD -- wiretap/pcapng.c wiretap/wtap* wiretap/file_access.c wiretap/pcapng_module.h wiretap/CMakeLists.txt
+13 0 46822 Bash: cat -n wiretap/pcapng-darwin-custom.c wiretap/pcapng-darwin-custom.h
+14 0 46822 Bash: cat -n epan/dissectors/packet-darwin.c
+15 7 46822 Bash: mkdir -p ../build && cd ../build && (cmake -G Ninja -DBUILD_wireshark=OFF -DBUILD_stratoshark=OFF -DENABLE_ASAN=ON -DCMAKE_BUILD_TYPE=Debug ../work 2>&1 | tail -40); ls ~/.local/state 2>&1; ls ../work/test/captures | grep -i -E 'darwin|pcapng'
+41 98967 SAYS "The build configures. I'll start compiling in the background and put the change on the page while it runs."
+42 0 98967 Bash: cd ~/B/build && ninja tshark editcap mergecap capinfos sharkd 2>&1 | tail -40
+44 120 98967 Bash: git worktree list; git fsck --no-dangling 2>&1 | head -3; mkdir -p ../base && git archive master | tar -x -C ../base; ls ../base | head -3 P=~/.local/state/leaf/pages/darwin-pcapng-review; mkdir -p $P; export PATH=$PATH:~/B/
+46 119 98967 Bash: grep -n "register_pcapng_option_handler\|pcapng_process_options\|pcapng_compute_options_size\|option_handlers" -r wiretap plugins --include=*.c --include=*.h; grep -n "^register_pcapng_option_handler" -A45 wiretap/pcapng.c; grep -n "^compute
+48 117 98967 Bash: grep -n "^pcapng_process_packet_block_option" -A150 wiretap/pcapng.c; grep -n "internal" wiretap/pcapng.c; grep -n "^wtap_block_array_free" -A15 wiretap/wtap_opttypes.c; grep -n "dsbs\|nrbs\|mevs" wiretap/merge.c editcap.c tshark.c file.c; g
+167 114892 SAYS "The slow part was almost certainly my unneeded `git fsck`, which was holding up everything queued behind it. I'll stop that one process so the rest can continue."
+168 20 114892 Bash: pkill -x -f 'git fsck --no-dangling' ; sleep 20; cat /tmp/… | tail -c 5000; ls ~/B/base | wc -l; pgrep -af 'git |ninja' | head; up
+170 19 114892 Bash: git diff master...HEAD > /tmp/darwin.patch; sed -n '876,915p;1028,1075p;1968,2010p;3480,3500p;3570,3600p;3775,3800p;5060,5130p' wiretap/pcapng.c; sed -n 1095,1205p wiretap/merge.c; sed -n 1330,1356p wiretap/merge.c
+172 17 114892 Bash: cd ~/B/work; grep -n "proto_item_add_subtree(proto_item" -A22 epan/proto.c | head -50; grep -n "register_darwin\|register_pcapng_plugin\|wtap_register_file_type" -r wiretap/*.c tools/make-regs.py | head; grep -rn "dpeb\|DPE
+194 0 126338 Bash: tail -5 /tmp/…; ls ../build/run | head -40; sed -n 225,366p wiretap/pcapng.c; grep -n "HAVE_PLUGINS" wiretap/pcapng*.c
+195 0 126338 Bash: mkdir -p ../build-base && cd ../build-base && cmake -G Ninja -DBUILD_wireshark=OFF -DBUILD_stratoshark=OFF -DENABLE_ASAN=ON -DCMAKE_BUILD_TYPE=Debug ../base >/dev/null 2>&1; ninja tshark editcap mergecap 2>&1 | tail -5
+196 0 126338 Bash: jq -r '.["$instructions"].author.diff' /tmp/ref.json; jq -c '.["lf-diff"],.["lf-diff-note"],.["lf-options"],.["lf-option"],.["lf-group"]|{description,example,instructions,attributes}' /tmp/ref.json | head -c 16000; jq -r '.["$data"].contract
+198 135395 SAYS 'The branch build stopped on an error. I need to know whether the change caused it.'
+199 6 135395 Bash: cd ../build && ninja -k 0 tshark editcap mergecap 2>&1 | grep -E "FAILED|error|warning:" | head -20
+200 5 135395 Bash: grep -nE "FAILED|error:" -A6 /tmp/…*.output | head -30 P=~/.local/state/leaf/pages/darwin-pcapng-review; export PATH=$PATH:~/B/plugin/bin leaf pack
+216 1 141064 Bash: cat > /tmp/nowerror.py <<'E' import sys,re p=sys.argv[1]+"/build.ninja"; s=open(p).read(); out=[];hit=False for l in s.split("\n"): if l.startswith("build "): hit=any(f"epan.dir/{n}.c.o:" in l for n in("except","proto")) if hit and l.startsw
+218 0 141064 Bash: sleep 2; cd ../build && ninja -k 0 tshark editcap mergecap capinfos sharkd rawshark > ../build.log 2>&1; tail -3 ../build.log; grep -E "error:|warning:" ../build.log | head; cd ../build-base && ninja -k 0 tshark editcap mergecap > ../base.lo
+229 6 141064 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review; export PATH=$PATH:~/B/plugin/bin; mkdir -p $P/page cat > $P/page/styles.css <<'E' :root{color-scheme:light dark;--lf-paper:light-dark(#fbfbf9,#17191b);--lf-ink:light-dark(#1d
+237 145089 SAYS 'The change is up to read, no verdict yet: http://127.0.0.1:39299/…/?t=…'
+250 1 145089 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review; export PATH=$PATH:~/B/plugin/bin leaf task create $P page --title "Test the change against master" --status running --text "building both versions and writing crafted capture
+251 1 145089 Read: ~/B~/state/leaf/screens/darwin-pcapng-review-712aeba83cc4/desktop-1280px-1.png
+252 0 145089 Bash: sed -n 3190,3260p wiretap/pcapng.c; sed -n 3740,3784p wiretap/pcapng.c; sed -n 1290,1345p epan/dissectors/file-pcapng.c; grep -n "free_optval\|^wtap_block_free\|mandatory_data" wiretap/wtap_opttypes.c | head -30; sed -n 940,972p epan/dissect
+254 153122 SAYS "The branch tools are built with the memory checker, so I'll run every crafted capture through them while master compiles."
+257 9 153122 Bash: cd ../t; export ASAN_OPTIONS=detect_leaks=0 LC_ALL=C; R=../build/run one(){ f=cap/$1.pcapng; { echo "=== $1"; timeout 50 $R/tshark -r $f -V 2>&1 | grep -aE "^Frame|Darwin|Process Info|Service Class|Trace|Drop|Id:|gencnt|WARN|rror|tshark:|San
+270 159317 SAYS "Several real bugs confirmed, including a heap overflow and saved files that can't be reopened. I'll put those on the page now while the project's own tests and the merge and filter checks run."
+275 1 159317 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review; export PATH=$PATH:~/B/plugin/bin python3 - <<'E' import os p=os.path.expanduser('~/.local/state/leaf/pages/darwin-pcapng-review/index.html');s=open(p).read() s=s.replace('''I
+281 5 159317 Bash: cd ../t; export ASAN_OPTIONS=detect_leaks=0 LC_ALL=C; R=../build/run fl(){ printf '%-14s %-48s -> %s packets\n' $1 "$2" "$($R/tshark -r cap/$1.pcapng -Y "$2" 2>/tmp/e | grep -c 10.0.0)"; grep -a "tshark:" /tmp/e; } fl basic 'frame.darwin.pro
+283 4 159317 Bash: cd ../build; sed -n 1,60p ../work/test/conftest.py | grep -n "program-path\|option" ; python3 -m pytest --version; python3 -m xdist 2>&1 | head -1; ls run; ninja -t targets all 2>/dev/null | grep -E "^(test-programs|dumpcap|text2pcap|wmem_te
+293 0 163936 Bash: cd ../build && (ninja dumpcap text2pcap 2>&1 | tail -1; nice python3 -m pytest -q -n 4 -p no:cacheprovider --disable-capture --disable-gui --build-type Debug --program-path run --skip-missing-programs all ../work/test/suite_fileformats.py ..
+296 0 163936 Bash: cd ../work; grep -rn "ws_ui_\|darwin\|Darwin" docbook/release-notes.adoc | head; git diff --stat master...HEAD -- test docbook doc | tail -2; grep -rln "0x80000001\|32769" plugins epan/dissectors/file-pcapng*.c test/lua doc 2>/dev/null; grep
+296 30 163936 Bash: for i in $(seq 11); do pgrep -f "ninja -k 0 tshark" >/dev/null || break; sleep 5; done; tail -2 ../base.log | cut -c1-120
+329 167488 SAYS 'Master is built. Now the same captures on it.'
+334 7 167488 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review; export PATH=$PATH:~/B/plugin/bin; leaf task status $P 6ba6b4ef running --text "comparing the captures on master and running the project's tests" >/dev/null cd ../t; export AS
+335 6 167488 Bash: sed -n 2245,2300p wiretap/wtap.c; sed -n 1195,1235p wiretap/file_access.c; ls doc/release-notes* ; grep -n "HAVE_PLUGINS" CMakeLists.txt cmakeconfig.h.in; tail -3 ../tests.log 2>/dev/null; sed -n 868,876p wiretap/pcapng.c
+353 53 170901 Bash: cd ../t; export ASAN_OPTIONS=detect_leaks=0 LC_ALL=C; python3 -I - <<'E' src=open('gen.py').read().split("L=W();B=W('>')")[0].replace("os.chdir(sys.argv[1])","") exec(src);L=W() for n in(1,2,3,4,5,7,11,16):open(f'cap/len{n}.pcapng','wb').wr
+355 51 170901 Bash: python3 - <<'E' import subprocess d=subprocess.run("git diff master...HEAD -- wiretap/pcapng-darwin-custom.c file_packet_provider.c epan/dissectors/packet-darwin.c",shell=True,capture_output=True,text=True).stdout print(len(d)) E grep -n ""
+409 174207 SAYS "The branch has some test failures. I'll run just those tests on both builds at once to see whether the change causes them."
+412 2 174207 Bash: for i in $(seq 8); do grep -qE "[0-9]+ passed" ../tests.log && break; sleep 3; done; grep -E "^FAILED|passed|failed" ../tests.log | cut -c1-230 grep -oE "^FAILED [^ ]+" ../tests.log | sed -E 's/FAILED //; s#.*test/#test/#' | sort -u > ../f.t
+415 176092 SAYS 'The test paths lacked their `test/` prefix. Fixing that and rerunning on both.'
+417 90 176092 Bash: T='timeout 100 python3 -m pytest -q -n 2 -p no:cacheprovider --disable-capture --disable-gui --build-type Debug --program-path run --skip-missing-programs all' (cd ../build-base && $T $(sed 's#^#../base/test/#' ../f.txt) > ../fb.log 2>&1) &
+511 176883 SAYS "While that finishes, I'll write the findings with the lines that prove each one."
+539 0 176883 Bash: cat > ../t/page.py <<'E' import os,html,sys P=os.path.expanduser('~/.local/state/leaf/pages/darwin-pcapng-review/index.html') def d(id,parts,notes): o='' for f,rs in parts: L=open(f).read().split('\n') o+=f'diff --git a/{f} b/{f}\nnew file m
+541 181524 SAYS 'Both reruns hit my 100-second limit without results. The full branch log should already say why each test failed.'
+543 0 181524 Bash: tail -4 ../fb.log ../fw.log; grep -nE "^E |^____" ../tests.log | cut -c1-260 | awk '/____/{c=0} c++<5' | head -70; grep -c "ERROR: LeakSan\|LeakSanitizer" ../tests.log; grep -aoE "in [a-z_]+ ~/B/work/[^ ]+" ../tests.log | so
+545 0 181524 Bash: cd ../build-base && split -n r/4 -d ../f.txt ../fs. ; for k in 0 1 2 3; do sed -i 's#^#../base/test/#' ../fs.0$k; done for k in 0 1 2 3; do timeout 85 python3 -m pytest -v -p no:cacheprovider -p no:xdist --disable-capture --disable-gui --bui
+548 0 184724 Bash: head -c 900 ../fbs0.log; echo; wc -c ../fbs*.log; pgrep -af "tshark|sharkd|pytest" | head; ls ../build-base/run | grep -c sharkd; head -3 ../fs.00; cat ../f.txt | wc -l
+551 185315 SAYS "`pytest.ini` needs the xdist plugin I had switched off, and master has no `sharkd` yet. I'll build it and rerun, leaving the slow glossary test in its own process."
+554 0 185315 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review; export PATH=$PATH:~/B/plugin/bin; leaf task status $P 6ba6b4ef running --text "checking whether 11 failing project tests also fail on master" >/dev/null cd ../build-base && n
+556 55 185315 Bash: for i in $(seq 11); do grep -qaE "[0-9]+ (passed|failed).* in " ../rb.log 2>/dev/null && grep -qaE "[0-9]+ (passed|failed).* in " ../rw.log && break; sleep 5; done; for x in rb rw; do echo "== $x"; grep -aE "^FAILED|passed|failed" ../$x.log
+613 186784 SAYS "While those run, I'll check the finished page's layout on a copy."
+615 4 186784 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review; export PATH=$PATH:~/B/plugin/bin echo '<p>Project tests: pending.</p>' > ../t/tests.html; python3 ../t/page.py x; rm -rf ../t/copy; cp -r $P ../t/copy; mv $P/index.html.new .
+624 187700 SAYS 'The page is fine apart from one long filter name on phones. The test rerun is executing the whole suite, though, which explains the timeouts: `pytest.ini` must be adding paths of its own.'
+627 6 187700 Bash: cat ../build/pytest.ini; pkill -f "python3 -m pytest"; sleep 1 for x in build:work build-base:base; do b=${x%:*}; s=${x#*:}; (cd ../$s/test && for k in 0 1; do sel=$([ $k = 0 ] && grep dump_glossary ../../f.txt || grep -v dump_glossary ../..
+636 190771 SAYS "All 11 appear to fail on master too. I'll confirm the lists match, then publish."
+641 4 190771 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review; export PATH=$PATH:~/B/plugin/bin for s in work base; do cat ../z?-$s.log | grep -aoE "^FAILED [^ ]+" | sort > ../l-$s; wc -l < ../l-$s; done; cmp ../l-work ../l-base && echo 
+646 0 192141 Read: ~/B~/state/leaf/screens/darwin-pcapng-review-712aeba83cc4/desktop-1280px-1.png
+649 193466 SAYS "I recommend not merging today: saving a crafted capture overruns memory, and saving ordinary Apple drop details produces a file that won't reopen. The branch also refuses some other vendors' captures that master opens. The review, with the lin

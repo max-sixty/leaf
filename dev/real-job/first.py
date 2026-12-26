@@ -15,7 +15,6 @@ import json
 import os
 import shutil
 import signal
-import subprocess
 import sys
 import tempfile
 import threading
@@ -54,7 +53,9 @@ def prepare(name: str, number: str) -> None:
         leaf_payload(commit)
     project(name, job)
     # Which letter a side has says nothing to the session about what it is.
-    roots = {side: str(root / letter) for side, letter in zip(SIDES, "ABCD", strict=True)}
+    roots = {
+        side: str(root / letter) for side, letter in zip(SIDES, "ABCD", strict=True)
+    }
 
     def make(side: str) -> None:
         Path(roots[side]).mkdir()
@@ -119,12 +120,19 @@ def one(kind: str, root: Path, out: Path, job: dict, asked: str) -> None:
                 ended = "exited"
                 break
             written = max(
-                (f.stat().st_mtime for f in root.glob("home/.claude/projects/**/*.jsonl")),
+                (
+                    f.stat().st_mtime
+                    for f in root.glob("home/.claude/projects/**/*.jsonl")
+                ),
                 default=time.time(),
             )
             still = state != "idle" or commands_left(root)
             quiet = None if still else quiet or time.monotonic()
-            if quiet and time.monotonic() - quiet > QUIET and time.time() - written > QUIET:
+            if (
+                quiet
+                and time.monotonic() - quiet > QUIET
+                and time.time() - written > QUIET
+            ):
                 ended = "idle"
                 break
         (out / kind / "ended.json").write_text(json.dumps(
@@ -140,7 +148,10 @@ def one(kind: str, root: Path, out: Path, job: dict, asked: str) -> None:
 
 def read_pages(root: Path, out: Path) -> None:
     """The page's words as a person who opened it now, and opened every part, reads them."""
-    screens = [json.loads(x) for x in (root / "evidence/screens.jsonl").read_text().splitlines()]
+    screens = [
+        json.loads(x)
+        for x in (root / "evidence/screens.jsonl").read_text().splitlines()
+    ]
     chat = (root / "desk/chat.jsonl").read_text()
     import re
 
@@ -157,10 +168,14 @@ def read_pages(root: Path, out: Path) -> None:
                 page.goto(url, timeout=60000)
                 page.wait_for_timeout(3000)
                 page.screenshot(path=str(out / f"page-{number}.png"), full_page=True)
-                page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+                page.evaluate(
+                    "document.querySelectorAll('details').forEach(d => d.open = true)"
+                )
                 page.wait_for_timeout(2000)
-                (out / f"page-{number}.txt").write_text(page.evaluate("document.body.innerText"))
-        except Exception as error:  # noqa: BLE001
+                (out / f"page-{number}.txt").write_text(
+                    page.evaluate("document.body.innerText")
+                )
+        except Exception as error:
             (out / f"page-{number}-error.txt").write_text(str(error))
 
 
@@ -184,7 +199,11 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     try:
         with ThreadPoolExecutor() as together:
-            list(together.map(lambda k: one(k, Path(roots[k]), out, job, asked), args.sides))
+            list(
+                together.map(
+                    lambda k: one(k, Path(roots[k]), out, job, asked), args.sides
+                )
+            )
     finally:
         for kind in args.sides:
             stop_left_running(Path(roots[kind]))

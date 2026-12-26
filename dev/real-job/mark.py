@@ -11,6 +11,8 @@ RUN is a directory that `first.py` left. The markers see the chat's and the page
 "Leaf" and every link blanked, and the project's `truth.md`.
 """
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -87,7 +89,9 @@ def ask(prompt: str, schema: dict, model: str = "claude-opus-5-6") -> dict:
 
 def review(side: Path) -> str:
     chat = "\n\n".join(
-        entry["text"] for entry in lines(side / "desk/chat.jsonl") if entry["from"] == "agent"
+        entry["text"]
+        for entry in lines(side / "desk/chat.jsonl")
+        if entry["from"] == "agent"
     )
     page = "\n\n".join(f.read_text() for f in sorted(side.glob("page-[0-9].txt"))[:1])
     return blank(f"{chat}\n\n{page}")
@@ -107,7 +111,12 @@ def faults(run: Path, kind: str) -> None:
         print(key, a["mark"], b["mark"], flag)
         if flag:
             print("   1:", a["words"], "\n   2:", b["words"])
-    print("blocks", marks[0]["blocks"], marks[1]["blocks"], sum(m["dollars"] for m in marks))
+    print(
+        "blocks",
+        marks[0]["blocks"],
+        marks[1]["blocks"],
+        sum(m["dollars"] for m in marks),
+    )
 
 
 CLAIMS = """\
@@ -142,7 +151,9 @@ def claims(run: Path, kind: str) -> None:
     truth = (HERE / "reviews" / project / "truth.md").read_text()
     said = ask(CLAIMS.format(truth=truth, review=review(side)), CLAIMED)
     (side / "claims.json").write_text(json.dumps(said, indent=1, ensure_ascii=False))
-    print(run.name, kind, len(said["claims"]), sum(not c["fault"] for c in said["claims"]))
+    print(
+        run.name, kind, len(said["claims"]), sum(not c["fault"] for c in said["claims"])
+    )
 
 
 def start_of(side: Path) -> float:
@@ -159,7 +170,9 @@ def timeline(run: Path, kind: str) -> list[tuple[float, str, str]]:
             came.append((at(screen["at"]) - start, "ADDRESS", "first on the terminal"))
             break
     seen: dict[str, Counter] = {}
-    for file in sorted(side.glob("saves/*"), key=lambda f: float(f.name.split("__")[0])):
+    for file in sorted(
+        side.glob("saves/*"), key=lambda f: float(f.name.split("__")[0])
+    ):
         when, name = file.name.split("__", 1)
         if file.suffix == ".html" and "revisions" not in name:
             now = Counter(seen_words(file.read_text(errors="replace")))
@@ -189,7 +202,8 @@ def work(run: Path, kind: str) -> None:
                 if part.get("type") == "tool_result":
                     results[part["tool_use_id"]] = at(record["timestamp"]) - start
     for path, record in sorted(
-        (x for x in kept if x[1].get("type") == "assistant"), key=lambda x: x[1]["timestamp"]
+        (x for x in kept if x[1].get("type") == "assistant"),
+        key=lambda x: x[1]["timestamp"],
     ):
         message = record["message"]
         usage = message["usage"]
@@ -202,10 +216,14 @@ def work(run: Path, kind: str) -> None:
             elif part["type"] == "tool_use" and part["id"] not in seen:
                 seen.add(part["id"])
                 given = part["input"]
-                what = given.get("command") or given.get("file_path") or json.dumps(given)
+                what = (
+                    given.get("command") or given.get("file_path") or json.dumps(given)
+                )
                 back = results.get(part["id"], 0) - when
                 sub = "sub " if "subagents" in str(path) else ""
-                print(f"{when:6.0f} {back:5.0f} {held:7} {sub}{part['name']}: {what[:700]}")
+                print(
+                    f"{when:6.0f} {back:5.0f} {held:7} {sub}{part['name']}: {what[:700]}"
+                )
 
 
 KINDS = {
@@ -226,11 +244,16 @@ def split(run: Path, kind: str) -> dict:
         text = json.dumps(given)
         return next((k for k, words in KINDS.items() if re.search(words, text)), "work")
 
-    kept = [r for p, r in calls_of(side) if "timestamp" in r and "subagents" not in str(p)]
+    kept = [
+        r for p, r in calls_of(side) if "timestamp" in r and "subagents" not in str(p)
+    ]
     thinking = 0.0
     for record in sorted(kept, key=lambda r: r["timestamp"]):
         content = (record.get("message") or {}).get("content")
-        took, now = max(0.0, at(record["timestamp"]) - now), max(now, at(record["timestamp"]))
+        took, now = (
+            max(0.0, at(record["timestamp"]) - now),
+            max(now, at(record["timestamp"])),
+        )
         if record["type"] not in ("assistant", "user") or not isinstance(content, list):
             thinking += took
             continue
@@ -272,13 +295,25 @@ def dollars(side: Path) -> dict:
 
 
 def keep(run: Path, kind: str) -> None:
-    """The review's words with their times, and the marks, without paths, keys or addresses."""
+    """The review's words with their times, its steps (second, seconds taken, tokens held, the
+    command's start) and the marks, without paths, keys or addresses."""
     side, out = run / kind, HERE / "reviews/openings-3" / run.name
     out.mkdir(parents=True, exist_ok=True)
-    said = [f"### {when:.0f} s, {where}\n\n{text}\n" for when, where, text in timeline(run, kind)]
+    said = [
+        f"### {when:.0f} s, {where}\n\n{text}\n"
+        for when, where, text in timeline(run, kind)
+    ]
     (out / f"{kind}-came.md").write_text(clean("\n".join(said)))
+    did = io.StringIO()
+    with contextlib.redirect_stdout(did):
+        work(run, kind)
+    steps = re.split(r"\n(?= *\d+ +-?\d+)", did.getvalue())
+    listed = [" ".join(step.split())[:260] for step in steps if step.strip()]
+    (out / f"{kind}-did.txt").write_text(clean("\n".join(listed)) + "\n")
     if (side / "marks.json").exists():
-        (out / f"{kind}-marks.json").write_text(clean((side / "marks.json").read_text()))
+        (out / f"{kind}-marks.json").write_text(
+            clean((side / "marks.json").read_text())
+        )
 
 
 if __name__ == "__main__":

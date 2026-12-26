@@ -1,0 +1,74 @@
+2 0 21504 Skill: {"skill": "leaf:leaf"}
+2 0 21504 Bash: git branch -a; git log --oneline -5; git diff --stat main...HEAD 2>/dev/null || git diff --stat master...HEAD; git show HEAD --stat --format=fuller
+3 28784 SAYS "I'll read the change and the page guidance together, and see what can be built here."
+4 0 28784 Bash: git diff master...HEAD -- wiretap ':!wiretap/pcapng-darwin-custom.c'; cat wiretap/pcapng-darwin-custom.c
+5 0 28784 Bash: git diff master...HEAD -- . ':!wiretap' ':!epan/dissectors/packet-darwin.c'
+6 0 28784 Bash: cat epan/dissectors/packet-darwin.c
+7 0 28784 Bash: which cmake ninja make gcc clang flex bison python3 perl tshark leaf; nproc; free -g | head -2; df -h /tmp | tail -1; pkg-config --modversion glib-2.0 libgcrypt libcares speexdsp libpcap; ls; ls test/captures | grep -i -E 'darwin|pcapng' ; git 
+8 0 28784 Bash: cd ~/D/plugin/skills/leaf && cat references/page-authoring.md
+9 0 28784 Bash: cat SOUL.md references/handoff.md references/authoring-evidence.md
+9 0 28784 Bash: cat references/authoring-questions.md references/conversation-loop.md
+11 72582 SAYS "The toolchain and libraries are here, so I'll start real builds in the background and read the wiretap half."
+13 7 72582 Bash: cd ~/D/work; ls build fix | head -30; git status --short --ignored | head; mkdir -p ~/rev && cd ~/rev && cmake -G Ninja -S ~/D/work -B b -DBUILD_wireshark=OFF -DBUILD_stratosh
+14 6 72582 Bash: cd ~/D/work; git diff master...HEAD -- wiretap ':!wiretap/pcapng-darwin-custom.c' | sed -n '60,330p'
+15 5 72582 Bash: cd ~/D/work; git diff master...HEAD -- wiretap ':!wiretap/pcapng-darwin-custom.c' | sed -n '330,700p'
+15 4 72582 Bash: cd ~/D/work; cat -n wiretap/pcapng-darwin-custom.c | sed -n '1,330p'
+16 4 72582 Bash: cd ~/D/work; cat -n wiretap/pcapng-darwin-custom.c | sed -n '330,590p'
+41 95756 SAYS "The code already suggests several specific faults, mostly in writing files. I'll build the small file tools first, since those can prove the write faults without the full dissector library."
+43 7 95756 Bash: cd ~/rev && cmake b -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O0 -g1" >/dev/null 2>&1; (time ninja -C b editcap mergecap capinfos) > small.log 2>&1; tail -5 small.log; grep -n "warning:" small.log | head
+44 5 95756 Bash: cd ~/D/work; grep -n "pcapng_compute_options_size\|^pcapng_compute_option\|compute_block_option_size" -A28 wiretap/pcapng.c | sed -n '1,110p'; grep -n "register_pcapng_option_handler" -A45 wiretap/pcapng.c | head -80; grep -rn
+46 4 95756 Bash: cd ~/D/work; grep -n "pcapng_process_options(" -A95 wiretap/pcapng.c | sed -n '/^[0-9]*[:-]pcapng_process_options/,$p' | head -130; grep -n "OPT_PKT_\|default:" wiretap/pcapng.c | sed -n '1,60p'; grep -n "write_wtap_epb_option
+48 2 95756 Bash: cd ~/D/work; cat tools/checkfiltername.pl >/dev/null; python3 tools/check_typed_item_calls.py --file epan/dissectors/packet-darwin.c 2>&1 | tail -15; perl tools/checkhf.pl epan/dissectors/packet-darwin.c; perl tools/checkfilte
+49 1 95756 Bash: leaf package list; cd ~/D/plugin/skills/leaf/references; cat page-checkpoints.md | head -120; echo =====; cat authoring-revisions.md | head -150
+54 100 111744 Bash: cd ~/rev && nohup sh -c 'ninja -C b tshark > tshark.log 2>&1; echo "exit $?" >> tshark.log' >/dev/null 2>&1 & cd ~/rev && sleep 100; tail -c 300 tshark.log
+55 99 111744 Bash: cd ~/D/work; sed -n 4068,4100p wiretap/pcapng.c; sed -n 1030,1080p wiretap/pcapng.c; sed -n 1790,1845p wiretap/pcapng.c; sed -n 1990,2050p wiretap/pcapng.c; grep -n "^pcapng_process_bytes_option" -A12 wiretap/pcapng.c
+68 86 111744 Bash: mkdir -p ~/rev/cap && cat > ~/rev/mk.py <<'E' import struct,sys,os out=sys.argv[1] def mk(name,e='<',dpibs=((0,1234,b'curl',bytes(range(16))),),pkts=(((32769,4,0),),),sections=1,pad=b'\0'): def opt(c,v): ret
+156 118934 SAYS "Two serious faults are proven: saving captures with drop or trace metadata corrupts the file, and a crafted UUID overflows the heap on save. The tshark build stopped, so I'll look at that next."
+157 0 118934 Bash: cd ~/rev; grep -n -A12 "FAILED\|error:" tshark.log | cut -c1-600 | head -40; free -g | head -2; du -sh b; df -h /tmp | tail -1
+160 16 118934 Bash: mkdir -p ~/rev/master && cd ~/D/work && git archive master | tar -x -C ~/rev/master && cd ../../rev && cmake -G Ninja -S master -B bm -DBUILD_wireshark=OFF -DBUILD_stratoshark=OFF -DCMAKE_B
+163 13 118934 Bash: cat > ~/rev/show.py <<'E' import struct,sys d=open(sys.argv[1],'rb').read();o=0;e='<' while o+12<=len(d): t,=struct.unpack_from('<I',d,o) if t==0x0A0D0D0A: e='<' if struct.unpack_from('<I',d,o+8)[0]==0x1A2B3C4D else '>' t,n
+168 9 118934 Bash: cd ~/rev; export ASAN_OPTIONS=detect_leaks=0; for f in badlen be1 noname padjunk; do echo "== $f"; b/run/capinfos -c cap/$f.pcapng 2>&1 | tail -3; done; echo; echo leak; ASAN_OPTIONS=detect_leaks=1 b/run/editcap cap/basic.pc
+183 2 124649 Bash: cd ~/rev && cmake b -DENABLE_WERROR=OFF >/dev/null 2>&1; nohup sh -c 'nice ninja -C b tshark > tshark.log 2>&1; echo "exit $?" >> tshark.log; nice ninja -C b > all.log 2>&1; echo "exit $?" >> all.log; nice ninja -C b test-pr
+185 1 124649 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review; mkdir -p $(dirname $P); leaf page init --package diff $P 2>&1 | head -40; leaf page reference $P > ~/rev/ref.json; cd ~/rev; jq -r '.["$instructions"]|map_va
+186 3 124649 Bash: cd ~/rev; sleep 3; for k in lf-diff lf-diff-note lf-options lf-option lf-group lf-code; do echo "### $k"; jq -c --arg k $k '.[$k]' ref.json | head -c 6500; echo; done; jq -r '.["$data"].contracts["unified-diff"].instructions
+195 0 133361 Bash: cd ~/rev; tail -c 200 tshark.log; tail -c 200 all.log 2>/dev/null; ls b/run | head -30; export ASAN_OPTIONS=detect_leaks=0; if [ -x b/run/tshark ]; then for f in basic drop be be1 gencnt eproc noname sections padjunk m; do e
+197 0 133361 Bash: cd ~/D/work; sed -n 2050,2060p wiretap/pcapng.c; sed -n 1080,1180p wiretap/pcapng.c; grep -n "BLOCK_TYPE_LEGACY\|register_pcapng_block_type_information\|wtap_init_file_type_subtypes\|wtap_plugins" -r wiretap/*.c | head -20; 
+200 138387 SAYS "tshark is still compiling, so I'll put the confirmed findings on the page now."
+201 0 138387 Bash: cd ~/D/work; sed -n 1180,1250p wiretap/file_access.c; grep -n "^wtap_init" -A35 wiretap/wtap.c; tail -c 90 ../../rev/tshark.log
+214 0 138387 Bash: cat > ~/rev/gen.py <<'E' import subprocess,html,sys,json,os R='~/D/work'; P=os.path.expanduser('~/.local/state/leaf/pages/darwin-pcapng-review') sys.path.insert(0,'~/rev') def hunk(f,ranges,
+222 0 142212 Bash: cd ~/rev; export ASAN_OPTIONS=detect_leaks=0; echo master; bm/run/capinfos -c cap/badlen.pcapng | tail -1; echo branch; b/run/capinfos -c cap/badlen.pcapng; cat > plug.c <<'E' #include "config.h" #include <stdio.h> #include 
+226 0 144055 Bash: cd ~/rev; export ASAN_OPTIONS=detect_leaks=0; sed -i 's/wtap_init(true)/init_process_policies();wtap_init(true)/;1a #include <wsutil/privileges.h>' plug.c for t in "b ~/D/work" "bm master"; do set -- $t; gcc
+240 5 144055 Bash: cat > ~/rev/state.py <<'E' import html,subprocess from content import C,D,F W='~/D/work' def page(diff,CSS): full=subprocess.run(['git','-C',W,'diff','master...review'],capture_output=True,text=True).stdout 
+246 147085 SAYS "Another one confirmed: a plugin's handler for these codes is never called on this branch, which is the opposite of what the commit message promises. I'll fix the page error, then serve it."
+250 6 147085 Bash: cd ~/rev && python3 - <<'E' s=open('state.py').read() s=s.replace("""[(203,'No padding follows the 2-byte value, but the block length counts 4.')]), (C,[(260,267)],[(266,""","""[(203,'No padding follows the 2-byte value, but
+258 148411 SAYS 'First findings are up; checks are still running: http://127.0.0.1:40681/…/?t=…'
+258 0 148411 Read: ~/D~/state/leaf/screens/darwin-pcapng-review-5accec0abff1/desktop-1280px-1.png
+261 9 148411 Bash: cd ~/rev; for i in $(seq 50); do grep -q ^exit tshark.log && break; sleep 1; done; tail -2 tshark.log | cut -c1-200; export ASAN_OPTIONS=detect_leaks=0; [ -x b/run/tshark ] && for f in basic drop be be1 gencnt eproc noname s
+274 152311 SAYS "Every suspected display fault is confirmed too, including the second section's packet being credited to `curl` instead of `sshd`. Next are the filters, `tshark`'s own save path and the test suite."
+277 6 152311 Bash: cd ~/rev; export ASAN_OPTIONS=detect_leaks=0; T="b/run/tshark"; F="-T fields -e frame.number -e frame.darwin.process_info.pid -e frame.darwin.process_info.epid -e frame.darwin.process_info.epname -e frame.darwin.sc -e frame.
+279 5 152311 Bash: cd ~/rev; for i in $(seq 45); do grep -q ^exit tp.log 2>/dev/null && break; sleep 1; done; tail -1 all.log tp.log; python3 -m pytest --version; python3 -c "import xdist" 2>&1; ls ~/D/work/test/suite_*.py | x
+290 40 154677 Bash: cd ~/rev/b; export ASAN_OPTIONS=detect_leaks=0 PYTHONDONTWRITEBYTECODE=1; S=~/D/work/test run(){ n=$1; shift; nohup timeout 900 python3 -m pytest -p no:cacheprovider -c pytest.ini --rootdir=. -q -ra --progr
+293 38 154677 Bash: cd ~/D/work; git log -3 --format='%h %s' -- test | cat; git diff master...review --stat -- test doc docbook | cat; ls doc | grep -i -E "release|adoc" | head; git diff --check master...review | head; grep -n "ett_darwin_meta
+333 156600 SAYS "All four groups show the same progress and are each spawning parallel workers, so they may be running the same tests four times over and overloading the machine. I'll check before going on."
+334 0 156600 Bash: cd ~/rev; cat b/pytest.ini; uptime; pgrep -af "pytest" | cut -c1-160 | head -12; for x in A B C D; do echo "== $x"; tail -c 200 t_$x.log; done
+336 158267 SAYS "That's the case: the project's `pytest.ini` adds the whole suite and a worker per core to each run. I'll stop my four and start one complete run, and bring the page up to date while it goes."
+338 7 158267 Bash: pkill -f "pytest -p no:cacheprovider"; sleep 1; cd ~/rev/b; export ASAN_OPTIONS=detect_leaks=0 PYTHONDONTWRITEBYTECODE=1; nohup sh -c 'timeout 1500 python3 -m pytest -p no:cacheprovider --program-path ./run > ../t_all.log 2>
+359 1 158267 Bash: cat > ~/rev/state.py <<'E' import json,os from content import C,D,F TS=json.load(open('~/rev/tests.json')) def page(diff,CSS): save=diff('d-save',[(C,[(194,204),(260,267)],[(203,'No padding follows the 2-byt
+367 50 162507 Bash: cd ~/rev; sed -i "s/(D,\[(292,293),(420,426)\],\[(292,/(D,[(286,289),(425,431)],[(288,/; s/(421,'Adds the trace tag/(426,'Adds the trace tag/" state.py; sed -n '286,289p;425,427p' ~/D/work/epan/dissectors/p
+419 163916 SAYS "There are a few failures and errors, so I need to know which of them master has too. I'll build master's programs in the background for that comparison."
+421 21 163916 Bash: cd ~/rev; cmake bm -DENABLE_WERROR=OFF >/dev/null 2>&1; nohup sh -c 'nice ninja -C bm > mall.log 2>&1; nice ninja -C bm test-programs >> mall.log 2>&1; echo "exit $?" >> mall.log' >/dev/null 2>&1 & cd ~/rev
+444 0 164883 Bash: cd ~/rev; grep -E "^E " t_all.log | cut -c1-230 | sort | uniq -c | sort -rn | head -20; tail -c 80 mall.log
+446 41 164883 Bash: cd ~/rev; python3 - <<'E' import json json.dump({"h1":"Saving a macOS drop capture on this branch corrupts it","status":"<p id=\"status\"><strong>Five faults should block a merge as it stands.</strong> The test suite has fi
+492 166477 SAYS 'Ten of the 12 are programs I didn\'t build, and the glossary one objects to a "running as root" notice. I\'ll confirm that on master once it\'s built, and draft the decision meanwhile.'
+499 9 166477 Bash: cat > ~/rev/final.py <<'E' import json json.dump({"h1":"Don’t merge this today as it stands: saving a macOS drop capture corrupts it", "status":"", "ask":'''<lf-group id="merge-q"><h2>What should happen to the branch?</h2> <
+500 11 166477 Bash: cd ~/rev; for i in $(seq 50); do grep -q ^exit mall.log && break; sleep 1; done; tail -c 90 mall.log
+514 2 168084 Bash: cd ~/rev/bm; export ASAN_OPTIONS=detect_leaks=0 PYTHONDONTWRITEBYTECODE=1; sed 's#^addopts.*#addopts = -ra#' pytest.ini > ../pt.ini; timeout 55 python3 -m pytest -p no:cacheprovider -c ../pt.ini --rootdir=. --program-path ./
+519 169038 SAYS "Both fail identically on master, so the branch adds no test failures. I'll publish the verdict and check how the page renders."
+521 10 169038 Bash: cd ~/rev; python3 final.py; python3 gen.py; P=~/.local/state/leaf/pages/darwin-pcapng-review; leaf task status $P 26df1e05 done --text "Verdict and test results are on the page" >/dev/null; timeout 100 leaf page check $P --
+533 0 170287 Read: ~/D~/state/leaf/screens/darwin-pcapng-review-5accec0abff1/desktop-1280px-1.png
+534 0 170287 Read: ~/D~/state/leaf/screens/darwin-pcapng-review-5accec0abff1/desktop-1280px-5.png
+535 0 170287 Read: ~/D~/state/leaf/screens/darwin-pcapng-review-5accec0abff1/desktop-1280px-8.png
+535 0 170287 Read: ~/D~/state/leaf/screens/darwin-pcapng-review-5accec0abff1/dark-1280px.png
+536 0 170287 Read: ~/D~/state/leaf/screens/darwin-pcapng-review-5accec0abff1/phone-390px-3.png
+540 1 176184 Bash: cd ~/rev; sed -i 's/The author has real Mac captures to test with, but/The author, at Apple, can probably test with real Mac captures, but/' final.py; sed -i 's/<pre class="out">/<pre class="out" id="wrong-proc">/' state.py;
+544 176775 SAYS "I'd hold the merge. Saving a macOS capture that has drop or trace metadata produces a damaged file, and master saves the same capture fine. I reproduced four other faults worth fixing first, including a memory overflow when a crafted capture i

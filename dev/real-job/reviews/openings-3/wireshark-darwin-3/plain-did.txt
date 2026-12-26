@@ -1,0 +1,33 @@
+1 0 21101 Bash: cd ~/A/work; git branch -a; git log --oneline -4; git status --short; git diff --stat main...HEAD 2>&1 || git diff --stat master...HEAD; git show HEAD --stat --format=fuller
+2 0 21101 Bash: cd ~/A/work; git show HEAD --format= | head -1500
+3 0 24689 Bash: cd ~/A/work; git diff HEAD~1 HEAD -- epan/dissectors/file-pcapng-darwin.c epan/dissectors/file-pcapng.c epan/dissectors/packet-frame.c epan/epan.c epan/epan.h file.c
+5 0 24689 Bash: cd ~/A/work; git diff HEAD~1 HEAD -- file_packet_provider.c fuzz rawshark.c sharkd.c tfshark.c tshark.c tools wiretap/CMakeLists.txt wiretap/file_access.c wiretap/pcapng.c wiretap/pcapng_module.h wiretap/wtap-int.h wiretap/wtap
+5 0 24689 Bash: cd ~/A/work; git diff HEAD~1 HEAD -- wiretap/wtap_opttypes.c wiretap/wtap_opttypes.h; cat -n wiretap/pcapng-darwin-custom.h
+6 0 24689 Read: ~/A/work/wiretap/pcapng-darwin-custom.c
+6 0 24689 Read: ~/A/work/epan/dissectors/packet-darwin.c
+33 71831 SAYS "The diff already shows several suspicious spots, mostly in the write path. Next I'll check them against the surrounding code and see whether I can build it."
+36 0 71831 Bash: cd ~/A/work; which cmake ninja make gcc flex bison python3 perl; pkg-config --modversion glib-2.0 libgcrypt libpcap libcares speexdsp 2>&1; nproc; ls -d build* ../* ; grep -n "pcapng_compute_options_size\|pcapng_process_bytes_
+37 0 71831 Bash: cd ~/A/work; sed -n 175,420p wiretap/pcapng.c
+39 0 71831 Bash: cd ~/A/work; grep -n "^pcapng_process_options\|^pcapng_read_and_check\|^pcapng_process_packet_block_option\|^pcapng_read(\|^pcapng_open(\|^pcapng_read_block\|^static bool$" wiretap/pcapng.c | head -80; awk '/^pcapng_process_op
+39 0 71831 Bash: cd ~/A/work; sed -n 3500,3990p wiretap/pcapng.c
+44 95293 SAYS "Several of these look like real memory-safety and file-corruption problems. I'll read the remaining paths, then do an ASan build so I can test them."
+45 0 95293 Bash: cd ~/A/work; sed -n 745,780p wiretap/pcapng.c; sed -n 3090,3500p wiretap/pcapng.c; sed -n 4060,4240p wiretap/pcapng.c
+46 0 95293 Bash: cd ~/A/work; sed -n 5048,5190p wiretap/pcapng.c; sed -n 5990,6200p wiretap/pcapng.c; sed -n 6575,6680p wiretap/pcapng.c; sed -n 2268,2300p wiretap/wtap_opttypes.c; grep -n "^wtap_block_unref\|^void wtap_block_unref\|wtap_block
+48 0 95293 Bash: cd ~/A/work; ls build | head -50; ls build/run 2>/dev/null | head; git check-ignore build; grep -E "CMAKE_BUILD_TYPE|ENABLE_ASAN|BUILD_wireshark:|HOME_DIRECTORY" build/CMakeCache.txt; cat ../prepare.txt | head -30; python3 -c 
+50 0 95293 Bash: cd ~/A/work; sed -n 440,520p epan/dissectors/packet-frame.c; grep -n "FT_UINT8" epan/proto.c epan/ftypes/ftype-integer.c | head -40; grep -n "^proto_item_add_subtree" -A22 epan/proto.c; grep -n "num_tree_types" epan/proto.c | 
+56 0 120018 Bash: cd ~/A; ls -la plugin plugin/* desk evidence work/build/run | head -90; cd work; ninja -C build -n tshark editcap mergecap reordercap captype 2>&1 | tail -3; grep -n "register_all_wiretap\|wtap_module_reg\|plugins_init\|regis
+57 0 120018 Bash: cd ~/A/work; sed -n 2700,2765p wiretap/file_access.c; sed -n 1335,1365p wiretap/merge.c; sed -n 606,632p wiretap/wtap.c; sed -n 5880,5910p epan/proto.c; grep -n "wtap_opttype_option_register" -A25 wiretap/wtap_opttypes.c | se
+65 27 127013 Bash: mkdir -p /tmp/rv/{src_new,src_old,caps,out}; cd ~/A/work; git archive HEAD | tar x -C /tmp/rv/src_new; git archive master | tar x -C /tmp/rv/src_old cd /tmp/rv for v in new old; do cmake -G Ninja -S src_$v -B b_$v -DBUILD_wi
+76 15 127013 Write: /tmp/rv/gen.py
+93 130135 SAYS "Both ASan builds are ready. I'll generate the captures and run the independent checks side by side: round trips on the branch and on master, dissection, and the plugin conflict."
+96 1 130135 Bash: cd /tmp/rv && python3 -I gen.py && export ASAN_OPTIONS=detect_leaks=0 rt(){ v=$1; f=$2; n=$(basename $f .pcapng); o=out/$n.$v.pcapng r=$(timeout 20 b_$v/run/editcap -F pcapng $f $o 2>&1); rc=$? r2=$(timeout 20 b_$v/run/editcap -F pcapng $o /d
+99 1 130135 Bash: cd /tmp/rv; T=~/A/work/build/run/tshark export T; ds(){ echo "=== $1"; timeout 25 $T -r caps/$1.pcapng -V 2>&1 | grep -aE "Process Info|Id:|Name:|Darwin|Service|Flow|Trace|gencnt|Drop|proc:|^Frame|pid:|tshark:|Warn|WARN|warn|
+103 0 130135 Bash: cd /tmp/rv; mkdir -p t; cat > t/plug.c <<'E' #include "config.h" #include <glib.h> #include <stdio.h> #include "wiretap/wtap.h" #include "wiretap/wtap-int.h" #include "wiretap/pcapng_module.h" static bool rd(wtap*w,FILE_T f,uint32_t a,uint32
+104 0 130135 Bash: cd ~/A/work; sed -n 2480,2525p wiretap/pcapng.c; awk '/^pcapng_read_unknown_block\(/,/^}/' wiretap/pcapng.c; sed -n 530,575p epan/ftypes/ftype-integer.c; ls test/suite_*.py | tr '\n' ' '; sed -n 60,72p test/suite_clopts.py
+112 0 139310 Bash: cd /tmp/rv; sed -i 's|#include <stdio.h>|#include <stdio.h>\n#include "wsutil/privileges.h"|; s|int main(void){|int main(void){ init_process_policies();|' t/plug.c gcc -g -fsanitize=address -o t/plug t/plug.c -Isrc_new -Isrc_new/include -Isr
+117 1 139310 Bash: cd /tmp/rv; T=~/A/work/build/run/tshark echo "--- merge"; ASAN_OPTIONS=detect_leaks=0 timeout 20 b_new/run/mergecap -w out/m.pcapng caps/basic.pcapng caps/multisection.pcapng 2>&1 | cut -c1-200; timeout 20 $T -r out/m.pcapng
+119 29 139310 Bash: cd ~/A/work; export PYTHONDONTWRITEBYTECODE=1 run(){ n=$(echo $1|tr / _); timeout 240 python3 -m pytest -q -p no:cacheprovider --program-path build/run --basetemp /tmp/rv/pt_$n test/$1.py > /tmp/rv/t_$n.log 2>&1; echo "$1 r
+120 28 139310 Bash: cd ~/A/work; for f in epan/dissectors/packet-darwin.c; do timeout 60 perl tools/checkhf.pl $f; timeout 60 perl tools/checkAPIs.pl $f wiretap/pcapng-darwin-custom.c file_packet_provider.c; timeout 50 perl tools/checkfilterna
+152 144535 SAYS "Nine unit tests failed, so I need to know whether the branch caused that or the test binaries just aren't built. I'll also check whether the memory bugs crash the normal, non-ASan build."
+154 0 144535 Bash: cd ~/A/work; grep -hE "^E " /tmp/rv/t_suite_unittests.log | sort | uniq -c | head; ls build/run | grep -E "test|exn" ; R=$PWD/build/run; cd /tmp/rv for f in uuid_long bad_trailer bad_trailer_late; do timeout 20 $R/editcap -F
+168 145905 SAYS "**Don't merge this today.** Reading and displaying a typical little-endian, single-section Darwin capture works. But the branch can write corrupt capture files, crashes on malformed ones, and refuses some files that master opens. I reproduced 

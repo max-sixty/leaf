@@ -1,0 +1,60 @@
+2 0 21504 Skill: {"skill": "leaf:leaf"}
+2 0 21504 Bash: git branch -a; git log --oneline -5; git show --stat HEAD; git show HEAD
+4 27266 SAYS "I'll read the full change and the Leaf references I need."
+5 0 27266 Bash: git show --stat --format= HEAD; git diff master...review --stat | tail -1; git log --oneline master -1; ls; ls ~/C/plugin/skills/leaf/references; wc -c ~/C/plugin/skills/leaf/references/*; which leaf cmake gcc 
+6 0 27266 Bash: git diff master...review -- . ':!test' > ~/change.diff; wc ~/change.diff; head -c 28000 ~/change.diff
+6 0 27266 Read: ~/C/plugin/skills/leaf/references/page-authoring.md
+7 0 27266 Read: ~/C/plugin/skills/leaf/references/authoring-questions.md
+7 0 27266 Read: ~/C/plugin/skills/leaf/references/authoring-evidence.md
+8 0 27266 Read: ~/C/plugin/skills/leaf/references/handoff.md
+8 0 27266 Read: ~/C/plugin/skills/leaf/SOUL.md
+11 0 56782 Bash: tail -c +27500 ~/change.diff | head -c 29000
+11 0 56782 Bash: tail -c +56000 ~/change.diff | head -c 29500
+12 0 56782 Bash: tail -c +85000 ~/change.diff; ls build | head; ls test/captures | grep -i -E 'darwin|apple|pcapng'; which ninja make bison flex python3 glib-config pkg-config; pkg-config --modversion glib-2.0; nproc
+39 92553 SAYS "The read-through turned up several suspects, including a possible heap overflow when re-saving a file. I'll check the surrounding code and see whether I can build it to prove them."
+41 0 92553 Bash: ls build/run 2>/dev/null | head -40; find build -name '*.o' | wc -l; find build -name '*.so*' | head; grep -E 'BUILD_wireshark:|CMAKE_BUILD_TYPE|ENABLE_ASAN|CMAKE_HOME_DIRECTORY' build/CMakeCache.txt; git worktree list; df -h /tmp | tail -1; f
+43 0 92553 Bash: grep -n "pcapng_compute_options_size" -A45 wiretap/pcapng.c | sed -n 1,75p; echo ------; grep -n "^pcapng_process_options\|^bool pcapng_process_options\|pcapng_process_options(FILE_T" wiretap/pcapng.c; grep -n "pcapng_process_unhandled_option\
+45 0 92553 Bash: grep -n "wblock.internal\|->internal\|wblock.block\|wblock->block = " wiretap/pcapng.c | head -60; echo ----; grep -n "^pcapng_read(wtap" -A75 wiretap/pcapng.c; echo ----; grep -n "growing\|dsbs\|nrbs" wiretap/merge.c editcap.c mergecap.c file
+47 105710 SAYS "A full build already exists here. I'll check that it matches this branch, then make crafted captures."
+48 0 105710 Bash: ninja -C build -n tshark editcap mergecap sharkd 2>&1 | tail -4; nm build/run/libwiretap.so.0.0.0 | grep -i darwin | head -5; ls build/run; git status --short | head
+49 0 105710 Bash: sed -n 480,560p wiretap/pcapng.c; echo -----; sed -n 870,1128p wiretap/pcapng.c; echo ----; sed -n 4040,4101p wiretap/pcapng.c
+50 0 105710 Bash: sed -n 3425,3545p wiretap/pcapng.c; echo; sed -n 4141,4215p wiretap/pcapng.c; echo ---; sed -n 5000,5160p wiretap/pcapng.c; echo; sed -n 3820,3870p wiretap/pcapng.c
+58 118462 SAYS "The existing binaries contain this branch's code. I'll build ASan `editcap` for the branch and a plain master build for comparison, both outside your repo."
+60 23 118462 Bash: W=~/rv; mkdir -p $W/src-review $W/src-master git archive review | tar x -C $W/src-review & git archive master | tar x -C $W/src-master & wait F="-GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo $(grep -E '^(BUILD_|ENABLE_)[A-Za-z0-
+62 22 118462 Bash: sed -n 215,430p wiretap/pcapng.c; sed -n 3215,3345p wiretap/pcapng.c; sed -n 3700,3735p wiretap/pcapng.c; grep -n "wtap_dump_params_init\|wtap_dump_params " -r --include=*.c --include=*.cpp . | grep -v "^./build\|wiretap/wtap.c" | head -30
+86 126454 SAYS "Both configured. I'll build the two in parallel, two cores each, in the background, and write the crafted captures meanwhile."
+88 0 126454 Bash: W=~/rv ninja -C $W/b-asan -j2 editcap mergecap capinfos > $W/n1.log 2>&1 & a=$! ninja -C $W/b-master -j2 editcap capinfos > $W/n2.log 2>&1 & b=$! wait $a; echo asan=$?; wait $b; echo master=$?; tail -n 3 $W/n1.log $W/n2.log
+101 0 126454 Write: ~/rv/gen/gen.py
+104 0 126454 Bash: grep -n "register_all_wiretap_modules\|wtap_init_file_type\|plugins_init\|call_plugin\|register_wtap_module\|wtap_opttypes_initialize" -r wiretap/*.c | head -20; grep -n "^wtap_init" -A45 wiretap/wtap.c; grep -n "wtap_block_array_free" -A15 
+110 2 131861 Bash: cd ~/rv; python3 -I gen/gen.py caps; ls caps | wc -l T=~/C/work/build/run/tshark for f in normal gencnt effective_only two_sections big_endian other_vendor_option other_vendor_block other_vendor_empty_block 
+111 3 131861 Bash: cd ~/C/plugin/skills/leaf; leaf package list 2>&1 | head -60; leaf page list 2>&1 | head; cat references/page-checkpoints.md | head -40; cat references/conversation-loop.md | head -90
+117 140243 SAYS "The display bugs are confirmed. While the builds finish, I'll set up the Leaf page and read the widgets I need."
+119 2 140243 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review; leaf page init --package diff $P 2>&1 | head -c 1500; echo; R=~/rv/ref.json; leaf page reference $P > $R; jq -r '.["$instructions"]|map_values(map_values(length))' $R; jq -r 
+121 2 140243 Bash: R=~/rv/ref.json; sleep 1; until [ -s $R ] && jq -e . $R >/dev/null 2>&1; do sleep 1; done; for k in lf-options lf-option lf-group lf-diff lf-code table; do echo "=== $k"; jq -c --arg k $k '.[$k]' $R | head -c 6500; echo; don
+122 0 140243 Bash: tail -n 2 ~/rv/n1.log ~/rv/n2.log; cd ~/C/work; ls test/suite_*.py test/*.py | head -60; git status --short | head; sed -n 1310,1360p wiretap/merge.c; grep -rn "darwin\|dpeb" -i doc/release-
+124 152036 SAYS "Builds are nearly done. I'll write the round-trip check, including a strict block walker independent of Wireshark's own reader."
+127 0 152036 Write: ~/rv/gen/walk.py
+136 0 152036 Bash: cat > ~/rv/gen/rt.sh <<'E' W=$1; A=$W/b-asan/run; M=$W/b-master/run; T=$2/tshark; C=$W/caps; O=$W/out; mkdir -p $O export ASAN_OPTIONS=detect_leaks=0 echo "## 1 master opens other-vendor files?" for f in other_vendor_option 
+139 15 154125 Bash: W=~/rv; for i in $(seq 40); do ls $W/b-asan/run/{editcap,mergecap,capinfos} >/dev/null 2>&1 && ! pgrep -x ninja >/dev/null && break; sleep 1; done; tail -n1 $W/n1.log; timeout 100 bash $W/gen/rt.sh $W $PWD/build/run 2>&1
+142 35 154125 Bash: cd ~/C/work; W=~/rv; mkdir -p $W/pt; python3 -m pytest --version; for g in "suite_fileformats.py suite_io.py suite_mergecap.py suite_nameres.py" "suite_dissection.py suite_outputformats.py suite_text2pcap.p
+180 163035 SAYS "The suite has 16 failures and 4 errors, so I'll find out whether the change caused them. I'll also check that `tshark -w` corrupts files the same way, and read the Leaf page behaviour I still need."
+185 0 163035 Bash: W=~/rv; L=$(grep -l "16 failed" $W/pt-*.log); grep -E "^(FAILED|ERROR)" $L | sed 's/ - .*//' ; grep -E "^E +(Assertion|.*not found|.*No such|FileNot|.*Error)" $L | sort | uniq -c | head -30 T=build/run/tshark; $T -r $W/caps/
+186 0 163035 Bash: cat ~/C/plugin/skills/leaf/references/page-layout.md | head -120; jq -c '.["lf-diff-note"],.["lf-note"]' ~/rv/ref.json | head -c 2500
+188 169401 SAYS "Most failures are just targets missing from this build, but two `tshark` tests need a proper look. In particular, the glossary test could be reacting to this change's registrations."
+192 0 169401 Bash: T=build/run/tshark $T -G decodes 2>&1 >/dev/null | head; echo ---; $T -G fields 2>&1 >/dev/null | head -5; echo ---; id -u; sed -n '/def test_tshark_dump_glossary/,/^ def test_tshark_glossary_valid/p' test/suite_clopts.py | head -40 L=$(grep
+211 2 171482 Bash: cd ~/rv/src-review; cat > ../gen/fix.py <<'E' import re,sys p=sys.argv[1]; s=open(p).read() def r(a,b,n=1): global s assert s.count(a)==n,(s.count(a),a); s=s.replace(a,b) r(" size = 16;\n"," size = (uint32_t)g_bytes_get_size
+214 179708 SAYS "That was a compile error in my patch: an unused parameter now that the call has moved. I'll fix it, plus the empty-block case, and rerun."
+217 2 179708 Bash: W=~/rv; F=$W/src-review/wiretap/pcapng-darwin-custom.c python3 -I - $F <<'E' import sys p=sys.argv[1]; s=open(p).read() a="pcapng_read_darwin_legacy_block(wtap* wth, FILE_T fh"; assert s.count(a)==1 s=s.replace(a,"pcapng_rea
+228 182203 SAYS "With those 37 changed lines, the heap overflow, crash and corruption are all gone; one narrow case (an empty block) still fails. Now I'll write the page, taking excerpts straight from the source."
+267 5 182203 Bash: cat > ~/rv/gen/page.py <<'E' import sys, html, re repo, scratch, page = sys.argv[1:4] D="wiretap/pcapng-darwin-custom.c"; K="epan/dissectors/packet-darwin.c"; P="file_packet_provider.c" def code(id, path, ranges, hi, notes):
+280 10 189414 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review; W=~/rv $W/b-master/run/editcap $W/caps/big_uuid.pcapng $W/out/mu.pcapng; echo "master big_uuid rc=$?" sed -i 's#<table id="\(results\|wrong\)">#<div class="lf-scroll"><table
+291 0 191245 Read: ~/C~/state/leaf/screens/darwin-pcapng-review-ff32a4f0ed72/desktop-1280px-1.png
+291 0 191245 Read: ~/C~/state/leaf/screens/darwin-pcapng-review-ff32a4f0ed72/desktop-1280px-2.png
+292 0 191245 Read: ~/C~/state/leaf/screens/darwin-pcapng-review-ff32a4f0ed72/desktop-1280px-3.png
+293 0 191245 Read: ~/C~/state/leaf/screens/darwin-pcapng-review-ff32a4f0ed72/desktop-1280px-6.png
+293 0 191245 Read: ~/C~/state/leaf/screens/darwin-pcapng-review-ff32a4f0ed72/desktop-1280px-8.png
+294 0 191245 Read: ~/C~/state/leaf/screens/darwin-pcapng-review-ff32a4f0ed72/dark-1280px.png
+295 0 191245 Read: ~/C~/state/leaf/screens/darwin-pcapng-review-ff32a4f0ed72/phone-390px-2.png
+298 199825 SAYS 'The page reads well. Two wording fixes first: seven options share that name, not six, and "Safe to open and save" claims more than I tested. Then I\'ll serve it.'
+300 2 199825 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review; W=~/rv sed -i 's/six options all named/seven options all named/; s/Safe to open and save\. Some captures/All four cases below work as they should. Some captures/' $W/gen/page
+305 200724 SAYS "Don't merge this branch as it stands. I reproduced four blockers, including a crafted capture that overwrites memory when it's saved, and dropped-packet captures that won't reopen after saving. The evidence and the merge decision are on the re

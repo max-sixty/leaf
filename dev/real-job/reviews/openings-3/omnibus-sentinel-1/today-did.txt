@@ -1,0 +1,30 @@
+1 0 23244 Skill: {"skill": "leaf:leaf"}
+2 0 23244 Bash: git branch -a; git log --oneline -8; B=$(git merge-base HEAD main 2>/dev/null || git merge-base HEAD master || git merge-base HEAD origin/master); echo base $B; git diff --stat $B HEAD; git diff $B HEAD; git log --format='%h %an %ad%n%B' $B..HE
+4 0 33348 Bash: cd ~/B/plugin/skills/leaf; wc -c SOUL.md references/*; cat SOUL.md references/page-authoring.md; which leaf; ls ../../bin
+5 0 33348 Bash: cd ~/B/plugin/skills/leaf; cat references/handoff.md references/authoring-evidence.md references/authoring-questions.md
+7 0 33348 Bash: cd ~/B/work; cat files/gitlab-cookbooks/gitlab-ee/libraries/sentinel_helper.rb files/gitlab-cookbooks/gitlab-ee/resources/sentinel_service.rb files/gitlab-cookbooks/gitlab-ee/recipes/sentinel.rb; find files -name '*sentinel*'; 
+10 0 46919 Bash: cd ~/B/work; F=~/B~/projects/-tmp-work-381q9vi--B-work/…/tool-results/b8uzpuoxl.txt; tail -c +3000 $F | head -c 27000
+11 1 46919 Bash: cd ~/B/work; tail -c 4500 ~/B~/projects/-tmp-work-381q9vi--B-work/…/tool-results/b8uzpuoxl.txt; which redis-server redis-sentinel valkey-server docker ruby bundle
+26 66275 SAYS "The first-pass read raises questions about ports, deliberate master changes, and whether `redis.conf` has the same bug. I'll start the specs and put the change on a page while I check those."
+28 0 66275 Bash: cd ~/B/work; (time timeout 1500 bundle exec rspec spec/chef/cookbooks/gitlab-ee/libraries/sentinel_helper_spec.rb spec/chef/cookbooks/gitlab-ee/recipes/sentinel_spec.rb) > ~/rspec.log 2>&1; bundle exec rubocop
+30 1 66275 Bash: cd ~/B/work; P=~/.local/state/leaf/pages/sentinel-master-review; leaf page init --package diff $P | head -c 3000; echo; leaf page reference $P > ~/ref.json; jq -c '.["lf-diff"],.["lf-diff-note"],.["lf-options"
+32 0 66275 Bash: cd ~/B/work; cat files/gitlab-cookbooks/redis/resources/service.rb files/gitlab-cookbooks/redis/recipes/enable.rb; sed -n 30,130p files/gitlab-cookbooks/gitlab/libraries/redis.rb; grep -n "should_notify" -A12 files/gitlab-cook
+46 3 80129 Bash: cd ~/B/work; P=~/.local/state/leaf/pages/sentinel-master-review jq -r '.["$instructions"].author.diff, (.["$public-styling"]|tostring)' ~/ref.json | head -c 9000 mkdir -p $P/page cat > $P/page/styles.css <<'E'
+51 0 85352 Read: ~/B~/state/leaf/screens/sentinel-master-review-05f64c355fe7/desktop-1280px-1.png
+52 2 85352 Bash: cd ~/B/work; P=~/.local/state/leaf/pages/sentinel-master-review; leaf server start $P; leaf task create $P page --title "Test the branch and give a verdict" --status running --text "running the specs, then a real failover"; ta
+61 87269 SAYS 'Review so far, with the diff and no verdict yet: http://127.0.0.1:33239/…/?t=…'
+77 0 87269 Bash: mkdir -p ~/lab && cd ~/lab cat > lab.rb <<'E' # usage: lab.rb <label> <old|new> <ports e.g. 6379,6379,6379> <roll: one|all> require 'erb'; require 'fileutils'; require 'open3'; require 'resolv' REPO='/tmp/work
+79 0 87269 Bash: cd ~/B/work; cat ../../rspec.log | tail -n 25; tail -n 5 ../../rubocop.log; grep -rn "should_notify?" -A10 files/gitlab-cookbooks/package/libraries/omnibus_helper.rb | head -14; grep -n -i "sentinel" doc/settings/redis.md | he
+81 0 94051 Bash: cd ~/lab; for f in *.txt; do echo "##### $f"; cat $f; done; cd ..; grep -n "examples\|^rspec\|real" rspec.log; cat rubocop.log | tail -n 4
+84 103258 SAYS "My test script had a syntax error, so no failover has run yet. I'm fixing it and running the scenarios in parallel."
+88 90 103258 Bash: cd ~/lab; sed -i 's/^class View.*/class View; def initialize(r,s); @redis=r; @sentinel=s; end; def b; binding; end; end/; s/^label, mode, ports, roll = ARGV/label, mode, ports, roll, net, old = ARGV/; s/^IPS=.*/IPS=[1,2,3].m
+89 89 103258 Bash: cd ~/lab; for f in old-one port-all port-old old-down new-down; do echo "##### $f"; sed '/== events/,/== sugg/{/sentinel sentinel/d}' $f.txt; done; grep -n "examples," ../rspec.log; ls ../rubocop.log; ps aux | grep -c "[r]sp
+193 70 114515 Bash: cd ~/lab; P=~/.local/state/leaf/pages/sentinel-master-review; leaf task status $P 7a1d64b4 running --text "specs pass; now running real failovers with old and new code" >/dev/null cat ../rubocop.log | tail -n 3 sed -i "s/'p
+194 70 114515 Bash: cd ~/lab; for f in old-one old-down new-down port-old port-one port-all port-fix; do echo "##### $f"; cat $f.txt; done
+279 77 136327 Bash: cd ~/lab; P=~/.local/state/leaf/pages/sentinel-master-review; leaf task status $P 7a1d64b4 running --text "restarting all Sentinels at once to reproduce the original bug" >/dev/null sed -i 's/^(roll==.all. ? .*/if roll=="to
+283 84 136327 Bash: cd ~/lab; mkdir -p host; sed -e "s/'port'=>26379/'port'=>26399/;s#/lab/move'#/lab/host'#;s/127.0.30.1 6379 1/localhost 6379 1/;s/127\.0\.31\.1/127.0.33.1/g;s#sentinel.conf\",out:'/dev/null'#sentinel.conf\",out:\"\#{D}/log-\
+374 1 147150 Bash: cd ~/B/work; cat files/gitlab-cookbooks/package/libraries/helpers/logging_helper.rb; cat files/gitlab-cookbooks/solo.rb; grep -n "LoggingHelper.report" -r files | head; git status --short; P=~/.local/state/leaf/pages/sentine
+404 3 151010 Bash: cd ~/lab; P=~/.local/state/leaf/pages/sentinel-master-review cat > build.py <<'E' import html,re,sys P=sys.argv[1]; L='~/lab/' def log(f): t=open(L+f+'.txt').read(); t=t[t.index('sentinel.conf written'):] re
+411 1 155592 Bash: cd ~/lab; P=~/.local/state/leaf/pages/sentinel-master-review sed -i 's/Both worked, or recovered, on <code>master<\/code>\./On <code>master<\/code> the first works, and the second recovers when Sentinels restart one at a tim
+412 0 155592 Read: ~/B~/state/leaf/screens/sentinel-master-review-05f64c355fe7/desktop-1280px-1.png
+415 157404 SAYS "Don't merge this yet. It fixes the failover bug, but `master_ip` changes in `gitlab.rb` are now ignored, and it writes the wrong port when Redis nodes use different ports. Both fixes are small, and the review is here: http://127.0.0.1:33239/f6

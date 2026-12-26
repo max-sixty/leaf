@@ -1,0 +1,49 @@
+1 0 21504 Skill: {"skill": "leaf:leaf"}
+2 0 21504 Bash: git branch -a; git log --oneline -5; for b in master main origin/master origin/main; do git rev-parse -q --verify $b && git log --oneline $b..HEAD && git diff --stat $b...HEAD; done; git show --stat HEAD
+3 28795 SAYS "I'll read the page guidance and the core of the diff together."
+4 0 28795 Bash: cd ~/B/plugin/skills/leaf; cat SOUL.md references/page-authoring.md
+5 0 28795 Bash: cd ~/B/plugin/skills/leaf; cat references/handoff.md references/authoring-evidence.md references/authoring-questions.md
+5 0 28795 Bash: cd ~/B/work; git diff master...HEAD -- wiretap ':!wiretap/pcapng-darwin-custom.c'
+6 0 28795 Bash: cd ~/B/work; cat -n wiretap/pcapng-darwin-custom.c
+7 0 28795 Bash: cd ~/B/work; git diff master...HEAD -- . ':!wiretap' ':!epan/dissectors/packet-darwin.c'
+8 0 28795 Bash: cd ~/B/work; cat -n epan/dissectors/packet-darwin.c
+9 1 28795 Bash: cd ~/B/work; which leaf cmake ninja make gcc clang flex bison pkg-config glib-config; pkg-config --modversion glib-2.0 libgcrypt libpcap; nproc; free -g; leaf package list; ls
+33 93104 SAYS "The diff already has several write-path suspects. Next I'll check the code around it and what's already built."
+35 1 93104 Bash: cd ~/B/work; ls build | head -40; ls build/run | head -40; ls fix | head; git status --short --ignored | head; grep -n "CMAKE_BUILD_TYPE\|ENABLE_ASAN\|BUILD_wireshark:\|CMAKE_GENERATOR:\|CMAKE_HOME_DIR\|CMAKE_C_COMPILER:" buil
+37 0 93104 Bash: cd ~/B/work; grep -n "^register_pcapng_option_handler\|^pcapng_process_options\|^pcapng_compute_options_size\|^pcapng_read_and_check\|compute_block_option_size\|^pcapng_write_padding\|^write_block_option\|option_handlers\|->by
+40 0 93104 Bash: cd ~/B/work; for f in pcapng_process_options pcapng_compute_options_size compute_block_option_size pcapng_process_unhandled_option pcapng_write_enhanced_packet_block write_block_option pcapng_write_option_eofopt pcapng_process
+41 0 93104 Bash: P=~/B/plugin/skills/leaf; cat $P/references/conversation-loop.md; ls ~/.local/state/leaf/pages 2>&1; cat ~/.config/leaf/config.toml 2>&1
+44 106643 SAYS "A build already exists, so I can test directly. I'll check that it matches this branch, start an AddressSanitizer build of just the file-writing tools, and set up the page."
+46 0 106643 Bash: cd ~/B/work; ls -la build/run/{tshark,editcap,mergecap,sharkd,capinfos} ; ninja -C build -n tshark editcap mergecap 2>&1 | tail -5; grep -c darwin build/wiretap/wtap_modules.c build/wiretap/*modules* 2>/dev/null; sed -n 956,1
+49 0 106643 Bash: cd ~/B/work; sed -n 4030,4150p wiretap/pcapng.c; grep -n "pcapng_write_enhanced_packet_block(wtap_dumper" wiretap/pcapng.c; grep -n "write_options\|^write_block_option\|^static bool write_block" wiretap/pcapng.c | head -30; a
+51 0 106643 Bash: mkdir -p /tmp/rev/asan && cd /tmp/rev/asan && (cmake -G Ninja -DENABLE_ASAN=ON -DBUILD_wireshark=OFF -DCMAKE_BUILD_TYPE=Debug ~/B/work > cfg.log 2>&1; ninja editcap mergecap > build.log 2>&1; echo exit $?; tail -5 build.log)
+52 1 106643 Bash: PG=~/.local/state/leaf/pages/darwin-pcapng-review; mkdir -p $(dirname $PG); leaf page init --package diff $PG; leaf page reference $PG > /tmp/rev-ref.json; jq -r '.["$instructions"]|to_entries[]|.key as $a|.value|to_entries[]|"# \(.key) (\($a
+60 124472 SAYS "The read-through found strong suspects in how options are written. I'll put the change on the page now, then test each suspect."
+71 4 124472 Bash: cd ~/B/work; PG=~/.local/state/leaf/pages/darwin-pcapng-review; mkdir -p $PG/page printf '%s\n' wiretap/pcapng-darwin-custom.c wiretap/pcapng.c epan/dissectors/packet-darwin.c epan/dissectors/packet-frame.c file_packet_provid
+84 2 124472 Bash: mkdir -p /tmp/rev/t; cat > /tmp/rev/gen.py <<'E' import struct,sys,os out=sys.argv[1] class W: def __init__(s,e='<'): s.e=e; s.b=b'' def blk(s,t,body): body+=b'\0'*(-len(body)%4); n=len(body)+12 s.b+=struct.pack(s.e+'II',t,n)+body+struct.pack
+86 1 124472 Bash: cd /tmp/rev/t; R=~/B/work/build/run; for f in u32 trace dropline dropfunc dropfunc8 missing twosec uuid4 dpib_unknown plain; do echo "##### $f"; $R/editcap $f.pcapng out_$f.pcapng 2>&1 | tail -3; $R/tshark -r out_$f.pcapng 2>
+93 139215 SAYS 'Page: http://127.0.0.1:44527/…/?t=…'
+96 1 139215 Bash: cd ~/B/work; PG=~/.local/state/leaf/pages/darwin-pcapng-review leaf package run diff patch_manifest.ts -O/tmp/rev/order master...HEAD | leaf data set $PG review-patch | head -c 300; echo leaf task create $PG page --title "Tes
+98 1 139215 Bash: cd /tmp/rev/t; A=/tmp/rev/asan/run; ls $A | head; for f in uuid400 uuid4 trace dropfunc be dpib_unknown twosec u32; do echo "##### $f"; ASAN_OPTIONS=detect_leaks=1 $A/editcap $f.pcapng asan_$f.pcapng 2>&1 | grep -E "ERROR|SUMMARY|WRITE|READ o
+105 3 139215 Bash: cd /tmp/rev/t; R=~/B/work/build/run; $R/editcap uuid400.pcapng out_uuid400.pcapng; echo "release editcap uuid400 rc=$?" t(){ echo "$1 | $2 => $($R/tshark -r $1 -Y "$2" 2>/dev/null | wc -l)"; } t u32.pcapng 'frame.darwin.sc =
+106 1 139215 Bash: mkdir -p /tmp/rev/master && cd ~/B/work && git archive master | tar -x -C /tmp/rev/master && mkdir -p /tmp/rev/mb && cd /tmp/rev/mb && cmake -G Ninja -DBUILD_wireshark=OFF /tmp/rev/master > cfg.log 2>&1; ninja editcap capinf
+108 0 139215 Bash: cd ~/B/work; ls test/suite_*.py | xargs -n1 basename | tr '\n' ' '; cp -r test /tmp/rev/testcopy; cd build && timeout 580 python3 -m pytest -p no:cacheprovider -q ../test/suite_fileformats.py ../test/suite_io.py ../test/suit
+122 0 148673 Bash: cd ~/B/work; PG=~/.local/state/leaf/pages/darwin-pcapng-review python3 - <<'E' import os p=os.path.expanduser('~/.local/state/leaf/pages/darwin-pcapng-review/index.html');s=open(p).read() s=s.replace('<li id="c-mal">Malforme
+127 0 148673 Bash: mkdir -p /tmp/rev/fix && cd ~/B/work && git archive HEAD | tar -x -C /tmp/rev/fix && cd /tmp/rev/fix && python3 - <<'E' p='wiretap/pcapng-darwin-custom.c';s=open(p).read() def r(a,b): global s assert s.count(a)==1,(s.count(a
+130 152636 SAYS "A plugin that claims the Darwin block crashed the process. I need to know whether that's my test harness or the change itself."
+132 0 152636 Bash: cd ~/B/work; grep -n "block_handlers = " -B3 -A3 wiretap/pcapng.c; which gdb; cp /tmp/rev/plug.c /tmp/rev/plug2.c; W=/tmp/rev/asan; gcc -g -fsanitize=address -DHAVE_PLUGINS -I$W -I$W/wiretap -I$PWD -I$PWD/include /tmp/rev/pl
+140 1 153429 Bash: cd ~/B/work; sed -i 's/int main(int c,char\*\*v){/#include <wsutil\/privileges.h>\nint main(int c,char**v){init_process_policies();/' /tmp/rev/plug.c B(){ gcc -g $4 -DHAVE_PLUGINS -I$2 -I$2/wiretap -I$1 -I$1/include /tmp/rev
+146 6 155904 Bash: D=/tmp/…; cat $D/b4y89fcxi.output; until grep -q "^exit" $D/bufj07j0r.output && grep -q "^exit" $D/b3anhtmsv.output; do sleep 2; [ $((++i)) -gt 25 ] && break; done; 
+148 5 155904 Bash: PG=~/.local/state/leaf/pages/darwin-pcapng-review python3 - <<'E' import os p=os.path.expanduser('~/.local/state/leaf/pages/darwin-pcapng-review/index.html');s=open(p).read() s=s.replace('<li id="c-local">Files and plugins that use the same 
+162 2 159008 Bash: cd /tmp/rev/t; R=~/B/work/build/run; M=/tmp/rev/mb/run echo "== master editcap, reopened by branch tshark"; for f in trace dropline dropfunc dropfunc8 uuid400 foreign_opt foreign_block u32; do $M/editcap $f.pcapng m_$f.pcapn
+173 161168 SAYS 'All checks are in, and the small fix works in the scratch copy. Writing the verdict and the evidence onto the page.'
+209 11 161168 Bash: cat > /tmp/rev/mk.py <<'E' import os,html R='~/B/work/' def ex(path,a,b): L=open(R+path).read().split('\n')[a-1:b] return f"diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +{a},{b-a+
+225 3 168041 Bash: cd /tmp/rev; python3 - <<'E' s=open('/tmp/rev/mk.py').read() s=s.replace('<pre class="out">$','<pre id="out-save" class="out">$').replace('<pre class="out">ERR','<pre id="out-heap" class="out">ERR') s=s.replace('<table id="wrong-table">','<d
+226 3 168041 Read: ~/B~/state/leaf/screens/darwin-pcapng-review-2fc134b45af2/desktop-1280px-1.png
+226 3 168041 Read: ~/B~/state/leaf/screens/darwin-pcapng-review-2fc134b45af2/desktop-1280px-2.png
+227 2 168041 Read: ~/B~/state/leaf/screens/darwin-pcapng-review-2fc134b45af2/phone-390px-1.png
+232 170422 SAYS "The lede is slightly off: a drop reason alone saves fine, and it's the drop location (line or function) that corrupts the file. I'll correct that and look at the diffs."
+234 11 170422 Bash: cd /tmp/rev; sed -i 's/in which the kernel recorded why it dropped a packet, then save it/in which the kernel recorded the line or function that dropped a packet, then save it/' mk.py; python3 mk.py; PG=~/.local/state/leaf/pages/darwin-pcap
+234 11 170422 Read: ~/B~/state/leaf/screens/darwin-pcapng-review-2fc134b45af2/desktop-1280px-2.png
+235 10 170422 Read: ~/B~/state/leaf/screens/darwin-pcapng-review-2fc134b45af2/desktop-1280px-5.png
+248 173806 SAYS "Don't merge it today: saving some Mac captures with this change produces a file that won't open again. I reproduced that and three other blockers, plus several wrong values on screen. The evidence is on the review page: http://127.0.0.1:44527/

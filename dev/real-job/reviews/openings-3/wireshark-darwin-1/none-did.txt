@@ -1,0 +1,91 @@
+1 0 21506 Skill: {"skill": "leaf:leaf"}
+2 0 21506 Bash: git branch -a; git log --oneline -5; git merge-base HEAD main master; git diff --stat main...HEAD || git diff --stat master...HEAD; git show --stat HEAD | head -40
+3 27925 SAYS "I'll read the diff and Leaf's authoring guides together."
+4 0 27925 Bash: git diff master...HEAD -- wiretap ':!wiretap/pcapng-darwin-custom.c'
+5 0 27925 Bash: cat -n wiretap/pcapng-darwin-custom.c
+5 0 27925 Bash: git diff master...HEAD -- . ':!wiretap' ':!epan/dissectors/packet-darwin.c'
+6 0 27925 Bash: cat -n epan/dissectors/packet-darwin.c
+7 0 27925 Bash: cd ~/C/plugin/skills/leaf; cat SOUL.md references/page-authoring.md
+8 1 27925 Bash: cd ~/C/plugin/skills/leaf; cat references/authoring-questions.md references/authoring-evidence.md references/handoff.md; which leaf; ls ../../bin; ../../bin/leaf package list
+9 0 27925 Bash: which cmake ninja gcc clang flex bison python3 tshark; ls; ls ~/C; nproc; pkg-config --modversion glib-2.0 libgcrypt libcares; python3 --version; ls test/captures | grep -i -E 'darwin|pcapng' | head
+13 91676 SAYS "The build tools are here, so I'll build the branch and test the suspicious paths with real files instead of only reading them."
+15 7 91676 Bash: cd ~/C/work; B=$(mktemp -d /tmp/wsbuild.XXXX); echo $B; (cmake -G Ninja -S . -B $B -DBUILD_wireshark=OFF -DBUILD_stratoshark=OFF -DBUILD_strato=OFF -DCMAKE_BUILD_TYPE=Debug -DENABLE_ASAN=ON > $B/cmake.log 2>&1; tail -15 $B/cma
+16 6 91676 Bash: cd ~/C/work; grep -n "option_handler\|get_option_handler\|g_hash_table_lookup(block_handlers\|dpib\|DPIB" wiretap/pcapng.c; sed -n 175,430p wiretap/pcapng.c
+20 2 91676 Bash: cd ~/C/work; grep -n "^pcapng_process_options\|^pcapng_compute_options_size\|^compute_block_option_size\|^pcapng_process_unhandled_option\|^pcapng_process_packet_block_option\|^write_block_option\|^write_options\|^pcapng_write
+22 0 91676 Bash: cd ~/C/work; grep -rn "0x80000001\|80000001\|3276[89]\|3277[0-8]" --include=*.c --include=*.h --include=*.py --include=*.adoc --include=*.lua plugins wiretap epan/wslua epan/dissectors/file-pcapng* test doc | head -30; grep -r
+23 0 91676 Bash: cd ~/C/plugin/skills/leaf; cat references/page-checkpoints.md references/conversation-loop.md references/page-layout.md
+28 0 116053 Bash: cd /tmp/wsbuild.qNyN && ninja tshark editcap mergecap capinfos reordercap sharkd > ninja.log 2>&1; echo exit $?; tail -30 ninja.log
+29 0 116053 Bash: cd ~/C/work; sed -n 745,915p wiretap/pcapng.c; sed -n 3180,3330p wiretap/pcapng.c; sed -n 3470,3500p wiretap/pcapng.c
+30 0 116053 Bash: cd ~/C/work; sed -n 4120,4330p wiretap/pcapng.c; sed -n 5045,5230p wiretap/pcapng.c; sed -n 6030,6130p wiretap/pcapng.c
+32 0 116053 Bash: cd ~/C/work; sed -n 1150,1290p wiretap/file_access.c; sed -n 2255,2300p wiretap/wtap.c; sed -n 1575,1620p wiretap/wtap.c; grep -rn "nrbs_growing\|mevs_growing\|dpibs_growing" --include=*.c --include=*.cpp --include=*.h . | gr
+35 0 116053 Bash: cd ~/C/work; grep -n "wtap_block_create\|wtap_block_unref\|wtap_block_array_free\|ft_specific_information" wiretap/wtap_opttypes.c | head -40; grep -n "ft_specific\|FT_SPECIFIC" -r wiretap epan plugins *.c --include=*.c --inc
+90 16 138993 Bash: cd ~/C/work; M=$(mktemp -d /tmp/wsmaster.XXXX); mkdir $M/src $M/build; git archive master | tar -x -C $M/src; echo $M; cmake -G Ninja -S $M/src -B $M/build -DBUILD_wireshark=OFF -DBUILD_stratoshark=OFF -DBUILD_strato=OFF -DC
+93 13 138993 Bash: cd ~/C/work; awk '/^pcapng_read\(/{p=1} p{print NR": "$0} /^}/{if(p)exit}' wiretap/pcapng.c; awk '/^wtap_opttype_block_register|^void wtap_opttype_option_register/{p=1} p{print NR": "$0} /^}/{if(p){p=0}}' wiretap/wtap_opttyp
+104 2 138993 Bash: mkdir -p /tmp/wsrepro/gen /tmp/wsrepro/caps; cat > /tmp/wsrepro/gen/mk.py <<'E' import struct,sys,os out=sys.argv[1] class W: def __init__(s,e='<'): s.e=e; s.b=b'' def blk(s,t,c): c+=b'\0'*(-len(c)%4); n=len(c)+12 s.b+=struct.pack(s.e+'II',t
+105 6 138993 Bash: P=~/.local/state/leaf/pages/pcapng-darwin-review; leaf page init --package diff $P; leaf page reference $P | jq -r '.["$instructions"] | map_values(map_values(length))'; leaf page reference $P | jq -r 'keys_unsorted[]' | tr '\n' ' '; for k i
+115 158797 SAYS "The branch build is about two-thirds done. I'll build only the master tools I need (`capinfos`, `editcap`) at low parallelism so the two builds don't fight, and read the remaining code meanwhile."
+116 0 158797 Bash: cd /tmp/wsmaster.IlDC/build && ninja -j2 capinfos editcap > ninja.log 2>&1; echo exit $?; tail -3 ninja.log
+118 0 158797 Bash: cd ~/C/work; awk '/^pcapng_read\(wtap \*wth/&&NR>100{p=1} p{print NR": "$0} /^}/{if(p)exit}' wiretap/pcapng.c; awk '/^get_hf_info|^proto_tree_set_uint/{p=1} p{print NR": "$0} /^}/{p=0}' epan/proto.c | head -40; sed -n 995,10
+120 2 158797 Bash: P=~/.local/state/leaf/pages/pcapng-darwin-review; leaf page reference $P | jq -r '.["$instructions"].author.diff'; leaf page reference $P | jq -r '.["$public-styling"]' | head -c 6000; leaf page reference $P | jq -r '.["details"],.[".lf-tag"
+135 0 166817 Bash: cat > /tmp/wsrepro/gen/mk2.py <<'E' import sys,os sys.argv=[sys.argv[0],sys.argv[1]] exec(open('/tmp/wsrepro/gen/mk.py').read()) w=base(); w.epb([(32769,w.u4(0))]); n=len(w.b); w.dpib(999,[(2,b'sshd'),(4,U)]) g=w.b w.b=g[:-10]; w.save('trunc
+137 169993 SAYS "Master's tools are ready. I'll get the baseline on every capture now, and start on whatever branch tools already exist."
+140 0 169993 Bash: ls /tmp/wsbuild.qNyN/run | head -30; cd /tmp/wsrepro/caps; mkdir -p ../mout; export WIRESHARK_CONFIG_DIR=/tmp/wsrepro/cfg; ls *.pcapng | xargs -P3 -I{} sh -c 'r=$(timeout 30 /tmp/wsmaster.IlDC/build/run/editcap {} ../mout/{} 2>&1 | tail -2 |
+142 0 169993 Bash: cd /tmp/wsbuild.qNyN; [ -x run/editcap ] || echo "branch editcap not linked yet"; [ -x run/editcap ] && for n in $(ls /tmp/wsrepro/caps | sed 's/.pcapng//'); do echo $n; done | xargs -P3 -I{} sh -c 'WIRESHARK_CONFIG_DIR=/tmp/wsrepro/cfg ASAN
+145 171614 SAYS "Master handles all 18 captures cleanly, which is the baseline I needed. While the branch finishes compiling, I'll load the patch into the Leaf page."
+146 1 171614 Bash: cd ~/C/work; P=~/.local/state/leaf/pages/pcapng-darwin-review; leaf package run diff patch_manifest.ts master...HEAD | leaf data set $P review-patch | head -c 600; git remote -v
+148 36 171614 Bash: timeout 590 bash -c 'until [ -x /tmp/wsbuild.qNyN/run/editcap ] && [ -x /tmp/wsbuild.qNyN/run/tshark ] && [ -x /tmp/wsbuild.qNyN/run/mergecap ] || grep -q "^FAILED\|ninja: build stopped" /tmp/wsbuild.qNyN/ninja.log; do sleep 3; done'; tail 
+186 172957 SAYS "The build stopped on an error. I'll find out whether the branch caused it."
+187 0 172957 Bash: grep -n -A14 "^FAILED" /tmp/wsbuild.qNyN/ninja.log | cut -c1-400 | grep -v "^\S*cc \|/usr/bin/cc" | head -60; tail -3 /tmp/… | cut -c1-200
+188 1 172957 Bash: P=~/.local/state/leaf/pages/pcapng-darwin-review; cd ~/C/work; leaf package run diff patch_manifest.ts master...HEAD | leaf data set $P review-patch --contract unified-diff | head -c 300
+198 5 174306 Bash: cd /tmp/wsbuild.qNyN; python3 -I - <<'E' import re s=open('build.ninja').read() i=s.index('build epan/CMakeFiles/epan.dir/except.c.o:'); j=s.index('\n\n',i) b=s[i:j]; n=re.sub(r'-Werror(?=\s)','-Wno-error',b); assert n!=b open('build.ninja',
+199 4 174306 Bash: cd /tmp/wsbuild.qNyN && ninja -k 0 tshark sharkd > ninja2.log 2>&1; echo exit $?; grep "^FAILED" ninja2.log; tail -1 ninja2.log
+206 177132 SAYS "The write-path bugs reproduce. Truncated files behaved oddly too: 0 packets on the branch against 1 on master. I'll look at that and at the overflow stack."
+210 1 177132 Bash: cd /tmp/wsrepro; export WIRESHARK_CONFIG_DIR=/tmp/wsrepro/cfg ASAN_OPTIONS=detect_leaks=0; cat truncated_dpib.b.txt bad_trailer.b.txt vendor_block_empty.b.txt vendor_option.b.txt | cut -c1-250; ls -l truncated_dpib.b.pcapng bad_trailer.b.pca
+215 0 177132 Bash: cd /tmp/wsrepro; M=/tmp/wsmaster.IlDC/build/run; B=/tmp/wsbuild.qNyN/run; export WIRESHARK_CONFIG_DIR=/tmp/wsrepro/cfg ASAN_OPTIONS=detect_leaks=0; for f in truncated_dpib bad_trailer vendor_option vendor_block_empty; do echo "== $f master";
+219 192531 SAYS "All the write-path and memory findings are confirmed against master. `tshark` has linked, so I'll run the display cases, the existing test suites and Wireshark's own static checkers in parallel."
+221 1 192531 Bash: cd /tmp/wsrepro; tail -1 /tmp/wsbuild.qNyN/ninja2.log | cut -c1-120; ls caps | sed 's/.pcapng//' | xargs -P3 -I{} gen/run.sh {}; for n in ok_le big_endian gencnt only_effective noname noname_effective two_sections unknown_dpib_opt dangling v
+222 0 192531 Bash: cd ~/C/work; for c in "tools/checkhf.pl epan/dissectors/packet-darwin.c" "tools/checkfiltername.pl epan/dissectors/packet-darwin.c" "tools/checkAPIs.pl epan/dissectors/packet-darwin.c wiretap/pcapng-darwin-custom.c file_pack
+225 24 192531 Bash: cd ~/C/work; python3 -c 'import pytest;print(pytest.__version__)'; export PYTHONDONTWRITEBYTECODE=1 ASAN_OPTIONS=detect_leaks=0; mkdir -p /tmp/wsrepro/t; for s in suite_fileformats suite_io suite_mergecap suite_sharkd; do (
+252 197135 SAYS "Those test results are invalid because `tshark` never linked: `-k 0` hit another build error. I'll find it."
+253 0 197135 Bash: cd /tmp/wsbuild.qNyN; grep -A12 "^FAILED" ninja2.log | grep -v "/usr/bin/cc\|^: &&" | cut -c1-300 | head -40; which perl; tail -3 /tmp/wsrepro/t/….txt | cut -c1-200; grep -m3 "^E " /tmp/wsrepro/t/….txt
+254 198092 SAYS "It's the same ASan and GCC false positive, in another file the branch doesn't touch. I'll apply the same relaxation to every remaining `epan` object."
+256 3 198092 Bash: cd /tmp/wsbuild.qNyN; python3 -I - <<'E' s=open('build.ninja').read() i=s.index('build epan/CMakeFiles/epan.dir/proto.c.o:'); j=s.index('\n\n',i) b=s[i:j]; open('build.ninja','w').write(s[:i]+b.replace('-Werror ','-Wno-error ')+s[j:]) E time
+262 11 198690 Bash: cd /tmp/wsbuild.qNyN; python3 -I - <<'E' import re s=open('build.ninja').read() i=s.index('build epan/CMakeFiles/epan.dir/proto.c.o:'); j=s.index('\n\n',i) b=s[i:j]; n=re.sub(r'-Werror(?=\s)','-Wno-error',b); print(b!=n) open('build.ninja',
+276 199128 SAYS '`tshark` is linked. Now the display cases, and the relevant suites invoked properly this time, by file from the build directory.'
+278 7 199128 Bash: cd /tmp/wsrepro; ls caps | sed 's/.pcapng//' | xargs -P3 -I{} gen/run.sh {}; for n in ok_le big_endian gencnt only_effective noname noname_effective two_sections unknown_dpib_opt dangling vendor_option truncated_dpib no_darwin_opts trace_tag
+280 8 199128 Bash: cd /tmp/wsbuild.qNyN; ls suite_*.py | wc -l; export PYTHONDONTWRITEBYTECODE=1 ASAN_OPTIONS=detect_leaks=0; for g in "suite_fileformats.py" "suite_io.py suite_mergecap.py" "suite_sharkd.py" "suite_text2pcap.py"; do n=${g%% *}; (timeout 105 py
+284 7 199128 Bash: cd ~/C/work; for c in "tools/checkhf.pl" "tools/checkfiltername.pl" ; do perl $c epan/dissectors/packet-darwin.c; echo "$c exit $?"; done; T=/tmp/wsbuild.qNyN/run/tshark; export WIRESHARK_CONFIG_DIR=/tmp/wsrepro/cfg ASAN_OPT
+296 204971 SAYS "The display results are clear. Two loose ends: I want the full detail tree, and pytest isn't finding the suites by the path I gave."
+299 2 204971 Bash: cd ~/C/work; cat pytest.ini 2>/dev/null; ls test/suite_*.py | wc -l; T=/tmp/wsbuild.qNyN/run/tshark; export WIRESHARK_CONFIG_DIR=/tmp/wsrepro/cfg ASAN_OPTIONS=detect_leaks=0; for n in ok_le gencnt drop_func; do echo "== $n";
+305 206940 SAYS "The detail tree confirms the `gencnt` copy-paste bug: it prints `Trace Tag` twice. I'll run the whole existing suite once (it parallelises itself), after building its unit-test programs."
+308 0 206940 Bash: cd /tmp/wsbuild.qNyN; timeout 300 ninja test-programs text2pcap reordercap dumpcap rawshark > ninja4.log 2>&1; echo "build $?"; grep "error:" ninja4.log; cd ~/C/work; PYTHONDONTWRITEBYTECODE=1 ASAN_OPTIONS=detect_leaks=0 tim
+311 0 206940 Bash: cd ~/C/plugin/skills/leaf; cat references/authoring-revisions.md | head -80; sed -n 1,200p references/page-margins-and-layers.md | head -5; cd ~/C/work; grep -n "" wiretap/pcapng-darwin-custom.c | sed -n '25
+319 210973 SAYS "While the full suite runs, one more thing would help you decide today: how big is the fix? I'll patch a scratch copy (not your repo) and rerun the same captures against it."
+336 13 210973 Bash: cd ~/C/work; grep -n "block_processor\|block_reader\|typedef.*option_parser" -A6 wiretap/pcapng_module.h | head -50; F=$(mktemp -d /tmp/wsfix.XXXX); mkdir $F/src $F/build; git archive HEAD | tar -x -C $F/src; echo $F; (cd $
+351 17 215346 Bash: F=/tmp/wsfix.OaRD; cd $F/build; timeout 110 ninja -j3 editcap capinfos > ninja.log 2>&1; echo "build $?"; grep "error:" ninja.log; tail -1 ninja.log | cut -c1-100
+352 16 215346 Bash: tail -c 200 /tmp/wsrepro/t/all.txt; tail -c 700 /tmp/…
+371 216167 SAYS "The prototype compiles. I'll rerun every capture through it and check the output two ways: by re-reading with master's `capinfos`, and by decoding the bytes."
+376 1 216167 Bash: cd /tmp/wsrepro; mkdir -p fout; export WIRESHARK_CONFIG_DIR=/tmp/wsrepro/cfg; ls caps | xargs -P3 -I{} sh -c 'ASAN_OPTIONS=detect_leaks=1 timeout 60 /tmp/wsfix.OaRD/build/run/editcap caps/{} fout/{} > fout/{}.txt 2>&1; e=$?; ASAN_OPTIONS=det
+378 100 216167 Bash: timeout 100 bash -c 'until grep -qE "^=+ .*(passed|failed).* in |^[0-9]+ (passed|failed).* in " /tmp/wsrepro/t/all.txt; do sleep 2; done'; tail -1 /tmp/wsrepro/t/all.txt; grep "^E " /tmp/wsrepro/t/all.txt | cut -c1-140 | sort | uniq -c | s
+488 219784 SAYS "The prototype fixes all five serious problems: no ASan errors, and every resaved file reads back. While the suite finishes, I'll write the page."
+533 1 219784 Bash: P=~/.local/state/leaf/pages/pcapng-darwin-review; mkdir -p $P/files; cp /tmp/wsrepro/fix.patch /tmp/wsrepro/gen/mk.py /tmp/wsrepro/gen/mk2.py $P/files/; (cd /tmp/wsfix.OaRD/src; git diff | leaf package run diff patch_manifest.ts | leaf data 
+535 0 219784 Bash: timeout 55 bash -c 'until grep -qE "(passed|failed).* in [0-9]" /tmp/wsrepro/t/all.txt; do sleep 2; done'; tail -1 /tmp/wsrepro/t/all.txt | cut -c1-200; grep "^E " /tmp/wsrepro/t/all.txt | cut -c1-140 | sort | uniq -c | sort -rn | head -12; 
+538 230004 SAYS "754 tests pass. Most failures are programs I didn't build (`dftest`, `dumpcap`, extcaps, unit tests), but about ten `tshark`/`sharkd` failures need explaining before I report anything."
+542 4 230004 Bash: cd ~/C/work; export PYTHONDONTWRITEBYTECODE=1 ASAN_OPTIONS=detect_leaks=0; ls /tmp/wsbuild.qNyN/run | tr '\n' ' '; run(){ timeout 100 python3 -m pytest -vv -p no:cacheprovider -n2 --program-path=/tmp/wsbuild.qNyN/run "$@" 2>
+553 4 232644 Bash: cd /tmp/wsbuild.qNyN; python3 -I - <<'E' import re s=open('build.ninja').read() out=[] for b in s.split('\n\n'): if '/except.c.o:' in b or '/proto.c.o:' in b or 'exntest' in b or '-Werror' in b and re.search(r'build (epan|wsutil)/CMakeFiles/
+554 6 232644 Bash: P=~/.local/state/leaf/pages/pcapng-darwin-review; echo '<li>PLACEHOLDER</li>' > /tmp/wsrepro/suite.html; python3 -I /tmp/wsrepro/gen/page.py $P/index.html && leaf page check $P 2>&1 | head -c 3500
+561 234201 SAYS "The missing tools are built. I'll rerun only the tests that failed or errored, split across two runs, and check the page's first screen."
+565 99 234201 Bash: cd ~/C/work; export PYTHONDONTWRITEBYTECODE=1 ASAN_OPTIONS=detect_leaks=0; r(){ timeout 112 python3 -m pytest -q -p no:cacheprovider -n2 --program-path=/tmp/wsbuild.qNyN/run "$@"; }; r test/suite_outputformats.py test/suite
+565 98 234201 Read: ~/C~/state/leaf/screens/pcapng-darwin-review-574691050dc2/desktop-1280px-1.png
+669 236765 SAYS "With full tooling, the suites come back clean apart from environment-looking failures. I'll confirm the RTP one, and move the choice above the table so it opens on the first screen."
+676 9 236765 Bash: grep -A40 "test_sharkd_req_download_rtp_stream\b" /tmp/wsrepro/t/r1.txt | grep -E "^E" | cut -c1-420 | head -5; grep -E "^E " /tmp/wsrepro/t/r1.txt | grep -i extcap | head -2 | cut -c1-200; ls /tmp/wsbuild.qNyN/run/plugins/*/* 2>/dev/null | 
+688 239279 SAYS "The RTP failure is the missing codec plugin, as I thought. One correction: the full run was 971 tests, not 854. I'll fix that and look at the captures."
+689 0 239279 Bash: sed -i 's/854 tests/971 tests/' /tmp/wsrepro/suite.html; P=~/.local/state/leaf/pages/pcapng-darwin-review; python3 -I /tmp/wsrepro/gen/page.py $P/index.html; grep -c "971 tests" $P/index.html
+690 0 239279 Read: ~/C~/state/leaf/screens/pcapng-darwin-review-574691050dc2/desktop-1280px-1.png
+690 0 239279 Read: ~/C~/state/leaf/screens/pcapng-darwin-review-574691050dc2/desktop-1280px-3.png
+691 0 239279 Read: ~/C~/state/leaf/screens/pcapng-darwin-review-574691050dc2/desktop-1280px-8.png
+692 0 239279 Read: ~/C~/state/leaf/screens/pcapng-darwin-review-574691050dc2/dark-1280px.png
+692 0 239279 Read: ~/C~/state/leaf/screens/pcapng-darwin-review-574691050dc2/phone-390px-2.png
+696 245505 SAYS 'The page reads well in light, dark and phone views. One word is stale: the options say "above" where the table is now below. I\'ll fix it and serve the page.'
+697 2 245505 Bash: P=~/.local/state/leaf/pages/pcapng-darwin-review; sed -i 's/The five problems above ship with them/The five problems in the table below ship with them/' /tmp/wsrepro/gen/page.py; python3 -I /tmp/wsrepro/gen/page.py $P/index.html; leaf server
+704 246214 SAYS "**Don't merge it today.** I found five blockers, all reproduced by running the branch. The worst: if you save a copy of a capture that includes Darwin drop or trace details, the copy is corrupt and won't reopen. Two others are memory errors, a

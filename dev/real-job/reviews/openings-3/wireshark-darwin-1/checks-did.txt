@@ -1,0 +1,73 @@
+1 0 21506 Skill: {"skill": "leaf:leaf"}
+2 0 21506 Bash: git branch -a; git log --oneline -5; for b in master main; do git rev-parse --verify $b; done; git diff --stat $(git merge-base HEAD main 2>/dev/null || git merge-base HEAD master) HEAD | tail -30
+4 0 27486 Bash: cd ~/D/plugin/skills/leaf; cat SOUL.md references/page-authoring.md references/handoff.md; which leaf; ls ../../bin
+4 1 27486 Bash: cd ~/D/plugin/skills/leaf; cat references/authoring-evidence.md references/authoring-questions.md; ../../bin/leaf package list
+5 0 27486 Bash: git log -1 --format=%B HEAD; git diff master...HEAD -- wiretap ':!wiretap/pcapng-darwin-custom.c'; ls; which cmake ninja gcc clang flex bison; pkg-config --modversion glib-2.0 libgcrypt libpcap; ls ..
+6 0 27486 Bash: git show HEAD:wiretap/pcapng-darwin-custom.c | cat -n; cat wiretap/pcapng-darwin-custom.h
+6 0 27486 Bash: git diff master...HEAD -- . ':!wiretap' ':!epan/dissectors/packet-darwin.c'
+7 0 27486 Bash: cat -n epan/dissectors/packet-darwin.c
+8 47320 SAYS "The shell moved directories, so I'm going back to the repo and starting the build while I read."
+9 0 47320 Bash: cd ~/D/work && git log -1 --format=%B HEAD; git diff master...HEAD -- wiretap ':!wiretap/pcapng-darwin-custom.c'; nproc; ls
+9 0 47320 Bash: cat -n wiretap/pcapng-darwin-custom.c
+10 0 47320 Bash: git diff master...HEAD -- . ':!wiretap' ':!epan/dissectors/packet-darwin.c'
+10 0 47320 Bash: cat -n epan/dissectors/packet-darwin.c
+12 0 47320 Bash: mkdir -p ~/build && cd ~/build && cmake -G Ninja -DBUILD_wireshark=OFF -DBUILD_stratoshark=OFF -DCMAKE_BUILD_TYPE=Debug ~/D/work > cmake.log 2>&1; tail -15 cmake.log; ninja tshark sharkd rawsh
+39 98118 SAYS "The read turned up several suspects. I'm checking them against the surrounding code while the build runs."
+41 0 98118 Bash: cd ~/D/work; grep -n "compute_options_size\|register_pcapng_option_handler\|byte_swapped)\|option_handlers" wiretap/pcapng.c | head -50; awk '/^pcapng_process_options\(/,/^}/' wiretap/pcapng.c; awk '/^pcapng_process_unhandled_
+44 0 98118 Bash: cd ~/D/work; grep -n "epb_option\|EPB" wiretap/pcapng.c | head -60; awk '/^pcapng_process_enhanced_packet_block_option/,/^}/' wiretap/pcapng.c; awk '/^pcapng_write_uint32_option|^static bool pcapng_write_uint32_option/,/^}/' w
+46 0 98118 Bash: cd ~/D/work; ls test test/captures | grep -i "pcapng\|darwin\|suite_" ; git diff --name-only master...HEAD -- test doc; grep -n "num_tree_types" epan/proto.c | head; ls plugins plugins/wiretap; grep -rn "0x80000001\|32769" --i
+46 0 98118 Bash: cd ~/D/plugin/skills/leaf; cat references/authoring-revisions.md references/conversation-loop.md
+50 0 118968 Bash: cd ~/build; tail -n 12 cmake.log; tail -n 15 build.log; grep -n "warning:" build.log | head; ls run 2>/dev/null | head -40; git -C ~/D/work status --short | head
+54 119652 SAYS "Configure worked, but `tfshark` isn't a target, so nothing was built. I'm rebuilding with AddressSanitizer, plus a small build of master's file tools for comparison."
+56 0 119652 Bash: cd ~/build && grep -n "ASAN\|BUILD_tfshark" ~/D/work/CMakeOptions.txt; cmake -DENABLE_ASAN=ON -DBUILD_tfshark=ON . > cmake.log 2>&1; ninja editcap mergecap capinfos > build1.log 2>&1; tail -3 build1.log; ninj
+58 0 119652 Bash: B=~; mkdir -p $B/master-src $B/master-build; git -C $B/D/work archive master | tar x -C $B/master-src; cd $B/master-build && cmake -G Ninja -DBUILD_wireshark=OFF -DBUILD_stratoshark=OFF -DCMAKE_BUILD_TYPE=Debug $B/master-src 
+60 1 119652 Bash: P=~/.local/state/leaf/pages/pcapng-darwin-review; L=~/D/plugin/bin/leaf; $L page init --package diff $P; $L page reference $P > ~/ref.json; cd ~; jq -r '.["$instructions"] | to_entries[] | .k
+70 0 119652 Bash: cat > ~/mk.py <<'E' import struct,sys def mk(path,end='<',secs=None): out=b'' def blk(t,body): n=len(body)+12; return struct.pack(end+'II',t,n)+body+struct.pack(end+'I',n) def opts(l): if not l: return b'' o=b'' for c,v in l:
+74 129135 SAYS "The test captures are ready and both builds are running. I'll put up a first page with the faults that reading alone proves, then add test results as they arrive."
+89 8 129135 Bash: B=~; P=~/.local/state/leaf/pages/pcapng-darwin-review; L=$B/D/plugin/bin/leaf cd $B/D/work && $L package run diff patch_manifest.ts master...HEAD | $L data set $P review-patch | head -c 300 cat > $B/page.py <<'E' import html,
+91 7 129135 Bash: cd ~/D/work; sed -n 340,366p wiretap/pcapng.c; sed -n 878,925p wiretap/pcapng.c; grep -n "pcapng_process_unhandled_option" wiretap/pcapng.c; grep -n "Registered block\|register_darwin\|wtap_module_reg" -r wiretap/*.c | head; 
+101 135185 SAYS "Master's tools are built, and so are the branch's file tools. I'm fixing the page's patch excerpts and running the save tests now."
+104 2 135185 Bash: B=~; cd $B/caps; export ASAN_OPTIONS=detect_leaks=0 E=$B/build/run/editcap; M=$B/master-build/run/editcap; mkdir -p out m for f in *.pcapng; do echo "== $f"; $E $f out/$f 2>&1 | grep -v "^ *$" | grep -E "ERROR|WRITE of|#[1-3
+109 7 135185 Bash: cd ~; python3 - <<'E' s=open('page.py').read() a=s.index("def hunk"); b=s.index("def diff(") s=s[:a]+'''def hunk(path,a,b): d=subprocess.run(['git','-C',R,'diff','-U100000','master...HEAD','--',path],capture_output=True,text
+120 142115 SAYS 'Saving is confirmed broken. The review is open while the full build finishes: http://127.0.0.1:39539/…/?t=…'
+123 0 142115 Bash: B=~; cd $B/caps; M=$B/master-build/run/editcap; for f in vendor-le vendor-be unkopt-le trace-le biguuid-le; do $M $f.pcapng m/$f.pcapng; echo "master $f rc=$? $($B/master-build/run/capinfos -c m/$f.pcapng | tail -n 1)"; done
+124 0 142115 Read: ~/D~/state/leaf/screens/pcapng-darwin-review-e4627c10a52a/desktop-1280px-1.png
+127 0 142115 Bash: cat > ~/plug.c <<'E' /* minimal wiretap plugin claiming EPB local option 32769 */ #include "config.h" #include <wiretap/wtap.h> #include <wiretap/wtap_module.h> #include <wiretap/pcapng_module.h> #include <stdio.h> static bo
+130 147909 SAYS "Merging also loses the process blocks, with only a warning on the console. Next I'm testing whether plugins really take priority, as the commit message says."
+135 0 147909 Bash: B=~; cd $B; python3 $B/D/work/tools/make-plugin-reg.py --help 2>&1 | head -5; mkdir -p plugdir; cat > plugdir/reg.c <<'E' #include <wireshark.h> #include <wiretap/wtap.h> #include <wsutil/plugins.h> void wtap_register_vendor
+137 0 147909 Bash: cd ~/D/work; sed -n 2255,2275p wiretap/wtap.c; sed -n 1215,1232p wiretap/file_access.c; grep -n "case FT_UINT8\|proto_tree_set_uint" epan/proto.c | head; awk '/^proto_tree_set_uint\(/,/^}/' epan/proto.c; grep -n "too large\|
+140 45 151645 Bash: B=~; cd $B; sed -i '/wtap_module.h/d' plug.c for v in "master master-src master-build" "branch D/work build"; do set -- $v d=$B/$3/run/plugins/4.7/wiretap; mkdir -p $d gcc -shared -fPIC -DHAVE_PLUGINS -I$B/$3 -I$B/$2 -I$B/$
+188 152572 SAYS "The plugin claim is false: a plugin that works on master is silently ignored on this branch. I'm adding that and the other confirmed failures to the page while the build finishes."
+201 1 152572 Bash: B=~; cat > $B/content2.py <<'E' exec(open('~/content.py').read().split("PAGE=f'''")[0]) LEDE='''Someone opens a macOS <code>tcpdump -k</code> capture; this change shows which process sent each packet and let
+208 0 152572 Bash: cat > ~/ts.sh <<'E' B=~; cd $B/caps; T=$B/build/run/tshark; export ASAN_OPTIONS=detect_leaks=0 WIRESHARK_RUN_FROM_BUILD_DIRECTORY=1 ts(){ f=$1; { echo "=== $f"; $T -r $f.pcapng -V 2>&1 | grep -iE "^Frame|dar
+209 155977 SAYS "Running the project's source checks in parallel while the last third compiles."
+212 5 155977 Bash: cd ~/D/work; F="epan/dissectors/packet-darwin.c"; A="$F wiretap/pcapng-darwin-custom.c wiretap/wtap_opttypes.c file_packet_provider.c"; O=~/chk; mkdir -p $O ( perl tools/checkAPIs.pl $A > $O/apis 2>&1; echo 
+226 0 156994 Bash: B=~; cd $B/build; while pgrep -f "ninja -k 0" >/dev/null; do sleep 2; done; tail -n 3 build.log; ninja test-programs > tp.log 2>&1; tail -n 2 tp.log ( bash $B/ts.sh > $B/ts.out 2>&1 ) & ( ASAN_OPTIONS=detect_leaks=0 python3 
+227 15 156994 Bash: B=~; for i in $(seq 55); do [ -s $B/ts.out ] && grep -q '^write:' $B/ts.out && break; sleep 1; done; cat $B/ts.out 2>/dev/null; tail -n 1 $B/build/build.log
+243 159206 SAYS "The build failed, so those display results mean nothing. I'm checking why."
+244 0 159206 Bash: cd ~/build; grep -n -A14 "FAILED\|error:" build.log | cut -c1-300 | head -60; df -h /tmp | tail -1; free -m | sed -n 2p; ls run | head -30; tail -n 5 ../pytest.out
+249 12 161720 Bash: B=~; pkill -f "pytest -n 3"; cd $B/build; python3 - <<'E' import re s=open('build.ninja').read() for f in('except','proto'): i=s.index(f'build epan/CMakeFiles/epan.dir/{f}.c.o:'); j=s.index(' FLAGS = ',i); k=s.index('\n',j)
+263 162918 SAYS "`tshark` is built. I'm running the display tests and the full suite side by side."
+264 0 162918 Bash: B=~; cd $B/build; ninja test-programs > tp.log 2>&1; tail -n 1 tp.log | cut -c1-200; ASAN_OPTIONS=detect_leaks=0 python3 -m pytest -n 3 -q -p no:cacheprovider $B/D/work/test --program-path $B/build/run > $B/pytest.out 2>&1; 
+265 10 162918 Bash: timeout 110 bash ~/ts.sh 2>&1
+287 63 168223 Bash: B=~; cd $B/caps; export ASAN_OPTIONS=detect_leaks=0; T=$B/build/run/tshark for q in 'frame.darwin.process_info.pid==100' 'frame.darwin.process_info.epid==200' 'frame.darwin.process_info.epname=="mDNSResponder"' 'frame.darwi
+352 170305 SAYS 'Writing up the display findings now, while the suite finishes in the background and I check the test-program build failure.'
+371 0 170305 Bash: B=~; grep -A8 "FAILED\|error:" $B/build/tp.log | cut -c1-220 | grep -v "^/usr/bin" | head -20 cat > $B/final.py <<'E' BLOCK=BLOCK+f''' <section id="f-sections"><h3>5. Packets can be credited to the wrong process</h3> <p>A pc
+377 13 173597 Bash: B=~; cd $B/build; python3 - <<'E' import re s=open('build.ninja').read() def f(m): return m.group(0) if '-Wno-error\n' in m.group(0) else m.group(0)[:-1]+' -Wno-error\n' s,n=re.subn(r'build epan/CMakeFiles/\w+\.dir/except\.
+393 174382 SAYS "Unit tests pass, 11 of 11, after the same sanitizer workaround. I'm publishing the display findings now. The main suite has two failures to explain once it finishes."
+396 6 174382 Bash: B=~; P=~/.local/state/leaf/pages/pcapng-darwin-review; L=$B/D/plugin/bin/leaf cat > $B/lede.txt <<'E' Someone opens a macOS <code>tcpdump -k</code> capture; this change shows which process sent each packet and lets them save
+404 0 175571 Read: ~/D~/state/leaf/screens/pcapng-darwin-review-e4627c10a52a/desktop-1280px-1.png
+406 42 175571 Bash: B=~; cd $B/build # the two failures fell in the second/third tenth of the run: rerun the likeliest suites separately to get the names for s in suite_clopts suite_fileformats suite_io suite_mergecap; do (ASAN_OPTIONS=detect_
+449 177766 SAYS 'Both failures are in the command-line suite. Checking whether this branch caused them.'
+452 2 177766 Bash: B=~; grep -nE "^E |Error|assert|WARNING|\*\* \(" $B/build/chk/suite_clopts | cut -c1-260 | head -30; cd $B/build; export ASAN_OPTIONS=detect_leaks=0; g(){ ./run/tshark -G $1 > /tmp/g-$1 2>/tmp/ge-$1; echo "$1 rc $? $(head -c
+452 1 177766 Bash: cd ~/D/work; grep -n "def test_tshark_dump_glossary" -A22 test/suite_clopts.py; grep -n "def test_tshark_extcap_interfaces" -A22 test/suite_clopts.py
+455 179668 SAYS 'The first failure looks like `tshark`\'s "running as root" message, not this branch. Rerunning both as an unprivileged user will settle it.'
+458 0 179668 Bash: B=~; grep -nE "^E " $B/chk/suite_clopts | cut -c1-240 | head -12; mkdir -p /tmp/nb && chown nobody /tmp/nb; cd /tmp/nb HOME=/tmp/nb ASAN_OPTIONS=detect_leaks=0 timeout 80 setpriv --reuid=65534 --regid=65534 --clear-groups py
+463 0 180742 Bash: B=~; cd $B/D/work HOME=/tmp/nb PYTHONDONTWRITEBYTECODE=1 ASAN_OPTIONS=detect_leaks=0 timeout 80 setpriv --reuid=65534 --regid=65534 --clear-groups python3 -m pytest -q -p no:cacheprovider test/suite_clopts.py -k "dump_glossa
+469 2 181363 Bash: B=~; mkdir -p /tmp/nb/src; git -C $B/D/work archive HEAD test pytest.ini tools doc | tar x -C /tmp/nb/src; chown -R nobody /tmp/nb/src; cd /tmp/nb/src U="setpriv --reuid=65534 --regid=65534 --clear-groups"; $U ls $B/build/ru
+477 4 182777 Bash: B=~; du -shL $B/build/run | tail -1; cp -a $B/build/run /tmp/nb/run && chown -R nobody /tmp/nb/run; cd /tmp/nb/src readelf -d /tmp/nb/run/tshark | grep -i "runpath\|rpath" HOME=/tmp/nb LD_LIBRARY_PATH=/tmp/nb/run PYTHONDONTW
+483 185025 SAYS "Both failures pass as a normal user, so this branch didn't cause them. Same check for the five external-capture tests, plus the reasons for the five errors."
+486 1 185025 Bash: B=~; cd /tmp/nb/src HOME=/tmp/nb LD_LIBRARY_PATH=/tmp/nb/run PYTHONDONTWRITEBYTECODE=1 ASAN_OPTIONS=detect_leaks=0 timeout 80 setpriv --reuid=65534 --regid=65534 --clear-groups python3 -m pytest -q -p no:cacheprovider test/s
+488 186429 SAYS 'Everything is explained: no failure traces to the branch. Publishing the final verdict.'
+495 4 186429 Bash: B=~; P=~/.local/state/leaf/pages/pcapng-darwin-review; L=$B/D/plugin/bin/leaf cat > $B/lede.txt <<'E' Someone opens a macOS <code>tcpdump -k</code> capture; this change shows which process sent each packet and lets them save
+502 187677 SAYS "**Don't merge this today.** I built the branch, ran it on small captures I generated, and confirmed five serious faults:\n\n1. Saving some captures produces a file that won't reopen.\n2. A crafted capture overwrites memory when it's saved.\n3.

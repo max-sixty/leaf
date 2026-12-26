@@ -1,0 +1,27 @@
+1 0 23244 Skill: {"skill": "leaf:leaf"}
+2 0 23244 Bash: git branch -a; git log --oneline -8; B=$(git merge-base HEAD main 2>/dev/null || git merge-base HEAD master); echo base $B; git diff --stat $B HEAD; git diff $B HEAD; git log --format='%h %an %ad%n%B' $B..HEAD
+4 33092 SAYS "I'll read the surrounding code and Leaf's authoring references together."
+6 0 33092 Bash: cd ~/C/work/files/gitlab-cookbooks; cat gitlab-ee/libraries/sentinel_helper.rb | sed -n 1,27p; sed -n 62,140p gitlab-ee/libraries/sentinel_helper.rb; echo =====; cat gitlab-ee/resources/sentinel_service.rb; echo ====; cat gitla
+8 110 33092 Bash: cd ~/C/work; grep -n -i "master_ip\|sentinel.conf\|failover" -r doc --include=*.md --exclude-dir=i18n --exclude-dir=locale | grep -v "ja-jp" | head -40; cat spec/chef/cookbooks/gitlab-ee/recipes/sentinel_spec.rb; sed -n 1,30p
+9 109 33092 Bash: cd ~/C/plugin/skills/leaf; cat SOUL.md references/page-authoring.md
+10 109 33092 Bash: cd ~/C/plugin/skills/leaf; cat references/authoring-questions.md references/authoring-evidence.md references/handoff.md; which leaf; ../../bin/leaf package list
+139 0 66729 Bash: cd ~/C/work; git status --short; redis-server --version; redis-cli --version; cat files/gitlab-cookbooks/redis/resources/service.rb | sed -n 1,140p; grep -rn "set_replicaof" files/gitlab-cookbooks spec | head; cat files/gitla
+140 2 66729 Bash: cd ~/C/work; timeout 100 bundle exec rubocop files/gitlab-cookbooks/gitlab-ee/libraries/sentinel_helper.rb files/gitlab-cookbooks/gitlab-ee/resources/sentinel_service.rb spec/chef/cookbooks/gitlab-ee/libraries/sentinel_helper
+142 2 66729 Bash: P=~/.local/state/leaf/pages/sentinel-review; L=~/C/plugin/bin/leaf; $L page init --package diff $P; $L page reference $P | jq -r '.["$instructions"]|map_values(map_values(length))'; $L page reference $P | jq -c '.["lf-options
+200 63 79238 Bash: nproc; free -m | sed -n 2p; D=$(mktemp -d /tmp/sentinel-exp.XXXX); echo $D > /tmp/sentinel-exp-path; cat > $D/exp.rb <<'EOF' # usage: exp.rb REPO OUTDIR SCENARIO base|head NET require 'erb'; require 'fileutils'; require 'resolv'; require 'op
+265 93705 SAYS 'The fix shows a real benefit when all Sentinels are reconfigured together, and my "stale Sentinel" worry didn\'t hold up, because it corrects itself in about a second. Now the other four.'
+266 0 93705 Bash: cd $(cat /tmp/sentinel-exp-path); for s in renumber port hostname colocated; do for v in base head; do echo "######## $s $v"; cut -c1-330 $s-$v.txt; done; done; pgrep -fa "redis-(server|sentinel)" | head
+268 0 93705 Bash: L=~/C/plugin/skills/leaf/references; sed -n '/Bounds and widths/,/^## /p' $L/page-layout.md | head -60; sed -n '/Pre-handover/,/^## /p' $L/page-checkpoints.md | head -50; grep -n "Questions and Tasks" -A40 $L/conversation-loo
+299 79 105425 Bash: W=~/C/work; D=$(cat /tmp/sentinel-exp-path); cd $D grep -rn "'ha'\]\|\bha:" $W/files/gitlab-cookbooks --include=*.rb | head; grep -n "replicaof" -B25 $W/spec/chef/cookbooks/redis/recipes/redis_spec.rb | grep -n "replicaof\|
+394 114313 SAYS "The candidate fix passes every case I ran it on, so I have a verdict. Next I'll build the page."
+433 9 114313 Bash: W=~/C/work; D=$(cat /tmp/sentinel-exp-path); P=~/.local/state/leaf/pages/sentinel-review; L=~/C/plugin/bin/leaf; cd $W $L package run diff patch_manifest.ts master...review | $L data set $P review-patch | he
+449 9 122553 Bash: W=~/C/work; D=$(cat /tmp/sentinel-exp-path); P=~/.local/state/leaf/pages/sentinel-review; L=~/C/plugin/bin/leaf; cd $W python3 - $D/page.tpl <<'EOF' import sys p=sys.argv[1];s=open(p).read() s=s.replace('<pr
+461 0 123550 Bash: cd ~/.local/state/leaf/screens/sentinel-review-c6d6d517d84f; ls -la *.png | awk '{print $5,$9}'; python3 -c " from PIL import Image import glob for n,k in (('desktop-1280px-',6),('phone-390px-',4)): fs=sorted(glob.glob(n+'*.png')) ims=[Image
+462 0 123550 Read: ~/C~/state/leaf/screens/sentinel-review-c6d6d517d84f/desktop-1280px-1.png
+462 0 123550 Read: ~/C~/state/leaf/screens/sentinel-review-c6d6d517d84f/dark-1280px.png
+464 0 126869 Read: /tmp/sheet-desktop-1280px-.png
+465 0 126869 Read: /tmp/sheet-phone-390px-.png
+466 1 126869 Bash: P=~/.local/state/leaf/pages/sentinel-review; L=~/C/plugin/bin/leaf; $L server start $P; $L page state $P | jq -c '{source,questions,tasks}' | head -c 1500; cd ~/C/work; git status --short
+470 133892 SAYS "The page reads well, apart from the first code note, which sits one line too high. I'll move it to the line that reads the address."
+472 0 133892 Bash: W=~/C/work; D=$(cat /tmp/sentinel-exp-path); P=~/.local/state/leaf/pages/sentinel-review; L=~/C/plugin/bin/leaf; cd $W sed -i 's/ln("unless line"),a+4,/ln("unless line"),a+5,/; s/Whatever address this line h
+477 134515 SAYS 'I recommend not merging this today as it stands. It fixes the reported failover bug, but Sentinel then ignores later edits to `master_ip` in `gitlab.rb`. In my test, moving Redis to new addresses left every Sentinel watching the dead one, and 

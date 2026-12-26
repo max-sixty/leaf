@@ -3,8 +3,8 @@
  * Consumed at build time (`build/styles.mjs`) by `packages/reading` (the whole sheet)
  * and `packages/ui` (everything outside `#region editorial` document-wide, followed by
  * `ui-flow.css`, and `#region editorial` inside `.reading-prose`), and composed by
- * `layer.py` into `DRAWN_TEXT` (thread transcripts, rendered Markdown, and
- * `lf-text-document` previews). Each consumer wraps these rules in
+ * `server/source/layer-sheets.ts` into `DRAWN_TEXT` (thread transcripts, rendered
+ * Markdown, and `lf-text-document` previews). Each consumer wraps these rules in
  * `@layer lf-reading-face` and its own `@scope` boundary. */
 
 /* A table keeps room under its content for an overlay scrollbar's track. */

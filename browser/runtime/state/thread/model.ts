@@ -297,6 +297,7 @@ export function foldThreads(
         title: null,
         anchor: gesture.anchor ?? null,
         gone_element: null,
+        drawn_on: null,
         msgs: [gesture],
         resolved: null,
         outlet: outletOf(gesture),
@@ -618,6 +619,7 @@ const threadRecord =
       unread: Object.freeze(unread),
       anchor: thread.anchor,
       gone_element: thread.gone_element,
+      drawn_on: thread.drawn_on,
       resolved: thread.resolved,
       // The record that speaks for the thread, one of those standing in it: whose
       // turn it is and where it stands.
@@ -628,8 +630,8 @@ const threadRecord =
       questions,
       // The tasks that stand in it: those its updates open, and those the agent opened
       // itself on it. A reply that opened a task says it is still open (a task a reply
-      // opens takes the reply's id, `tasks.py`), and a running one is work the thread's
-      // working message reads whoever's turn the thread is.
+      // opens takes the reply's id, server/records/tasks-workflows.ts), and a running
+      // one is work the thread's working message reads whoever's turn the thread is.
       tasks,
       workflows,
       outlet: thread.outlet,

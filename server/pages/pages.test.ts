@@ -609,6 +609,39 @@ describe("server/pages/hosting", () => {
       }),
     ));
 
+  it("page init copies the bytes it checked, though the package changes meanwhile", () =>
+    inOwnHome((temp) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const sheet = `${temp}/project/defaults.css`;
+        const checked = ".checked { color: red; }\n";
+        yield* fs.makeDirectory(`${temp}/project`);
+        yield* fs.writeFileString(sheet, checked);
+
+        const project = `./${pathService.relative(process.cwd(), `${temp}/project`)}`;
+        yield* cmdInit(`${temp}/page`, { selected: [project] }).pipe(
+          Effect.provideService(FileSystem.FileSystem, {
+            ...fs,
+            // Someone saves the sheet as soon as `page init` has read it.
+            readFile: (path) =>
+              fs
+                .readFile(path)
+                .pipe(
+                  Effect.tap(() =>
+                    path === sheet
+                      ? fs.writeFileString(sheet, ".unchecked {}")
+                      : Effect.void,
+                  ),
+                ),
+          }),
+        );
+        const copy = `${temp}/page/${PACKAGES_DIR}/project/defaults.css`;
+        expect(yield* fs.readFileString(sheet)).toBe(".unchecked {}");
+        expect(yield* fs.readFileString(copy)).toBe(checked);
+      }),
+    ));
+
   it("keeps .leaf/ pages out of git status while preserving sibling user files", () =>
     inOwnHome((temp) =>
       Effect.gen(function* () {

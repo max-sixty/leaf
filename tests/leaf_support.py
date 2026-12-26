@@ -405,12 +405,6 @@ def claim_page(page_dir: Path) -> dict:
     return json.loads(completed.stdout)
 
 
-def start_server(page_dir: Path) -> dict:
-    """Start `page_dir`'s server through `bin/leaf server start`."""
-    completed = run_leaf("server", "start", page_dir)
-    return json.loads(completed.stdout)
-
-
 def page_state(page_dir: Path) -> dict:
     """Read `page_dir`'s agent-facing state through `bin/leaf page state`."""
     completed = run_leaf("page", "state", page_dir)

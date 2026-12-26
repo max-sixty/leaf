@@ -39,6 +39,7 @@ import {
   CODEX,
   type Environment,
   launchEnvironment,
+  queueCodex,
   run,
   succeeded,
   withCodex,
@@ -148,13 +149,12 @@ const startCodex: Start = async (cwd, prompt, model, env) => {
     return thread.id;
   });
   const url = `codex://threads/${thread}`;
-  const queue = ["queue", "--thread", thread, `--message=${prompt}`];
   try {
     succeeded(
       "Opening the chat in the Codex app",
       run(["open", "-g", "-a", CODEX.app, url], env, { cwd }),
     );
-    succeeded("codex queue", run([CODEX.binary, ...queue], env, { cwd }));
+    queueCodex(thread, prompt, env);
   } catch (error) {
     throw new FleetError(`${message(error)}; the chat is ${url}`);
   }

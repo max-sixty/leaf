@@ -49,7 +49,7 @@ Fleet asks the user for no confirmation, so you are the check between the press 
 leaf package run fleet end.ts <page_key>
 ```
 
-The script ends the session the way its harness does and prints its result as JSON. Answer as for a launch: with what the script did (`ended`) and the words "Ended", or with `--failed`, its `error` and how the user can end the session themselves, such as archiving a chat the Codex app has open from the app. Where the result says a job's worktree stays, pass that on and leave removing it to the user. Where you ask first, the question is the answer, with words such as "End it? Unpushed commits".
+The script ends the session the way its harness does and prints its result as JSON. Answer as for a launch: with what the script did (`ended`) and the words "Ended", or with `--failed`, its `error` and how the user can end the session themselves. Where the result says a job's worktree stays, pass that on and leave removing it to the user. Where you ask first, the question is the answer, with words such as "End it? Unpushed commits".
 
 ## Close requests
 

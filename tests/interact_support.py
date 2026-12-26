@@ -2692,15 +2692,6 @@ def edit(page_dir, text, widget="note", version=1):
     )
 
 
-SUGGESTED = before_choice(PAGE, SUGGESTION)
-
-
-def suggested(page_dir):
-    """A stamped v1 carrying the sug-refill suggestion, both slots pending."""
-    (page_dir / "index.html").write_text(SUGGESTED)
-    return stamped(page_dir)
-
-
 def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
     """Author one widget in a package, creating the package first if it is missing.
 

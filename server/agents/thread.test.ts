@@ -637,7 +637,7 @@ describe("agents/thread", () => {
         assert.isTrue(undone.every(({ attention }) => attention));
         const [, undoneNod, undoneMark] = undone;
 
-        const folded = buildThreads(yield* events, new Map()).get(mark.id)!;
+        const folded = buildThreads(yield* events, { within: new Map() }).get(mark.id)!;
         const taken = ({ id, ts }: EventRecord, was: string) => ({ id, ts, was });
         assert.deepStrictEqual(
           folded.msgs.map((m) => [m.id, m.emoji, m.text, m.withdrawn]),
@@ -674,7 +674,7 @@ describe("agents/thread", () => {
         assert.isTrue(undone.every(({ attention }) => attention));
         const { id, ts } = undone[2]!;
 
-        const threads = buildThreads(yield* events, new Map());
+        const threads = buildThreads(yield* events, { within: new Map() });
         assert.deepStrictEqual([...threads.keys()], [asked.id]);
         const folded = threads.get(asked.id)!;
         assert.deepStrictEqual(

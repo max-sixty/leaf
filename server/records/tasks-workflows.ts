@@ -1199,7 +1199,7 @@ export class WorkReading {
   }
 
   get threads(): ReadonlyMap<string, FoldedThread> {
-    return (this._threads ??= buildThreads(this.events, this.within, this.structure));
+    return (this._threads ??= buildThreads(this.events, this, this.structure));
   }
 
   get thread(): ThreadMarkupReading {

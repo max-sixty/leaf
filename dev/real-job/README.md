@@ -68,7 +68,13 @@ uv run --frozen python dev/real-job/keep.py --to reviews/glab-active-json RUN_DI
 ```
 
 Each change has a directory under `reviews/`, with the faults it really had in `truth.md`,
-written before its first run.
+written before its first run. `claims.py list` writes down what each side claimed, and
+`claims.py mark` has a session that can't see which side said what mark each claim by running
+the code. Check its marks yourself before you report a claim as false.
+
+Claude Code draws words said before a slow command at once and writes them to its transcript
+only when the command ends, so `./wait` and `./chat` give the person such words up to 30 s
+late. The counts use the time they were drawn.
 
 ## Run it
 

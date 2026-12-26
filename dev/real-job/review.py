@@ -19,6 +19,7 @@ nothing is left to read is waiting. A person who sends a message has read what t
 
 import io
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -54,6 +55,24 @@ def clock(run: Path, label: str) -> tuple[float, float]:
     )
 
 
+def spoken(run: Path, label: str) -> list[dict]:
+    """The chat, with each thing the agent said at the time the terminal showed it. Claude
+    Code writes words it says before a slow tool to its transcript only when the tool ends,
+    so `chat.jsonl`, and the person's `./chat` and `./wait`, have them up to 30 s late."""
+    shown = {
+        block["text"]: record["timestamp"]
+        for path in (run / label / "claude").glob("*.jsonl")
+        for record in lines(path)
+        if record.get("type") == "assistant"
+        for block in record["message"]["content"]
+        if block["type"] == "text"
+    }
+    return [
+        entry | {"at": shown.get(entry["text"], entry["at"])}
+        for entry in lines(run / label / "desk/chat.jsonl")
+    ]
+
+
 def revisions(run: Path, label: str) -> list[tuple[float, str]]:
     """The pages' versions as they were saved, oldest first."""
     return sorted(
@@ -67,7 +86,7 @@ def arrivals(run: Path, label: str) -> list[tuple[float, int]]:
     """When words came in the chat or on the page, and how many were new there."""
     came = [
         (at(entry["at"]), words(entry["text"]))
-        for entry in lines(run / label / "desk/chat.jsonl")
+        for entry in spoken(run, label)
         if entry["from"] == "agent"
     ]
     seen: Counter = Counter()
@@ -196,6 +215,9 @@ def terminal(run: Path, label: str, seconds: float, out: Path) -> None:
     screens = lines(run / label / "screens.jsonl")
     screen = [s for s in screens if at(s["at"]) <= start + seconds][-1]["screen"]
     console = Console(record=True, width=160, file=io.StringIO())
+    # Page keys, and the line that names the account's plan.
+    screen = re.sub(r"(127\.0\.0\.1:\d+)/[0-9a-f]{16}[/\w?=-]*", r"\1/…", screen)
+    screen = re.sub(r"[^\n]*Claude subscription[^\n]*", "", screen)
     console.print(Text.from_ansi(screen), soft_wrap=True)
     page = console.export_html(
         theme=DIMMED_MONOKAI,

@@ -1,0 +1,132 @@
+$ git log
+1bf489a05 yuzie007 Remove special handling of `LREAL`
+
+
+ ase/calculators/vasp/create_input.py        | 27 +++------------------------
+ ase/test/calculator/vasp/test_vasp_input.py |  2 +-
+ 2 files changed, 4 insertions(+), 25 deletions(-)
+934fd0e0e yuzie007 Modify `test_bool`
+
+
+ ase/test/calculator/vasp/test_vasp_input.py | 58 +++++++++++++----------------
+ 1 file changed, 26 insertions(+), 32 deletions(-)
+62bdb2e1f yuzie007 Consider only float `MAGMOM`
+
+
+ ase/test/calculator/vasp/test_vasp_input.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+e0c482b5b yuzie007 Accept arbitrary types of numerical iterables
+
+
+ ase/calculators/vasp/create_input.py | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+1dc313da2 yuzie007 Modify `test_vasp_xc`
+
+
+ ase/test/calculator/vasp/test_vasp_input.py | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+700174dec yuzie007 Modify `test_first_instance`
+
+
+ ase/test/calculator/vasp/test_vasp_input.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+66a3f5da9 yuzie007 Use `.get`
+
+
+ ase/calculators/vasp/create_input.py        | 22 +++++++++++-----------
+ ase/calculators/vasp/vasp.py                |  8 ++++----
+ ase/test/calculator/vasp/test_vasp_incar.py |  2 +-
+ 3 files changed, 16 insertions(+), 16 deletions(-)
+fad24a348 yuzie007 Remove most remaining INCAR keys
+
+
+ ase/calculators/vasp/create_input.py | 357 ++++-------------------------------
+ 1 file changed, 35 insertions(+), 322 deletions(-)
+
+$ git status
+M ase/calculators/vasp/create_input.py
+ M ase/test/calculator/vasp/test_vasp_incar.py
+
+$ git diff
+diff --git a/ase/calculators/vasp/create_input.py b/ase/calculators/vasp/create_input.py
+index f0880c15f..007f7b8f5 100644
+--- a/ase/calculators/vasp/create_input.py
++++ b/ase/calculators/vasp/create_input.py
+@@ -468,6 +468,9 @@ class GenerateVaspInput:
+             self.exp_params[key] = None
+         for key in dict_keys:
+             self.dict_params[key] = None
++        # `write_incar` handles `magmom` as a list of floats. Register it here
++        # so that `set` does not infer another type from, e.g., integer values.
++        self.list_float_params['magmom'] = None
+
+         # Initialize internal dictionary of input parameters which are
+         # not regular VASP keys
+diff --git a/ase/test/calculator/vasp/test_vasp_incar.py b/ase/test/calculator/vasp/test_vasp_incar.py
+index 58696da78..37dce91df 100644
+--- a/ase/test/calculator/vasp/test_vasp_incar.py
++++ b/ase/test/calculator/vasp/test_vasp_incar.py
+@@ -1,6 +1,7 @@
+ # from os.path import join
+ from unittest import mock
+
++import numpy as np
+ import pytest
+
+ from ase.atoms import Atoms
+@@ -106,3 +107,55 @@ def test_m_constr_key(vaspinput_factory, tmpdir) -> None:
+         'M_CONSTR = 2*0.0000 2*1.5000 2*0.0000\nLNONCOLLINEAR = .TRUE.\n'
+     )
+     check_written_incar(parameters, expected_output, vaspinput_factory, tmpdir)
++
++
+…@…('ispin', [None, 2])
+…@…('initial_magmoms', [None, [5.0, 5.0, 5.0]])
+…@…(
++    'magmom, expected_magmom',
++    [
++        ([1, 2, 3], '1*1.0000 1*3.0000 1*2.0000'),
++        ((1, 2, 3), '1*1.0000 1*3.0000 1*2.0000'),
++        (np.array([1, 2, 3]), '1*1.0000 1*3.0000 1*2.0000'),
++        ([0, 2.5, 0], '2*0.0000 1*2.5000'),
++        ([1.0, 2, 3], '1*1.0000 1*3.0000 1*2.0000'),
++    ],
++    ids=['int-list', 'int-tuple', 'int-array', 'int-first', 'float-first'],
++)
++def test_magmom_number_types(
++    magmom, expected_magmom, initial_magmoms, ispin, vaspinput_factory, tmpdir
++):
++    """Test that `magmom` is handled regardless of the types of its values.
++
++    It must be sorted like the atoms, switch on ISPIN, and take precedence over
++    the initial magnetic moments of the atoms.
++    """
++    # The atoms are reordered to H, H, O in the VASP input.
++    atoms = Atoms('HOH', positions=[[0, 0, 0], [0, 0, 1], [0, 0, 2]])
++    if initial_magmoms is not None:
++        atoms.set_initial_magnetic_moments(initial_magmoms)
++    parameters = {'magmom': magmom}
++    if ispin is not None:
++        parameters['ispin'] = ispin
++    calc = vaspinput_factory(**parameters)
++    calc.initialize(atoms)
++    calc.write_incar(atoms, tmpdir)
++    with open(tmpdir / 'INCAR') as fd:
++        lines = fd.read().splitlines()
++    assert sorted(lines) == ['ISPIN = 2', f'MAGMOM = {expected_magmom}']
++
++
++def test_noncollinear_int_magmom(vaspinput_factory, tmpdir):
++    """Test that nested integer `magmom` is sorted and flattened."""
++    atoms = Atoms('HOH', positions=[[0, 0, 0], [0, 0, 1], [0, 0, 2]])
++    calc = vaspinput_factory(
++        magmom=[[0, 0, 1], [0, 0, 2], [0, 0, 3]], lnoncollinear=True
++    )
++    calc.initialize(atoms)
++    calc.write_incar(atoms, tmpdir)
++    with open(tmpdir / 'INCAR') as fd:
++        lines = fd.read().splitlines()
++    assert sorted(lines) == [
++        'LNONCOLLINEAR = .TRUE.',
++        'MAGMOM = 2*0.0000 1*1.0000 2*0.0000 1*3.0000 2*0.0000 1*2.0000',
++    ]

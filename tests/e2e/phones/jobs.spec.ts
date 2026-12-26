@@ -167,13 +167,15 @@ test("pick an option in a thread, and read the answer", async ({ person }) => {
   await person.scrollTo("the words lower down");
   await person.press("the words lower down");
   await person.until("opened the thread", ({ boxes }) => "the option" in boxes);
+  // The thread can open with the question's end under its foot.
+  await person.drag("the panel", -200);
   const before = await person.look();
   await person.press("the option");
   await expect
-    .poll(async () => JSON.stringify((await served.readEvents()).at(-1)), {
-      message: "The pick should reach the page's log",
-      timeout: 20_000,
-    })
+    .poll(
+      async () => JSON.stringify((await served.readEvents()).slice(THREAD.length + 1)),
+      { message: "The pick should reach the page's log", timeout: 20_000 },
+    )
     .toContain('"by-van"');
   await person.finds("Picking left the page somewhere else", ({ boxes }) =>
     near(boxes["the words lower down"], before.boxes["the words lower down"]),

@@ -27,7 +27,7 @@ import batchSchemaJson from "./interaction-batch.schema.json";
 import { jsonlLine } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { accountHomeDir, appendFdAtomic, fstatFd } from "../platform/fs-ops";
-import { RefusedError, localNowIso } from "../platform/refusals";
+import { localNowIso } from "../platform/refusals";
 import { randomHex } from "../platform/util";
 import { readMachineSettings, settingsPath } from "../source/layer";
 import { jsonValidator } from "../source/schema";
@@ -35,7 +35,6 @@ import {
   EVENTS_FILE,
   OBSERVATIONS_ARCHIVE_DIR,
   OBSERVATIONS_FILE,
-  isAbsentError,
   lstatIfExists,
   statIfExists,
   strayLink,
@@ -599,9 +598,9 @@ export const expireObservations = Effect.fn("observations.expireObservations")(
       const broken = yield* hasBrokenSymlinkInAncestry(cfgPath);
       if (broken) return;
       const cfg = yield* readMachineSettings(cfgPath).pipe(
-        Effect.orElseSucceed((): RefusedError | null => null),
+        Effect.orElseSucceed(() => null),
       );
-      if (cfg === null || cfg instanceof RefusedError || cfg.full_trace === true) {
+      if (cfg === null || cfg.full_trace === true) {
         return;
       }
     }
@@ -614,10 +613,9 @@ export const expireObservations = Effect.fn("observations.expireObservations")(
       if (badLink !== undefined) continue;
 
       const archiveDir = pathService.join(pageDir, OBSERVATIONS_ARCHIVE_DIR);
-      const entries = yield* fs.readDirectory(archiveDir).pipe(
-        Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)),
-        Effect.orElseSucceed(() => [] as Array<string>),
-      );
+      const entries = yield* fs
+        .readDirectory(archiveDir)
+        .pipe(Effect.orElseSucceed(() => [] as Array<string>));
       const candidates = [
         pathService.join(pageDir, OBSERVATIONS_FILE),
         ...entries

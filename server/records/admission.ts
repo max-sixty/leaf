@@ -98,17 +98,16 @@ import {
 } from "./projection";
 import { actionAnswers, questionsInWords } from "./questions";
 import { type DistributiveOmit, isOpen } from "./standing";
+import { parentTaskError } from "./goals";
+import { readContractError } from "./read-state";
+import { type TaskReading, startedItem } from "./tasks";
 import {
-  type TaskReading,
   WorkReading,
   agentInputs,
   attentionReading,
   pageActionBatches,
   pageWork,
-  parentTaskError,
-  readContractError,
-  startedItem,
-} from "./tasks-workflows";
+} from "./workflows";
 import {
   ACTION_FIELDS,
   type ThreadStructure,

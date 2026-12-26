@@ -20,7 +20,7 @@ import { REGISTRATIONS } from "../platform/launcher-test-helpers";
 import type { ServedAnswer } from "../records/activity";
 import { type EventRecord, readEvents } from "../records/events";
 import { cmdStamp } from "../records/stamping";
-import type { OwnTaskRecord } from "../records/tasks-workflows";
+import type { OwnTaskRecord } from "../records/tasks";
 import {
   type PageTransactionHandle,
   withPageTransaction,

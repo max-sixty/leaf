@@ -236,7 +236,7 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
 
 // The thread's working message: what the agent is doing about the work it has in hand
 // here, while no answer has come. Its words are the line the agent last gave for that
-// work, which is the request's state (a start, server/records/tasks-workflows.ts), so
+// work, which is the request's state (a start, server/records/tasks.ts), so
 // they agree with the page's status and the Tasks count. The work is read from the
 // thread's workflows and the agent's own tasks, not from whose turn the thread is,
 // since the agent can be working on one message while a question in the same thread

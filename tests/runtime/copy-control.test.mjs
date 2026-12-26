@@ -66,7 +66,7 @@ test("PresentCopy reads beforeCopy at click time and swaps its symbol on copy", 
   assert.ok(button);
   assert.equal(button.getAttribute("aria-label"), "Copy link");
   assert.equal(
-    button.querySelector(":scope > svg")?.getAttribute("data-lf-icon"),
+    button.querySelector(":scope > svg")?.getAttribute("data-lf-symbol"),
     "link",
   );
 
@@ -75,7 +75,7 @@ test("PresentCopy reads beforeCopy at click time and swaps its symbol on copy", 
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(written, ["https://leaf.page/#m1"]);
   assert.equal(
-    button.querySelector(":scope > svg")?.getAttribute("data-lf-icon"),
+    button.querySelector(":scope > svg")?.getAttribute("data-lf-symbol"),
     "check",
   );
 
@@ -166,7 +166,7 @@ test("unmounting while clipboard write is in-flight skips feedback and outcome e
   assert.equal(button.getAttribute("data-lf-copy-status"), null);
   assert.equal(button.getAttribute("aria-label"), "Copy value");
   assert.equal(
-    button.querySelector(":scope > svg")?.getAttribute("data-lf-icon"),
+    button.querySelector(":scope > svg")?.getAttribute("data-lf-symbol"),
     "copy",
   );
   assert.deepEqual(outcomes, []);

@@ -30,6 +30,7 @@ import {
   isAbsentError,
   KERNEL_PROTOCOL,
   pluginRoot,
+  recordSince,
 } from "../storage/files";
 import { pageStands, type RecordCorruptError } from "../storage/records";
 import { sessionKey, StateHome } from "../storage/state-home";
@@ -315,7 +316,7 @@ export interface SessionsService {
     sessionId: string,
     options?: {
       readonly turnId?: string | undefined;
-      readonly expected?: SessionStamp | undefined;
+      readonly expected?: SessionStamp | null | undefined;
       readonly endedAt?: DateTime.Utc | undefined;
     },
   ) => Effect.Effect<boolean, SessionError>;
@@ -757,7 +758,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         sessionId: string,
         options?: {
           readonly turnId?: string | undefined;
-          readonly expected?: SessionStamp | undefined;
+          readonly expected?: SessionStamp | null | undefined;
           readonly endedAt?: DateTime.Utc | undefined;
         },
       ): Effect.fn.Return<boolean, SessionError> {
@@ -862,7 +863,12 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               owner,
               endedAt: null,
               beganAt: now,
-              turn: { kind: "closed", id: null, openedAt: null, closedAt: now },
+              turn: {
+                kind: "closed",
+                id: null,
+                openedAt: over.turn.kind === "unstarted" ? null : over.turn.openedAt,
+                closedAt: now,
+              },
             });
           }),
         );
@@ -982,7 +988,8 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               if (
                 lifecycle === null ||
                 lifecycle.turn.kind !== "open" ||
-                !sameSessionStamp(lifecycle, expected)
+                lifecycle.turn.id !== turnId ||
+                !Equal.equals(lifecycle.turn.openedAt, openedAt)
               ) {
                 return [undefined, false] as const;
               }
@@ -1208,7 +1215,14 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               () =>
                 Effect.gen(function* () {
                   const current = yield* readLifecycle(record.id);
-                  if (sameSessionStamp(current, record)) {
+                  const others = yield* withFsPath(
+                    SESSION_LIFECYCLE.others(lifecyclePath(record.id)),
+                  );
+                  const hasNewer = others.some((other) => {
+                    const since = recordSince(pathService.basename(other));
+                    return since !== undefined && since > SESSION_LIFECYCLE.since;
+                  });
+                  if (sameSessionStamp(current, record) && !hasNewer) {
                     yield* retireSessionLocked(record.id);
                     return true;
                   }

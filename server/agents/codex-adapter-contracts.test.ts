@@ -191,7 +191,7 @@ const makeCodexLayer = (
       : {}),
     ...(options?.onSpawn !== undefined
       ? {
-          spawnerLayer: Layer.succeed(
+          spawner: Layer.succeed(
             ChildProcessSpawner.ChildProcessSpawner,
             makeFakeSpawner(options.onSpawn),
           ),

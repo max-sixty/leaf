@@ -354,7 +354,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                 : undefined;
             yield* sessions.closeTurn(sid, {
               turnId,
-              expected: expected ?? undefined,
+              expected,
               endedAt,
             });
             return;
@@ -376,7 +376,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             if (event === "Stop") {
               yield* sessions.closeTurn(sid, {
                 turnId,
-                expected: expected ?? undefined,
+                expected,
               });
             }
             return;
@@ -397,7 +397,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           if (ended) {
             yield* sessions.closeTurn(sid, {
               turnId,
-              expected: expected ?? undefined,
+              expected,
             });
             const watchesBetween = yield* harnesses.watchesBetweenTurns(hooked);
             const wakes = yield* harnesses.inputWakes(hooked);

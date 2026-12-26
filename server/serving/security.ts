@@ -276,7 +276,7 @@ const COPY_SCRIPT = `
 const button = document.querySelector("pre button");
 const icon = button.firstElementChild;
 const say = (symbol, words) => {
-  setIcon(icon, symbol);
+  setSymbol(icon, symbol);
   button.title = words;
 };
 let reset;
@@ -294,15 +294,15 @@ say("copy", "Copy code");
 
 export const noKeyHtml = (options?: {
   readonly linkCommand?: string | undefined;
-  readonly iconPathsScript?: string | undefined;
+  readonly symbolsScript?: string | undefined;
 }): string => {
   const ask =
-    options?.linkCommand !== undefined && options.iconPathsScript !== undefined
+    options?.linkCommand !== undefined && options.symbolsScript !== undefined
       ? "Ask your agent, or run this on the machine Leaf runs on to print one:</p>" +
         `<pre><code>${escapeHtml(options.linkCommand, false)}</code>` +
         "<button type=button><svg viewBox='0 0 16 16' aria-hidden=true></svg>" +
         "</button></pre>" +
-        `<script type=module>${options.iconPathsScript}${COPY_SCRIPT}</script>`
+        `<script type=module>${options.symbolsScript}${COPY_SCRIPT}</script>`
       : "Ask your agent.</p>";
   return (
     "<!doctype html><html lang=en><meta charset=utf-8>" +

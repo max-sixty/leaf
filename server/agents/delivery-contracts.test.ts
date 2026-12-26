@@ -3095,7 +3095,7 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           assert.deepStrictEqual(idsOf(batchEvs(b5)), [done.id]);
           assert.isUndefined(batchEvs(b5)[0]!["answer"]);
 
-          // 5. Restated option + draft narrows pick to `{ value: [] }` and drops draft.
+          // 5. Restated sole option (no words) and draft both stop applying (#11775).
           const third = yield* pick("ship");
           const savedBeforeRestate = yield* p.save("Pay by 18 January.");
           const { id: d7 } = yield* p.freeze([third, savedBeforeRestate]);
@@ -3107,11 +3107,8 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           );
           yield* p.stamp("restated");
           const b7 = yield* p.readBatchLate(d7);
-          assert.strictEqual(batchEvs(b7).length, 1);
-          assert.strictEqual(batchEvs(b7)[0]!["id"], third.id);
-          assert.deepStrictEqual(batchEvs(b7)[0]!["detail"], { value: [] });
-          assert.isUndefined(batchEvs(b7)[0]!["answer"]);
-          assert.deepStrictEqual(b7["replaced"], [savedBeforeRestate.id]);
+          assert.deepStrictEqual(batchEvs(b7), []);
+          assert.deepStrictEqual(b7["replaced"], [third.id, savedBeforeRestate.id]);
         }),
       ),
   );

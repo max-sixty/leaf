@@ -1,40 +1,40 @@
-/* Leaf's icons: one table of 16px strokes (`ICONS`, keyed by icon name), the actions
+/* Compiled from symbols.ts by build/typescript.mjs; edit that file. */ /* Leaf's symbols: one table of 16px strokes (`SYMBOLS`, keyed by symbol name), the actions
    that show them (`ACTIONS`, keyed by action name, each with its symbol and the words
-   its press says), and both Effect UI (`iconSvg`, `actionSvg`) and plain DOM
-   (`setIcon`) drawings of them. It has no
+   its press says), and both Effect UI (`symbolSvg`, `actionSvg`) and plain DOM
+   (`setSymbol`) drawings of them. It has no
    runtime imports, so a pure model such as the margin's names a symbol without pulling
-   in a renderer. A press that shows a symbol names its action rather than an icon
+   in a renderer. A press that shows a symbol names its action rather than a symbol
    (`actionPress`, controls.js), so each action looks the
-   same wherever it is offered; an icon an action doesn't name marks what something is
+   same wherever it is offered; a symbol an action doesn't name marks what something is
    or holds, such as a kind or a state, and draws no symbol readers know only as a
    press, such as Send's arrow, which would read as a press still owed. */
-import type { View } from "effect/ui";
-import type { Html } from "/vendor/effect-ui.js";
 
-type SvgAttrs = Readonly<Record<string, string>>;
-type SvgShape =
-  | readonly ["path", SvgAttrs]
-  | readonly ["circle", SvgAttrs]
-  | readonly ["rect", SvgAttrs]
-  | readonly ["g", SvgAttrs, readonly SvgShape[]];
 
-const path = (d: string, attrs?: SvgAttrs): SvgShape =>
+
+
+
+
+
+
+
+
+const path = (d        , attrs           )           =>
   attrs ? ["path", { ...attrs, d }] : ["path", { d }];
-const circle = (attrs: SvgAttrs): SvgShape => ["circle", attrs];
-const rect = (attrs: SvgAttrs): SvgShape => ["rect", attrs];
-const group = (attrs: SvgAttrs, children: readonly SvgShape[]): SvgShape => [
+const circle = (attrs          )           => ["circle", attrs];
+const rect = (attrs          )           => ["rect", attrs];
+const group = (attrs          , children                     )           => [
   "g",
   attrs,
   children,
 ];
-const SOLID: SvgAttrs = { fill: "currentColor", stroke: "none" };
+const SOLID           = { fill: "currentColor", stroke: "none" };
 
-// Built-in margin entry faces use one stroked, currentColor icon vocabulary. Reactions
+// Built-in margin entry faces use one stroked, currentColor symbol vocabulary. Reactions
 // are authored content, each its emoji; structural Leaf faces keep their line
 // weight and baseline stable across systems.
 const CHECK = "m3 8.25 3.15 3.15L13 4.75";
 
-const ICONS: Record<string, readonly SvgShape[]> = {
+const SYMBOLS                                      = {
   activity: [circle({ cx: "8", cy: "8", r: "3", ...SOLID })],
   add: [path("M8 3v10M3 8h10")],
   change: [
@@ -128,7 +128,7 @@ const ICONS: Record<string, readonly SvgShape[]> = {
   // A sweeping curved left-arrow drawn in Leaf's 1.6px outline style (the user's pick,
   // matching Apple Mail / SF Symbols `arrowshape.turn.up.left`), keeping Leaf's stroke
   // weight beside Show and staying distinct from undo's wire U-turn. Rejected: Lucide's
-  // 90° wire arrow (reads like return), a filled arrow (heavier beside stroked icons),
+  // 90° wire arrow (reads like return), a filled arrow (heavier beside stroked symbols),
   // and reusing comment's speech bubble.
   reply: [
     path(
@@ -162,24 +162,24 @@ const ICONS: Record<string, readonly SvgShape[]> = {
 
 const SVG = "http://www.w3.org/2000/svg";
 
-const iconShapes = (icon: string): readonly SvgShape[] => {
-  const shapes = ICONS[icon];
+const symbolShapes = (symbol        )                      => {
+  const shapes = SYMBOLS[symbol];
   if (!shapes)
     throw new TypeError(
-      `Unknown icon name: ${icon}. Leaf's icons are ${Object.keys(ICONS).sort().join(", ")}`,
+      `Unknown symbol name: ${symbol}. Leaf's symbols are ${Object.keys(SYMBOLS).sort().join(", ")}`,
     );
   return shapes;
 };
 
-/** The attributes of the `<svg>` that draws `icon`, whatever draws it. */
-const iconAttributes = (icon: string, className: string) => ({
+/** The attributes of the `<svg>` that draws `symbol`, whatever draws it. */
+const symbolAttributes = (symbol        , className        ) => ({
   viewBox: "0 0 16 16",
-  "aria-hidden": "true" as const,
+  "aria-hidden": "true"         ,
   class: className,
-  "data-lf-icon": icon,
+  "data-lf-symbol": symbol,
 });
 
-const drawShape = <Msg>(h: Html.H<Msg>, shape: SvgShape): View.Content<Msg> => {
+const drawShape =      (h             , shape          )                    => {
   switch (shape[0]) {
     case "path":
       return h.path.attrs(shape[1]);
@@ -192,109 +192,109 @@ const drawShape = <Msg>(h: Html.H<Msg>, shape: SvgShape): View.Content<Msg> => {
   }
 };
 
-/** Effect UI `<svg>` element drawing `icon` as typed SVG nodes (no `innerHTML`). */
-export const iconSvg = <Msg>(h: Html.H<Msg>, icon: string, className: string) =>
+/** Effect UI `<svg>` element drawing `symbol` as typed SVG nodes (no `innerHTML`). */
+export const symbolSvg =      (h             , symbol        , className        ) =>
   h.svg
-    .attrs(iconAttributes(icon, className))
-    .children(iconShapes(icon).map((shape) => drawShape(h, shape)));
+    .attrs(symbolAttributes(symbol, className))
+    .children(symbolShapes(symbol).map((shape) => drawShape(h, shape)));
 
-const buildShape = (shape: SvgShape): SVGElement => {
+const buildShape = (shape          )             => {
   const node = document.createElementNS(SVG, shape[0]);
   for (const [name, value] of Object.entries(shape[1])) node.setAttribute(name, value);
   if (shape[0] === "g") for (const child of shape[2]) node.append(buildShape(child));
   return node;
 };
 
-/** Replace `svg`'s drawn shapes with `icon` and mark `data-lf-icon`. */
-export function setIcon(svg: Element, icon: string) {
-  svg.replaceChildren(...iconShapes(icon).map(buildShape));
-  svg.setAttribute("data-lf-icon", icon);
+/** Replace `svg`'s drawn shapes with `symbol` and mark `data-lf-symbol`. */
+export function setSymbol(svg         , symbol        ) {
+  svg.replaceChildren(...symbolShapes(symbol).map(buildShape));
+  svg.setAttribute("data-lf-symbol", symbol);
 }
 
 // Each action a press can show as a symbol, and the symbol and name it shows wherever
 // Leaf offers it (browser/AGENTS.md, "Controls are few and quiet"). A press names its action and
-// never an icon, so one action can't show two symbols. Two actions may share one
+// never a symbol, so one action can't show two symbols. Two actions may share one
 // symbol, as Undo and Discard share the U-turn, and a press may say more than the
-// action's name, as "Retry source inspection" does. The icons above that no action
+// action's name, as "Retry source inspection" does. The symbols above that no action
 // names mark a kind or a state, not a press.
 //
 // Discard throws an editor's unsaved words away, so it wears Undo's U-turn rather than
 // Close's ✕, which keeps them: closing a card leaves an open rewrite's words in its
 // draft, and a draft's other ways out save.
-const ACTIONS: Record<string, { name: string; icon: string }> = {
-  accept: { name: "Accept", icon: "check" },
-  add: { name: "Add", icon: "add" },
-  arrange: { name: "Arrange", icon: "arrange" },
-  back: { name: "Back", icon: "previous" },
-  cancel: { name: "Cancel", icon: "cross" },
-  close: { name: "Close", icon: "cross" },
-  collapse: { name: "Collapse", icon: "collapse" },
-  comment: { name: "Comment", icon: "comment" },
-  copy: { name: "Copy", icon: "copy" },
-  "copy-link": { name: "Copy link", icon: "link" },
-  delete: { name: "Delete", icon: "delete" },
-  dictate: { name: "Dictate", icon: "microphone" },
-  discard: { name: "Discard", icon: "undo" },
-  edit: { name: "Edit", icon: "edit" },
-  expand: { name: "Expand", icon: "expand" },
-  find: { name: "Find", icon: "search" },
+const ACTIONS                                                   = {
+  accept: { name: "Accept", symbol: "check" },
+  add: { name: "Add", symbol: "add" },
+  arrange: { name: "Arrange", symbol: "arrange" },
+  back: { name: "Back", symbol: "previous" },
+  cancel: { name: "Cancel", symbol: "cross" },
+  close: { name: "Close", symbol: "cross" },
+  collapse: { name: "Collapse", symbol: "collapse" },
+  comment: { name: "Comment", symbol: "comment" },
+  copy: { name: "Copy", symbol: "copy" },
+  "copy-link": { name: "Copy link", symbol: "link" },
+  delete: { name: "Delete", symbol: "delete" },
+  dictate: { name: "Dictate", symbol: "microphone" },
+  discard: { name: "Discard", symbol: "undo" },
+  edit: { name: "Edit", symbol: "edit" },
+  expand: { name: "Expand", symbol: "expand" },
+  find: { name: "Find", symbol: "search" },
   // A thread's jumps over its messages (records/thread/thread-view.js, `jump`).
-  "first-message": { name: "Go to the first message", icon: "up" },
-  "latest-message": { name: "Go to the latest message", icon: "down" },
+  "first-message": { name: "Go to the first message", symbol: "up" },
+  "latest-message": { name: "Go to the latest message", symbol: "down" },
   // The same jumps over the page, while Go-to stands (panel/page-keys/go-to-jumps.ts,
   // `PAGE_EDGES`).
-  top: { name: "Go to the top", icon: "up" },
-  bottom: { name: "Go to the bottom", icon: "down" },
-  "collapse-all": { name: "Collapse all", icon: "fold" },
-  "expand-all": { name: "Expand all", icon: "unfold" },
-  fit: { name: "Fit", icon: "fit" },
-  minimize: { name: "Minimize", icon: "subtract" },
-  // The Leaf icon: Leaf's own mark, in the page's status tone.
-  menu: { name: "Menu", icon: "leaf" },
-  more: { name: "More options", icon: "more" },
-  move: { name: "Move", icon: "grip" },
-  next: { name: "Next", icon: "next" },
+  top: { name: "Go to the top", symbol: "up" },
+  bottom: { name: "Go to the bottom", symbol: "down" },
+  "collapse-all": { name: "Collapse all", symbol: "fold" },
+  "expand-all": { name: "Expand all", symbol: "unfold" },
+  fit: { name: "Fit", symbol: "fit" },
+  minimize: { name: "Minimize", symbol: "subtract" },
+  // The icon: Leaf's own mark, in the page's status tone.
+  menu: { name: "Menu", symbol: "leaf" },
+  more: { name: "More options", symbol: "more" },
+  move: { name: "Move", symbol: "grip" },
+  next: { name: "Next", symbol: "next" },
   // A find bar's steps run up and down its matches, as a browser's do.
-  "next-match": { name: "Next match", icon: "down" },
+  "next-match": { name: "Next match", symbol: "down" },
   // The presses the floating panel's field offers at its end, a notice's, a walk's, or
   // the page's own (panel/field.ts, `pressReading`), in the title case the
   // user asked for.
-  "next-change": { name: "Next change", icon: "next" },
-  "next-question": { name: "Next question", icon: "inbox" },
-  "next-thread": { name: "Next thread", icon: "next" },
+  "next-change": { name: "Next change", symbol: "next" },
+  "next-question": { name: "Next question", symbol: "inbox" },
+  "next-thread": { name: "Next thread", symbol: "next" },
   // A thread's way between Leaf's two places for it, its card beside the passage and the
   // floating panel (records/thread/threads-in-panel.js).
-  "open-in-panel": { name: "Open in panel", icon: "expand" },
-  "open-latest": { name: "Open latest", icon: "next" },
-  "resume-writing": { name: "Resume writing", icon: "edit" },
-  "show-annotations": { name: "Show annotations", icon: "locate" },
-  "show-changes": { name: "Show changes", icon: "locate" },
-  "show-on-page": { name: "Show on page", icon: "locate" },
-  question: { name: "Questions", icon: "inbox" },
-  pause: { name: "Pause", icon: "pause" },
-  play: { name: "Play", icon: "play" },
-  previous: { name: "Previous", icon: "previous" },
-  "previous-match": { name: "Previous match", icon: "up" },
-  react: { name: "Add reaction", icon: "reaction" },
-  remove: { name: "Remove", icon: "cross" },
-  reject: { name: "Reject", icon: "cross" },
-  reopen: { name: "Reopen", icon: "check" },
-  reply: { name: "Reply", icon: "reply" },
-  reset: { name: "Reset", icon: "retry" },
-  resolve: { name: "Resolve", icon: "check" },
-  retry: { name: "Retry", icon: "retry" },
-  save: { name: "Save", icon: "save" },
-  send: { name: "Send", icon: "send" },
-  show: { name: "Show", icon: "locate" },
-  sidebar: { name: "Toggle sidebar", icon: "sidebar" },
-  start: { name: "Start", icon: "start" },
-  suggest: { name: "Suggest", icon: "edit" },
-  undo: { name: "Undo", icon: "undo" },
-  "zoom-in": { name: "Zoom in", icon: "add" },
-  "zoom-out": { name: "Zoom out", icon: "subtract" },
+  "open-in-panel": { name: "Open in panel", symbol: "expand" },
+  "open-latest": { name: "Open latest", symbol: "next" },
+  "resume-writing": { name: "Resume writing", symbol: "edit" },
+  "show-annotations": { name: "Show annotations", symbol: "locate" },
+  "show-changes": { name: "Show changes", symbol: "locate" },
+  "show-on-page": { name: "Show on page", symbol: "locate" },
+  question: { name: "Questions", symbol: "inbox" },
+  pause: { name: "Pause", symbol: "pause" },
+  play: { name: "Play", symbol: "play" },
+  previous: { name: "Previous", symbol: "previous" },
+  "previous-match": { name: "Previous match", symbol: "up" },
+  react: { name: "Add reaction", symbol: "reaction" },
+  remove: { name: "Remove", symbol: "cross" },
+  reject: { name: "Reject", symbol: "cross" },
+  reopen: { name: "Reopen", symbol: "check" },
+  reply: { name: "Reply", symbol: "reply" },
+  reset: { name: "Reset", symbol: "retry" },
+  resolve: { name: "Resolve", symbol: "check" },
+  retry: { name: "Retry", symbol: "retry" },
+  save: { name: "Save", symbol: "save" },
+  send: { name: "Send", symbol: "send" },
+  show: { name: "Show", symbol: "locate" },
+  sidebar: { name: "Toggle sidebar", symbol: "sidebar" },
+  start: { name: "Start", symbol: "start" },
+  suggest: { name: "Suggest", symbol: "edit" },
+  undo: { name: "Undo", symbol: "undo" },
+  "zoom-in": { name: "Zoom in", symbol: "add" },
+  "zoom-out": { name: "Zoom out", symbol: "subtract" },
 };
 
-const namedAction = (action: string) => {
+const namedAction = (action        ) => {
   const named = ACTIONS[action];
   if (!named)
     throw new TypeError(
@@ -303,10 +303,10 @@ const namedAction = (action: string) => {
   return named;
 };
 /** The symbol `action` shows. */
-export const actionIcon = (action: string) => namedAction(action).icon;
+export const actionSymbol = (action        ) => namedAction(action).symbol;
 /** The name `action` says as its press's tooltip and accessible name. */
-export const actionName = (action: string) => namedAction(action).name;
+export const actionName = (action        ) => namedAction(action).name;
 
 /** Effect UI `<svg>` element drawing `action`'s symbol as typed SVG nodes. */
-export const actionSvg = <Msg>(h: Html.H<Msg>, action: string, className: string) =>
-  iconSvg(h, actionIcon(action), className);
+export const actionSvg =      (h             , action        , className        ) =>
+  symbolSvg(h, actionSymbol(action), className);

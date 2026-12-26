@@ -13,14 +13,20 @@ from playwright.sync_api import expect
 
 from leaf_dev import ROOT
 from leaf_dev.arms import environment
-from leaf_dev.commands.site._distribution import prepare
 
 
 def test_prepared_install_authors_custom_packages_and_exports_without_builds(
     tmp_path, spawn, request
 ):
     install = tmp_path / "install"
-    prepare(install)
+    prepared = subprocess.run(
+        [str(ROOT / "dev/leaf-dev"), "site", "distribution", "--output", str(install)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert prepared.returncode == 0, prepared.stdout + prepared.stderr
     assert (install / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes()
     blocked = tmp_path / "blocked"
     blocked.mkdir()

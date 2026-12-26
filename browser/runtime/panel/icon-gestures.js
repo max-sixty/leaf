@@ -1,20 +1,20 @@
-/* The Leaf icon's gestures: a brief keyframe motion on its mark as
+/* Compiled from icon-gestures.ts by build/typescript.mjs; edit that file. */ /* The icon's gestures: a brief keyframe motion on its mark as
    `transport/notifications.js` says a moment, and the check it wears once Questions
    empties. */
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
-import { drawnPanelLeaf } from "./leaf-icon.js";
+import { drawnPanelIcon } from "./icon.js";
 import { playMotion } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import {
-  type GestureBeat,
+
   gestureAtom,
-  type Moment,
+
 } from "../transport/notifications.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 
-// The Leaf icon answers the moments transport/notifications.js passes on (`gesture`) with a
-// motion each, once per moment, its length on the panel's sheet (`--lf-motion-leaf-nod`
+// The icon answers the moments transport/notifications.js passes on (`gesture`) with a
+// motion each, once per moment, its length on the panel's sheet (`--lf-motion-icon-nod`
 // and its siblings, named for each motion). A new one takes over from one still playing,
 // which stops where it is rather than carrying on once the new one ends. Each turns,
 // lifts or scales the mark about its centre and comes back to rest, every stretch with
@@ -22,8 +22,8 @@ import { documentRuntime } from "../base/effect-runtime.js";
 // (floating-panel.css, `data-lf-tone="away"`). The nod answers the user's own key, so a
 // press shows it landed although the field's words, quiet and already standing on a
 // repeat, may not; the user picked it over the words brightening and the panel tinting,
-// and picked each other moment's motion too, leaving the Leaf icon still while the agent
-// works. The Leaf icon's personality is still evolving
+// and picked each other moment's motion too, leaving the icon still while the agent
+// works. The icon's personality is still evolving
 // (browser/AGENTS.md, "Motion is brief and keeps the user oriented"). Each motion moves
 // the whole mark, since the panel draws it as the layer's icon.svg masking a filled
 // square (chrome.css), which leaves it no parts to move. Parts, such as a blade flexing
@@ -93,9 +93,9 @@ const MOTIONS = {
     },
     { transform: "none" },
   ],
-} satisfies Record<string, Keyframe[]>;
+}                                     ;
 
-const GESTURES: Record<Moment, keyof typeof MOTIONS> = {
+const GESTURES                                       = {
   notice: "nod",
   walk: "nod",
   error: "shake",
@@ -108,17 +108,17 @@ const GESTURES: Record<Moment, keyof typeof MOTIONS> = {
 
 // The moment that last emptied Questions, or brought something new to it, which every
 // other moment leaves standing.
-const questionTurnAtom = Atom.make((get): GestureBeat | null => {
+const questionTurnAtom = Atom.make((get)                     => {
   const at = get(gestureAtom);
   return at.moment === "questions-empty" || at.moment === "new-question"
     ? at
-    : Option.getOrNull(get.self<GestureBeat | null>());
+    : Option.getOrNull(get.self                    ());
 });
-// How long the Leaf icon's green check confirmation stands once Questions empties.
+// How long the icon's green check confirmation stands once Questions empties.
 const CLEARED_MS = 1200;
 /** Whether Questions emptied within `CLEARED_MS`, and nothing new has come to it since. */
 export const clearedAtom = Atom.keepAlive(
-  Atom.make((get): boolean => {
+  Atom.make((get)          => {
     if (get(questionTurnAtom)?.moment !== "questions-empty") return false;
     const timer = setTimeout(() => get.setSelf(false), CLEARED_MS);
     get.addFinalizer(() => clearTimeout(timer));
@@ -126,23 +126,23 @@ export const clearedAtom = Atom.keepAlive(
   }),
 );
 
-// The moment the Leaf icon last answered, by its ordinal, which outlasts the box, so a
+// The moment the icon last answered, by its ordinal, which outlasts the box, so a
 // box that stands again plays only a moment told since.
 const answered = createStateAtom(0);
-/** Plays each moment on the Leaf icon once, while the box `host` stands: one told before
+/** Plays each moment on the icon once, while the box `host` stands: one told before
  *  the box stood plays as it does. */
-export function followGestures(host: HTMLElement) {
-  let playing: Animation | null = null;
+export function followGestures(host             ) {
+  let playing                   = null;
   const stop = documentRuntime.registry.subscribe(
     gestureAtom,
     ({ moment, beat }) => {
       if (beat === answered.peek()) return;
       answered.set(beat);
-      const mark = moment && drawnPanelLeaf()?.querySelector("svg");
+      const mark = moment && drawnPanelIcon()?.querySelector("svg");
       if (!mark) return;
       playing?.cancel();
       playing = playMotion(mark, MOTIONS[GESTURES[moment]], {
-        duration: motionTime(`--lf-motion-leaf-${GESTURES[moment]}`, host),
+        duration: motionTime(`--lf-motion-icon-${GESTURES[moment]}`, host),
         easing: "linear",
       });
     },

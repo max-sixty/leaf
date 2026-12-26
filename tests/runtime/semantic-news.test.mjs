@@ -424,7 +424,7 @@ test("several new messages are counted rather than quoted", () => {
   assert.equal(said(opened("comment")), "2 agent messages in 2 threads");
 });
 
-test("a reading's news gives the Leaf icon one moment, its most pressing", () => {
+test("a reading's news gives the icon one moment, its most pressing", () => {
   const content = { kind: "agent_content", thread: "t", message: message("m") };
   const asked = { kind: "user_question", message: "m" };
   const emptied = { kind: "questions_empty" };
@@ -436,7 +436,7 @@ test("a reading's news gives the Leaf icon one moment, its most pressing", () =>
   assert.equal(newsMoment([content, failed]), "new-question");
 });
 
-test("a notice of the user's own command, and an error about no field, each give the Leaf icon a moment", async (t) => {
+test("a notice of the user's own command, and an error about no field, each give the icon a moment", async (t) => {
   const { getService } = await import("/runtime/base/document-context.js");
   const { Notifications, gestureAtom } =
     await import("/runtime/transport/notifications.js");
@@ -460,7 +460,7 @@ test("a notice of the user's own command, and an error about no field, each give
   step(() => notice("Updated to v2", { background: true }));
   step(() => t.mock.timers.tick(4000));
   step(() => t.mock.timers.tick(4000));
-  // An error the panel says shakes the Leaf icon; one standing at a box of its own
+  // An error the panel says shakes the icon; one standing at a box of its own
   // doesn't.
   step(() => raiseError("Wait for the current change to finish before undoing"));
   step(() => raiseError("Not sent", { subject: document.createElement("textarea") }));

@@ -737,7 +737,8 @@ def test_a_later_claim_joins_the_running_adapter(
     # under_codex calls would introduce two genuine task lifetimes, rather than
     # asking whether another command in this task joins its existing adapter.
     # This test uses CLI lifetime; desktop persisted-chat ownership has
-    # its own tests (`model/test_session_lifecycle.py`, `model/test_claims.py`).
+    # its own tests (`server/agents/session-lifecycle-contracts.test.ts`,
+    # `server/agents/claims-contracts.test.ts`).
     command = claim_command(page, program)
     results = tmp_path / "start-results.json"
     calls = [command, command]

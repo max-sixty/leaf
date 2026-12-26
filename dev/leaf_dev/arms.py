@@ -547,12 +547,6 @@ def load_average() -> str:
     return " ".join(f"{value:.1f}" for value in os.getloadavg())
 
 
-def instruction_context(payload: Path, source: str) -> str:
-    """An arm's instruction source, retaining the origin of relative references."""
-    path = payload / source
-    return f"Instructions from {path}:\n\n" + path.read_text()
-
-
 if __name__ == "__main__":
     # The pins and interpreter as JSON, for an experiment's Node code (`arms.mjs`).
     print(

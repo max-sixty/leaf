@@ -50,6 +50,7 @@ lf-planet-explorer {
   --plot: max(200px, 50dvh - 64px);
   --summary: 47px;
   --filters: 157px;
+  --names: 0px;
   --top: var(--lf-top);
   display: grid;
   grid-template-columns:
@@ -620,7 +621,7 @@ lf-planet-explorer .ticks span {
 /* ---- Rows ---------------------------------------------------------------------------- */
 
 lf-planet-explorer .rows {
-  --lf-top: calc(var(--top) + var(--summary) + var(--filters));
+  --lf-top: calc(var(--top) + var(--summary) + var(--filters) + var(--names));
 }
 lf-planet-explorer :is(.rows, .table) {
   display: grid;
@@ -788,6 +789,7 @@ lf-planet-explorer .change b {
     --plot: 250px;
     --summary: 88px;
     --filters: 0px;
+    --names: 32px;
     grid-template-columns: minmax(0, 1fr);
   }
   /* Too wide for either side, a planet's card slides along the chart to stay inside it. */
@@ -884,10 +886,14 @@ lf-planet-explorer .change b {
     height: 38px;
   }
   lf-planet-explorer .row.names {
-    position: static;
+    position: sticky;
+    top: calc(var(--top) + var(--summary));
+    --lf-head-inset: 0px;
+    z-index: 3;
     width: auto;
-    height: 32px;
+    height: var(--names);
     clip-path: none;
+    background: var(--lf-paper);
     color: var(--quiet);
   }
   lf-planet-explorer .c-star span,

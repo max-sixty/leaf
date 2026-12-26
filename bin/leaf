@@ -3,8 +3,8 @@
 # PATH; hooks and Codex resolve this launcher from the plugin or skill directory.
 #
 # Every launcher runs the tree it sits in on Bun (>= 1.4.5) from
-# `server/platform/start.js`: `server/main.ts`, or the bundle a harness's copy makes of it
-# at its first command (`server/platform/build.ts`), with
+# `server/platform/start.js`: `server/main.ts`, or the bundle Claude Code's copy makes of
+# it at its first hook (`server/platform/build.ts`), with
 # `--tsconfig-override="$root/server/vendor/tsconfig.json"`. So a harness session runs
 # the copy it loaded (`src/leaf/session-lifetime.md`, "Which Leaf runs
 # a session"). Which harness session is running, and under what id, is the hook
@@ -103,10 +103,11 @@ _watch-rewake)
     ;;
 esac
 run_bun() {
-    case "$root" in
-    # A harness keeps each version in a new folder here, so no update changes the source
-    # under a bundle. Any other copy runs from source, since a `git pull` could.
-    */plugins/cache/*)
+    case "$root $*" in
+    # Claude Code keeps each version in a new folder here, so no update changes the source
+    # under a bundle. Any other copy runs from source, since a `git pull` could change it,
+    # and since Codex stops running the hooks of a plugin whose files have changed.
+    */plugins/cache/*" hook --harness claude-code"*)
         if [ ! -e "$root/server/platform/start.js.jsc" ] && [ -w "$root/server/platform" ]; then
             "$bun" --no-install --no-env-file --config=/dev/null "$root/server/platform/build.ts" </dev/null >/dev/null 2>&1 &
         fi

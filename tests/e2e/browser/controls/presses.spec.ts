@@ -624,7 +624,9 @@ test(
     await expect(keep).toHaveAttribute("aria-checked", "true");
     await page.locator("#felt .lf-pick").dblclick();
     for (const widget of ["#branches", "#roof"]) {
-      const done = page.locator(widget).getByRole("button", { name: "Done", exact: true });
+      const done = page
+        .locator(widget)
+        .getByRole("button", { name: "Done", exact: true });
       await done.dblclick();
       await expect(done).toHaveAttribute("aria-pressed", "true");
     }

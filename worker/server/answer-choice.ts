@@ -250,5 +250,5 @@ const answerChoice = Command.make(
 );
 
 if (import.meta.main) {
-  runLeafCliMain(answerChoice, process.argv.slice(2), { version: "leaf-website" });
+  runLeafCliMain(answerChoice, process.argv.slice(2));
 }

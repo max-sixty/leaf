@@ -19,7 +19,12 @@ import type {
 } from "../../browser/types/contract";
 import type { SourceReading } from "../source/reading";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
-import { type EventRecord, type FoldedMessage, getOrInsert } from "./events";
+import {
+  type EventRecord,
+  type FoldedMessage,
+  acknowledged,
+  getOrInsert,
+} from "./events";
 import { type DescribedElement, aboutElement, threadElement } from "./facts";
 import { answeredInWords, discussedBy, threadTopics } from "./questions";
 import {
@@ -253,6 +258,25 @@ export const holdingStart = (
       start.session === present.claim_session &&
       start.seq >= (owed.handed_seq ?? owed.seq) &&
       startHolds(start, present),
+  );
+
+/** Answers owed whose updates the cursor has passed and no harness queue holds. */
+export const blockingAnswers = (work: WorkState): ReadonlyArray<ServedAnswer> => {
+  const cursor = acknowledged(work.durable.events);
+  return work.answers.filter((item) => item.seq <= cursor && !item.queued);
+};
+
+/** Blocking answers owed that hold the claimant's turn open (no active start holds them). */
+export const turnAnswers = (work: WorkState): ReadonlyArray<ServedAnswer> =>
+  blockingAnswers(work).filter(
+    (item) => holdingStart(item, work.presence) === undefined,
+  );
+
+/** Open own tasks that are waiting or stalled and not delegated to a step. */
+export const dueOwnTasks = (work: WorkState): ReadonlyArray<OwnTaskRecord> =>
+  work.activity.own_tasks.filter(
+    (task) =>
+      (task.state === "waiting" || task.state === "stalled") && !waitsOnStep(task),
   );
 
 export const claimantTurn = (

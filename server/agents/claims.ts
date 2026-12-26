@@ -27,7 +27,13 @@ import { sandboxRemedy } from "../platform/sandbox";
 import { randomHex, shellQuote } from "../platform/util";
 import { RefusedError } from "../platform/refusals";
 import { PageServices } from "../serving/service-record";
-import { canonicalPath, initialized, isAbsentError, launcher } from "../storage/files";
+import {
+  canonicalPath,
+  initialized,
+  isAbsentError,
+  isPermissionDenied,
+  launcher,
+} from "../storage/files";
 import { pageStands, type RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
@@ -324,8 +330,13 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
             yield* retireClaim(payloadPath, claim);
             continue;
           }
-          const canonical = yield* resolveCanonical(claim.page);
-          if (home.claimPath(canonical) !== payloadPath) continue;
+          // An unreadable page folder pauses nothing (`session-lifetime.md`).
+          const canonical = yield* resolveCanonical(claim.page).pipe(
+            Effect.catchIf(isPermissionDenied, () => Effect.undefined),
+          );
+          if (canonical === undefined || home.claimPath(canonical) !== payloadPath) {
+            continue;
+          }
 
           let session = lifecycles.get(claim.id);
           if (session === undefined) {
@@ -346,7 +357,9 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
           isActive(resolved).pipe(
             Effect.flatMap((live) =>
               live
-                ? withFsPath(initialized(resolved.claim.page))
+                ? withFsPath(initialized(resolved.claim.page)).pipe(
+                    Effect.catchIf(isPermissionDenied, () => Effect.succeed(false)),
+                  )
                 : Effect.succeed(false),
             ),
           ),

@@ -20,7 +20,6 @@ import {
   notFound,
 } from "./context";
 import {
-  IMMUTABLE_CACHE_CONTROL,
   composeDocument,
   deliverResource,
   deliveredResource,
@@ -29,6 +28,7 @@ import {
   pageDelivery,
   runtimeElement,
 } from "./delivery";
+import { IMMUTABLE_CACHE_CONTROL } from "./http-policy";
 import type { PageSourceError } from "./page-source";
 import type { ServingResource } from "./runtime";
 
@@ -270,8 +270,9 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
       answerBlock = {
         status,
         headers: {
-          ...(ctx.extraDeliveryHeaders ?? {}),
-          ...(ctx.release !== null ? { "Leaf-Release": ctx.release } : {}),
+          ...(ctx.release !== null
+            ? { "Leaf-Session": "active", "Leaf-Release": ctx.release }
+            : {}),
           "Leaf-Layer": artifact.layerIdentity,
           "Leaf-Server": ctx.serverId,
           ...(ctx.release === null ? { "Leaf-Runtime": ctx.runtime.identity } : {}),

@@ -22,7 +22,7 @@ import { LiveServingLayer } from "../../server/serving-layer";
 import { cmdInit } from "../../server/pages/vendoring";
 import { activateSource } from "../../server/records/activation";
 import { withPageTransaction } from "../../server/records/transaction";
-import { WakeNotifier } from "../../server/serving/services";
+import { NoopWakeLayer } from "../../server/serving/serving-test-helpers";
 import { sha256Hex } from "../../server/storage/state-home";
 import {
   AgentLog,
@@ -93,15 +93,7 @@ export const makeIsolatedWebsiteLayer = (options: {
     Layer.provideMerge(BunServices.layer),
   );
 
-  const noopWakeLayer = Layer.succeed(WakeNotifier, {
-    wakePage: () => Effect.void,
-    wakeInterrupted: () => Effect.void,
-    wakeRetryAt: () => Effect.succeed(null),
-    nameAdmittedThread: () => Effect.void,
-    titleUntitledThreads: () => Effect.succeed(false),
-  });
-
-  return Layer.mergeAll(base, noopWakeLayer, agentLogLayer);
+  return Layer.mergeAll(base, NoopWakeLayer, agentLogLayer);
 };
 
 /** Initialize and activate a real Leaf page in `pageDir`. */

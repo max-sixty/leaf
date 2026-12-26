@@ -438,24 +438,33 @@ export const serveBunHttpApp = Effect.fn("pageServer.serveBunHttpApp")(
 
 // --- Local Live & Preview PageServer ---
 
-type LocalPageServerMode = "live" | "preview";
-
-export interface StartPageServerOptions {
-  readonly mode?: LocalPageServerMode | undefined;
-  readonly pageDir?: string | undefined;
-  readonly snapshot?: SnapshotSourceInput | undefined;
+interface StartPageServerCommonOptions {
   readonly host?: string | undefined;
   readonly bindHost?: string | undefined;
   readonly port?: number | undefined;
   readonly token?: string | undefined;
   readonly serverId?: string | undefined;
-  readonly preview?: PreviewRecord | undefined;
   readonly extraHead?: string | undefined;
   readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
 }
 
+export type StartPageServerOptions = StartPageServerCommonOptions &
+  (
+    | {
+        readonly mode?: "live" | undefined;
+        readonly pageDir: string;
+        readonly snapshot?: undefined;
+        readonly preview?: PreviewRecord | undefined;
+      }
+    | {
+        readonly mode?: "preview" | undefined;
+        readonly snapshot: SnapshotSourceInput;
+        readonly pageDir?: undefined;
+        readonly preview?: undefined;
+      }
+  );
+
 export interface PageServerHandle {
-  readonly mode: LocalPageServerMode;
   readonly pageDir: string;
   readonly host: string;
   readonly bindHost: string;
@@ -495,24 +504,17 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
   options: StartPageServerOptions,
 ) {
   const runtime = yield* ServingRuntime;
+  const pageServices = yield* PageServices;
   const routeContext = Context.omit(Scope.Scope)(
     yield* Effect.context<SourceServices | PageRouteServices | Scope.Scope>(),
   );
-  const mode: LocalPageServerMode =
-    options.mode ?? (options.snapshot !== undefined ? "preview" : "live");
 
   let source: PageSource;
   let canonicalDir: string;
-  if (mode === "preview") {
-    if (options.snapshot === undefined) {
-      return yield* new RefusedError({ reason: "preview mode requires a snapshot" });
-    }
+  if (options.snapshot !== undefined) {
     canonicalDir = yield* canonicalPath(options.snapshot.pageDir);
     source = makeSnapshotPageSource({ ...options.snapshot, pageDir: canonicalDir });
   } else {
-    if (options.pageDir === undefined) {
-      return yield* new RefusedError({ reason: "live mode requires a pageDir" });
-    }
     canonicalDir = yield* canonicalPath(options.pageDir);
     yield* judgePage(canonicalDir);
     source = yield* makeLivePageSource(canonicalDir, { preview: options.preview });
@@ -600,9 +602,6 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     const produceResponse = Effect.gen(function* () {
       if (!authorized) {
         if (opensTab && !decodedPagePath.startsWith("/api/")) {
-          const pageServices = yield* PageServices.use(Effect.succeed).pipe(
-            Effect.provideContext(routeContext),
-          );
           const service = yield* pageServices
             .readService(source.pageDir)
             .pipe(Effect.orElseSucceed(() => undefined));
@@ -647,7 +646,6 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         source,
         ownerSource: source,
         liveSamples,
-        mode,
         pageRoot: effectivePageRoot,
         ownerRoot: effectivePageRoot,
         pageScope,
@@ -715,7 +713,6 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
   });
 
   return {
-    mode,
     pageDir: canonicalDir,
     token,
     serverId,

@@ -145,6 +145,9 @@ export const isAbsentError = (err: unknown): boolean =>
   (err instanceof FileLockError &&
     ["ENOENT", "ENOTDIR"].includes(errorCode(err.cause) ?? ""));
 
+export const isPermissionDenied = (err: unknown): boolean =>
+  PlatformError.isPlatformError(err) && err.reason._tag === "PermissionDenied";
+
 export const isWithinDir = (target: string, dir: string): boolean =>
   target === dir || target.startsWith(`${dir}/`);
 

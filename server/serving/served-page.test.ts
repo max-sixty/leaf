@@ -831,6 +831,7 @@ describe("a thread on an element its version no longer holds", () => {
         yield* thread();
         loads.length = 0;
         expect((yield* thread()).gone_element).toEqual(FLAG_FIRST);
+        expect(loads).toContain(2);
         expect(loads).not.toContain(1);
       }),
     ));

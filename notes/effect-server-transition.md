@@ -251,29 +251,26 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
     directly from `kernel-registry.json`, `state.schema.json`, and TS schemas).
   - Have `build/browser/protocol.mjs` guard the TypeScript-owned state-home records
     (`session-state@1`, `bridge@1`, `bridge-session@1`).
-  - Move `leaf-dev bench --read server` and `leaf-dev preview` off internal `leaf.*`
-    imports; adopt the rule that `dev/` stays Python without importing `leaf`.
+  - Port `dev/leaf_dev/` onto `dev/ts/` (already underway for `preview` and
+    `placement`) so Python disappears from the repository once the remaining
+    `dev/leaf_dev/` commands cut over.
   - Delete `tests/model/` from a short explicit triage ledger instead of porting 1:1,
     and remove `.venv` usage from the 5 remaining TypeScript Playwright e2e specs.
   - Delete `src/leaf/`, `.config/importlinter.ini`, and server runtime dependencies
     from `pyproject.toml`.
 - **Post-cutover Effect-idiom and porting cleanup backlog:**
-  - Stop silently swallowing typed errors (~349 `Effect.ignore`/`orElseSucceed`
-    sites, including 38 in `server/agents/hooks.ts`, where a corrupted session file
-    currently exits 0 instead of reporting at the hook boundary).
+  - Stop silently swallowing typed errors across the remaining `Effect.ignore` /
+    `orElseSucceed` sites outside `server/agents/hooks.ts` (completed with
+    `HookPayloadSchema` decode, per-claim `PermissionDenied` handling, and
+    `worker/server/agent.ts` `RcRef` + typed errors in Iteration 16/17 alongside the
+    quadratic loop fixes and `PageServer` / `http-policy` consolidation cuts).
   - Replace repeated inner `provide(...)` / `withFsPath(...)` wrappers (~200 sites)
     with `Effect.fn` trailing combinators.
-  - Replace manual `serverScope` / `activeServer` / `closedRef` lifecycle tracking
-    and `unknown` errors in `worker/server/agent.ts` with `RcRef` and typed errors.
   - Replace the `pendingArtifacts` side map in `server/serving/runtime.ts` (which
     clears past 128 entries and can race) by attaching the artifact on the cache key
     excluded from structural equality.
-  - Unify the duplicate website page shell in `worker/server/http.ts` with
-    `server/serving/page-server.ts`.
   - Remove Python bit-exact JSON hashing in `server/source/data.ts` once historical
     stored-page verification clears.
-  - Unify duplicate session-phase derivation in `server/records/activity.ts` with
-    `server/agents/sessions.ts`.
   - Split multi-domain `server/records/tasks-workflows.ts` and prune dangling
     `src/leaf/` comments across `server/`.
   - Fold `hooks/scripts/background-watch.ts` into `leaf hook --watch`.
@@ -423,7 +420,7 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
   against Python as a one-time cutover check rather than a standing CI test in
   `test:server`.
 
-### Stage 4 — Remaining `#10097` migration and `dev/leaf_dev/` scope
+### Stage 4 — Remaining `#10097` migration and `dev/leaf_dev/` cutover
 
 - Complete any remaining `#10097` TypeScript Playwright migration for `tests/browser/`,
   `tests/journeys/`, `tests/smoke/`, and `tests/process/` files, retiring
@@ -431,18 +428,18 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
   `tests/interact_support.py`, and in-page Python caller codegen (keeping
   `tests/js_facts.mjs` only where browser AST checks still have callers). Move each CI
   tier as its tests land.
-- Apply the maintainer's Stage 4 decision on `dev/leaf_dev/` and `dev/tests/` (either
-  port all of `dev/leaf_dev/` to TypeScript to remove Python from the repository, or
-  keep standalone analysis and eval scripts in Python calling `bin/leaf`).
+- Port the remaining `dev/leaf_dev/` commands and `dev/tests/` onto TypeScript/Bun
+  (`dev/ts/`), removing Python from the repository once the last `dev/` command moves.
 
 ## Waiting on maintainer
 
-- **Stage 4 scope of `dev/leaf_dev/` (deferred to Stage 4):** once the server, website,
-  and `#10097` Playwright suite cut over, decide whether to port all of `dev/leaf_dev/`
-  to TypeScript to remove Python from the repository, or keep standalone analysis and
-  eval scripts in Python calling `bin/leaf`.
+_(No open maintainer decisions.)_
 
 **Settled:**
+
+- **Port `dev/leaf_dev/` to TypeScript (`dev/ts/`):** decided and active per maintainer
+  direction — port `dev/leaf_dev/` incrementally to remove Python from the repository
+  rather than keeping standalone Python dev scripts.
 
 - **Keep dual-stream CLI refusals:** preserve stdout refusal JSON (`#5964`) plus
   separate-stderr `leaf: <error>` (`#10526`, `fstat(1, 2)` / `LEAF_STDERR_APART`, ~40
@@ -462,8 +459,7 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
 - **Decouple surviving Python test support and `dev/leaf_dev/` off internal `leaf.*`
   imports now:** replace the hot `leaf.*` imports in shared Python test helpers and
   `tests/journeys/`, and switch `dev/leaf_dev/` onto `bin/leaf` and on-disk files in
-  parallel so Wave 3 deletes `src/leaf/`. Porting standalone `dev/leaf_dev/` scripts to
-  TypeScript stays a Stage 4 decision.
+  parallel so Wave 3 deletes `src/leaf/`.
 - **Real triage on remaining `#10097` Playwright batches:** drop browser tests that
   only assert internal code shape, move unit-level assertions to `tests/runtime/`, and
   record every drop in each PR's Triage Ledger instead of porting 1:1.

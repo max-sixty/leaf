@@ -17,7 +17,6 @@ import {
   Layer,
   Option,
   Path,
-  PlatformError,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
@@ -37,6 +36,7 @@ import {
   fileStamp,
   installedProtocol,
   isAbsentError,
+  isPermissionDenied,
   pluginRoot,
 } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -73,9 +73,6 @@ import { watchBetweenTurns } from "./watch";
 
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */
 const EX_TEMPFAIL = 75;
-
-const isPermissionDenied = (err: unknown): boolean =>
-  PlatformError.isPlatformError(err) && err.reason._tag === "PermissionDenied";
 
 interface DispatchHookOptions {
   readonly ifClaimed?: boolean | undefined;
@@ -191,15 +188,6 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           Effect.orDie,
         );
 
-      // An unreadable page folder pauses nothing (`session-lifetime.md`).
-      const heldClaims = (sid: string) =>
-        claims
-          .held(sid)
-          .pipe(Effect.catchIf(isPermissionDenied, () => Effect.succeed([])));
-      const listedClaims = (sid: string) =>
-        claims
-          .list(sid)
-          .pipe(Effect.catchIf(isPermissionDenied, () => Effect.succeed([])));
       // Best-effort transcript ack: a bad page log or lock contention must not abort
       // a hook (especially Stop before `closeTurn`).
       const confirmTranscript = (hooked: HarnessInstance, payload: HookPayload) =>
@@ -214,7 +202,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
       const reloadSkill: HooksService["reloadSkill"] = Effect.fn("Hooks.reloadSkill")(
         function* (sessionId) {
-          const held = yield* heldClaims(sessionId);
+          const held = yield* claims.held(sessionId);
           if (held.length === 0) return null;
           const pages = held.map((r) => r.claim.page).join(", ");
           const skill = pathService.join(
@@ -290,7 +278,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const turnId = payload.turn_id ?? undefined;
 
           if (event === "PreToolUse") {
-            const held = yield* listedClaims(sid);
+            const held = yield* claims.list(sid);
             if (held.length === 0) {
               yield* sessions.promptTurn(sid, turnId);
               return;
@@ -382,7 +370,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             yield* confirmTranscript(hooked, payload);
           }
 
-          const held = yield* heldClaims(sid);
+          const held = yield* claims.held(sid);
           const closes = event === "Stop" && !spec.stopContinues;
           if (closes || (unserved.length === 0 && held.length === 0)) {
             if (event === "Stop") {
@@ -435,7 +423,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           }
           const sid = payload.session_id ?? "";
           if (sid.length === 0) return null;
-          const held = yield* heldClaims(sid);
+          const held = yield* claims.held(sid);
           if (held.length === 0) return null;
           const watching = yield* harnesses.fromHook(harnessName, sid);
           if (!(yield* harnesses.watchesBetweenTurns(watching))) return null;
@@ -465,9 +453,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
       ) {
         const pagesOut: Array<Readonly<Record<string, unknown>>> = [];
         for (const [pageDir, listing] of live) {
-          const preview = yield* pageServices
-            .isPreview(pageDir)
-            .pipe(Effect.catchIf(isPermissionDenied, () => Effect.succeed(false)));
+          const preview = yield* pageServices.isPreview(pageDir);
           pagesOut.push({
             page_key: listing.page_key,
             url: listing.url,
@@ -511,7 +497,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                 Effect.orDie,
               );
 
-        const initialHeld = sid.length > 0 ? yield* heldClaims(sid) : [];
+        const initialHeld = sid.length > 0 ? yield* claims.held(sid) : [];
         if (initialHeld.length === 0) {
           const empty = yield* formatPagesListing(sid, claude, [], [], true, false);
           yield* emitLine(JSON.stringify(empty));
@@ -555,16 +541,10 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
               if (changed) {
                 yield* feed.reset;
-                const heldList = yield* heldClaims(sid);
+                const heldList = yield* claims.held(sid);
                 heldSet = new Set<string>();
                 for (const r of heldList) {
-                  heldSet.add(
-                    yield* provide(canonicalPath(r.claim.page)).pipe(
-                      Effect.catchIf(isPermissionDenied, () =>
-                        Effect.succeed(r.claim.page),
-                      ),
-                    ),
-                  );
+                  heldSet.add(yield* provide(canonicalPath(r.claim.page)));
                 }
 
                 if (forking) {
@@ -651,7 +631,10 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                       pageServices.restartingService(page),
                     ]).pipe(
                       Effect.map((up) => up.some((service) => service !== undefined)),
-                      Effect.orElseSucceed(() => false),
+                      Effect.catchIf(
+                        (err) => isAbsentError(err) || isPermissionDenied(err),
+                        () => Effect.succeed(false),
+                      ),
                     ),
                 );
                 const listingObj = yield* formatPagesListing(
@@ -687,7 +670,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           if (sid.length === 0) return null;
 
           if (payload.turn_end) {
-            const held = yield* heldClaims(sid);
+            const held = yield* claims.held(sid);
             const facts: Array<PageFacts> = [];
             for (const resolved of held) {
               const pageDir = resolved.claim.page;
@@ -743,7 +726,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           rawPayload,
         );
         const sid = normalized.session_id ?? "";
-        const held = sid.length > 0 ? yield* listedClaims(sid) : [];
+        const held = sid.length > 0 ? yield* claims.list(sid) : [];
         const unclaimed = Boolean(options?.ifClaimed) && held.length === 0;
 
         if (unclaimed && (options?.watch || options?.pages || options?.fork)) {

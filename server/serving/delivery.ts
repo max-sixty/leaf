@@ -44,8 +44,6 @@ import {
 
 export type Address = (pathWithSuffix: string) => string | undefined;
 
-export const IMMUTABLE_CACHE_CONTROL = "private, max-age=31536000, immutable";
-
 const textEncoder = new TextEncoder();
 
 const PAGE_PATH_RE = new RegExp(

@@ -36,7 +36,7 @@ const textEncoder = new TextEncoder();
 
 const SOURCE_TEMPLATE_OPEN = '<template id="lf-source">';
 const SOURCE_TEMPLATE_CLOSE = "</template>";
-const NOSCRIPT_STRIPPED = new Set(["script", "noscript", "template"]);
+const NOSCRIPT_STRIPPED = new Set(["script", "template"]);
 const NOSCRIPT_RAWTEXT = new Set(["style", "iframe", "noembed", "noframes", "xmp"]);
 
 const stripNoscriptUnsafe = (
@@ -48,6 +48,13 @@ const stripNoscriptUnsafe = (
     if ("tagName" in node) {
       const tag = node.tagName.toLowerCase();
       if (NOSCRIPT_STRIPPED.has(tag)) continue;
+      if (tag === "noscript") {
+        kept.push(...stripNoscriptUnsafe(node.childNodes));
+        continue;
+      }
+      if (Array.isArray(node.attrs)) {
+        node.attrs = node.attrs.filter((attr) => !/^on/i.test(attr.name));
+      }
       if (NOSCRIPT_RAWTEXT.has(tag)) {
         for (const child of node.childNodes) {
           if ("value" in child && typeof child.value === "string") {
@@ -66,17 +73,18 @@ const stripNoscriptUnsafe = (
 /**
  * Derive a script-free `<noscript>` fallback from `composeDocument`'s rebased
  * `<template id="lf-source">` body so published pages remain readable without JS.
- * Strips `<script>`, `<noscript>`, `<template>`, and comments and neutralizes
- * closing tags in rawtext/attributes so the fallback neither ends `<noscript>`
- * early in scripting-enabled parsers nor moves `rawSourceTemplate`'s final
- * `</template>`.
+ * Unwraps author `<noscript>` elements to preserve their fallback HTML while
+ * stripping `<script>`, `<template>`, inline `on*` event attributes, and comments,
+ * and neutralizes closing tags in rawtext/attributes so the fallback neither ends
+ * `<noscript>` early in scripting-enabled parsers nor moves `rawSourceTemplate`'s
+ * final `</template>`.
  */
 export const noscriptFallback = (composedHtml: string): string => {
   const start = composedHtml.indexOf(SOURCE_TEMPLATE_OPEN);
   const end = composedHtml.lastIndexOf(SOURCE_TEMPLATE_CLOSE);
   if (start < 0 || end <= start) return "";
   const inner = composedHtml.slice(start + SOURCE_TEMPLATE_OPEN.length, end);
-  const fragment = parse5.parseFragment(inner);
+  const fragment = parse5.parseFragment(inner, { scriptingEnabled: false });
   fragment.childNodes = stripNoscriptUnsafe(fragment.childNodes);
   const serialized = parse5
     .serialize(fragment)

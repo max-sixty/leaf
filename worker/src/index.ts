@@ -53,7 +53,11 @@ import type {
   ServedSampleResponse,
   ServedState,
 } from "../../browser/types/contract.js";
-import { CACHE_CONTROL, sampleCorsHeaders } from "../../server/serving/http-policy";
+import {
+  CACHE_CONTROL,
+  PUBLIC_IMMUTABLE_ASSET_HEADERS,
+  sampleCorsHeaders,
+} from "../../server/serving/http-policy";
 import {
   deliverDocumentAnswer,
   PageStore,
@@ -967,9 +971,9 @@ async function releasedFile(request: Request, env: Env): Promise<Response | null
       (await compressedAsset(request, env, manifest, released.pathname)) ??
       (await releaseAsset(request, env, manifest, released.pathname));
     stampDelivery(response.headers, released.page, settling(env) ? manifest : own);
-    response.headers.set("Cache-Control", "public, max-age=31536000, immutable");
-    response.headers.set("Access-Control-Allow-Origin", "*");
-    response.headers.set("Access-Control-Expose-Headers", "*");
+    for (const [key, value] of Object.entries(PUBLIC_IMMUTABLE_ASSET_HEADERS)) {
+      response.headers.set(key, value);
+    }
     return response;
   }
   return null;

@@ -1291,15 +1291,49 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             fs.chmod(eventsPath, 0o644).pipe(Effect.ignore),
           );
 
+          // 3. Holding an unreadable page folder alongside a readable page still delivers
+          //    the readable page's comment on UserPromptSubmit and does not fail cmdPages.
+          const goodDir = pathService.join(dir, "good-page");
+          yield* cmdInit(goodDir, { selected: [] });
+          const goodPage = yield* canonicalPath(goodDir);
+          yield* fs.writeFileString(
+            pathService.join(goodPage, "index.html"),
+            "<!doctype html><html><head><title>Good</title></head><body><p>Ready</p></body></html>",
+          );
+          yield* claims.publish(
+            goodPage,
+            yield* claims.prepare(harness, goodPage, dir),
+          );
+          yield* withActivatedPage(goodPage, () => Effect.void);
+          yield* withPageTransaction(goodPage, {}, (txn) =>
+            txn.appendAdmitted({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text: "Still readable",
+            }),
+          );
+
           yield* Effect.ensuring(
             Effect.gen(function* () {
               yield* fs.chmod(page, 0o000);
-              yield* hooks.dispatchHook("claude-code", {
-                session_id: harness.session,
-                hook_event_name: "UserPromptSubmit",
-                prompt_id: "p-unreadable-dir",
-                cwd: dir,
-              });
+              const said: Array<string> = [];
+              yield* hooks.dispatchHook(
+                "claude-code",
+                {
+                  session_id: harness.session,
+                  hook_event_name: "UserPromptSubmit",
+                  prompt_id: "p-unreadable-dir",
+                  cwd: dir,
+                },
+                {
+                  emitStdout: (line) =>
+                    Effect.sync(() => {
+                      said.push(line);
+                    }),
+                },
+              );
+              assert.include(said.join("\n"), "Still readable");
               const lines: Array<string> = [];
               yield* hooks.cmdPages({ session_id: harness.session }, "claude-code", {
                 maxPasses: 1,

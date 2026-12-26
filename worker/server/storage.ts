@@ -568,7 +568,6 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
   );
   const dispatch = makePageRouteDispatcher(routerEffect, routeContext);
   const extraHead = siteMetadata(pageRoot, pageEntry);
-  const extraDeliveryHeaders = { "Leaf-Session": "active" } as const;
   const assetRoot = (rev: number) =>
     publishedRevisionRoot(snapshotSource, pageEntry, rev);
 
@@ -594,7 +593,6 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
       source: snapshotSource,
       ownerSource: snapshotSource,
       liveSamples: emptySamples,
-      mode: "publication",
       pageRoot,
       ownerRoot: pageRoot,
       pageScope: "",
@@ -608,7 +606,6 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
       shutdownSignal,
       noteEventFindings: undefined,
       extraHead,
-      extraDeliveryHeaders,
       assetRoot,
       dispatch,
     };

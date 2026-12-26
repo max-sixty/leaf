@@ -77,12 +77,12 @@ class SimulatedTestError extends Data.TaggedError("SimulatedTestError")<{
 
 describe("worker/server/agent", () => {
   it.each([
-    { ends: "with its Stop hook run", stopHook: true, phase: "commentary" },
+    { ends: "already closed by a hook", hooked: true, phase: "commentary" },
     // Codex leaves some opening lines unmarked.
-    { ends: "with no Stop hook", stopHook: false, phase: null },
+    { ends: "still open", hooked: false, phase: null },
   ])(
     "runs a full hosted turn that ends $ends over Unix WebSocket, records items/hooks/tokens, posts crowded + commentary progress, titles thread, and closes cleanly",
-    async ({ stopHook, phase }) => {
+    async ({ hooked, phase }) => {
       await Effect.runPromise(
         Effect.scoped(
           Effect.gen(function* () {
@@ -383,8 +383,7 @@ describe("worker/server/agent", () => {
                 identity: { agent: "Agent", session: "hosted-thread-1" },
               });
 
-              // Codex runs its Stop hook, which closes the turn, before it reports the end.
-              if (stopHook) {
+              if (hooked) {
                 const sessions = yield* Sessions;
                 yield* sessions.closeTurn("hosted-thread-1", { turnId: "turn-1" });
               }

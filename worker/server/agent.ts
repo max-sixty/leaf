@@ -235,8 +235,8 @@ const POSTED_WORDS =
   "in `commentary` as the line that `handling` has you post before you work. It posts " +
   "your final message as your answer, once it has checked the page you saved, and that " +
   "ends their update. So make every edit that the answer speaks of, then write it. Only " +
-  "where two or more of the visitor's messages wait, answer each in its own thread with " +
-  "`leaf thread reply` instead.";
+  "where two or more of the visitor's messages wait, make the edits for them all and then " +
+  "answer each in its own thread with `leaf thread reply <answer.ref> --done` instead.";
 
 const owesWords = (payload: DeliveryPayload): boolean =>
   payload.batches.some(({ events }) =>
@@ -803,7 +803,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         Effect.gen(function* () {
           const resolved = yield* claims.holder(pageDir);
           const session = resolved?.session ?? null;
-          // Codex runs its Stop hook, which closes the turn, before it reports the end.
+          // Leaf's Interrupt hook has already closed a turn that was stopped.
           if (
             resolved?.claim.id === threadId &&
             session?.generation === generation &&

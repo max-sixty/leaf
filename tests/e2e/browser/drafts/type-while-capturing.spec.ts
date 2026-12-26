@@ -99,7 +99,8 @@ test("the page takes presses while a capture is drawn", async ({ page, serve }) 
     await page.locator("#p1").click({ position: { x: 4, y: 4 } });
     await expect(field).toHaveCount(0);
   });
-  const rest = page.locator(".lf-anchored-comment-box-rest");
-  await expect(rest).toContainText("Attached image");
-  await expect(rest).toContainText(WORDS);
+  await page.locator("#p3").click({ modifiers: ["Alt"] });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty("value", WORDS);
+  await expect(page.locator(PICTURE)).toHaveAttribute("src", /\/media\//);
 });

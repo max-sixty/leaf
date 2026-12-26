@@ -10,11 +10,7 @@ import path from "node:path";
 import { Console, Effect } from "effect";
 import { Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
-import {
-  firstLine,
-  tryPlaywright,
-  waitUntilReady,
-} from "../../../../server/render/probes.ts";
+import { tryPlaywright, waitUntilReady } from "../../../../server/render/probes.ts";
 import { escapeHtml } from "../../../../server/source/html.ts";
 import { runDirectory, userError } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
@@ -26,10 +22,10 @@ import {
   browserFlag,
   callInPage,
   capitalize,
+  captureOutcome,
   chooseArms,
   type DomEl,
   type Engine,
-  formatErrorTrace,
   galleryPage,
   launchEngine,
   loadPage,
@@ -1011,63 +1007,70 @@ export const cardsCommand = Command.make(
           arm: armName,
           commit: arm.commit,
         };
-        const outcome = yield* Effect.scoped(
-          Effect.gen(function* () {
-            const served = yield* serveArmPage(
-              arm,
-              fixtures.get(item.layout)!,
-              path.join(scratch, key, armName),
-            );
-            const rootId =
-              item.thread.length > 0
-                ? (
-                    JSON.parse(
-                      yield* served.leaf([
-                        "thread",
-                        "create",
-                        served.pageDir,
-                        "--title",
-                        "Card placement",
-                        "--question",
-                        "--element",
-                        item.subject,
-                        ...(item.quote ? ["--quote", item.quote] : []),
-                        ...(item.part ? ["--part", item.part] : []),
-                        "--text",
-                        item.thread[0]!,
-                      ]),
-                    ) as { readonly id: string }
-                  ).id
-                : null;
-            const page = yield* openTab(browser, win, {
-              motion: "no-preference",
-            });
-            yield* loadPage(page, served.url);
-            const ran = yield* runJourney(page, served, rootId, item, win);
-            yield* settle(page);
-            const reading = yield* callInPage<CardPlacementReading>(
-              page,
-              CARD_MOD,
-              "read",
-              ".lf-margin-preview",
-              item.subject,
-              item.quote,
-            );
-            return { ran, reading, shotBytes: yield* takeScreenshot(page) };
-          }),
-        ).pipe(Effect.result);
+        let doing = "open";
+        const outcome = yield* captureOutcome(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const served = yield* serveArmPage(
+                arm,
+                fixtures.get(item.layout)!,
+                path.join(scratch, key, armName),
+              );
+              const rootId =
+                item.thread.length > 0
+                  ? (
+                      JSON.parse(
+                        yield* served.leaf([
+                          "thread",
+                          "create",
+                          served.pageDir,
+                          "--title",
+                          "Card placement",
+                          "--question",
+                          "--element",
+                          item.subject,
+                          ...(item.quote ? ["--quote", item.quote] : []),
+                          ...(item.part ? ["--part", item.part] : []),
+                          "--text",
+                          item.thread[0]!,
+                        ]),
+                      ) as { readonly id: string }
+                    ).id
+                  : null;
+              const page = yield* openTab(browser, win, {
+                motion: "no-preference",
+              });
+              doing = "load";
+              yield* loadPage(page, served.url);
+              doing = "journey";
+              const ran = yield* runJourney(page, served, rootId, item, win);
+              doing = "settle";
+              yield* settle(page);
+              doing = "read";
+              const reading = yield* callInPage<CardPlacementReading>(
+                page,
+                CARD_MOD,
+                "read",
+                ".lf-margin-preview",
+                item.subject,
+                item.quote,
+              );
+              return { ran, reading, shotBytes: yield* takeScreenshot(page) };
+            }),
+          ),
+        );
 
-        if (outcome._tag === "Failure") {
+        if (!outcome.ok) {
           failed = true;
           fs.writeFileSync(
             path.join(outDir, `${key}-${armName}-error.txt`),
-            formatErrorTrace(outcome.failure),
+            outcome.trace,
           );
-          const msg = firstLine(outcome.failure);
+          const msg = `${doing}: ${outcome.message}`;
           record["failed"] = msg;
           got.card[armName] = { failed: msg };
         } else {
-          const { ran, reading, shotBytes } = outcome.success;
+          const { ran, reading, shotBytes } = outcome.value;
           let lastBox: CardFindings | null = null;
           const recordedBoxes: Array<Record<string, unknown>> = [];
           for (const boxed of ran.boxes) {

@@ -24,8 +24,6 @@ import {
 import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { EventRecord } from "../records/events";
-import type { EventRefusedError } from "../records/findings";
-import { type DuplicateEventIdError, refusingWrites } from "../records/transaction";
 import { collapse } from "../source/passages";
 import type { RevisionCache } from "../source/revisions";
 import type { RecordCorruptError } from "../storage/records";
@@ -83,8 +81,6 @@ const validateTaskText = (
 
 type TaskCmdError =
   | RefusedError
-  | EventRefusedError
-  | DuplicateEventIdError
   | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
@@ -285,7 +281,7 @@ const taskCreateCommand = resultCommand(
         text: Option.getOrUndefined(text),
         gates,
         parent: Option.getOrUndefined(parent),
-      }).pipe(refusingWrites);
+      });
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
@@ -331,7 +327,7 @@ const taskStatusCommand = resultCommand(
       return yield* cmdTaskStatus(pageDir, item, status, {
         text: Option.getOrUndefined(text),
         gates,
-      }).pipe(refusingWrites);
+      });
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(

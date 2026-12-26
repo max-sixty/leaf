@@ -31,11 +31,9 @@ import {
 } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import type { EventRecord } from "../records/events";
-import type { EventRefusedError } from "../records/findings";
 import { noteObservation } from "../records/observations";
 import type { OwnTaskRecord } from "../records/tasks-workflows";
 import {
-  type DuplicateEventIdError,
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
@@ -225,8 +223,6 @@ export interface WakeService {
   ) => Effect.Effect<
     void,
     | RefusedError
-    | EventRefusedError
-    | DuplicateEventIdError
     | RecordCorruptError
     | PlatformError.PlatformError
     | FileLockError

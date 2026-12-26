@@ -9,7 +9,13 @@ import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { addTestWidgetPackage, execLeaf, leafPage } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
-import { openPage, rendered, waitUntilReady } from "../harness/waits.ts";
+import {
+  openPage,
+  rendered,
+  resized,
+  scrollSettled,
+  waitUntilReady,
+} from "../harness/waits.ts";
 
 const landing = inPage<typeof Landing>("tests/in_page/landing.js");
 const publicApi = inPage<typeof PublicApi>("tests/in_page/public_api.js");
@@ -288,4 +294,153 @@ test("shadow root tabs reveal switches panel and tab", async ({
   await expect(
     page.locator('#inner-tabs [role="tab"]').filter({ hasText: "Beta" }),
   ).toHaveAttribute("aria-selected", "true");
+});
+
+test("a package's own views get the address, back and their places", async ({
+  browser,
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const pkg = path.join(isolatedSession.dir, "chapters-package");
+  const tag = "lf-chapters";
+  addTestWidgetPackage(pkg, tag, {
+    moduleFixture: "chapters.js",
+    declaration: {
+      views: { members: "section" },
+      flow: true,
+    },
+  });
+  // Sticky nav without z-index: Leaf keeps a holder's own parts over its isolated members.
+  fs.appendFileSync(
+    path.join(pkg, "defaults.css"),
+    `\n${tag} { --top-outer: var(--lf-top); }\n` +
+      `${tag} nav {\n` +
+      "  position: sticky;\n" +
+      "  top: var(--lf-top);\n" +
+      "  block-size: 2.5rem;\n" +
+      "  background: var(--lf-paper);\n" +
+      "}\n" +
+      `${tag} section { --lf-top: calc(var(--top-outer) + 2.5rem); }\n`,
+  );
+
+  const chapters = (["One", "Two"] as const)
+    .map(
+      (name) =>
+        `<section id="${name.toLowerCase()}" aria-label="${name}">` +
+        (name === "One"
+          ? '<p><a id="jump-two-p25" href="#two-p25">Jump to Chapter Two p25</a></p>'
+          : "") +
+        Array.from(
+          { length: 60 },
+          (_, line) =>
+            `<p id="${name.toLowerCase()}-p${line}">Chapter ${name}, paragraph ${line}, goes on with step ${line} of its own account.</p>`,
+        ).join("") +
+        "</section>",
+    )
+    .join("");
+
+  const served = await serve(
+    leafPage("Chapters", `<h1>Chapters</h1><${tag} id="chapters">${chapters}</${tag}>`),
+    { packages: [pkg] },
+  );
+  await openPage(page, served.url);
+  await resized(page, 1280, 720);
+
+  interface RevealedWindow extends Window {
+    __revealedChapters?: string[];
+  }
+
+  const at = async () => {
+    await page.waitForFunction(() => window.navigation.transition === null);
+    await scrollSettled(page);
+    return page.evaluate(() => scrollY);
+  };
+  const press = async (name: string) => {
+    const box = (await page.getByRole("button", { name, exact: true }).boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    return at();
+  };
+  const readTo = async (top: number) => {
+    await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), top);
+    return at();
+  };
+  const entries = () => page.evaluate(() => window.navigation.entries().length);
+
+  const one = page.locator("#one");
+  const two = page.locator("#two");
+  await expect(one).toBeVisible();
+  expect(page.url().endsWith("#one")).toBe(true);
+  const arrived = await entries();
+  const oneFirst = await readTo(700);
+
+  const twoStart = await press("Two");
+  await expect(two).toBeVisible();
+  expect(page.url().endsWith("#two")).toBe(true);
+  expect(await entries()).toBe(arrived + 1);
+  const edges = await page.evaluate(() => ({
+    member: document.querySelector("#two")!.getBoundingClientRect().top,
+    header: document.querySelector("#chapters nav")!.getBoundingClientRect().bottom,
+  }));
+  expect(Math.abs(edges.member - edges.header)).toBeLessThanOrEqual(1);
+  const twoRead = await readTo(twoStart + 500);
+
+  expect(Math.abs((await press("One")) - oneFirst)).toBeLessThanOrEqual(2);
+  const oneSecond = await readTo(oneFirst + 400);
+  expect(Math.abs((await press("Two")) - twoRead)).toBeLessThanOrEqual(2);
+  expect(await entries()).toBe(arrived + 3);
+
+  for (const [member, place] of [
+    [one, oneSecond],
+    [two, twoRead],
+    [one, oneFirst],
+  ] as const) {
+    await page.goBack();
+    await expect(member).toBeVisible();
+    expect(Math.abs((await at()) - place)).toBeLessThanOrEqual(2);
+  }
+  expect(page.url().endsWith("#one")).toBe(true);
+
+  await publicApi.call("reveal", two);
+  await expect(two).toBeVisible();
+  await expect(one).toBeHidden();
+  await page.waitForFunction(() => window.navigation.transition === null);
+  expect(page.url().endsWith("#two")).toBe(true);
+  expect(await entries()).toBe(arrived + 3);
+  expect(await page.evaluate(() => window.navigation.currentEntry?.index)).toBe(
+    arrived - 1,
+  );
+  expect(
+    await page.evaluate(() => (window as RevealedWindow).__revealedChapters),
+  ).toEqual(["one", "two", "one", "two"]);
+
+  await press("One");
+  await expect(one).toBeVisible();
+  await expect(two).toBeHidden();
+  const beforeJumpEntries = await entries();
+  const beforeJumpReveals = await page.evaluate(
+    () => (window as RevealedWindow).__revealedChapters?.length ?? 0,
+  );
+  await page.locator("#jump-two-p25").click();
+  await expect(two).toBeVisible();
+  await expect(one).toBeHidden();
+  await page.waitForFunction(() => window.navigation.transition === null);
+  expect(page.url().endsWith("#two-p25")).toBe(true);
+  expect(await entries()).toBe(beforeJumpEntries + 1);
+  await expect(page.getByRole("button", { name: "Two", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(
+    await page.evaluate(
+      (start) => ((window as RevealedWindow).__revealedChapters ?? []).slice(start),
+      beforeJumpReveals,
+    ),
+  ).toEqual(["two"]);
+
+  const direct = await openPage(await browser.newPage(), `${served.url}#two-p25`);
+  await expect(direct.locator("#two")).toBeVisible();
+  await expect(direct.locator("#one")).toBeHidden();
+  expect(direct.url().endsWith("#two-p25")).toBe(true);
+  await direct.close();
 });

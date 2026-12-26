@@ -421,7 +421,13 @@ class Writing:
         if not self.bad:
             kept = (self.page / said["active"]["file"]).read_text()
             hold(self.words in kept, "says-what-is-live", [self.words, said["active"]])
-        log = [json.loads(x) for x in (self.page / "events.jsonl").read_text().splitlines()]
+        # An append that a kill cut short leaves part of a line, last or ended by the next.
+        log = []
+        for line in (self.page / "events.jsonl").read_text().splitlines():
+            try:
+                log.append(json.loads(line))
+            except ValueError:
+                self.really["a line cut short in the log"] += 1
         mine = [e["id"] for e in log if e["kind"] == "comment" and e["author"] == "user"]
         hold(mine == list(self.sent), "each-act-in-the-log-once-in-order", [mine, list(self.sent)])
 

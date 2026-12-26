@@ -450,6 +450,7 @@ const reading = (
             fields,
             seen: ++count,
             by,
+            over: args.mine,
             only,
             needs: Boolean(sent && elementsOf(sent).some((each) => each.required)),
             buttons: ownIn                   (host, `[${STANDING}]`).map((each) => ({
@@ -1179,11 +1180,12 @@ const Buttons = Schema.Array(
 export const PlaygroundMessage = UiSchema.TaggedEnum({
   /** The form as it stands, and whether what has moved in it is the user's, `only` one
    *  field of it while the page's scripts still load, or what a script worked out from
-   *  what is theirs. */
+   *  what is theirs, which was then `over`. */
   Read: {
     fields: Schema.Array(Field),
     seen: Schema.Number,
     by: Schema.Literals(["user", "script", "page"]),
+    over: Values,
     only: Schema.NullOr(Schema.String),
     needs: Schema.Boolean,
     buttons: Buttons,
@@ -1517,7 +1519,7 @@ export const Playground = Html.component({
     };
   },
   update: {
-    Read: ($, { fields, seen, by, only: one, needs, buttons }) => {
+    Read: ($, { fields, seen, by, over: then, only: one, needs, buttons }) => {
       const model = { ...$.model, fields, seen, needs, buttons };
       if (by === "page") return model;
       const before = valuesOf($.model.fields);
@@ -1532,7 +1534,12 @@ export const Playground = Html.component({
               ...model.mine,
               ...valuesOf(
                 fields.filter(({ name, value }) =>
-                  by === "user" ? name === one : name in model.mine && words(value),
+                  by === "user"
+                    ? name === one
+                    : // One the log has changed since the form was read isn't a script's.
+                      name in model.mine &&
+                      same(then[name], model.mine[name]) &&
+                      words(value),
                 ),
               ),
             };
@@ -1599,11 +1606,23 @@ export const Playground = Html.component({
       // The presets tried one after another replace the same thing: what stood before them.
       const last = justReplaced(model);
       const earlier = last?.preset != null ? last : null;
-      // Pressed again, it gives that back. The second press of a double one doesn't.
+      // Pressed again, it gives that back in the fields it sets. The second press of a
+      // double one doesn't.
       if (same(mine, model.mine)) {
         if (!earlier || time - earlier.preset  < DOUBLE_MS) return $;
-        const [next, commands] = press(props, model, putBack(model.mine, earlier));
-        return $.set({ ...next, replaced: null }).run(...commands);
+        const part = (names                   ) => ({
+          ...earlier,
+          names,
+          had: pick(earlier.had, names),
+          left: pick(earlier.left, names),
+        });
+        const given = part(earlier.names.filter((name) => name in settings));
+        const rest = part(earlier.names.filter((name) => !(name in settings)));
+        if (!given.names.length) return $;
+        const [next, commands] = press(props, model, putBack(model.mine, given));
+        return $.set({ ...next, replaced: rest.names.length ? rest : null }).run(
+          ...commands,
+        );
       }
       const names = [...new Set([...(earlier?.names ?? []), ...Object.keys(settings)])];
       const had = {

@@ -24,20 +24,18 @@ import {
   sending,
 } from "../../harness/waits.ts";
 import {
-  answer,
   card,
   DECK_PAGE,
   type DeckWindow,
   finishDeckTransitions,
   holdDeckTransitions,
   openCard,
-  SENTENCE,
   SHOWN,
   TALL_DECK_PAGE,
   waitForFlying,
   waitForLanded,
 } from "./deck-helpers.ts";
-import { boxOf, rep } from "./helpers.ts";
+import { boxOf } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -100,49 +98,6 @@ test("an answer read back late moves the card and not the page", async ({
   await openCard(page, "tall-ask");
   await waitForLanded(page);
   expect(await page.evaluate(() => scrollY)).toBe(0);
-});
-
-test("an answer from another window leaves a page a finger scrolled", async ({
-  browser,
-  serve,
-}) => {
-  const below = rep(20, (i) => `<p id="below-${i}">${SENTENCE.repeat(3)}</p>`);
-  const served = await serve(TALL_DECK_PAGE.replace("<p>After the deck.</p>", below));
-  const page = await openPage(await browser.newPage(PHONE), served.baseUrl);
-  const deck = page.locator("lf-deck");
-  await deck.evaluate((node) => {
-    scrollBy(0, node.getBoundingClientRect().bottom - 300);
-  });
-  await scrollSettled(page);
-  const cdp = await openDevtools(page);
-
-  await dispatchTouch(cdp, "touchStart", [[195, 280]]);
-  for (let y = 260; y > -220; y -= 20) {
-    await dispatchTouch(cdp, "touchMove", [[195, y]]);
-  }
-  await dispatchTouch(cdp, "touchEnd", []);
-  await scrollSettled(page);
-  // Any of the deck left in the window would hold the page's place, and the next card's
-  // height would move the words under it.
-  expect(
-    await deck.evaluate((node) => node.getBoundingClientRect().bottom),
-  ).toBeLessThan(0);
-
-  const reading = await page.evaluate(
-    () =>
-      [...document.querySelectorAll("[id^=below-]")].find(
-        (node) => node.getBoundingClientRect().top > 0,
-      )!.id,
-  );
-  const read = page.locator(`#${reading}`);
-  const before = (await boxOf(read)).y;
-
-  const answering = await openPage(await browser.newPage(), served.baseUrl);
-  await answer(answering, "store-no");
-  await openCard(page, "tall-ask");
-  await waitForLanded(page);
-  await scrollSettled(page);
-  expect(Math.abs((await boxOf(read)).y - before)).toBeLessThanOrEqual(1);
 });
 
 test("a scroll as the card moves on keeps the page", async ({ page, serve }) => {

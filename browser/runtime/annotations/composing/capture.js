@@ -54,11 +54,20 @@ export const selectionAnchor = (sel           ) => anchorForRange(pageRange(sel)
 // a rendered diff raised no Comment field, and `c` opened a comment on the page with no
 // passage at all. The anchor's side is still read off the clamped node, which is the
 // host's place, and so answers for the widget the words are in.
+//
+// Firefox names an end of a drag that passes over a shadow root by the root's near side,
+// which can be Leaf's own, as in a thread or a question's Done, so an end also counts as
+// the page's where the range runs from page words to page words.
 const drawn = (sel                  )                   =>
   sel !== null && sel.rangeCount > 0 && !pageRange(sel).collapsed;
+const endsInPage = (sel           , end             ) => {
+  if (pageWords(end)) return true;
+  const { startContainer, endContainer } = pageRange(sel);
+  return pageWords(startContainer) && pageWords(endContainer);
+};
 export const pageSelection = () => {
   const sel = getSelection();
-  return drawn(sel) && pageWords(sel.anchorNode) ? sel : null;
+  return drawn(sel) && endsInPage(sel, sel.anchorNode) ? sel : null;
 };
 
 /** Whether a selection stores page words: even a one-character quote carries its section
@@ -151,7 +160,7 @@ export const restoreSelectionLayer = Layer.effectDiscard(
 // (page-selection.js, where a drag that left the document is put back to what it had
 // inside it).
 export const leftThePage = (sel = getSelection()) =>
-  drawn(sel) && !pageWords(sel.focusNode);
+  drawn(sel) && !endsInPage(sel, sel.focusNode);
 // A drag stops where the hand stopped, not where the user aimed: a release two glyphs
 // short of a word's end meant the word, and the capture would store the fragment as if
 // the fragment were the point. The pointer path therefore grows outward to word

@@ -10,8 +10,8 @@ from typing import NamedTuple
 
 from jsonschema import Draft202012Validator
 
-from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT
+from leaf_dev.html_source import SourceDocument
 from leaf_dev.leaf_assets import assets_checkout, pinned_assets, pinned_copy
 
 # Captures are live authored inputs: an intermediate JSON save must fail through
@@ -118,14 +118,7 @@ def document_metadata(source: Path) -> tuple[str, str]:
     """The authored title and description a page's link card and catalog caption show."""
     parsed = SourceDocument(source.read_text(encoding="utf-8"))
     title = parsed.title
-    description = next(
-        (
-            (meta["content"] or "").strip()
-            for meta in parsed.authoring.named_metas
-            if meta["name"] == "description"
-        ),
-        "",
-    )
+    description = parsed.meta_content("description")
     if not title or not description:
         sys.exit(f"{source}: a published page needs a <title> and a description")
     return title, description

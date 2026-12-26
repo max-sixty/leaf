@@ -45,7 +45,7 @@ from leaf_dev.browser import (
     playwright_disabled_features,
     shell_executable,
 )
-from leaf_dev.page_fixtures import leaf_in_process, package_selection_args
+from leaf_dev.page_fixtures import leaf_subprocess, package_selection_args
 
 __all__ = ["LEAF_COMMAND"]
 
@@ -211,7 +211,7 @@ def initialized_page(_page_templates, tmp_path):
         key, step = prepared or (None, None)
 
         def initialize(target):
-            leaf_in_process(
+            leaf_subprocess(
                 "page", "init", *package_selection_args(packages), str(target)
             )
             if step:

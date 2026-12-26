@@ -801,7 +801,9 @@ const drawnQuote = (view: ReadingPlace) => {
 function passageOf(view: ReadingPlace, body: Element = pageDocument()) {
   const live = (place: LiveCut | undefined) => {
     const drawn = drawnPlace(place);
-    return drawn && under(drawn.node, body) ? { ...drawn, was: 0, quoted: false } : null;
+    return drawn && under(drawn.node, body)
+      ? { ...drawn, was: 0, quoted: false }
+      : null;
   };
   const drawn = live(view[DRAWN_PLACE]);
   if (drawn) return drawn;

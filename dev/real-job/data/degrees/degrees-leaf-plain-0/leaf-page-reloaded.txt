@@ -1,0 +1,136 @@
+Petroleum engineering pays best. Trust the ranking, but not the exact $110,000.
+
+Its middle earner makes $110,000, against $75,000 for the next degree down. That figure rests on 36 graduates, so read it as roughly $100,000 to $120,000. Its lead is larger than that uncertainty.
+
+Pay for all 29 engineering degrees
+
+Dot: median pay. Bar: the middle half of earners. Hollow dot: fewer than 30 people surveyed.
+
+Petroleum
+Mining and mineral
+Metallurgical
+Naval and marine
+Chemical
+Nuclear
+Mechanical
+Electrical
+Computer
+Aerospace
+Biomedical
+Materials science
+Mechanics, physics and science
+Biological
+Industrial and manufacturing
+General
+Architectural
+Electrical technology
+Materials engineering
+Civil
+Other
+Engineering technologies
+Environmental
+Geological
+Industrial production technologies
+Engineering management
+Architecture
+Misc. technologies
+Mechanical technologies
+$20k
+$40k
+$60k
+$80k
+$100k
+$120k
+36
+7
+3
+16
+289
+17
+1,029
+631
+399
+147
+79
+22
+30
+55
+183
+425
+26
+97
+22
+565
+118
+39
+26
+5
+73
+29
+362
+125
+71
+Surveyed
+Why first place holds up
+
+Even a fairly low-paid petroleum graduate, at the 25th percentile, makes $95,000. That is more than a high-paid one, at the 75th percentile, makes in 26 of the other 28 degrees. The exceptions are metallurgical ($105,000) and nuclear ($102,000), and those come from 3 and 17 people.
+
+Second place is anyone’s guess
+
+The next three degrees were each measured on 16 people or fewer. Among degrees with at least 100 people surveyed, chemical engineering pays best, at $65,000 from 289 people. That is the firmest high figure here.
+
+Mechanical (1,029 surveyed), electrical (631), computer (399) and aerospace (147) tie for second, all at $60,000. There is no clear top three among the well-measured degrees.
+
+Degree	Median pay	Surveyed	Likely error
+Petroleum	$110,000	36	about ± $9,000
+Mining and mineral	$75,000	7	too few to estimate
+Metallurgical	$73,000	3	too few to estimate
+Naval and marine	$70,000	16	about ± $17,000
+Chemical	$65,000	289	about ± $3,000
+Nuclear	$65,000	17	about ± $23,000
+
+The error is my estimate of a 95% margin, worked out from the middle-half range and the number surveyed, assuming a simple random sample and roughly bell-shaped pay. The true margins are probably wider.
+
+What the file can’t tell you
+How old it is. The file has no date or source. Its layout matches a dataset FiveThirtyEight published from 2010–2012 US census surveys. If that is what it is, the dollar amounts are well out of date. I haven’t confirmed the match.
+Whether the lead lasts. Petroleum hiring and pay tend to follow the oil price, and this is a single snapshot.
+Whose pay is counted. In the FiveThirtyEight version, pay covers only people working full time all year. Here that would be 1,207 of 2,339 petroleum graduates, so the median would say nothing about the rest.
+All 29 degrees as a table
+Degree	Median	25th percentile	75th percentile	Surveyed
+Petroleum	$110,000	$95,000	$125,000	36
+Mining and mineral	$75,000	$55,000	$90,000	7
+Metallurgical	$73,000	$50,000	$105,000	3
+Naval and marine	$70,000	$43,000	$80,000	16
+Chemical	$65,000	$50,000	$75,000	289
+Nuclear	$65,000	$50,000	$102,000	17
+Mechanical	$60,000	$48,000	$70,000	1,029
+Electrical	$60,000	$45,000	$72,000	631
+Computer	$60,000	$45,000	$75,000	399
+Aerospace	$60,000	$42,000	$70,000	147
+Biomedical	$60,000	$36,000	$70,000	79
+Materials science	$60,000	$39,000	$65,000	22
+Mechanics, physics and science	$58,000	$25,000	$74,000	30
+Biological	$57,100	$40,000	$76,000	55
+Industrial and manufacturing	$57,000	$37,900	$67,000	183
+General	$56,000	$36,000	$69,000	425
+Architectural	$54,000	$38,000	$65,000	26
+Electrical technology	$52,000	$35,000	$60,000	97
+Materials engineering	$52,000	$35,000	$62,000	22
+Civil	$50,000	$40,000	$60,000	565
+Other	$50,000	$39,000	$65,000	118
+Engineering technologies	$50,000	$43,000	$60,000	39
+Environmental	$50,000	$42,000	$56,000	26
+Geological	$50,000	$42,800	$57,000	5
+Industrial production technologies	$46,000	$35,000	$65,000	73
+Engineering management	$44,000	$30,000	$50,000	29
+Architecture	$40,000	$31,000	$50,000	362
+Misc. technologies	$40,000	$30,400	$56,000	125
+Mechanical technologies	$40,000	$27,000	$52,000	71
+
+From degrees.csv, rows where Major_category is Engineering, which includes architecture and the technology degrees. “Surveyed” is Sample_size. Some names are shortened.
+
+Claude awaits
+1 comment
+Respond to chart · Pay for all 29 engineering degrees
+Respond to y axis
+Respond to x axis

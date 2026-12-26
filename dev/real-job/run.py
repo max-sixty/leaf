@@ -207,6 +207,8 @@ def watch_pages(root: Path, out: Path, stop: threading.Event) -> None:
             for folder, folders, names in os.walk(root / place):
                 folders[:] = [each for each in folders if each not in left_out]
                 for name in names:
+                    if name == "observations.jsonl":
+                        continue
                     path = Path(folder) / name
                     try:
                         now = path.stat()

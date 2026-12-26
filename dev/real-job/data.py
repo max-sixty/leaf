@@ -2,21 +2,27 @@
 
     uv run --frozen python dev/real-job/data.py story RUN_DIRECTORY
     uv run --frozen python dev/real-job/data.py steps RUN_DIRECTORY...
+    uv run --frozen python dev/real-job/data.py keep RUN_DIRECTORY...
     uv run --frozen python dev/real-job/data.py spent
 
 `story` puts everything that happened to the person in one list, in seconds after each
 side's request: what they did, what the agent said when the terminal showed it, and each
 time a page's own words changed. `steps` writes `<side>-steps.md`, every step each session
-took with its seconds and dollars (`steps.py` names them). `spent` adds up every session of
-every run here at list prices: the agents, Leaf's own calls, the person, and the readers
-that `claims.py` starts.
+took with its seconds and dollars (`steps.py` names them). `keep` copies a run's evidence
+to `data/<job>/`, with a page's source as it stood when the first turn ended and at the end,
+and pictures of the page and the terminal at both. `spent` adds up every session of every
+run here at list prices: the agents, Leaf's own calls, the person, and the readers that
+`claims.py` starts.
 """
 
+import shutil
 import sys
 from pathlib import Path
 
-from review import revisions, spoken
-from run import SCRATCH
+from keep import clean
+from keep import keep as copy
+from review import began, revisions, spoken, terminal
+from run import HERE, SCRATCH
 from score import at, leaf_calls, lines, model_calls, spent
 from steps import main_steps, own_calls
 from waits import seen_words
@@ -28,14 +34,6 @@ def sides(run: Path) -> dict[str, str]:
     """Which label had which side: `unasked` is one session with Leaf installed."""
     order = [w for w in run.name.rsplit("-", 1)[0].split("-")[1:]]
     return dict(zip("AB", order, strict=False))
-
-
-def began(run: Path, label: str) -> float:
-    return next(
-        at(entry["at"])
-        for entry in lines(run / label / "desk/chat.jsonl")
-        if entry["from"] == "person"
-    )
 
 
 def story(run: Path) -> None:
@@ -87,6 +85,68 @@ def steps(run: Path) -> None:
         print(run.name, kind, round(sum(s["dollars"] for s in found), 2))
 
 
+def first_turn(run: Path, label: str) -> float:
+    """When the turn that took the request ended."""
+    busy = False
+    for state in lines(run / label / "desk/states.jsonl"):
+        if at(state["at"]) < began(run, label) - 3:
+            continue
+        if busy and state["state"] == "idle":
+            return at(state["at"])
+        busy = busy or state["state"] not in ("idle", None)
+    return float((run / label / "quiz-at.txt").read_text())
+
+
+def keep(run: Path) -> None:
+    results = HERE / "data" / run.name.split("-")[0]
+    steps(run)
+    if (run / "used.jsonl").exists():
+        copy(run, results)
+    out = results / run.name
+    out.mkdir(parents=True, exist_ok=True)
+    pictures = out / "pictures"
+    pictures.mkdir()
+    for label, kind in sides(run).items():
+        side, ended = run / label, first_turn(run, label)
+        shutil.copy(run / f"{kind}-steps.md", out)
+        start = began(run, label)
+        said = [
+            f"### {e['from'].capitalize()}, {at(e['at']) - start:.0f} s after the request"
+            f"\n\n{e['text']}\n"
+            for e in spoken(run, label)
+        ]
+        (out / f"{kind}-chat.md").write_text(clean("\n".join(said)))
+        for name, when in (("first", ended), ("end", float("inf"))):
+            sources = {}
+            for each in lines(side / "page-files.jsonl"):
+                path = Path(each["path"])
+                if each["at"] <= when and "/revisions/" not in each["path"]:
+                    if path.suffix in (".html", ".css", ".js"):
+                        sources[path.name] = side / "page-files" / each["kept"]
+            for file, source in sources.items():
+                words = clean(source.read_text())
+                (out / f"{kind}-{name}-{file}.txt").write_text(words)
+        last = float((side / "quiz-at.txt").read_text()) - start
+        terminal(run, label, ended - start + 1, pictures / f"{kind}-first-terminal.png")
+        terminal(run, label, last, pictures / f"{kind}-end-terminal.png")
+        windows = [
+            w["picture"] for w in lines(run / "windows.jsonl") if w["label"] == label
+        ]
+        if windows:
+            for name, picture in (("first", windows[0]), ("end", windows[-1])):
+                shutil.copy(
+                    run / "windows" / picture, pictures / f"{kind}-{name}-page.png"
+                )
+        elif (side / "page.png").exists():
+            shutil.copy(side / "page.png", pictures / f"{kind}-first-page.png")
+    # `keep.py` names the first page saved, which a turn may go on to change.
+    (out / "leaf-first-page.html.txt").unlink(missing_ok=True)
+    for left in out.glob("*-page-*.txt"):
+        if not left.read_text().strip():
+            left.unlink()
+    print(out)
+
+
 def person(run: Path) -> float:
     calls = {}
     for record in lines(run / "person.jsonl"):
@@ -119,4 +179,6 @@ if __name__ == "__main__":
         total()
     else:
         for each in sys.argv[2:]:
-            {"story": story, "steps": steps}[sys.argv[1]](Path(each).resolve())
+            {"story": story, "steps": steps, "keep": keep}[sys.argv[1]](
+                Path(each).resolve()
+            )

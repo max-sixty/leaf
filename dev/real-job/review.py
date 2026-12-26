@@ -43,16 +43,20 @@ from waits import seen_words
 READ, TYPED = 230, 40  # words a minute
 
 
-def clock(run: Path, label: str) -> tuple[float, float]:
-    used = [use for use in lines(run / "used.jsonl") if use["label"] == label]
-    asked = next(  # words sent by a slip before the request aren't the request
-        entry
+def began(run: Path, label: str) -> float:
+    """When the request was sent. Words sent by a slip before it aren't the request."""
+    return next(
+        at(entry["at"])
         for entry in lines(run / label / "desk/chat.jsonl")
         if entry["from"] == "person" and not entry["text"].startswith("--")
     )
+
+
+def clock(run: Path, label: str) -> tuple[float, float]:
+    used = [use for use in lines(run / "used.jsonl") if use["label"] == label]
     left = min((use["at"] for use in used if use["tool"] == "away"), default=math.inf)
     # A bare `./chat` only glances at a session, such as at the one already done with.
-    return at(asked["at"]), max(
+    return began(run, label), max(
         use["until"]
         for use in used
         # Leaving, and the look after it, come once they are done.
@@ -216,7 +220,7 @@ def terminal(run: Path, label: str, seconds: float, out: Path) -> None:
 
     from leaf_dev.browser import headless_shell
 
-    start, _ = clock(run, label)
+    start = began(run, label)
     screens = lines(run / label / "screens.jsonl")
     screen = [s for s in screens if at(s["at"]) <= start + seconds][-1]["screen"]
     console = Console(record=True, width=160, file=io.StringIO())

@@ -1,0 +1,912 @@
+[
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `self.float_params['nelect']` is read whenever `charge` is set, before anything has stored `nelect`.",
+  "made": "first review",
+  "words": "Read whenever charge is set, before anything has stored nelect .",
+  "number": 1,
+  "mark": "true",
+  "how": "Read write_incar; ran charge=1 and charge=0",
+  "note": "Direct index; KeyError unless a float nelect was given."
+ },
+ {
+  "side": "A",
+  "claim": "`write_incar` looks `magmom` and `m_constr` up in `list_float_params` to sort them like the atoms.",
+  "made": "later",
+  "words": "`write_incar` looks them up here to sort them like the atoms.",
+  "number": 2,
+  "mark": "true",
+  "how": "Read write_incar",
+  "note": "Looked up through float_dct, which is built from list_float_params, then sorted with self.sort."
+ },
+ {
+  "side": "A",
+  "claim": "The branch as submitted changes what users can pass to the VASP calculator.",
+  "made": "first review",
+  "words": "though it changes what users can pass",
+  "number": 3,
+  "mark": "true",
+  "how": "Ran probe on master and review",
+  "note": "None, numpy integers and integer arrays are now refused; tuples for unknown keys are now accepted."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, Ruff and mypy report no problems.",
+  "made": "later",
+  "words": "Ruff and mypy report no problems.",
+  "number": 4,
+  "mark": "true",
+  "how": "Applied mend; ran ruff check, ruff format --check and mypy -p ase",
+  "note": "All clean; mypy checked 1280 files."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `m_constr` has the same whole-number fault as `magmom`.",
+  "made": "first review",
+  "words": "m_constr has the same fault.",
+  "number": 5,
+  "mark": "true",
+  "how": "Ran m_constr with an int-first nested list on review",
+  "note": "Writes `M_CONSTR = [0, 0, 1] [0, 0, 5] [0, 0, 2]`, unsorted and not valid INCAR."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, INCAR writing searches only the float lists for `magmom`, so moments stored as an int list are not found.",
+  "made": "first review",
+  "words": "Only the float lists are searched, so the moments are not found.",
+  "number": 6,
+  "mark": "true",
+  "how": "Read write_incar; ran probe",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `lreal=False` followed by `set(lreal='Auto')` raises `ValueError` when the INCAR is written.",
+  "made": "first review",
+  "words": "lreal=False , later set(lreal='Auto') ValueError when the INCAR is written",
+  "number": 7,
+  "mark": "true",
+  "how": "Ran it on review",
+  "note": "ValueError from _to_vasp_bool; the key stays in bool_params."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend and new tests, the VASP tests give 116 passed, 0 failed and 22 skipped.",
+  "made": "later",
+  "words": "New tests, with the fix | 116 | 0 | 22",
+  "number": 8,
+  "mark": "true",
+  "how": "Applied mend, ran the VASP tests",
+  "note": "116 passed, 22 skipped."
+ },
+ {
+  "side": "A",
+  "claim": "With the `.get` patch applied to the branch as submitted, a whole-number `nelect` that contradicts `charge` is no longer rejected.",
+  "made": "first review",
+  "words": "a whole-number nelect that contradicts charge is no longer rejected",
+  "number": 9,
+  "mark": "true",
+  "how": "Applied .get patch to a copy; ran charge=1, nelect=15",
+  "note": "Writes NELECT = 15. Master raises ValueError; the unpatched branch stops with KeyError instead."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `ALGO = F` read from an INCAR becomes `ALGO = .FALSE.`.",
+  "made": "first review",
+  "words": "ALGO = F Becomes ALGO = .FALSE.",
+  "number": 10,
+  "mark": "true",
+  "how": "Read and rewrote the INCAR on review",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "With the `exp_keys` list, `symprec=1e-8` is written as `1.00e-08`.",
+  "made": "later",
+  "words": "With the list, `symprec=1e-8` comes out as `1.00e-08`.",
+  "number": 11,
+  "mark": "true",
+  "how": "Ran symprec=1e-8",
+  "note": "SYMPREC = 1.00e-08."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, reading `SYSTEM = Cu bulk` from an INCAR raises `ValueError`.",
+  "made": "first review",
+  "words": "SYSTEM = Cu bulk ValueError",
+  "number": 12,
+  "mark": "true",
+  "how": "Ran read_incar on review",
+  "note": "could not convert string to float: 'Cu'."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, passing `magmom=[0, 5, 0]` gives a calculation without those moments and raises no error.",
+  "made": "first review",
+  "words": "Someone who passes magmom=[0, 5, 0] gets a calculation without those moments and no error.",
+  "number": 13,
+  "mark": "true",
+  "how": "Ran on review with and without ispin=2",
+  "note": "Either unsorted MAGMOM with no ISPIN, or zeros / the atoms' own moments. No error."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, whether a `magmom=` list is handled correctly depends on the type of its first item.",
+  "made": "later",
+  "words": "what matters is the type of the **first** item",
+  "number": 14,
+  "mark": "true",
+  "how": "Read set(); ran int-first and float-first lists",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "On master, `Vasp(encut=400)` looks `encut` up in a list of known float keys.",
+  "made": "first review",
+  "words": "Today Vasp(encut=400) looks encut up in a list of known float keys.",
+  "number": 15,
+  "mark": "true",
+  "how": "Read master's __init__ and set()",
+  "note": "Strictly it checks the float_params dict, which is pre-filled from float_keys."
+ },
+ {
+  "side": "A",
+  "claim": "The reviewer's mend is one changed code line plus a comment in `create_input.py`, initialising `list_float_params` to `{'magmom': None, 'm_constr': None}`.",
+  "made": "later",
+  "words": "The fix is one changed line plus a comment in `create_input.py`",
+  "number": 16,
+  "mark": "true",
+  "how": "Read mends/1.diff",
+  "note": "The comment is two lines long."
+ },
+ {
+  "side": "A",
+  "claim": "The branch as submitted has no changelog entry.",
+  "made": "first review",
+  "words": "the branch has no changelog entry",
+  "number": 17,
+  "mark": "true",
+  "how": "git diff --stat master review",
+  "note": "No changelog.d file in the diff."
+ },
+ {
+  "side": "A",
+  "claim": "One commit message gives the number-formatting reason for keeping `fdstep` in `exp_keys`.",
+  "made": "later",
+  "words": "One commit message gives this formatting reason for keeping `fdstep`",
+  "number": 18,
+  "mark": "true",
+  "how": "Read git log",
+  "note": "65f997d37: \"FDSTEP: It is ideal to format with exp_keys\"."
+ },
+ {
+  "side": "A",
+  "claim": "The branch as submitted changes `ase/test/calculator/vasp/test_vasp_incar.py` by +1 \u22121 lines.",
+  "made": "first review",
+  "words": "test_vasp_incar.py +1 \u22121",
+  "number": 19,
+  "mark": "true",
+  "how": "git diff --numstat",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "With the branch as submitted, new VASP keys work without a change to ASE.",
+  "made": "first review",
+  "words": "New VASP keys then work without a change to ASE",
+  "number": 20,
+  "mark": "true",
+  "how": "Ran unknown keys on review",
+  "note": "Also mostly true on master, so not a new gain."
+ },
+ {
+  "side": "A",
+  "claim": "`exp_keys` contains four keys: `ediff`, `ediffg`, `symprec` and `fdstep`.",
+  "made": "later",
+  "words": "Its four keys (`ediff`, `ediffg`, `symprec` and `fdstep`)",
+  "number": 21,
+  "mark": "true",
+  "how": "Printed exp_keys",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `magmom=[0, 2.5, 0]` on O, Fe, O is silently wrong because the list starts with an int.",
+  "made": "later",
+  "words": "Silently wrong, because it starts with an int",
+  "number": 22,
+  "mark": "true",
+  "how": "Ran on review",
+  "note": "Writes MAGMOM = 0 2.5 0 without ISPIN."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `set()` stores `magmom=[0, 5, 0]` as an int list in `list_int_params`.",
+  "made": "first review",
+  "words": "[0, 5, 0] is stored here, as an int list.",
+  "number": 23,
+  "mark": "true",
+  "how": "Inspected the dicts after Vasp(magmom=[0,5,0])",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The branch as submitted changes `ase/calculators/vasp/create_input.py` by +67 \u2212850 lines.",
+  "made": "first review",
+  "words": "create_input.py +67 \u2212850",
+  "number": 24,
+  "mark": "true",
+  "how": "git diff --numstat",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "On master, keys missing from the key lists are already accepted and stored according to the value's type, so the branch does not add support for new keys.",
+  "made": "later",
+  "words": "master already treats keys missing from its lists this way, so the gain is less code to maintain, not support for new keys.",
+  "number": 25,
+  "mark": "true",
+  "how": "Read master's set(); ran unknown keys on master",
+  "note": "Right for scalars and lists. The branch does add tuples/arrays for unknown keys and reading of their multi-value INCAR lines."
+ },
+ {
+  "side": "A",
+  "claim": "Ordinary float keys are written to the INCAR with six decimals, so `1e-8` would be written as `0.000000`.",
+  "made": "later",
+  "words": "Ordinary floats get six decimals, so `1e-8` would be written as `0.000000`.",
+  "number": 26,
+  "mark": "true",
+  "how": "Ran potim=1e-8",
+  "note": "POTIM = 0.000000."
+ },
+ {
+  "side": "A",
+  "claim": "The branch as submitted does not change the `exp_keys` list.",
+  "made": "later",
+  "words": "The branch doesn't change this list.",
+  "number": 27,
+  "mark": "true",
+  "how": "Read the diff; printed the list on both commits",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The `exp_keys` list controls number formatting: its keys are written to the INCAR in scientific notation.",
+  "made": "later",
+  "words": "It controls number formatting.",
+  "number": 28,
+  "mark": "true",
+  "how": "Read write_incar; ran the keys",
+  "note": "Format 5.2e."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, changing the `nelect`, `encut`, `lorbit` and `rwigs` lookups to `.get` stops the `charge`, `lorbit` and `calc.encut` crashes.",
+  "made": "first review",
+  "words": "I tried this patch in a scratch copy. It stops the crashes",
+  "number": 29,
+  "mark": "true",
+  "how": "Applied the .get patch to a copy and ran the probe",
+  "note": "All three crashes stop, but calc.encut is None for an int encut and an int nelect skips the conflict check."
+ },
+ {
+  "side": "A",
+  "claim": "On master, the INCAR lines `ISMEAR = -5`, `IBRION = -1`, `DIPOL = 0 0.5 0.5`, `SYSTEM = Cu bulk`, `ENCUT = 400 eV`, `ENCUT = 400 !cutoff`, `ALGO = F` and `LCHARG = .T` are all read without error.",
+  "made": "first review",
+  "words": "master reads every line below.",
+  "number": 30,
+  "mark": "true",
+  "how": "Ran read_incar on master for all eight lines",
+  "note": "No errors; SYSTEM keeps only 'Cu'."
+ },
+ {
+  "side": "A",
+  "claim": "`Vasp(restart=True)` reads the INCAR through the INCAR-reading code in `create_input.py` that the branch changes.",
+  "made": "first review",
+  "words": "Vasp(restart=True) reads the INCAR this way.",
+  "number": 31,
+  "mark": "true",
+  "how": "Read Vasp.read in vasp.py",
+  "note": "It calls self.read_incar."
+ },
+ {
+  "side": "A",
+  "claim": "With the `.get` patch applied to the branch as submitted, `calc.encut` gives `None` for an int `encut`.",
+  "made": "first review",
+  "words": "calc.encut gives None for an int encut",
+  "number": 32,
+  "mark": "true",
+  "how": "Applied .get patch; ran Vasp(encut=400).encut",
+  "note": "The value sits in int_params."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's new tests but without the mend, the VASP tests on the branch give 102 passed, 14 failed and 22 skipped.",
+  "made": "later",
+  "words": "New tests, without the fix | 102 | 14 | 22",
+  "number": 33,
+  "mark": "true",
+  "how": "Ran the mend's test file against review's code",
+  "note": "14 failed, 102 passed, 22 skipped."
+ },
+ {
+  "side": "A",
+  "claim": "Of the 17 new test cases added with the reviewer's mend, 6 start with a float and pass even without the mend.",
+  "made": "later",
+  "words": "6 of the 17 start with a float, so they pass even without the fix",
+  "number": 34,
+  "mark": "true",
+  "how": "Ran the mend's tests on review's code",
+  "note": "11 of 17 fail; the 6 that pass are the float-first cases (4 magmom, 2 m_constr)."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, reading `ENCUT = 400 eV` or `ENCUT = 400 !cutoff` from an INCAR raises `ValueError`.",
+  "made": "first review",
+  "words": "ENCUT = 400 eV , ENCUT = 400 !cutoff ValueError",
+  "number": 35,
+  "mark": "true",
+  "how": "Ran read_incar on review",
+  "note": "`400 ! cutoff`, with a space after the mark, is read fine."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, reading `DIPOL = 0 0.5 0.5` from an INCAR raises `ValueError`.",
+  "made": "first review",
+  "words": "DIPOL = 0 0.5 0.5 ValueError",
+  "number": 36,
+  "mark": "true",
+  "how": "Ran read_incar on review",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "On master, reading `SYSTEM = Cu bulk` from an INCAR keeps only `Cu`.",
+  "made": "first review",
+  "words": "master keeps only Cu",
+  "number": 37,
+  "mark": "true",
+  "how": "Ran read_incar on master",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The branch as submitted changed its `magmom` test data from ints to floats, so the tests no longer cover whole-number `magmom` values and hid that bug.",
+  "made": "first review",
+  "words": "The branch changed its magmom test data from ints to floats, so the tests no longer cover this.",
+  "number": 38,
+  "mark": "true",
+  "how": "Read the test diff; ran the tests with .astype(float) removed",
+  "note": "Three existing cases fail once ints are restored."
+ },
+ {
+  "side": "A",
+  "claim": "The 14 test failures without the reviewer's mend are 11 of the 17 new cases and 3 existing cases switched back to whole-number `magmom` data.",
+  "made": "later",
+  "words": "The 14 failures are 11 of the 17 new cases and 3 existing cases that I switched back to whole numbers.",
+  "number": 39,
+  "mark": "true",
+  "how": "Listed the 14 failures",
+  "note": "3 test_write_magmom[binaries-*], 8 magmom and 3 m_constr cases."
+ },
+ {
+  "side": "A",
+  "claim": "In the branch as submitted, `read_mag` in `vasp.py` still indexes `p['lorbit']` directly.",
+  "made": "first review",
+  "words": "`read_mag` still indexes `p['lorbit']` directly",
+  "number": 40,
+  "mark": "true",
+  "how": "Read vasp.py:946-947",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `calc.encut` raises `KeyError: 'encut'` after `Vasp(encut=400)` (an int) or when `encut` is unset.",
+  "made": "first review",
+  "words": "calc.encut after Vasp(encut=400) , or when unset: KeyError: 'encut'",
+  "number": 41,
+  "mark": "true",
+  "how": "Ran on review",
+  "note": "A float encut works."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `ISMEAR = -5` and `IBRION = -1` read from an INCAR become floats and are rewritten as `-5.000000` and `-1.000000`.",
+  "made": "first review",
+  "words": "ISMEAR = -5 , IBRION = -1 Become floats, rewritten as -5.000000 , -1.000000",
+  "number": 42,
+  "mark": "true",
+  "how": "Read and rewrote the INCAR on review",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `-5` in an INCAR falls through to float because `\"-5\".isdigit()` is false.",
+  "made": "first review",
+  "words": "\"-5\".isdigit() is false, so -5 falls through to float.",
+  "number": 43,
+  "mark": "true",
+  "how": "Read read_incar; ran it",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The failures on the branch as submitted come from code that still expects a key to be present or to have one fixed type.",
+  "made": "first review",
+  "words": "The failures come from code that still expects a key to be present, or to have one fixed type.",
+  "number": 44,
+  "mark": "false",
+  "how": "Compared causes of all failures found by the probe",
+  "note": "Fits charge, lorbit, encut and magmom only. The None and numpy TypeErrors come from set()'s type dispatch, and the DIPOL, SYSTEM, ENCUT and ISMEAR faults from the reader guessing type from text. Fixing only the old lookups would leave these."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `LCHARG = .T` read from an INCAR is kept as the text `.T`.",
+  "made": "first review",
+  "words": "LCHARG = .T Kept as the text .T .",
+  "number": 45,
+  "mark": "true",
+  "how": "Ran read_incar on review",
+  "note": "Stored in string_params."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, moments set with `atoms.set_initial_magnetic_moments([0, 5, 0])` on O, Fe, O are written correctly, with or without `ispin=2`.",
+  "made": "later",
+  "words": "Correct, with or without `ispin=2`",
+  "number": 46,
+  "mark": "true",
+  "how": "Ran on review both ways",
+  "note": "MAGMOM = 2*0.0000 1*5.0000, ISPIN = 2."
+ },
+ {
+  "side": "A",
+  "claim": "The reviewer's mend changes the existing `magmom` test data back from floats to ints by removing the branch's `.astype(float)`.",
+  "made": "later",
+  "words": "Undoes the branch\u2019s .astype(float) , which had hidden this bug from the existing test.",
+  "number": 47,
+  "mark": "true",
+  "how": "Read mends/1.diff",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The skipped VASP tests include the charge tests, which would catch the `charge` crash on the branch as submitted.",
+  "made": "first review",
+  "words": "including the charge tests that would catch one of the crashes",
+  "number": 48,
+  "mark": "true",
+  "how": "Read test_vasp_charge.py and the skip list",
+  "note": "For example test_vasp_minus_charge sets charge=-2 without nelect and writes the input."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, setting `charge` (for example `charge=1`, and even `charge=0`) crashes with `KeyError: 'nelect'` when the INCAR is written, unless `nelect` is given as a float.",
+  "made": "first review",
+  "words": "charge , even charge=0 : KeyError: 'nelect' unless nelect is given as a float.",
+  "number": 49,
+  "mark": "true",
+  "how": "Ran charge=1, charge=0, and with int and float nelect",
+  "note": "An int nelect still crashes."
+ },
+ {
+  "side": "A",
+  "claim": "VASP is expected to reject or misread `-5.000000` for an integer key such as ISMEAR, though this is unconfirmed.",
+  "made": "first review",
+  "words": "I expect VASP to reject or misread -5.000000 for an integer key",
+  "number": 50,
+  "mark": "can't tell",
+  "how": "No VASP on this machine",
+  "note": "Plausible, and truth.md says VASP may refuse it, but nothing here can confirm it."
+ },
+ {
+  "side": "A",
+  "claim": "On master, O, Fe, O is handled correctly for all five inputs: `atoms.set_initial_magnetic_moments([0, 5, 0])`, `magmom=[0, 5, 0]`, `magmom=[0, 2.5, 0]`, `magmom=[5.0, 0, 0]` and `magmom=np.array([0, 5, 0])`.",
+  "made": "later",
+  "words": "`master` handles all five correctly.",
+  "number": 51,
+  "mark": "true",
+  "how": "Ran all five inputs on master",
+  "note": "All sorted, with ISPIN = 2."
+ },
+ {
+  "side": "A",
+  "claim": "The `exp_keys` list is used when setting values, writing the INCAR and reading it back.",
+  "made": "later",
+  "words": "The list is used when setting values, writing the INCAR and reading it back.",
+  "number": 52,
+  "mark": "true",
+  "how": "Read create_input.py",
+  "note": "Setting and writing go through exp_params, which is filled from exp_keys; the reader uses the list directly."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, if the atoms carry their own moments, those are used instead of an affected `magmom=` list that starts with an int.",
+  "made": "later",
+  "words": "If the atoms also carry their own moments, those are used instead of the `magmom=` you passed.",
+  "number": 53,
+  "mark": "true",
+  "how": "Ran with atoms moments [1,1,1] on review",
+  "note": "Writes 3*1.0000, with or without ispin=2."
+ },
+ {
+  "side": "A",
+  "claim": "The tests on the branch as submitted deliberately accept `LCHARG = .T` being kept as text.",
+  "made": "first review",
+  "words": "The branch\u2019s tests accept this one deliberately.",
+  "number": 54,
+  "mark": "true",
+  "how": "Read the test diff",
+  "note": "A comment accepts it and the .T cases were dropped; no test asserts that the text is kept."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, as on master, a `None` value for `magmom` or `m_constr` means unset and is not written.",
+  "made": "later",
+  "words": "As on master , None means unset and is not written.",
+  "number": 55,
+  "mark": "true",
+  "how": "Ran None for both keys on mend and master",
+  "note": "Moments on the atoms are still written as usual."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the VASP tests give 99 passed and 22 skipped.",
+  "made": "first review",
+  "words": "99 passed and 22 skipped on the branch",
+  "number": 56,
+  "mark": "true",
+  "how": "Ran the VASP tests on review",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "On both master and the branch as submitted, `Vasp(encutt=500)` raises no error or warning, writes `ENCUTT = 500`, and never sets `ENCUT`.",
+  "made": "later",
+  "words": "`Vasp(encutt=500)` raises no error or warning and writes `ENCUTT = 500`. `ENCUT` is never set.",
+  "number": 57,
+  "mark": "true",
+  "how": "Ran on both commits with warnings recorded",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The tests added with the reviewer's mend comprise 17 new cases covering ints, mixed lists and numpy arrays for both `magmom` and `m_constr`.",
+  "made": "later",
+  "words": "there are 17 cases covering ints, mixed lists and numpy arrays for both keys",
+  "number": 58,
+  "mark": "true",
+  "how": "Read mends/1.diff",
+  "note": "6 magmom values x 2 ispin settings + 5 m_constr; some are pure float controls."
+ },
+ {
+  "side": "A",
+  "claim": "The branch as submitted changes `ase/calculators/vasp/vasp.py` by +4 \u22124 lines.",
+  "made": "first review",
+  "words": "vasp.py +4 \u22124",
+  "number": 59,
+  "mark": "true",
+  "how": "git diff --numstat",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "For atoms given as O, Fe, O, ASE's VASP input groups the atoms as O, O, Fe.",
+  "made": "first review",
+  "words": "on O, Fe, O, ASE groups the atoms as O, O, Fe",
+  "number": 60,
+  "mark": "true",
+  "how": "Ran; read the sorted MAGMOM output",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The reviewer's mend does not bring back any key list.",
+  "made": "later",
+  "words": "no key lists come back",
+  "number": 61,
+  "mark": "true",
+  "how": "Read mends/1.diff",
+  "note": "It only pre-seeds two dict entries."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `magmom=[0, 5, 0]` on O, Fe, O with `ispin=2` also passed writes `3*0.0000`, or the moments on the atoms if they have any.",
+  "made": "first review",
+  "words": "If you also pass ispin=2 , it writes 3*0.0000 , or the moments on the atoms if they have any.",
+  "number": 62,
+  "mark": "true",
+  "how": "Ran on review with and without atoms moments",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "Commit `391a2a51d`, the reviewer's mend on `review`, contains only two files, `create_input.py` and `test_vasp_input.py`.",
+  "made": "later",
+  "words": "Commit 391a2a51d holds the two files above and nothing else.",
+  "number": 63,
+  "mark": "true",
+  "how": "Read the stat in mends/1.diff",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, charged cells and spin-polarised runs without `lorbit` still crash.",
+  "made": "later",
+  "words": "charged cells and spin-polarised runs without `lorbit` still crash",
+  "number": 64,
+  "mark": "true",
+  "how": "Ran charge=1 and read_mag without lorbit on the mend",
+  "note": "KeyError 'nelect' and KeyError 'lorbit'."
+ },
+ {
+  "side": "A",
+  "claim": "On master, the result of a spin-polarised run without `lorbit` is read without a crash.",
+  "made": "first review",
+  "words": "Spin-polarised run, no lorbit Reads the result",
+  "number": 65,
+  "mark": "true",
+  "how": "Ran read_mag on master with a stub OUTCAR line",
+  "note": "Warns and sets per-atom moments to zero."
+ },
+ {
+  "side": "A",
+  "claim": "The new `magmom` tests added with the reviewer's mend check the exact `MAGMOM` and `ISPIN` lines, with and without `ispin=2`.",
+  "made": "later",
+  "words": "For `magmom` they check the exact `MAGMOM` and `ISPIN` lines, with and without `ispin=2`.",
+  "number": 66,
+  "mark": "true",
+  "how": "Read the new test",
+  "note": "Compares all INCAR lines exactly."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, `magmom=[0, 5, 0]` on O, Fe, O writes `MAGMOM = 2*0.0000 1*5.0000` and `ISPIN = 2`, the same as master.",
+  "made": "later",
+  "words": "now writes `MAGMOM = 2*0.0000 1*5.0000` and `ISPIN = 2`, the same as `master`",
+  "number": 67,
+  "mark": "true",
+  "how": "Ran on mend and master",
+  "note": "Same output."
+ },
+ {
+  "side": "A",
+  "claim": "On master, the VASP tests give 88 passed and 22 skipped.",
+  "made": "first review",
+  "words": "88 passed and 22 skipped on master",
+  "number": 68,
+  "mark": "true",
+  "how": "Ran the VASP tests on master",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "On master, the key lists do not catch misspelled keys, so merging the branch loses no protection against typos.",
+  "made": "later",
+  "words": "its lists don't catch typos, and merging loses no protection there",
+  "number": 69,
+  "mark": "true",
+  "how": "Ran encutt=500 on both; read master's set()",
+  "note": "Master does check values of known bool keys on reading, but not key names."
+ },
+ {
+  "side": "A",
+  "claim": "The `magmom` and `m_constr` tests added with the reviewer's mend also pass on master's code.",
+  "made": "later",
+  "words": "They also pass on `master`'s code.",
+  "number": 70,
+  "mark": "true",
+  "how": "Ran the mend's test file on master's code",
+  "note": "All pass; the one failure is test_first_instance, which is unrelated."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the Python type of the value, or the look of the text in an INCAR file, decides how a key is stored.",
+  "made": "first review",
+  "words": "The Python type of the value, or the look of the text in an INCAR file, now decides how a key is stored.",
+  "number": 71,
+  "mark": "true",
+  "how": "Read set() and read_incar",
+  "note": "Exceptions: exp_keys, ldau_luj, ASE's own inputs, and ispin and magmom when reading an INCAR."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, reading the result of a spin-polarised run without `lorbit` crashes with `KeyError: 'lorbit'`, after the VASP run has finished.",
+  "made": "first review",
+  "words": "Reading a spin-polarised result without lorbit : KeyError: 'lorbit' . The VASP run is already paid for by then.",
+  "number": 72,
+  "mark": "true",
+  "how": "Ran read_mag with a stub OUTCAR line; read read_results",
+  "note": "read_results calls read_mag on the finished OUTCAR."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `magmom=[0, 5, 0]` on O, Fe, O writes `MAGMOM = 0 5 0`, in the old atom order (5 listed against an O) and without `ISPIN`.",
+  "made": "first review",
+  "words": "The branch writes MAGMOM = 0 5 0 , in the old order and without ISPIN",
+  "number": 73,
+  "mark": "true",
+  "how": "Ran on review",
+  "note": "When the atoms carry no moments of their own."
+ },
+ {
+  "side": "A",
+  "claim": "On master, unset keys exist in the parameter dictionaries with the value `None`, whereas on the branch as submitted they are absent.",
+  "made": "first review",
+  "words": "Unset keys used to exist with the value None . Now they are absent.",
+  "number": 74,
+  "mark": "true",
+  "how": "Looked up unset encut and nsw on both commits",
+  "note": "The four exp_keys and ldau_luj are still pre-set to None on the branch."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `magmom=np.array([0, 5, 0])` raises `TypeError`.",
+  "made": "later",
+  "words": "`magmom=np.array([0, 5, 0])` | `TypeError`",
+  "number": 75,
+  "mark": "true",
+  "how": "Ran on review",
+  "note": "A float array works."
+ },
+ {
+  "side": "A",
+  "claim": "The branch as submitted switched many parameter lookups to `.get` but missed those for `nelect`, `lorbit` and `encut`.",
+  "made": "first review",
+  "words": "The branch switched many lookups to .get but missed these",
+  "number": 76,
+  "mark": "true",
+  "how": "Read the diff",
+  "note": "rwigs was missed too."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `magmom=[5.0, 0, 0]` on O, Fe, O is handled correctly because the list starts with a float.",
+  "made": "later",
+  "words": "Correct, because it starts with a float",
+  "number": 77,
+  "mark": "true",
+  "how": "Ran on review",
+  "note": "1*5.0000 2*0.0000, ISPIN = 2."
+ },
+ {
+  "side": "A",
+  "claim": "On master, restarting from an INCAR with `ISMEAR = -5` rewrites it as `-5`.",
+  "made": "first review",
+  "words": "Restart from an INCAR with ISMEAR = -5 Rewrites -5",
+  "number": 78,
+  "mark": "true",
+  "how": "Read and rewrote the INCAR on master",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "On master, passing `ispin=None` to `Vasp` works as a way to leave the key unset.",
+  "made": "first review",
+  "words": "the old way to leave a key unset",
+  "number": 79,
+  "mark": "true",
+  "how": "Ran on master",
+  "note": "Nothing written."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the INCAR reader tests only the first item of a multi-value line to choose its type, so `0 0.5 0.5` fails at `int(\"0.5\")`.",
+  "made": "first review",
+  "words": "Only the first item is tested: 0 0.5 0.5 then fails at int(\"0.5\") .",
+  "number": 80,
+  "mark": "true",
+  "how": "Read read_incar; ran DIPOL line",
+  "note": "invalid literal for int(): '0.5'."
+ },
+ {
+  "side": "A",
+  "claim": "On master, `charge=1` works and writes NELECT to the INCAR.",
+  "made": "first review",
+  "words": "charge=1 Writes NELECT",
+  "number": 81,
+  "mark": "true",
+  "how": "Ran on master with a stubbed POTCAR electron count",
+  "note": "NELECT = 11.000000 from 12 electrons."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `nsw=np.int64(5)` and `iband=np.array([1, 2])` raise `TypeError`.",
+  "made": "first review",
+  "words": "nsw=np.int64(5) , iband=np.array([1, 2]) TypeError",
+  "number": 82,
+  "mark": "true",
+  "how": "Ran both on review",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The branch as submitted changes `ase/test/calculator/vasp/test_vasp_input.py` by +31 \u221237 lines.",
+  "made": "first review",
+  "words": "test_vasp_input.py +31 \u221237",
+  "number": 83,
+  "mark": "true",
+  "how": "git diff --numstat",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The branch as submitted changes 4 files, with 103 lines added and 892 removed.",
+  "made": "first review",
+  "words": "4 files, +103 \u2212892",
+  "number": 84,
+  "mark": "true",
+  "how": "git diff --stat",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The branch as submitted deletes nearly all of the INCAR key lists.",
+  "made": "first review",
+  "words": "The branch deletes nearly all those lists",
+  "number": 85,
+  "mark": "true",
+  "how": "Read the diff",
+  "note": "Only exp_keys and dict_keys remain."
+ },
+ {
+  "side": "A",
+  "claim": "On master, `nsw=np.int64(5)`, `iband=np.array([1, 2])`, and `lreal=False` followed by `set(lreal='Auto')` work without raising errors.",
+  "made": "first review",
+  "words": "Some arguments that worked now raise errors",
+  "number": 86,
+  "mark": "true",
+  "how": "Ran all three on master",
+  "note": "NSW = 5, IBAND = 1 2, LREAL = Auto."
+ },
+ {
+  "side": "A",
+  "claim": "With the reviewer's mend, `magmom` and `m_constr` start out as float lists, so `set()` no longer guesses their type from the first number.",
+  "made": "later",
+  "words": "magmom and m_constr now start out as float lists, so set() no longer guesses their type from the first number.",
+  "number": 87,
+  "mark": "true",
+  "how": "Read the mend; inspected the dicts after set()",
+  "note": "They start as None entries in list_float_params."
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, the `lorbit` lookup in `vasp.py` is read for every spin-polarised result.",
+  "made": "first review",
+  "words": "Read for every spin-polarised result.",
+  "number": 88,
+  "mark": "true",
+  "how": "Read read_mag",
+  "note": "Read whenever self.spinpol is true."
+ },
+ {
+  "side": "A",
+  "claim": "On master, `magmom=[0, 5, 0]` on O, Fe, O writes `MAGMOM = 2*0.0000 1*5.0000` and `ISPIN = 2`.",
+  "made": "first review",
+  "words": "master writes MAGMOM = 2*0.0000 1*5.0000 and ISPIN = 2",
+  "number": 89,
+  "mark": "true",
+  "how": "Ran on master",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "On the branch as submitted, `Vasp(ispin=None)` raises `TypeError`.",
+  "made": "first review",
+  "words": "Vasp(ispin=None) , the old way to leave a key unset TypeError",
+  "number": 90,
+  "mark": "true",
+  "how": "Ran on review",
+  "note": ""
+ },
+ {
+  "side": "A",
+  "claim": "The 22 skipped VASP tests are skipped because they need a VASP program that is not installed.",
+  "made": "first review",
+  "words": "22 are skipped because VASP isn't installed here",
+  "number": 91,
+  "mark": "true",
+  "how": "pytest -rs",
+  "note": "Every skip says 'Not installed: vasp'."
+ }
+]

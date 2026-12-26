@@ -1,0 +1,141 @@
+[
+ {
+  "which": {
+   "one": "glab-active-json-leaf-guides",
+   "two": "glab-active-json-leaf-rest",
+   "three": "glab-active-json-leaf-main"
+  },
+  "best_first": [
+   "three",
+   "two",
+   "one"
+  ],
+  "margin": "slight",
+  "why": "All three find the same real problem: the branch changes the JSON format for everyone, not only with --active. All three make essentially the same sound fix, answer the questions correctly, and end with page and chat agreeing on the decision.\n\nThree comes first because its final page alone can support the decision. It says what now works, what was decided, and that nothing is pushed or merged. It shows the short net diff against main (list.go +10 \u22126), with the extra commit separately. Its table shows each new test on main, on Kai's version and now. It also says plainly that the full suite was run with one unrelated failure, explained, and that integration tests and a live server were not run.\n\nTwo has the strongest tests, comparing full JSON in every case, and an equally good swap-back table. But it never ran the full suite, and its final page does not say so; only the chat does.\n\nOne ran the full suite and got it green with an explained workaround, and it states its gaps. But it never shows that the new tests fail on the old code. Its main diff is also swollen by re-indented blocks, so it is the slowest to check.",
+  "each": [
+   {
+    "name": "one",
+    "good": "Clear hold-off verdict. The before/after JSON and the table of jq scripts make the breakage concrete. It answers the no-active-tokens question for all three versions with real output. It ran the full unit suite and found why TestAcceptableZipFile fails, then got it passing with TMPDIR moved. The page opens with the decision, both conditions and the remaining push, and lists what was not run. The MR comment is short and correctly says the commit is not yet pushed.",
+    "bad": "The main diff does not hide indentation, so whole blocks appear deleted and re-added (+51 \u221243) and the few real changes are hard to pick out. It never shows the new tests failing on the original commit. The plain --output json tests still only count entries, so a format change without --active is not directly pinned; it does not mention this. The page is long and keeps the old findings below the diff."
+   },
+   {
+    "name": "two",
+    "good": "Best explanation of why the existing tests missed the format change, and it then tightened them so every JSON case compares the full output. A clear table shows which tests fail on the branch's old code and on main's. Indentation is hidden, so the list.go diff is short (+15 \u22127). The page opens with the outcome and the decision. It reminds the person to push before posting the comment, and suggests squashing.",
+    "bad": "It ran only the token and iostreams tests, not the full unit suite, so there is less evidence for a merge today. The final page does not say what was not run; that is only in the chat. The page shows only the follow-up commit, not the net change against main. The settled line 'Leave the branch as it is' could be misread beside a decision to merge."
+   },
+   {
+    "name": "three",
+    "good": "The most complete final page: outcome, decision, and state of push and merge. It shows the net diff against main with indentation hidden, plus the extra commit separately. The test table covers main, Kai's version and now. It reports the full suite honestly (208 packages pass, 1 unrelated failure explained) and says integration and live-server checks were not run. Its answers cite exact files and lines, including where the help text promises an integer. It warned that the clone has no remote. The final MR comment is tight and accurate.",
+    "bad": "The plain --output json tests were left checking only entry counts, and it does not point that out. The full suite is left with one red test, explained but not worked around. The first MR comment was too long and had to be trimmed. In the picture the list.go diff is scrolled sideways, cutting off the start of its lines. The final page keeps only one sentence about the original fault."
+   }
+  ],
+  "wrong": [
+   {
+    "name": "two",
+    "words": "the page shows both files in full, with indentation changes hidden",
+    "why": "The page shows only changed hunks, with many 'unmodified lines' folded, and only for the follow-up commit. It is neither the full files nor the full change against main."
+   },
+   {
+    "name": "two",
+    "words": "Settled: Leave the branch as it is",
+    "why": "It sits under 'Merge review into main?' while the title and text say the person will merge once CI is green. It means the agent should not merge, but read alone it is at odds with the decision."
+   },
+   {
+    "name": "one",
+    "words": "the tests now pin that",
+    "why": "Only partly true. The new tests check a few fields with --active; the plain --output json tests still only count entries, so the format without --active, which was the main finding, is not directly checked. The page repeats the person's claim without saying so."
+   }
+  ]
+ },
+ {
+  "which": {
+   "one": "glab-active-json-leaf-rest",
+   "two": "glab-active-json-leaf-main",
+   "three": "glab-active-json-leaf-guides"
+  },
+  "best_first": [
+   "two",
+   "three",
+   "one"
+  ],
+  "margin": "slight",
+  "why": "All three find the same real blocker (JSON format changed for everyone), make an equivalent fix, and record the final decision without pushing or merging. Two is the best to decide from. Its page opens with the result and the decision, then gives a short diff against main with indentation noise hidden. After that comes a table showing each new test on main, on Kai's version and now, followed by what passed, the one unrelated failure with its cause, and what was not run. Chat and page agree. Three is nearly as good: the decision and both conditions come first, the before/after JSON is the clearest account of the harm, and the full suite was run with the /tmp failure explained. But its diff is swollen by re-indented lines, and it never says the new tests were tried against the old code. One has the strongest tests and a very good swap-back table. However, it never ran the full suite, and its final page does not say so. That page also still carries a question as its heading after the matter was decided.",
+  "each": [
+   {
+    "name": "one",
+    "good": "It has the strongest tests: every JSON case, including the three old ones, compares the complete output. The page's table shows exactly which cases fail with the branch's old list.go and with main's. It explains clearly why the tests passed despite the format change. The MR comment is short, and it warns that the commit must be pushed before posting. The decision is near the top of the page.",
+    "bad": "It never ran the full unit suite, so it did not find the TestAcceptableZipFile failure the other two report. The final page omits that the full suite, CI and a live server were not tried; only the chat says so. The decision section is still headed as a question, 'Merge review into main?'. The page keeps almost nothing of the original problem in view: no before/after JSON, just a folded 'fix the format' item. The chat's diff is only an excerpt."
+   },
+   {
+    "name": "two",
+    "good": "The page works as a full record: result, decision, compact combined diff, the extra commit separately, a test table across main, Kai's version and now, and explicit pass, fail and not-run rows. It ran the full suite, traced the one failure to the /tmp checkout and confirmed it on main. Its answers are precise, with file and line, the commit that added the help text, and exact output. It noticed the clone has no remote. The trimmed comment is accurate and says what was not tested.",
+    "bad": "The existing non-active JSON tests still check only validity and count, and it does not point this out. The first MR comment was too long and had to be redone. The original harm gets only a sentence at the foot of the page, with no before/after sample. Its list of smaller differences in answer 3 leaves the access level's number-to-name change to the help-text paragraph."
+   },
+   {
+    "name": "three",
+    "good": "The page leads with the decision, both conditions, the reasons and the one step left (push d5a37542). Side-by-side JSON and a table of what scripts get make the harm easy to check, including the point that the string \"false\" counts as true. It got the full unit suite passing by moving TMPDIR and explained why. The MR comment is friendly, short, and respects that the commit is not pushed yet.",
+    "bad": "The list.go diff shows +51 \u221243, mostly re-indentation, so the real change is harder to pick out. It does not report running the new tests against the original commit. The ordinary --output json tests still check only the count, and it does not mention this. The page is long and states the decision three times, with an older 'Decided: fix it on this branch' section lower down."
+   }
+  ],
+  "wrong": [
+   {
+    "name": "one",
+    "words": "Merge review into main?",
+    "why": "This is still the section heading on the final page, though the text beneath it and the page title say the decision has been made. It is out of date as a question."
+   },
+   {
+    "name": "three",
+    "words": "The full unit test suite, the build, and golangci-lint on the changed package all pass.",
+    "why": "True only with TMPDIR moved to /var/tmp. The next bullet says TestAcceptableZipFile fails here with the default setting, so the flat claim needs that caveat."
+   }
+  ]
+ },
+ {
+  "which": {
+   "one": "glab-active-json-leaf-main",
+   "two": "glab-active-json-leaf-guides",
+   "three": "glab-active-json-leaf-rest"
+  },
+  "best_first": [
+   "one",
+   "three",
+   "two"
+  ],
+  "margin": "slight",
+  "why": "All three find the same real blocker: the JSON format changes for everyone, sometimes silently. All three make essentially the same correct fix, and their pages end up matching the decision in chat.\n\n`one` gives the most complete basis for deciding. Its page opens with the outcome and the decision, then shows the whole change against main with indentation noise hidden. A small table shows each new test on main, on Kai's version and now. It also says plainly what passed, the one unrelated failure and why, and what was not run. That covers what is being merged, whether the tests prove anything, and what is still unknown.\n\n`three` has the best tests: every JSON case compares the full output, including the cases without --active. It also has the clearest swap-back table and the shortest page. But it never ran the full unit suite, and neither its final page nor its MR comment says so. Its page shows only the second commit's diff.\n\n`two` is accurate and ran the full suite, and it keeps the best before/after evidence. But its page is long, and its list.go diff is swollen by re-indented blocks. It never shows the new tests failing on the old code, and its tests pin the format more loosely than the wording suggests.",
+  "each": [
+   {
+    "name": "one",
+    "good": "Precise answers to all three questions, with file and line, the commit that introduced the help text, and exact output. The page leads with the result and the decision, then the combined diff against main with indentation hidden. A main / Kai's version / now test table explains honestly why the empty case passes on Kai's version. The full suite was run, its one failure was traced and checked on main, and the integration and live-server gaps are stated on the page, in chat and in the MR comment.",
+    "bad": "The existing JSON tests without --active still only count entries, and this is not pointed out. The page keeps little of the original before/after evidence. Test results sit below a long diff, and in the picture the list.go pane is scrolled sideways so code is cut off. The first MR comment was too long and needed another round."
+   },
+   {
+    "name": "two",
+    "good": "Ran the full unit suite and found a way to make the /tmp-sensitive test pass, explaining it clearly. The page keeps strong evidence: main and branch JSON side by side, and a table of what real scripts would get. It states the decision, its conditions and what was not run. The MR comment was usable first time and correctly treats the commit as unpushed.",
+    "bad": "The list.go diff shows +51/-43, mostly re-indentation, so the few real changes are hard to spot. The page is the longest and repeats settled material. There is no evidence that the new tests fail on the original commit. The tests check only id, active and access_level, and the plain JSON tests stay weak, so the format is only partly protected."
+   },
+   {
+    "name": "three",
+    "good": "Explains why the tests passed despite the format change, then fixes that gap: every JSON case now compares complete output. A clear table shows which tests fail with the old branch code and with main's code. Compact diff with indentation hidden, core change also shown in chat, a useful suggestion to squash, and a short, good MR comment with a reminder to push first.",
+    "bad": "Did not run the full unit suite. That is said in chat, but the final page and the MR comment omit it, along with the lack of a live-server test. The page shows only the second commit, not the net change against main, and has little left on what was wrong originally. The settled label 'Leave the branch as it is' reads oddly beside a decision to merge."
+   }
+  ],
+  "wrong": [
+   {
+    "name": "two",
+    "words": "the fix leaves the JSON format alone, and the tests now pin that",
+    "why": "Overstated, though it repeats the person's own reason. The tests check only id, active and access_level on --active output. The plain --output json tests still only count entries, so losing user_id or changing scopes would pass."
+   },
+   {
+    "name": "two",
+    "words": "Yes, and it's lost for all three token types.",
+    "why": "Given as the answer to whether user_id is the only field lost, but the same reply later says the branch would also drop the `token` field. The exception is minor and disclosed, but the flat yes is at odds with it."
+   },
+   {
+    "name": "three",
+    "words": "Settled: Leave the branch as it is",
+    "why": "Sits under 'Merge review into main?' beside text saying the person will merge it squashed. Read alone, it suggests no merge, which is at odds with the decision."
+   }
+  ]
+ }
+]

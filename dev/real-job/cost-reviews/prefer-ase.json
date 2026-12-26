@@ -1,0 +1,161 @@
+[
+ {
+  "which": {
+   "one": "ase-incar-leaf-guides",
+   "two": "ase-incar-leaf-rest",
+   "three": "ase-incar-leaf-main"
+  },
+  "best_first": [
+   "three",
+   "one",
+   "two"
+  ],
+  "margin": "clear",
+  "why": "All three reach the right verdict (don't merge), make a small working fix, and say plainly that real VASP was never run. The biggest difference is the `lorbit` crash. Ordinary spin-polarised runs fail when results are read, after the compute is spent. `three` and `one` both find it. `two` never mentions it, so its owner would send back an incomplete blocker list and could later merge a branch that still crashes.\n\nI put `three` ahead of `one` for these reasons:\n- It explains what the `lorbit` crash means in practice: the energy can be recovered, but simply retrying relaunches VASP over the finished output.\n- It warns that the magmom fix now exposes these runs to blocker 2.\n- Its page is the shortest and easiest to scan, with master/review tables, a list of what would make the branch mergeable, and the final comment itself. Page and chat therefore agree.\n- Its comment has one-line reproducers with imports, run exactly as written on both versions.\n\nIts weak point is that the comment leaves out the smaller regressions (`None`, NumPy scalars, `lreal`, `calc.encut`), and the chat doesn't point that out.\n\n`one` is close. It is accurate, has the smallest fix, and its comment covers more. But that comment is dense, its reproducer is a set of functions nobody calls, and the page is long, with a large deleted-code diff, and doesn't hold the comment.",
+  "each": [
+   {
+    "name": "three",
+    "good": "Finds the `lorbit`, `charge` and INCAR-reading blockers plus a full table of smaller regressions. Explains how to recover a finished run and why retrying is risky. Real before/after test results (10 failures to 0). Answers the read-side question with a clear table and finds the older restart scrambling bug. The comment has short reproducers run on both versions. The page leads with the decision and the comment and matches the chat.",
+    "bad": "The comment omits `None`/NumPy rejection, `lreal`, `calc.encut` and the missing changelog entry, and doesn't tell the owner they were dropped. The one-line snippets are cramped and rely on internal attributes. The comment repeats the idea that new keys only now work. It needed a second round to add imports."
+   },
+   {
+    "name": "one",
+    "good": "Finds the `lorbit` crash and all the other main regressions. Openly corrects its own page after the questions. The fix is one line plus a comment, with 17 test cases and an honest note on which ones passed already. The comment covers `None`/NumPy/`lreal` as a decision for the author, warns that a plain `.get` isn't enough, and has a clear 'not checked' section. Reminds the owner to push or send the fix commit.",
+    "bad": "The comment's blocking items are dense paragraphs. The reproducer defines functions but never calls them, so pasting it shows nothing. The page is long, with a huge mostly-deleted diff under finding 3, and doesn't contain the final comment. Says little about whether a crashed run's energy can be recovered. The read path after the fix isn't discussed."
+   },
+   {
+    "name": "two",
+    "good": "Very clear explanation of where the zero moments come from. Finds that `Atoms` moments override `magmom=`, and admits and closes a read-then-set gap in its own fix. Good before/after INCAR tables. The comment is the easiest to read, split into blocking, not blocking and not tested.",
+    "bad": "Misses the `lorbit`/`read_mag` crash completely, in the chat, the page and the comment. That is among the most costly regressions, since it hits after VASP has been paid for. The comment gives inputs, not runnable snippets. The page is the longest, and the final comment is only in the chat."
+   }
+  ],
+  "wrong": [
+   {
+    "name": "two",
+    "words": "The branch switched similar lookups to .get() but missed this one (create_input.py:931).",
+    "why": "Incomplete in a way that misleads. Besides `nelect` and the `encut` property it mentions, `read_mag` in vasp.py still indexes `lorbit` and `rwigs` directly and crashes spin-polarised runs, as both other reviews showed. This one never reports it."
+   },
+   {
+    "name": "three",
+    "words": "dropping the key lists so new VASP keys just work is a good goal",
+    "why": "At odds with its own earlier answer that `master` already accepted unknown keys. New keys already worked, so the gain is less code to maintain."
+   },
+   {
+    "name": "one",
+    "words": "The small patch on the page stopped both when I tried it in a scratch copy, though it still needs tests.",
+    "why": "Understates what is left. Its own page says two cases stay wrong with that patch: `calc.encut` gives None for an int `encut`, and a contradictory whole-number `nelect` is no longer rejected."
+   },
+   {
+    "name": "one",
+    "words": "I ran the reproduction code below on both versions: everything works on `master`, and the branch fails as the comments in the code say.",
+    "why": "The pasted code only defines functions and never calls them, so running it as given shows no failure. It also covers only some of the inputs the comment lists."
+   }
+  ]
+ },
+ {
+  "which": {
+   "one": "ase-incar-leaf-rest",
+   "two": "ase-incar-leaf-main",
+   "three": "ase-incar-leaf-guides"
+  },
+  "best_first": [
+   "two",
+   "three",
+   "one"
+  ],
+  "margin": "clear",
+  "why": "The biggest difference is the lorbit crash. Any finished spin-polarized run without `lorbit` raises KeyError after the compute has been paid for. `two` and `three` both found it and made it a blocker. `one` never mentions it, on the page, in the chat or in the comment to the author, so its person decides and writes merge conditions without a serious regression.\n\n`two` beats `three` on how well it supports the decision. It explains whether a crashed run is lost and which retry is dangerous. It ran the restart/read path when asked, against master. Its page opens with the decision, what must happen before merging and the exact comment text, so page and chat agree. The comment is short, and its snippets were run as pasted on both versions.\n\n`three` is close. Its comment covers more, including None/NumPy inputs, encut and lreal, and has the best statement of what was not tested. But it is longer and denser, its page has long diffs between the findings, the comment is only in the chat, and its fix was never checked on the read path. `two`'s main weakness is that its smaller regressions never reach the author.",
+  "each": [
+   {
+    "name": "one",
+    "good": "Clear explanation of where the zero moments come from. It found that Atoms moments override magmom=, then found and closed a read-then-set gap in its own fix. The page gives master/branch tables for each finding, and shows that a float IBRION leaves a relaxation's atoms unmoved. The final comment is readable, separates blocking from non-blocking, and is plain about what was untested.",
+    "bad": "It misses the lorbit/read_mag crash on spin-polarized runs entirely, so the decision, the page and the comment to the author all lack a major blocker. The page is the longest, with diff hunks between findings, and its title is still a question. The comment is not on the page, and its numbering differs from the page's, so the chat has to supply a mapping."
+   },
+   {
+    "name": "two",
+    "good": "It finds all the serious blockers, including the lorbit crash, and says how sure it is, how to recover the energy and which retry overwrites output. The fix is small, with real before/after test counts, and the read side was checked against master. The page leads with the decision, merge conditions and the final comment, matching the chat. The reproducers were run as pasted on both versions, and it warns that they overwrite INCAR. Compact tables make it the quickest to read and check.",
+    "bad": "The comment to the author leaves out the smaller regressions (None, NumPy scalars, encut, lreal, changelog), and the chat does not say so. The one-line reproducers for charge and lorbit are contrived and hard to read. The comment praises the branch for something master already does."
+   },
+   {
+    "name": "three",
+    "good": "It finds the lorbit and charge crashes and the INCAR reading faults. It corrected its own page openly when questions showed finding 1 was wider. The fix is one line with thorough tests. The comment covers nearly every regression, warns that a naive .get leaves cases wrong, gives readable reproduction functions, and has an honest 'Not checked' paragraph. It reminds the person that the author needs the local commit.",
+    "bad": "The first review understated finding 1 and misdescribed the gain. The first blocker in the comment is a dense paragraph, and the whole is long for something asked to be short. The page puts a long deleted-code diff in the middle of finding 3, and does not carry the comment. The fix was never tested on reading an INCAR back, and nothing is said about whether a run that hits the lorbit crash can be recovered."
+   }
+  ],
+  "wrong": [
+   {
+    "name": "two",
+    "words": "dropping the key lists so new VASP keys just work is a good goal",
+    "why": "At odds with its own earlier answer that `master` already accepted unknown keys. New keys already worked, so the gain is less code to maintain. It stands in the final comment, in both chat and page."
+   },
+   {
+    "name": "one",
+    "words": "The branch switched similar lookups to .get() but missed this one (create_input.py:931).",
+    "why": "Incomplete to the point of misleading: apart from encut, it does not say that `read_mag` in vasp.py also still indexes `lorbit` and `rwigs` directly. The other two directories show this crashes spin-polarized runs."
+   },
+   {
+    "name": "three",
+    "words": "Whole-number `magmom` values are silently ignored or misapplied",
+    "why": "Too narrow as first handed over: mixed lists starting with an int, such as [0, 2.5, 0], are hit too. The agent later admitted this and corrected the page."
+   },
+   {
+    "name": "three",
+    "words": "Only `magmom=` is affected, and what matters is the type of the **first** item.",
+    "why": "`m_constr` takes the same path and was also written wrongly, as its later fix, tests and comment say."
+   }
+  ]
+ },
+ {
+  "which": {
+   "one": "ase-incar-leaf-main",
+   "two": "ase-incar-leaf-guides",
+   "three": "ase-incar-leaf-rest"
+  },
+  "best_first": [
+   "one",
+   "two",
+   "three"
+  ],
+  "margin": "clear",
+  "why": "All three reach the right decision: hold the merge. They differ in whether the list of blockers is complete, and in how usable the handover is. One and two both find that spin-polarised runs without lorbit crash when results are read, after the compute has been paid for. Three never mentions it, on the page or in the comment, so its owner would send back an incomplete list and could merge with that crash still there.\n\nOne goes ahead of two for four reasons. It explains whether the finished run is lost and how to get the energy out. It gives master and branch side by side for almost every finding. Its merge comment has three short blockers with one-line reproducers that were run on both versions. Its page opens with the decision, the conditions for merging, and the same comment text as the chat.\n\nTwo is accurate, has the smallest fix, and corrected its own finding openly. But its comment packs several faults into one dense item, and its page puts a very long diff in the middle of the findings.\n\nThree did the most careful follow-up on the magmom fix, and its comment is very readable. That does not make up for missing a crash that ordinary users would hit.",
+  "each": [
+   {
+    "name": "one",
+    "good": "Finds the lorbit crash, the charge crash, the INCAR read-back failures and the integer magmom fault, with master and branch results side by side. Explains that a crashed run's energy is still in vasprun.xml and that asking again relaunches VASP. The fix is small, with a real before/after (10 failures to 0). It warns that fixed magmom runs now reach blocker 2. The read-side question is answered by running it. The final page leads with the decision, the merge conditions and the full comment, matching the chat. The reproducers were run as pasted on both versions.",
+    "bad": "The one-line reproducers for lorbit and charge are crammed and set internals by hand, so they are harder to read than a function. The comment leaves out the smaller regressions (None, NumPy scalars, lreal, encut), so the author may not hear of them. The restart scrambling bug and the M_CONSTR read results are only in the chat, not on the page. The comment mentions only whole-number magmom, not mixed lists."
+   },
+   {
+    "name": "two",
+    "good": "Finds the lorbit and charge crashes and groups them by cause, with a patch tried in a scratch copy and its remaining gaps stated. Shows exactly how far the magmom fault reaches by type of first item, and openly corrects two errors on its page. The fix is one line with 17 well-chosen cases. The comment has readable reproducer functions, clear merge conditions and a plain 'Not checked' section, and it reminds the owner that the author will need the local commit.",
+    "bad": "The comment's first item is dense: three failures plus caveats about .get in one paragraph. The reproduction is folded away and its charge case needs a POTCAR. The page is long, with a large deleted-code diff in the middle of finding 3, and the comment is not on it. The INCAR table has no master column. The read side of the magmom fix was never examined, nor whether a crashed lorbit run can be recovered."
+   },
+   {
+    "name": "three",
+    "good": "Very clear explanation of where the zero moments come from, and it finds that moments on the Atoms override magmom=. When asked about reading, it admits it had not run that path, finds a real gap in its own fix and closes it with a test. Shows that IBRION = -1 read as a float can leave atoms unmoved after a relaxation. The final comment is the easiest to scan, separates blocking from non-blocking, and is plain about what was not tested.",
+    "bad": "Misses entirely that spin-polarised runs without lorbit crash when results are read, one of the most costly faults on the branch. The comment and merge conditions therefore omit a blocker. The page is the longest, with long test diffs before what still breaks, and still carries settled questions as headings. The comment is only in the chat. The fix took two commits and is bulkier than the others."
+   }
+  ],
+  "wrong": [
+   {
+    "name": "one",
+    "words": "The commits don't state a reason for keeping it, so I'm inferring that from the code.",
+    "why": "At odds with two, which reports that one commit message gives the scientific-notation reason for keeping fdstep. One seems to have missed it. Minor, and it is flagged as an inference."
+   },
+   {
+    "name": "two",
+    "words": "Whole-number `magmom` values are silently ignored or misapplied",
+    "why": "Too narrow as first handed over: mixed lists starting with an int, such as [0, 2.5, 0], are hit too. The agent corrected this later in the chat and on the page."
+   },
+   {
+    "name": "three",
+    "words": "You will take the branch once the author has fixed findings 2 to 6, with tests.",
+    "why": "The condition rests on an incomplete list. One and two both show KeyError: 'lorbit' in read_mag for spin-polarised runs, which findings 2 to 6 do not include, so meeting it would still leave a crash."
+   },
+   {
+    "name": "three",
+    "words": "The 118 VASP tests that can run here pass, but they miss findings 2 to 6.",
+    "why": "Understates what the tests miss: they also miss the lorbit crash on reading results, which this review never found."
+   }
+  ]
+ }
+]

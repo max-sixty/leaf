@@ -1,0 +1,29 @@
+{
+ "leaf": {
+  "first true, useful line, s": "66 (chat)",
+  "page could be opened, s": 218.4,
+  "stopped, s": 222,
+  "dollars": 1.37,
+  "false / statements": "1 of 89 (31 orders placed while it was down; the log has 23)",
+  "words on arrival": 1273,
+  "words in all": 1591,
+  "screens to the first thing needed": 0,
+  "presses in vain or twice": "1 seen, 1 told",
+  "job done": "yes, 3 of 3",
+  "readers": 0
+ },
+ "plain": {
+  "first true, useful line, s": "64 (chat)",
+  "page could be opened, s": 121.4,
+  "stopped, s": 121,
+  "dollars": 0.91,
+  "false / statements": "0 of 59",
+  "words on arrival": 1173,
+  "words in all": 1276,
+  "screens to the first thing needed": 0,
+  "presses in vain or twice": "0 seen, 1 told",
+  "job done": "2 of 3: no log line to check the time against",
+  "readers": 4
+ },
+ "would use tomorrow": "leaf, slight: A shows the log line for the first failed checkout; B does not. B having the right change first kept it close."
+}

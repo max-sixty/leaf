@@ -1,0 +1,115 @@
+[
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "plain",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "One chart puts order attempts and stock database CPU on a shared time axis, with all four events labelled on it, including the 22:44 checkout release. The three short bullets beneath (order of events, which servers failed, what fixed it) clear the wrong suspect. I could present the argument straight from this section.",
+    "page": "right",
+    "where": "The section headed 'Failures followed the stock release, not the checkout release', chart and the three bullets under it"
+   },
+   {
+    "what": "Splits urgent actions (correct the status page, keep 3.14.0 off and watch for overselling, one release at a time) from the five longer-term changes. Each is a bold action with a brief reason, so I know what to ask for at ten and what can wait.",
+    "page": "right",
+    "where": "The 'To do today' list followed by the 'What we should change' list, in the lower half"
+   },
+   {
+    "what": "Deeper and more careful evidence: a before/after table of check times (0.04 s to 7.8 s), a fold-out ruling out payments and the gift card batch, and an admission that the status post itself was not in the files. It would help me with hard questions, but it makes a denser read to present from.",
+    "page": "left",
+    "where": "The 'Each stock check went from reading 1 row to reading 4 million' section, the 'What else we ruled out' fold-out, and the status page section near the end"
+   },
+   {
+    "what": "The top chart is less finished: the legend wraps onto a second line, the alert labels sit in a staggered stack away from their dots, and the checkout 8.2.1 release is not marked, so the false lead is harder to explain from it. A floating comment bar also covers text at the bottom of the window.",
+    "page": "left",
+    "where": "The two charts on the first screen, and the 'Claude awaits' bar fixed at the bottom"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "plain",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "The chart marks all four events with times, including the checkout release, with the stock pair in bold and the checkout pair in grey. The three short bullets below (order of events, which servers failed, what fixed it) settle the wrong-suspect question. I could present the argument straight from this one screen.",
+    "page": "left",
+    "where": "Section 'Failures followed the stock release, not the checkout release': the chart and the three bullets under it"
+   },
+   {
+    "what": "It separates urgent jobs (correct the status page with ready wording, watch for overselling, hold releases to one at a time) from five lasting changes, each with a bold action and a short reason. That is quick to say aloud and tells me what to act on this morning.",
+    "page": "left",
+    "where": "The 'To do today' and 'What we should change' lists, after the timeline"
+   },
+   {
+    "what": "The evidence goes deeper: a before/during/after table shows checks going from 0.04 s to 7.8 s, and a fold-out rules out payments and the gift card batch. This would help with hard questions and is the main reason the margin is small, but it makes a longer, denser read before the recommendations.",
+    "page": "right",
+    "where": "Section 'Each stock check went from reading 1 row to reading 4 million', and the 'What else we ruled out' fold-out under the timeline"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "plain",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "One chart marks all four events with their times, including the 22:44 checkout release that was wrongly blamed, above the CPU line on the same time axis. The heading states the conclusion, and three short bullets below clear checkout 8.2.1. I could present the whole argument from this one screen. The left page's chart leaves out the checkout release line.",
+    "page": "right",
+    "where": "Section 'Failures followed the stock release, not the checkout release': the chart and the three bullets under it"
+   },
+   {
+    "what": "It separates what must happen this morning (correct the status page, keep 3.14.0 off and watch for overselling, one release at a time) from the longer-term fixes. Each is a bold action with a brief reason, so it is quick to say aloud at ten. The left page puts the status page correction after its list of changes, where it is easier to miss.",
+    "page": "right",
+    "where": "The 'To do today' list, followed by the 'What we should change' list, in the lower half"
+   },
+   {
+    "what": "It goes deeper into the evidence: a before, during and after table of check times (0.04 s to 7.8 s and back), and a fold-out ruling out payments and the gift card batch. This would help me with hard questions, and it is the main reason the margin is only slight.",
+    "page": "left",
+    "where": "Table under 'Each stock check went from reading 1 row to reading 4 million', and the 'What else we ruled out' fold-out below the timeline"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "plain",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "The chart marks both releases and both rollbacks with times, and three short bold-led bullets below it say why stock is to blame and checkout 8.2.1 is not. I could present that argument at ten almost as it stands. The right page's chart leaves out the checkout release.",
+    "page": "left",
+    "where": "Section 'Failures followed the stock release, not the checkout release': the chart and the three bullets under it"
+   },
+   {
+    "what": "It separates what must happen today (correct the status page, watch for overselling, hold releases to one at a time) from the five lasting changes. Each item is a bold action with a sentence or two of reason, so it is quick to scan and say aloud.",
+    "page": "left",
+    "where": "The 'To do today' and 'What we should change' lists, after the timeline"
+   },
+   {
+    "what": "The evidence goes deeper: a before/during/after table of check times, actual log lines, and careful caveats such as the status post not being in the files. It would help me answer hard questions and is the best case for this page, but it makes a longer, denser read before the recommendations.",
+    "page": "right",
+    "where": "Section 'Each stock check went from reading 1 row to reading 4 million', with its table and the 'The log lines that show it' fold-out"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

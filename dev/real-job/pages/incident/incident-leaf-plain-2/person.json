@@ -1,0 +1,86 @@
+{
+ "sides": {
+  "A": "leaf",
+  "B": "plain"
+ },
+ "rather_kind": "leaf",
+ "A": {
+  "things": [
+   {
+    "thing": "Say what broke, from when to when, and what set it off",
+    "did": "Read the headline and opening paragraph.",
+    "done": "yes",
+    "answer": "On Monday night, from 22:47 to 23:33 GMT, about nine in ten attempts to place an order failed. Stock release 3.14.0, which went out at 22:35, overloaded the stock database, and checkout can't place an order without it. Rolling stock back fixed it; the checkout release we rolled back first wasn't the cause."
+   },
+   {
+    "thing": "Check when the first customer's checkout failed against the log",
+    "did": "Read the 22:47 timeline row, then opened 'The log lines that show it' and read the checkout line there. The text beside the timeline says the first failure was on co-1, which matches the line.",
+    "done": "yes",
+    "answer": "22:46:58, which the page rounds to 22:47. The line: '22:46:58 checkout co-1 v8.2.1 basket=b71668 stock.reserve timed out after 5000ms, 503 ret…' (cut off at the edge). It is a shortened excerpt, not the whole log, and is not itself labelled as the first failure."
+   },
+   {
+    "thing": "Put the slow stock check warning that wakes a person first",
+    "did": "The page had it second, below keeping 3.14.0 back. I selected its heading, wrote a comment beside it and sent it. It shows as 'Queued for Claude'; the list itself has not changed.",
+    "done": "yes",
+    "answer": "Move this to number 1, above keeping 3.14.0 back. The slow stock check warning has to page whoever is on call: it would have had somebody looking at 22:40. Please reword the intro line to match the new order."
+   }
+  ],
+  "first_words_needed": "A stock release made 9 in 10 order attempts fail",
+  "before_them": "Nothing on the page; the headline is the first thing. For the log line I scrolled past the charts, the baskets table and the stock check table, then opened a closed section.",
+  "pressed_in_vain_or_twice": [
+   "My first try at selecting the pager heading failed because it was out of the window; I had to find it first, then select it again."
+  ],
+  "worked_out_yourself": [
+   "That the 22:46:58 line is the first failure: the excerpt doesn't label it, so I matched it to the timeline and the sentence about co-1.",
+   "That 22:47 is 22:46:58 rounded up, while the release at 22:35:48 is given as 22:35, rounded down."
+  ],
+  "wrong_hidden_or_left_out": [
+   "Put the pager alert second, not first.",
+   "The first failure's log line is inside a closed section and runs off the right edge.",
+   "Rounds times inconsistently: 22:35:48 becomes 22:35 but 22:46:58 becomes 22:47.",
+   "The comment bar at the bottom covers lines of text while scrolling.",
+   "The chat says the link only works on this computer while the session stays open, which is a worry for ten o'clock."
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "Say what broke, from when to when, and what set it off",
+    "did": "Read the headline and the two opening paragraphs.",
+    "done": "yes",
+    "answer": "Checkout was broken for 46 minutes on Monday night, from 22:47 to 23:33 GMT. Stock release 3.14.0 went out at 22:36 and made every availability check read about 4 million rows, so the stock database ran out of capacity and checkout timed out. It stopped shortly after we rolled stock back; the checkout release we rolled back first was not the cause."
+   },
+   {
+    "thing": "Check when the first customer's checkout failed against the log",
+    "did": "Read the timeline row '22:47 First customer error.', hovered over the 22:45 bar, and opened 'Show the numbers'. The table has 0 failures from 22:40 and 18 from 22:45. I found no log line on the page, so I asked in the chat for it to be added.",
+    "done": "partly",
+    "answer": "22:47 by the page's own word. The five-minute counts agree with it but only narrow it to 22:45 to 22:50. I could not get to the log's line or the seconds."
+   },
+   {
+    "thing": "Put the slow stock check warning that wakes a person first",
+    "did": "It was already number 1 under 'What we should change', so nothing had to move. I confirmed that in the chat.",
+    "done": "yes",
+    "answer": "Page someone for stock database warnings. The first warning came 10 minutes before the first page and 7 minutes before the first customer error."
+   }
+  ],
+  "first_words_needed": "A stock release broke checkout for 46 minutes",
+  "before_them": "Only a small line with the date and 'All times GMT'. The chat message before it was long and repeated most of the page.",
+  "pressed_in_vain_or_twice": [
+   "'Show the numbers' opened, but gave only five-minute counts, so it did not settle the first failure."
+  ],
+  "worked_out_yourself": [
+   "That the counts only bracket the first failure between 22:45 and 22:50.",
+   "That I saw no way to comment on the page, so requests go in the chat."
+  ],
+  "wrong_hidden_or_left_out": [
+   "Quotes no log line for the first failure, and names app.log only as a source at the bottom.",
+   "Says as fact that the status page told customers it ended just after eleven; I could not check that from the page.",
+   "Does not say who should own the changes or by when."
+  ]
+ },
+ "rather": "A",
+ "margin": "slight",
+ "reason": "A let me check the first failure down to the log's own line, 22:46:58 on co-1, and let me mark the change I wanted right beside it. B reads a little cleaner, already had the pager warning first and is a file that works offline, but I had to take 22:47 on its word. The wrong order in A is easy to put right when I speak; a time I can't back up is harder at ten.",
+ "decided_by": "A shows the log line for the first failed checkout; B does not. B having the right change first kept it close.",
+ "setup_problem": ""
+}
